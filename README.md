@@ -39,7 +39,16 @@ Come funziona è descritto in [docs/designs/multiplayer.md](docs/designs/multipl
 | R, D, F | Spell di elmo, armatura e scarpe |
 | Clic sinistro | Lancia la spell in mira, apre la cassa, raccoglie un oggetto |
 | I | Inventario |
+| Invio | Online: apre la chat e manda il messaggio. Con la chat aperta, TAB cambia canale |
+| TAB | Online, tenuto premuto: chi sta giocando, o i risultati della battaglia |
 | Esc | Annulla la mira e chiude le finestre |
+
+In chat `/invita Nome` invita nel gruppo e `/esci` lo lascia. Il pulsante
+"Battaglia", in alto a destra, mette in coda per "Cattura i punti": servono almeno
+due persone collegate.
+
+In combattimento non si cambiano spell ed equipaggiamento. Dopo 10 secondi senza
+colpi la vita torna da sola.
 
 Nell'inventario gli oggetti si trascinano. Un clic destro li indossa o li toglie,
 un clic sinistro mostra la scheda. Lì si sceglie la spell di elmo, armatura e
@@ -52,7 +61,8 @@ scarpe.
 | `crates/rules/src/combat/spells.rs` | Tutte le spell |
 | `crates/rules/src/items/catalog.rs` | Tutti gli oggetti |
 | `crates/rules/src/actors/mod.rs` | Vita, potenza, velocità e spell di nemici e drago |
-| `crates/rules/src/config.rs` | Mappa, tempi della ricomparsa, probabilità, limiti |
+| `crates/rules/src/config.rs` | Mappa, tempi della ricomparsa, probabilità, limiti, valori delle battaglie |
+| `crates/rules/src/world/island.rs` | Forma dell'isola, posizione di basi e torri |
 
 ## Controlli
 
