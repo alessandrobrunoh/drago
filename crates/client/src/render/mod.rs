@@ -9,6 +9,7 @@ use bevy::{
 
 pub mod atlas;
 pub mod battle;
+mod cover;
 pub mod effects;
 pub mod frames;
 pub mod ground;
@@ -24,7 +25,7 @@ use crate::{
     online::LocalPlayer,
     settings::Settings,
     state::AppState,
-    world::iso::to_screen,
+    world::grid::Map,
 };
 
 /// Rows of art pixels that must fit in the window, at most.
@@ -183,6 +184,7 @@ impl Plugin for RenderPlugin {
             .add_plugins((
                 sprites::SpritesPlugin,
                 ground::GroundPlugin,
+                cover::CoverPlugin,
                 names::NamesPlugin,
                 signals::SignalsPlugin,
                 effects::EffectsPlugin,
@@ -268,12 +270,18 @@ fn follow_updates(time: Res<Time>, mut characters: Query<(&Position, &mut Glide,
 }
 
 /// Screen position on whole art pixels, for everything that never moves.
-pub fn snapped(ground: Vec2) -> Vec2 {
-    to_screen(ground).round()
+pub fn snapped(map: &Map, ground: Vec2) -> Vec2 {
+    map.to_screen(ground).round()
+}
+
+/// Place of a picture that stands on the ground, over what is behind it.
+pub fn standing(map: &Map, ground: Vec2) -> Transform {
+    Transform::from_translation(snapped(map, ground).extend(map.depth(ground)))
 }
 
 fn follow_player(
     time: Res<Time>,
+    map: Res<Map>,
     window: Single<&Window, With<PrimaryWindow>>,
     zoom: Res<Zoom>,
     settings: Res<Settings>,
@@ -282,7 +290,7 @@ fn follow_player(
     mut focus: ResMut<Focus>,
     mut shake: ResMut<Shake>,
 ) {
-    let target = to_screen(player.0);
+    let target = map.to_screen(player.0);
     let away = target - focus.exact;
     if away.length() > CAMERA_JUMP {
         focus.exact = target;

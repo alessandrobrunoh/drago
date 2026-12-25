@@ -993,6 +993,183 @@ pub fn cliff(c: &mut Canvas, side: usize, v: usize) {
     }
 }
 
+/// Pixels of each step in height, as in the game.
+const STEP: i32 = 12;
+/// First row below the bottom sides of a tile, in a column of its left half.
+const fn below(x: i32) -> i32 {
+    13 + (x - 1) / 2
+}
+
+/// The colors of a wall on one of its two sides: the right one is in the shade.
+const fn shaded([dark, mid, light]: Ramp, side: usize) -> Ramp {
+    if side == 0 {
+        [dark, mid, light]
+    } else {
+        [INK, dark, mid]
+    }
+}
+
+/// Face of the high ground, two steps tall, aligned with the tile above it.
+/// Rows: for each zone, the bottom left side and the bottom right one.
+pub fn wall(c: &mut Canvas, row: usize, v: usize) {
+    let (zone, side) = (row / 2, row % 2);
+    let (rock, turf) = [
+        (ROCK, GRASS_MEADOW),
+        (ROCK, GRASS_FOREST),
+        (ROCK, GROUND_ROCKS),
+        (CINDER, GROUND_ASH),
+    ][zone];
+    let [dark, mid, light] = shaded(rock, side);
+    let turf = [turf[0], turf[usize::from(side == 0)]];
+    // Rocks side by side, each one split in two at some height.
+    let rocks: &[(i32, i32, i32)] = [
+        &[(0, 8, 14), (8, 15, 10), (15, 24, 16)] as &[_],
+        &[(0, 6, 10), (6, 16, 15), (16, 24, 11)],
+        &[(0, 10, 12), (10, 18, 17), (18, 24, 9)],
+        &[(0, 7, 16), (7, 17, 11), (17, 24, 14)],
+    ][v];
+    for &(left, right, split) in rocks {
+        for x in left..right {
+            let top = below(x);
+            let column = if side == 0 { x } else { 47 - x };
+            let mut put = |down: i32, color| c.dot((column, top + down), color);
+            let is_lit = x < left + (right - left) / 2;
+            for down in 0..2 * STEP {
+                let (start, end) = if down < split {
+                    (3, split)
+                } else {
+                    (split, 2 * STEP)
+                };
+                let is_gap = x == right - 1 || down == end - 1;
+                let color = if is_gap || down > 2 * STEP - 3 {
+                    dark
+                } else if down < start + 2 || is_lit && down < start + (end - start) * 2 / 3 {
+                    light
+                } else {
+                    mid
+                };
+                put(down, color);
+            }
+            // Turf hangs over the lip.
+            let hang = [3, 3, 5, 5, 4, 2, 2, 4, 6, 6, 5, 3][((x / 2 + v as i32 * 5) % 12) as usize];
+            for down in -1..hang {
+                put(down, turf[1]);
+            }
+            put(hang, turf[0]);
+        }
+    }
+}
+
+/// Masonry one step tall, under the sides of the stairs.
+pub fn low_wall(c: &mut Canvas, side: usize, v: usize) {
+    let [dark, mid, light] = shaded(ROCK, side);
+    for x in 0..24 {
+        let column = if side == 0 { x } else { 47 - x };
+        for down in -1..STEP {
+            let row = (down + 1) / 6;
+            let joint = (x + row * 5 + v as i32 * 3) % 11 == 0;
+            let color = match (down + 1) % 6 {
+                _ if joint => dark,
+                5 => dark,
+                0 => light,
+                _ => mid,
+            };
+            c.dot((column, below(x) + down), color);
+        }
+    }
+}
+
+/// A tile that climbs one step, in three smaller ones. It goes down to the
+/// right, or to the left. The anchor is the corner of the picture of the tile
+/// at the bottom.
+pub fn stairs(c: &mut Canvas, slope: usize, v: usize) {
+    const TREADS: i32 = 3;
+    const RISE: i32 = STEP / TREADS;
+    // Where a point is drawn: along the stairs and across, up to 24 for a whole
+    // tile, then its height.
+    let point = |along: i32, across: i32, height: i32| -> Point {
+        let x = along - across;
+        let x = if slope == 0 { 24 + x } else { 24 - x };
+        (x.min(47), (along + across) / 2 - height)
+    };
+    let front = shaded(ROCK, 1 - slope);
+    let flank = shaded(ROCK, slope);
+    // From the ground above to the first step.
+    c.poly(
+        &[
+            point(0, 0, STEP),
+            point(0, 24, STEP),
+            point(0, 24, STEP - RISE / 2),
+            point(0, 0, STEP - RISE / 2),
+        ],
+        front[1],
+    );
+    for tread in 0..TREADS {
+        let (from, to) = (tread * 24 / TREADS, (tread + 1) * 24 / TREADS);
+        let height = STEP - RISE / 2 - tread * RISE;
+        let mut quad = |a: Point, b: Point, c_: Point, d: Point, color| {
+            c.poly(&[a, b, c_, d], color);
+        };
+        // The side, down to the ground.
+        quad(
+            point(from, 24, height),
+            point(to, 24, height),
+            point(to, 24, 0),
+            point(from, 24, 0),
+            flank[1],
+        );
+        quad(
+            point(to, 0, height),
+            point(to, 24, height),
+            point(to, 24, height - RISE),
+            point(to, 0, height - RISE),
+            front[1],
+        );
+        quad(
+            point(from, 0, height),
+            point(to, 0, height),
+            point(to, 24, height),
+            point(from, 24, height),
+            ROCK[2],
+        );
+        // Worn edge and the shade of the step behind.
+        c.line(point(to, 0, height), point(to, 24, height), BONE[2]);
+        c.line(point(from, 0, height), point(from, 24, height), ROCK[1]);
+        // Cracks and moss.
+        let across = [5, 17, 11, 20][v] - tread * 3;
+        let (x, y) = point(from + 4, across, height);
+        c.line((x, y), (x + 2, y + 1), ROCK[1]);
+        if v as i32 == tread {
+            c.rect(point(to - 2, 21, height), 3, 2, LEAF[1]);
+        }
+    }
+}
+
+/// Shade on the ground at the foot of a wall: along the top right side of the
+/// tile, or along the top left one.
+pub fn wall_shadow(c: &mut Canvas, side: usize, _: usize) {
+    diamond(|p, u, w| {
+        let distance = [w, u][side];
+        let alpha = match distance {
+            ..8 => 90,
+            8..16 => 60,
+            16..24 => 30,
+            _ => return,
+        };
+        c.alpha(p, INK, alpha);
+    });
+}
+
+/// Edge of the high ground on its top right side or on its top left one, where
+/// the wall below cannot be seen: a dark line, then grass in full light.
+pub fn ridge(c: &mut Canvas, side: usize, _: usize) {
+    diamond(|p, u, w| match [w, u][side] {
+        ..3 => c.alpha(p, INK, 190),
+        3..7 => c.alpha(p, BONE[2], 70),
+        _ => {}
+    });
+}
+
 /// Seen from the island, beyond its edge.
 pub fn cloud(c: &mut Canvas, _: usize, v: usize) {
     let puffs: &[_] = match v {

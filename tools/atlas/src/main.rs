@@ -83,6 +83,12 @@ fn sheets() -> [(&'static str, Vec<Group>); 4] {
         // Under the bottom left and bottom right side of a tile.
         group("CLIFFS", 2, 4, (48, 72), (0, 0), scenery::cliff),
         group("CLOUDS", 1, 4, (190, 72), (95, 36), scenery::cloud),
+        // High ground: faces below the same two sides, and the way up.
+        group("WALLS", 8, 4, (48, 52), (0, 0), scenery::wall),
+        group("LOW_WALLS", 2, 4, (48, 38), (0, 0), scenery::low_wall),
+        group("STAIRS", 2, 4, (48, 38), (0, 12), scenery::stairs),
+        group("SHADOW_WALL", 2, 1, (48, 24), (0, 0), scenery::wall_shadow),
+        group("RIDGES", 2, 1, (48, 24), (0, 0), scenery::ridge),
     ];
     for (name, w, h) in [
         ("SHADOW_SMALL", 20, 9),
@@ -390,9 +396,9 @@ mod tests {
                             "clipped: {label}"
                         );
                     }
-                    if (sheet != "effects.png" && !group.name.starts_with("SHADOW"))
-                        || group.name.ends_with("ICONS")
-                    {
+                    // Shades and edges go over any ground.
+                    let is_shade = group.name.starts_with("SHADOW") || group.name == "RIDGES";
+                    if (sheet != "effects.png" && !is_shade) || group.name.ends_with("ICONS") {
                         assert!(
                             image.pixels().all(|p| matches!(p[3], 0 | 255)),
                             "blended: {label}"

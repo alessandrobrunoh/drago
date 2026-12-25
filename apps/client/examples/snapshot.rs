@@ -38,7 +38,7 @@ use drago_client::{
         spells::SpellId,
         status::Statuses,
     },
-    config::MAP_SEED,
+    config::{MAP_SEED, WORLD_SIZE},
     input::{Aiming, Pointer},
     items::{
         catalog::{ItemId, Slot},
@@ -50,7 +50,12 @@ use drago_client::{
     social::{ChatLine, Companion, Companions, Invitation, Party, Roster, Voice},
     state::AppState,
     ui::{inventory::InventoryWindow, settings::SettingsWindow},
-    world::{generate::generate, grid::Map, island::ISLAND},
+    world::{
+        generate::generate,
+        grid::{Map, Prop, Tile, tile_center, tile_of},
+        heights::{FLOOR, HIGHEST},
+        island::ISLAND,
+    },
 };
 
 /// The default window on a screen with double density.
@@ -138,8 +143,52 @@ const SCENES: &[Scene] = &[
         wait: 1.7,
     },
     Scene {
+        name: "stairs",
+        prepare: |world| {
+            go_to_tile(world, |map, at| {
+                map.tile(at).unwrap().stairs().is_some() && map.is_joined(at, at + IVec2::Y)
+            });
+        },
+        wait: 1.6,
+    },
+    Scene {
+        name: "behind_hill",
+        prepare: |world| go_to_tile(world, |map, at| map.is_covered(tile_center(at))),
+        wait: 1.6,
+    },
+    Scene {
+        name: "behind_tree",
+        prepare: |world| {
+            go_to_tile(world, |map, at| {
+                let front = map.tile(at + IVec2::ONE).and_then(Tile::prop);
+                matches!(front, Some(Prop::Oak | Prop::Pine))
+            });
+        },
+        wait: 1.6,
+    },
+    Scene {
+        name: "mountain",
+        prepare: |world| go_to_tile(world, |map, at| map.tile(at).unwrap().height() == HIGHEST),
+        wait: 1.6,
+    },
+    Scene {
+        name: "highground",
+        prepare: |world| {
+            // On the edge, aiming at who is below.
+            equip(world, ItemId::Bow);
+            go_to_tile(world, |map, at| {
+                map.tile(at).unwrap().height() == FLOOR && !map.is_joined(at, at + IVec2::X)
+            });
+            let here = player_position(world);
+            world.resource_mut::<Aiming>().0 = Some(SpellId::ArrowRain);
+            world.insert_resource(Mouse(Some(here + Vec2::new(1.6, 1.2))));
+        },
+        wait: 1.6,
+    },
+    Scene {
         name: "inventory",
         prepare: |world| {
+            world.resource_mut::<Aiming>().0 = None;
             let player = player(world);
             let mut inventory = world.get_mut::<Inventory>(player).unwrap();
             for id in ItemId::PLATE {
@@ -597,6 +646,20 @@ fn set_health<T: Component>(world: &mut World, value: f32) {
     }
 }
 
+/// On the free tile nearest to the start that passes a test.
+fn go_to_tile(world: &mut World, test: fn(&Map, IVec2) -> bool) {
+    let map = world.resource::<Map>();
+    let side = 8..WORLD_SIZE as i32 - 8;
+    let tile = side
+        .clone()
+        .flat_map(|y| side.clone().map(move |x| IVec2::new(x, y)))
+        .filter(|at| map.is_walkable(*at) && test(map, *at))
+        .min_by_key(|at| at.distance_squared(tile_of(map.start)))
+        .expect("a tile like this");
+    place_player(world, tile_center(tile));
+    set_health::<Player>(world, 4000.0);
+}
+
 /// Next to the nearest camp with an enemy of this kind.
 fn go_to_camp(world: &mut World, kind: ActorKind, distance: f32) {
     let map = world.resource::<Map>();
@@ -611,7 +674,7 @@ fn go_to_camp(world: &mut World, kind: ActorKind, distance: f32) {
         .expect("a camp of this kind");
     let position = (0..32)
         .map(|step| camp.position + Vec2::from_angle(step as f32 * 0.2) * distance)
-        .find(|spot| map.is_walkable(drago_client::world::grid::tile_of(*spot)))
+        .find(|spot| map.is_walkable(tile_of(*spot)))
         .unwrap_or(camp.position);
     place_player(world, position);
     set_health::<Player>(world, 4000.0);

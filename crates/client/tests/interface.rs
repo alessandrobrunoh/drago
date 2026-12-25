@@ -46,7 +46,7 @@ use drago_client::{
         minimap::Minimap,
         settings::SettingsWindow,
     },
-    world::{grid::Map, iso::to_screen},
+    world::grid::{Map, Prop, Slope, tile_center, tile_of},
 };
 
 /// The game as `main` starts it, on the menu.
@@ -286,13 +286,12 @@ impl Hands for Game {
 
     fn on_screen(&mut self, ground: Vec2) -> Vec2 {
         let world = self.app.world_mut();
+        let at = world.resource::<Map>().to_screen(ground);
         let (camera, transform) = world
             .query_filtered::<(&Camera, &GlobalTransform), With<Camera2d>>()
             .single(world)
             .unwrap();
-        camera
-            .world_to_viewport(transform, to_screen(ground).extend(0.0))
-            .unwrap()
+        camera.world_to_viewport(transform, at.extend(0.0)).unwrap()
     }
 }
 
@@ -335,6 +334,58 @@ fn play_walk_and_aim_a_spell() {
     assert!(game.resource::<Aiming>().0.is_some());
     game.click(spot, MouseButton::Right);
     assert_eq!(game.resource::<Aiming>().0, None);
+}
+
+#[test]
+fn a_tree_is_transparent_only_while_somebody_is_behind_it() {
+    let mut game = start();
+    let tree = tile_of(START) + IVec2::ONE;
+    let mut map = game.resource_mut::<Map>();
+    map.tile_mut(tree).unwrap().set_prop(Some(Prop::Oak));
+    game.click_text("Play");
+    game.seconds(0.5);
+    let is_faded = |game: &mut Game| {
+        let world = game.app.world_mut();
+        let mut sprites = world.query::<&Sprite>();
+        sprites
+            .iter(world)
+            .any(|sprite| sprite.color.alpha() == 0.25)
+    };
+    assert!(is_faded(&mut game));
+
+    let player = game.player();
+    game.place(player, START + Vec2::splat(4.0));
+    game.seconds(0.5);
+    assert!(!is_faded(&mut game));
+}
+
+#[test]
+fn a_click_on_high_ground_leads_up_the_stairs() {
+    let mut game = start();
+    let hill = tile_of(START) - IVec2::new(7, 0);
+    let mut map = game.resource_mut::<Map>();
+    for y in -2..=2 {
+        for x in -2..=2 {
+            let tile = map.tile_mut(hill + IVec2::new(x, y)).unwrap();
+            tile.set_height(2);
+        }
+    }
+    for y in -1..=1 {
+        for (x, low) in [(3, 1), (4, 0)] {
+            let tile = map.tile_mut(hill + IVec2::new(x, y)).unwrap();
+            tile.set_stairs(Slope::X, low);
+        }
+    }
+    game.click_text("Play");
+    game.steps(5);
+
+    let player = game.player();
+    let goal = tile_center(hill) + Vec2::new(0.0, 1.5);
+    let spot = game.on_screen(goal);
+    game.click(spot, MouseButton::Right);
+    game.seconds(4.0);
+    let position = game.get::<Position>(player).0;
+    assert!(position.distance(goal) < 0.3, "{position} is not {goal}");
 }
 
 #[test]

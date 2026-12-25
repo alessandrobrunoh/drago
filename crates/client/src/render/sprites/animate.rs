@@ -25,7 +25,7 @@ use crate::{
         effects::flight_time,
         frames,
     },
-    world::iso::{depth, to_screen},
+    world::{grid::Map, iso::to_screen},
 };
 
 const IDLE_FRAME: f32 = 0.17;
@@ -75,6 +75,7 @@ pub struct Visual {
 }
 
 pub(super) fn read_events(
+    map: Res<Map>,
     mut events: MessageReader<CombatEvent>,
     mut characters: Query<(&mut Visual, &Drawn, &ActorKind)>,
 ) {
@@ -100,12 +101,12 @@ pub(super) fn read_events(
                 let Ok((mut attacker, from, _)) = characters.get_mut(source) else {
                     continue;
                 };
-                let from = to_screen(from.0);
+                let from = map.to_screen(from.0);
                 if spell.def().look == Look::Slash {
                     attacker.freeze = HIT_STOP;
                 }
                 if let Ok((mut visual, at, kind)) = characters.get_mut(target) {
-                    let to = to_screen(at.0);
+                    let to = map.to_screen(at.0);
                     let force = if *kind == ActorKind::Dragon { 1.0 } else { 4.0 };
                     visual.blow = Some(Blow {
                         delay: flight_time(spell, from, to),
@@ -139,6 +140,7 @@ type Animated<'w, 's> = Query<
 
 pub(super) fn animate(
     time: Res<Time>,
+    map: Res<Map>,
     zoom: Res<Zoom>,
     focus: Res<Focus>,
     pointer: Res<Pointer>,
@@ -171,14 +173,14 @@ pub(super) fn animate(
             });
         }
 
-        let at = to_screen(drawn.0) + visual.push;
+        let at = map.to_screen(drawn.0) + visual.push;
         let place = if is_me {
             // Measured from the camera, or the two roundings would make it tremble.
             zoom.fit(at - focus.exact) + focus.fitted
         } else {
             zoom.fit(at)
         };
-        transform.translation = place.extend(depth(drawn.0));
+        transform.translation = place.extend(map.depth(drawn.0));
         let (view, flip_x) = view(visual.sector);
         let frame = frame_of(*kind, view, visual.frame);
         set_frame(&mut sprite, &mut anchor, frame, flip_x);

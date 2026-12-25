@@ -9,9 +9,10 @@ use bevy::{
 };
 
 use super::{
-    DrawSet, Drawn,
+    DrawSet,
     atlas::{Atlas, Frame, Sheet},
-    frames, snapped,
+    cover::{Cover, Rim},
+    frames, snapped, standing,
 };
 use crate::{
     actors::Position,
@@ -21,25 +22,15 @@ use crate::{
     world::{
         chunks::chunks_around,
         grid::{Ground, Map, Prop, Tile, chunk_of, tile_center},
-        iso::{LAYER_GROUND, TILE_WIDTH, depth, to_screen},
+        heights::FLOOR,
+        iso::{LAYER_GROUND, STEP_HEIGHT, TILE_HEIGHT, TILE_WIDTH, to_screen},
         random::{cell, layered_noise},
     },
 };
 
-/// Opacity of the scenery that hides the player.
-const SEE_THROUGH: f32 = 0.38;
-/// Seconds to become transparent or solid again.
-const FADE_TIME: f32 = 0.2;
-
 /// Everything drawn for one chunk.
 #[derive(Component)]
 struct InChunk(IVec2);
-
-/// Scenery that can hide the player.
-#[derive(Component)]
-struct Tall {
-    bounds: Rect,
-}
 
 #[derive(Resource)]
 struct GroundMaterial(Handle<ColorMaterial>);
@@ -60,13 +51,8 @@ pub struct GroundPlugin;
 
 impl Plugin for GroundPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<GroundMaterial>().add_systems(
-            Update,
-            (
-                update_chunks.in_set(DrawSet::Dress),
-                reveal_player.in_set(DrawSet::Effects),
-            ),
-        );
+        app.init_resource::<GroundMaterial>()
+            .add_systems(Update, update_chunks.in_set(DrawSet::Dress));
     }
 }
 
@@ -122,6 +108,7 @@ fn update_chunks(
     atlas: Res<Atlas>,
     player: Single<&Position, With<LocalPlayer>>,
     material: Res<GroundMaterial>,
+    mut materials: ResMut<Assets<ColorMaterial>>,
     mut meshes: ResMut<Assets<Mesh>>,
     drawn: Query<(Entity, &InChunk)>,
     mut last: Local<Option<IVec2>>,
@@ -142,10 +129,12 @@ fn update_chunks(
     }
     for &chunk in wanted.difference(&present) {
         let tiles = tiles_of(&map, chunk);
-        let ground = draw_chunk(&mut commands, &map, &atlas, chunk, &tiles);
-        // The ground of the nearer tiles covers what hangs behind it.
+        spawn_props(&mut commands, &map, &atlas, chunk, &tiles);
+        // High ground reaches over the chunks behind its own.
+        let nearer = 0.01 * chunk.element_sum() as f32;
         let layers = [
-            (ground, LAYER_GROUND),
+            (draw_ground(&map, &tiles), LAYER_GROUND + nearer),
+            // The ground of the nearer tiles covers what hangs behind it.
             (draw_cliffs(&map, &tiles), LAYER_GROUND - 1.0),
         ];
         for (quads, layer) in layers {
@@ -160,10 +149,35 @@ fn update_chunks(
                 DespawnOnExit(AppState::Playing),
             ));
         }
+        for &(at, tile) in tiles.iter().filter(|(at, _)| map.is_rim(*at)) {
+            let mut quads = Quads::default();
+            draw_tile(&mut quads, &map, at, tile);
+            draw_flat_prop(&mut quads, &map, at, tile);
+            // Each one becomes transparent on its own.
+            let Some(own) = materials.get(&material.0).cloned() else {
+                continue;
+            };
+            let corner = tile_corner(at, tile);
+            commands.spawn((
+                InChunk(chunk),
+                Rim,
+                Cover {
+                    bounds: Rect::from_corners(
+                        corner,
+                        corner + Vec2::new(TILE_WIDTH, -TILE_HEIGHT),
+                    ),
+                },
+                Mesh2d(meshes.add(quads.into_mesh())),
+                MeshMaterial2d(materials.add(own)),
+                Transform::from_xyz(0.0, 0.0, map.depth_of_tile(at)),
+                Visibility::Hidden,
+                DespawnOnExit(AppState::Playing),
+            ));
+        }
     }
 }
 
-/// The void is not a tile to draw.
+/// From the farthest to the nearest. The void is not a tile to draw.
 fn tiles_of(map: &Map, chunk: IVec2) -> Vec<(IVec2, Tile)> {
     let size = CHUNK_SIZE as i32;
     (0..size)
@@ -177,86 +191,136 @@ fn tiles_of(map: &Map, chunk: IVec2) -> Vec<(IVec2, Tile)> {
 fn draw_cliffs(map: &Map, tiles: &[(IVec2, Tile)]) -> Quads {
     let mut quads = Quads::default();
     for &(at, tile) in tiles {
-        for (side, offset) in [IVec2::Y, IVec2::X].into_iter().enumerate() {
+        for (side, offset) in FACING.into_iter().enumerate() {
             if map.tile(at + offset).is_some_and(Tile::is_void) {
                 let frame = &frames::CLIFFS[side][tile.variant()];
-                quads.push(frame, tile_corner(at), light(at));
+                quads.push(frame, tile_corner(at, tile), light(at, tile));
             }
         }
     }
     quads
 }
 
-/// Fills the ground mesh and creates the scenery that stands on it.
-fn draw_chunk(
+/// The two sides of a tile that face the player: bottom left and bottom right.
+const FACING: [IVec2; 2] = [IVec2::Y, IVec2::X];
+
+fn draw_ground(map: &Map, tiles: &[(IVec2, Tile)]) -> Quads {
+    let mut quads = Quads::default();
+    for &(at, tile) in tiles {
+        draw_tile(&mut quads, map, at, tile);
+    }
+    // Shadows and plants go over the ground of every nearby tile.
+    for &(at, tile) in tiles {
+        if let Some(prop) = tile.prop()
+            && let Some(shadow) = shadow(prop)
+        {
+            quads.push(shadow, snapped(map, prop_spot(at, prop)), 1.0);
+        }
+        draw_flat_prop(&mut quads, map, at, tile);
+    }
+    quads
+}
+
+/// The top of a tile, then the faces that go down from it.
+fn draw_tile(quads: &mut Quads, map: &Map, at: IVec2, tile: Tile) {
+    let corner = tile_corner(at, tile);
+    let light = light(at, tile);
+    let next = |offset: IVec2| map.tile(at + offset).filter(|next| !next.is_void());
+    if let Some(slope) = tile.stairs() {
+        let look = (cell(MAP_SEED ^ 13, at.x, at.y) * 4.0) as usize;
+        quads.push(&frames::STAIRS[slope as usize][look], corner, light);
+    } else {
+        quads.push(
+            &frames::TILES[material(tile)][tile.variant()],
+            corner,
+            light,
+        );
+        let sides = [IVec2::NEG_X, IVec2::X, IVec2::NEG_Y, IVec2::Y];
+        for (side, offset) in sides.into_iter().enumerate() {
+            if let Some(next) = next(offset)
+                && next.height() == tile.height()
+                && next.stairs().is_none()
+                && spreads_over(next, tile)
+            {
+                quads.push(&frames::EDGES[material(next)][side], corner, light);
+            }
+        }
+        for (side, offset) in [IVec2::NEG_Y, IVec2::NEG_X].into_iter().enumerate() {
+            let Some(next) = next(offset) else {
+                continue;
+            };
+            if next.height() > tile.height() {
+                quads.push(&frames::SHADOW_WALL[side][0], corner, 1.0);
+            } else if next.height() < tile.height() && !map.is_joined(at, at + offset) {
+                // The wall on that side is hidden: only its edge can be seen.
+                quads.push(&frames::RIDGES[side][0], corner, light);
+            }
+        }
+    }
+    for (side, offset) in FACING.into_iter().enumerate() {
+        let Some(next) = next(offset).filter(|_| !map.is_joined(at, at + offset)) else {
+            continue;
+        };
+        let mut done = 0;
+        let drop = tile.height().saturating_sub(next.height());
+        while done < drop {
+            let top = corner - Vec2::new(0.0, f32::from(done) * STEP_HEIGHT);
+            if drop - done >= FLOOR && tile.stairs().is_none() {
+                let row = tile.zone() as usize * 2 + side;
+                quads.push(&frames::WALLS[row][tile.variant()], top, light);
+                done += FLOOR;
+            } else {
+                quads.push(&frames::LOW_WALLS[side][tile.variant()], top, light);
+                done += 1;
+            }
+        }
+    }
+}
+
+fn draw_flat_prop(quads: &mut Quads, map: &Map, at: IVec2, tile: Tile) {
+    if let Some(prop) = tile.prop().filter(|prop| lies_flat(*prop)) {
+        let frame = &frames::PROPS[prop as usize][tile.variant()];
+        let spot = snapped(map, prop_spot(at, prop));
+        quads.push(frame, spot, light(at, tile));
+    }
+}
+
+/// Creates the scenery that characters can walk behind.
+fn spawn_props(
     commands: &mut Commands,
     map: &Map,
     atlas: &Atlas,
     chunk: IVec2,
     tiles: &[(IVec2, Tile)],
-) -> Quads {
-    let mut quads = Quads::default();
-    for &(at, tile) in tiles {
-        let corner = tile_corner(at);
-        let light = light(at);
-        let own = material(tile);
-        quads.push(&frames::TILES[own][tile.variant()], corner, light);
-        let sides = [IVec2::NEG_X, IVec2::X, IVec2::NEG_Y, IVec2::Y];
-        for (side, offset) in sides.into_iter().enumerate() {
-            let Some(next) = map.tile(at + offset) else {
-                continue;
-            };
-            if !next.is_void() && spreads_over(next, tile) {
-                quads.push(&frames::EDGES[material(next)][side], corner, light);
-            }
-        }
-    }
-    // Shadows and plants go over the ground of every nearby tile.
-    for &(at, tile) in tiles {
-        let Some(prop) = tile.prop() else { continue };
-        let spot = prop_spot(at, prop);
-        if let Some(shadow) = shadow(prop) {
-            quads.push(shadow, snapped(spot), 1.0);
-        }
-        let frame = &frames::PROPS[prop as usize][tile.variant()];
-        if lies_flat(prop) {
-            quads.push(frame, snapped(spot), light(at));
-        } else {
-            spawn_prop(commands, atlas, chunk, prop, frame, spot, light(at));
-        }
-    }
-    quads
-}
-
-fn spawn_prop(
-    commands: &mut Commands,
-    atlas: &Atlas,
-    chunk: IVec2,
-    prop: Prop,
-    frame: &Frame,
-    spot: Vec2,
-    light: f32,
 ) {
-    let (mut sprite, anchor) = atlas.sprite(Sheet::Environment, frame);
-    sprite.color = Color::srgb(light, light, light);
-    let at = snapped(spot);
-    let mut entity = commands.spawn((
-        InChunk(chunk),
-        sprite,
-        anchor,
-        Transform::from_translation(at.extend(depth(spot))),
-        DespawnOnExit(AppState::Playing),
-    ));
-    if prop.is_tall() {
-        entity.insert(Tall {
-            bounds: frame.bounds(at),
-        });
+    for &(at, tile) in tiles {
+        let Some(prop) = tile.prop().filter(|prop| !lies_flat(*prop)) else {
+            continue;
+        };
+        let frame = &frames::PROPS[prop as usize][tile.variant()];
+        let (mut sprite, anchor) = atlas.sprite(Sheet::Environment, frame);
+        let light = light(at, tile);
+        sprite.color = Color::srgb(light, light, light);
+        let place = standing(map, prop_spot(at, prop));
+        let mut entity = commands.spawn((
+            InChunk(chunk),
+            sprite,
+            anchor,
+            place,
+            DespawnOnExit(AppState::Playing),
+        ));
+        if prop.is_tall() {
+            entity.insert(Cover {
+                bounds: frame.bounds(place.translation.truncate()),
+            });
+        }
     }
 }
 
 /// Top left corner of the picture of a tile.
-fn tile_corner(at: IVec2) -> Vec2 {
-    to_screen(at.as_vec2()) - Vec2::new(TILE_WIDTH / 2.0, 0.0)
+fn tile_corner(at: IVec2, tile: Tile) -> Vec2 {
+    let lift = f32::from(tile.height()) * STEP_HEIGHT;
+    to_screen(at.as_vec2()) + Vec2::new(-TILE_WIDTH / 2.0, lift)
 }
 
 /// Row of [`frames::TILES`].
@@ -284,10 +348,11 @@ fn spreads_over(next: Tile, tile: Tile) -> bool {
     rank(next) > rank(tile)
 }
 
-/// Wide, soft patches of lighter and darker ground.
-fn light(at: IVec2) -> f32 {
+/// Wide, soft patches of lighter and darker ground. High ground is nearer to
+/// the light.
+fn light(at: IVec2, tile: Tile) -> f32 {
     let noise = layered_noise(MAP_SEED ^ 77, at.x as f32 / 9.0, at.y as f32 / 9.0);
-    0.86 + 0.2 * noise
+    0.86 + 0.2 * noise + 0.04 * f32::from(tile.height())
 }
 
 /// Slightly off the middle of the tile, so that rows are not visible.
@@ -316,26 +381,5 @@ fn shadow(prop: Prop) -> Option<&'static Frame> {
         }
         Prop::Stump | Prop::Bush | Prop::Fern => Some(&frames::SHADOW_SMALL[0][0]),
         _ => None,
-    }
-}
-
-/// Trees and rocks in front of the player become transparent.
-fn reveal_player(
-    time: Res<Time>,
-    player: Single<&Drawn, With<LocalPlayer>>,
-    mut scenery: Query<(&Tall, &Transform, &mut Sprite)>,
-) {
-    let feet = snapped(player.0);
-    let body = Rect::from_corners(feet + Vec2::new(-7.0, 3.0), feet + Vec2::new(7.0, 30.0));
-    let step = time.delta_secs() / FADE_TIME;
-    for (tall, transform, mut sprite) in &mut scenery {
-        let hides = transform.translation.z > depth(player.0)
-            && !tall.bounds.inflate(-4.5).intersect(body).is_empty();
-        let alpha = sprite.color.alpha();
-        let target = if hides { SEE_THROUGH } else { 1.0 };
-        if alpha != target {
-            let next = alpha + (target - alpha).clamp(-step, step);
-            sprite.color.set_alpha(next);
-        }
     }
 }
