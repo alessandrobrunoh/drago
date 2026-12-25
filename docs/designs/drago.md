@@ -848,6 +848,7 @@ Tutti i file sono da creare.
 | `tests/dragon.rs` | Cassa chiusa con il drago vivo, avviso a 55 secondi, ricomparsa a 60, vita piena se il giocatore muore o esce | CUJ 2 e CUJ 4 |
 | `tests/interface.rs` | Play, camminata, mira, trascinamento, scelta della spell e cassa, con eventi di mouse e tastiera | Prova l'intero gioco, disegno compreso, senza finestra |
 | `examples/snapshot.rs` | Foto di 26 scene preparate | Controllare l'aspetto dopo una modifica |
+| `examples/trailer.rs` | Video di sette scene, giocate con mouse e tastiera simulati | Mostrare il gioco, e rifare il video dopo una modifica |
 | `examples/benchmark.rs` | Fotogrammi al secondo e RAM nel caso peggiore | Verifica dei limiti misurabili |
 
 ### Verification Plan

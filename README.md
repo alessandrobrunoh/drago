@@ -129,9 +129,13 @@ cargo test --workspace --features dev
 cargo clippy --workspace --all-targets --features dev -- -D warnings
 cargo fmt --all --check
 cargo run --features dev --example snapshot    # foto delle scene in target/snapshots
+cargo run --features dev --example trailer     # video del gioco in target/trailer.mp4
 ```
 
 I test usano un PostgreSQL temporaneo, creato e cancellato da loro.
+
+Il video richiede `ffmpeg`. Per rifarne solo una parte:
+`cargo run --features dev --example trailer -- target/drago.mp4 dragon`.
 
 ## Grafica
 
