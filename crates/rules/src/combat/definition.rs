@@ -172,9 +172,9 @@ impl SpellDef {
             }
         };
         let aim = match self.targeting {
-            Targeting::Caster => "Su di te".to_owned(),
+            // Players have no allies but themselves.
+            Targeting::Caster | Targeting::Unit(Side::Allied) => "Su di te".to_owned(),
             Targeting::Unit(Side::Hostile) => format!("Un nemico entro {}", number(self.range)),
-            Targeting::Unit(Side::Allied) => format!("Un alleato entro {}", number(self.range)),
             Targeting::Ground => format!("Un punto entro {}", number(self.range)),
             Targeting::Direction => "In una direzione".to_owned(),
         };

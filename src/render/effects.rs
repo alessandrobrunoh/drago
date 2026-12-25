@@ -16,7 +16,7 @@ use super::{
     sprites::height,
 };
 use crate::{
-    actors::{ActorKind, Faction},
+    actors::ActorKind,
     combat::{
         cast::{ActiveSpell, Casting, CombatEvent, step_area},
         definition::{Look, Shape, Targeting},
@@ -383,7 +383,7 @@ fn show_numbers(
     zoom: Res<Zoom>,
     mut sparks: Sparks,
     mut events: MessageReader<CombatEvent>,
-    characters: Query<(&Drawn, &ActorKind, &Faction)>,
+    characters: Query<(&Drawn, &ActorKind, Has<LocalPlayer>)>,
 ) {
     const HURT: Color = Color::srgb(1.0, 0.36, 0.32);
     const DEALT: Color = Color::srgb(1.0, 0.95, 0.82);
@@ -394,10 +394,8 @@ fn show_numbers(
     for event in events.read() {
         let (target, text, color, size) = match *event {
             CombatEvent::Damaged { target, amount } => {
-                let color = match characters.get(target) {
-                    Ok((_, _, Faction::Player)) => HURT,
-                    _ => DEALT,
-                };
+                let is_me = characters.get(target).is_ok_and(|(_, _, is_me)| is_me);
+                let color = if is_me { HURT } else { DEALT };
                 let size = if amount >= 150.0 { 14.0 } else { 10.0 };
                 (target, format!("{amount:.0}"), color, size)
             }

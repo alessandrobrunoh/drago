@@ -275,6 +275,32 @@ fn play_walk_and_aim_a_spell() {
 }
 
 #[test]
+fn aim_at_another_player() {
+    let mut game = start_playing();
+    let me = game.player();
+    let other = game.guest(7, START + Vec2::X * 2.0);
+    game.steps(5);
+    let spot = game.on_screen(START + Vec2::X * 2.0);
+    let full = game.health(other);
+    game.press(KeyCode::KeyW);
+    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::StunningBlow));
+    game.click(spot, MouseButton::Left);
+    game.seconds(1.0);
+    let wounded = game.health(other);
+    assert!(wounded < full);
+
+    // Healing while pointing at somebody else is still for oneself.
+    game.wield(me, 1);
+    game.set_health(me, 500.0);
+    game.press(KeyCode::KeyW);
+    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::Heal));
+    game.click(spot, MouseButton::Left);
+    game.seconds(1.0);
+    assert!(game.health(me) > 500.0);
+    assert_eq!(game.health(other), wounded);
+}
+
+#[test]
 fn write_name_and_password() {
     let mut game = start();
     // Nobody answers on this port.

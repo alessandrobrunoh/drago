@@ -133,7 +133,7 @@ fn a_stun_interrupts_a_cast_and_starts_the_cooldown() {
 }
 
 #[test]
-fn the_holy_circle_heals_friends_and_hurts_enemies() {
+fn the_holy_circle_heals_the_caster_and_hurts_enemies() {
     let mut game = Game::new();
     let player = game.player();
     let enemy = game.dummy(ActorKind::Goblin, START + Vec2::X * 2.0);

@@ -314,7 +314,8 @@ danno = valore della spell
 Ogni personaggio appartiene a una fazione: giocatore o nemici. Una spell colpisce
 i bersagli ostili o alleati rispetto a chi la lancia. Per questo il soffio di
 fuoco ferisce il giocatore quando lo usa il drago, e il drago quando lo usa il
-giocatore.
+giocatore. Nel gioco online i giocatori sono ostili tra loro: vedi
+[multiplayer.md](multiplayer.md).
 
 ### Nemici e drago
 
@@ -567,7 +568,7 @@ Distanze in caselle, tempi in secondi. "Potenza" moltiplica danni e cure.
 | Arco | W | Pioggia di frecce | Punto entro 8, cerchio raggio 2,5 | 3 passi ogni 0,5: 45 danni | 9 |
 | Arco | E | Freccia perforante | Direzione, linea 10x1 | 280 danni, danni subiti +20% per 5 | 25 |
 | Bastone sacro | Q | Luce | Unità ostile entro 7 | 75 danni | 2 |
-| Bastone sacro | W | Cura | Unità alleata entro 7, anche se stessi | cura 200 | 10 |
+| Bastone sacro | W | Cura | Se stessi; per lo sciamano un compagno entro 7 | cura 200 | 10 |
 | Bastone sacro | E | Cerchio sacro | Punto entro 6, cerchio raggio 3 | 5 passi ogni 1: 70 danni agli ostili, cura 60 agli alleati | 30 |
 | Lancia del drago | Q | Artiglio | Direzione, cono 60°, lungo 3 | 65 danni | 2 |
 | Lancia del drago | W | Scaglie | Se stessi | danni subiti -30% per 5 | 14 |

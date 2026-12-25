@@ -161,6 +161,40 @@ fn two_people_fight_the_same_dragon() {
 }
 
 #[test]
+fn two_people_fight_each_other() {
+    let mut net = Network::new();
+    let anna = net.join(1, START);
+    let bruno = net.join(2, START + Vec2::X * 5.0);
+    net.people[anna].order(take_bow());
+    net.until("Anna sees Bruno and has the bow", |net| {
+        net.people[anna].player(2).is_some()
+            && net.on_server::<Held>(1) == Some(Held(Some(ItemId::Bow)))
+    });
+    let target = net.people[anna].player(2).unwrap();
+    net.people[anna].order(PlayerCommand::Cast {
+        spell: SpellId::Arrow,
+        aim: Aim {
+            point: START,
+            unit: Some(target),
+        },
+    });
+    net.until("both see the wound", |net| {
+        net.people.iter_mut().all(|person| {
+            let bruno = person.player(2).unwrap();
+            person.get::<Health>(bruno).unwrap().fraction() < 1.0
+        })
+    });
+
+    // Whoever was hit cannot save themselves by closing the game.
+    net.people.remove(bruno);
+    net.until("the server notices", |net| {
+        net.on_server::<Controller>(2) == Some(Controller(None))
+    });
+    net.seconds(1.0);
+    assert!(find(&mut net.server, 2).is_some());
+}
+
+#[test]
 fn the_game_works_with_fifty_milliseconds_of_delay() {
     // Twenty-five in each direction.
     let mut net = Network::with_delay(Duration::from_millis(25));

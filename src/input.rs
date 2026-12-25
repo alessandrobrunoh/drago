@@ -3,7 +3,7 @@
 use bevy::{ecs::system::SystemParam, picking::hover::HoverMap, prelude::*, window::PrimaryWindow};
 
 use crate::{
-    actors::{ActorKind, Faction, player::PlayerCommand},
+    actors::{ActorKind, Faction, player::PlayerCommand, side_of},
     combat::{
         cast::{Aim, Cooldowns},
         damage::Dead,
@@ -89,20 +89,19 @@ struct Targets<'w, 's> {
         Without<Dead>,
     >,
     items: Query<'w, 's, (Entity, &'static Transform), With<GroundItem>>,
-    player: Query<'w, 's, Entity, With<LocalPlayer>>,
+    player: Query<'w, 's, (Entity, &'static Faction), With<LocalPlayer>>,
 }
 
 impl Targets<'_, '_> {
     /// Character of the wanted side nearest to the mouse, within a tolerance.
     fn character(&self, mouse: Vec2, side: Side) -> Option<Entity> {
-        let wanted = match side {
-            Side::Hostile => Faction::Enemies,
-            Side::Allied => Faction::Player,
-        };
+        let (me, my_faction) = self.player.single().ok()?;
         let nearest = self
             .characters
             .iter()
-            .filter(|(_, _, faction, _)| **faction == wanted)
+            .filter(|(entity, _, faction, _)| {
+                side_of((me, *my_faction), (*entity, **faction)) == side
+            })
             .map(|(entity, kind, _, drawn)| {
                 let half = if *kind == ActorKind::Dragon {
                     52.0
@@ -120,8 +119,8 @@ impl Targets<'_, '_> {
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(entity, _)| entity);
         // Healing without pointing at anybody is for oneself.
-        nearest.or_else(|| match side {
-            Side::Allied => self.player.single().ok(),
+        nearest.or(match side {
+            Side::Allied => Some(me),
             Side::Hostile => None,
         })
     }

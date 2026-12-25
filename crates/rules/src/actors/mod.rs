@@ -18,6 +18,7 @@ use crate::{
     combat::{
         cast::Cooldowns,
         damage::{Health, Power},
+        definition::Side,
         spells::SpellId,
         status::Statuses,
     },
@@ -45,6 +46,17 @@ pub struct Speed(pub f32);
 pub enum Faction {
     Player,
     Enemies,
+}
+
+/// How the second character stands towards the first. Small enemies and dragon
+/// help each other, while every player is alone against everybody.
+pub fn side_of(from: (Entity, Faction), other: (Entity, Faction)) -> Side {
+    let are_companions = from.1 == Faction::Enemies && other.1 == Faction::Enemies;
+    if from.0 == other.0 || are_companions {
+        Side::Allied
+    } else {
+        Side::Hostile
+    }
 }
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

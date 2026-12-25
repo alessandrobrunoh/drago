@@ -13,7 +13,7 @@ use drago_rules::{
     combat::{
         cast::{Aim, Casting, Cooldowns},
         damage::{Dead, Health},
-        spells::SpellId,
+        spells::{STUNNED, SpellId},
     },
     items::{
         catalog::{ItemId, Slot},
@@ -170,15 +170,52 @@ fn enemies_choose_the_nearest_living_player() {
 }
 
 #[test]
-fn players_do_not_hurt_each_other() {
+fn players_fight_each_other() {
     let mut game = Game::new();
     let host = game.player();
     let guest = game.guest(7, START + Vec2::X);
     game.steps(2);
+    let full = game.health(host);
+
+    // In an area, and as the chosen target.
     game.cast(host, SpellId::Slash, START + Vec2::X, None);
     game.seconds(1.0);
-    assert!(!game.get::<Cooldowns>(host).is_ready(SpellId::Slash));
-    assert_eq!(game.get::<Health>(guest).fraction(), 1.0);
+    let wounded = game.health(guest);
+    assert!(wounded < full);
+    assert_eq!(game.health(host), full, "nobody hurts themselves");
+    game.cast(host, SpellId::StunningBlow, START, Some(guest));
+    game.seconds(1.0);
+    assert!(game.health(guest) < wounded);
+    assert!(game.has_status(guest, &STUNNED));
+
+    // Who dies comes back at the start with the same items.
+    game.place(guest, START + Vec2::Y * 2.0);
+    game.set_health(guest, 1.0);
+    game.cast(host, SpellId::Whirlwind, START, None);
+    game.seconds(1.0);
+    assert!(game.has::<Dead>(guest));
+    game.place(host, START + Vec2::X * 20.0);
+    game.seconds(3.5);
+    assert!(!game.has::<Dead>(guest));
+    assert_eq!(game.get::<Position>(guest).0, START);
+    assert_eq!(game.weapon(guest), Some(ItemId::Sword));
+}
+
+#[test]
+fn healing_is_only_for_oneself() {
+    let mut game = Game::new();
+    let host = game.player();
+    let guest = game.guest(7, START + Vec2::X);
+    game.steps(2);
+    game.set_health(host, 500.0);
+    game.set_health(guest, 500.0);
+    game.cast(host, SpellId::Heal, START, Some(guest));
+    game.seconds(1.0);
+    assert_eq!(game.health(guest), 500.0);
+
+    game.cast(host, SpellId::HolyCircle, START, None);
+    game.seconds(6.0);
+    assert!(game.health(host) > 500.0 && game.health(guest) < 500.0);
 }
 
 #[test]

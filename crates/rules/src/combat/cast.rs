@@ -13,7 +13,7 @@ use super::{
     status::{self, Statuses},
 };
 use crate::{
-    actors::{Body, Facing, Faction, Mover, Position},
+    actors::{Body, Facing, Faction, Mover, Position, side_of},
     state::AppState,
 };
 
@@ -183,7 +183,7 @@ pub(super) fn start_casts(
     mut commands: Commands,
     mut requests: MessageReader<CastRequest>,
     mut casters: Caster,
-    targets: Query<(&Position, &Faction, &Body), Without<Dead>>,
+    targets: Query<(Entity, &Position, &Faction, &Body), Without<Dead>>,
 ) {
     for request in requests.read() {
         let def = request.spell.def();
@@ -197,12 +197,13 @@ pub(super) fn start_casts(
         }
         let mut aim = request.aim;
         if let Targeting::Unit(side) = def.targeting {
-            let Some((target, other, body)) = aim.unit.and_then(|unit| targets.get(unit).ok())
+            let Some((unit, target, other, body)) =
+                aim.unit.and_then(|unit| targets.get(unit).ok())
             else {
                 continue;
             };
             let in_range = position.0.distance(target.0) <= def.range + body.0;
-            if side_of(*faction, *other) != side || !in_range {
+            if side_of((request.caster, *faction), (unit, *other)) != side || !in_range {
                 continue;
             }
             aim.point = target.0;
@@ -218,14 +219,6 @@ pub(super) fn start_casts(
             aim,
             elapsed: 0.0,
         });
-    }
-}
-
-fn side_of(caster: Faction, other: Faction) -> Side {
-    if caster == other {
-        Side::Allied
-    } else {
-        Side::Hostile
     }
 }
 
@@ -349,7 +342,9 @@ pub(super) fn run_spells(
                     Shape::Unit => Some(*target) == single,
                     _ => area.touches(position.0, body.0),
                 })
-                .map(|(target, _, _, other, ..)| (target, side_of(faction, *other)))
+                .map(|(target, _, _, other, ..)| {
+                    (target, side_of((active.caster, faction), (target, *other)))
+                })
                 .collect();
             events.write(CombatEvent::Step {
                 spell: active.spell,

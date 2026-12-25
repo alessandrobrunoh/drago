@@ -11,8 +11,17 @@ punto con gli stessi oggetti.
 
 *   Login con Discord, server online, prova con 200 giocatori finti, più zone.
 *   Eventi di gioco in Parquet su S3, analizzati con DuckDB.
-*   Combattimento tra giocatori. **Domanda aperta:** chi può attaccare chi.
-    Finché non c'è una risposta, i giocatori sono alleati.
+*   Gruppi e gilde.
+
+## Combattimento tra giocatori
+
+*   Tutti contro tutti, in tutta la mappa. Non ci sono zone sicure.
+*   Nessuno ha alleati: cure e potenziamenti valgono solo per chi li lancia.
+*   Le spell degli altri giocatori si vedono in rosso a terra, come quelle dei
+    nemici.
+*   Chi muore torna al punto di partenza dopo 3 secondi, con tutti i suoi oggetti.
+*   La regola sta in `side_of` (`crates/rules/src/actors/mod.rs`). Gruppi e gilde
+    andranno aggiunti lì.
 
 ## Parti
 
