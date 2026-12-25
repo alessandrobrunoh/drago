@@ -1,0 +1,320 @@
+//! Face, name, health and mana in the top left corner: ours, and next to it
+//! those of the selected character.
+
+use bevy::{ecs::system::SystemParam, prelude::*};
+
+use super::{EDGE, GREEN, INK, RED, TEXT, label, set_text, shown};
+use crate::{
+    actors::{ActorKind, Allegiance, Player, Stance, side_of},
+    combat::{damage::Health, definition::Side, mana::Mana},
+    online::LocalPlayer,
+    render::{
+        DrawSet,
+        atlas::{Atlas, Sheet},
+        names::name_color,
+        sprites::portrait,
+    },
+    selection::Selection,
+    state::AppState,
+};
+
+/// Inside of the square with the face.
+const FACE: f32 = 48.0;
+/// Name and bars. Two badges must end before the bar of the dragon.
+const WIDTH: f32 = 118.0;
+const BLUE: Color = Color::srgb_u8(62, 118, 214);
+
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+enum Owner {
+    Me,
+    Selected,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Measure {
+    Health,
+    Mana,
+}
+
+#[derive(Component)]
+struct Badge(Owner);
+#[derive(Component)]
+struct Face(Owner);
+#[derive(Component)]
+struct NameText(Owner);
+#[derive(Component)]
+struct Meter(Owner, Measure);
+#[derive(Component)]
+struct Fill(Owner, Measure);
+#[derive(Component)]
+struct Amount(Owner, Measure);
+
+pub struct BadgesPlugin;
+
+impl Plugin for BadgesPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(OnEnter(AppState::Playing), spawn)
+            .add_systems(
+                Update,
+                (show_faces, write_names, fill_meters)
+                    .after(DrawSet::Input)
+                    .run_if(in_state(AppState::Playing)),
+            );
+    }
+}
+
+fn spawn(mut commands: Commands, atlas: Res<Atlas>) {
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(14),
+                top: px(14),
+                column_gap: px(8),
+                ..default()
+            },
+            Pickable::IGNORE,
+            DespawnOnExit(AppState::Playing),
+        ))
+        .with_children(|row| {
+            spawn_badge(row, &atlas, Owner::Me);
+            spawn_badge(row, &atlas, Owner::Selected);
+        });
+}
+
+fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Owner) {
+    row.spawn((
+        Badge(owner),
+        Node {
+            padding: px(5).all(),
+            column_gap: px(7),
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        BackgroundColor(INK.with_alpha(0.78)),
+        Visibility::Hidden,
+        Pickable::IGNORE,
+    ))
+    .with_children(|badge| {
+        badge
+            .spawn((
+                Node {
+                    width: px(FACE + 4.0),
+                    height: px(FACE + 4.0),
+                    border: px(2).all(),
+                    overflow: Overflow::clip(),
+                    ..default()
+                },
+                BackgroundColor(Color::srgb_u8(74, 66, 98)),
+                BorderColor::all(EDGE),
+                Pickable::IGNORE,
+            ))
+            .with_child((
+                Face(owner),
+                Node::default(),
+                atlas.picture(Sheet::Characters, portrait(ActorKind::Player).frame),
+                Pickable::IGNORE,
+            ));
+        badge
+            .spawn((
+                Node {
+                    width: px(WIDTH),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(2),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|column| {
+                column
+                    .spawn((
+                        Node {
+                            // A long name is cut, and moves nothing.
+                            height: px(20),
+                            align_items: AlignItems::Center,
+                            overflow: Overflow::clip(),
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_child((
+                        NameText(owner),
+                        label(atlas, "", 21.0, TEXT),
+                        TextLayout::no_wrap(),
+                    ));
+                spawn_meter(column, atlas, owner, Measure::Health);
+                spawn_meter(column, atlas, owner, Measure::Mana);
+            });
+    });
+}
+
+fn spawn_meter(column: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Owner, measure: Measure) {
+    column
+        .spawn((
+            Meter(owner, measure),
+            Node {
+                height: px(16),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            BackgroundColor(INK),
+            Pickable::IGNORE,
+        ))
+        .with_children(|meter| {
+            meter.spawn((
+                Fill(owner, measure),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    top: px(0),
+                    width: percent(100),
+                    height: percent(100),
+                    border: px(3).top(),
+                    ..default()
+                },
+                BackgroundColor::default(),
+                Pickable::IGNORE,
+            ));
+            meter.spawn((Amount(owner, measure), label(atlas, "", 17.0, TEXT)));
+        });
+}
+
+type Character = (
+    &'static ActorKind,
+    Allegiance,
+    Option<&'static Player>,
+    &'static Health,
+    Option<&'static Mana>,
+);
+
+/// The characters that have a badge.
+#[derive(SystemParam)]
+struct Shown<'w, 's> {
+    selection: Res<'w, Selection>,
+    me: Query<'w, 's, Entity, With<LocalPlayer>>,
+    characters: Query<'w, 's, Character>,
+}
+
+impl Shown<'_, '_> {
+    fn get(
+        &self,
+        owner: Owner,
+    ) -> Option<<Character as bevy::ecs::query::QueryData>::Item<'_, '_>> {
+        let entity = match owner {
+            Owner::Me => self.me.single().ok(),
+            Owner::Selected => self.selection.0,
+        };
+        self.characters.get(entity?).ok()
+    }
+
+    fn is_friend(&self, owner: Owner) -> bool {
+        let stance = |owner| self.get(owner).map(|(_, stance, ..)| Stance::from(stance));
+        match (stance(Owner::Me), stance(owner)) {
+            (Some(me), Some(other)) => side_of(me, other) == Side::Allied,
+            _ => false,
+        }
+    }
+
+    fn measure(&self, owner: Owner, measure: Measure) -> Option<(f32, f32)> {
+        let (.., health, mana) = self.get(owner)?;
+        match measure {
+            Measure::Health => Some((health.current, health.max)),
+            Measure::Mana => mana.map(|mana| (mana.current, mana.max)),
+        }
+    }
+}
+
+fn show_faces(
+    people: Shown,
+    atlas: Res<Atlas>,
+    mut badges: Query<(&Badge, &mut Visibility)>,
+    mut faces: Query<(&Face, &mut Node, &mut ImageNode)>,
+) {
+    for (badge, mut visibility) in &mut badges {
+        visibility.set_if_neq(shown(people.get(badge.0).is_some()));
+    }
+    for (face, mut node, mut image) in &mut faces {
+        let Some((kind, ..)) = people.get(face.0) else {
+            continue;
+        };
+        let portrait = portrait(*kind);
+        let corner = Vec2::splat(FACE / 2.0) - portrait.middle * portrait.zoom;
+        let size = portrait.frame.size() * portrait.zoom;
+        node.set_if_neq(Node {
+            position_type: PositionType::Absolute,
+            left: px(corner.x),
+            top: px(corner.y),
+            width: px(size.x),
+            height: px(size.y),
+            ..default()
+        });
+        let rect = Some(portrait.frame.rect());
+        if image.rect != rect {
+            image.image = atlas.image(portrait.sheet);
+            image.rect = rect;
+        }
+    }
+}
+
+fn write_names(people: Shown, mut names: Query<(&NameText, &mut Text, &mut TextColor)>) {
+    let me = people.get(Owner::Me).map(|(_, me, ..)| Stance::from(me));
+    for (name, mut text, mut color) in &mut names {
+        let Some((kind, stance, player, ..)) = people.get(name.0) else {
+            continue;
+        };
+        let name = match player {
+            Some(player) if !player.name.is_empty() => &player.name,
+            // Titles such as "the ashen one" do not fit.
+            _ => kind.def().name.split(',').next().unwrap_or_default(),
+        };
+        set_text(&mut text, name.to_owned());
+        color.set_if_neq(TextColor(name_color(me, stance.into())));
+    }
+}
+
+fn fill_meters(
+    people: Shown,
+    mut meters: Query<(&Meter, &mut Node), Without<Fill>>,
+    mut fills: Query<(&Fill, &mut Node, &mut BackgroundColor, &mut BorderColor)>,
+    mut amounts: Query<(&Amount, &mut Text)>,
+) {
+    for (meter, mut node) in &mut meters {
+        // Enemies have no mana.
+        let display = if people.measure(meter.0, meter.1).is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != display {
+            node.display = display;
+        }
+    }
+    for (fill, mut node, mut color, mut edge) in &mut fills {
+        if let Some((current, max)) = people.measure(fill.0, fill.1) {
+            let width = percent((current / max).clamp(0.0, 1.0) * 100.0);
+            if node.width != width {
+                node.width = width;
+            }
+        }
+        let wanted = match fill.1 {
+            Measure::Mana => BLUE,
+            Measure::Health if people.is_friend(fill.0) => GREEN,
+            Measure::Health => RED,
+        };
+        if color.0 != wanted {
+            color.0 = wanted;
+            *edge = BorderColor::all(wanted.lighter(0.1));
+        }
+    }
+    for (amount, mut text) in &mut amounts {
+        if let Some((current, max)) = people.measure(amount.0, amount.1) {
+            // Whoever has a little health left is not at zero.
+            let current = match amount.1 {
+                Measure::Health => current.ceil(),
+                Measure::Mana => current.floor(),
+            };
+            set_text(&mut text, format!("{current:.0} / {max:.0}"));
+        }
+    }
+}

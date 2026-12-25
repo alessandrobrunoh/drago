@@ -151,7 +151,7 @@ fn spawn_points(bar: &mut ChildSpawnerCommands, atlas: &Atlas) {
         let side = |team: Team| {
             (
                 Node {
-                    // Wider, the bar would touch the name of the place.
+                    // Wider, the bar would touch the badge of who is selected.
                     width: px(124),
                     justify_content: JustifyContent::Center,
                     ..default()

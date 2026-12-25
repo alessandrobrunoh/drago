@@ -26,7 +26,7 @@ use bevy_replicon::prelude::FromClient;
 use common::{ARENA, Game, START};
 use drago_client::{
     ClientPlugin, RulesPlugin,
-    actors::{ActorKind, Facing, Player, Position},
+    actors::{ActorKind, Facing, Player, Position, player::Order},
     battle::{Battle, Phase, Score, Standing, Standings, Team},
     combat::{cast::Cooldowns, mana::Mana, spells::SpellId},
     config::TICKS_PER_SECOND,
@@ -38,6 +38,7 @@ use drago_client::{
     },
     net::Online,
     online::ServerAddress,
+    selection::Selection,
     settings::{CastMode, Settings},
     social::{Channel, Roster, SocialCommand},
     state::AppState,
@@ -429,6 +430,47 @@ fn a_click_on_an_enemy_attacks_it_until_it_falls() {
     game.click(spot, MouseButton::Right);
     game.seconds(4.0);
     assert!(game.health(enemy) < 180.0, "{}", game.health(enemy));
+}
+
+#[test]
+fn a_left_click_selects_without_attacking() {
+    let mut game = start_playing();
+    let me = game.player();
+    let place = START + Vec2::new(4.0, 0.0);
+    let enemy = game.dummy(ActorKind::Goblin, place);
+    let other = game.guest(7, START + Vec2::new(0.0, 4.0));
+    game.steps(3);
+    assert!(game.shows("Avventuriero") && game.shows("200 / 200"));
+
+    let body = Vec2::new(0.0, 30.0);
+    let spot = game.on_screen(place) - body;
+    game.click(spot, MouseButton::Left);
+    assert_eq!(game.resource::<Selection>().0, Some(enemy));
+    assert!(game.shows("Goblin") && game.shows("250 / 250"));
+    game.seconds(1.0);
+    assert_eq!(game.get::<Order>(me), Order::None);
+    assert_eq!(game.get::<Position>(me).0, START);
+
+    // Another person too, without starting a fight.
+    let spot = game.on_screen(START + Vec2::new(0.0, 4.0)) - body;
+    game.click(spot, MouseButton::Left);
+    assert_eq!(game.resource::<Selection>().0, Some(other));
+    assert!(game.shows("Ospite 7"));
+    assert_eq!(game.get::<Order>(me), Order::None);
+
+    // Oneself is like the empty ground: nobody is selected any more.
+    let spot = game.on_screen(START) - body;
+    game.click(spot, MouseButton::Left);
+    assert_eq!(game.resource::<Selection>().0, None);
+
+    // The right button selects too, until the enemy falls.
+    let spot = game.on_screen(place) - body;
+    game.click(spot, MouseButton::Right);
+    assert_eq!(game.resource::<Selection>().0, Some(enemy));
+    assert_eq!(game.get::<Order>(me), Order::Attack(enemy));
+    game.set_health(enemy, 0.0);
+    game.steps(5);
+    assert_eq!(game.resource::<Selection>().0, None);
 }
 
 #[test]

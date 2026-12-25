@@ -26,6 +26,8 @@ const PREVIEW: LinearRgba = LinearRgba::new(0.35, 0.72, 1.0, 1.0);
 
 pub(super) const TARGET: LinearRgba = LinearRgba::new(1.0, 0.3, 0.12, 1.0);
 
+pub(super) const SELECTED: LinearRgba = LinearRgba::new(0.95, 0.9, 0.7, 1.0);
+
 const OUT_OF_RANGE: LinearRgba = LinearRgba::new(0.45, 0.45, 0.5, 1.0);
 
 /// Radius of the ring under a single target.

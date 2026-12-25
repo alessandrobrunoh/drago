@@ -245,8 +245,10 @@ tornano al punto di partenza con la vita piena.
 *   **Clic destro sul terreno:** muove il personaggio. Se il punto non è
     raggiungibile, va al più vicino raggiungibile. Tenuto premuto, il personaggio
     segue il mouse.
-*   **Clic su un nemico:** lo insegue e ripete la spell Q finché cade o arriva un
-    altro ordine.
+*   **Clic destro su un nemico:** lo seleziona, lo insegue e ripete la spell Q
+    finché cade o arriva un altro ordine.
+*   **Clic sinistro su un personaggio:** lo seleziona senza attaccarlo, anche se è
+    un'altra persona. Su terreno vuoto toglie la selezione.
 *   **Q, W, E, R, D, F:** lanciano le spell, nel modo scelto nelle impostazioni.
     Il clic destro annulla la mira.
 *   **S:** ferma il personaggio e annulla il lancio.
@@ -278,6 +280,11 @@ movimento a scatti da una casella all'altra.
 
 Con la mira assistita, le spell su un bersaglio scelgono il nemico più vicino al
 mouse, entro due caselle.
+
+**Selezione.** In alto a sinistra ci sono volto, nome, vita e mana del giocatore e,
+alla loro destra, quelli del personaggio selezionato, che ha anche un anello a
+terra. La selezione serve solo a guardare: regole e server non la conoscono.
+Finisce quando il personaggio cade o esce dalla vista.
 
 ### Impostazioni
 

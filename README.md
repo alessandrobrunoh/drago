@@ -87,7 +87,8 @@ Windows: "Ulteriori informazioni", poi "Esegui comunque".
 | Comando | Azione |
 |---|---|
 | Clic destro | Cammina. Tenuto premuto, segue il mouse. Annulla una spell in mira |
-| Clic su un nemico | Lo insegue e lo attacca con la spell Q finché cade |
+| Clic destro su un nemico | Lo seleziona, lo insegue e lo attacca con la spell Q finché cade |
+| Clic sinistro su un personaggio | Lo seleziona: volto, nome, vita e mana compaiono accanto ai tuoi |
 | Q, W, E | Spell dell'arma |
 | R, D, F | Spell di elmo, armatura e scarpe. Partono subito, anche camminando |
 | Clic sinistro | Apre la cassa, raccoglie un oggetto, lancia la spell in mira |

@@ -3,6 +3,7 @@
 
 use bevy::prelude::*;
 
+pub mod badges;
 pub mod battle;
 pub mod chat;
 pub mod hud;
@@ -39,6 +40,7 @@ impl Plugin for InterfacePlugin {
             menu::MenuPlugin,
             login::LoginPlugin,
             hud::HudPlugin,
+            badges::BadgesPlugin,
             inventory::InventoryPlugin,
             settings::SettingsWindowPlugin,
             chat::ChatPlugin,
