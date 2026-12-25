@@ -66,14 +66,16 @@ Due squadre fino a 10 persone su un'isola nel cielo, una battaglia alla volta.
 *   **Torri:** sono tre. Appartengono a chi resta nel cerchio. Se ci sono entrambe
     le squadre la torre è contesa e non cambia. I morti e chi ha perso la
     connessione non contano.
-*   **Basi:** chi è nella propria base non può essere colpito e non può lanciare
-    spell. Gli avversari non possono entrare.
+*   **Basi:** sono due, quella azzurra a sinistra e quella rossa a destra. Chi è
+    nella propria base non può essere colpito e non può lanciare spell. Gli
+    avversari non possono entrare.
 *   **Fine:** perde chi arriva a zero punti o resta senza persone. Allo scadere del
     tempo vince chi ha più punti.
 *   **TAB:** uccisioni, morti, danni, cure e torri di tutti i partecipanti. Danni e
     cure contano solo la vita davvero tolta o ridata.
 *   **Mappa in basso a destra:** il proprio lato si vede ovunque. Gli avversari
-    compaiono solo se il server li ha già mandati perché vicini.
+    compaiono solo se il server li ha già mandati perché vicini. Le basi sono
+    quadrati grandi, le torri cerchi piccoli del colore di chi le tiene.
 
 L'isola sta in un angolo della stessa mappa, a 64 caselle dal mondo aperto. Nessuno
 vede da una parte all'altra e nessuno ci arriva a piedi, quindi non servono un
