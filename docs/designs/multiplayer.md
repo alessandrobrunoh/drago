@@ -35,9 +35,13 @@ sola, del 3% al secondo. Vale anche in solitaria.
     non fanno niente.
 *   **Limiti:** 120 caratteri per messaggio e 5 messaggi in 10 secondi, inviti
     compresi. I messaggi non si salvano.
-*   **Gruppo:** da 2 a 5 persone. Si invita con `/invita Nome` o dalla tabella di
-    TAB, e l'invito vale 30 secondi. `/esci` lascia il gruppo. Chi si scollega
-    esce, e chi resta solo non è più in un gruppo.
+*   **Gruppo:** da 2 a 5 persone. Si invita con `/invite Nome` o dalla tabella di
+    TAB, e l'invito vale 30 secondi. `/leave` lascia il gruppo. Valgono anche
+    `/invita` e `/esci`. Chi si scollega esce, e chi resta solo non è più in un
+    gruppo.
+*   **Finestra del gruppo:** nomi e vita, partendo da sé, e il pulsante per
+    uscire. In battaglia mostra la squadra. Si trascina, resta sempre intera nello
+    schermo e il suo posto si salva con le impostazioni.
 
 ## Cattura i punti
 

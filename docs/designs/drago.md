@@ -289,8 +289,9 @@ Finisce quando il personaggio cade o esce dalla vista.
 ### Impostazioni
 
 Modo di lancio, mira assistita, numeri dei danni, schermo intero, scossa dello
-schermo e volumi di effetti e musica. Sono salvate in un piccolo file di testo
-nella cartella che ogni sistema riserva alle impostazioni; su macOS è
+schermo, volumi di effetti e musica, posto della finestra del gruppo. Sono
+salvate in un piccolo file di testo nella cartella che ogni sistema riserva alle
+impostazioni; su macOS è
 `~/Library/Application Support/Drago di Cenere/settings.txt`. Mentre la finestra
 è aperta il gioco è in pausa.
 

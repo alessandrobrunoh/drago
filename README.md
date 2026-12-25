@@ -102,9 +102,10 @@ Nelle impostazioni si sceglie come partono le spell da mirare: appena si preme i
 tasto, lasciandolo (predefinito) o confermando con un clic. Ci sono anche mira
 assistita, volumi, scossa dello schermo, numeri dei danni e schermo intero.
 
-In chat `/invita Nome` invita nel gruppo e `/esci` lo lascia. Il pulsante
-"Battaglia", in alto a destra, mette in coda per "Cattura i punti": servono almeno
-due persone collegate.
+In chat `/invite Nome` invita nel gruppo e `/leave` lo lascia. La finestra del
+gruppo mostra le persone e la loro vita: si trascina dove si vuole e il gioco
+ricorda il posto. Il pulsante "Battaglia", in alto a destra, mette in coda per
+"Cattura i punti": servono almeno due persone collegate.
 
 Le spell costano mana, tranne la Q. La mana torna da sola, più in fretta fuori dal
 combattimento. In combattimento non si cambiano spell ed equipaggiamento. Dopo 10
