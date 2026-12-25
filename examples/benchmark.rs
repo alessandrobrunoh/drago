@@ -1,0 +1,193 @@
+//! Measures frames per second and memory in the worst case of the design: the
+//! whole map crossed, then the dragon with twenty enemies at 1920x1080. No
+//! window is opened, so the refresh rate of the screen does not hide the result.
+//!
+//! `cargo run --release --example benchmark`
+
+use std::{
+    process::Command,
+    time::{Duration, Instant},
+};
+
+use bevy::{
+    app::ScheduleRunnerPlugin,
+    camera::RenderTarget,
+    prelude::*,
+    render::{
+        Render, RenderApp, RenderSystems,
+        render_resource::{PollType, TextureFormat},
+        renderer::RenderDevice,
+    },
+    window::{ExitCondition, WindowResolution},
+    winit::WinitPlugin,
+};
+use drago::{
+    ClientPlugin, RulesPlugin,
+    actors::{ActorKind, Mover, Player, Position, enemies::Minion},
+    combat::{
+        cast::{Aim, CastRequest, Cooldowns},
+        damage::Health,
+        spells::SpellId,
+    },
+    config::{MAP_SEED, MAP_SIZE},
+    state::AppState,
+    world::{
+        generate::generate,
+        grid::{Camp, Map},
+    },
+};
+
+const SIZE: UVec2 = UVec2::new(1920, 1080);
+/// Tiles between two stops while crossing the map.
+const STRIDE: usize = 24;
+/// Frames at each stop.
+const STOP: usize = 3;
+const WARM_UP: Duration = Duration::from_secs(3);
+const MEASURE: Duration = Duration::from_secs(12);
+
+#[derive(Resource, Default)]
+struct Bench {
+    frame: usize,
+    arrived: Option<Instant>,
+    last: Option<Instant>,
+    frames: Vec<f32>,
+}
+
+fn main() -> AppExit {
+    let mut map = generate(MAP_SEED);
+    for side in [Vec2::X, Vec2::Y, Vec2::NEG_X, Vec2::NEG_Y] {
+        map.camps.push(Camp {
+            position: map.arena.center + side * 5.0,
+            members: vec![
+                ActorKind::Goblin,
+                ActorKind::Archer,
+                ActorKind::Shaman,
+                ActorKind::Goblin,
+                ActorKind::Archer,
+            ],
+        });
+    }
+    let mut app = App::new();
+    app.add_plugins((
+        DefaultPlugins
+            .set(WindowPlugin {
+                primary_window: Some(Window {
+                    resolution: WindowResolution::new(SIZE.x, SIZE.y),
+                    ..default()
+                }),
+                exit_condition: ExitCondition::DontExit,
+                ..default()
+            })
+            .set(ImagePlugin::default_nearest())
+            .disable::<WinitPlugin>(),
+        ScheduleRunnerPlugin::run_loop(Duration::ZERO),
+        RulesPlugin { map, luck: 1 },
+        ClientPlugin,
+    ))
+    .init_resource::<Bench>()
+    .add_systems(PostStartup, prepare)
+    .add_systems(Last, run);
+    // Count the work of the graphics card too, not only its preparation.
+    app.sub_app_mut(RenderApp).add_systems(
+        Render,
+        (|device: Res<RenderDevice>| {
+            device
+                .poll(PollType::wait_indefinitely())
+                .expect("the graphics card answers");
+        })
+        .after(RenderSystems::Render),
+    );
+    app.run()
+}
+
+fn prepare(
+    mut commands: Commands,
+    camera: Single<Entity, With<Camera2d>>,
+    mut images: ResMut<Assets<Image>>,
+    mut state: ResMut<NextState<AppState>>,
+) {
+    let image = Image::new_target_texture(SIZE.x, SIZE.y, TextureFormat::Rgba8UnormSrgb, None);
+    commands.entity(*camera).insert((
+        RenderTarget::Image(images.add(image).into()),
+        IsDefaultUiCamera,
+    ));
+    state.set(AppState::Playing);
+}
+
+fn run(
+    mut commands: Commands,
+    mut bench: ResMut<Bench>,
+    map: Res<Map>,
+    player: Single<(Entity, &mut Health, &mut Cooldowns), With<Player>>,
+    minions: Query<&Position, (With<Minion>, Without<Player>)>,
+    mut requests: MessageWriter<CastRequest>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let (entity, mut health, mut cooldowns) = player.into_inner();
+    health.current = health.max;
+    let index = bench.frame / STOP;
+    bench.frame += 1;
+    let stops = MAP_SIZE / STRIDE;
+    if index < stops * stops {
+        let stop = UVec2::new((index % stops) as u32, (index / stops) as u32);
+        let position = (stop.as_vec2() + 0.5) * STRIDE as f32;
+        commands
+            .entity(entity)
+            .insert((Position(position), Mover::default()));
+        return;
+    }
+    let now = Instant::now();
+    let center = map.arena.center;
+    let Some(arrived) = bench.arrived else {
+        commands
+            .entity(entity)
+            .insert((Position(center + Vec2::new(4.0, 2.5)), Mover::default()));
+        bench.arrived = Some(now);
+        return;
+    };
+    if cooldowns.is_ready(SpellId::HolyCircle) {
+        cooldowns.clear();
+        requests.write(CastRequest {
+            caster: entity,
+            spell: SpellId::HolyCircle,
+            aim: Aim {
+                point: center,
+                unit: None,
+            },
+        });
+    }
+    let elapsed = now - arrived;
+    if elapsed > WARM_UP
+        && let Some(last) = bench.last
+    {
+        bench.frames.push((now - last).as_secs_f32() * 1000.0);
+    }
+    bench.last = Some(now);
+    if elapsed < WARM_UP + MEASURE {
+        return;
+    }
+
+    let mut frames = std::mem::take(&mut bench.frames);
+    frames.sort_by(f32::total_cmp);
+    let average = frames.iter().sum::<f32>() / frames.len() as f32;
+    let slow = frames[frames.len() * 99 / 100];
+    let near = minions
+        .iter()
+        .filter(|position| position.0.distance(center) < map.arena.radius)
+        .count();
+    println!("enemies in the arena: {near}, plus the dragon");
+    println!(
+        "average frame: {average:.2} ms, {:.0} fps",
+        1000.0 / average
+    );
+    println!("slowest 1%: {slow:.2} ms, {:.0} fps", 1000.0 / slow);
+    let memory = Command::new("footprint")
+        .arg(std::process::id().to_string())
+        .output()
+        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+        .unwrap_or_default();
+    for line in memory.lines().filter(|line| line.contains("ootprint")) {
+        println!("{}", line.trim());
+    }
+    exit.write(AppExit::Success);
+}

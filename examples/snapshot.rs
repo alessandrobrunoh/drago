@@ -1,0 +1,426 @@
+//! Plays a few prepared scenes and saves a picture of each one, to check the
+//! look of the game after changing art, spells or interface. No window is
+//! opened, and time advances in equal steps: the pictures are always the same.
+//!
+//! `cargo run --features dev --example snapshot -- <folder> [scene...]`
+
+use std::{path::PathBuf, time::Duration};
+
+use bevy::{
+    app::ScheduleRunnerPlugin,
+    camera::RenderTarget,
+    prelude::*,
+    render::{
+        render_resource::TextureFormat,
+        view::screenshot::{Screenshot, save_to_disk},
+    },
+    time::TimeUpdateStrategy,
+    window::{ExitCondition, WindowResolution},
+    winit::WinitPlugin,
+};
+use drago::{
+    ClientPlugin, RulesPlugin,
+    actors::{
+        ActorKind, Mover, Player, Position,
+        dragon::{Dragon, DragonPhase, DragonState},
+        player::PlayerCommand,
+    },
+    combat::{
+        cast::{Aim, CastRequest, Cooldowns},
+        damage::Health,
+        spells::SpellId,
+    },
+    config::MAP_SEED,
+    input::{Aiming, Pointer},
+    items::{
+        catalog::{ItemId, Slot},
+        chest::Chest,
+        inventory::{Inventory, Item, Place},
+    },
+    render::DrawSet,
+    state::AppState,
+    ui::inventory::InventoryWindow,
+    world::{generate::generate, grid::Map},
+};
+
+/// The default window on a screen with double density.
+const SIZE: UVec2 = UVec2::new(2560, 1440);
+
+struct Scene {
+    name: &'static str,
+    prepare: fn(&mut World),
+    /// Seconds between preparation and picture.
+    wait: f32,
+}
+
+const SCENES: &[Scene] = &[
+    Scene {
+        name: "menu",
+        prepare: |_| {},
+        // Images and shaders must also be ready.
+        wait: 4.0,
+    },
+    Scene {
+        name: "start",
+        prepare: |world| {
+            world
+                .resource_mut::<NextState<AppState>>()
+                .set(AppState::Playing);
+        },
+        wait: 1.5,
+    },
+    Scene {
+        name: "preview",
+        prepare: |world| {
+            equip(world, ItemId::DragonSpear);
+            let here = player_position(world);
+            world.resource_mut::<Aiming>().0 = Some(SpellId::FireBreath);
+            world.insert_resource(Mouse(Some(here + Vec2::new(6.0, -1.0))));
+        },
+        wait: 0.4,
+    },
+    Scene {
+        name: "meadow",
+        prepare: |world| {
+            world.resource_mut::<Aiming>().0 = None;
+            go_to_camp(world, ActorKind::Goblin, 2.4);
+            equip(world, ItemId::Sword);
+        },
+        wait: 1.6,
+    },
+    Scene {
+        name: "whirlwind",
+        prepare: |world| cast(world, SpellId::Whirlwind, Vec2::ZERO),
+        wait: 0.95,
+    },
+    Scene {
+        name: "forest",
+        prepare: |world| {
+            equip(world, ItemId::Bow);
+            go_to_camp(world, ActorKind::Archer, 5.0);
+            cast(world, SpellId::ArrowRain, Vec2::new(4.0, 2.0));
+        },
+        wait: 0.95,
+    },
+    Scene {
+        name: "rocks",
+        prepare: |world| {
+            equip(world, ItemId::HolyStaff);
+            go_to_camp(world, ActorKind::Shaman, 3.0);
+            cast(world, SpellId::HolyCircle, Vec2::new(1.5, 1.0));
+        },
+        wait: 1.7,
+    },
+    Scene {
+        name: "inventory",
+        prepare: |world| {
+            let mut inventory = world.resource_mut::<Inventory>();
+            for id in ItemId::PLATE {
+                inventory.add(Item::new(id));
+            }
+            let mut window = world.resource_mut::<InventoryWindow>();
+            window.is_open = true;
+            window.selected = Some(Place::Equipped(Slot::Helmet));
+        },
+        wait: 0.5,
+    },
+    Scene {
+        name: "dragon",
+        prepare: |world| {
+            world.resource_mut::<InventoryWindow>().is_open = false;
+            equip(world, ItemId::DragonSpear);
+            let center = world.resource::<Map>().arena.center;
+            place_player(world, center + Vec2::new(4.0, 2.5));
+            set_health::<Player>(world, 4000.0);
+        },
+        wait: 1.2,
+    },
+    Scene {
+        name: "breath",
+        prepare: |world| dragon_casts(world, SpellId::FireBreath),
+        wait: 1.75,
+    },
+    Scene {
+        name: "meteors",
+        prepare: |world| {
+            set_health::<Player>(world, 4000.0);
+            dragon_casts(world, SpellId::MeteorRain);
+        },
+        wait: 1.75,
+    },
+    Scene {
+        name: "player_breath",
+        prepare: |world| {
+            set_health::<Player>(world, 4000.0);
+            cast(world, SpellId::FireBreath, Vec2::new(-4.0, -2.5));
+        },
+        wait: 1.75,
+    },
+    Scene {
+        name: "dying",
+        prepare: |world| set_health::<Dragon>(world, 0.0),
+        wait: 0.7,
+    },
+    Scene {
+        name: "chest",
+        prepare: |world| {
+            let chest = world.resource::<Map>().arena.chest;
+            place_player(world, chest + Vec2::new(-1.4, 0.3));
+        },
+        wait: 1.3,
+    },
+    Scene {
+        name: "chest_window",
+        prepare: |world| {
+            world.write_message(PlayerCommand::OpenChest);
+            world.resource_mut::<InventoryWindow>().selected = Some(Place::Chest(0));
+        },
+        wait: 0.6,
+    },
+    Scene {
+        name: "warning",
+        prepare: |world| {
+            world.resource_mut::<Chest>().close_window();
+            world.resource_mut::<DragonState>().since_death = 55.0;
+            let center = world.resource::<Map>().arena.center;
+            place_player(world, center + Vec2::new(5.0, 1.0));
+        },
+        wait: 2.5,
+    },
+    Scene {
+        name: "fallen",
+        prepare: |world| set_health::<Player>(world, 0.0),
+        wait: 1.0,
+    },
+];
+
+/// Point on the ground used in place of the real mouse.
+#[derive(Resource, Default)]
+struct Mouse(Option<Vec2>);
+
+#[derive(Resource)]
+struct Script {
+    folder: PathBuf,
+    scenes: Vec<&'static Scene>,
+    /// Pictures asked so far.
+    pictures: Vec<PathBuf>,
+    next: usize,
+    clock: f32,
+}
+
+fn main() -> AppExit {
+    let mut arguments = std::env::args().skip(1);
+    let folder = PathBuf::from(
+        arguments
+            .next()
+            .unwrap_or_else(|| "target/snapshots".into()),
+    );
+    std::fs::create_dir_all(&folder).expect("the folder can be created");
+    let wanted: Vec<String> = arguments.collect();
+
+    // Every scene is always played, because each one starts from the previous.
+    let scenes = SCENES.iter().collect();
+    // Never shown: the game only reads its size.
+    let window = Window {
+        resolution: WindowResolution::new(SIZE.x, SIZE.y),
+        ..default()
+    };
+    App::new()
+        .add_plugins((
+            DefaultPlugins
+                .set(WindowPlugin {
+                    primary_window: Some(window),
+                    exit_condition: ExitCondition::DontExit,
+                    ..default()
+                })
+                .set(ImagePlugin::default_nearest())
+                .disable::<WinitPlugin>(),
+            ScheduleRunnerPlugin::run_loop(Duration::ZERO),
+            RulesPlugin {
+                map: generate(MAP_SEED),
+                luck: 1,
+            },
+            ClientPlugin,
+        ))
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+            1.0 / 60.0,
+        )))
+        .init_resource::<Mouse>()
+        .insert_resource(Wanted(wanted))
+        .insert_resource(Script {
+            folder,
+            scenes,
+            pictures: Vec::new(),
+            next: 0,
+            clock: 0.0,
+        })
+        .add_systems(
+            Update,
+            use_fake_mouse
+                .after(DrawSet::Input)
+                .before(DrawSet::Effects),
+        )
+        .add_systems(PostStartup, draw_on_canvas)
+        .add_systems(Last, play)
+        .run()
+}
+
+/// Image the camera draws on.
+#[derive(Resource)]
+struct Canvas(Handle<Image>);
+
+fn draw_on_canvas(
+    mut commands: Commands,
+    camera: Single<Entity, With<Camera2d>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let image = Image::new_target_texture(SIZE.x, SIZE.y, TextureFormat::Rgba8UnormSrgb, None);
+    let image = images.add(image);
+    commands
+        .entity(*camera)
+        .insert((RenderTarget::Image(image.clone().into()), IsDefaultUiCamera));
+    commands.insert_resource(Canvas(image));
+}
+
+/// Names of the pictures to save. Empty for all of them.
+#[derive(Resource)]
+struct Wanted(Vec<String>);
+
+fn use_fake_mouse(mouse: Res<Mouse>, mut pointer: ResMut<Pointer>) {
+    pointer.ground = mouse.0;
+}
+
+fn play(world: &mut World) {
+    let seconds = world.resource::<Time<Real>>().delta_secs();
+    let mut script = world.resource_mut::<Script>();
+    script.clock += seconds;
+    let clock = script.clock;
+    let current = script
+        .next
+        .checked_sub(1)
+        .and_then(|index| script.scenes.get(index).copied());
+
+    if let Some(scene) = current {
+        if clock < scene.wait {
+            return;
+        }
+        let path = script.folder.join(format!("{}.png", scene.name));
+        let wanted = &world.resource::<Wanted>().0;
+        if wanted.is_empty() || wanted.iter().any(|name| name == scene.name) {
+            // The old picture goes away, so that a file means a new picture.
+            let _ = std::fs::remove_file(&path);
+            world.resource_mut::<Script>().pictures.push(path.clone());
+            let canvas = world.resource::<Canvas>().0.clone();
+            world
+                .spawn(Screenshot::image(canvas))
+                .observe(save_to_disk(path));
+        }
+    }
+    let mut script = world.resource_mut::<Script>();
+    script.clock = 0.0;
+    script.next += 1;
+    let next = script.next;
+    if let Some(scene) = script.scenes.get(next - 1).copied() {
+        (scene.prepare)(world);
+    } else if script.pictures.iter().all(|picture| picture.exists()) {
+        // Pictures are written in the background.
+        world.write_message(AppExit::Success);
+    }
+}
+
+fn player(world: &mut World) -> Entity {
+    world
+        .query_filtered::<Entity, With<Player>>()
+        .single(world)
+        .expect("the player exists")
+}
+
+fn player_position(world: &mut World) -> Vec2 {
+    let player = player(world);
+    world.get::<Position>(player).unwrap().0
+}
+
+fn place_player(world: &mut World, position: Vec2) {
+    let player = player(world);
+    world
+        .entity_mut(player)
+        .insert((Position(position), Mover::default()));
+}
+
+fn set_health<T: Component>(world: &mut World, value: f32) {
+    let mut query = world.query_filtered::<&mut Health, With<T>>();
+    for mut health in query.iter_mut(world) {
+        health.current = value.min(health.max);
+    }
+}
+
+/// Next to the nearest camp with an enemy of this kind.
+fn go_to_camp(world: &mut World, kind: ActorKind, distance: f32) {
+    let map = world.resource::<Map>();
+    let camp = map
+        .camps
+        .iter()
+        .filter(|camp| camp.members.contains(&kind) && camp.members.len() > 1)
+        .min_by(|a, b| {
+            let to_start = |position: Vec2| position.distance(map.start);
+            to_start(a.position).total_cmp(&to_start(b.position))
+        })
+        .expect("a camp of this kind");
+    let position = (0..32)
+        .map(|step| camp.position + Vec2::from_angle(step as f32 * 0.2) * distance)
+        .find(|spot| map.is_walkable(drago::world::grid::tile_of(*spot)))
+        .unwrap_or(camp.position);
+    place_player(world, position);
+    set_health::<Player>(world, 4000.0);
+}
+
+fn equip(world: &mut World, id: ItemId) {
+    let mut inventory = world.resource_mut::<Inventory>();
+    let mut chest = Chest::default();
+    if inventory.weapon() == Some(id) {
+        return;
+    }
+    let find = |inventory: &Inventory| {
+        (0..24).map(Place::Bag).find(|place| {
+            inventory
+                .get(*place, &Chest::default())
+                .is_some_and(|item| item.id == id)
+        })
+    };
+    if find(&inventory).is_none() {
+        inventory.add(Item::new(id));
+    }
+    let place = find(&inventory).expect("there is room in the bag");
+    inventory.swap(place, Place::Equipped(Slot::Weapon), &mut chest);
+}
+
+fn cast(world: &mut World, spell: SpellId, toward: Vec2) {
+    let caster = player(world);
+    let point = player_position(world) + toward;
+    world.get_mut::<Cooldowns>(caster).unwrap().clear();
+    world.write_message(CastRequest {
+        caster,
+        spell,
+        aim: Aim { point, unit: None },
+    });
+}
+
+fn dragon_casts(world: &mut World, spell: SpellId) {
+    let point = player_position(world);
+    if world.resource::<DragonState>().phase != DragonPhase::Alive {
+        return;
+    }
+    let caster = world
+        .query_filtered::<Entity, With<Dragon>>()
+        .single(world)
+        .expect("the dragon exists");
+    world
+        .entity_mut(caster)
+        .remove::<drago::combat::cast::Casting>();
+    world.get_mut::<Cooldowns>(caster).unwrap().clear();
+    world.write_message(CastRequest {
+        caster,
+        spell,
+        aim: Aim { point, unit: None },
+    });
+}
