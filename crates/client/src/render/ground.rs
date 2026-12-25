@@ -9,13 +9,13 @@ use bevy::{
 };
 
 use super::{
-    DrawSet, Drawn,
+    Closeness, DrawSet, Drawn,
     atlas::{Atlas, Frame, Sheet},
     frames, snapped,
 };
 use crate::{
     actors::Position,
-    config::{CHUNK_SIZE, MAP_SEED},
+    config::{ACTIVE_CHUNK_RADIUS, CHUNK_SIZE, MAP_SEED},
     online::LocalPlayer,
     state::AppState,
     world::{
@@ -124,14 +124,23 @@ fn update_chunks(
     material: Res<GroundMaterial>,
     mut meshes: ResMut<Assets<Mesh>>,
     drawn: Query<(Entity, &InChunk)>,
-    mut last: Local<Option<IVec2>>,
+    closeness: Res<Closeness>,
+    mut last: Local<Option<(IVec2, i32)>>,
 ) {
     let center = chunk_of(player.0);
-    if *last == Some(center) && !drawn.is_empty() {
+    let mut radius = ACTIVE_CHUNK_RADIUS + i32::from(closeness.is_far());
+    // What is drawn stays until the player walks away: the wheel often turns back.
+    if let Some((before, reach)) = *last
+        && before == center
+        && !drawn.is_empty()
+    {
+        radius = radius.max(reach);
+    }
+    if *last == Some((center, radius)) && !drawn.is_empty() {
         return;
     }
-    *last = Some(center);
-    let wanted: HashSet<IVec2> = chunks_around(center).collect();
+    *last = Some((center, radius));
+    let wanted: HashSet<IVec2> = chunks_around(center, radius).collect();
     let mut present = HashSet::new();
     for (entity, chunk) in &drawn {
         if wanted.contains(&chunk.0) {

@@ -1,6 +1,12 @@
 //! Mouse and keyboard. The rest of the game receives only [`PlayerCommand`]s.
 
-use bevy::{ecs::system::SystemParam, picking::hover::HoverMap, prelude::*, window::PrimaryWindow};
+use bevy::{
+    ecs::system::SystemParam,
+    input::mouse::{AccumulatedMouseScroll, MouseScrollUnit},
+    picking::hover::HoverMap,
+    prelude::*,
+    window::PrimaryWindow,
+};
 
 use crate::{
     actors::{ActorKind, Allegiance, player::PlayerCommand, side_of},
@@ -18,7 +24,7 @@ use crate::{
         inventory::{Inventory, SpellKey},
     },
     online::LocalPlayer,
-    render::{DrawSet, Drawn, atlas::Frame, frames, snapped, sprites::height},
+    render::{Closeness, DrawSet, Drawn, atlas::Frame, frames, snapped, sprites::height},
     settings::{CastMode, Settings},
     state::AppState,
     ui::{chat::is_not_writing, settings::SettingsWindow},
@@ -34,6 +40,8 @@ const REPEAT: f32 = 0.05;
 const TOLERANCE: f32 = 5.0;
 /// Pixels within which an aimed spell finds a target on its own.
 const ASSISTANCE: f32 = TILE_WIDTH * 2.0;
+/// Screen pixels on a touchpad that are worth one notch of the wheel.
+const SWIPE: f32 = 80.0;
 
 const KEYS: [(KeyCode, SpellKey); 6] = [
     (KeyCode::KeyQ, SpellKey::Q),
@@ -106,7 +114,7 @@ impl Plugin for InputPlugin {
                 Update,
                 (
                     read_pointer,
-                    (use_spells.run_if(is_not_writing), use_mouse)
+                    (use_spells.run_if(is_not_writing), use_mouse, use_wheel)
                         .chain()
                         .run_if(|window: Res<SettingsWindow>| !window.is_open),
                 )
@@ -297,6 +305,24 @@ fn cast(
             notices.write(notice);
         }
     }
+}
+
+/// Up is closer, down is farther.
+fn use_wheel(
+    scroll: Res<AccumulatedMouseScroll>,
+    pointer: Res<Pointer>,
+    mut closeness: ResMut<Closeness>,
+) {
+    let turned = scroll.delta.y;
+    if turned == 0.0 || pointer.is_on_interface {
+        return;
+    }
+    closeness.add(match scroll.unit {
+        // A slow notch is worth only a tenth of a line on macOS, a fast one many.
+        MouseScrollUnit::Line if cfg!(target_os = "macos") => turned.signum(),
+        MouseScrollUnit::Line => turned.clamp(-1.0, 1.0),
+        MouseScrollUnit::Pixel => turned / SWIPE,
+    });
 }
 
 #[derive(Default)]

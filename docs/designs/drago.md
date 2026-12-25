@@ -203,6 +203,11 @@ numero intero di volte, il più piccolo che mostra al massimo 270 righe: quattro
 volte a 1920x1080. I pixel del disegno restano quindi tutti della stessa
 dimensione.
 
+La rotella del mouse cambia quel numero di uno alla volta, tra 120 righe e al
+massimo 640x360 pixel del disegno: più lontano si vedrebbero zone dove i nemici
+non esistono ancora. Quando la telecamera è più lontana del solito il terreno è
+disegnato per un blocco in più su ogni lato. L'interfaccia non cambia dimensione.
+
 Ciò che sta fermo è disegnato su pixel interi del disegno. Personaggi, proiettili
 e telecamera si muovono invece di un pixel dello schermo alla volta, quattro
 volte più piccolo: con passi interi la camminata andrebbe a scatti. La telecamera
@@ -857,7 +862,7 @@ Tutti i file sono da creare.
 | `tests/inventory.rs` | Trascinamento non valido, inventario pieno, ricarica conservata al cambio | Evita oggetti persi o duplicati |
 | `tests/dragon.rs` | Cassa chiusa con il drago vivo, avviso a 55 secondi, ricomparsa a 60, vita piena se il giocatore muore o esce | CUJ 2 e CUJ 4 |
 | `tests/interface.rs` | Play, camminata, mira, trascinamento, scelta della spell e cassa, con eventi di mouse e tastiera | Prova l'intero gioco, disegno compreso, senza finestra |
-| `examples/snapshot.rs` | Foto di 26 scene preparate | Controllare l'aspetto dopo una modifica |
+| `examples/snapshot.rs` | Foto di 28 scene preparate | Controllare l'aspetto dopo una modifica |
 | `examples/trailer.rs` | Video di sette scene, giocate con mouse e tastiera simulati | Mostrare il gioco, e rifare il video dopo una modifica |
 | `examples/benchmark.rs` | Fotogrammi al secondo e RAM nel caso peggiore | Verifica dei limiti misurabili |
 

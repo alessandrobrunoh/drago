@@ -46,7 +46,7 @@ use drago_client::{
         inventory::{Inventory, Item, Place},
     },
     net::{Controller, Online},
-    render::DrawSet,
+    render::{Closeness, DrawSet},
     social::{ChatLine, Companion, Companions, Invitation, Party, Roster, Voice},
     state::AppState,
     ui::{inventory::InventoryWindow, settings::SettingsWindow},
@@ -128,9 +128,21 @@ const SCENES: &[Scene] = &[
         },
         wait: 0.95,
     },
+    // As far, and then as close, as the wheel can go.
+    Scene {
+        name: "far",
+        prepare: |world| world.resource_mut::<Closeness>().add(-100.0),
+        wait: 0.6,
+    },
+    Scene {
+        name: "near",
+        prepare: |world| world.resource_mut::<Closeness>().add(100.0),
+        wait: 0.8,
+    },
     Scene {
         name: "rocks",
         prepare: |world| {
+            *world.resource_mut::<Closeness>() = default();
             equip(world, ItemId::HolyStaff);
             go_to_camp(world, ActorKind::Shaman, 3.0);
             cast(world, SpellId::HolyCircle, Vec2::new(1.5, 1.0));

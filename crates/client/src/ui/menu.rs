@@ -14,7 +14,7 @@ use crate::{
     world::grid::Prop,
 };
 
-const CONTROLS: &str = "Clic destro: cammina e attacca     Q W E R D F: spell     S: fermati     I: inventario     Esc: impostazioni\nCon gli altri     Invio: chat     Tab tenuto premuto: chi gioca e risultati     In alto a destra: battaglia";
+const CONTROLS: &str = "Clic destro: cammina e attacca     Q W E R D F: spell     S: fermati     Rotella: zoom     I: inventario     Esc: impostazioni\nCon gli altri     Invio: chat     Tab tenuto premuto: chi gioca e risultati     In alto a destra: battaglia";
 
 /// The dragon looks to the right, towards who is about to play.
 const DRAGON_VIEW: usize = 1;

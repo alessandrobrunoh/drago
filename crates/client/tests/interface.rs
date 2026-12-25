@@ -12,7 +12,8 @@ use bevy::{
     input::{
         ButtonState,
         keyboard::{Key, KeyboardInput},
-        mouse::MouseButtonInput,
+        mouse::{MouseButtonInput, MouseScrollUnit, MouseWheel},
+        touch::TouchPhase,
     },
     log::LogPlugin,
     prelude::*,
@@ -38,6 +39,7 @@ use drago_client::{
     },
     net::Online,
     online::ServerAddress,
+    render::Zoom,
     settings::{CastMode, Settings},
     social::{Channel, Roster, SocialCommand},
     state::AppState,
@@ -138,6 +140,7 @@ trait Hands {
     fn button(&mut self, button: MouseButton, state: ButtonState);
     fn click(&mut self, at: Vec2, button: MouseButton);
     fn drag(&mut self, from: Vec2, to: Vec2);
+    fn wheel(&mut self, notches: i32);
     fn key(&mut self, key: KeyCode, state: ButtonState);
     fn press(&mut self, key: KeyCode);
     fn write(&mut self, text: &str);
@@ -201,6 +204,22 @@ impl Hands for Game {
             self.point(from.lerp(to, part));
         }
         self.button(MouseButton::Left, ButtonState::Released);
+    }
+
+    /// Up when positive. Then the camera has the time to stop.
+    fn wheel(&mut self, notches: i32) {
+        let window = self.window();
+        for _ in 0..notches.abs() {
+            self.send(MouseWheel {
+                unit: MouseScrollUnit::Line,
+                x: 0.0,
+                y: notches.signum() as f32,
+                window,
+                phase: TouchPhase::Moved,
+            });
+            self.steps(2);
+        }
+        self.seconds(0.6);
     }
 
     fn shows(&mut self, text: &str) -> bool {
@@ -418,6 +437,48 @@ fn a_held_button_walks_while_a_spell_is_aimed_and_after_it() {
     assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
     let after = game.get::<Position>(player).0;
     assert!(after.distance(aiming) > 1.0, "and after the blow");
+}
+
+#[test]
+fn the_wheel_moves_the_camera_and_clicks_still_land_where_they_should() {
+    let mut game = start_playing();
+    let player = game.player();
+    let interface = game.resource::<UiScale>().0;
+    let goal = START + Vec2::new(3.0, -1.0);
+    let middle = game.on_screen(START);
+    game.point(middle);
+    let usual = game.on_screen(goal).distance(middle);
+
+    game.wheel(20);
+    let near = game.on_screen(goal).distance(game.on_screen(START));
+    assert!((near / usual - 2.0).abs() < 0.02, "{near} and {usual}");
+    game.wheel(-20);
+    let far = game.on_screen(goal).distance(game.on_screen(START));
+    assert!((far / usual - 2.0 / 3.0).abs() < 0.02, "{far} and {usual}");
+    assert_eq!(game.resource::<UiScale>().0, interface);
+
+    let spot = game.on_screen(goal);
+    game.click(spot, MouseButton::Right);
+    game.seconds(1.5);
+    let position = game.get::<Position>(player).0;
+    assert!(position.distance(goal) < 0.3, "{position} is not {goal}");
+
+    // Over a window, or behind the settings, the wheel is not for the world.
+    let zoom = *game.resource::<Zoom>();
+    game.press(KeyCode::KeyI);
+    let slot = game.slot(Place::Bag(0));
+    game.point(slot);
+    game.wheel(1);
+    assert_eq!(*game.resource::<Zoom>(), zoom);
+    game.press(KeyCode::KeyI);
+    game.point(middle);
+    game.press(KeyCode::Escape);
+    assert!(game.resource::<SettingsWindow>().is_open);
+    game.wheel(1);
+    assert_eq!(*game.resource::<Zoom>(), zoom);
+    game.press(KeyCode::Escape);
+    game.wheel(1);
+    assert_ne!(*game.resource::<Zoom>(), zoom);
 }
 
 #[test]

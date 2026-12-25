@@ -91,6 +91,7 @@ Windows: "Ulteriori informazioni", poi "Esegui comunque".
 | Q, W, E | Spell dell'arma |
 | R, D, F | Spell di elmo, armatura e scarpe. Partono subito, anche camminando |
 | Clic sinistro | Apre la cassa, raccoglie un oggetto, lancia la spell in mira |
+| Rotella, o due dita sul trackpad | Avvicina e allontana la telecamera |
 | S | Si ferma e annulla il lancio |
 | I | Inventario |
 | Invio | Online: apre la chat e manda il messaggio. Con la chat aperta, TAB cambia canale |
