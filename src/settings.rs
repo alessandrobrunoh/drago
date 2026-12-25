@@ -15,31 +15,31 @@ pub const LEVELS: u8 = 10;
 /// How a spell that needs an aim starts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CastMode {
-    /// The key shows the area, the click casts.
+    /// The key casts at once towards the mouse, without showing the area.
     Click,
     /// The area is visible while the key is down, letting it go casts.
     #[default]
     Release,
-    /// The key casts at once towards the mouse.
-    Press,
+    /// The key shows the area, the left button casts.
+    Confirm,
 }
 
 impl CastMode {
-    pub const ALL: [Self; 3] = [Self::Click, Self::Release, Self::Press];
+    pub const ALL: [Self; 3] = [Self::Click, Self::Release, Self::Confirm];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Click => "Al clic",
             Self::Release => "Al rilascio",
-            Self::Press => "Alla pressione",
+            Self::Confirm => "Con conferma",
         }
     }
 
     pub fn help(self) -> &'static str {
         match self {
-            Self::Click => "Il tasto mostra l'area, il clic sinistro lancia la spell.",
+            Self::Click => "Il tasto lancia subito la spell nel punto del mouse.",
             Self::Release => "Tieni premuto il tasto per mirare, lascialo per lanciare.",
-            Self::Press => "Il tasto lancia subito la spell verso il mouse.",
+            Self::Confirm => "Il tasto mostra l'area, il clic sinistro lancia la spell.",
         }
     }
 
@@ -47,7 +47,7 @@ impl CastMode {
         match self {
             Self::Click => "click",
             Self::Release => "release",
-            Self::Press => "press",
+            Self::Confirm => "confirm",
         }
     }
 }
@@ -181,7 +181,7 @@ mod tests {
     #[test]
     fn text_keeps_every_choice() {
         let settings = Settings {
-            cast_mode: CastMode::Press,
+            cast_mode: CastMode::Confirm,
             assists_aim: false,
             effects: 3,
             music: 0,

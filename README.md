@@ -97,8 +97,8 @@ Windows: "Ulteriori informazioni", poi "Esegui comunque".
 | TAB | Online, tenuto premuto: chi sta giocando, o i risultati della battaglia |
 | Esc | Annulla la mira, chiude le finestre, apre le impostazioni |
 
-Nelle impostazioni si sceglie come partono le spell da mirare: con un clic,
-lasciando il tasto (predefinito) o appena lo si preme. Ci sono anche mira
+Nelle impostazioni si sceglie come partono le spell da mirare: appena si preme il
+tasto, lasciandolo (predefinito) o confermando con un clic. Ci sono anche mira
 assistita, volumi, scossa dello schermo, numeri dei danni e schermo intero.
 
 In chat `/invita Nome` invita nel gruppo e `/esci` lo lascia. Il pulsante

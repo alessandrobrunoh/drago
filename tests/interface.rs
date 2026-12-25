@@ -316,7 +316,7 @@ fn play_walk_and_aim_a_spell() {
     assert!(position.distance(goal) < 0.3, "{position} is not {goal}");
 
     // The key only shows where the spell will go: the click casts it.
-    game.resource_mut::<Settings>().cast_mode = CastMode::Click;
+    game.resource_mut::<Settings>().cast_mode = CastMode::Confirm;
     game.press(KeyCode::KeyQ);
     assert_eq!(game.resource::<Aiming>().0, Some(SpellId::Slash));
     assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
@@ -370,7 +370,7 @@ fn letting_the_key_go_casts() {
 fn pressing_the_key_casts_at_once() {
     let mut game = start_playing();
     let player = game.player();
-    game.resource_mut::<Settings>().cast_mode = CastMode::Press;
+    game.resource_mut::<Settings>().cast_mode = CastMode::Click;
     let spot = game.on_screen(START + Vec2::new(0.0, 2.0));
     game.point(spot);
     game.key(KeyCode::KeyQ, ButtonState::Pressed);
@@ -379,6 +379,20 @@ fn pressing_the_key_casts_at_once() {
     assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
     let facing = game.get::<Facing>(player).0;
     assert!(facing.y > 0.95, "towards the mouse: {facing}");
+
+    // Without its target a spell says so: it neither starts nor waits for a click.
+    game.seconds(1.5);
+    game.press(KeyCode::KeyW);
+    assert!(game.shows("Nessun bersaglio"));
+    assert_eq!(game.resource::<Aiming>().0, None);
+    game.seconds(0.4);
+    let blow = SpellId::StunningBlow;
+    assert!(game.get::<Cooldowns>(player).is_ready(blow));
+    game.dummy(ActorKind::Goblin, START + Vec2::new(0.0, 2.0));
+    game.steps(3);
+    game.press(KeyCode::KeyW);
+    game.seconds(0.6);
+    assert!(!game.get::<Cooldowns>(player).is_ready(blow));
 }
 
 #[test]
@@ -419,9 +433,9 @@ fn settings_change_with_the_mouse_and_stop_the_game() {
     game.click_text("Impostazioni");
     game.steps(3);
     assert!(game.resource::<SettingsWindow>().is_open);
-    game.click_text("Alla pressione");
+    game.click_text("Con conferma");
     game.steps(3);
-    assert_eq!(game.resource::<Settings>().cast_mode, CastMode::Press);
+    assert_eq!(game.resource::<Settings>().cast_mode, CastMode::Confirm);
     game.press(KeyCode::Escape);
     game.steps(3);
     assert!(!game.resource::<SettingsWindow>().is_open);
@@ -453,7 +467,7 @@ fn settings_change_with_the_mouse_and_stop_the_game() {
 #[test]
 fn aim_at_another_player() {
     let mut game = start_playing();
-    game.resource_mut::<Settings>().cast_mode = CastMode::Click;
+    game.resource_mut::<Settings>().cast_mode = CastMode::Confirm;
     let me = game.player();
     let other = game.guest(7, START + Vec2::X * 2.0);
     game.steps(5);
@@ -527,7 +541,7 @@ fn write_name_and_password() {
 #[test]
 fn who_writes_does_not_play() {
     let mut game = start_online();
-    game.resource_mut::<Settings>().cast_mode = CastMode::Click;
+    game.resource_mut::<Settings>().cast_mode = CastMode::Confirm;
     game.press(KeyCode::Enter);
     assert!(game.shows("Globale: _"));
     game.write("qwei");

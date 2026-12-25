@@ -77,7 +77,7 @@ impl Pointer {
         let targeting = spell.def().targeting;
         let unit = self.unit(targeting);
         if matches!(targeting, Targeting::Unit(_)) && unit.is_none() {
-            return Err(Notice("Serve un bersaglio"));
+            return Err(Notice("Nessun bersaglio: punta un nemico"));
         }
         Ok(Aim {
             point: self.ground.unwrap_or_default(),
@@ -255,7 +255,7 @@ fn use_spells(
                 continue;
             };
             let starts_now =
-                settings.cast_mode == CastMode::Press || spell.def().targeting == Targeting::Caster;
+                settings.cast_mode == CastMode::Click || spell.def().targeting == Targeting::Caster;
             if is_shielded && is_in_battle {
                 notices.write(Notice("Esci dalla base per lanciare le spell"));
             } else if cooldowns.remaining(spell) > CAST_BUFFER {

@@ -66,8 +66,10 @@ le scelte di questo documento:
 *   Sono presenti spell ad area, spell a bersaglio, cure, buff, debuff, stun e
     rimozione dei debuff (cleanse).
 *   Buff e debuff possono aumentare o ridurre i danni inflitti e quelli subiti.
-*   Prima del lancio, il giocatore vede l'anteprima di gittata e area. Sceglie lui
-    se la spell parte con un clic, lasciando il tasto o appena lo preme.
+*   Il giocatore sceglie come parte una spell: appena preme il tasto, nel punto del
+    mouse e senza anteprima; lasciando il tasto; oppure confermando con un clic. Negli
+    ultimi due casi vede prima gittata e area. Se manca il bersaglio, un avviso lo
+    dice e la spell non parte.
 *   Le spell su se stessi partono subito e non fermano chi le lancia.
 *   Se il giocatore muore, rinasce al punto di partenza con il suo
     equipaggiamento, e il drago recupera tutta la vita.
@@ -262,9 +264,9 @@ movimento a scatti da una casella all'altra.
 
 | Modo | Comportamento |
 |---|---|
-| Al clic | Il tasto mostra l'area, il clic sinistro lancia |
+| Al clic | Il tasto lancia subito nel punto del mouse, senza anteprima |
 | Al rilascio (predefinito) | L'area si vede finché il tasto è premuto, lasciandolo la spell parte |
-| Alla pressione | Il tasto lancia subito verso il mouse |
+| Con conferma | Il tasto mostra l'area, il clic sinistro lancia |
 
 Con la mira assistita, le spell su un bersaglio scelgono il nemico più vicino al
 mouse, entro due caselle.

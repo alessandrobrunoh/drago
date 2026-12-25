@@ -343,7 +343,7 @@ impl Film {
 
         let world = app.world_mut();
         // The previews stay on the screen until the click, to be seen.
-        world.resource_mut::<Settings>().cast_mode = CastMode::Click;
+        world.resource_mut::<Settings>().cast_mode = CastMode::Confirm;
         let mut images = world.resource_mut::<Assets<Image>>();
         let canvas = images.add(Image::new_target_texture(
             SIZE.x,
