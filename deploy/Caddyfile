@@ -1,3 +1,11 @@
 {$DRAGO_DOMAIN} {
+	# With a name, Let's Encrypt gives certificates that last three months. With
+	# an address, like 193.70.42.29, only the "shortlived" ones, which last six
+	# days and are renewed every two: the same setting works for both.
+	tls {
+		issuer acme {
+			profile shortlived
+		}
+	}
 	reverse_proxy server:4700
 }

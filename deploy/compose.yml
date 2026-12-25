@@ -1,4 +1,6 @@
 # Everything a public server needs. How to use it: README.md, "Server pubblico".
+# The image is ready on GitHub Packages, built by GitHub Actions: nothing is
+# compiled on the VPS.
 name: drago
 
 x-common: &common
@@ -25,7 +27,8 @@ services:
 
   server:
     <<: *common
-    build: .
+    # The image Komodo publishes: see README.md, "Con Komodo".
+    image: ${DRAGO_IMAGE:-ghcr.io/alessandrobrunoh/drago-server:latest}
     depends_on:
       database:
         condition: service_healthy
