@@ -89,7 +89,7 @@ fn own(net: &mut Network, person: usize) -> (Vec2, f32, Inventory) {
 fn wound(net: &mut Network, id: u64, health: f32) {
     let player = find(&mut net.server, id).unwrap();
     let mut player = net.server.world_mut().entity_mut(player);
-    player.insert(InCombat);
+    player.insert(InCombat::default());
     player.get_mut::<Health>().unwrap().current = health;
 }
 

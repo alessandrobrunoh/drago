@@ -41,6 +41,21 @@ fn a_blow_puts_both_players_in_combat() {
 }
 
 #[test]
+fn every_blow_starts_the_wait_again() {
+    let mut game = Game::new();
+    let host = game.player();
+    game.guest(7, START + Vec2::X);
+    game.steps(2);
+    let left = |game: &Game| game.get::<InCombat>(host).remaining();
+    game.cast(host, SpellId::Slash, START + Vec2::X, None);
+    game.seconds(6.0);
+    assert!(left(&game) < COMBAT_TIME - 5.0, "{}", left(&game));
+    game.cast(host, SpellId::Slash, START + Vec2::X, None);
+    game.seconds(1.0);
+    assert!(left(&game) > COMBAT_TIME - 1.0, "{}", left(&game));
+}
+
+#[test]
 fn enemies_put_a_player_in_combat_too() {
     let mut game = Game::new();
     let host = game.player();

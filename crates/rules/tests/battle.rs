@@ -122,7 +122,7 @@ fn nobody_leaves_alone_or_while_fighting() {
     let other = game.guest(2, home(2));
     game.steps(1);
     game.ask(other, SocialCommand::JoinBattle);
-    game.set(other, InCombat);
+    game.set(other, InCombat::default());
     game.steps(3);
     assert_eq!(phase(&game), Phase::Empty);
     game.app.world_mut().entity_mut(other).remove::<InCombat>();
@@ -312,7 +312,7 @@ fn healing_counts_only_what_was_needed() {
     game.steps(2);
     let max = game.get::<Health>(blue).max;
     game.set_health(blue, max - 7.0);
-    game.set(blue, InCombat);
+    game.set(blue, InCombat::default());
     game.cast(blue, SpellId::Heal, ISLAND.center, Some(blue));
     game.seconds(1.0);
     assert_eq!(game.get::<Score>(blue).healing, 7.0);

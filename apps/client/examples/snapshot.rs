@@ -275,7 +275,7 @@ const SCENES: &[Scene] = &[
                 tower_held(-0.7, Some(Team::Red), false),
             ];
             let me = player(world);
-            world.entity_mut(me).insert(InCombat);
+            world.entity_mut(me).insert(InCombat::default());
             tell_companions(world);
             // Somebody of the other team.
             let rival = fighters(world)[3].0;

@@ -67,7 +67,7 @@ fn a_spell_is_paid_when_it_leaves() {
 fn without_mana_only_free_spells_start() {
     let mut game = Game::new();
     let player = game.player();
-    game.set(player, InCombat);
+    game.set(player, InCombat::default());
     leave(&mut game, player, 5.0);
     ask(&mut game, SpellId::Whirlwind);
     game.steps(3);

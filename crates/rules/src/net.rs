@@ -23,7 +23,7 @@ use crate::{
     combat::{
         cast::{self, ActiveSpell, Casting, CombatEvent, Cooldowns},
         damage::{Dead, Health, Power, Shielded},
-        fight::InCombat,
+        fight::{self, InCombat},
         mana::{self, Mana},
         status::{self, Statuses},
     },
@@ -182,6 +182,7 @@ impl Plugin for NetPlugin {
                     status::tick_statuses,
                     cast::tick_cooldowns,
                     mana::recover_mana,
+                    fight::follow_fights,
                     cast::follow_casts,
                     cast::follow_spells,
                     follow_clocks,

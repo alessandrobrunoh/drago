@@ -23,14 +23,30 @@ pub struct Blow {
 
 /// The player gave or took a blow a short time ago: spells and equipment cannot
 /// change and health does not come back.
-#[derive(Component, Clone, Copy, Debug, Default, Serialize, Deserialize)]
-pub struct InCombat;
+#[derive(Component, Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct InCombat {
+    /// Seconds before the fight ends. They run on each computer, without
+    /// marking a change: see [`crate::net`].
+    left: f32,
+}
 
-/// Clocks of a player's fights. Clients only know [`InCombat`].
+impl Default for InCombat {
+    /// Right after a blow.
+    fn default() -> Self {
+        Self { left: COMBAT_TIME }
+    }
+}
+
+impl InCombat {
+    /// Seconds before the fight ends, without other blows.
+    pub fn remaining(&self) -> f32 {
+        self.left.max(0.0)
+    }
+}
+
+/// What the server remembers about the fights of a player.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct Fight {
-    /// Seconds since the last blow.
-    peace: f32,
     /// Seconds since health came back for the last time.
     rest: f32,
     /// Who hurt the player last, until the fight ends.
@@ -45,23 +61,30 @@ pub(super) fn remember_blows(
     for blow in blows.read().filter(|blow| blow.side == Side::Hostile) {
         for (player, foe) in [(blow.author, None), (blow.target, Some(blow.author))] {
             if let Ok(mut fight) = players.get_mut(player) {
-                fight.peace = 0.0;
                 fight.foe = foe.or(fight.foe);
-                commands.entity(player).insert(InCombat);
+                commands.entity(player).insert(InCombat::default());
             }
         }
+    }
+}
+
+/// On a client only the clock runs: the server says when a fight ends.
+pub(crate) fn follow_fights(time: Res<Time>, mut players: Query<&mut InCombat>) {
+    for mut combat in &mut players {
+        combat.bypass_change_detection().left -= time.delta_secs();
     }
 }
 
 pub(super) fn recover(
     mut commands: Commands,
     time: Res<Time>,
-    mut players: Query<(Entity, &mut Fight, &mut Health, Has<InCombat>), Without<Dead>>,
+    mut players: Query<(Entity, &mut Fight, &mut Health, Option<&mut InCombat>), Without<Dead>>,
 ) {
-    for (entity, mut fight, mut health, is_fighting) in &mut players {
-        if is_fighting {
-            fight.peace += time.delta_secs();
-            if fight.peace >= COMBAT_TIME {
+    for (entity, mut fight, mut health, combat) in &mut players {
+        if let Some(mut combat) = combat {
+            let combat = combat.bypass_change_detection();
+            combat.left -= time.delta_secs();
+            if combat.left <= 0.0 {
                 *fight = Fight::default();
                 commands.entity(entity).remove::<InCombat>();
             }
