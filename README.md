@@ -18,11 +18,17 @@ circa 3 GB di RAM. Le successive ricompilano solo il gioco.
 | Comando | Azione |
 |---|---|
 | Clic destro | Cammina. Tenuto premuto, segue il mouse. Annulla una spell in mira |
+| Clic su un nemico | Lo insegue e lo attacca con la spell Q finché cade |
 | Q, W, E | Spell dell'arma |
-| R, D, F | Spell di elmo, armatura e scarpe |
-| Clic sinistro | Lancia la spell in mira, apre la cassa, raccoglie un oggetto |
+| R, D, F | Spell di elmo, armatura e scarpe. Partono subito, anche camminando |
+| Clic sinistro | Apre la cassa, raccoglie un oggetto, lancia la spell in mira |
+| S | Si ferma e annulla il lancio |
 | I | Inventario |
-| Esc | Annulla la mira e chiude le finestre |
+| Esc | Annulla la mira, chiude le finestre, apre le impostazioni |
+
+Nelle impostazioni si sceglie come partono le spell da mirare: con un clic,
+lasciando il tasto (predefinito) o appena lo si preme. Ci sono anche mira
+assistita, volumi, scossa dello schermo, numeri dei danni e schermo intero.
 
 Nell'inventario gli oggetti si trascinano. Un clic destro li indossa o li toglie,
 un clic sinistro mostra la scheda. Lì si sceglie la spell di elmo, armatura e
@@ -59,3 +65,12 @@ sostituisce in `art/source`. Nomi, misure e richieste per generare le immagini
 sono in [art/prompts.md](art/prompts.md).
 
 Il carattere è Jersey 10, con licenza OFL (`assets/fonts/OFL.txt`).
+
+## Suoni
+
+I file in `assets/sounds` sono calcolati da `tools/sounds`, un altro progetto
+separato. Non usa registrazioni né librerie:
+
+```sh
+cargo run --release --manifest-path tools/sounds/Cargo.toml
+```

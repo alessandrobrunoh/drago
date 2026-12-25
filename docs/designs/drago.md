@@ -30,10 +30,9 @@ le scelte di questo documento:
 2.  **Spell usate da chiunque.** Giocatore, nemici e drago devono poter lanciare
     la stessa spell con lo stesso codice. Se il combattimento nasce con regole
     separate per giocatore e nemici, unirle dopo richiede di riscriverlo.
-3.  **Grafica generata con l'AI.** Le immagini saranno create con GPT-6.3-Astra
-    in Codex. I generatori di immagini tendono a cambiare proporzioni e dettagli
-    tra un fotogramma e l'altro. Le animazioni sono quindi il rischio principale
-    del progetto.
+3.  **Tanti fotogrammi coerenti.** Ogni personaggio ha centinaia di fotogrammi,
+    visti da più lati. Se proporzioni e dettagli cambiano dall'uno all'altro, le
+    animazioni tremano. Sono quindi il rischio principale del progetto.
 
 ## Goals
 
@@ -67,7 +66,9 @@ le scelte di questo documento:
 *   Sono presenti spell ad area, spell a bersaglio, cure, buff, debuff, stun e
     rimozione dei debuff (cleanse).
 *   Buff e debuff possono aumentare o ridurre i danni inflitti e quelli subiti.
-*   Prima del lancio, il giocatore vede l'anteprima di gittata e area.
+*   Prima del lancio, il giocatore vede l'anteprima di gittata e area. Sceglie lui
+    se la spell parte con un clic, lasciando il tasto o appena lo preme.
+*   Le spell su se stessi partono subito e non fermano chi le lancia.
 *   Se il giocatore muore, rinasce al punto di partenza con il suo
     equipaggiamento, e il drago recupera tutta la vita.
 
@@ -84,7 +85,8 @@ le scelte di questo documento:
 
 ### Limiti misurabili
 
-Sono obiettivi, non valori già misurati.
+Sono obiettivi. Le misure fatte finora sono in "Memoria durante il gioco" e
+"Compilazione".
 
 *   Meno di 500 MB di RAM occupati dal gioco dopo aver attraversato tutta la
     mappa e combattuto il drago.
@@ -101,25 +103,18 @@ Sono obiettivi, non valori già misurati.
     un server dovrebbe decidere l'esito di ogni azione.
 *   **Armature visibili sul personaggio.** Solo l'arma cambia l'aspetto. Rendere
     visibile ogni pezzo richiederebbe di ridisegnarlo per ogni animazione.
-*   **Otto direzioni disegnate.** Il personaggio guarda verso le quattro
-    diagonali: due disegnate e due specchiate.
-*   **Salvataggi.** Chiudendo il gioco si perdono i progressi.
-*   **Crafting, commercio, missioni, livelli di esperienza e audio.**
+*   **Salvataggi.** Chiudendo il gioco si perdono i progressi. Restano solo le
+    impostazioni.
+*   **Crafting, commercio, missioni e livelli di esperienza.**
 *   **Pubblicazione su Steam o altri store.**
 *   **Copiare immagini, nomi o testi di Albion Online e Drakantos.** Sono
     riferimenti di stile e di meccaniche, e tutta la grafica è originale.
 
 ## Open Questions
 
-*   **Con quale modello si generano le immagini?** GPT-6.3-Astra non è tra i
-    modelli offerti da Codex su questo Mac. In Delta è disponibile, ma lì non ha
-    uno strumento per creare immagini. Codex può generarle con il suo modello
-    predefinito: serve il consenso dell'autore, che aveva scelto Astra. Fino ad
-    allora la grafica è disegnata dal codice.
-*   **Le animazioni generate restano coerenti tra i fotogrammi?** Si verifica con
-    una prova piccola: un albero, un rombo di terreno e una camminata in una
-    direzione. Se la camminata non regge, il personaggio viene generato a pezzi
-    (testa, busto, arti, arma) e animato dal codice.
+*   **I suoni piacciono all'orecchio?** I test controllano che non siano muti o
+    distorti e che non abbiano scatti all'inizio, alla fine o nei cicli. Timbro
+    e volumi relativi vanno ascoltati giocando.
 
 ## Critical User Journeys (CUJs)
 
@@ -186,14 +181,19 @@ corrisponde al lato di una casella. Solo il disegno converte quel terreno nella
 vista isometrica:
 
 ```text
-schermo_x = (x - y) * 32 pixel
-schermo_y = (x + y) * 16 pixel   (verso il basso)
+schermo_x = (x - y) * 24 pixel
+schermo_y = (x + y) * 12 pixel   (verso il basso)
 ```
 
-Ogni casella è un rombo di 64x32 pixel. La telecamera ingrandisce la scena di un
-numero intero di volte, il più piccolo che mostra al massimo 360 righe: tre volte
-a 1920x1080. Ogni cosa è disegnata su pixel interi, quindi i pixel restano tutti
-della stessa dimensione.
+Ogni casella è un rombo di 48x24 pixel. La telecamera ingrandisce la scena di un
+numero intero di volte, il più piccolo che mostra al massimo 270 righe: quattro
+volte a 1920x1080. I pixel del disegno restano quindi tutti della stessa
+dimensione.
+
+Ciò che sta fermo è disegnato su pixel interi del disegno. Personaggi, proiettili
+e telecamera si muovono invece di un pixel dello schermo alla volta, quattro
+volte più piccolo: con passi interi la camminata andrebbe a scatti. La telecamera
+raggiunge il giocatore con un leggero ritardo.
 
 L'ordine di disegno è: terreno, segnali a terra, personaggi e oggetti, effetti,
 interfaccia. Personaggi e oggetti sono ordinati in base al punto in cui toccano
@@ -228,10 +228,15 @@ tornano al punto di partenza con la vita piena.
 ### Movimento e comandi
 
 *   **Clic destro sul terreno:** muove il personaggio. Se il punto non è
-    raggiungibile, va al più vicino raggiungibile.
-*   **Q, W, E, R, D, F:** mostrano l'anteprima della spell. Il clic sinistro la
-    lancia, il clic destro la annulla. Le spell su se stessi partono subito.
+    raggiungibile, va al più vicino raggiungibile. Tenuto premuto, il personaggio
+    segue il mouse.
+*   **Clic su un nemico:** lo insegue e ripete la spell Q finché cade o arriva un
+    altro ordine.
+*   **Q, W, E, R, D, F:** lanciano le spell, nel modo scelto nelle impostazioni.
+    Il clic destro annulla la mira.
+*   **S:** ferma il personaggio e annulla il lancio.
 *   **I:** apre l'inventario.
+*   **Esc:** chiude ciò che è aperto, altrimenti apre le impostazioni.
 *   **Clic sinistro su cassa o oggetto a terra:** il personaggio si avvicina e lo
     apre o lo raccoglie.
 
@@ -239,8 +244,44 @@ Il percorso si calcola sulla griglia delle caselle con l'algoritmo A*, limitato 
 32 caselle dal personaggio. Il risultato viene poi raddrizzato, per evitare un
 movimento a scatti da una casella all'altra.
 
-Non esiste un attacco automatico: la spell Q ha una ricarica breve e svolge quel
-ruolo.
+**Fluidità.** Nessun comando dato un po' in anticipo va perso:
+
+*   una spell chiesta durante un altro lancio, o negli ultimi 0,45 secondi della
+    sua ricarica, parte appena può;
+*   il tasto destro tenuto premuto non interrompe mai un lancio, e la camminata
+    riprende da sola quando finisce;
+*   un nuovo clic interrompe il lancio solo se mancano più di 0,25 secondi,
+    altrimenti aspetta.
+
+**Modi di lancio.** Valgono per le spell da mirare:
+
+| Modo | Comportamento |
+|---|---|
+| Al clic | Il tasto mostra l'area, il clic sinistro lancia |
+| Al rilascio (predefinito) | L'area si vede finché il tasto è premuto, lasciandolo la spell parte |
+| Alla pressione | Il tasto lancia subito verso il mouse |
+
+Con la mira assistita, le spell su un bersaglio scelgono il nemico più vicino al
+mouse, entro due caselle.
+
+### Impostazioni
+
+Modo di lancio, mira assistita, numeri dei danni, schermo intero, scossa dello
+schermo e volumi di effetti e musica. Sono salvate in un piccolo file di testo
+nella cartella che ogni sistema riserva alle impostazioni; su macOS è
+`~/Library/Application Support/Drago di Cenere/settings.txt`. Mentre la finestra
+è aperta il gioco è in pausa.
+
+### Suoni
+
+Non ci sono registrazioni: `tools/sounds`, un progetto separato senza librerie,
+calcola ogni suono e scrive file WAV a 22050 Hz e un canale. Sono 35 effetti, il
+vento delle quattro zone e due musiche, una per il viaggio e una per il drago.
+In totale occupano circa 6 MB.
+
+Il gioco li riproduce seguendo gli stessi eventi usati dal disegno. Il volume
+cala con la distanza dal giocatore, fino a sparire a 15 caselle. I test e gli
+esempi non caricano questa parte e restano muti.
 
 ### Spell
 
@@ -353,44 +394,60 @@ intrappolato.
 
 ### Grafica
 
-Le immagini generate non entrano direttamente nel gioco. Uno strumento separato
-le prepara:
+**Decisione dell'autore:** pixel ben visibili e forme semplici, non un aspetto
+realistico. Ogni materiale ha solo tre toni piatti (ombra, base e luce) e un
+contorno scuro di un pixel, senza sfumature.
+
+Uno strumento separato, `tools/atlas`, disegna tutto:
 
 ```mermaid
 flowchart LR
-    A["Immagine generata"] --> B["Riduzione alla griglia di pixel"]
-    B --> C["Palette comune"]
-    C --> D["Taglio dei fotogrammi"]
-    D --> E["Immagine unica con tabella delle posizioni"]
+    A["Mappe di pixel e pose"] --> C["Fotogrammi"]
+    B["Immagine in art/source (facoltativa)"] --> D["Griglia, palette e taglio"]
+    D --> C
+    C --> E["Quattro immagini con tabella delle posizioni"]
     E --> F["Gioco"]
 ```
 
-La riduzione corregge i pixel irregolari. La palette comune dà un aspetto
-uniforme a immagini create in momenti diversi. Il gioco legge solo il risultato
-finale: se le camminate generate non sono coerenti, si può passare al personaggio
-composto da pezzi senza cambiare le regole di gioco.
+| Soggetto | Cella | Figura | Fotogrammi |
+|---|---|---|---|
+| Giocatore e tre nemici | 112x112 | alta circa 33 pixel | 49 per ciascuna delle 5 direzioni disegnate |
+| Quattro armi | 112x112 | - | stessi fotogrammi del giocatore |
+| Drago | 224x176 | alto circa 75 pixel | 55 per ciascuna delle 5 direzioni disegnate |
 
-| Soggetto | Dimensione | Fotogrammi |
-|---|---|---|
-| Giocatore e tre nemici | 64x64 | 30 per ciascuna delle 2 direzioni disegnate |
-| Quattro armi | 64x64 | stessi fotogrammi del giocatore |
-| Drago | 256x256 | 31 per ciascuna delle 2 direzioni disegnate |
+I personaggi si vedono da otto lati: tre sono lo specchio di altri tre. Ogni
+figura è composta da pezzi (testa, busto, mani, piedi, arma) disegnati alla
+risoluzione finale e spostati in ogni posa. Le proporzioni quindi non cambiano
+durante le animazioni.
 
-Nella prima versione tutti i soggetti sono disegnati dallo stesso strumento, a
-partire da piccoli modelli 3D fatti di sfere e triangoli e colorati con pochi
-toni. Ogni fotogramma viene dallo stesso modello, quindi le proporzioni non
-cambiano durante le animazioni. Un'immagine salvata in `art/source` sostituisce
-il soggetto corrispondente senza modificare il gioco.
+Un'immagine salvata in `art/source` sostituisce il soggetto corrispondente senza
+modificare il gioco. Misure, nomi e ordine dei fotogrammi sono in
+`art/prompts.md`.
+
+### Ordine di disegno
+
+Chi è più in basso sullo schermo copre chi gli sta dietro. Bevy 0.20.1 riordina
+uno sprite solo quando cambia l'immagine o il colore, non quando cambia soltanto
+la posizione. Ogni sprite che si muove in profondità va quindi segnato come
+modificato a ogni fotogramma, altrimenti resta ordinato com'era prima.
 
 ### Memoria durante il gioco
 
-Tutta la grafica sta in quattro immagini larghe 2048 pixel e alte da 56 a 632:
+Tutta la grafica sta in quattro immagini larghe 2048 pixel e alte da 136 a 1780:
 personaggi e armi, drago, ambiente, effetti e icone. In totale occupano circa
-9 MB. Bevy tiene solo la copia usata dalla scheda grafica, senza una seconda
+29 MB. Bevy tiene solo la copia usata dalla scheda grafica, senza una seconda
 copia per il codice.
 
-Il resto dei 500 MB dell'obiettivo serve al motore, alla finestra e ai dati di
-gioco. Quanto occupi Bevy da solo su questo Mac non è ancora stato misurato.
+`examples/benchmark.rs` attraversa tutta la mappa e poi affronta il drago con 18
+nemici piccoli, a 1920x1080. Sul Mac M1 ha misurato:
+
+| Misura | Risultato | Obiettivo |
+|---|---|---|
+| Media | 131 fotogrammi al secondo | 60 |
+| 1% più lento | 74 fotogrammi al secondo | 60 |
+| RAM alla fine | 203 MB, picco 233 MB | meno di 500 MB |
+
+La prova non apre una finestra e non carica i suoni, che aggiungono circa 6 MB.
 
 ### Compilazione
 
@@ -398,14 +455,15 @@ Il gioco dipende solo da Bevy 0.20.1. Lo strumento che prepara la grafica è un
 progetto separato, così le sue librerie non pesano sul gioco.
 
 `Cargo.toml` disattiva le funzioni predefinite di Bevy e tiene solo 2D,
-interfaccia, finestra e gestione del mouse sull'interfaccia. Restano fuori 3D,
-audio, gamepad e supporto a Linux e browser.
+interfaccia, finestra, gestione del mouse sull'interfaccia e suoni WAV. Restano
+fuori 3D, gamepad e supporto a Linux e browser.
 
 ```toml
 [dependencies]
 bevy = { version = "=0.20.1", default-features = false, features = [
     "std", "default_app", "multi_threaded", "bevy_winit", "default_font",
     "2d_bevy_render", "ui_bevy_render", "bevy_picking", "ui_picking",
+    "bevy_audio", "wav",
 ] }
 
 [features]
@@ -546,10 +604,9 @@ programma è provvisorio: `drago`.
 
 I valori sono un punto di partenza da bilanciare giocando. L'obiettivo è uno
 scontro con il drago di 2-4 minuti. In una simulazione che lancia ogni spell
-appena è pronta e non sbaglia mai, il drago cade in 129 secondi con l'arco, 137
-con la spada, 213 con il bastone e 136 con la lancia e le piastre. Una persona
-che schiva impiega di più. Chi resta fermo muore in 25-60 secondi, secondo
-l'arma.
+appena è pronta e non sbaglia mai, il drago cade in 135 secondi con l'arco, 152
+con la spada, 156 con il bastone e 147 con la lancia e le piastre. Una persona
+che schiva impiega di più. Chi non schiva mai muore in 24-30 secondi.
 
 Distanze in caselle, tempi in secondi. "Potenza" moltiplica danni e cure.
 
@@ -557,16 +614,16 @@ Distanze in caselle, tempi in secondi. "Potenza" moltiplica danni e cure.
 
 | Arma | Tasto | Spell | Bersaglio e forma | Effetto | Ricarica |
 |---|---|---|---|---|---|
-| Spada | Q | Fendente | Direzione, cono 90°, lungo 2,5 | 60 danni | 2 |
+| Spada | Q | Fendente | Direzione, cono 90°, lungo 2,5 | 37 danni | 1,2 |
 | Spada | W | Colpo stordente | Unità ostile entro 2,5 | 80 danni, stun 1,5 | 10 |
 | Spada | E | Turbine | Se stessi, cerchio raggio 3 | 5 passi ogni 0,4: 70 danni | 25 |
-| Arco | Q | Freccia | Unità ostile entro 8 | 55 danni | 2 |
+| Arco | Q | Freccia | Unità ostile entro 8 | 34 danni | 1,2 |
 | Arco | W | Pioggia di frecce | Punto entro 8, cerchio raggio 2,5 | 3 passi ogni 0,5: 45 danni | 9 |
 | Arco | E | Freccia perforante | Direzione, linea 10x1 | 280 danni, danni subiti +20% per 5 | 25 |
-| Bastone sacro | Q | Luce | Unità ostile entro 7 | 75 danni | 2 |
+| Bastone sacro | Q | Luce | Unità ostile entro 7 | 46 danni | 1,2 |
 | Bastone sacro | W | Cura | Unità alleata entro 7, anche se stessi | cura 200 | 10 |
 | Bastone sacro | E | Cerchio sacro | Punto entro 6, cerchio raggio 3 | 5 passi ogni 1: 70 danni agli ostili, cura 60 agli alleati | 30 |
-| Lancia del drago | Q | Artiglio | Direzione, cono 60°, lungo 3 | 65 danni | 2 |
+| Lancia del drago | Q | Artiglio | Direzione, cono 60°, lungo 3 | 54 danni | 1,6 |
 | Lancia del drago | W | Scaglie | Se stessi | danni subiti -30% per 5 | 14 |
 | Lancia del drago | E | Soffio di fuoco | Direzione, cono 60°, lungo 8 | 4 passi ogni 0,4: 90 danni, danni subiti +10% per 6 | 25 |
 
@@ -589,9 +646,17 @@ nelle statistiche.
 | Pioggia di meteore | Punto entro 12, cinque cerchi raggio 2 a distanze diverse | 1 passo ogni 0,4: 120 danni | 18 |
 | Ruggito | Se stessi, cerchio raggio 10 | danni subiti dagli ostili +25% per 6 | 20 |
 
-Tempo di lancio: 0,3 per le spell Q, 1 per Soffio di fuoco e Pioggia di meteore,
-0,5 per le altre. Muoversi annulla il lancio senza avviare la ricarica. Uno stun
-lo interrompe e avvia la ricarica.
+Tempo di lancio:
+
+*   **Istantanee:** Scaglie e tutte le spell di elmetto, armatura e scarpe.
+    Partono anche durante un altro lancio e non fermano la camminata.
+*   **0,2:** Fendente, Freccia e Luce. Artiglio 0,3.
+*   **0,5:** Colpo di coda e Ruggito, che devono vedersi arrivare.
+*   **1:** Soffio di fuoco e Pioggia di meteore.
+*   **0,35:** le altre.
+
+Un nuovo ordine di movimento annulla il lancio senza avviare la ricarica. Uno
+stun lo interrompe e avvia la ricarica.
 
 **Personaggi**
 
@@ -630,9 +695,8 @@ piastre.
 
 Ogni fase si chiude quando il criterio indicato è soddisfatto.
 
-1.  **Prova grafica.** Un albero, una casella e una camminata generati e passati
-    dallo strumento di preparazione. *Criterio:* l'autore approva l'aspetto e
-    sceglie tra camminata intera e personaggio a pezzi.
+1.  **Prova grafica.** Un albero, una casella e una camminata disegnati dallo
+    strumento. *Criterio:* l'autore approva l'aspetto.
 2.  **Mondo e movimento.** Mappa, blocchi, telecamera e percorsi, con forme
     colorate. *Criterio:* si va dalla partenza all'arena con il mouse.
 3.  **Combattimento.** Spell, stati, anteprima e un nemico. *Criterio:* CUJ 1 e
@@ -720,7 +784,9 @@ Tutti i file sono da creare.
 | File | Contenuto | Perché |
 |---|---|---|
 | `src/input.rs` | Trasforma clic e tasti in ordini di movimento e richieste di lancio | Il resto del gioco non conosce i tasti |
-| `src/render/mod.rs` | Telecamera con ingrandimento intero, moduli grafici | Pixel tutti della stessa dimensione |
+| `src/settings.rs` | Scelte di chi gioca, lette e salvate in un file di testo | Restano tra una partita e l'altra |
+| `src/audio.rs` | Quale suono parte a ogni evento, volume, musica | I suoni non toccano le regole |
+| `src/render/mod.rs` | Telecamera con ingrandimento intero, scossa, moduli grafici | Pixel tutti della stessa dimensione |
 | `src/render/atlas.rs` | Carica le quattro immagini, tenendo solo la copia per la scheda grafica | Limita la RAM |
 | `src/render/frames.rs` | Posizione di ogni fotogramma. Generato da `tools/atlas` | Evita una libreria per leggere file di dati |
 | `src/render/sprites.rs` | Animazioni, specchiatura, arma visibile, barre della vita | Aspetto dei personaggi |
@@ -728,7 +794,8 @@ Tutti i file sono da creare.
 | `src/render/signals.rs` | Anteprima delle spell e segnali a terra | Usa le forme di `shapes.rs` |
 | `src/render/effects.rs` | Effetti delle spell, simboli degli stati, numeri dei danni | Rende leggibile il combattimento |
 | `src/ui/mod.rs` | Colori e parti comuni dell'interfaccia | Aspetto uniforme |
-| `src/ui/menu.rs` | Schermata iniziale con Play | CUJ 1 |
+| `src/ui/menu.rs` | Schermata iniziale con Play e Impostazioni | CUJ 1 |
+| `src/ui/settings.rs` | Finestra delle impostazioni | Modi di lancio, volumi, schermo |
 | `src/ui/hud.rs` | Vita, spell con ricarica, stati attivi, barra del drago | Informazioni durante il combattimento |
 | `src/ui/inventory.rs` | Inventario, cassa, trascinamento, scheda e scelta della spell | CUJ 2 |
 
@@ -736,9 +803,9 @@ Tutti i file sono da creare.
 
 | File | Contenuto | Perché |
 |---|---|---|
-| `art/prompts.md` | Richiesta usata per ogni immagine e modello | Permette di rigenerare con lo stesso stile |
-| `art/palette.png` | Palette comune, 36 scale da 5 toni | Uniforma le immagini |
-| `art/source/*.png` | Immagini generate, prima della preparazione. Vuota nella prima versione | Originali da cui ripartire |
+| `art/prompts.md` | Stile, misure delle celle e ordine dei fotogrammi | Permette di ridisegnare con lo stesso stile |
+| `art/palette.png` | Palette comune, 36 scale da 3 toni | Uniforma le immagini |
+| `art/source/*.png` | Immagini che sostituiscono un soggetto. Per ora nessuna | Permette di ridisegnare a mano |
 | `assets/fonts/` | Carattere Jersey 10 e la sua licenza OFL | Testo in stile pixel, con le lettere accentate |
 | `assets/atlas/characters.png` | Personaggi e armi | Letta dal gioco |
 | `assets/atlas/dragon.png` | Drago | Letta dal gioco |
@@ -746,9 +813,19 @@ Tutti i file sono da creare.
 | `assets/atlas/effects.png` | Effetti, icone e interfaccia | Letta dal gioco |
 | `tools/atlas/Cargo.toml`, `tools/atlas/Cargo.lock` | Progetto separato con la sola libreria `image` | Non pesa sulla compilazione del gioco |
 | `tools/atlas/src/main.rs` | Elenco dei soggetti, composizione, scrittura di `frames.rs` | Crea le immagini lette dal gioco |
-| `tools/atlas/src/convert.rs` | Riduzione alla griglia, palette, taglio | Trasforma le immagini generate in vera pixel art |
-| `tools/atlas/src/paint.rs`, `palette.rs` | Disegno di sfere, arti e triangoli, luce, contorni, colori | Parte comune a tutti i soggetti |
-| `tools/atlas/src/characters.rs`, `dragon.rs`, `scenery.rs`, `effects.rs` | I soggetti disegnati dal codice | Grafica della prima versione |
+| `tools/atlas/src/convert.rs` | Riduzione alla griglia, palette, taglio | Prepara le immagini di `art/source` |
+| `tools/atlas/src/paint.rs`, `palette.rs` | Pennelli a pixel interi, mappe di pixel, contorni, colori | Parte comune a tutti i soggetti |
+| `tools/atlas/src/characters.rs`, `dragon.rs`, `scenery.rs`, `effects.rs`, `icons.rs` | I soggetti disegnati dal codice | Tutta la grafica del gioco |
+| `tools/atlas/contact.py` | Fogli di prova ingranditi, con le pose affiancate | Controllare i disegni senza avviare il gioco |
+
+#### Suoni
+
+| File | Contenuto | Perché |
+|---|---|---|
+| `assets/sounds/*.wav` | I 41 suoni | Letti dal gioco |
+| `tools/sounds/src/main.rs` | Elenco dei suoni e scrittura dei file WAV | Unico punto da cui si rigenerano |
+| `tools/sounds/src/synth.rs` | Onde, rumore, filtri ed eco | Parte comune a tutti i suoni |
+| `tools/sounds/src/effects.rs`, `ambience.rs`, `music.rs` | Effetti, vento delle zone, le due musiche | I suoni veri e propri |
 
 #### Test
 
@@ -760,7 +837,7 @@ Tutti i file sono da creare.
 | `tests/inventory.rs` | Trascinamento non valido, inventario pieno, ricarica conservata al cambio | Evita oggetti persi o duplicati |
 | `tests/dragon.rs` | Cassa chiusa con il drago vivo, avviso a 55 secondi, ricomparsa a 60, vita piena se il giocatore muore o esce | CUJ 2 e CUJ 4 |
 | `tests/interface.rs` | Play, camminata, mira, trascinamento, scelta della spell e cassa, con eventi di mouse e tastiera | Prova l'intero gioco, disegno compreso, senza finestra |
-| `examples/snapshot.rs` | Foto di 17 scene preparate | Controllare l'aspetto dopo una modifica |
+| `examples/snapshot.rs` | Foto di 20 scene preparate | Controllare l'aspetto dopo una modifica |
 | `examples/benchmark.rs` | Fotogrammi al secondo e RAM nel caso peggiore | Verifica dei limiti misurabili |
 
 ### Verification Plan
