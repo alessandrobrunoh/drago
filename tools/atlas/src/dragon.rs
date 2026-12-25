@@ -178,7 +178,8 @@ pub fn frame(c: &mut Canvas, direction: usize, f: usize) {
     let d = angle.min(8 - angle);
     let mut head = add(EYES[d], (forward(d, p.reach).0, p.nod));
     if f >= 48 {
-        head.1 += [1, 0, -3, -5, -7][d] * (p.drop - 7) / 4;
+        // The chin comes to rest on the ground; facing away, that is higher up.
+        head.1 += [1, 0, 2, 3, -1][d] * (p.drop - 7) / 4;
     }
     let rear = d >= 3;
     if !rear {
@@ -208,9 +209,55 @@ pub fn frame(c: &mut Canvas, direction: usize, f: usize) {
         leg(c, d, f, &p, false, -1);
         tail(c, d, f, &p);
     }
+    despeckle(c);
     c.outline(INK);
     if angle > 4 {
         image::imageops::flip_horizontal_in_place(&mut c.image);
+    }
+}
+
+// Overlapping limbs can leave crumbs of a covered layer: single pixels, or up
+// to three pixels of contour. Give them the most common color around them.
+fn despeckle(c: &mut Canvas) {
+    let ink = image::Rgba([INK[0], INK[1], INK[2], 255]);
+    let around = |(x, y): (u32, u32)| {
+        (y.saturating_sub(1)..=y + 1)
+            .flat_map(move |v| (x.saturating_sub(1)..=x + 1).map(move |u| (u, v)))
+            .filter(move |&at| at != (x, y))
+    };
+    // Repainting one crumb can strand its neighbor, so sweep a second time.
+    for _ in 0..2 {
+        let before = c.image.clone();
+        for (x, y, &pixel) in before.enumerate_pixels() {
+            if pixel[3] == 0 {
+                continue;
+            }
+            let limit = if pixel == ink { 3 } else { 1 };
+            let mut crumb = vec![(x, y)];
+            let mut border = Vec::new();
+            let mut next = 0;
+            while next < crumb.len() && crumb.len() <= limit {
+                for at in around(crumb[next]) {
+                    match before.get_pixel_checked(at.0, at.1) {
+                        Some(&other) if other == pixel => {
+                            if !crumb.contains(&at) {
+                                crumb.push(at);
+                            }
+                        }
+                        Some(&other) if other[3] != 0 => border.push(other),
+                        _ => {}
+                    }
+                }
+                next += 1;
+            }
+            if crumb.len() > limit {
+                continue;
+            }
+            let count = |color| border.iter().filter(|&&other| other == color).count();
+            if let Some(&color) = border.iter().max_by_key(|&&color| count(color)) {
+                c.image.put_pixel(x, y, color);
+            }
+        }
     }
 }
 
@@ -352,6 +399,10 @@ fn leg(c:&mut Canvas,d:usize,f:usize,p:&Pose,front:bool,side:i32) {
         paw=add(foot,forward(d,reach));
         paw.0-=out;
         paw.1-=lift;
+        if d==0 && f<18 {
+            // Seen from the front the claws rise next to the head, clear of the tail.
+            paw.1-=lift*2/3;
+        }
     }
     if f>=48 {
         let slide=p.drop-6;
@@ -376,13 +427,25 @@ fn leg(c:&mut Canvas,d:usize,f:usize,p:&Pose,front:bool,side:i32) {
         b.fill(RED_SCALE,[(1,-5),(u/2,v/2-8),(u+2,v-8),(u-1,v-3),(u/2,v/2),(-4,4)]);
         b.fill(SUN,[(1,-5),(u/2,v/2-8),(u+2,v-8),(u/2,v/2-6)]);
     }
-    // Forearm, with a bony spur on the outside of the elbow.
-    b.fill(INK,[(-5,0),(3,-5),(a+5,h-3),(a+8,h-7),(a+6,h+1),
-        (u+5,v-3),(u-5,v-3),(a-6,h+1)]);
-    b.fill(SHADE,[(-4,0),(3,-4),(a+5,h-1),(a+7,h-5),(a+5,h+1),
-        (u+4,v-3),(u-4,v-3),(a-5,h)]);
-    b.fill(hide,[(-3,1),(3,-1),(a+3,h),(u+3,v-6),(u-3,v-4),(a-4,h)]);
-    b.fill(light,[(a+2,h),(a+4,h),(u+3,v-7),(u+1,v-6)]);
+    if swipe && (15..=17).contains(&f) && (d==0 || d==4) {
+        // An arm raised sideways keeps its thickness across its own direction.
+        let (x,y)=(u as f32,(v-4) as f32);
+        let k=x.hypot(y).max(1.);
+        let edge=|end:f32,across:f32| {
+            ((end*x-across*y/k).round() as i32,(end*y+across*x/k).round() as i32)
+        };
+        for (top,bottom,color) in [(-7.,7.,INK),(-6.,6.,SHADE),(-6.,3.,hide),(-6.,-3.,light)] {
+            b.fill(color,[edge(0.,top),edge(1.,top*0.7),edge(1.,bottom*0.7),edge(0.,bottom)]);
+        }
+    } else {
+        // Forearm, with a bony spur on the outside of the elbow.
+        b.fill(INK,[(-5,0),(3,-5),(a+5,h-3),(a+8,h-7),(a+6,h+1),
+            (u+5,v-3),(u-5,v-3),(a-6,h+1)]);
+        b.fill(SHADE,[(-4,0),(3,-4),(a+5,h-1),(a+7,h-5),(a+5,h+1),
+            (u+4,v-3),(u-4,v-3),(a-5,h)]);
+        b.fill(hide,[(-3,1),(3,-1),(a+3,h),(u+3,v-6),(u-3,v-4),(a-4,h)]);
+        b.fill(light,[(a+2,h),(a+4,h),(u+3,v-7),(u+1,v-6)]);
+    }
     let r=if back {10} else {8};
     b.fill(SHADE,[(-r,-1),(-r+4,-7),(1,-9),(r-3,-7),(r,-1),
         (r-1,4),(3,9),(0,7),(-4,8),(-r,4)]);
@@ -458,7 +521,8 @@ fn body(c:&mut Canvas,d:usize,f:usize,p:&Pose,head:Point) {
         }
         return;
     }
-    let glow=match f {21..=25=>f-20,26..=29=>3,_=>0};
+    // The charge leaves the chest with the breath, so the mouth is brightest.
+    let glow=match f {21..=25=>f-20,26=>1,_=>0};
     // Overlapping plastron plates, growing broader towards the chest.
     let low=if wide {belly-2} else {belly+1};
     let count=((low-high)/5).max(3);
@@ -475,8 +539,8 @@ fn body(c:&mut Canvas,d:usize,f:usize,p:&Pose,head:Point) {
 
 // Bone grows out of a dark socket, hooks back, then turns up at the tip.
 #[rustfmt::skip]
-fn horn(b:&mut Brush<'_>, sweep:i32, short:bool) {
-    let h=if short {-12} else {-18};
+fn horn(b:&mut Brush<'_>, sweep:i32) {
+    let h=-18;
     b.fill(INK,[(-5,0),(-3,-5),(3,-8),(7+sweep,-9),(12+sweep,h),
         (11+sweep,-9),(7+sweep,-3),(1,3),(-3,4)]);
     b.fill(BONE[0],[(-4,0),(-2,-5),(4,-8),(7+sweep,-8),(12+sweep,h),
@@ -526,7 +590,7 @@ fn crown(c:&mut Canvas,d:usize,head:Point,f:usize,p:&Pose) {
         for side in [-1,1] {
             b.side=side;
             let origin=b.at((10,-7));
-            horn(&mut Brush{c:b.c,origin,side},0,false);
+            horn(&mut Brush{c:b.c,origin,side},0);
             cheek(&mut b);
         }
         b.side=1;
@@ -543,7 +607,7 @@ fn crown(c:&mut Canvas,d:usize,head:Point,f:usize,p:&Pose) {
             if gap>5 {
                 // In rear view the raised snout clears the brow ridge.
                 let top = -14-gap/2;
-                let heat=if flame {HOLY} else {MEMBRANE};
+                let heat=if flame {FIRE} else {MEMBRANE};
                 b.fill(INK,[(-8,-11),(-7,top+2),(-4,top),(4,top),(7,top+2),(8,-11)]);
                 b.fill(heat[1],[(-7,-12),(-6,top+3),(-3,top+1),(3,top+1),(6,top+3),(7,-12)]);
                 b.fill(heat[2],[(-5,-12),(0,top+2),(5,-12)]);
@@ -568,10 +632,14 @@ fn crown(c:&mut Canvas,d:usize,head:Point,f:usize,p:&Pose) {
         b.fill(BELLY[1],[(-6,y-4),(6,y-4),(4,y-2),(-4,y-2)]);
         b.fill(INK,[(-9,6),(9,6),(7,y-6),(5,y-4),(-5,y-4),(-7,y-6)]);
         if gap>=4 {
-            let colors=if flame {HOLY} else {MEMBRANE};
-            b.fill(colors[0],[(-7,8),(7,8),(5,y-6),(0,y-4),(-5,y-6)]);
-            b.fill(colors[1],[(-6,y-6),(-3,y-10),(3,y-10),(6,y-6),(3,y-5),(-3,y-5)]);
-            b.fill(colors[2],[(-4,y-6),(-1,y-9),(2,y-9),(4,y-7),(0,y-6)]);
+            b.fill(MEMBRANE[0],[(-7,8),(7,8),(5,y-6),(0,y-4),(-5,y-6)]);
+            b.fill(MEMBRANE[1],[(-6,y-6),(-3,y-10),(3,y-10),(6,y-6),(3,y-5),(-3,y-5)]);
+            b.fill(MEMBRANE[2],[(-4,y-6),(-1,y-9),(2,y-9),(4,y-7),(0,y-6)]);
+            if flame {
+                b.fill(HOLY[0],[(-5,y-9),(-2,y-13),(2,y-13),(5,y-9),(2,y-5),(-2,y-5)]);
+                b.fill(HOLY[1],[(-4,y-9),(-1,y-12),(1,y-12),(4,y-9),(1,y-6),(-1,y-6)]);
+                b.fill(HOLY[2],[(-2,y-9),(0,y-11),(2,y-9),(0,y-7)]);
+            }
             for x in [-6,6] {
                 b.fill(BONE[1],[(x-1,y-5),(x,y-9),(x+1,y-6)]);
             }
@@ -583,8 +651,8 @@ fn crown(c:&mut Canvas,d:usize,head:Point,f:usize,p:&Pose) {
         b.fill(SHADE,[(-9,6),(-6,3),(0,1),(6,3),(9,6),(8,8),(4,8),(0,9),(-8,8)]);
         b.fill(RED_SCALE,[(-8,5),(-6,3),(-3,3),(0,0),(3,3),(6,3),(8,6),(5,7),(-6,7)]);
         b.fill(SUN,[(-8,5),(-6,3),(-3,3),(0,0),(2,3),(-4,4)]);
-        b.line(INK,[(-6,5),(-5,5),(-4,6)]);
-        b.line(INK,[(6,5),(5,5),(4,6)]);
+        b.line(INK,[(-7,4),(-6,5),(-5,5),(-4,6)]);
+        b.line(INK,[(7,4),(6,5),(5,5),(4,6)]);
         return;
     }
     let down=d==1;
@@ -594,7 +662,7 @@ fn crown(c:&mut Canvas,d:usize,head:Point,f:usize,p:&Pose) {
     let nose=tilt+3-if (41..=44).contains(&f) {6} else {0};
     let origin=b.at((6,-10));
     let side=if down {1} else {-1};
-    horn(&mut Brush{c:b.c,origin,side},if down {-6} else {1},false);
+    horn(&mut Brush{c:b.c,origin,side},if down {-6} else {1});
     b.side = -1;
     cheek(&mut b);
     b.side=1;
@@ -607,7 +675,7 @@ fn crown(c:&mut Canvas,d:usize,head:Point,f:usize,p:&Pose) {
         (12,-5),(11,1),(3,6),(-6,5)]);
     b.fill(SUN,[(-6,-10),(-2,-12),(0,-17),(0,-13),(5,-11),(8,-8),(2,-10)]);
     let origin=b.at((-8,-7));
-    horn(&mut Brush{c:b.c,origin,side:-1},if down {2} else {7},false);
+    horn(&mut Brush{c:b.c,origin,side:-1},if down {2} else {7});
     if down {
         b.fill(INK,[(10,0),(14,-3),(14,2),(11,4)]);
         b.fill(BELLY[2],[(11,1),(13,-1),(13,2),(12,2)]);
@@ -621,10 +689,15 @@ fn crown(c:&mut Canvas,d:usize,head:Point,f:usize,p:&Pose) {
     b.fill(BELLY[1],[(1,7),(jaw-1,chin-4),(jaw-3,chin-2),(jaw-8,chin-2)]);
     b.fill(INK,[(-2,4),(tip-2,nose-2),(jaw,chin-5),(jaw-4,chin-4)]);
     if gap>=4 {
-        let colors=if flame {HOLY} else {MEMBRANE};
-        b.fill(colors[0],[(0,4),(tip-2,nose),(jaw,chin-6),(jaw-4,chin-5)]);
-        b.fill(colors[1],[(5,5),(tip-2,nose+2),(jaw,chin-6),(jaw-3,chin-5)]);
-        b.fill(colors[2],[(8,nose+4),(tip-2,nose+2),(jaw+1,chin-6),(jaw-4,chin-6)]);
+        b.fill(MEMBRANE[0],[(0,4),(tip-2,nose),(jaw,chin-6),(jaw-4,chin-5)]);
+        b.fill(MEMBRANE[1],[(5,5),(tip-2,nose+2),(jaw,chin-6),(jaw-3,chin-5)]);
+        if flame {
+            // Fire wells up from the throat and leaves a dark rim for the fangs.
+            b.fill(HOLY[0],[(3,5),(tip-6,nose+2),(tip-3,nose+6),(jaw-4,chin-6)]);
+            b.fill(HOLY[1],[(5,5),(tip-6,nose+3),(tip-4,nose+6),(jaw-5,chin-7)]);
+        } else {
+            b.fill(MEMBRANE[2],[(8,nose+4),(tip-2,nose+2),(jaw+1,chin-6),(jaw-4,chin-6)]);
+        }
         b.fill(IVORY,[(jaw-3,chin-4),(jaw,chin-8),(jaw,chin-4)]);
     }
     for (x,y,len) in [(tip-3,nose,5),(tip-7,nose,3),(tip-11,(nose+3)/2,3)] {

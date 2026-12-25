@@ -183,68 +183,68 @@ fn roots(c: &mut Canvas, bark: Ramp, wide: bool) {
     c.line((r - 2, -3), (r + 2, 0), bark[1]);
 }
 
-// Interlocking sprays. The broken bands of light turn down into individual
-// leaves; each bunch ends with a few long leaves hanging below the canopy.
-#[rustfmt::skip]
-fn crown(c: &mut Canvas, leaves: Ramp, bunches: &[(i32,i32,usize)]) {
-    let sprays: [&[&str]; 3] = [
-        &[
-            ".....222..22",
-            "...222222221",
-            "..22211221111",
-            "2222111111111",
-            ".2111111011100",
-            "11111011001000",
-            "1111000100000",
-            ".10000000000",
-            "..000...000",
-            "..00....00",
-        ],
-        &[
-            ".......2222",
-            "....222222222.22",
-            "...2222221222221",
-            "....2211111221111",
-            "..2222112111111111",
-            ".2221112211110111111",
-            "2211111111100111101",
-            ".111110111100111000",
-            ".1111000110001100000",
-            "11100100000000000000",
-            "1000110000000000000",
-            "..000000001100000",
-            "...00000011000000",
-            ".....00000000..00",
-            "......0000",
-            "......00",
-        ],
-        &[
-            "..........22222....22",
-            ".......222222222..221",
-            "......2222222222222111",
-            "....2222222122222211111",
-            ".....222221112221111111",
-            "...2222111121121111111111",
-            "..222211112211111221111111",
-            ".222211112211111121111111",
-            ".221111111111111111101111",
-            "21111110111101111110011111",
-            "111110011110001111000111110",
-            ".11110001100001110000011000",
-            ".11001100000000100000010000",
-            "11001110000000000001100000",
-            "1001110000000110001100000",
-            "...1000000111100001000000",
-            "....0000011100000000000000",
-            ".....0000100000000000..00",
-            ".....00...0000000000",
-            "...........00000..00",
-            "...........00",
-        ],
-    ];
-    for &(x,y,size) in bunches {
-        c.stamp((x-[7,10,13][size],y),sprays[size],&leaves);
+// Chunky bunches of leaves, painted from the top of the tree to the bottom.
+// A dark rim parts each bunch from the one behind it, and the light only
+// reaches the bunches that face the upper left.
+fn crown(c: &mut Canvas, leaves: Ramp, bunches: &[(i32, i32, usize)]) {
+    let mut bunches = bunches.to_vec();
+    bunches.sort_by_key(|&(x, y, _)| (y, x));
+    let mut painted: Vec<(i32, i32, usize)> = Vec::new();
+    for (x, y, size) in bunches {
+        // Bunches that nearly coincide would only cut each other into slivers.
+        if painted
+            .iter()
+            .any(|&(u, v, s)| s >= size && (x - u).abs() < 8 && (y - v).abs() < 7)
+        {
+            continue;
+        }
+        painted.push((x, y, size));
+        bunch(c, leaves, (x, y + [5, 8, 10][size]), size, x > 8);
     }
+}
+
+fn bunch(c: &mut Canvas, [dark, mid, light]: Ramp, (x, y): Point, size: usize, shaded: bool) {
+    let (w, h) = [(6, 5), (9, 7), (13, 9)][size];
+    let leaves = [9, 11, 14][size];
+    foliage(c, (x, y), (w, h), leaves, dark);
+    foliage(c, (x - 1, y - 2), (w - 2, h - 2), leaves - 1, mid);
+    if shaded {
+        // Only the leaves on the rim still catch the sun.
+        foliage(c, (x - w / 3, y - h + 3), (w / 2, 1), 6, light);
+    } else {
+        foliage(
+            c,
+            (x - w / 4, y - h / 2),
+            (w * 2 / 3, h / 2),
+            leaves - 4,
+            light,
+        );
+        // Shaded gaps between the leaves of the sunny side.
+        if size > 0 {
+            for (u, v) in [(-w / 2, -1), (w / 5, -h / 2)] {
+                c.line((x + u, y + v), (x + u + 2, y + v - 1), mid);
+                c.line((x + u, y + v + 1), (x + u + 1, y + v + 1), mid);
+            }
+        }
+    }
+}
+
+// An oval with a border of overlapping leaves. They hang: the tips are long
+// and pointed at the bottom, short at the top where they are seen from above.
+fn foliage(c: &mut Canvas, (x, y): Point, (w, h): Point, leaves: usize, color: Color) {
+    let mut border = Vec::with_capacity(leaves * 2);
+    for i in 0..leaves {
+        let turn = |k: f32| (i as f32 + k) / leaves as f32 * std::f32::consts::TAU;
+        for (k, tip) in [(0., -1.), (0.35, 1.)] {
+            let (s, cos) = turn(k).sin_cos();
+            let reach = tip * if s > 0. { 1.3 } else { 0.6 };
+            border.push((
+                x + ((w as f32 + reach) * cos).round() as i32,
+                y + ((h as f32 + reach) * s).round() as i32,
+            ));
+        }
+    }
+    c.poly(&border, color);
 }
 
 #[rustfmt::skip]

@@ -121,6 +121,50 @@ impl Canvas {
         }
     }
 
+    /// Close gaps of a few pixels between limbs, where the ground would
+    /// otherwise shine through as a stray fleck.
+    pub fn close_pinholes(&mut self, color: Color) {
+        const LARGEST: usize = 6;
+        let (w, h) = self.image.dimensions();
+        for y in 1..h {
+            for x in 1..w {
+                // A clear neighbor that was already visited belongs to open ground.
+                if self.image[(x, y)][3] != 0
+                    || self.image[(x - 1, y)][3] == 0
+                    || self.image[(x, y - 1)][3] == 0
+                {
+                    continue;
+                }
+                let mut gap = vec![(x, y)];
+                let mut next = 0;
+                while next < gap.len() && gap.len() <= LARGEST {
+                    let (u, v) = gap[next];
+                    next += 1;
+                    for p in [
+                        (u.wrapping_sub(1), v),
+                        (u + 1, v),
+                        (u, v.wrapping_sub(1)),
+                        (u, v + 1),
+                    ] {
+                        // Past the border counts as open ground.
+                        let Some(pixel) = self.image.get_pixel_checked(p.0, p.1) else {
+                            gap.resize(LARGEST + 1, p);
+                            break;
+                        };
+                        if pixel[3] == 0 && !gap.contains(&p) {
+                            gap.push(p);
+                        }
+                    }
+                }
+                if gap.len() <= LARGEST {
+                    for (u, v) in gap {
+                        self.image[(u, v)] = Rgba([color[0], color[1], color[2], 255]);
+                    }
+                }
+            }
+        }
+    }
+
     /// Remove one-pixel flecks left by overlapping cut-outs and rotating parts.
     /// Prefer the most frequent adjacent color; never expand the silhouette.
     pub fn join_clusters(&mut self) {

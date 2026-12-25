@@ -46,6 +46,9 @@ fn group(
                     ) {
                         c.join_clusters();
                     }
+                    if matches!(name, "BODIES" | "DRAGON") {
+                        c.close_pinholes(palette::INK);
+                    }
                     c.image
                 })
                 .collect()

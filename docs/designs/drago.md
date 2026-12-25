@@ -433,7 +433,7 @@ modificato a ogni fotogramma, altrimenti resta ordinato com'era prima.
 
 ### Memoria durante il gioco
 
-Tutta la grafica sta in quattro immagini larghe 2048 pixel e alte da 136 a 1780:
+Tutta la grafica sta in quattro immagini larghe 2048 pixel e alte da 136 a 1768:
 personaggi e armi, drago, ambiente, effetti e icone. In totale occupano circa
 29 MB. Bevy tiene solo la copia usata dalla scheda grafica, senza una seconda
 copia per il codice.
