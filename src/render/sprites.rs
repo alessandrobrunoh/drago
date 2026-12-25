@@ -6,7 +6,7 @@ use bevy::{prelude::*, sprite::Anchor};
 
 use super::{
     DrawSet, Drawn, Glide,
-    atlas::{Atlas, Frame, Sheet, item_icon, set_frame},
+    atlas::{Atlas, Frame, Sheet, item_icon, set_color, set_frame},
     frames, snapped,
 };
 use crate::{
@@ -226,7 +226,7 @@ fn spawn_bar(parts: &mut ChildSpawnerCommands, kind: ActorKind) {
             BarFill,
             block(color, Vec2::new(BAR_WIDTH, 3.0)),
             Anchor::CENTER_LEFT,
-            Transform::from_xyz(-BAR_WIDTH / 2.0, 0.0, 0.001),
+            Transform::from_xyz(-BAR_WIDTH / 2.0, 0.0, 0.01),
         ));
 }
 
@@ -297,7 +297,8 @@ fn animate(time: Res<Time>, mut characters: Animated) {
             (1.0 - fade).max(0.0)
         };
         let light = light * shade;
-        sprite.color = LinearRgba::new(light, light, light, alpha).into();
+        let color = LinearRgba::new(light, light, light, alpha);
+        set_color(&mut sprite, color.into());
     }
 }
 
@@ -402,7 +403,7 @@ fn show_weapon(
         visibility.set_if_neq(Visibility::Inherited);
         let frame = &frames::WEAPONS[item as usize][visual.frame];
         set_frame(&mut sprite, &mut anchor, frame, visual.flip_x);
-        sprite.color = body.color;
+        set_color(&mut sprite, body.color);
     }
 }
 
@@ -425,7 +426,10 @@ fn update_bars(
             for fill in inner {
                 if let Ok(mut sprite) = fills.get_mut(*fill) {
                     let width = (health.fraction() * BAR_WIDTH).ceil();
-                    sprite.custom_size = Some(Vec2::new(width, 3.0));
+                    let size = Some(Vec2::new(width, 3.0));
+                    if sprite.custom_size != size {
+                        sprite.custom_size = size;
+                    }
                 }
             }
         }

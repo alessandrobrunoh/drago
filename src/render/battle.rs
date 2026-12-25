@@ -114,9 +114,7 @@ fn paint_towers(battle: Res<Battle>, mut towers: Query<(&TowerSprite, &mut Sprit
     for (tower, mut sprite, mut anchor) in &mut towers {
         let owner = battle.towers[tower.0].owner;
         let frame = &frames::TOWER[0][owner.map_or(0, |team| 1 + team as usize)];
-        if sprite.rect != Some(frame.rect()) {
-            set_frame(&mut sprite, &mut anchor, frame, false);
-        }
+        set_frame(&mut sprite, &mut anchor, frame, false);
     }
 }
 

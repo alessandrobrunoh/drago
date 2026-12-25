@@ -3,11 +3,7 @@
 
 use std::f32::consts::TAU;
 
-use bevy::{
-    ecs::system::SystemParam,
-    prelude::*,
-    sprite::{Anchor, Text2dShadow},
-};
+use bevy::{ecs::system::SystemParam, prelude::*, sprite::Anchor};
 
 use super::{
     DrawSet, Drawn, Shake, Zoom,
@@ -432,16 +428,13 @@ fn show_numbers(
         let at = feet + Vec2::new(0.0, height(*kind) * 0.85) + shift;
         commands.spawn((
             FloatingText { at, age: 0.0 },
-            Text2d::new(text),
+            Text2d::new(text.clone()),
             // Drawn at the size it has on the window, to stay sharp.
             atlas.font(size / zoom.scale),
             TextColor(color),
-            Text2dShadow {
-                offset: Vec2::new(1.0, -1.0) / zoom.scale,
-                color: Color::srgba(0.08, 0.05, 0.12, 0.9),
-            },
             Transform::from_translation(at.extend(LAYER_LABEL)).with_scale(Vec3::splat(zoom.scale)),
             DespawnOnExit(AppState::Playing),
+            children![atlas.text_shadow(text, size, zoom.scale)],
         ));
     }
 }

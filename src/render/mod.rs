@@ -1,7 +1,11 @@
 //! Drawing. It only reads the state of the game: removing this module would not
 //! change what happens.
 
-use bevy::{prelude::*, window::PrimaryWindow};
+use bevy::{
+    prelude::*,
+    sprite_render::{SpriteMeshMaterial, check_entities_needing_specialization},
+    window::PrimaryWindow,
+};
 
 pub mod atlas;
 pub mod battle;
@@ -120,6 +124,12 @@ impl Plugin for RenderPlugin {
                     .chain()
                     .in_set(DrawSet::Place),
             )
+            .add_systems(
+                PostUpdate,
+                sort_moved_sprites
+                    .after(TransformSystems::Propagate)
+                    .before(check_entities_needing_specialization::<SpriteMeshMaterial>),
+            )
             .add_plugins((
                 sprites::SpritesPlugin,
                 ground::GroundPlugin,
@@ -133,6 +143,15 @@ impl Plugin for RenderPlugin {
 
 fn spawn_camera(mut commands: Commands) {
     commands.spawn((Camera2d, Msaa::Off));
+}
+
+/// Bevy 0.20 keeps the old drawing order of a sprite that only moved, so who
+/// walks behind a tree could be drawn over it. To be removed with Bevy 0.21:
+/// <https://github.com/bevyengine/bevy/pull/25708>.
+fn sort_moved_sprites(mut moved: Query<&mut Mesh2d, (With<Sprite>, Changed<GlobalTransform>)>) {
+    for mut mesh in &mut moved {
+        mesh.set_changed();
+    }
 }
 
 /// Picks the largest whole zoom that shows no more than [`VIEW_HEIGHT`] rows.

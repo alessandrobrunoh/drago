@@ -1,6 +1,6 @@
 //! Names over the heads of the other players.
 
-use bevy::{prelude::*, sprite::Text2dShadow};
+use bevy::prelude::*;
 
 use super::{DrawSet, Zoom, atlas::Atlas, sprites::height};
 use crate::{
@@ -60,12 +60,9 @@ fn write_names(
             Text2d::new(player.name.clone()),
             atlas.font(SIZE / zoom.scale),
             TextColor(color),
-            Text2dShadow {
-                offset: Vec2::new(1.0, -1.0) / zoom.scale,
-                color: Color::srgba(0.08, 0.05, 0.12, 0.9),
-            },
             Transform::from_xyz(0.0, height(ActorKind::Player) + 14.0, 0.04)
                 .with_scale(Vec3::splat(zoom.scale)),
+            children![atlas.text_shadow(player.name.clone(), SIZE, zoom.scale)],
         ));
     }
 }
