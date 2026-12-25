@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/rules", "crates/server"]
+members = ["crates/content", "crates/macros", "crates/rules", "crates/server"]
 exclude = ["tools/atlas", "tools/sounds"]
 
 [workspace.package]
@@ -10,6 +10,8 @@ rust-version = "1.98"
 bevy = { version = "=0.20.1", default-features = false }
 bevy_replicon = { version = "0.45.11", default-features = false, features = ["server"] }
 bevy_replicon_renet = { version = "0.21.1", default-features = false, features = ["renet_netcode"] }
+drago-content = { path = "crates/content" }
+drago-macros = { path = "crates/macros" }
 drago-rules = { path = "crates/rules" }
 serde = { version = "1", features = ["derive"] }
 

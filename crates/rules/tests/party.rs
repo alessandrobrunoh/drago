@@ -14,7 +14,7 @@ use drago_rules::{
         cast::{Aim, Casting, Cooldowns},
         damage::{Dead, Health},
         fight::InCombat,
-        spells::{STUNNED, SpellId},
+        spells::{SpellId, StatusId},
     },
     config::{INVITATION_TIME, PARTY_SIZE},
     items::{
@@ -222,7 +222,7 @@ fn players_fight_each_other() {
     game.cast(host, SpellId::StunningBlow, START, Some(guest));
     game.seconds(1.0);
     assert!(game.health(guest) < wounded);
-    assert!(game.has_status(guest, &STUNNED));
+    assert!(game.has_status(guest, StatusId::Stunned.def()));
 
     // Who dies comes back at the start with the same items.
     game.place(guest, START + Vec2::Y * 2.0);
@@ -301,7 +301,7 @@ fn a_party_helps_and_does_not_hurt() {
     game.cast(host, SpellId::StunningBlow, START, Some(friend));
     game.seconds(1.0);
     assert_eq!(game.health(friend), 500.0);
-    assert!(!game.has_status(friend, &STUNNED));
+    assert!(!game.has_status(friend, StatusId::Stunned.def()));
 
     game.cast(host, SpellId::HolyCircle, START, None);
     game.seconds(3.0);

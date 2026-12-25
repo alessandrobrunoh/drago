@@ -1,0 +1,12 @@
+use drago_macros::spell;
+
+#[spell(
+    key = "slash",
+    name = "Fendente",
+    cooldown = RHYTHM,
+    cast_time = QUICK,
+    targeting = Direction,
+    look = Slash,
+    steps = [hit(cone(2.5, 90.0), &[damage(37.0)])],
+)]
+pub struct Slash {}

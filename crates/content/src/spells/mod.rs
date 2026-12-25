@@ -1,0 +1,10 @@
+//! Every spell, in the folder of who or what gives it. Whoever casts it, a
+//! spell is the same: `FireBreath` and `Claw` belong to the dragon and to
+//! whoever holds the Dragon Spear.
+
+pub mod armor;
+pub mod bow;
+pub mod dragon;
+pub mod enemies;
+pub mod holy_staff;
+pub mod sword;

@@ -9,7 +9,7 @@ use drago_rules::{
     combat::{
         damage::damage_amount,
         definition::StatusDef,
-        spells::{self, SpellId},
+        spells::{SpellId, StatusId},
         status::Statuses,
     },
 };
@@ -79,13 +79,13 @@ fn cleanse_removes_debuffs_and_keeps_buffs() {
     game.seconds(0.6);
     game.cast(shaman, SpellId::Curse, START, Some(player));
     game.seconds(0.7);
-    assert!(game.has_status(player, &spells::CURSED));
+    assert!(game.has_status(player, StatusId::Cursed.def()));
     assert!(game.get::<Statuses>(player).taken_multiplier() > 1.0);
 
     game.cast(player, SpellId::Purify, START, None);
     game.seconds(0.7);
     let statuses = game.get::<Statuses>(player);
-    assert!(!game.has_status(player, &spells::CURSED));
+    assert!(!game.has_status(player, StatusId::Cursed.def()));
     assert_eq!(statuses.taken_multiplier(), 1.0);
     assert!(statuses.dealt_multiplier() > 1.0, "the buff is still there");
 }
@@ -94,13 +94,13 @@ fn cleanse_removes_debuffs_and_keeps_buffs() {
 fn a_stunned_character_neither_walks_nor_casts() {
     let mut game = Game::new();
     let player = game.player();
-    game.apply(player, &spells::STUNNED);
+    game.apply(player, StatusId::Stunned.def());
     game.command(PlayerCommand::MoveTo(START + Vec2::X * 5.0));
     game.cast(player, SpellId::Purify, START, None);
     game.seconds(0.6);
     assert_eq!(game.get::<Position>(player).0, START);
     assert!(
-        game.has_status(player, &spells::STUNNED),
+        game.has_status(player, StatusId::Stunned.def()),
         "no cleanse either"
     );
 }
@@ -108,15 +108,15 @@ fn a_stunned_character_neither_walks_nor_casts() {
 #[test]
 fn a_stun_is_followed_by_immunity() {
     let mut statuses = Statuses::default();
-    assert!(statuses.apply(&spells::STUNNED));
-    assert!(!statuses.apply(&spells::KNOCKED), "already stunned");
-    statuses.tick(spells::STUNNED.duration + 0.01);
+    assert!(statuses.apply(StatusId::Stunned.def()));
+    assert!(!statuses.apply(StatusId::Knocked.def()), "already stunned");
+    statuses.tick(StatusId::Stunned.def().duration + 0.01);
     assert!(!statuses.is_stunned());
-    assert!(!statuses.apply(&spells::STUNNED));
+    assert!(!statuses.apply(StatusId::Stunned.def()));
     statuses.tick(2.9);
-    assert!(!statuses.apply(&spells::STUNNED));
+    assert!(!statuses.apply(StatusId::Stunned.def()));
     statuses.tick(0.2);
-    assert!(statuses.apply(&spells::STUNNED));
+    assert!(statuses.apply(StatusId::Stunned.def()));
 }
 
 #[test]
@@ -136,6 +136,6 @@ fn speed_changes_how_far_one_walks() {
         (normal - 4.4).abs() < 0.2,
         "4 tiles per second, +10% from boots"
     );
-    assert!(walked(Some(&spells::HASTED)) > normal * 1.5);
-    assert!(walked(Some(&spells::CHILLED)) < normal * 0.7);
+    assert!(walked(Some(StatusId::Hasted.def())) > normal * 1.5);
+    assert!(walked(Some(StatusId::Chilled.def())) < normal * 0.7);
 }

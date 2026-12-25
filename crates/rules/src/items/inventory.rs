@@ -45,7 +45,7 @@ impl Item {
         self
     }
 
-    pub fn def(&self) -> ItemDef {
+    pub fn def(&self) -> &'static ItemDef {
         self.id.def()
     }
 

@@ -13,7 +13,7 @@ use drago_rules::{
         cast::{Aim, Casting, Cooldowns},
         damage::{Health, Power},
         definition::{EffectKind, Side, Targeting},
-        spells::{self, SpellId},
+        spells::{SpellId, StatusId},
     },
 };
 
@@ -176,7 +176,7 @@ fn buffs_on_oneself_do_not_stop_the_walk() {
     game.cast(player, SpellId::StoneSkin, START, None);
     game.steps(3);
     assert!(!game.has::<Casting>(player));
-    assert!(game.has_status(player, &spells::HARDENED));
+    assert!(game.has_status(player, StatusId::Hardened.def()));
     assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::StoneSkin));
     let walked = game.get::<Position>(player).0.distance(before);
     assert!(walked > 0.15, "{walked}");
@@ -196,7 +196,7 @@ fn a_buff_can_start_in_the_middle_of_a_cast() {
         },
     });
     game.steps(3);
-    assert!(game.has_status(player, &spells::HASTED));
+    assert!(game.has_status(player, StatusId::Hasted.def()));
     assert_eq!(
         game.get::<Casting>(player).spell,
         SpellId::FireBreath,
@@ -265,7 +265,7 @@ fn a_stun_interrupts_a_cast_and_starts_the_cooldown() {
     let player = game.player();
     game.cast(player, SpellId::FireBreath, START + Vec2::X, None);
     game.seconds(0.3);
-    game.apply(player, &spells::STUNNED);
+    game.apply(player, StatusId::Stunned.def());
     game.seconds(0.1);
     assert!(!game.has::<Casting>(player));
     assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::FireBreath));

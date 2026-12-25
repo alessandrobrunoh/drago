@@ -116,11 +116,45 @@ scarpe.
 
 | File | Contenuto |
 |---|---|
-| `crates/rules/src/combat/spells.rs` | Tutte le spell |
-| `crates/rules/src/items/catalog.rs` | Tutti gli oggetti |
-| `crates/rules/src/actors/mod.rs` | Vita, potenza, velocità e spell di nemici e drago |
+| `crates/content/src/spells` | Le spell, un file ciascuna |
+| `crates/content/src/statuses` | Buff e debuff |
+| `crates/content/src/items` | Gli oggetti, un file ciascuno |
+| `crates/content/src/actors` | Vita, potenza, velocità e spell di giocatore, nemici e drago |
 | `crates/rules/src/config.rs` | Mappa, tempi della ricomparsa, probabilità, limiti, valori delle battaglie |
 | `crates/rules/src/world/island.rs` | Forma dell'isola, posizione di basi e torri |
+
+### Aggiungere un oggetto, una spell o un nemico
+
+Ogni contenuto è una struct con un attributo che ne contiene i valori:
+
+```rust
+use drago_macros::item;
+
+#[item(
+    key = "dragon_spear",
+    name = "Lancia del drago",
+    slot = Weapon,
+    power = 0.25,
+    spells = [Claw, Scales, FireBreath],
+)]
+pub struct DragonSpear {}
+```
+
+1.  Crea il file nella cartella giusta e la sua riga `pub mod` nel `mod.rs`
+    accanto. Gli attributi sono `#[item]`, `#[spell]`, `#[buff]`, `#[debuff]`,
+    `#[enemy]` e `#[player]`.
+2.  Compila: gli errori dicono che cosa manca, per esempio il suono di una spell
+    o un'immagine. Le immagini si aggiungono in `tools/atlas`, con il nome della
+    struct.
+3.  Decidi dove compare. Un nemico va nei gruppi di
+    `crates/rules/src/world/generate.rs`; un oggetto in `ItemId::PIECES` o
+    `ItemId::PLATE`, in `crates/content/src/items/mod.rs`.
+
+Dopo la pubblicazione la `key` di un oggetto non si cambia e non si cancella:
+il server rifiuta i personaggi che possiedono un oggetto che non conosce. Se
+cambia un valore, chi gioca online ha bisogno della nuova versione del gioco.
+
+Il perché di queste scelte è in [docs/designs/content.md](docs/designs/content.md).
 
 ## Controlli
 

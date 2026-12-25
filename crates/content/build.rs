@@ -1,0 +1,203 @@
+//! Writes the lists of everything declared with the attributes of `drago-macros`.
+//!
+//! It reads the text of the files, so an entry cannot be made by another macro
+//! or depend on a `#[cfg]`.
+
+use std::{
+    collections::BTreeMap,
+    env, fs,
+    path::{Path, PathBuf},
+};
+
+use quote::{format_ident, quote};
+use syn::{Expr, ExprLit, Ident, Item, Lit, Meta, MetaNameValue, Token, punctuated::Punctuated};
+
+struct Family {
+    /// Folder of `src` with the entries.
+    folder: &'static str,
+    /// List to write, and type of its definitions.
+    id: &'static str,
+    def: &'static str,
+    attributes: &'static [&'static str],
+    is_component: bool,
+}
+
+const FAMILIES: [Family; 4] = [
+    Family {
+        folder: "spells",
+        id: "SpellId",
+        def: "SpellDef",
+        attributes: &["spell"],
+        is_component: false,
+    },
+    Family {
+        folder: "statuses",
+        id: "StatusId",
+        def: "StatusDef",
+        attributes: &["buff", "debuff"],
+        is_component: false,
+    },
+    Family {
+        folder: "items",
+        id: "ItemId",
+        def: "ItemDef",
+        attributes: &["item"],
+        is_component: false,
+    },
+    Family {
+        folder: "actors",
+        id: "ActorKind",
+        def: "ActorDef",
+        attributes: &["player", "enemy"],
+        is_component: true,
+    },
+];
+
+/// Name of the struct and its path, by key.
+type Entries = BTreeMap<String, (Ident, syn::Path)>;
+
+fn main() {
+    let mut output = String::new();
+    for family in &FAMILIES {
+        println!("cargo::rerun-if-changed=src/{}", family.folder);
+        let mut entries = Entries::new();
+        for file in files(&Path::new("src").join(family.folder)) {
+            scan(&file, family.attributes, &mut entries);
+        }
+        output += &list(family, &entries);
+    }
+    let target = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("catalog.rs");
+    fs::write(target, output).unwrap();
+}
+
+/// The enum of a family, in alphabetical order of key.
+fn list(family: &Family, entries: &Entries) -> String {
+    let (id, def) = (
+        format_ident!("{}", family.id),
+        format_ident!("{}", family.def),
+    );
+    let component = family
+        .is_component
+        .then(|| quote!(#[derive(bevy::prelude::Component)]));
+    let keys = entries.keys();
+    let keys = quote!(#(#keys),*);
+    let names: Vec<_> = entries.values().map(|(name, _)| name).collect();
+    let paths = entries.values().map(|(_, path)| path);
+    let count = names.len();
+    let title = format!(
+        "Everything in `src/{}`, in alphabetical order of key.",
+        family.folder
+    );
+    quote! {
+        #[doc = #title]
+        #component
+        #[derive(
+            Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+        )]
+        #[repr(u8)]
+        pub enum #id { #(#names),* }
+
+        impl #id {
+            pub const ALL: [Self; #count] = [#(Self::#names),*];
+            const KEYS: [&'static str; #count] = [#keys];
+
+            pub const fn def(self) -> &'static crate::definition::#def {
+                match self { #(Self::#names => <#paths as crate::Entry>::DEF),* }
+            }
+
+            /// Name used in saved games. It must never change, even if the entry does.
+            pub const fn key(self) -> &'static str {
+                Self::KEYS[self as usize]
+            }
+
+            pub fn from_key(key: &str) -> Option<Self> {
+                Self::KEYS.binary_search(&key).ok().map(|index| Self::ALL[index])
+            }
+        }
+    }
+    .to_string()
+}
+
+fn files(folder: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            found.extend(files(&path));
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            found.push(path);
+        }
+    }
+    found.sort();
+    found
+}
+
+fn scan(file: &Path, attributes: &[&str], entries: &mut Entries) {
+    // A file with a mistake is left to the compiler, whose message is better.
+    let Ok(parsed) = syn::parse_file(&fs::read_to_string(file).unwrap()) else {
+        return;
+    };
+    let module = file.with_extension("");
+    let mut module: Vec<_> = module
+        .iter()
+        .skip(1)
+        .map(|part| part.to_str().unwrap())
+        .collect();
+    if module.last() == Some(&"mod") {
+        module.pop();
+    }
+    for item in parsed.items {
+        let Item::Struct(item) = item else { continue };
+        for attribute in &item.attrs {
+            let Meta::List(list) = &attribute.meta else {
+                continue;
+            };
+            if !attributes.iter().any(|name| list.path.is_ident(name)) {
+                continue;
+            }
+            // Without a key it is the attribute that complains.
+            let fields =
+                list.parse_args_with(Punctuated::<MetaNameValue, Token![,]>::parse_terminated);
+            let Some(key) = fields.iter().flatten().find_map(key) else {
+                continue;
+            };
+            check_modules(&module);
+            let path = format!("crate::{}::{}", module.join("::"), item.ident);
+            let path = syn::parse_str(&path).unwrap();
+            if entries
+                .insert(key.clone(), (item.ident.clone(), path))
+                .is_some()
+            {
+                println!(
+                    "cargo::error=the key `{key}` in {} is already used",
+                    file.display()
+                );
+            }
+        }
+    }
+}
+
+fn key(field: &MetaNameValue) -> Option<String> {
+    match &field.value {
+        Expr::Lit(ExprLit {
+            lit: Lit::Str(text),
+            ..
+        }) if field.path.is_ident("key") => Some(text.value()),
+        _ => None,
+    }
+}
+
+/// Every folder must name what it contains, or the compiler does not see it.
+fn check_modules(module: &[&str]) {
+    for depth in 1..module.len() {
+        let parent = module[..depth].join("/");
+        let (parent, line) = (
+            format!("src/{parent}/mod.rs"),
+            format!("pub mod {};", module[depth]),
+        );
+        let text = fs::read_to_string(&parent).unwrap_or_default();
+        if !text.lines().any(|other| other.trim() == line) {
+            println!("cargo::error=`{line}` is missing in crates/content/{parent}");
+        }
+    }
+}

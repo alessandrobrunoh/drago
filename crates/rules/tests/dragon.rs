@@ -13,7 +13,7 @@ use drago_rules::{
     combat::{
         cast::{ActiveSpell, Cooldowns},
         damage::{Dead, Health, Shielded},
-        spells::{self, SpellId},
+        spells::{SpellId, StatusId},
     },
     items::{
         catalog::{ItemId, ItemSpells, Slot},
@@ -172,12 +172,12 @@ fn leaving_the_arena_heals_the_dragon() {
     let mut game = fight();
     let dragon = game.dragon();
     game.set_health(dragon, 4000.0);
-    game.apply(dragon, &spells::EXPOSED);
+    game.apply(dragon, StatusId::Exposed.def());
     let player = game.player();
     game.place(player, START);
     game.steps(3);
     assert_eq!(game.get::<Health>(dragon).fraction(), 1.0);
-    assert!(!game.has_status(dragon, &spells::EXPOSED));
+    assert!(!game.has_status(dragon, StatusId::Exposed.def()));
     assert!(game.has::<Shielded>(dragon));
 }
 
@@ -202,7 +202,7 @@ fn dying_returns_to_the_start_with_the_same_items() {
     let chest = Chest::default();
     let bow = game.inventory(player).get(Place::Bag(0), &chest);
     game.set_health(dragon, 4000.0);
-    game.apply(player, &spells::BURNED);
+    game.apply(player, StatusId::Burned.def());
     game.set_health(player, 0.0);
     game.steps(3);
     assert!(game.has::<Dead>(player));
@@ -212,7 +212,7 @@ fn dying_returns_to_the_start_with_the_same_items() {
     assert!(!game.has::<Dead>(player));
     assert_eq!(game.get::<Position>(player).0, START);
     assert_eq!(game.get::<Health>(player).fraction(), 1.0);
-    assert!(!game.has_status(player, &spells::BURNED));
+    assert!(!game.has_status(player, StatusId::Burned.def()));
     let after = game.inventory(player).get(Place::Bag(0), &chest);
     assert_eq!(bow, after);
 }

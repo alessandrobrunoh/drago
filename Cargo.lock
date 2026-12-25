@@ -2568,11 +2568,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "drago-content"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "drago-macros",
+ "quote",
+ "serde",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "drago-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "drago-rules"
 version = "0.1.0"
 dependencies = [
  "bevy",
  "bevy_replicon",
+ "drago-content",
  "serde",
 ]
 

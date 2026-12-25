@@ -1,0 +1,19 @@
+[package]
+name = "drago-content"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# Only for the types that are components.
+bevy.workspace = true
+drago-macros.workspace = true
+serde.workspace = true
+
+[build-dependencies]
+quote = "1"
+syn = { version = "2", features = ["full"] }
+
+[lints]
+workspace = true

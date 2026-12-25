@@ -10,6 +10,7 @@ pub mod enemies;
 pub mod movement;
 pub mod player;
 
+pub use drago_content::{ActorKind, definition::Faction};
 pub use movement::Mover;
 pub use player::Player;
 
@@ -20,7 +21,6 @@ use crate::{
         cast::Cooldowns,
         damage::{Health, Power},
         definition::Side,
-        spells::SpellId,
         status::Statuses,
     },
     net::Online,
@@ -43,12 +43,6 @@ pub struct Body(pub f32);
 /// Walking speed without buffs, in tiles per second.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Speed(pub f32);
-
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Faction {
-    Player,
-    Enemies,
-}
 
 /// What decides who helps whom. In a query it is [`Allegiance`].
 #[derive(Clone, Copy, Debug)]
@@ -100,79 +94,6 @@ pub fn side_of(from: Stance, other: Stance) -> Side {
         Side::Allied
     } else {
         Side::Hostile
-    }
-}
-
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[repr(u8)]
-pub enum ActorKind {
-    Player,
-    Goblin,
-    Archer,
-    Shaman,
-    Dragon,
-}
-
-pub struct ActorDef {
-    pub name: &'static str,
-    pub health: f32,
-    pub power: f32,
-    pub speed: f32,
-    pub radius: f32,
-    pub faction: Faction,
-    /// Spells in order of preference. The player's depend on the equipment.
-    pub spells: &'static [SpellId],
-}
-
-impl ActorKind {
-    pub const fn def(self) -> &'static ActorDef {
-        match self {
-            Self::Player => &ActorDef {
-                name: "Avventuriero",
-                health: 1000.0,
-                power: 1.0,
-                speed: 4.0,
-                radius: 0.35,
-                faction: Faction::Player,
-                spells: &[],
-            },
-            Self::Goblin => &ActorDef {
-                name: "Goblin",
-                health: 250.0,
-                power: 0.6,
-                speed: 3.2,
-                radius: 0.35,
-                faction: Faction::Enemies,
-                spells: &[SpellId::StunningBlow, SpellId::Slash],
-            },
-            Self::Archer => &ActorDef {
-                name: "Arciere scheletro",
-                health: 220.0,
-                power: 0.6,
-                speed: 3.0,
-                radius: 0.35,
-                faction: Faction::Enemies,
-                spells: &[SpellId::Arrow],
-            },
-            Self::Shaman => &ActorDef {
-                name: "Sciamano",
-                health: 300.0,
-                power: 0.6,
-                speed: 2.8,
-                radius: 0.35,
-                faction: Faction::Enemies,
-                spells: &[SpellId::Heal, SpellId::Curse],
-            },
-            Self::Dragon => &ActorDef {
-                name: "Vharok, il Drago di Cenere",
-                health: 8000.0,
-                power: 1.2,
-                speed: 2.5,
-                radius: 1.4,
-                faction: Faction::Enemies,
-                spells: &[SpellId::FireBreath, SpellId::TailSweep, SpellId::Claw],
-            },
-        }
     }
 }
 

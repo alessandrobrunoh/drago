@@ -1,0 +1,47 @@
+//! What the game is made of: spells, statuses, items and characters.
+//!
+//! Each one is a struct with an attribute that holds its values:
+//!
+//! ```ignore
+//! #[item(
+//!     key = "dragon_spear",
+//!     name = "Lancia del drago",
+//!     slot = Weapon,
+//!     power = 0.25,
+//!     spells = [Claw, Scales, FireBreath],
+//! )]
+//! pub struct DragonSpear {}
+//! ```
+//!
+//! To add one: a new file, and its `pub mod` line in the `mod.rs` of the folder.
+//! The build then asks for whatever else is missing, such as sounds and pictures.
+//! The names that can be used in an attribute are in [`prelude`].
+
+pub mod actors;
+pub mod definition;
+pub mod items;
+pub mod prelude;
+pub mod spells;
+pub mod statuses;
+
+include!(concat!(env!("OUT_DIR"), "/catalog.rs"));
+
+/// A struct with one of the attributes of `drago-macros`.
+pub trait Entry {
+    type Def: 'static;
+    const DEF: &'static Self::Def;
+}
+
+/// Changes with any value of the content. Client and server compare it, because
+/// each one computes times and areas on its own.
+pub fn fingerprint() -> u64 {
+    let spells = SpellId::ALL.map(|id| (id.key(), id.def()));
+    let statuses = StatusId::ALL.map(|id| (id.key(), id.def()));
+    let items = ItemId::ALL.map(|id| (id.key(), id.def()));
+    let actors = ActorKind::ALL.map(|id| (id.key(), id.def()));
+    let text = format!("{spells:?}{statuses:?}{items:?}{actors:?}");
+    // FNV-1a: the same on every system.
+    text.bytes().fold(0xCBF2_9CE4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01B3)
+    })
+}

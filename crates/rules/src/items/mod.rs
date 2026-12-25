@@ -2,10 +2,17 @@
 
 use bevy::prelude::*;
 
-pub mod catalog;
 pub mod chest;
 pub mod drops;
 pub mod inventory;
+
+/// Every item, written in `drago-content`.
+pub mod catalog {
+    pub use drago_content::{
+        ItemId,
+        definition::{ItemDef, ItemSpells, Slot},
+    };
+}
 
 use crate::GameSet;
 

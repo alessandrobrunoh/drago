@@ -349,7 +349,7 @@ impl View<'_> {
             }))
             .with_children(|panel| {
                 panel.spawn(label(self.atlas, def.name, 30.0, GOLD));
-                let stats = [def.slot.name().to_owned(), stats(&def)].join("  ");
+                let stats = [def.slot.name().to_owned(), stats(def)].join("  ");
                 panel.spawn(label(self.atlas, stats, 20.0, TEXT));
                 match def.spells {
                     ItemSpells::All(spells) => {

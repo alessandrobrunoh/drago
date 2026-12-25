@@ -107,81 +107,86 @@ impl Plugin for NetPlugin {
         app.add_plugins(RepliconPlugins.set(ServerPlugin {
             tick_schedule: None,
             ..default()
-        }))
-        .replicate_once::<ActorKind>()
-        .replicate_once::<Faction>()
-        .replicate_once::<Player>()
-        .replicate_once::<Dragon>()
-        .replicate::<Position>()
-        .replicate::<Facing>()
-        .replicate::<Health>()
-        .replicate::<Statuses>()
-        .replicate::<Casting>()
-        .replicate::<Dead>()
-        .replicate::<Shielded>()
-        .replicate::<Respawning>()
-        .replicate::<AtChest>()
-        .replicate::<Held>()
-        .replicate::<Inventory>()
-        .replicate::<Order>()
-        .replicate_filtered::<Cooldowns, With<Player>>()
-        .replicate_filtered::<Power, With<Player>>()
-        .replicate_filtered::<Speed, With<Player>>()
-        .replicate::<InCombat>()
-        .replicate::<Party>()
-        .replicate::<Team>()
-        .replicate::<Queued>()
-        .replicate_once::<GroundItem>()
-        .replicate_once::<ActiveSpell>()
-        .add_visibility_filter::<Controller>()
-        .add_visibility_filter::<Spot>()
-        .add_mapped_client_message::<PlayerCommand>(Channel::Ordered)
-        .add_mapped_server_message::<CombatEvent>(Channel::Ordered)
-        .add_server_message::<ArenaNews>(Channel::Ordered)
-        .add_client_message::<SocialCommand>(Channel::Ordered)
-        .add_server_message::<ChatLine>(Channel::Ordered)
-        .add_server_message::<Invitation>(Channel::Ordered)
-        .add_server_message::<Roster>(Channel::Ordered)
-        .add_server_message::<Companions>(Channel::Ordered)
-        .add_server_message::<Battle>(Channel::Ordered)
-        .add_server_message::<Standings>(Channel::Ordered)
-        .add_systems(
-            FixedPostUpdate,
-            increment_tick
-                .in_set(ServerSystems::IncrementTick)
-                .run_if(is_update_step),
-        )
-        .add_systems(
-            PostUpdate,
-            (
-                place_things,
-                tell_events,
-                tell_arena,
-                social::tell_roster,
-                battle::tell_battle,
-                (social::tell_companions, battle::tell_standings)
-                    .run_if(on_timer(Duration::from_secs(1))),
+        }));
+        // A client with other spells or items would show times and areas that
+        // are not those of the server.
+        app.world_mut()
+            .resource_mut::<ProtocolHasher>()
+            .add_custom(drago_content::fingerprint());
+        app.replicate_once::<ActorKind>()
+            .replicate_once::<Faction>()
+            .replicate_once::<Player>()
+            .replicate_once::<Dragon>()
+            .replicate::<Position>()
+            .replicate::<Facing>()
+            .replicate::<Health>()
+            .replicate::<Statuses>()
+            .replicate::<Casting>()
+            .replicate::<Dead>()
+            .replicate::<Shielded>()
+            .replicate::<Respawning>()
+            .replicate::<AtChest>()
+            .replicate::<Held>()
+            .replicate::<Inventory>()
+            .replicate::<Order>()
+            .replicate_filtered::<Cooldowns, With<Player>>()
+            .replicate_filtered::<Power, With<Player>>()
+            .replicate_filtered::<Speed, With<Player>>()
+            .replicate::<InCombat>()
+            .replicate::<Party>()
+            .replicate::<Team>()
+            .replicate::<Queued>()
+            .replicate_once::<GroundItem>()
+            .replicate_once::<ActiveSpell>()
+            .add_visibility_filter::<Controller>()
+            .add_visibility_filter::<Spot>()
+            .add_mapped_client_message::<PlayerCommand>(Channel::Ordered)
+            .add_mapped_server_message::<CombatEvent>(Channel::Ordered)
+            .add_server_message::<ArenaNews>(Channel::Ordered)
+            .add_client_message::<SocialCommand>(Channel::Ordered)
+            .add_server_message::<ChatLine>(Channel::Ordered)
+            .add_server_message::<Invitation>(Channel::Ordered)
+            .add_server_message::<Roster>(Channel::Ordered)
+            .add_server_message::<Companions>(Channel::Ordered)
+            .add_server_message::<Battle>(Channel::Ordered)
+            .add_server_message::<Standings>(Channel::Ordered)
+            .add_systems(
+                FixedPostUpdate,
+                increment_tick
+                    .in_set(ServerSystems::IncrementTick)
+                    .run_if(is_update_step),
             )
-                .chain()
-                .before(ServerSystems::Send)
-                .run_if(in_state(ServerState::Running)),
-        )
-        .add_systems(
-            FixedUpdate,
-            (
-                hear_arena,
-                social::hear_people,
-                battle::hear_battle,
-                status::tick_statuses,
-                cast::tick_cooldowns,
-                cast::follow_casts,
-                cast::follow_spells,
-                follow_clocks,
+            .add_systems(
+                PostUpdate,
+                (
+                    place_things,
+                    tell_events,
+                    tell_arena,
+                    social::tell_roster,
+                    battle::tell_battle,
+                    (social::tell_companions, battle::tell_standings)
+                        .run_if(on_timer(Duration::from_secs(1))),
+                )
+                    .chain()
+                    .before(ServerSystems::Send)
+                    .run_if(in_state(ServerState::Running)),
             )
-                .chain()
-                .run_if(in_state(AppState::Playing))
-                .run_if(resource_exists::<Online>),
-        );
+            .add_systems(
+                FixedUpdate,
+                (
+                    hear_arena,
+                    social::hear_people,
+                    battle::hear_battle,
+                    status::tick_statuses,
+                    cast::tick_cooldowns,
+                    cast::follow_casts,
+                    cast::follow_spells,
+                    follow_clocks,
+                )
+                    .chain()
+                    .run_if(in_state(AppState::Playing))
+                    .run_if(resource_exists::<Online>),
+            );
     }
 }
 

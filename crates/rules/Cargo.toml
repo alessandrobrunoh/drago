@@ -9,6 +9,7 @@ publish = false
 # No window, images or interface: the server is built from this crate alone.
 bevy = { workspace = true, features = ["std", "async_executor", "bevy_log", "bevy_state", "serialize"] }
 bevy_replicon.workspace = true
+drago-content.workspace = true
 serde.workspace = true
 
 [lints]

@@ -68,7 +68,13 @@ fn the_open_world_never_changes() {
         add(camp.position.x.to_bits().into());
         add(camp.position.y.to_bits().into());
         for kind in &camp.members {
-            add(*kind as u64);
+            // Their numbers when the map was published.
+            add(match kind {
+                ActorKind::Goblin => 1,
+                ActorKind::Archer => 2,
+                ActorKind::Shaman => 3,
+                other => panic!("{other:?} in a camp"),
+            });
         }
     }
     assert_eq!(print, 0x8543_7D20_D4C6_6E82);

@@ -4,11 +4,16 @@ use bevy::prelude::*;
 
 pub mod cast;
 pub mod damage;
-pub mod definition;
 pub mod fight;
 pub mod shapes;
-pub mod spells;
 pub mod status;
+
+pub use drago_content::definition;
+
+/// Every spell and status, written in `drago-content`.
+pub mod spells {
+    pub use drago_content::{SpellId, StatusId};
+}
 
 use crate::GameSet;
 

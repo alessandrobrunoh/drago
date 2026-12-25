@@ -14,27 +14,25 @@ const LOWEST_SPEED: f32 = 0.2;
 
 /// Sends a status as its place in the list of all of them.
 pub(super) mod by_number {
-    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::Error};
 
-    use super::super::{definition::StatusDef, spells::STATUSES};
+    use super::super::{definition::StatusDef, spells::StatusId};
 
     pub fn serialize<S: Serializer>(
         def: &&'static StatusDef,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
-        let number = STATUSES.iter().position(|other| other.name == def.name);
-        let number = number.ok_or_else(|| serde::ser::Error::custom("a status not in the list"))?;
-        serializer.serialize_u8(number as u8)
+        StatusId::ALL
+            .into_iter()
+            .find(|id| id.def() == *def)
+            .ok_or_else(|| S::Error::custom("a status not in the list"))?
+            .serialize(serializer)
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(
         deserializer: D,
     ) -> Result<&'static StatusDef, D::Error> {
-        let number = u8::deserialize(deserializer)?;
-        STATUSES
-            .get(usize::from(number))
-            .copied()
-            .ok_or_else(|| D::Error::custom("unknown status"))
+        StatusId::deserialize(deserializer).map(StatusId::def)
     }
 }
 
