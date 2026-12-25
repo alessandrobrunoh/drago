@@ -86,6 +86,8 @@ artigiani sono due.
 *   La ricetta si scrive nella definizione dell'oggetto, con materiali e quantità. Una ricetta
     sbagliata, per esempio con un oggetto che non esiste o con quantità zero, ferma
     la compilazione con un messaggio chiaro.
+*   Trascinando un oggetto fuori dalla finestra dell'inventario il gioco chiede se
+    distruggerlo, con "Sì" e "No". Così la borsa si può sempre svuotare.
 
 ### Raccolta
 
@@ -151,16 +153,12 @@ artigiani sono due.
 Le ha aperte il controllo di questo documento. Le decide l'autore, prima della fase
 indicata.
 
-1.  **Come si svuota la borsa?** (fase 3) Nessun comando butta un oggetto. Con
-    l'artigiano gratuito circa 22 clic riempiono la borsa di un personaggio nuovo, e poi
-    non si crea più nulla. Tre strade: un comando per distruggere un oggetto, l'artigiano
-    che riprende gli oggetti, oppure accettare il limite.
-2.  **Da dentro la città si può curare chi combatte fuori?** (fase 2) Oggi il testo dice
+1.  **Da dentro la città si può curare chi combatte fuori?** (fase 2) Oggi il testo dice
     di sì. Chi cura dal confine non può essere colpito. L'alternativa è che cure e
     potenziamenti lanciati da dentro valgano solo per chi è dentro.
-3.  **I tier di armi e vestiti escono prima di questo lavoro?** (fase 1) Se escono dopo,
+2.  **I tier di armi e vestiti escono prima di questo lavoro?** (fase 1) Se escono dopo,
     i materiali di tier 2 e 3 servono per un po' solo agli attrezzi.
-4.  **Gli oggetti gratuiti si devono riconoscere?** (fase 1) Un segno va scritto dal primo
+3.  **Gli oggetti gratuiti si devono riconoscere?** (fase 1) Un segno va scritto dal primo
     giorno, perché dopo non si ricostruisce. Le alternative: cancellare tutti gli oggetti
     prima di aprire a giocatori veri, oppure lasciarli.
 
@@ -228,6 +226,14 @@ indicata.
     metallo e legno. Premendo "Crea" spariscono le scaglie e i materiali, e compare la
     Lancia di tier 2. Finché il combattimento non aggiunge i tier delle armi, il CUJ si
     prova con il solo tier 1.
+
+### CUJ 9: Svuotare la borsa
+
+*   **Given**: un personaggio con la borsa piena e l'inventario aperto.
+*   **When**: trascina un oggetto fuori dalla finestra, e il gioco chiede "Vuoi
+    distruggere Elmo di piastre?".
+*   **Then**: con "Sì" l'oggetto sparisce per sempre e il posto si libera. Con "No" resta
+    dov'era.
 
 ## Technical Plan (Architecture)
 
@@ -355,6 +361,22 @@ sommano fino a 99 per ogni posto della borsa, poi se ne occupa un altro.
     mette nella cassa viene salvato in quel momento, chi li prende dopo. Resta un caso
     raro: i due gesti nello stesso istante e il server che cade tra i due salvataggi.
 
+### Distruggere un oggetto
+
+Oggi nessun comando butta un oggetto, e l'artigiano gratuito riempie la borsa in circa 22
+clic. Si trascina quindi l'oggetto fuori dalla finestra dell'inventario e si conferma.
+
+*   La domanda dice il nome dell'oggetto e, per un mucchio, quanti pezzi si perdono. Si
+    distrugge sempre il mucchio intero.
+*   Vale per la borsa e per ciò che si indossa. Ciò che si indossa segue la regola di oggi:
+    durante uno scontro non si tocca. Dalla cassa del drago non si può, perché il
+    contenuto è di tutti.
+*   Lasciare l'oggetto dentro la finestra, ma non su un posto, non fa nulla, come oggi.
+*   Esc o chiudere l'inventario valgono "No".
+*   Con "Sì" il client invia `Discard { posto, oggetto }`. Il server controlla che in quel
+    posto ci sia ancora quell'oggetto: se nel frattempo è cambiato non fa nulla.
+*   L'oggetto è perso e non cade a terra. `item_log` registra già la perdita.
+
 ### Creato da
 
 Ogni oggetto salvato sul server ha già un numero unico, che lo segue da un
@@ -408,7 +430,7 @@ alla porta est. Sostituisce la regola "Non ci sono zone sicure" di
 *   **Chi è dentro non può essere ferito.** Danni ed effetti negativi non si applicano.
 *   **Chi è dentro non può ferire.** Le sue spell partono, ma non fanno nulla agli
     avversari, nemmeno a chi sta fuori. Così si può vedere com'è la spell di un oggetto
-    appena creato. Cure e potenziamenti funzionano (vedi la domanda 2 in Open Questions).
+    appena creato. Cure e potenziamenti funzionano (vedi la domanda 1 in Open Questions).
 *   **Conta dove si trova ognuno quando il colpo arriva**, non quando la spell parte. Chi
     lancia da fuori e poi entra non ferisce più. Chi lancia da dentro e poi esce ferisce
     con i colpi che arrivano dopo l'uscita.
@@ -439,7 +461,7 @@ possono sceglierlo né ferirlo. Il limite: non cammina e non combatte.
 L'artigiano gratuito esiste anche sul server pubblico. Finché c'è, chiunque può avere
 subito ogni oggetto della lista, quindi raccolta, scaglie e drago non servono più per
 ottenerli. Per toglierlo si cancella una riga nella mappa e si cambia `PROTOCOL`, ma gli
-oggetti già creati gratis restano a chi li ha (vedi la domanda 4 in Open Questions).
+oggetti già creati gratis restano a chi li ha (vedi la domanda 3 in Open Questions).
 
 ### Menu dell'artigiano
 
@@ -732,11 +754,12 @@ scritto "Gratis", sopra l'altro "Con materiali".
 
 Ogni fase si chiude quando il criterio indicato è soddisfatto.
 
-1.  **Oggetti e quantità.** Materiali, attrezzi, ricette, mucchi, firma, database. Servono
+1.  **Oggetti e quantità.** Materiali, attrezzi, ricette, mucchi, firma, database, e il
+    comando per distruggere un oggetto. Servono
     subito anche le 19 icone e le tre figure in mano, in forma semplice: il codice del
     client le nomina e senza non si compila.
     *Criterio:* un personaggio salvato con il codice di partenza rientra con tutti i suoi
-    oggetti.
+    oggetti. Riesce il CUJ 9.
 2.  **Città e zona sicura.** *Criterio:* fuori dal cerchio l'impronta della mappa è
     quella calcolata prima di cominciare. Riescono i CUJ 6 e 7.
 3.  **Artigiani.** Menu, scheda e creazione, gratuita e no. *Criterio:* CUJ 1, e le parti
@@ -750,7 +773,7 @@ Ogni fase si chiude quando il criterio indicato è soddisfatto.
 
 *   `tier`, `like` e le cifre nelle chiavi servono anche al combattimento. Li scrive chi
     comincia per primo. Se si parte da qui, le armi e i vestiti hanno solo il tier 1, e
-    i materiali di tier 2 e 3 servono solo agli attrezzi (vedi la domanda 3 in Open
+    i materiali di tier 2 e 3 servono solo agli attrezzi (vedi la domanda 2 in Open
     Questions).
 *   `docs/designs/drago.md` e `crates/client/tests/online/crowd.rs` hanno già modifiche di
     un altro lavoro, non ancora salvate in Git. Non vanno perse.
@@ -788,7 +811,7 @@ Ogni fase si chiude quando il criterio indicato è soddisfatto.
 |---|---|---|
 | `crates/rules/src/config.rs` | Modificare | Raggio della città, pezzi per punto, tempi di ritorno, 3 tempi base e 4 fattori per la raccolta, 99 pezzi per ogni posto della borsa, 5 scaglie. |
 | `crates/rules/src/items/inventory.rs` (`Item`) | Modificare | Quantità e firma. `Item` resta `Copy`: un nome ha al massimo 16 caratteri semplici, quindi la firma li tiene in uno spazio fisso. Firma vuota e firma assente sono due valori diversi. La firma viaggia in rete, il numero unico no, come oggi. |
-| `crates/rules/src/items/inventory.rs` (`Inventory`) | Modificare | Quinto posto indossabile. `add` riempie prima i mucchi. Trascinare unisce due mucchi e lascia il resto oltre 99 dov'era. Il mucchio che riceve tiene il suo numero unico. Funzioni nuove: quanti pezzi si hanno, togliere pezzi, dove andrebbe un oggetto. |
+| `crates/rules/src/items/inventory.rs` (`Inventory`) | Modificare | Quinto posto indossabile. `add` riempie prima i mucchi. Trascinare unisce due mucchi e lascia il resto oltre 99 dov'era. Il mucchio che riceve tiene il suo numero unico. Funzioni nuove: quanti pezzi si hanno, togliere pezzi, dove andrebbe un oggetto, distruggere ciò che sta in un posto se è ancora l'oggetto atteso. |
 | `crates/rules/src/items/crafting.rs` | Creare | `AtCrafter(NpcId)`. Creazione su una copia della borsa, che sostituisce quella vera solo se tutto riesce: così non può restare a metà. Firma l'oggetto con il nome in `Player`. Usa i pezzi nella borsa, non ciò che si indossa. Chiude il menu oltre 4 caselle o alla morte, sul modello di `close_when_far`. |
 | `crates/rules/src/items/chest.rs` | Modificare | Un mucchio di 5 scaglie al posto della Lancia. `WALK_AWAY` diventa visibile a `crafting.rs`. |
 | `crates/rules/src/items/mod.rs` | Modificare | Modulo e sistemi nuovi. |
@@ -799,7 +822,7 @@ Ogni fase si chiude quando il criterio indicato è soddisfatto.
 | `crates/rules/src/world/mod.rs` | Modificare | Moduli nuovi, e il sistema che mette e toglie `Shielded` a chi non è in battaglia. Gira in `GameSet::Move` dopo `movement::separate`, come `guard_bases`: prima del movimento la protezione arriverebbe un passo in ritardo. |
 | `crates/rules/src/gathering.rs` | Creare | `Gathering { casella, attrezzo, tempo }` e `Deposit { casella, pezzi }`, che nasce con `Position`, `Replicated` e `DespawnOnExit`. Un solo sistema assegna i pezzi, così due persone non creano due volte lo stesso punto. Un altro interrompe la raccolta, un terzo riempie i punti. Un commento ricorda che `GATHERING_TIME` e `Phase::Gathering` riguardano invece l'attesa di una battaglia. |
 | `crates/rules/src/lib.rs` | Modificare | Aggiunge la raccolta ai sistemi del gioco. |
-| `crates/rules/src/actors/player/mod.rs` | Modificare | Comandi `Talk`, `CloseCrafter`, `Craft`, `Gather`. Ordini `Talk` e `Gather`. |
+| `crates/rules/src/actors/player/mod.rs` | Modificare | Comandi `Talk`, `CloseCrafter`, `Craft`, `Gather`, `Discard`. Ordini `Talk` e `Gather`. `changes_equipment` comprende `Discard` di ciò che si indossa. |
 | `crates/rules/src/actors/player/commands.rs` | Modificare | Controlla e obbedisce ai comandi nuovi. |
 | `crates/rules/src/actors/player/orders.rs` | Modificare | Cammina fino all'artigiano o al punto, poi mette `AtCrafter` o `Gathering`. Se il punto non si raggiunge, l'ordine cade come già per la cassa. |
 | `crates/rules/src/actors/mod.rs` | Modificare | `Stance`, che dice da che parte sta un personaggio, riceve una funzione che dice se è un giocatore. La fazione c'è già. Serve a `run.rs`. |
@@ -826,8 +849,9 @@ Ogni fase si chiude quando il criterio indicato è soddisfatto.
 | `crates/client/src/ui/item_card.rs` | Creare | La scheda di un oggetto, tolta da `view.rs`, così la usano inventario e artigiani. Mostra tier, attrezzi, materiali e "Creato da", se c'è la firma. |
 | `crates/client/src/ui/crafting.rs` | Creare | La finestra: lista per tipo, scelta del tier, ricetta con "ne hai 3 di 8", pulsante "Crea". La scheda scorre se è più alta dello schermo. |
 | `crates/client/src/ui/inventory/view.rs` | Modificare | Quinto riquadro, quantità sull'icona, scheda condivisa. |
-| `crates/client/src/ui/inventory/hands.rs` | Modificare | Il clic destro indossa solo ciò che si può indossare, e dalla cassa riempie prima i mucchi. |
-| `crates/client/src/ui/inventory/mod.rs` | Modificare | Non resta aperto insieme al menu dell'artigiano, che occupa lo stesso spazio. |
+| `crates/client/src/ui/inventory/hands.rs` | Modificare | Il clic destro indossa solo ciò che si può indossare, e dalla cassa riempie prima i mucchi. Lasciare un oggetto fuori dalla finestra apre la domanda. |
+| `crates/client/src/ui/inventory/discard.rs` | Creare | La domanda "Vuoi distruggere…?" con "Sì" e "No", sopra le altre finestre. Mentre è aperta, i clic non arrivano al mondo. |
+| `crates/client/src/ui/inventory/mod.rs` | Modificare | Non resta aperto insieme al menu dell'artigiano, che occupa lo stesso spazio. Esc chiude prima la domanda, poi l'inventario. |
 | `crates/client/src/ui/mod.rs` | Modificare | Moduli nuovi. |
 | `crates/client/src/ui/settings.rs` | Modificare | Esc chiude prima il menu dell'artigiano, poi apre le impostazioni. |
 | `crates/client/src/ui/hud/update.rs` | Modificare | In città mostra "Città" e "Zona sicura" al posto del nome della zona, e una scritta quando si attraversa il confine. Non usa `Notice`, che suona sempre come un errore. |
@@ -866,12 +890,12 @@ Ogni fase si chiude quando il criterio indicato è soddisfatto.
 | `crates/rules/tests/gathering.rs` | Creare | CUJ 2, 4 e 5: tempi della tabella, interruzioni, due persone sull'ultimo pezzo, ritorno, cambio di attrezzo a metà. |
 | `crates/rules/tests/city.rs` | Creare | CUJ 6: colpi da dentro, da fuori e già partiti, chi lancia e poi attraversa il confine nei due versi, nemico al confine, drago e basi invariati. |
 | `crates/rules/tests/world.rs` | Modificare | Impronta divisa tra fuori e dentro la città, con un'impronta anche per NPC e punti di raccolta. Se una cambia, il messaggio dice di aumentare `PROTOCOL`. Caselle tutte raggiungibili, quantità minime di punti per materiale e tier. |
-| `crates/rules/tests/inventory.rs` | Modificare | Mucchi: somma, limite di 99, unione con il resto che rimane al suo posto, conteggio. Nessun pezzo si crea o si perde. |
+| `crates/rules/tests/inventory.rs` | Modificare | Mucchi: somma, limite di 99, unione con il resto che rimane al suo posto, conteggio. Nessun pezzo si crea o si perde. CUJ 9: distruggere dalla borsa, da ciò che si indossa, durante uno scontro, dalla cassa, e quando nel posto c'è ormai un altro oggetto. |
 | `crates/rules/tests/dragon.rs`, `crates/rules/tests/party.rs` | Modificare | Si aspettano la Lancia nella cassa: ora le scaglie. |
 | `crates/server/tests/storage.rs` | Modificare | Quantità e firma salvate e rilette, anche dopo un cambio di proprietario, firma vuota e firma assente, righe scritte prima della migrazione. |
 | `crates/server/tests/gatherers.rs` | Creare | La prova dei 50 personaggi descritta nel Verification Plan. Si avvia a mano (`#[ignore]`), perché misura il tempo. |
 | `crates/client/tests/online/network.rs` | Modificare | Si può scegliere la mappa, così la raccolta si prova con la città. |
-| `crates/client/tests/interface.rs` | Modificare | Anche qui si può scegliere la mappa. Menu usato con il mouse, clic destro su un albero che fa camminare, finestre che entrano nello schermo con un riquadro in più. La prova della Lancia dalla cassa usa le scaglie. |
+| `crates/client/tests/interface.rs` | Modificare | Anche qui si può scegliere la mappa. Menu usato con il mouse, clic destro su un albero che fa camminare, finestre che entrano nello schermo con un riquadro in più. La prova della Lancia dalla cassa usa le scaglie. Un oggetto trascinato fuori: "Sì", "No", Esc, e rilascio dentro la finestra ma non su un posto. |
 | `crates/client/tests/online/crowd.rs` | Modificare | Una seconda misura del tempo del server, con le persone in città. |
 | `crates/client/tests/online/main.rs`, `crates/client/tests/online/saves.rs` | Modificare | Due persone vedono lo stesso "3/5". I materiali si ritrovano dopo un riavvio. |
 
@@ -913,7 +937,7 @@ Ogni fase si chiude quando il criterio indicato è soddisfatto.
     salvataggio.
 *   **Aspetto:** foto delle scene nuove. Guardandole, l'autore deve distinguere alberi
     giganti, tier, vene e punti esauriti senza leggere nulla.
-*   **Prova manuale:** i CUJ 1, 2, 3, 4 e 8 in solitaria. Con due persone collegate, di
+*   **Prova manuale:** i CUJ 1, 2, 3, 4, 8 e 9 in solitaria. Con due persone collegate, di
     nuovo il 2 e il 3, con il passaggio dalla cassa, e il 6. Il 7 con un personaggio
     salvato prima. Il 5 chiede un programma modificato: a mano si prova solo la borsa
     piena, il resto lo coprono i test.
