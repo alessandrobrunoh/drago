@@ -18,7 +18,7 @@ use crate::{
     state::AppState,
     world::{
         chunks::{ActiveChunks, ChunkChanged},
-        grid::{Map, chunk_of},
+        grid::{Map, chunk_of, tile_center, tile_of},
         random::Rng,
     },
 };
@@ -110,11 +110,11 @@ pub(super) fn update_camps(
     }
 }
 
-/// Members stand in a circle around the camp, on free tiles.
+/// Members stand in a circle around the camp, on free tiles of the same floor.
 fn home(map: &Map, camp: Vec2, slot: usize) -> Vec2 {
-    let spot = camp + Vec2::from_angle(slot as f32 * 2.1) * 1.4;
-    if slot > 0 && map.is_walkable(crate::world::grid::tile_of(spot)) {
-        spot.floor() + 0.5
+    let spot = tile_center(tile_of(camp + Vec2::from_angle(slot as f32 * 2.1) * 1.4));
+    if slot > 0 && map.is_walkable(tile_of(spot)) && !map.has_cliff(camp, spot) {
+        spot
     } else {
         camp
     }
@@ -186,7 +186,8 @@ pub(super) fn think(
         let gap = position.0.distance(foe.position);
         let spells = kind.def().spells;
         if minion.pause <= 0.0
-            && let Some((spell, aim)) = choose_spell(spells, position.0, cooldowns, foe, &allies)
+            && let Some((spell, aim)) =
+                choose_spell(&map, spells, position.0, cooldowns, foe, &allies)
         {
             requests.write(CastRequest {
                 caster: entity,
@@ -196,8 +197,8 @@ pub(super) fn think(
             minion.pause = spell.def().cast_time + PAUSE;
             continue;
         }
-        let wanted = fighting_distance(spells) * 0.8;
-        if gap <= wanted + foe.radius {
+        let wanted = fighting_distance(&map, spells, position.0, foe.position);
+        if wanted.is_some_and(|wanted| gap <= wanted * 0.8 + foe.radius) {
             mover.stop();
         } else if minion.repath <= 0.0 {
             minion.repath = REPATH;

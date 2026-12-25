@@ -1,12 +1,15 @@
-//! The generated map, the isometric conversions and the active chunks.
+//! The generated map with its high ground, the isometric conversions and the
+//! active chunks.
 
 use bevy::prelude::*;
 
 pub mod chunks;
 pub mod generate;
 pub mod grid;
+pub mod heights;
 pub mod island;
 pub mod iso;
+mod mountains;
 pub mod pathfinding;
 pub mod random;
 

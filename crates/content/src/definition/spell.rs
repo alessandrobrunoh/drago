@@ -171,6 +171,13 @@ impl SpellDef {
         }
     }
 
+    /// Whether it strikes only who stands next to its caster. Those blows do not
+    /// go up or down a cliff, while arrows and magic do.
+    pub fn is_close(&self) -> bool {
+        const ARMS: f32 = 3.0;
+        self.affects(Side::Hostile) && self.reach() <= ARMS
+    }
+
     pub fn effects(&self) -> impl Iterator<Item = &'static Effect> {
         self.steps.iter().flat_map(|step| step.effects.iter())
     }

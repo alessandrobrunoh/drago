@@ -1,5 +1,5 @@
-//! Builds the map from a seed: zones, trail, dragon arena, scenery and camps of
-//! the open world, then the island of the battles.
+//! Builds the map from a seed: zones, trail, dragon arena, scenery, mountains
+//! and camps of the open world, then the island of the battles.
 
 use std::f32::consts::PI;
 
@@ -7,7 +7,7 @@ use bevy::prelude::*;
 
 use super::{
     grid::{Arena, Camp, Ground, Map, Prop, Zone, tile_center},
-    island,
+    island, mountains,
     random::{Rng, cell, layered_noise, noise},
 };
 use crate::{actors::ActorKind, config::WORLD_SIZE};
@@ -41,6 +41,7 @@ pub fn generate(seed: u64) -> Map {
     carve_trail(&mut map, seed);
     build_arena(&mut map, seed);
     scatter_scenery(&mut map, seed);
+    mountains::raise(&mut map, seed);
     place_camps(&mut map, seed);
     island::build(&mut map, seed);
     map
@@ -266,7 +267,9 @@ fn place_camps(map: &mut Map, seed: u64) {
             {
                 continue;
             }
-            let Some(tile) = map.tile(at) else { continue };
+            let Some(tile) = map.tile(at).filter(|tile| tile.stairs().is_none()) else {
+                continue;
+            };
             let progress = position.x / SIZE;
             let members = members(tile.zone(), progress, &mut rng);
             map.camps.push(Camp { position, members });

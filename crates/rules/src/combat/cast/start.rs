@@ -14,6 +14,7 @@ use crate::{
         status::Statuses,
     },
     state::AppState,
+    world::grid::Map,
 };
 
 /// Area hit by a step. `caster` is the current position of the caster, `unit`
@@ -43,6 +44,11 @@ pub fn lock_aim(def: &SpellDef, from: Vec2, facing: Vec2, aim: Aim) -> LockedAim
     }
 }
 
+/// Whether a cliff keeps the spell away from who stands on the other side.
+pub fn is_walled(map: &Map, def: &SpellDef, from: Vec2, to: Vec2) -> bool {
+    def.is_close() && map.has_cliff(from, to)
+}
+
 type Caster<'w, 's> = Query<
     'w,
     's,
@@ -61,6 +67,7 @@ type Caster<'w, 's> = Query<
 
 pub(in crate::combat) fn start_casts(
     mut commands: Commands,
+    map: Res<Map>,
     mut requests: MessageReader<CastRequest>,
     mut casters: Caster,
     targets: Query<(Allegiance, &Position, &Body), Without<Dead>>,
@@ -86,7 +93,8 @@ pub(in crate::combat) fn start_casts(
             else {
                 continue;
             };
-            let in_range = position.0.distance(target.0) <= def.range + body.0;
+            let in_range = position.0.distance(target.0) <= def.range + body.0
+                && !is_walled(&map, def, position.0, target.0);
             if side_of(own, other.into()) != side || !in_range {
                 continue;
             }
