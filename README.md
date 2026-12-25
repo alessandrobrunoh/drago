@@ -105,6 +105,9 @@ In chat `/invita Nome` invita nel gruppo e `/esci` lo lascia. Il pulsante
 "Battaglia", in alto a destra, mette in coda per "Cattura i punti": servono almeno
 due persone collegate.
 
+Sulle alture si sale dalle scale. Le pareti fermano chi cammina e i colpi
+ravvicinati, non frecce e magie.
+
 In combattimento non si cambiano spell ed equipaggiamento. Dopo 10 secondi senza
 colpi la vita torna da sola.
 
@@ -134,6 +137,11 @@ scarpe.
 | `crates/content/src/actors` | Vita, potenza, velocità e spell di giocatore, nemici e drago |
 | `crates/rules/src/config.rs` | Mappa, tempi della ricomparsa, probabilità, limiti, valori delle battaglie |
 | `crates/rules/src/world/island.rs` | Forma dell'isola, posizione di basi e torri |
+| `crates/rules/src/world/mountains.rs` | Quante montagne ci sono, dove, quanto larghe e alte |
+| `crates/client/src/render/cover.rs` | Quanto diventa trasparente ciò che copre qualcuno |
+
+Altezze, scale e trasparenza sono descritte in
+[docs/designs/heights.md](docs/designs/heights.md).
 
 ### Aggiungere un oggetto, una spell o un nemico
 
