@@ -13,6 +13,8 @@ pub enum Faction {
 pub struct ActorDef {
     pub name: &'static str,
     pub health: f32,
+    /// What spells cost. Only for players: enemies cast for free.
+    pub mana: f32,
     pub power: f32,
     /// Tiles per second, without buffs.
     pub speed: f32,
@@ -27,6 +29,7 @@ impl ActorDef {
     pub(crate) const PLAYER: Self = Self {
         name: "",
         health: 0.0,
+        mana: 0.0,
         power: 0.0,
         speed: 0.0,
         radius: 0.35,

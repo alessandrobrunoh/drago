@@ -35,6 +35,7 @@ use drago_client::{
         cast::{Aim, CastRequest, Cooldowns},
         damage::{Health, Shielded},
         fight::InCombat,
+        mana::Mana,
         spells::SpellId,
         status::Statuses,
     },
@@ -47,6 +48,7 @@ use drago_client::{
     },
     net::{Controller, Online},
     render::{Closeness, DrawSet},
+    selection::Selection,
     social::{ChatLine, Companion, Companions, Invitation, Party, Roster, Voice},
     state::AppState,
     ui::{inventory::InventoryWindow, settings::SettingsWindow},
@@ -106,7 +108,10 @@ const SCENES: &[Scene] = &[
     },
     Scene {
         name: "slash",
-        prepare: |world| cast(world, SpellId::Slash, Vec2::new(-1.0, 0.3)),
+        prepare: |world| {
+            select_nearest(world);
+            cast(world, SpellId::Slash, Vec2::new(-1.0, 0.3));
+        },
         wait: 0.3,
     },
     Scene {
@@ -176,7 +181,10 @@ const SCENES: &[Scene] = &[
     },
     Scene {
         name: "breath",
-        prepare: |world| dragon_casts(world, SpellId::FireBreath),
+        prepare: |world| {
+            select_nearest(world);
+            dragon_casts(world, SpellId::FireBreath);
+        },
         wait: 1.55,
     },
     Scene {
@@ -269,6 +277,9 @@ const SCENES: &[Scene] = &[
             let me = player(world);
             world.entity_mut(me).insert(InCombat);
             tell_companions(world);
+            // Somebody of the other team.
+            let rival = fighters(world)[3].0;
+            world.resource_mut::<Selection>().0 = Some(rival);
         },
         wait: 1.0,
     },
@@ -590,6 +601,19 @@ fn player(world: &mut World) -> Entity {
         .0
 }
 
+fn select_nearest(world: &mut World) {
+    let me = player(world);
+    let place = player_position(world);
+    let distance = |position: &Position| position.0.distance(place);
+    let nearest = world
+        .query_filtered::<(Entity, &Position), With<ActorKind>>()
+        .iter(world)
+        .filter(|(entity, _)| *entity != me)
+        .min_by(|a, b| distance(a.1).total_cmp(&distance(b.1)))
+        .map(|(entity, _)| entity);
+    world.resource_mut::<Selection>().0 = nearest;
+}
+
 fn player_position(world: &mut World) -> Vec2 {
     let player = player(world);
     world.get::<Position>(player).unwrap().0
@@ -653,6 +677,11 @@ fn cast(world: &mut World, spell: SpellId, toward: Vec2) {
     let caster = player(world);
     let point = player_position(world) + toward;
     world.get_mut::<Cooldowns>(caster).unwrap().clear();
+    // Enough for any spell, and not full to show the bar.
+    world.entity_mut(caster).insert(Mana {
+        current: 140.0,
+        ..default()
+    });
     // A stun would refuse the spell.
     world.get_mut::<Statuses>(caster).unwrap().clear();
     world.write_message(CastRequest {

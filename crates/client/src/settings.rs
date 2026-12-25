@@ -63,6 +63,8 @@ pub struct Settings {
     pub shake: u8,
     pub shows_numbers: bool,
     pub is_fullscreen: bool,
+    /// Top left corner of the party window.
+    pub party_window: IVec2,
 }
 
 impl Default for Settings {
@@ -75,6 +77,8 @@ impl Default for Settings {
             shake: 6,
             shows_numbers: true,
             is_fullscreen: false,
+            // Under the badges.
+            party_window: IVec2::new(14, 88),
         }
     }
 }
@@ -99,6 +103,13 @@ impl Settings {
                 "shake" => settings.shake = level(settings.shake),
                 "shows_numbers" => settings.shows_numbers = flag(settings.shows_numbers),
                 "is_fullscreen" => settings.is_fullscreen = flag(settings.is_fullscreen),
+                "party_window" => {
+                    if let Some((x, y)) = value.split_once(',')
+                        && let (Ok(x), Ok(y)) = (x.trim().parse(), y.trim().parse())
+                    {
+                        settings.party_window = IVec2::new(x, y);
+                    }
+                }
                 _ => {}
             }
         }
@@ -108,7 +119,7 @@ impl Settings {
     pub fn to_text(self) -> String {
         format!(
             "cast_mode={}\nassists_aim={}\neffects={}\nmusic={}\nshake={}\n\
-             shows_numbers={}\nis_fullscreen={}\n",
+             shows_numbers={}\nis_fullscreen={}\nparty_window={},{}\n",
             self.cast_mode.key(),
             self.assists_aim,
             self.effects,
@@ -116,6 +127,8 @@ impl Settings {
             self.shake,
             self.shows_numbers,
             self.is_fullscreen,
+            self.party_window.x,
+            self.party_window.y,
         )
     }
 }
@@ -188,13 +201,15 @@ mod tests {
             shake: 10,
             shows_numbers: false,
             is_fullscreen: true,
+            party_window: IVec2::new(700, 0),
         };
         assert_eq!(Settings::parse(&settings.to_text()), settings);
     }
 
     #[test]
     fn wrong_values_are_ignored() {
-        let text = "cast_mode=wizard\neffects=99\nmusic=-1\nshake\n\nother=1\nshows_numbers=no";
+        let text = "cast_mode=wizard\neffects=99\nmusic=-1\nshake\n\nother=1\nshows_numbers=no\n\
+                    party_window=12";
         let expected = Settings {
             effects: LEVELS,
             ..default()

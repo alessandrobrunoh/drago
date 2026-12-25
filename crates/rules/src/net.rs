@@ -6,7 +6,7 @@
 //! registrations are here.
 //!
 //! Clocks such as cooldowns are sent only when they start: each computer lets
-//! them run on its own.
+//! them run on its own. Mana, which comes back all the time, does the same.
 
 use bevy::{prelude::*, time::common_conditions::on_timer};
 use bevy_replicon::{prelude::*, server::increment_tick};
@@ -24,6 +24,7 @@ use crate::{
         cast::{self, ActiveSpell, Casting, CombatEvent, Cooldowns},
         damage::{Dead, Health, Power, Shielded},
         fight::InCombat,
+        mana::{self, Mana},
         status::{self, Statuses},
     },
     config::STEPS_PER_UPDATE,
@@ -120,6 +121,7 @@ impl Plugin for NetPlugin {
             .replicate::<Position>()
             .replicate::<Facing>()
             .replicate::<Health>()
+            .replicate::<Mana>()
             .replicate::<Statuses>()
             .replicate::<Casting>()
             .replicate::<Dead>()
@@ -179,6 +181,7 @@ impl Plugin for NetPlugin {
                     battle::hear_battle,
                     status::tick_statuses,
                     cast::tick_cooldowns,
+                    mana::recover_mana,
                     cast::follow_casts,
                     cast::follow_spells,
                     follow_clocks,

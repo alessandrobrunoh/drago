@@ -9,12 +9,13 @@ use bevy::{
 };
 
 use crate::{
-    actors::{ActorKind, Allegiance, player::PlayerCommand, side_of},
+    actors::{ActorKind, Allegiance, Stance, player::PlayerCommand, side_of},
     battle::Team,
     combat::{
         cast::{Aim, Cooldowns},
         damage::{Dead, Shielded},
         definition::{Side, Targeting},
+        mana::Mana,
         spells::SpellId,
     },
     config::CAST_BUFFER,
@@ -25,6 +26,7 @@ use crate::{
     },
     online::LocalPlayer,
     render::{Closeness, DrawSet, Drawn, atlas::Frame, frames, snapped, sprites::height},
+    selection::Selection,
     settings::{CastMode, Settings},
     state::AppState,
     ui::{chat::is_not_writing, settings::SettingsWindow},
@@ -64,6 +66,8 @@ pub struct Pointer {
     pub is_on_interface: bool,
     /// Enemy right under the mouse.
     pub enemy: Option<Entity>,
+    /// Whoever is right under the mouse, friend or enemy, but not oneself.
+    pub character: Option<Entity>,
     /// Characters that a spell cast now would take.
     hostile: Option<Entity>,
     allied: Option<Entity>,
@@ -141,9 +145,18 @@ impl Targets<'_, '_> {
     /// Character of the wanted side nearest to the mouse, with its distance.
     fn nearest(&self, mouse: Vec2, side: Side) -> Option<(Entity, f32)> {
         let me = self.player.single().ok()?;
+        self.nearest_of(mouse, |other| side_of(me.into(), other) == side)
+    }
+
+    fn nearest_other(&self, mouse: Vec2) -> Option<(Entity, f32)> {
+        let me = Stance::from(self.player.single().ok()?);
+        self.nearest_of(mouse, |other| other.entity() != me.entity())
+    }
+
+    fn nearest_of(&self, mouse: Vec2, is_wanted: impl Fn(Stance) -> bool) -> Option<(Entity, f32)> {
         self.characters
             .iter()
-            .filter(|(other, ..)| side_of(me.into(), (*other).into()) == side)
+            .filter(|(other, ..)| is_wanted((*other).into()))
             .map(|((entity, ..), kind, drawn)| {
                 let half = if *kind == ActorKind::Dragon {
                     39.0
@@ -216,6 +229,7 @@ fn read_pointer(
         return;
     }
     pointer.enemy = within(enemy, TOLERANCE);
+    pointer.character = within(targets.nearest_other(mouse), TOLERANCE);
     pointer.item = targets.item(mouse);
     let chest: &Frame = &frames::CHEST[0][0];
     pointer.is_on_chest = chest
@@ -230,6 +244,7 @@ type SpellOwner<'w, 's> = Single<
     (
         &'static Inventory,
         &'static Cooldowns,
+        &'static Mana,
         Has<Dead>,
         Has<Shielded>,
         Has<Team>,
@@ -246,7 +261,7 @@ fn use_spells(
     mut commands: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
 ) {
-    let (inventory, cooldowns, is_dead, is_shielded, is_in_battle) = *player;
+    let (inventory, cooldowns, mana, is_dead, is_shielded, is_in_battle) = *player;
     if is_dead || keys.just_pressed(KeyCode::Escape) {
         aiming.0 = None;
         return;
@@ -268,6 +283,8 @@ fn use_spells(
                 notices.write(Notice("Esci dalla base per lanciare le spell"));
             } else if cooldowns.remaining(spell) > CAST_BUFFER {
                 notices.write(Notice("Spell in ricarica"));
+            } else if !mana.affords(spell) {
+                notices.write(Notice("Mana insufficiente"));
             } else if starts_now {
                 aiming.0 = None;
                 cast(spell, &pointer, &mut commands, &mut notices);
@@ -339,6 +356,7 @@ fn use_mouse(
     chest: Res<Chest>,
     player: Single<(Has<Dead>, Has<AtChest>), With<LocalPlayer>>,
     mut aiming: ResMut<Aiming>,
+    mut selection: ResMut<Selection>,
     mut held: Local<Held>,
     mut commands: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
@@ -380,9 +398,13 @@ fn use_mouse(
             } else {
                 notices.write(Notice("La cassa si apre solo quando il drago è sconfitto"));
             }
+        } else if left {
+            // On the empty ground nobody is selected any more.
+            selection.0 = pointer.character;
         } else if let Some(enemy) = pointer.enemy {
+            selection.0 = Some(enemy);
             commands.write(PlayerCommand::Attack(enemy));
-        } else if right {
+        } else {
             held.is_walking = true;
             held.since = 0.0;
             clicks.write(Clicked(ground));

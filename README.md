@@ -87,7 +87,8 @@ Windows: "Ulteriori informazioni", poi "Esegui comunque".
 | Comando | Azione |
 |---|---|
 | Clic destro | Cammina. Tenuto premuto, segue il mouse. Annulla una spell in mira |
-| Clic su un nemico | Lo insegue e lo attacca con la spell Q finché cade |
+| Clic destro su un nemico | Lo seleziona, lo insegue e lo attacca con la spell Q finché cade |
+| Clic sinistro su un personaggio | Lo seleziona: volto, nome, vita e mana compaiono accanto ai tuoi |
 | Q, W, E | Spell dell'arma |
 | R, D, F | Spell di elmo, armatura e scarpe. Partono subito, anche camminando |
 | Clic sinistro | Apre la cassa, raccoglie un oggetto, lancia la spell in mira |
@@ -102,12 +103,14 @@ Nelle impostazioni si sceglie come partono le spell da mirare: appena si preme i
 tasto, lasciandolo (predefinito) o confermando con un clic. Ci sono anche mira
 assistita, volumi, scossa dello schermo, numeri dei danni e schermo intero.
 
-In chat `/invita Nome` invita nel gruppo e `/esci` lo lascia. Il pulsante
-"Battaglia", in alto a destra, mette in coda per "Cattura i punti": servono almeno
-due persone collegate.
+In chat `/invite Nome` invita nel gruppo e `/leave` lo lascia. La finestra del
+gruppo mostra le persone e la loro vita: si trascina dove si vuole e il gioco
+ricorda il posto. Il pulsante "Battaglia", in alto a destra, mette in coda per
+"Cattura i punti": servono almeno due persone collegate.
 
-In combattimento non si cambiano spell ed equipaggiamento. Dopo 10 secondi senza
-colpi la vita torna da sola.
+Le spell costano mana, tranne la Q. La mana torna da sola, più in fretta fuori dal
+combattimento. In combattimento non si cambiano spell ed equipaggiamento. Dopo 10
+secondi senza colpi torna da sola anche la vita.
 
 Nell'inventario gli oggetti si trascinano. Un clic destro li indossa o li toglie,
 un clic sinistro mostra la scheda. Lì si sceglie la spell di elmo, armatura e

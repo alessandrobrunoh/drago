@@ -74,6 +74,14 @@ impl From<(Entity, &Faction, Option<&Party>, Option<&Team>)> for Stance {
 }
 
 impl Stance {
+    pub fn entity(&self) -> Entity {
+        self.entity
+    }
+
+    pub fn faction(&self) -> Faction {
+        self.faction
+    }
+
     pub fn is_in_battle(&self) -> bool {
         self.team.is_some()
     }

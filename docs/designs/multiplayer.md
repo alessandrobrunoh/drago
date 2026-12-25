@@ -35,9 +35,13 @@ sola, del 3% al secondo. Vale anche in solitaria.
     non fanno niente.
 *   **Limiti:** 120 caratteri per messaggio e 5 messaggi in 10 secondi, inviti
     compresi. I messaggi non si salvano.
-*   **Gruppo:** da 2 a 5 persone. Si invita con `/invita Nome` o dalla tabella di
-    TAB, e l'invito vale 30 secondi. `/esci` lascia il gruppo. Chi si scollega
-    esce, e chi resta solo non è più in un gruppo.
+*   **Gruppo:** da 2 a 5 persone. Si invita con `/invite Nome` o dalla tabella di
+    TAB, e l'invito vale 30 secondi. `/leave` lascia il gruppo. Valgono anche
+    `/invita` e `/esci`. Chi si scollega esce, e chi resta solo non è più in un
+    gruppo.
+*   **Finestra del gruppo:** nomi e vita, partendo da sé, e il pulsante per
+    uscire. In battaglia mostra la squadra. Si trascina, resta sempre intera nello
+    schermo e il suo posto si salva con le impostazioni.
 
 ## Cattura i punti
 
@@ -62,14 +66,16 @@ Due squadre fino a 10 persone su un'isola nel cielo, una battaglia alla volta.
 *   **Torri:** sono tre. Appartengono a chi resta nel cerchio. Se ci sono entrambe
     le squadre la torre è contesa e non cambia. I morti e chi ha perso la
     connessione non contano.
-*   **Basi:** chi è nella propria base non può essere colpito e non può lanciare
-    spell. Gli avversari non possono entrare.
+*   **Basi:** sono due, quella azzurra a sinistra e quella rossa a destra. Chi è
+    nella propria base non può essere colpito e non può lanciare spell. Gli
+    avversari non possono entrare.
 *   **Fine:** perde chi arriva a zero punti o resta senza persone. Allo scadere del
     tempo vince chi ha più punti.
 *   **TAB:** uccisioni, morti, danni, cure e torri di tutti i partecipanti. Danni e
     cure contano solo la vita davvero tolta o ridata.
 *   **Mappa in basso a destra:** il proprio lato si vede ovunque. Gli avversari
-    compaiono solo se il server li ha già mandati perché vicini.
+    compaiono solo se il server li ha già mandati perché vicini. Le basi sono
+    quadrati grandi, le torri cerchi piccoli del colore di chi le tiene.
 
 L'isola sta in un angolo della stessa mappa, a 64 caselle dal mondo aperto. Nessuno
 vede da una parte all'altra e nessuno ci arriva a piedi, quindi non servono un

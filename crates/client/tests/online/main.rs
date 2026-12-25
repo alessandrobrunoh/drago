@@ -20,6 +20,7 @@ use drago_client::{
     combat::{
         cast::{Aim, Cooldowns},
         damage::Health,
+        mana::Mana,
         spells::SpellId,
     },
     config::{LONGEST_MESSAGE, MESSAGES},
@@ -84,6 +85,23 @@ fn two_people_see_each_other() {
     let seen = net.people[bruno].player(1).unwrap();
     assert!(net.people[bruno].get::<Inventory>(seen).is_none());
     assert!(net.people[bruno].get::<Cooldowns>(seen).is_none());
+
+    // Everybody sees what a spell costs. Then the mana comes back.
+    let aim = Aim {
+        point: goal,
+        unit: None,
+    };
+    let spell = SpellId::StoneSkin;
+    net.people[anna].order(PlayerCommand::Cast { spell, aim });
+    for is_paid in [true, false] {
+        net.until("the mana changes on both screens", |net| {
+            [anna, bruno].into_iter().all(|person| {
+                let player = net.people[person].player(1).unwrap();
+                let mana = net.people[person].get::<Mana>(player).unwrap();
+                (mana.current < mana.max) == is_paid
+            })
+        });
+    }
 
     // Who walks far away disappears, and comes back into view.
     net.place(1, START + Vec2::X * 120.0);

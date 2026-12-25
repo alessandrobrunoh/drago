@@ -29,6 +29,7 @@ use drago_client::{
     combat::{
         cast::{Aim, CastRequest, Cooldowns},
         damage::Health,
+        mana::Mana,
         spells::SpellId,
     },
     config::{MAP_SEED, WORLD_SIZE},
@@ -157,6 +158,7 @@ fn run(
     };
     if cooldowns.is_ready(SpellId::HolyCircle) {
         cooldowns.clear();
+        commands.entity(entity).insert(Mana::default());
         requests.write(CastRequest {
             caster: entity,
             spell: SpellId::HolyCircle,

@@ -30,6 +30,10 @@ pub const HEIGHT: f32 = 136.0;
 const ZOOM: f32 = 2.0;
 /// Marks drawn at most, besides the fixed ones.
 const MARKS: usize = 48;
+/// A tower takes the color of its owner: it is smaller than a base, and round,
+/// not to look like one more base.
+const BASE_SIDE: f32 = 22.0;
+const TOWER_SIDE: f32 = 12.0;
 
 /// Part of the map in one picture, from a tile to another on both axes.
 #[derive(Clone, Copy)]
@@ -209,8 +213,31 @@ fn spawn(
         });
 }
 
-/// One point to show: where, how large and of which color.
-type Point = (Vec2, f32, Color);
+/// One point to show.
+struct Point {
+    at: Vec2,
+    side: f32,
+    color: Color,
+    corners: BorderRadius,
+}
+
+impl Point {
+    fn square(at: Vec2, side: f32, color: Color) -> Self {
+        Self {
+            at,
+            side,
+            color,
+            corners: BorderRadius::ZERO,
+        }
+    }
+
+    fn round(at: Vec2, side: f32, color: Color) -> Self {
+        Self {
+            corners: BorderRadius::MAX,
+            ..Self::square(at, side, color)
+        }
+    }
+}
 
 type Seen<'w, 's> = Query<
     'w,
@@ -264,14 +291,14 @@ fn update(
     // The nearest to the reader, ourselves, is drawn last.
     let skipped = points.len().saturating_sub(MARKS);
     for (mark, mut node, mut color, mut visibility) in &mut marks {
-        let point = points.get(skipped + mark.0);
-        let Some(&(ground, side, wanted)) = point else {
+        let Some(point) = points.get(skipped + mark.0) else {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
-        let corner = place(ground) - (side / 2.0).floor();
+        let side = point.side;
+        let corner = place(point.at) - (side / 2.0).floor();
         visibility.set_if_neq(Visibility::Inherited);
-        color.set_if_neq(BackgroundColor(wanted));
+        color.set_if_neq(BackgroundColor(point.color));
         node.set_if_neq(Node {
             position_type: PositionType::Absolute,
             left: px(corner.x),
@@ -279,6 +306,7 @@ fn update(
             width: px(side),
             height: px(side),
             border: px(1).all(),
+            border_radius: point.corners,
             ..default()
         });
     }
@@ -296,7 +324,7 @@ fn points(
     let mut points = Vec::new();
     if is_in_the_sky(me) {
         for team in Team::ALL {
-            points.push((team.base(), 14.0, team_color(team)));
+            points.push(Point::square(team.base(), BASE_SIDE, team_color(team)));
         }
         for (tower, spot) in battle.towers.iter().zip(ISLAND.towers) {
             let color = match tower.owner {
@@ -304,10 +332,10 @@ fn points(
                 Some(team) => team_color(team),
                 None => TEXT.darker(0.3),
             };
-            points.push((spot, 12.0, color));
+            points.push(Point::round(spot, TOWER_SIDE, color));
         }
     } else {
-        points.push((map.arena.center, 12.0, RED));
+        points.push(Point::square(map.arena.center, 12.0, RED));
     }
     // Only what the server already sends because it is near.
     for (kind, position, team) in others {
@@ -324,7 +352,7 @@ fn points(
             (ActorKind::Player, None) => (6.0, Color::srgb_u8(255, 160, 60)),
             _ => (4.0, RED),
         };
-        points.push((position.0, side, color));
+        points.push(Point::square(position.0, side, color));
     }
     let friend = own_team.map_or(GREEN, |team| team_color(*team).lighter(0.2));
     for companion in &companions.0 {
@@ -333,9 +361,9 @@ fn points(
         } else {
             TEXT.darker(0.5)
         };
-        points.push((companion.position, 7.0, color));
+        points.push(Point::square(companion.position, 7.0, color));
     }
-    points.push((me, 8.0, Color::WHITE));
+    points.push(Point::square(me, 8.0, Color::WHITE));
     points
 }
 

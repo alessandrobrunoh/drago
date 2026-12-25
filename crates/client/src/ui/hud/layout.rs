@@ -15,12 +15,13 @@ use crate::{
         frames,
     },
     state::AppState,
-    ui::{EDGE, GOLD, GREEN, ICON, INK, MUTED, RED, SLOT, TEXT, label},
+    ui::{EDGE, GOLD, GREEN, ICON, INK, MUTED, RED, SLOT, TEXT, label, minimap},
 };
 
 const HEALTH_WIDTH: f32 = 372.0;
 
-const DRAGON_WIDTH: f32 = 520.0;
+/// Wider, it would touch the badge of who is selected.
+const DRAGON_WIDTH: f32 = 440.0;
 
 /// Statuses shown for each character.
 const CHIPS: usize = 6;
@@ -45,9 +46,9 @@ fn column(gap: f32) -> Node {
 
 pub(super) fn spawn_hud(mut commands: Commands, atlas: Res<Atlas>, online: Option<Res<Online>>) {
     let keys = if online.is_some() {
-        "I: inventario    Invio: chat    Tab: chi gioca    Esc: impostazioni"
+        "I: inventario   Invio: chat\nTab: chi gioca   Esc: opzioni"
     } else {
-        "I: inventario    Esc: impostazioni"
+        "I: inventario   Esc: opzioni"
     };
     let screen = Node {
         position_type: PositionType::Absolute,
@@ -90,9 +91,11 @@ fn spawn_zone(hud: &mut ChildSpawnerCommands, atlas: &Atlas, keys: &str) {
     hud.spawn((
         Node {
             position_type: PositionType::Absolute,
-            left: px(14),
-            top: px(14),
-            padding: UiRect::axes(px(12), px(6)),
+            // Right above the small map, and as wide.
+            right: px(14),
+            bottom: px(16.0 + minimap::HEIGHT + 4.0 + 6.0),
+            width: px(minimap::WIDTH + 4.0),
+            padding: UiRect::axes(px(10), px(4)),
             flex_direction: FlexDirection::Column,
             ..default()
         },
@@ -101,12 +104,12 @@ fn spawn_zone(hud: &mut ChildSpawnerCommands, atlas: &Atlas, keys: &str) {
         Pickable::IGNORE,
     ))
     .with_children(|corner| {
-        corner.spawn((ZoneName, label(atlas, "", 34.0, TEXT)));
+        corner.spawn((ZoneName, label(atlas, "", 28.0, TEXT)));
         corner.spawn((
             ZoneHint,
-            label(atlas, "Segui il sentiero fino al drago", 20.0, MUTED),
+            label(atlas, "Segui il sentiero fino al drago", 18.0, MUTED),
         ));
-        corner.spawn(label(atlas, keys, 20.0, MUTED));
+        corner.spawn(label(atlas, keys, 18.0, MUTED));
     });
 }
 

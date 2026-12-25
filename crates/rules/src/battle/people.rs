@@ -12,6 +12,7 @@ use crate::{
         cast::{ActiveSpell, Casting, Cooldowns},
         damage::{Dead, Health, Shielded},
         fight::{Fight, InCombat},
+        mana::Mana,
         status::Statuses,
     },
     items::chest::AtChest,
@@ -60,6 +61,7 @@ fn renew(world: &mut World, player: Entity, to: Vec2) {
             Order::None,
             Queue::default(),
             Fight::default(),
+            Mana::default(),
         ));
     if let Some(mut health) = player.get_mut::<Health>() {
         health.current = health.max;

@@ -103,6 +103,8 @@ pub struct SpellDef {
     pub cooldown: f32,
     /// Zero for spells that start at once, without stopping whoever casts them.
     pub cast_time: f32,
+    /// What it costs to players. Enemies have no mana and pay nothing.
+    pub mana: f32,
     /// Farthest point or unit that can be aimed at.
     pub range: f32,
     pub targeting: Targeting,
@@ -111,11 +113,12 @@ pub struct SpellDef {
 }
 
 impl SpellDef {
-    /// Only the range can be left out: the rest is always written.
+    /// Only mana and range can be left out: the rest is always written.
     pub(crate) const PLAIN: Self = Self {
         name: "",
         cooldown: 0.0,
         cast_time: 0.0,
+        mana: 0.0,
         range: 0.0,
         targeting: Targeting::Caster,
         look: Look::Slash,
@@ -124,6 +127,7 @@ impl SpellDef {
 
     pub(crate) const fn check(&self) {
         assert!(!self.steps.is_empty(), "a spell needs at least one step");
+        assert!(self.mana >= 0.0, "a spell cannot give mana back");
         let mut index = 0;
         while index < self.steps.len() {
             let step = &self.steps[index];

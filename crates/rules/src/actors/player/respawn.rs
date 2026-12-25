@@ -10,6 +10,7 @@ use crate::{
         cast::{Casting, Cooldowns},
         damage::{Dead, Health},
         fight::{Fight, InCombat},
+        mana::Mana,
         status::Statuses,
     },
     config::{BATTLE_RESPAWN, PLAYER_RESPAWN},
@@ -70,7 +71,10 @@ pub(crate) fn respawn(mut commands: Commands, time: Res<Time>, map: Res<Map>, mu
             health.current = health.max;
             statuses.clear();
             cooldowns.clear();
-            commands.entity(entity).remove::<(Dead, Respawning)>();
+            commands
+                .entity(entity)
+                .remove::<(Dead, Respawning)>()
+                .insert(Mana::default());
         }
     }
 }
