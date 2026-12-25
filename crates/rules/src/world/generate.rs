@@ -1,4 +1,5 @@
-//! Builds the map from a seed: zones, trail, dragon arena, scenery and camps.
+//! Builds the map from a seed: zones, trail, dragon arena, scenery and camps of
+//! the open world, then the island of the battles.
 
 use std::f32::consts::PI;
 
@@ -6,11 +7,12 @@ use bevy::prelude::*;
 
 use super::{
     grid::{Arena, Camp, Ground, Map, Prop, Zone, tile_center},
+    island,
     random::{Rng, cell, layered_noise, noise},
 };
-use crate::{actors::ActorKind, config::MAP_SIZE};
+use crate::{actors::ActorKind, config::WORLD_SIZE};
 
-const SIZE: f32 = MAP_SIZE as f32;
+const SIZE: f32 = WORLD_SIZE as f32;
 const START: Vec2 = Vec2::new(28.5, SIZE / 2.0);
 const START_CLEARING: f32 = 7.0;
 const ARENA_CENTER: Vec2 = Vec2::new(SIZE - 44.0, SIZE / 2.0);
@@ -40,11 +42,12 @@ pub fn generate(seed: u64) -> Map {
     build_arena(&mut map, seed);
     scatter_scenery(&mut map, seed);
     place_camps(&mut map, seed);
+    island::build(&mut map, seed);
     map
 }
 
 fn tiles() -> impl Iterator<Item = IVec2> {
-    let side = 0..MAP_SIZE as i32;
+    let side = 0..WORLD_SIZE as i32;
     side.clone()
         .flat_map(move |y| side.clone().map(move |x| IVec2::new(x, y)))
 }
@@ -244,7 +247,7 @@ fn scatter_scenery(map: &mut Map, seed: u64) {
 
 fn place_camps(map: &mut Map, seed: u64) {
     let mut rng = Rng::new(seed ^ 0x61);
-    let cells = MAP_SIZE as i32 / CAMP_SPACING;
+    let cells = WORLD_SIZE as i32 / CAMP_SPACING;
     for cy in 0..cells {
         for cx in 0..cells {
             let corner = IVec2::new(cx, cy) * CAMP_SPACING;

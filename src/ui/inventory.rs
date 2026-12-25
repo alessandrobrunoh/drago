@@ -5,14 +5,18 @@
 
 use bevy::{ecs::system::SystemParam, prelude::*, window::PrimaryWindow};
 
-use super::{EDGE, GOLD, ICON, INK, MUTED, SLOT, TEXT, label, panel};
+use super::{
+    EDGE, GOLD, ICON, INK, MUTED, SLOT, TEXT, chat::is_not_writing, label, minimap, panel,
+};
 use crate::{
     actors::{Speed, player::PlayerCommand},
     combat::{
         damage::{Health, Power},
+        fight::InCombat,
         spells::SpellId,
     },
     config::{BAG_SLOTS, CHEST_SLOTS},
+    input::Notice,
     items::{
         catalog::{ItemDef, ItemSpells, Slot},
         chest::{AtChest, Chest},
@@ -56,7 +60,7 @@ impl Plugin for InventoryPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<InventoryWindow>().add_systems(
             Update,
-            (use_keys, rebuild, follow_mouse)
+            (use_keys.run_if(is_not_writing), rebuild, follow_mouse)
                 .chain()
                 .after(DrawSet::Input)
                 .run_if(in_state(AppState::Playing)),
@@ -64,7 +68,7 @@ impl Plugin for InventoryPlugin {
     }
 }
 
-fn use_keys(
+pub(super) fn use_keys(
     keys: Res<ButtonInput<KeyCode>>,
     mut window: ResMut<InventoryWindow>,
     at_chest: Query<(), (With<LocalPlayer>, With<AtChest>)>,
@@ -135,7 +139,8 @@ fn rebuild(
             Windows,
             Node {
                 position_type: PositionType::Absolute,
-                right: px(22),
+                // Beside the map of the corner, which stays readable.
+                right: px(minimap::WIDTH + 30.0),
                 top: px(0),
                 bottom: px(70),
                 align_items: AlignItems::Center,
@@ -424,14 +429,12 @@ impl View<'_> {
             });
         });
         if let Some(Choice { place, index, .. }) = choice {
-            card.observe(
-                move |_: On<PointerClick>, mut orders: MessageWriter<PlayerCommand>| {
-                    orders.write(PlayerCommand::ChooseSpell {
-                        place,
-                        choice: index,
-                    });
-                },
-            );
+            card.observe(move |_: On<PointerClick>, mut hands: Hands| {
+                hands.order(PlayerCommand::ChooseSpell {
+                    place,
+                    choice: index,
+                });
+            });
         } else {
             card.insert(Pickable::IGNORE);
         }
@@ -483,18 +486,32 @@ fn paint_on_out(out: On<PointerOut>, mut slots: Query<&mut BackgroundColor>) {
 /// Asks to move items. Whoever runs the rules has the last word.
 #[derive(SystemParam)]
 struct Hands<'w, 's> {
-    player: Single<'w, 's, (&'static Inventory, Has<AtChest>), With<LocalPlayer>>,
+    player: Single<'w, 's, (&'static Inventory, Has<AtChest>, Has<InCombat>), With<LocalPlayer>>,
     chest: Res<'w, Chest>,
     window: ResMut<'w, InventoryWindow>,
     orders: MessageWriter<'w, PlayerCommand>,
+    notices: MessageWriter<'w, Notice>,
 }
 
 impl Hands<'_, '_> {
+    /// Returns whether the order was given: in combat some are not possible.
+    fn order(&mut self, order: PlayerCommand) -> bool {
+        let (_, _, is_fighting) = *self.player;
+        if is_fighting && order.changes_equipment() {
+            self.notices
+                .write(Notice("In combattimento non puoi cambiare spell"));
+            return false;
+        }
+        self.orders.write(order);
+        true
+    }
+
     /// Where it is not allowed, the item simply stays in its place.
     fn move_item(&mut self, from: Place, to: Place) {
-        let (inventory, is_at_chest) = *self.player;
-        if inventory.can_swap(from, to, is_at_chest.then_some(&*self.chest)) {
-            self.orders.write(PlayerCommand::MoveItem { from, to });
+        let (inventory, is_at_chest, _) = *self.player;
+        if inventory.can_swap(from, to, is_at_chest.then_some(&*self.chest))
+            && self.order(PlayerCommand::MoveItem { from, to })
+        {
             self.window.selected = Some(to);
         }
     }
@@ -505,7 +522,7 @@ fn click_slot(click: On<PointerClick>, slots: Query<&ItemSlot>, mut hands: Hands
     let Ok(&ItemSlot(place)) = slots.get(click.event_target()) else {
         return;
     };
-    let (inventory, _) = *hands.player;
+    let (inventory, ..) = *hands.player;
     let Some(item) = inventory.get(place, &hands.chest) else {
         return;
     };

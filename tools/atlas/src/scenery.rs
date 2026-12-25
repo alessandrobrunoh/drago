@@ -1,7 +1,7 @@
 //! Ground, plants, ruins and treasure. Prop coordinates start at the foot.
 use crate::{Point, paint::Canvas, palette::*};
 
-const GROUND: [Ramp; 9] = [
+const GROUND: [Ramp; 10] = [
     GRASS_MEADOW,
     GRASS_FOREST,
     GROUND_ROCKS,
@@ -11,6 +11,7 @@ const GROUND: [Ramp; 9] = [
     TRAIL_ROCKS,
     TRAIL_ASH,
     ARENA,
+    GRASS_SKY,
 ];
 
 // Two screen pixels per step. The half-open intervals on both ground axes
@@ -45,7 +46,7 @@ pub fn tile(c: &mut Canvas, row: usize, v: usize) {
         ((18, 12), (31, 10)),
     ][v];
     match row {
-        0 | 1 => {
+        0 | 1 | 9 => {
             let tuft: &[&str] = match v {
                 0 => &["..22..", "2.22.22", "222222", ".0000"],
                 1 => &[".00.00", "..000"],
@@ -85,7 +86,11 @@ pub fn edge(c: &mut Canvas, row: usize, side: usize) {
     diamond(|p, u, w| {
         let (depth, along) = [(u, w), (47 - u, w), (w, u), (47 - w, u)][side];
         let width = lip[(along as usize / 2 + side * 5) % lip.len()];
-        let width = if row < 2 { width } else { width / 2 + 2 };
+        let width = if row < 2 || row == 9 {
+            width
+        } else {
+            width / 2 + 2
+        };
         if depth < width {
             let tone = if depth + 2 >= width && (side == 0 || side == 2) {
                 0
@@ -811,6 +816,224 @@ pub fn shadow(c: &mut Canvas, _: usize, _: usize) {
         let dy = (2 * y + 1).abs_diff(h) * w;
         if dx * dx + dy * dy <= (w * h).pow(2) {
             *p = image::Rgba([r, g, b, 95]);
+        }
+    }
+}
+
+// Round wall from a height up, both measured from the ground, closed above.
+fn drum(c: &mut Canvas, low: i32, high: i32, r: i32) {
+    let dip = r / 2;
+    for (tone, from, to) in [(0, -r, r), (1, -r, r / 4), (2, -r + 2, -r / 2)] {
+        // The front of the wall bulges down like the oval it stands on.
+        for x in from..=to {
+            let part = x as f32 / (r as f32 + 0.5);
+            let sag = (dip as f32 * (1.0 - part * part).sqrt()).round() as i32;
+            c.line((x, high + sag), (x, low + sag), ROCK[tone]);
+        }
+    }
+    c.oval((0, high), r, dip, ROCK[2]);
+}
+
+// Joints between the stones, staggered row by row.
+fn courses(c: &mut Canvas, low: i32, high: i32, r: i32) {
+    for (row, y) in (high + 7..low).step_by(8).enumerate() {
+        for x in -r + 1..r {
+            let part = x as f32 / (r as f32 + 0.5);
+            let sag = (r as f32 / 2.0 * (1.0 - part * part).sqrt()).round() as i32;
+            let tone = if x > r / 4 { INK } else { ROCK[0] };
+            c.dot((x, y + sag), tone);
+            if (x + r + row as i32 * 5) % 10 == 0 {
+                c.line((x, y + sag), (x, y + sag - 6), tone);
+            }
+        }
+    }
+}
+
+/// A tower with a crystal of the color of its owner: nobody, blue, red.
+pub fn tower(c: &mut Canvas, _: usize, v: usize) {
+    let light = [BONE, BLUE, RED][v];
+    drum(c, 0, -6, 34);
+    drum(c, -6, -12, 28);
+    drum(c, -12, -74, 19);
+    courses(c, -13, -74, 19);
+    // Two bands and a door of light, to be read from far away.
+    for y in [-68, -28] {
+        for x in -19..=19_i32 {
+            let sag = (9.5 * (1.0 - (x as f32 / 19.5).powi(2)).sqrt()).round() as i32;
+            let tone = if x < -9 { 2 } else { usize::from(x < 6) };
+            c.line((x, y + sag), (x, y + sag + 3), light[tone]);
+        }
+    }
+    c.stamp(
+        (-6, -23),
+        &[
+            "...0000",
+            "..011110",
+            ".01122110",
+            "0112222110",
+            "0112222110",
+            "0112222110",
+            "0112222110",
+            "0112222110",
+            "0111221110",
+        ],
+        &[INK, light[0], light[1]],
+    );
+    drum(c, -74, -82, 25);
+    c.oval((0, -82), 19, 8, ROCK[0]);
+    // Teeth from the back to the front, the crystal between them.
+    let tooth = |c: &mut Canvas, x: i32, y: i32| {
+        c.rect((x - 4, y - 9), 8, 11, ROCK[0]);
+        c.rect((x - 4, y - 9), 5, 11, ROCK[1]);
+        c.rect((x - 4, y - 10), 8, 3, ROCK[2]);
+    };
+    for (x, y) in [(-9, -91), (9, -91), (-21, -86), (21, -86)] {
+        tooth(c, x, y);
+    }
+    let (top, side, low) = (-124, -101, -84);
+    c.poly(&[(0, top), (10, side), (0, low), (-10, side)], light[0]);
+    c.poly(&[(0, top), (3, side + 4), (0, low), (-10, side)], light[1]);
+    c.poly(&[(0, top), (-3, side + 3), (-10, side)], light[2]);
+    c.line((0, top), (3, side + 4), light[2]);
+    for (x, y) in [(-17, -76), (17, -76), (0, -71)] {
+        tooth(c, x, y);
+    }
+    c.outline(INK);
+}
+
+/// The flag of a team on its pole.
+pub fn flag(c: &mut Canvas, _: usize, v: usize) {
+    let cloth = [BLUE, RED][v];
+    c.oval((0, 0), 11, 5, ROCK[0]);
+    c.oval((0, -2), 11, 5, ROCK[1]);
+    c.oval((-1, -3), 8, 3, ROCK[2]);
+    c.rect((-2, -80), 4, 78, BARK[0]);
+    c.rect((-2, -80), 2, 78, BARK[2]);
+    // Cloth in three folds that hang lower away from the pole.
+    let fold = |c: &mut Canvas, x: i32, y: i32, w: i32, drop: i32, tone: usize| {
+        c.poly(
+            &[
+                (x, y),
+                (x + w, y + drop),
+                (x + w, y + drop + 30),
+                (x, y + 30),
+            ],
+            cloth[tone],
+        );
+        c.poly(
+            &[
+                (x, y + 26),
+                (x + w, y + drop + 26),
+                (x + w, y + drop + 30),
+                (x, y + 30),
+            ],
+            GOLD[tone],
+        );
+    };
+    fold(c, 2, -78, 14, 5, 1);
+    fold(c, 16, -73, 10, -3, 0);
+    fold(c, 26, -76, 14, 6, 1);
+    c.line((4, -76), (14, -73), cloth[2]);
+    c.line((4, -75), (14, -72), cloth[2]);
+    c.line((28, -74), (38, -70), cloth[2]);
+    // A swallow tail.
+    c.poly(
+        &[(40, -70), (47, -66), (41, -55), (47, -42), (40, -40)],
+        cloth[1],
+    );
+    c.stamp(
+        (6, -65),
+        &[
+            "...11", "..1111", ".111111", "11111111", ".111111", "..1111", "...11",
+        ],
+        &[GOLD[1], GOLD[2]],
+    );
+    c.oval((0, -83), 3, 3, GOLD[1]);
+    c.rect((-2, -85), 2, 2, GOLD[2]);
+    c.outline(INK);
+}
+
+/// Rock that hangs under the edge of the island, aligned with the tile above
+/// it. Sides: bottom left, bottom right, which is in the shade.
+pub fn cliff(c: &mut Canvas, side: usize, v: usize) {
+    // Lengths of the teeth: the same at both ends, so that pictures join.
+    let teeth = [
+        [22, 27, 33, 30, 25, 22],
+        [22, 25, 28, 36, 31, 22],
+        [22, 31, 38, 33, 27, 22],
+        [22, 24, 30, 26, 29, 22],
+    ][v];
+    let [dark, mid, light] = if side == 0 {
+        ROCK
+    } else {
+        [INK, ROCK[0], ROCK[1]]
+    };
+    for step in 0..24 {
+        let (x, top) = if side == 0 {
+            (step, 11 + step / 2)
+        } else {
+            (47 - step, 11 + step / 2)
+        };
+        let tooth = step / 4;
+        let within = step % 4;
+        let length = teeth[tooth as usize] - [2, 0, 0, 2][within as usize];
+        c.line((x, top), (x, top + length), mid);
+        // Broad facets, lit on one side and dark towards the tips.
+        if tooth % 2 == v as i32 % 2 && within < 3 {
+            let lit = 6 + (tooth * 7 + v as i32 * 5) % 9;
+            c.line((x, top + 4), (x, top + 4 + lit), light);
+        }
+        let tip = length * 3 / 5 + (tooth + v as i32) % 3 * 2;
+        c.line((x, top + tip), (x, top + length), dark);
+        c.line((x, top + length), (x, top + length + 1), INK);
+        // Turf hangs over the lip.
+        let turf = [3, 5, 4, 6][((tooth + v as i32) % 4) as usize];
+        c.line((x, top), (x, top + turf), GRASS_SKY[usize::from(side == 0)]);
+        c.dot((x, top + turf), GRASS_SKY[0]);
+    }
+}
+
+/// Seen from the island, beyond its edge.
+pub fn cloud(c: &mut Canvas, _: usize, v: usize) {
+    let puffs: &[_] = match v {
+        0 => &[
+            (-62, 8, 24),
+            (-30, -2, 28),
+            (8, -8, 32),
+            (44, 2, 26),
+            (70, 10, 17),
+        ],
+        1 => &[
+            (-66, 10, 18),
+            (-40, 0, 26),
+            (-4, -4, 28),
+            (30, 4, 24),
+            (62, 9, 22),
+        ],
+        2 => &[(-58, 6, 26), (-20, -8, 30), (22, 0, 28), (58, 8, 24)],
+        _ => &[
+            (-68, 11, 16),
+            (-44, 5, 22),
+            (-10, -6, 32),
+            (32, -2, 28),
+            (66, 9, 20),
+        ],
+    };
+    for (tone, rise, less) in [(0, 0, 0), (1, 5, 3), (2, 9, 9)] {
+        for &(x, y, r) in puffs {
+            c.oval(
+                (x - less / 2, y - rise + 6),
+                r - less,
+                (r - less) * 2 / 3,
+                CLOUD[tone],
+            );
+        }
+    }
+    // The bottom is flat.
+    let (w, h) = c.image.dimensions();
+    for x in 0..w {
+        for y in h * 3 / 4..h {
+            c.image[(x, y)] = image::Rgba([0; 4]);
         }
     }
 }

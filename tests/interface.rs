@@ -22,10 +22,12 @@ use bevy::{
     window::{CursorMoved, ExitCondition, PrimaryWindow, WindowEvent, WindowResolution},
     winit::WinitPlugin,
 };
+use bevy_replicon::prelude::FromClient;
 use common::{ARENA, Game, START};
 use drago::{
     ClientPlugin, RulesPlugin,
-    actors::{ActorKind, Facing, Position},
+    actors::{ActorKind, Facing, Player, Position},
+    battle::{Battle, Phase, Score, Standing, Standings, Team},
     combat::{cast::Cooldowns, spells::SpellId},
     config::TICKS_PER_SECOND,
     input::Aiming,
@@ -34,11 +36,14 @@ use drago::{
         chest::{AtChest, Chest},
         inventory::{Inventory, Place},
     },
+    net::Online,
     online::ServerAddress,
     settings::{CastMode, Settings},
+    social::{Channel, Roster, SocialCommand},
     state::AppState,
     ui::{
         inventory::{InventoryWindow, ItemSlot},
+        minimap::Minimap,
         settings::SettingsWindow,
     },
     world::{grid::Map, iso::to_screen},
@@ -76,14 +81,48 @@ fn start() -> Game {
     app.finish();
     app.cleanup();
     let mut game = Game { app };
+    wait_for_font(&mut game);
     game.steps(5);
     game
+}
+
+/// Texts change size when their font arrives, and buttons move with them.
+fn wait_for_font(game: &mut Game) {
+    let font: Handle<Font> = game
+        .resource::<AssetServer>()
+        .load("fonts/Jersey10-Regular.ttf");
+    for _ in 0..1000 {
+        if game.resource::<AssetServer>().is_loaded(&font) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+        game.steps(1);
+    }
+    panic!("the font is not there");
 }
 
 fn start_playing() -> Game {
     let mut game = start();
     game.click_text("Play");
     game.steps(5);
+    game
+}
+
+/// Everything asked to the server, which is not there.
+#[derive(Resource, Default)]
+struct Asked(Vec<SocialCommand>);
+
+/// The screen of who plays with others.
+fn start_online() -> Game {
+    let mut game = start_playing();
+    game.app.init_resource::<Asked>().add_systems(
+        Update,
+        |mut inbox: MessageReader<FromClient<SocialCommand>>, mut asked: ResMut<Asked>| {
+            asked.0.extend(inbox.read().map(|it| it.message.clone()));
+        },
+    );
+    game.app.world_mut().insert_resource(Online);
+    game.steps(3);
     game
 }
 
@@ -171,17 +210,31 @@ impl Hands for Game {
     fn write(&mut self, text: &str) {
         let window = self.window();
         for letter in text.chars() {
+            let key_code = match letter {
+                'i' => KeyCode::KeyI,
+                'q' => KeyCode::KeyQ,
+                'w' => KeyCode::KeyW,
+                'e' => KeyCode::KeyE,
+                _ => KeyCode::KeyA,
+            };
             let text: String = letter.into();
-            self.send(KeyboardInput {
-                key_code: KeyCode::KeyA,
-                logical_key: Key::Character(text.as_str().into()),
-                state: ButtonState::Pressed,
-                text: Some(text.as_str().into()),
-                repeat: false,
-                window,
-            });
-            self.steps(1);
+            for state in [ButtonState::Pressed, ButtonState::Released] {
+                self.send(KeyboardInput {
+                    key_code,
+                    logical_key: Key::Character(text.as_str().into()),
+                    state,
+                    text: state.is_pressed().then(|| text.as_str().into()),
+                    repeat: false,
+                    window,
+                });
+                self.steps(1);
+            }
         }
+    }
+
+    fn press(&mut self, key: KeyCode) {
+        self.key(key, ButtonState::Pressed);
+        self.key(key, ButtonState::Released);
     }
 
     fn key(&mut self, key: KeyCode, state: ButtonState) {
@@ -202,11 +255,6 @@ impl Hands for Game {
             window,
         });
         self.steps(2);
-    }
-
-    fn press(&mut self, key: KeyCode) {
-        self.key(key, ButtonState::Pressed);
-        self.key(key, ButtonState::Released);
     }
 
     fn click_text(&mut self, text: &str) {
@@ -337,7 +385,8 @@ fn pressing_the_key_casts_at_once() {
 fn a_held_button_walks_while_a_spell_is_aimed_and_after_it() {
     let mut game = start_playing();
     let player = game.player();
-    let spot = game.on_screen(START + Vec2::new(6.0, 0.0));
+    // Straight to the right, above the small map.
+    let spot = game.on_screen(START + Vec2::new(4.0, -4.0));
     game.point(spot);
     game.button(MouseButton::Right, ButtonState::Pressed);
     game.seconds(0.3);
@@ -380,7 +429,7 @@ fn settings_change_with_the_mouse_and_stop_the_game() {
     game.click_text("Play");
     game.steps(5);
     let player = game.player();
-    let spot = game.on_screen(START + Vec2::new(8.0, 0.0));
+    let spot = game.on_screen(START + Vec2::new(4.0, -4.0));
     game.click(spot, MouseButton::Right);
     game.seconds(0.3);
     game.press(KeyCode::Escape);
@@ -458,6 +507,169 @@ fn write_name_and_password() {
     game.click_text("Play");
     game.steps(5);
     assert_eq!(*game.resource::<State<AppState>>().get(), AppState::Playing);
+}
+
+#[test]
+fn who_writes_does_not_play() {
+    let mut game = start_online();
+    game.resource_mut::<Settings>().cast_mode = CastMode::Click;
+    game.press(KeyCode::Enter);
+    assert!(game.shows("Globale: _"));
+    game.write("qwei");
+    assert!(game.shows("Globale: qwei_"));
+    assert_eq!(game.resource::<Aiming>().0, None);
+    assert!(!game.resource::<InventoryWindow>().is_open);
+
+    // TAB chooses who reads, and does not show the people.
+    game.key(KeyCode::Tab, ButtonState::Pressed);
+    assert!(game.shows("Gruppo: qwei_") && !game.shows("stanno giocando"));
+    game.key(KeyCode::Tab, ButtonState::Released);
+    game.press(KeyCode::Tab);
+    game.press(KeyCode::Enter);
+    let said = SocialCommand::Say {
+        channel: Channel::World,
+        text: "qwei".to_owned(),
+    };
+    assert_eq!(game.resource::<Asked>().0, [said]);
+    assert!(!game.shows("Globale:"));
+
+    // Esc closes one thing at a time.
+    game.press(KeyCode::KeyI);
+    game.press(KeyCode::Enter);
+    game.write("no");
+    game.press(KeyCode::Escape);
+    assert!(!game.shows("Globale:"));
+    assert!(game.resource::<InventoryWindow>().is_open);
+    game.press(KeyCode::Escape);
+    assert!(!game.resource::<InventoryWindow>().is_open);
+    assert_eq!(game.resource::<Asked>().0.len(), 1);
+
+    // The settings do not open over the chat, nor the chat over them.
+    game.press(KeyCode::Enter);
+    game.press(KeyCode::Escape);
+    assert!(!game.shows("Globale:"));
+    assert!(!game.resource::<SettingsWindow>().is_open);
+    game.press(KeyCode::Escape);
+    assert!(game.resource::<SettingsWindow>().is_open);
+    game.press(KeyCode::Enter);
+    assert!(!game.shows("Globale:"));
+    game.press(KeyCode::Escape);
+    assert!(!game.resource::<SettingsWindow>().is_open);
+
+    // The keys work again.
+    game.press(KeyCode::KeyQ);
+    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::Slash));
+}
+
+#[test]
+fn there_is_no_chat_alone() {
+    let mut game = start_playing();
+    game.press(KeyCode::Enter);
+    assert!(!game.shows("Globale:"));
+    game.key(KeyCode::Tab, ButtonState::Pressed);
+    assert!(!game.shows("giocando"));
+}
+
+#[test]
+fn tab_shows_people_and_results() {
+    let mut game = start_online();
+    let me = game.player();
+    let own_name = game.get::<Player>(me).name;
+    let names = ["Anna".to_owned(), own_name.clone()];
+    game.resource_mut::<Roster>().0 = names.to_vec();
+    game.steps(2);
+    assert!(!game.shows("2 persone stanno giocando"));
+    game.key(KeyCode::Tab, ButtonState::Pressed);
+    assert!(game.shows("2 persone stanno giocando"));
+    game.steps(2);
+    game.click_text("Invita");
+    let invited = SocialCommand::Invite {
+        name: "Anna".to_owned(),
+    };
+    assert_eq!(game.resource::<Asked>().0, [invited]);
+
+    // More people than the table can hold.
+    game.resource_mut::<Roster>().0 = (0..45).map(|index| format!("Persona {index}")).collect();
+    game.steps(2);
+    assert!(game.shows("Persona 39") && !game.shows("Persona 40"));
+    assert!(game.shows("e altri 5"));
+    game.key(KeyCode::Tab, ButtonState::Released);
+    assert!(!game.shows("stanno giocando"));
+
+    // In a battle the table is another one.
+    game.set(me, Team::Blue);
+    game.resource_mut::<Battle>().phase = Phase::Fighting;
+    let line = |name: &str, team, kills| Standing {
+        name: name.to_owned(),
+        team,
+        score: Score {
+            kills,
+            damage: 1234.4,
+            ..default()
+        },
+    };
+    game.resource_mut::<Standings>().0 = vec![
+        line(&own_name, Team::Blue, 3),
+        line("Avversario", Team::Red, 0),
+    ];
+    game.steps(2);
+    assert!(!game.shows("Uccisioni"));
+    game.key(KeyCode::Tab, ButtonState::Pressed);
+    for text in ["Uccisioni", "Azzurri", "Rossi", "Avversario", "1234"] {
+        assert!(game.shows(text), "{text} is on the screen");
+    }
+    game.key(KeyCode::Tab, ButtonState::Released);
+    assert!(!game.shows("Uccisioni"));
+
+    // At the end it opens by itself.
+    game.resource_mut::<Battle>().phase = Phase::Over(Some(Team::Blue));
+    game.steps(2);
+    assert!(game.shows("Uccisioni"));
+}
+
+/// Where something of the interface is.
+fn area(game: &Game, entity: Entity) -> Rect {
+    let node = game.get::<ComputedNode>(entity);
+    let middle = game.get::<UiGlobalTransform>(entity).translation;
+    Rect::from_center_size(middle, node.size())
+}
+
+#[test]
+fn inventory_and_map_fit_together() {
+    let mut game = start_playing();
+    game.press(KeyCode::KeyI);
+    let slot = game.slot(Place::Equipped(Slot::Helmet));
+    game.click(slot, MouseButton::Left);
+    game.steps(3);
+    let world = game.app.world_mut();
+    let map = world
+        .query_filtered::<Entity, With<Minimap>>()
+        .single(world)
+        .unwrap();
+    let slots: Vec<Entity> = world
+        .query_filtered::<Entity, With<ItemSlot>>()
+        .iter(world)
+        .collect();
+    let screen = Rect::new(0.0, 0.0, 1280.0, 720.0);
+    let map = area(&game, map);
+    assert!(screen.contains(map.min) && screen.contains(map.max));
+    assert!(!slots.is_empty());
+    for slot in slots {
+        // The windows are the ancestors that have a color.
+        let mut window = area(&game, slot);
+        let mut entity = slot;
+        while game.has::<ChildOf>(entity) {
+            entity = game.get::<ChildOf>(entity).parent();
+            if game.has::<BackgroundColor>(entity) {
+                window = window.union(area(&game, entity));
+            }
+        }
+        assert!(
+            window.intersect(map).is_empty(),
+            "{window:?} covers {map:?}"
+        );
+        assert!(screen.contains(window.min) && screen.contains(window.max));
+    }
 }
 
 #[test]

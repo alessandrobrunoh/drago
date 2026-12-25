@@ -3,10 +3,15 @@
 
 use bevy::prelude::*;
 
+pub mod battle;
+pub mod chat;
 pub mod hud;
 pub mod inventory;
 pub mod login;
 pub mod menu;
+pub mod minimap;
+pub mod party;
+pub mod scoreboard;
 pub mod settings;
 
 use crate::render::atlas::Atlas;
@@ -36,6 +41,11 @@ impl Plugin for InterfacePlugin {
             hud::HudPlugin,
             inventory::InventoryPlugin,
             settings::SettingsWindowPlugin,
+            chat::ChatPlugin,
+            party::PartyPlugin,
+            battle::BattleInterfacePlugin,
+            scoreboard::ScoreboardPlugin,
+            minimap::MinimapPlugin,
         ));
     }
 }
@@ -96,6 +106,36 @@ pub fn panel(node: Node) -> impl Bundle {
         BackgroundColor(PANEL),
         BorderColor::all(EDGE),
     )
+}
+
+/// Something to click, as large as what is put inside.
+pub fn button_frame(color: Color) -> impl Bundle {
+    (
+        Node {
+            border: px(2).all(),
+            padding: UiRect::axes(px(12), px(2)),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        BackgroundColor(color),
+        BorderColor::all(EDGE),
+    )
+}
+
+/// A small button with a word in it.
+pub fn text_button<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    atlas: &Atlas,
+    text: &str,
+    color: Color,
+) -> EntityCommands<'a> {
+    let mut entity = parent.spawn((
+        button_frame(color),
+        children![label(atlas, text, 20.0, TEXT)],
+    ));
+    button(&mut entity, color);
+    entity
 }
 
 /// Changes a text only when needed, to avoid laying it out again.

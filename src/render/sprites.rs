@@ -9,7 +9,7 @@ use bevy::{prelude::*, sprite::Anchor};
 
 use super::{
     DrawSet, Drawn, Focus, Glide, Zoom,
-    atlas::{Atlas, Frame, Sheet, item_icon, set_frame},
+    atlas::{Atlas, Frame, Sheet, item_icon, set_color, set_frame},
     effects::flight_time,
     frames, snapped,
 };
@@ -304,7 +304,7 @@ fn spawn_bar(parts: &mut ChildSpawnerCommands, kind: ActorKind) {
             BarFill,
             block(color, Vec2::new(BAR_WIDTH, 2.0)),
             Anchor::CENTER_LEFT,
-            Transform::from_xyz(-BAR_WIDTH / 2.0, 0.0, 0.001),
+            Transform::from_xyz(-BAR_WIDTH / 2.0, 0.0, 0.01),
         ));
 }
 
@@ -433,7 +433,8 @@ fn animate(
             (1.0 - fade).max(0.0)
         };
         let light = light * shade;
-        sprite.color = LinearRgba::new(light, light, light, alpha).into();
+        let color = LinearRgba::new(light, light, light, alpha);
+        set_color(&mut sprite, color.into());
     }
 }
 
@@ -620,29 +621,29 @@ fn show_weapon(
         let (view, flip_x) = view(visual.sector);
         let frame = &frames::WEAPONS[item as usize][view * VIEW + visual.frame];
         set_frame(&mut sprite, &mut anchor, frame, flip_x);
-        sprite.color = body.color;
+        set_color(&mut sprite, body.color);
     }
 }
 
 fn update_bars(
     owners: Query<(&Health, Has<Dead>, &Children)>,
-    mut bars: Query<(&mut Visibility, &mut Sprite, &Children), With<Bar>>,
-    mut fills: Query<&mut Sprite, (With<BarFill>, Without<Bar>)>,
+    mut bars: Query<(&mut Visibility, &Children), With<Bar>>,
+    mut fills: Query<&mut Sprite, With<BarFill>>,
 ) {
     for (health, dead, parts) in &owners {
         for part in parts {
-            let Ok((mut visibility, mut frame, inner)) = bars.get_mut(*part) else {
+            let Ok((mut visibility, inner)) = bars.get_mut(*part) else {
                 continue;
             };
             let is_shown = !dead && health.current < health.max;
             visibility.set_if_neq(shown(is_shown));
-            // The engine sorts a sprite again only when it changes, not when it
-            // moves: the frame would keep an old depth and cover its own fill.
-            frame.set_changed();
             for fill in inner {
                 if let Ok(mut sprite) = fills.get_mut(*fill) {
                     let width = (health.fraction() * BAR_WIDTH).ceil();
-                    sprite.custom_size = Some(Vec2::new(width, 2.0));
+                    let size = Some(Vec2::new(width, 2.0));
+                    if sprite.custom_size != size {
+                        sprite.custom_size = size;
+                    }
                 }
             }
         }

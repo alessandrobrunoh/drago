@@ -1,9 +1,14 @@
 //! Registration and login over HTTP. The answer is a ticket for the door.
 //!
-//! The connection is not encrypted: this is only for use on the same computer.
-//! Before opening the server to others it needs HTTPS and a limit of attempts.
+//! This service does not encrypt: only programs on the same computer can reach
+//! it. On a public server one of them is Caddy, which answers in HTTPS and says
+//! where each request comes from. See `deploy`.
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    net::{IpAddr, Ipv4Addr},
+    sync::Arc,
+    time::Duration,
+};
 
 use argon2::{
     Argon2,
@@ -12,7 +17,7 @@ use argon2::{
 use axum::{
     Form, Router,
     extract::{DefaultBodyLimit, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::post,
 };
@@ -21,18 +26,24 @@ use serde::Deserialize;
 use sqlx::PgPool;
 use tokio::sync::{Semaphore, mpsc::UnboundedSender, oneshot};
 
-use crate::{Ticket, records::News, storage};
+use crate::{Ticket, limits::Limit, records::News, storage};
 
 /// Longest wait for the game world to prepare a character.
 const PATIENCE: Duration = Duration::from_secs(10);
 /// Passwords checked at the same time: each one is slow and heavy on purpose.
 const CHECKS: usize = 2;
+/// Logins from the same address in a minute.
+const MOST_LOGINS: u32 = 10;
+/// New accounts from the same address in an hour. Friends can share a house.
+const MOST_ACCOUNTS: u32 = 10;
 
 #[derive(Clone)]
 struct Office {
     pool: PgPool,
     news: UnboundedSender<News>,
     checks: Arc<Semaphore>,
+    logins: Arc<Limit>,
+    accounts: Arc<Limit>,
 }
 
 #[derive(Deserialize)]
@@ -46,6 +57,7 @@ enum Refusal {
     Password,
     Taken,
     Wrong,
+    TooMany,
     Broken,
 }
 
@@ -62,6 +74,10 @@ impl IntoResponse for Refusal {
             ),
             Self::Taken => (StatusCode::CONFLICT, "Questo nome è già preso"),
             Self::Wrong => (StatusCode::UNAUTHORIZED, "Nome o password sbagliati"),
+            Self::TooMany => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "Troppi tentativi: riprova più tardi",
+            ),
             Self::Broken => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Il server ha un problema: riprova tra poco",
@@ -86,13 +102,31 @@ pub fn router(pool: PgPool, news: UnboundedSender<News>) -> Router {
             pool,
             news,
             checks: Arc::new(Semaphore::new(CHECKS)),
+            logins: Arc::new(Limit::new(MOST_LOGINS, Duration::from_secs(60))),
+            accounts: Arc::new(Limit::new(MOST_ACCOUNTS, Duration::from_secs(3600))),
         })
+}
+
+/// Where a request comes from. The last address is the one written by Caddy:
+/// the others could be invented. Without any, it comes from this computer.
+fn origin(headers: &HeaderMap) -> IpAddr {
+    headers
+        .get_all("x-forwarded-for")
+        .iter()
+        .next_back()
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.rsplit(',').next()?.trim().parse().ok())
+        .unwrap_or(Ipv4Addr::LOCALHOST.into())
 }
 
 async fn login(
     State(office): State<Office>,
+    headers: HeaderMap,
     Form(person): Form<Credentials>,
 ) -> Result<Vec<u8>, Refusal> {
+    if !office.logins.allows(origin(&headers)) {
+        return Err(Refusal::TooMany);
+    }
     let (character, fingerprint) = storage::find_account(&office.pool, &person.name)
         .await
         .map_err(broken)?
@@ -114,6 +148,7 @@ async fn login(
 
 async fn register(
     State(office): State<Office>,
+    headers: HeaderMap,
     Form(person): Form<Credentials>,
 ) -> Result<Vec<u8>, Refusal> {
     let is_simple = |letter: char| letter.is_ascii_alphanumeric() || letter == '_';
@@ -122,6 +157,9 @@ async fn register(
     }
     if person.password.chars().count() < 8 {
         return Err(Refusal::Password);
+    }
+    if !office.accounts.allows(origin(&headers)) {
+        return Err(Refusal::TooMany);
     }
     let fingerprint = office
         .slowly(move || {

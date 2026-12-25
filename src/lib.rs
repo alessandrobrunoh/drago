@@ -7,7 +7,8 @@
 use bevy::prelude::*;
 
 pub use drago_rules::{
-    GameSet, RulesPlugin, SoloPlugin, actors, combat, config, items, net, state, world,
+    GameSet, RulesPlugin, SoloPlugin, actors, battle, combat, config, items, net, social, state,
+    world,
 };
 
 pub mod audio;

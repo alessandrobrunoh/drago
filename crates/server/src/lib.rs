@@ -7,6 +7,7 @@ use drago_rules::state::AppState;
 
 pub mod accounts;
 pub mod door;
+mod limits;
 pub mod people;
 pub mod records;
 pub mod storage;
@@ -29,13 +30,7 @@ impl Plugin for GameServerPlugin {
             .add_systems(Startup, (door::open, start))
             .add_systems(
                 Update,
-                (
-                    people::remember_fights,
-                    people::welcome,
-                    people::notice_lost,
-                    people::leave,
-                )
-                    .chain(),
+                (people::welcome, people::notice_lost, people::leave).chain(),
             );
     }
 }

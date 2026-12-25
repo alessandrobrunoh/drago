@@ -1,7 +1,8 @@
-//! The whole map as compact data: two bytes per tile, about 1 MB in total.
+//! The whole map as compact data: two bytes per tile, about 1.5 MB in total.
 
 use bevy::prelude::*;
 
+use super::island;
 use crate::{
     actors::ActorKind,
     config::{CHUNK_SIZE, MAP_SIZE},
@@ -35,10 +36,12 @@ pub enum Ground {
     Wild,
     Path,
     Arena,
+    /// The grass of the island of the battles, whatever the zone.
+    Sky,
 }
 
 impl Ground {
-    const ALL: [Self; 3] = [Self::Wild, Self::Path, Self::Arena];
+    const ALL: [Self; 4] = [Self::Wild, Self::Path, Self::Arena, Self::Sky];
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,13 +104,18 @@ impl Prop {
     }
 }
 
-/// Bits 0-1 zone, 2-3 ground, 4-7 prop (0 = none), 8-9 variant, 10 blocked.
+/// Bits 0-1 zone, 2-3 ground, 4-7 prop (0 = none), 8-9 variant, 10 blocked,
+/// 11 void.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tile(u16);
 
 const BLOCKED: u16 = 1 << 10;
+const VOID: u16 = 1 << 11;
 
 impl Tile {
+    /// Nothing at all: neither walkable nor drawn.
+    pub const VOID: Self = Self(VOID | BLOCKED);
+
     pub fn zone(self) -> Zone {
         Zone::ALL[(self.0 & 0b11) as usize]
     }
@@ -130,6 +138,10 @@ impl Tile {
 
     pub fn is_blocked(self) -> bool {
         self.0 & BLOCKED != 0
+    }
+
+    pub fn is_void(self) -> bool {
+        self.0 & VOID != 0
     }
 
     pub fn set_zone(&mut self, zone: Zone) {
@@ -200,9 +212,11 @@ impl Map {
         }
     }
 
-    /// An open map without scenery or enemies, for tests.
+    /// An open world without scenery or enemies, for tests. The island is there.
     pub fn open(start: Vec2, arena: Arena) -> Self {
-        Self::new(start, arena)
+        let mut map = Self::new(start, arena);
+        island::build(&mut map, 0);
+        map
     }
 
     pub fn tile(&self, at: IVec2) -> Option<Tile> {
@@ -268,5 +282,11 @@ mod tests {
         tile.set_prop(None);
         assert_eq!(tile.prop(), None);
         assert!(!tile.is_blocked());
+        for ground in Ground::ALL {
+            tile.set_ground(ground);
+            assert_eq!(tile.ground(), ground);
+            assert!(!tile.is_blocked() && !tile.is_void());
+        }
+        assert!(Tile::VOID.is_blocked() && Tile::VOID.is_void());
     }
 }

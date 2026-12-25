@@ -3,11 +3,7 @@
 
 use std::f32::consts::TAU;
 
-use bevy::{
-    ecs::system::SystemParam,
-    prelude::*,
-    sprite::{Anchor, Text2dShadow},
-};
+use bevy::{ecs::system::SystemParam, prelude::*, sprite::Anchor};
 
 use super::{
     DrawSet, Drawn, Shake, Zoom,
@@ -562,6 +558,7 @@ fn show_numbers(
             stage.between(-12.0, 12.0)
         };
         let font = stage.atlas.font(size / zoom.scale);
+        let shadow = stage.atlas.text_shadow(text.clone(), size, zoom.scale);
         stage.commands.spawn((
             FloatingText {
                 at,
@@ -572,13 +569,10 @@ fn show_numbers(
             // Drawn at the size it has on the window, to stay sharp.
             font,
             TextColor(color),
-            Text2dShadow {
-                offset: Vec2::new(0.75, -0.75) / zoom.scale,
-                color: Color::srgba(0.08, 0.05, 0.12, 0.9),
-            },
             Transform::from_translation(at.extend(LAYER_LABEL)).with_scale(Vec3::splat(zoom.scale)),
             Visibility::Hidden,
             DespawnOnExit(AppState::Playing),
+            children![shadow],
         ));
     }
 }
@@ -807,11 +801,12 @@ fn move_numbers(
         &mut FloatingText,
         &mut Transform,
         &mut TextColor,
-        &mut Text2dShadow,
         &mut Visibility,
+        &Children,
     )>,
+    mut shadows: Query<&mut TextColor, Without<FloatingText>>,
 ) {
-    for (entity, mut text, mut transform, mut color, mut shadow, mut visibility) in &mut texts {
+    for (entity, mut text, mut transform, mut color, mut visibility, parts) in &mut texts {
         text.age += time.delta_secs();
         if text.age < 0.0 {
             continue;
@@ -832,7 +827,11 @@ fn move_numbers(
         let strength = ((1.0 - part) * 3.0).min(1.0);
         color.0.set_alpha(strength);
         // Faster than the text, or the number would turn dark while it fades.
-        shadow.color.set_alpha(strength * strength * 0.9);
+        for part in parts {
+            if let Ok(mut shadow) = shadows.get_mut(*part) {
+                shadow.0.set_alpha(strength * strength * 0.9);
+            }
+        }
     }
 }
 

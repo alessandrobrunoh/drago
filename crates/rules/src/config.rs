@@ -2,8 +2,11 @@
 
 /// Seed of the generated map: the same seed always gives the same map.
 pub const MAP_SEED: u64 = 0x00D2_A607;
-/// Side of the square map.
-pub const MAP_SIZE: usize = 704;
+/// Side of the open world, the square where everybody lives.
+pub const WORLD_SIZE: usize = 704;
+/// Side of the whole map: beyond the open world there is the void, with the
+/// island of the battles in the last corner.
+pub const MAP_SIZE: usize = 864;
 /// Side of a map chunk, the unit in which scenery and enemies are activated.
 pub const CHUNK_SIZE: usize = 16;
 /// Chunks kept active on each side of a player's chunk.
@@ -42,6 +45,44 @@ pub const DROP_CHANCE: f32 = 0.15;
 
 /// Immunity to further stuns once a stun ends.
 pub const STUN_IMMUNITY: f32 = 3.0;
+
+/// Seconds without blows that end a fight.
+pub const COMBAT_TIME: f32 = 10.0;
+/// Share of the maximum health that a player recovers each second in peace.
+pub const HEALTH_PER_SECOND: f32 = 0.03;
+
+/// Letters in a message.
+pub const LONGEST_MESSAGE: usize = 120;
+/// Messages that a person can send in [`MESSAGES_TIME`] seconds.
+pub const MESSAGES: usize = 5;
+pub const MESSAGES_TIME: f32 = 10.0;
+/// People in a party.
+pub const PARTY_SIZE: usize = 5;
+/// Seconds to answer an invitation.
+pub const INVITATION_TIME: f32 = 30.0;
+
+/// People in each team of a battle, at most.
+pub const TEAM_SIZE: usize = 10;
+/// Seconds between the first two possible teams and the battle.
+pub const GATHERING_TIME: f32 = 20.0;
+/// Longest battle, in seconds.
+pub const BATTLE_TIME: f32 = 15.0 * 60.0;
+/// Seconds to look at the result before going home.
+pub const RESULT_TIME: f32 = 10.0;
+/// Points of each team at the start. Without points the battle is lost.
+pub const BATTLE_POINTS: u16 = 500;
+/// Points that a team loses when one of its people dies.
+pub const DEATH_POINTS: u16 = 10;
+/// Seconds between death and return, during a battle.
+pub const BATTLE_RESPAWN: f32 = 8.0;
+/// Seconds in which each tower takes away one point from the other team.
+pub const TOWER_DAMAGE_TIME: f32 = 2.0;
+/// Seconds that one person alone needs to capture a neutral tower.
+pub const CAPTURE_TIME: f32 = 10.0;
+/// Distance from a tower at which one takes part in the capture.
+pub const TOWER_RADIUS: f32 = 5.0;
+/// Radius of the protected area around the start of each team.
+pub const BASE_RADIUS: f32 = 7.0;
 
 /// Slots in the bag, equipped items excluded.
 pub const BAG_SLOTS: usize = 24;

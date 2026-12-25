@@ -1,0 +1,4 @@
+# Windows must not change these: scripts would not start, and the database
+# recognizes its migrations by their exact content.
+*.sh text eol=lf
+*.sql text eol=lf

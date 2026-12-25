@@ -136,7 +136,8 @@ def fx():
 def check():
     import collections
     expected=[('BODIES',4,245),('WEAPONS',4,245),('DRAGON',5,55),
-              ('TILES',9,4),('EDGES',9,4),('PROPS',15,4),('CHEST',1,5)]
+              ('TILES',10,4),('EDGES',10,4),('PROPS',15,4),('CHEST',1,5),
+              ('TOWER',1,3),('FLAGS',1,2),('CLIFFS',2,4),('CLOUDS',1,4)]
     expected.extend(('SHADOW_'+size,1,1) for size in ('SMALL','MEDIUM','LARGE','DRAGON'))
     expected.extend([('SPARKS',8,4),('ARROWS',1,16),('ORBS',2,4),('METEOR',1,4),('STARS',1,4),
                      ('CLICK',1,5),('SWINGS',2,96),('WHIRL',1,6),('IMPACTS',8,5),('EXPLOSION',1,8),

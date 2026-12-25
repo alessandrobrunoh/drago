@@ -9,19 +9,71 @@ punto con gli stessi oggetti.
 
 ## Fuori da questa parte
 
-*   Login con Discord, server online, prova con 200 giocatori finti, più zone.
+*   Login con Discord, prova con 200 giocatori finti, più zone.
 *   Eventi di gioco in Parquet su S3, analizzati con DuckDB.
-*   Gruppi e gilde.
+*   Gilde, più battaglie contemporanee, classifiche e premi.
 
 ## Combattimento tra giocatori
 
-*   Tutti contro tutti, in tutta la mappa. Non ci sono zone sicure.
-*   Nessuno ha alleati: cure e potenziamenti valgono solo per chi li lancia.
-*   Le spell degli altri giocatori si vedono in rosso a terra, come quelle dei
-    nemici.
+*   Nel mondo aperto tutti contro tutti, tranne i membri dello stesso gruppo. Non
+    ci sono zone sicure.
+*   Cure e potenziamenti ad area aiutano anche gli alleati, che non si possono
+    ferire.
+*   Le spell degli avversari si vedono in rosso a terra, come quelle dei nemici.
 *   Chi muore torna al punto di partenza dopo 3 secondi, con tutti i suoi oggetti.
-*   La regola sta in `side_of` (`crates/rules/src/actors/mod.rs`). Gruppi e gilde
-    andranno aggiunti lì.
+*   Chi è alleato lo decide `side_of` (`crates/rules/src/actors/mod.rs`), e solo
+    lei: la squadra durante una battaglia, il gruppo nel mondo aperto.
+
+**In combattimento** è chi ha dato o ricevuto un colpo negli ultimi 10 secondi.
+Non può cambiare spell né equipaggiamento. Per tutti gli altri la vita torna da
+sola, del 3% al secondo. Vale anche in solitaria.
+
+## Chat e gruppi
+
+*   **Chat:** Invio apre il campo di testo. Con TAB si sceglie tra il canale
+    globale, letto da tutti, e quello del gruppo. Mentre si scrive gli altri tasti
+    non fanno niente.
+*   **Limiti:** 120 caratteri per messaggio e 5 messaggi in 10 secondi, inviti
+    compresi. I messaggi non si salvano.
+*   **Gruppo:** da 2 a 5 persone. Si invita con `/invita Nome` o dalla tabella di
+    TAB, e l'invito vale 30 secondi. `/esci` lascia il gruppo. Chi si scollega
+    esce, e chi resta solo non è più in un gruppo.
+
+## Cattura i punti
+
+Due squadre fino a 10 persone su un'isola nel cielo, una battaglia alla volta.
+
+1.  Il pulsante "Battaglia" mette in coda. Ognuno entra in coda per sé.
+2.  Quando si possono formare due squadre partono 20 secondi di attesa. Le squadre
+    hanno al massimo una persona di differenza e non dividono mai un gruppo. Chi
+    combatte o è morto non parte.
+3.  Ognuno compare nella propria base con vita piena e spell pronte.
+4.  Alla fine si torna dov'era prima, con la vita piena.
+
+| Regola | Valore |
+|---|---|
+| Punti di ogni squadra all'inizio | 500 |
+| Morte di un compagno | -10 punti |
+| Torre in mano agli avversari | -1 punto ogni 2 secondi |
+| Cattura di una torre neutrale, da soli | 10 secondi. In più persone è più veloce |
+| Ritorno dopo la morte | 8 secondi, nella propria base |
+| Durata massima | 15 minuti |
+
+*   **Torri:** sono tre. Appartengono a chi resta nel cerchio. Se ci sono entrambe
+    le squadre la torre è contesa e non cambia. I morti e chi ha perso la
+    connessione non contano.
+*   **Basi:** chi è nella propria base non può essere colpito e non può lanciare
+    spell. Gli avversari non possono entrare.
+*   **Fine:** perde chi arriva a zero punti o resta senza persone. Allo scadere del
+    tempo vince chi ha più punti.
+*   **TAB:** uccisioni, morti, danni, cure e torri di tutti i partecipanti. Danni e
+    cure contano solo la vita davvero tolta o ridata.
+*   **Mappa in basso a destra:** il proprio lato si vede ovunque. Gli avversari
+    compaiono solo se il server li ha già mandati perché vicini.
+
+L'isola sta in un angolo della stessa mappa, a 64 caselle dal mondo aperto. Nessuno
+vede da una parte all'altra e nessuno ci arriva a piedi, quindi non servono un
+secondo mondo né caricamenti.
 
 ## Parti
 
@@ -53,6 +105,11 @@ mondo, perché è condiviso.
     computer fa scorrere il tempo da sé.
 *   Tra un aggiornamento e l'altro i personaggi scivolano verso l'ultima
     posizione ricevuta.
+*   Chat, gruppi e coda viaggiano in `SocialCommand`. Il nome di chi scrive lo
+    mette il server.
+*   Vita e posizione dei compagni lontani arrivano una volta al secondo, solo al
+    loro lato. Punti e torri arrivano cinque volte al secondo a chi combatte. Agli
+    altri basta sapere quante persone sono in coda e se l'isola è libera.
 
 ## Ingresso e uscita
 
@@ -63,10 +120,30 @@ mondo, perché è condiviso.
 
 *   La password si conserva solo come impronta Argon2id.
 *   Un secondo accesso chiude il primo e riprende il personaggio com'era.
-*   Chi si scollega entro 10 secondi da un colpo dato o ricevuto resta nel mondo
-    per 20 secondi.
-*   **Il login non è cifrato.** Il server accetta solo collegamenti dallo stesso
-    computer. Prima di aprirlo ad altri servono HTTPS e un limite ai tentativi.
+*   Chi si scollega in combattimento o durante una battaglia resta nel mondo per 20
+    secondi. Se rientra in tempo continua da lì.
+*   Da uno stesso indirizzo si accettano 10 accessi al minuto e 10 account nuovi
+    all'ora.
+
+## Server pubblico
+
+Da solo il server accetta solo collegamenti dallo stesso computer. Per aprirlo a
+tutti si usa la cartella `deploy`, con tre programmi sulla stessa VPS:
+
+| Programma | Raggiungibile da fuori | Compito |
+|---|---|---|
+| Caddy | 80 e 443, TCP | Risponde al login in HTTPS e passa la richiesta al server |
+| Server | 4700, UDP | Mondo di gioco. Il suo traffico è già cifrato |
+| PostgreSQL | No | Account, personaggi, oggetti |
+
+*   Il servizio di login non cifra: solo Caddy deve poterlo raggiungere. Caddy
+    comunica l'indirizzo di chi si collega, usato per contare i tentativi.
+*   Il gioco rifiuta di inviare la password a un indirizzo senza HTTPS, tranne
+    allo stesso computer.
+*   L'indirizzo del server viene scritto nel gioco quando lo si prepara
+    (`DRAGO_SERVER`), così i giocatori non configurano nulla.
+*   Manca ancora il recupero della password: chi la dimentica perde il
+    personaggio, perché non viene chiesta un'email.
 
 ## Dati salvati
 
@@ -84,7 +161,9 @@ PostgreSQL. Lo schema è in `crates/server/migrations`.
     dell'oggetto (`ItemId::key`), che non deve mai cambiare.
 *   Gli oggetti si salvano a ogni cambiamento. Posizione e vita ogni 30 secondi,
     all'uscita e quando il server si spegne.
-*   Nemici, drago, cassa e oggetti a terra non si salvano.
+*   Nemici, drago, cassa, oggetti a terra, gruppi e battaglie non si salvano. Di
+    chi è in battaglia si salva il posto in cui era prima, con la vita piena: un
+    riavvio non lascia nessuno sull'isola.
 *   Il mondo non aspetta mai il database: lascia il lavoro in una coda, e un solo
     esecutore lo svolge in ordine. Se il database non risponde, riprova.
 

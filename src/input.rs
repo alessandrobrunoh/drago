@@ -3,10 +3,11 @@
 use bevy::{ecs::system::SystemParam, picking::hover::HoverMap, prelude::*, window::PrimaryWindow};
 
 use crate::{
-    actors::{ActorKind, Faction, player::PlayerCommand, side_of},
+    actors::{ActorKind, Allegiance, player::PlayerCommand, side_of},
+    battle::Team,
     combat::{
         cast::{Aim, Cooldowns},
-        damage::Dead,
+        damage::{Dead, Shielded},
         definition::{Side, Targeting},
         spells::SpellId,
     },
@@ -20,7 +21,7 @@ use crate::{
     render::{DrawSet, Drawn, atlas::Frame, frames, snapped, sprites::height},
     settings::{CastMode, Settings},
     state::AppState,
-    ui::settings::SettingsWindow,
+    ui::{chat::is_not_writing, settings::SettingsWindow},
     world::{
         grid::Map,
         iso::{TILE_WIDTH, to_ground},
@@ -105,7 +106,7 @@ impl Plugin for InputPlugin {
                 Update,
                 (
                     read_pointer,
-                    (use_spells, use_mouse)
+                    (use_spells.run_if(is_not_writing), use_mouse)
                         .chain()
                         .run_if(|window: Res<SettingsWindow>| !window.is_open),
                 )
@@ -123,26 +124,19 @@ fn stop_aiming(mut aiming: ResMut<Aiming>) {
 /// Things in the world that can be clicked.
 #[derive(SystemParam)]
 struct Targets<'w, 's> {
-    characters: Query<
-        'w,
-        's,
-        (Entity, &'static ActorKind, &'static Faction, &'static Drawn),
-        Without<Dead>,
-    >,
+    characters: Query<'w, 's, (Allegiance, &'static ActorKind, &'static Drawn), Without<Dead>>,
     items: Query<'w, 's, (Entity, &'static Transform), With<GroundItem>>,
-    player: Query<'w, 's, (Entity, &'static Faction), With<LocalPlayer>>,
+    player: Query<'w, 's, Allegiance, With<LocalPlayer>>,
 }
 
 impl Targets<'_, '_> {
     /// Character of the wanted side nearest to the mouse, with its distance.
     fn nearest(&self, mouse: Vec2, side: Side) -> Option<(Entity, f32)> {
-        let (me, my_faction) = self.player.single().ok()?;
+        let me = self.player.single().ok()?;
         self.characters
             .iter()
-            .filter(|(entity, _, faction, _)| {
-                side_of((me, *my_faction), (*entity, **faction)) == side
-            })
-            .map(|(entity, kind, _, drawn)| {
+            .filter(|(other, ..)| side_of(me.into(), (*other).into()) == side)
+            .map(|((entity, ..), kind, drawn)| {
                 let half = if *kind == ActorKind::Dragon {
                     39.0
                 } else {
@@ -204,7 +198,7 @@ fn read_pointer(
     pointer.hostile = within(enemy, reach);
     // Healing without pointing at anybody is for oneself.
     pointer.allied = within(targets.nearest(mouse, Side::Allied), TOLERANCE)
-        .or_else(|| targets.player.single().ok().map(|(me, _)| me));
+        .or_else(|| targets.player.single().ok().map(|me| me.0));
 
     pointer.is_on_interface = hovered
         .values()
@@ -222,16 +216,29 @@ fn read_pointer(
         .contains(mouse);
 }
 
+type SpellOwner<'w, 's> = Single<
+    'w,
+    's,
+    (
+        &'static Inventory,
+        &'static Cooldowns,
+        Has<Dead>,
+        Has<Shielded>,
+        Has<Team>,
+    ),
+    With<LocalPlayer>,
+>;
+
 fn use_spells(
     keys: Res<ButtonInput<KeyCode>>,
     settings: Res<Settings>,
-    player: Single<(&Inventory, &Cooldowns, Has<Dead>), With<LocalPlayer>>,
+    player: SpellOwner,
     pointer: Res<Pointer>,
     mut aiming: ResMut<Aiming>,
     mut commands: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
 ) {
-    let (inventory, cooldowns, is_dead) = *player;
+    let (inventory, cooldowns, is_dead, is_shielded, is_in_battle) = *player;
     if is_dead || keys.just_pressed(KeyCode::Escape) {
         aiming.0 = None;
         return;
@@ -249,7 +256,9 @@ fn use_spells(
             };
             let starts_now =
                 settings.cast_mode == CastMode::Press || spell.def().targeting == Targeting::Caster;
-            if cooldowns.remaining(spell) > CAST_BUFFER {
+            if is_shielded && is_in_battle {
+                notices.write(Notice("Esci dalla base per lanciare le spell"));
+            } else if cooldowns.remaining(spell) > CAST_BUFFER {
                 notices.write(Notice("Spell in ricarica"));
             } else if starts_now {
                 aiming.0 = None;

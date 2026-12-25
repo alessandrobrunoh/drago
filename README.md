@@ -15,9 +15,9 @@ circa 3 GB di RAM. Le successive ricompilano solo il gioco.
 
 "Play" avvia una partita in solitaria, che non si salva.
 
-## Giocare in più persone
+## Giocare in più persone sullo stesso computer
 
-Per ora solo sullo stesso computer. Serve PostgreSQL (`brew install postgresql`).
+Per le prove. Serve PostgreSQL (`brew install postgresql`).
 
 ```sh
 eval "$(tools/database.sh start)"      # database di prova, nella cartella .postgres
@@ -30,6 +30,58 @@ il database senza cancellare i personaggi.
 
 Come funziona è descritto in [docs/designs/multiplayer.md](docs/designs/multiplayer.md).
 
+## Server pubblico
+
+Servono una VPS Linux a 64 bit Intel o AMD, con Docker installato, e un nome di
+dominio.
+
+1.  Fai puntare il nome alla VPS con un record DNS di tipo A. Se il gestore offre
+    un proxy, come la nuvola arancione di Cloudflare, lascialo spento: il gioco
+    non ci passa.
+2.  Apri sulla VPS le porte 80 e 443 in TCP e la 4700 in UDP. Nient'altro.
+3.  Sul tuo computer prepara la cartella e copiala:
+
+    ```sh
+    tools/package.sh server
+    ssh utente@gioco.example.it mkdir -p drago
+    scp -r dist/server/. utente@gioco.example.it:drago/
+    ```
+
+4.  Sulla VPS, nella cartella `drago`, scrivi il nome e una password per il
+    database, poi avvia tutto:
+
+    ```sh
+    cp settings.example .env
+    nano .env
+    docker compose up -d --build
+    docker compose logs -f server      # "i giocatori possono entrare da ..."
+    ```
+
+Il certificato HTTPS si crea e si rinnova da solo. Dopo un riavvio della VPS il
+server riparte da sé.
+
+*   **Aggiornare:** ripeti i passi 3 e `docker compose up -d --build`. Chi gioca
+    viene salvato e scollegato. Se cambiano le regole o i dati in rete, i
+    giocatori hanno bisogno anche della nuova versione del gioco.
+*   **Copia dei personaggi:** `docker compose exec -T database pg_dump -U drago
+    drago > copia.sql`. Falla spesso e conservala fuori dalla VPS.
+*   **Attenzione:** `docker compose down -v` cancella tutti i personaggi.
+
+## Mandare il gioco agli altri
+
+Il gioco preparato così conosce già l'indirizzo del server. Chi lo riceve apre lo
+zip, avvia il programma, preme "Online" e crea il personaggio.
+
+*   **Mac con Apple Silicon:** su un Mac, `tools/package.sh game
+    https://gioco.example.it` crea `dist/drago-mac.zip`.
+*   **Windows:** su GitHub, in "Actions", avvia "Gioco per i giocatori" e scrivi
+    l'indirizzo. Alla fine scarica `drago-windows`. Il file deve prima essere nel
+    ramo principale.
+
+Il programma non è firmato, quindi la prima volta il sistema avvisa. Su Mac: prova
+ad aprirlo, poi Impostazioni di Sistema, Privacy e sicurezza, "Apri comunque". Su
+Windows: "Ulteriori informazioni", poi "Esegui comunque".
+
 ## Comandi
 
 | Comando | Azione |
@@ -41,11 +93,20 @@ Come funziona è descritto in [docs/designs/multiplayer.md](docs/designs/multipl
 | Clic sinistro | Apre la cassa, raccoglie un oggetto, lancia la spell in mira |
 | S | Si ferma e annulla il lancio |
 | I | Inventario |
+| Invio | Online: apre la chat e manda il messaggio. Con la chat aperta, TAB cambia canale |
+| TAB | Online, tenuto premuto: chi sta giocando, o i risultati della battaglia |
 | Esc | Annulla la mira, chiude le finestre, apre le impostazioni |
 
 Nelle impostazioni si sceglie come partono le spell da mirare: con un clic,
 lasciando il tasto (predefinito) o appena lo si preme. Ci sono anche mira
 assistita, volumi, scossa dello schermo, numeri dei danni e schermo intero.
+
+In chat `/invita Nome` invita nel gruppo e `/esci` lo lascia. Il pulsante
+"Battaglia", in alto a destra, mette in coda per "Cattura i punti": servono almeno
+due persone collegate.
+
+In combattimento non si cambiano spell ed equipaggiamento. Dopo 10 secondi senza
+colpi la vita torna da sola.
 
 Nell'inventario gli oggetti si trascinano. Un clic destro li indossa o li toglie,
 un clic sinistro mostra la scheda. Lì si sceglie la spell di elmo, armatura e
@@ -58,7 +119,8 @@ scarpe.
 | `crates/rules/src/combat/spells.rs` | Tutte le spell |
 | `crates/rules/src/items/catalog.rs` | Tutti gli oggetti |
 | `crates/rules/src/actors/mod.rs` | Vita, potenza, velocità e spell di nemici e drago |
-| `crates/rules/src/config.rs` | Mappa, tempi della ricomparsa, probabilità, limiti |
+| `crates/rules/src/config.rs` | Mappa, tempi della ricomparsa, probabilità, limiti, valori delle battaglie |
+| `crates/rules/src/world/island.rs` | Forma dell'isola, posizione di basi e torri |
 
 ## Controlli
 

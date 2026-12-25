@@ -113,6 +113,17 @@ impl Atlas {
             ..default()
         }
     }
+
+    /// Child of a text of the world, one art pixel to the bottom right. The
+    /// shadow made by Bevy has the same depth as its text and may cover it.
+    pub fn text_shadow(&self, text: String, size: f32, zoom: f32) -> impl Bundle {
+        (
+            Text2d::new(text),
+            self.font(size / zoom),
+            TextColor(Color::srgba(0.08, 0.05, 0.12, 0.9)),
+            Transform::from_translation(Vec3::new(1.0, -1.0, -0.002) / zoom),
+        )
+    }
 }
 
 pub fn spell_icon(spell: SpellId) -> &'static Frame {
@@ -123,13 +134,21 @@ pub fn item_icon(item: ItemId) -> &'static Frame {
     &frames::ITEM_ICONS[0][item as usize]
 }
 
-/// Shows another frame on an existing sprite.
-pub fn set_frame(sprite: &mut Sprite, anchor: &mut Anchor, frame: &Frame, flip_x: bool) {
+/// Shows another frame on an existing sprite. A sprite marked as changed gets a
+/// new material, so it must happen only when it is true.
+pub fn set_frame(sprite: &mut Mut<Sprite>, anchor: &mut Mut<Anchor>, frame: &Frame, flip_x: bool) {
     let rect = Some(frame.rect());
     if sprite.rect != rect || sprite.flip_x != flip_x {
         sprite.rect = rect;
         sprite.flip_x = flip_x;
-        *anchor = frame.anchor(flip_x);
+        **anchor = frame.anchor(flip_x);
+    }
+}
+
+/// Changes the color of a sprite, only if it is another one.
+pub fn set_color(sprite: &mut Mut<Sprite>, color: Color) {
+    if sprite.color != color {
+        sprite.color = color;
     }
 }
 

@@ -2,4 +2,6 @@
 /tools/atlas/target/
 /tools/sounds/target/
 /.postgres/
+/dist/
+.env
 .DS_Store

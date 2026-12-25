@@ -42,7 +42,14 @@ fn group(
                     paint(&mut c, row, frame);
                     if matches!(
                         name,
-                        "EDGES" | "PROPS" | "CHEST" | "BODIES" | "WEAPONS" | "DRAGON"
+                        "EDGES"
+                            | "PROPS"
+                            | "CHEST"
+                            | "TOWER"
+                            | "FLAGS"
+                            | "BODIES"
+                            | "WEAPONS"
+                            | "DRAGON"
                     ) {
                         c.join_clusters();
                     }
@@ -63,12 +70,18 @@ fn group(
 
 fn sheets() -> [(&'static str, Vec<Group>); 4] {
     let actor = |name, draw: Painter| group(name, 4, 245, (112, 112), (56, 68), draw);
-    let tile = |name, draw: Painter| group(name, 9, 4, (48, 24), (0, 0), draw);
+    let tile = |name, draw: Painter| group(name, 10, 4, (48, 24), (0, 0), draw);
     let mut environment = vec![
         tile("TILES", scenery::tile),
         tile("EDGES", scenery::edge),
         group("PROPS", 15, 4, (96, 108), (48, 93), scenery::prop),
         group("CHEST", 1, 5, (48, 48), (24, 35), scenery::chest),
+        // Island in the sky. Towers: of nobody, then of each team.
+        group("TOWER", 1, 3, (88, 152), (44, 132), scenery::tower),
+        group("FLAGS", 1, 2, (72, 104), (16, 94), scenery::flag),
+        // Under the bottom left and bottom right side of a tile.
+        group("CLIFFS", 2, 4, (48, 72), (0, 0), scenery::cliff),
+        group("CLOUDS", 1, 4, (190, 72), (95, 36), scenery::cloud),
     ];
     for (name, w, h) in [
         ("SHADOW_SMALL", 20, 9),
@@ -288,7 +301,7 @@ mod tests {
 
     #[test]
     fn diamonds_tile_exactly_once() {
-        for material in 0..9 {
+        for material in 0..10 {
             let mut covered = [[0u8; 48]; 24];
             for variant in 0..4 {
                 let mut tile = Canvas::new((48, 24), (0, 0));
@@ -323,7 +336,14 @@ mod tests {
                     }
                     if matches!(
                         group.name,
-                        "DRAGON" | "BODIES" | "WEAPONS" | "PROPS" | "CHEST"
+                        "DRAGON"
+                            | "BODIES"
+                            | "WEAPONS"
+                            | "PROPS"
+                            | "CHEST"
+                            | "TOWER"
+                            | "FLAGS"
+                            | "CLOUDS"
                     ) {
                         assert!(
                             x > 0 && y > 0 && x + w < image.width() && y + h < image.height(),

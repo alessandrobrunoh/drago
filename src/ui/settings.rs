@@ -1,5 +1,6 @@
 //! Settings window, over the starting screen or over the game. The game waits,
-//! but a world shared with others does not. Like the inventory it is built again whenever something changes.
+//! but a world shared with others does not. Like the inventory it is built again
+//! whenever something changes.
 
 use bevy::{
     prelude::*,
@@ -7,7 +8,8 @@ use bevy::{
 };
 
 use super::{
-    EDGE, GOLD, INK, MUTED, RED, SLOT, TEXT, button, inventory::InventoryWindow, label, panel,
+    EDGE, GOLD, INK, MUTED, RED, SLOT, TEXT, button, chat::is_not_writing,
+    inventory::InventoryWindow, label, panel,
 };
 use crate::{
     input::Aiming,
@@ -74,7 +76,7 @@ impl Plugin for SettingsWindowPlugin {
             Update,
             (
                 // Before the others close what they have open with the same key.
-                use_escape.before(DrawSet::Input),
+                use_escape.run_if(is_not_writing).before(DrawSet::Input),
                 (pause, rebuild).after(DrawSet::Input),
                 fill_screen,
             ),

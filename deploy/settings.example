@@ -1,0 +1,7 @@
+# Copialo in `.env` sulla VPS e cambia i due valori.
+
+# Il nome che porta alla VPS, senza https://
+DRAGO_DOMAIN=gioco.example.it
+
+# Solo lettere e cifre. Per crearla: openssl rand -hex 24
+DATABASE_PASSWORD=

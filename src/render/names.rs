@@ -1,17 +1,22 @@
 //! Names over the heads of the other players.
 
-use bevy::{prelude::*, sprite::Text2dShadow};
+use bevy::prelude::*;
 
 use super::{DrawSet, Zoom, atlas::Atlas, sprites::height};
 use crate::{
-    actors::{ActorKind, Player},
+    actors::{ActorKind, Allegiance, Player, side_of},
+    combat::definition::Side,
     online::LocalPlayer,
 };
 
 const SIZE: f32 = 10.0;
+const NEUTRAL: Color = Color::srgb_u8(240, 226, 200);
+const FRIEND: Color = Color::srgb_u8(134, 226, 120);
+const OPPONENT: Color = Color::srgb_u8(255, 128, 112);
 
+/// With the color it was written in.
 #[derive(Component)]
-struct NameTag;
+struct NameTag(Color);
 
 pub struct NamesPlugin;
 
@@ -21,32 +26,43 @@ impl Plugin for NamesPlugin {
     }
 }
 
-/// Names are written again when the zoom changes, to stay sharp.
+/// Names are written again when the zoom changes, to stay sharp, and when
+/// somebody changes side.
 fn write_names(
     mut commands: Commands,
     atlas: Res<Atlas>,
     zoom: Res<Zoom>,
-    players: Query<(Entity, Ref<Player>), Without<LocalPlayer>>,
-    old: Query<(Entity, &ChildOf), With<NameTag>>,
+    me: Query<Allegiance, With<LocalPlayer>>,
+    players: Query<(Entity, &Player, Allegiance), Without<LocalPlayer>>,
+    old: Query<(Entity, &ChildOf, &NameTag)>,
 ) {
-    for (entity, player) in &players {
-        if player.name.is_empty() || !(player.is_added() || zoom.is_changed()) {
+    let me = me.single().ok();
+    for (entity, player, other) in &players {
+        if player.name.is_empty() {
             continue;
         }
-        for (tag, _) in old.iter().filter(|(_, owner)| owner.parent() == entity) {
+        let is_friend = me.is_some_and(|me| side_of(me.into(), other.into()) == Side::Allied);
+        // In the open world people are not opponents until they behave so.
+        let color = match other {
+            _ if is_friend => FRIEND,
+            (.., Some(_)) => OPPONENT,
+            _ => NEUTRAL,
+        };
+        let tag = old.iter().find(|(_, owner, _)| owner.parent() == entity);
+        if let Some((tag, _, written)) = tag {
+            if written.0 == color && !zoom.is_changed() {
+                continue;
+            }
             commands.entity(tag).despawn();
         }
         commands.entity(entity).with_child((
-            NameTag,
+            NameTag(color),
             Text2d::new(player.name.clone()),
             atlas.font(SIZE / zoom.scale),
-            TextColor(Color::srgb_u8(240, 226, 200)),
-            Text2dShadow {
-                offset: Vec2::new(1.0, -1.0) / zoom.scale,
-                color: Color::srgba(0.08, 0.05, 0.12, 0.9),
-            },
+            TextColor(color),
             Transform::from_xyz(0.0, height(ActorKind::Player) + 14.0, 0.04)
                 .with_scale(Vec3::splat(zoom.scale)),
+            children![atlas.text_shadow(player.name.clone(), SIZE, zoom.scale)],
         ));
     }
 }

@@ -1,0 +1,357 @@
+//! The map in the bottom right corner, turned like the screen: walking up on
+//! the map is walking up in the game.
+
+use bevy::{
+    asset::RenderAssetUsages,
+    prelude::*,
+    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+};
+
+use super::{EDGE, GOLD, GREEN, INK, RED, TEXT, battle::team_color};
+use crate::{
+    actors::{ActorKind, Position},
+    battle::{Battle, Team},
+    combat::damage::Dead,
+    config::{MAP_SIZE, WORLD_SIZE},
+    online::LocalPlayer,
+    render::DrawSet,
+    social::Companions,
+    state::AppState,
+    world::{
+        grid::{Ground, Map, Tile, Zone},
+        island::{ISLAND, is_in_the_sky},
+    },
+};
+
+/// Size on the screen, borders excluded.
+pub const WIDTH: f32 = 224.0;
+pub const HEIGHT: f32 = 136.0;
+/// Pixels of the interface for each pixel of the picture.
+const ZOOM: f32 = 2.0;
+/// Marks drawn at most, besides the fixed ones.
+const MARKS: usize = 48;
+
+/// Part of the map in one picture, from a tile to another on both axes.
+#[derive(Clone, Copy)]
+struct Area {
+    from: f32,
+    to: f32,
+}
+
+const WORLD: Area = Area {
+    from: 0.0,
+    to: WORLD_SIZE as f32,
+};
+const SKY: Area = Area {
+    from: MAP_SIZE as f32 - 96.0,
+    to: MAP_SIZE as f32,
+};
+
+impl Area {
+    /// Width of the picture; it is half as tall.
+    fn width(self) -> f32 {
+        (self.to - self.from) * 2.0
+    }
+
+    /// Pixel of a ground position, with the same view as the game.
+    fn pixel(self, ground: Vec2) -> Vec2 {
+        let local = ground - self.from;
+        let side = self.to - self.from;
+        Vec2::new(local.x - local.y + side, (local.x + local.y) / 2.0)
+    }
+
+    fn ground(self, pixel: Vec2) -> Vec2 {
+        let side = self.to - self.from;
+        let (across, down) = (pixel.x - side, pixel.y * 2.0);
+        Vec2::new(down + across, down - across) / 2.0 + self.from
+    }
+}
+
+#[derive(Resource)]
+struct Pictures {
+    world: Handle<Image>,
+    sky: Handle<Image>,
+}
+
+#[derive(Component)]
+pub struct Minimap;
+#[derive(Component)]
+struct Picture;
+/// Marks are used in order; those left over are hidden.
+#[derive(Component)]
+struct Mark(usize);
+
+pub struct MinimapPlugin;
+
+impl Plugin for MinimapPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(OnEnter(AppState::Playing), spawn)
+            .add_systems(
+                Update,
+                update
+                    .after(DrawSet::Place)
+                    .run_if(in_state(AppState::Playing)),
+            );
+    }
+}
+
+fn paint(map: &Map, area: Area) -> Image {
+    let (width, height) = (area.width() as u32, area.width() as u32 / 2);
+    let mut pixels = Vec::with_capacity((width * height * 4) as usize);
+    for y in 0..height {
+        for x in 0..width {
+            let ground = area.ground(Vec2::new(x as f32, y as f32) + 0.5);
+            let color = map.tile_at(ground).and_then(color);
+            let [r, g, b] = color.unwrap_or_default();
+            pixels.extend([r, g, b, if color.is_some() { 255 } else { 0 }]);
+        }
+    }
+    Image::new(
+        Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        // Only the copy for the graphics card is kept.
+        RenderAssetUsages::RENDER_WORLD,
+    )
+}
+
+/// `None` where there is nothing to stand on.
+fn color(tile: Tile) -> Option<[u8; 3]> {
+    if tile.is_void() {
+        return None;
+    }
+    if tile.ground() == Ground::Path {
+        return Some([196, 164, 116]);
+    }
+    if tile.ground() == Ground::Arena {
+        return Some([120, 92, 128]);
+    }
+    let [r, g, b] = match (tile.ground(), tile.zone()) {
+        (Ground::Sky, _) => [132, 178, 160],
+        (_, Zone::Meadow) => [82, 140, 77],
+        (_, Zone::Forest) => [51, 98, 71],
+        (_, Zone::Rocks) => [112, 121, 122],
+        (_, Zone::Ash) => [96, 74, 84],
+    };
+    // Trees and rocks are darker.
+    let keep = if tile.is_blocked() { 0.7 } else { 1.0 };
+    Some([r, g, b].map(|tone: u8| (f32::from(tone) * keep) as u8))
+}
+
+fn spawn(
+    mut commands: Commands,
+    map: Res<Map>,
+    pictures: Option<Res<Pictures>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    // The map never changes: the pictures are made the first time.
+    let world = match pictures {
+        Some(pictures) => pictures.world.clone(),
+        None => {
+            let world = images.add(paint(&map, WORLD));
+            commands.insert_resource(Pictures {
+                world: world.clone(),
+                sky: images.add(paint(&map, SKY)),
+            });
+            world
+        }
+    };
+    commands
+        .spawn((
+            Minimap,
+            Node {
+                position_type: PositionType::Absolute,
+                right: px(14),
+                bottom: px(16),
+                width: px(WIDTH + 4.0),
+                height: px(HEIGHT + 4.0),
+                border: px(2).all(),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(INK),
+            BorderColor::all(EDGE),
+            DespawnOnExit(AppState::Playing),
+        ))
+        .with_children(|frame| {
+            frame.spawn((
+                Picture,
+                Node {
+                    position_type: PositionType::Absolute,
+                    ..default()
+                },
+                ImageNode {
+                    image: world,
+                    image_mode: NodeImageMode::Stretch,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ));
+            for index in 0..MARKS {
+                frame.spawn((
+                    Mark(index),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        border: px(1).all(),
+                        ..default()
+                    },
+                    BackgroundColor(TEXT),
+                    BorderColor::all(INK),
+                    Visibility::Hidden,
+                    Pickable::IGNORE,
+                ));
+            }
+        });
+}
+
+/// One point to show: where, how large and of which color.
+type Point = (Vec2, f32, Color);
+
+type Seen<'w, 's> = Query<
+    'w,
+    's,
+    (&'static ActorKind, &'static Position, Option<&'static Team>),
+    (Without<LocalPlayer>, Without<Dead>),
+>;
+
+fn update(
+    map: Res<Map>,
+    battle: Res<Battle>,
+    pictures: Res<Pictures>,
+    companions: Res<Companions>,
+    player: Single<(&Position, Option<&Team>), With<LocalPlayer>>,
+    others: Seen,
+    picture: Single<(&mut Node, &mut ImageNode), With<Picture>>,
+    mut marks: Query<(&Mark, &mut Node, &mut BackgroundColor, &mut Visibility), Without<Picture>>,
+) {
+    let (me, own_team) = *player;
+    let is_above = is_in_the_sky(me.0);
+    let size = Vec2::new(WIDTH, HEIGHT);
+    // The island fits whole, the world moves under the player.
+    let (area, image, zoom) = if is_above {
+        (SKY, &pictures.sky, WIDTH / SKY.width())
+    } else {
+        (WORLD, &pictures.world, ZOOM)
+    };
+    let middle = if is_above {
+        area.pixel(ISLAND.center)
+    } else {
+        area.pixel(me.0)
+    };
+    let place = |ground: Vec2| ((area.pixel(ground) - middle) * zoom + size / 2.0).round();
+
+    let (mut node, mut shown) = picture.into_inner();
+    if shown.image != *image {
+        shown.image = image.clone();
+    }
+    let corner = (size / 2.0 - middle * zoom).round();
+    let wanted = Node {
+        position_type: PositionType::Absolute,
+        left: px(corner.x),
+        top: px(corner.y),
+        width: px(area.width() * zoom),
+        height: px(area.width() * zoom / 2.0),
+        ..default()
+    };
+    node.set_if_neq(wanted);
+
+    let points = points(&map, &battle, &companions, me.0, own_team, &others);
+    // The nearest to the reader, ourselves, is drawn last.
+    let skipped = points.len().saturating_sub(MARKS);
+    for (mark, mut node, mut color, mut visibility) in &mut marks {
+        let point = points.get(skipped + mark.0);
+        let Some(&(ground, side, wanted)) = point else {
+            visibility.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        let corner = place(ground) - (side / 2.0).floor();
+        visibility.set_if_neq(Visibility::Inherited);
+        color.set_if_neq(BackgroundColor(wanted));
+        node.set_if_neq(Node {
+            position_type: PositionType::Absolute,
+            left: px(corner.x),
+            top: px(corner.y),
+            width: px(side),
+            height: px(side),
+            border: px(1).all(),
+            ..default()
+        });
+    }
+}
+
+/// From the least to the most important, because the last ones cover the others.
+fn points(
+    map: &Map,
+    battle: &Battle,
+    companions: &Companions,
+    me: Vec2,
+    own_team: Option<&Team>,
+    others: &Seen,
+) -> Vec<Point> {
+    let mut points = Vec::new();
+    if is_in_the_sky(me) {
+        for team in Team::ALL {
+            points.push((team.base(), 14.0, team_color(team)));
+        }
+        for (tower, spot) in battle.towers.iter().zip(ISLAND.towers) {
+            let color = match tower.owner {
+                _ if tower.is_contested => GOLD,
+                Some(team) => team_color(team),
+                None => TEXT.darker(0.3),
+            };
+            points.push((spot, 12.0, color));
+        }
+    } else {
+        points.push((map.arena.center, 12.0, RED));
+    }
+    // Only what the server already sends because it is near.
+    for (kind, position, team) in others {
+        let is_companion = own_team.is_some() && team == own_team
+            || companions
+                .0
+                .iter()
+                .any(|companion| companion.position.distance(position.0) < 0.01);
+        if is_companion || *kind == ActorKind::Dragon {
+            continue;
+        }
+        let (side, color) = match (kind, team) {
+            (_, Some(team)) => (6.0, team_color(*team)),
+            (ActorKind::Player, None) => (6.0, Color::srgb_u8(255, 160, 60)),
+            _ => (4.0, RED),
+        };
+        points.push((position.0, side, color));
+    }
+    let friend = own_team.map_or(GREEN, |team| team_color(*team).lighter(0.2));
+    for companion in &companions.0 {
+        let color = if companion.health > 0.0 {
+            friend
+        } else {
+            TEXT.darker(0.5)
+        };
+        points.push((companion.position, 7.0, color));
+    }
+    points.push((me, 8.0, Color::WHITE));
+    points
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_map_is_turned_like_the_screen() {
+        for area in [WORLD, SKY] {
+            let point = Vec2::new(area.from + 10.0, area.from + 30.0);
+            assert!(area.ground(area.pixel(point)).distance(point) < 1e-3);
+            // The corners touch the borders of the picture.
+            let far = area.pixel(Vec2::splat(area.to));
+            assert_eq!(far, Vec2::new(area.width() / 2.0, area.width() / 2.0));
+            assert_eq!(area.pixel(Vec2::new(area.from, area.to)).x, 0.0);
+        }
+    }
+}

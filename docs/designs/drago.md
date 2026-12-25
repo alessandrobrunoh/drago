@@ -208,7 +208,9 @@ terra. Se un albero o una roccia copre il giocatore, diventa semitrasparente.
 fisso.
 
 *   **Dimensione:** 704x704 caselle. A 4 caselle al secondo servono circa 176
-    secondi per andare da un lato all'altro in linea retta.
+    secondi per andare da un lato all'altro in linea retta. Oltre il bordo la
+    mappa continua fino a 864x864 caselle, vuote tranne l'isola delle battaglie:
+    vedi [multiplayer.md](multiplayer.md).
 *   **Zone:** quattro aree con colori, vegetazione e nemici propri: prato, bosco,
     rocce e terra bruciata vicino al drago. Servono a rendere riconoscibili
     luoghi creati con le stesse poche immagini.
@@ -223,7 +225,7 @@ Il generatore di numeri casuali è scritto nel progetto. Un aggiornamento di una
 libreria esterna non può quindi cambiare la mappa.
 
 La mappa intera resta in memoria come dati compatti: due byte per casella, circa
-1 MB. Le immagini vengono create solo nel blocco di 16x16 caselle in cui si trova
+1,5 MB. Le immagini vengono create solo nel blocco di 16x16 caselle in cui si trova
 il giocatore e negli otto blocchi vicini, poi rimosse quando si allontana. Lo
 stesso vale per i nemici piccoli: se il loro blocco esce dall'area attiva,
 tornano al punto di partenza con la vita piena.
@@ -355,8 +357,12 @@ danno = valore della spell
 Ogni personaggio appartiene a una fazione: giocatore o nemici. Una spell colpisce
 i bersagli ostili o alleati rispetto a chi la lancia. Per questo il soffio di
 fuoco ferisce il giocatore quando lo usa il drago, e il drago quando lo usa il
-giocatore. Nel gioco online i giocatori sono ostili tra loro: vedi
-[multiplayer.md](multiplayer.md).
+giocatore. Nel gioco online i giocatori sono ostili tra loro, tranne gruppi e
+squadre: vedi [multiplayer.md](multiplayer.md).
+
+Chi ha dato o ricevuto un colpo negli ultimi 10 secondi è in combattimento: non
+può cambiare spell né equipaggiamento. Fuori dal combattimento la vita torna da
+sola, del 3% al secondo.
 
 ### Nemici e drago
 
@@ -437,9 +443,9 @@ modificato a ogni fotogramma, altrimenti resta ordinato com'era prima.
 
 ### Memoria durante il gioco
 
-Tutta la grafica sta in quattro immagini larghe 2048 pixel e alte da 136 a 1780:
+Tutta la grafica sta in quattro immagini larghe 2048 pixel e alte da 224 a 1768:
 personaggi e armi, drago, ambiente, effetti e icone. In totale occupano circa
-29 MB. Bevy tiene solo la copia usata dalla scheda grafica, senza una seconda
+30 MB. Bevy tiene solo la copia usata dalla scheda grafica, senza una seconda
 copia per il codice.
 
 `examples/benchmark.rs` attraversa tutta la mappa e poi affronta il drago con 18
@@ -841,7 +847,7 @@ Tutti i file sono da creare.
 | `tests/inventory.rs` | Trascinamento non valido, inventario pieno, ricarica conservata al cambio | Evita oggetti persi o duplicati |
 | `tests/dragon.rs` | Cassa chiusa con il drago vivo, avviso a 55 secondi, ricomparsa a 60, vita piena se il giocatore muore o esce | CUJ 2 e CUJ 4 |
 | `tests/interface.rs` | Play, camminata, mira, trascinamento, scelta della spell e cassa, con eventi di mouse e tastiera | Prova l'intero gioco, disegno compreso, senza finestra |
-| `examples/snapshot.rs` | Foto di 20 scene preparate | Controllare l'aspetto dopo una modifica |
+| `examples/snapshot.rs` | Foto di 26 scene preparate | Controllare l'aspetto dopo una modifica |
 | `examples/benchmark.rs` | Fotogrammi al secondo e RAM nel caso peggiore | Verifica dei limiti misurabili |
 
 ### Verification Plan
