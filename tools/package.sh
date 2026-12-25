@@ -9,6 +9,10 @@ set -eu
 
 cd "$(dirname "$0")/.."
 
+# Programs remember the folders they were built in. Those of the person who
+# prepares them, with their name inside, are nobody else's business.
+export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=/build"
+
 game() {
     case "$1" in
     https://?*) ;;
