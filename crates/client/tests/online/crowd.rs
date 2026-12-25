@@ -1,6 +1,6 @@
 //! How much work a full battle is for the server.
 //!
-//! `cargo test --release --test online -- --ignored --nocapture full_battle`
+//! `cargo test --release -p drago-client --test online -- --ignored --nocapture full_battle`
 
 use std::time::{Duration, Instant};
 

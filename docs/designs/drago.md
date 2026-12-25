@@ -865,10 +865,10 @@ Tutti i file sono da creare.
 
 *   **Compilazione:** `cargo build --features dev` per lo sviluppo,
     `cargo build --release` per la versione finale.
-*   **Test:** `cargo test --features dev`. Non aprono finestre. Tutti usano solo
-    le regole di gioco, tranne quello dell'interfaccia.
+*   **Test:** `cargo test --workspace --features dev`. Non aprono finestre. Tutti
+    usano solo le regole di gioco, tranne quello dell'interfaccia.
 *   **Controlli del codice:** `cargo fmt --check` e
-    `cargo clippy --all-targets --features dev -- -D warnings`.
+    `cargo clippy --workspace --all-targets --features dev -- -D warnings`.
 *   **Prova manuale:** i quattro CUJ, giocati per intero a ogni fase che li
     riguarda.
 *   **RAM:** lettura con `footprint` sulla versione finale, dopo aver attraversato

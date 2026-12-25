@@ -110,6 +110,9 @@ mondo, perché è condiviso.
 *   Vita e posizione dei compagni lontani arrivano una volta al secondo, solo al
     loro lato. Punti e torri arrivano cinque volte al secondo a chi combatte. Agli
     altri basta sapere quante persone sono in coda e se l'isola è libera.
+*   Con 20 persone che combattono senza sosta attorno a una torre, sul Mac M1 un
+    passo del server dura circa 1,4 ms, e 99 su 100 stanno entro 4,2 ms. Il limite
+    è 8 ms. Lo misura `crates/client/tests/online/crowd.rs`.
 
 ## Ingresso e uscita
 
