@@ -27,6 +27,7 @@ use drago_rules::{
         inventory::{Inventory, Place},
     },
     net::Controller,
+    social::SocialCommand,
     state::AppState,
     world::grid::{Arena, Map},
 };
@@ -184,6 +185,14 @@ impl Game {
 
     /// Any player gives an order, as if it came from the network.
     pub fn command_from(&mut self, player: Entity, message: PlayerCommand) {
+        let client_id = self.get::<Controller>(player).0.expect("someone plays");
+        self.app
+            .world_mut()
+            .write_message(FromClient { client_id, message });
+    }
+
+    /// Any player asks something, as if it came from the network.
+    pub fn ask(&mut self, player: Entity, message: SocialCommand) {
         let client_id = self.get::<Controller>(player).0.expect("someone plays");
         self.app
             .world_mut()

@@ -4,6 +4,7 @@
 use bevy::{prelude::*, window::PrimaryWindow};
 
 pub mod atlas;
+pub mod battle;
 pub mod effects;
 pub mod frames;
 pub mod ground;
@@ -125,6 +126,7 @@ impl Plugin for RenderPlugin {
                 names::NamesPlugin,
                 signals::SignalsPlugin,
                 effects::EffectsPlugin,
+                battle::BattleRenderPlugin,
             ));
     }
 }

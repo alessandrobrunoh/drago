@@ -13,14 +13,17 @@ use drago_rules::{
     combat::{
         cast::{Aim, Casting, Cooldowns},
         damage::{Dead, Health},
+        fight::InCombat,
         spells::{STUNNED, SpellId},
     },
+    config::{INVITATION_TIME, PARTY_SIZE},
     items::{
         catalog::{ItemId, Slot},
         chest::{AtChest, Chest},
         drops::GroundItem,
         inventory::{Held, Item, Place},
     },
+    social::{Party, SocialCommand},
     world::{
         chunks::ActiveChunks,
         grid::{Camp, Map},
@@ -207,8 +210,11 @@ fn healing_is_only_for_oneself() {
     let host = game.player();
     let guest = game.guest(7, START + Vec2::X);
     game.steps(2);
-    game.set_health(host, 500.0);
-    game.set_health(guest, 500.0);
+    for player in [host, guest] {
+        game.set_health(player, 500.0);
+        // In peace health would come back by itself.
+        game.set(player, InCombat);
+    }
     game.cast(host, SpellId::Heal, START, Some(guest));
     game.seconds(1.0);
     assert_eq!(game.health(guest), 500.0);
@@ -216,6 +222,137 @@ fn healing_is_only_for_oneself() {
     game.cast(host, SpellId::HolyCircle, START, None);
     game.seconds(6.0);
     assert!(game.health(host) > 500.0 && game.health(guest) < 500.0);
+}
+
+fn invite(game: &mut Game, host: Entity, id: u64) {
+    // Capital letters do not matter.
+    let name = format!("ospite {id}");
+    game.ask(host, SocialCommand::Invite { name });
+    game.steps(2);
+}
+
+fn accept(game: &mut Game, guest: Entity) {
+    game.ask(guest, SocialCommand::Answer { accepts: true });
+}
+
+fn party(game: &Game, player: Entity) -> Option<Party> {
+    game.has::<Party>(player).then(|| game.get::<Party>(player))
+}
+
+#[test]
+fn a_party_helps_and_does_not_hurt() {
+    let mut game = Game::new();
+    let host = game.guest(1, START);
+    let friend = game.guest(2, START + Vec2::X);
+    let stranger = game.guest(3, START - Vec2::X);
+    game.steps(2);
+    invite(&mut game, host, 2);
+    assert_eq!(party(&game, friend), None, "not without an answer");
+    accept(&mut game, friend);
+    game.steps(2);
+    assert!(party(&game, host).is_some());
+    assert_eq!(party(&game, host), party(&game, friend));
+    assert_eq!(party(&game, stranger), None);
+
+    for player in [friend, stranger] {
+        game.set_health(player, 500.0);
+        game.set(player, InCombat);
+    }
+    game.cast(host, SpellId::Whirlwind, START, None);
+    game.seconds(1.0);
+    assert_eq!(game.health(friend), 500.0);
+    let wounded = game.health(stranger);
+    assert!(wounded < 500.0);
+
+    // Not even when a friend is the chosen target.
+    game.cast(host, SpellId::StunningBlow, START, Some(friend));
+    game.seconds(1.0);
+    assert_eq!(game.health(friend), 500.0);
+    assert!(!game.has_status(friend, &STUNNED));
+
+    game.cast(host, SpellId::HolyCircle, START, None);
+    game.seconds(3.0);
+    assert!(game.health(friend) > 500.0 && game.health(stranger) < wounded);
+}
+
+#[test]
+fn a_full_party_takes_nobody_else() {
+    let mut game = Game::new();
+    let host = game.guest(1, START);
+    let guests: Vec<Entity> = (2..=6)
+        .map(|id| game.guest(id, START + Vec2::Y * id as f32 * 2.0))
+        .collect();
+    game.steps(2);
+    for id in 2..=6 {
+        invite(&mut game, host, id);
+    }
+    // All in the same step: one is too many.
+    for guest in &guests {
+        accept(&mut game, *guest);
+    }
+    game.steps(2);
+    let inside = guests
+        .iter()
+        .filter(|guest| party(&game, **guest).is_some())
+        .count();
+    assert_eq!(inside + 1, PARTY_SIZE);
+}
+
+#[test]
+fn invitations_expire() {
+    let mut game = Game::new();
+    let host = game.guest(1, START);
+    let guest = game.guest(2, START + Vec2::X * 3.0);
+    game.steps(2);
+    accept(&mut game, guest);
+    game.steps(2);
+    assert_eq!(party(&game, guest), None, "nobody asked");
+
+    invite(&mut game, host, 2);
+    game.seconds(f64::from(INVITATION_TIME) + 0.1);
+    accept(&mut game, guest);
+    game.steps(2);
+    assert_eq!(party(&game, guest), None);
+
+    invite(&mut game, host, 2);
+    game.ask(guest, SocialCommand::Answer { accepts: false });
+    game.steps(2);
+    accept(&mut game, guest);
+    game.steps(2);
+    assert_eq!(party(&game, guest), None, "already refused");
+
+    invite(&mut game, host, 2);
+    game.seconds(f64::from(INVITATION_TIME) - 1.0);
+    accept(&mut game, guest);
+    game.steps(2);
+    assert!(party(&game, guest).is_some());
+}
+
+#[test]
+fn nobody_is_a_party_alone() {
+    let mut game = Game::new();
+    let people: Vec<Entity> = (1..=3)
+        .map(|id| game.guest(id, START + Vec2::Y * id as f32 * 2.0))
+        .collect();
+    game.steps(2);
+    for (id, guest) in [(2, people[1]), (3, people[2])] {
+        invite(&mut game, people[0], id);
+        accept(&mut game, guest);
+        game.steps(2);
+    }
+    let first = party(&game, people[0]);
+    assert!(first.is_some());
+
+    // Who made the party is not special.
+    game.ask(people[0], SocialCommand::LeaveParty);
+    game.steps(3);
+    assert_eq!(party(&game, people[0]), None);
+    assert_eq!([1, 2].map(|index| party(&game, people[index])), [first; 2]);
+
+    // Leaving the world is leaving the party.
+    game.app.world_mut().despawn(people[2]);
+    game.steps(3);
+    assert_eq!(party(&game, people[1]), None);
 }
 
 #[test]

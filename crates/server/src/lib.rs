@@ -29,13 +29,7 @@ impl Plugin for GameServerPlugin {
             .add_systems(Startup, (door::open, start))
             .add_systems(
                 Update,
-                (
-                    people::remember_fights,
-                    people::welcome,
-                    people::notice_lost,
-                    people::leave,
-                )
-                    .chain(),
+                (people::welcome, people::notice_lost, people::leave).chain(),
             );
     }
 }

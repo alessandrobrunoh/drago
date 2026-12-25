@@ -5,7 +5,11 @@ use std::net::{Ipv4Addr, SocketAddr};
 use bevy::prelude::*;
 use drago::{
     actors::{Position, player::PlayerCommand},
-    combat::damage::Health,
+    battle::Team,
+    combat::{
+        damage::{Dead, Health},
+        fight::InCombat,
+    },
     items::{
         catalog::{ItemId, Slot},
         chest::Chest,
@@ -14,6 +18,7 @@ use drago::{
     },
     online::{ConnectionProblem, Entrance, ServerAddress, log_in},
     state::AppState,
+    world::island::ISLAND,
 };
 use drago_server::records::{Records, RecordsPlugin};
 
@@ -80,6 +85,14 @@ fn own(net: &mut Network, person: usize) -> (Vec2, f32, Inventory) {
     )
 }
 
+/// Sets the health on the server. In combat it does not come back by itself.
+fn wound(net: &mut Network, id: u64, health: f32) {
+    let player = find(&mut net.server, id).unwrap();
+    let mut player = net.server.world_mut().entity_mut(player);
+    player.insert(InCombat);
+    player.get_mut::<Health>().unwrap().current = health;
+}
+
 #[test]
 fn everything_is_found_again_after_a_restart() {
     let database = Database::new();
@@ -97,12 +110,12 @@ fn everything_is_found_again_after_a_restart() {
         place: Place::Equipped(Slot::Helmet),
         choice: 1,
     });
-    let player = find(&mut net.server, id).unwrap();
-    net.server
-        .world_mut()
-        .get_mut::<Health>(player)
-        .unwrap()
-        .current = 500.0;
+    net.until("weapon and spell have changed", |net| {
+        let (_, _, inventory) = own(net, anna);
+        let helmet = inventory.get(Place::Equipped(Slot::Helmet), &Chest::default());
+        inventory.weapon() == Some(ItemId::Bow) && helmet.unwrap().choice() == 1
+    });
+    wound(&mut net, id, 500.0);
     let world = net.server.world_mut();
     let item = world
         .query_filtered::<Entity, With<GroundItem>>()
@@ -149,6 +162,69 @@ fn leaving_and_coming_back_without_a_restart() {
     });
     let anna = enter(&mut net, Entrance::Login, "Anna");
     assert_eq!(own(&mut net, anna).0, far);
+}
+
+#[test]
+fn a_battle_does_not_survive_a_restart() {
+    let database = Database::new();
+    let mut net = serve(&database);
+    let homes = [START + Vec2::Y * 20.0, START + Vec2::X * 20.0];
+    let names = ["Anna", "Bruno"];
+    let mut ids = Vec::new();
+    for (name, home) in names.into_iter().zip(homes) {
+        let person = enter(&mut net, Entrance::Register, name);
+        let id = net.people[person].own_id();
+        net.place(id, home);
+        ids.push(id);
+    }
+    net.battle();
+    // One is wounded, the other one is on the ground.
+    for (id, spot, health) in [(ids[0], 4.0, 200.0), (ids[1], -4.0, 0.0)] {
+        net.place(id, ISLAND.center + Vec2::X * spot);
+        wound(&mut net, id, health);
+    }
+    net.until("Bruno is on the ground", |net| {
+        net.on_server::<Dead>(ids[1]).is_some()
+    });
+    // The bag changes in the middle of the battle: this saves too.
+    net.people[0].order(PlayerCommand::MoveItem {
+        from: Place::Bag(0),
+        to: Place::Bag(9),
+    });
+    net.until("the bag has changed", |net| {
+        let (_, _, inventory) = own(net, 0);
+        inventory.get(Place::Bag(9), &Chest::default()).is_some()
+    });
+    close(net);
+
+    let mut net = serve(&database);
+    for (name, home) in names.into_iter().zip(homes) {
+        let person = enter(&mut net, Entrance::Login, name);
+        let (position, health, _) = own(&mut net, person);
+        assert_eq!(position, home, "{name}");
+        let me = net.people[person].me().unwrap();
+        let max = net.people[person].get::<Health>(me).unwrap().max;
+        assert_eq!(health, max, "{name}");
+    }
+}
+
+#[test]
+fn who_does_not_come_back_to_a_battle_wakes_up_at_home() {
+    let database = Database::new();
+    let mut net = serve(&database);
+    let anna = enter(&mut net, Entrance::Register, "Anna");
+    enter(&mut net, Entrance::Register, "Bruno");
+    let id = net.people[anna].own_id();
+    let home = START + Vec2::Y * 20.0;
+    net.place(id, home);
+    net.battle();
+    net.people.remove(anna);
+    net.until("Anna is out of the world", |net| {
+        find(&mut net.server, id).is_none()
+    });
+    let anna = enter(&mut net, Entrance::Login, "Anna");
+    assert_eq!(own(&mut net, anna).0, home);
+    assert!(net.on_server::<Team>(id).is_none());
 }
 
 #[test]

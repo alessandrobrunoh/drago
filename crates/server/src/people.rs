@@ -9,9 +9,10 @@ use drago_rules::{
         Mover, Player, Position,
         player::{NewPlayer, Order},
     },
+    battle::{ReturnPoint, Team},
     combat::{
-        cast::CombatEvent,
         damage::{Dead, Health},
+        fight::InCombat,
     },
     items::{chest::AtChest, inventory::Inventory},
     net::Controller,
@@ -24,10 +25,9 @@ use crate::{
 };
 
 /// Closing the game in the middle of a fight is not a way to escape: the
-/// character stays in the world this long.
+/// character stays in the world this long. In a battle it is also the time to
+/// come back.
 const LINGER: Duration = Duration::from_secs(20);
-/// A fight is over after this long without giving or taking blows.
-const PEACE: Duration = Duration::from_secs(10);
 
 /// What remains of a character when nobody plays it.
 #[derive(Clone, Debug, PartialEq)]
@@ -52,14 +52,21 @@ impl Character {
         position: &Position,
         health: &Health,
         inventory: &Inventory,
+        home: Option<&ReturnPoint>,
     ) -> Self {
-        // The dead come back at the starting point, even after a restart.
         let is_alive = health.current > 0.0;
+        let (position, health) = match home {
+            // A battle leaves no trace, whatever happened in it.
+            Some(home) => (Some(home.0), None),
+            None if is_alive => (Some(position.0), Some(health.current)),
+            // The dead come back at the starting point, even after a restart.
+            None => (None, None),
+        };
         Self {
             id: player.id,
             name: player.name.clone(),
-            position: is_alive.then_some(position.0),
-            health: is_alive.then_some(health.current),
+            position,
+            health,
             inventory: inventory.clone(),
         }
     }
@@ -91,10 +98,6 @@ pub(crate) struct Expected(HashMap<u64, (Character, Duration)>);
 /// Time left in the world without anybody giving orders.
 #[derive(Component, Debug)]
 pub struct Leaving(Duration);
-
-/// When the character gave or took the last blow.
-#[derive(Component, Debug)]
-pub(crate) struct Fought(Duration);
 
 /// Whether the character is in the world, with or without its person.
 pub fn is_present(world: &mut World, id: u64) -> bool {
@@ -176,64 +179,56 @@ pub(crate) fn welcome(
     }
 }
 
-pub(crate) fn remember_fights(
-    mut commands: Commands,
-    time: Res<Time<Real>>,
-    mut events: MessageReader<CombatEvent>,
-    players: Query<(), With<Player>>,
-) {
-    for event in events.read() {
-        if let CombatEvent::Released { caster: unit, .. }
-        | CombatEvent::Damaged { target: unit, .. } = *event
-            && players.contains(unit)
-        {
-            commands.entity(unit).insert(Fought(time.elapsed()));
-        }
-    }
-}
-
 pub(crate) fn notice_lost(
     mut commands: Commands,
-    time: Res<Time<Real>>,
     clients: Query<(), With<ConnectedClient>>,
-    players: Query<(Entity, &Player, &Controller, Option<&Fought>)>,
+    players: Query<(Entity, &Player, &Controller, Has<InCombat>, Has<Team>)>,
 ) {
-    for (entity, player, controller, fought) in &players {
+    for (entity, player, controller, is_fighting, is_in_battle) in &players {
         let Some(ClientId::Client(client)) = controller.0 else {
             continue;
         };
         if clients.contains(client) {
             continue;
         }
-        let is_fighting = fought.is_some_and(|fought| time.elapsed() < fought.0 + PEACE);
-        let left = if is_fighting { LINGER } else { Duration::ZERO };
+        let left = if is_fighting || is_in_battle {
+            LINGER
+        } else {
+            Duration::ZERO
+        };
         info!("{} ha perso la connessione", player.name);
         set_aside(&mut commands, entity, left);
     }
 }
 
+type Departing<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static Player,
+        &'static Position,
+        &'static Health,
+        &'static Inventory,
+        Option<&'static ReturnPoint>,
+        &'static mut Leaving,
+    ),
+    Without<Dead>,
+>;
+
 /// The dead wait until they are back at the starting point.
 pub(crate) fn leave(
     mut commands: Commands,
     time: Res<Time<Real>>,
-    mut players: Query<
-        (
-            Entity,
-            &Player,
-            &Position,
-            &Health,
-            &Inventory,
-            &mut Leaving,
-        ),
-        Without<Dead>,
-    >,
+    mut players: Departing,
     mut left: MessageWriter<Left>,
 ) {
-    for (entity, player, position, health, inventory, mut leaving) in &mut players {
+    for (entity, player, position, health, inventory, home, mut leaving) in &mut players {
         leaving.0 = leaving.0.saturating_sub(time.delta());
         if leaving.0.is_zero() {
             info!("{} esce", player.name);
-            left.write(Left(Character::of(player, position, health, inventory)));
+            let character = Character::of(player, position, health, inventory, home);
+            left.write(Left(character));
             commands.entity(entity).despawn();
         }
     }

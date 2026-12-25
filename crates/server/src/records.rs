@@ -6,6 +6,7 @@ use std::{net::SocketAddr, sync::mpsc, time::Duration};
 use bevy::{platform::collections::HashMap, prelude::*, time::common_conditions::on_real_timer};
 use drago_rules::{
     actors::{Player, Position},
+    battle::ReturnPoint,
     combat::damage::Health,
     items::inventory::Inventory,
 };
@@ -142,16 +143,21 @@ impl Plugin for RecordsPlugin {
     }
 }
 
+type Changing = (
+    &'static Player,
+    &'static Position,
+    &'static Health,
+    &'static mut Inventory,
+    Option<&'static ReturnPoint>,
+);
+
 /// Items are saved at every change.
-fn save_items(
-    mut records: ResMut<Records>,
-    mut players: Query<(&Player, &Position, &Health, &mut Inventory), Changed<Inventory>>,
-) {
-    for (player, position, health, mut inventory) in &mut players {
+fn save_items(mut records: ResMut<Records>, mut players: Query<Changing, Changed<Inventory>>) {
+    for (player, position, health, mut inventory, home) in &mut players {
         // Numbers concern only the database: they are not a change to send.
         let inventory = inventory.bypass_change_detection();
         storage::number_items(inventory);
-        records.save(Character::of(player, position, health, inventory));
+        records.save(Character::of(player, position, health, inventory, home));
     }
 }
 
@@ -160,11 +166,12 @@ type Kept = (
     &'static Position,
     &'static Health,
     &'static Inventory,
+    Option<&'static ReturnPoint>,
 );
 
 fn save_everybody(mut records: ResMut<Records>, players: Query<Kept>) {
-    for (player, position, health, inventory) in &players {
-        records.save(Character::of(player, position, health, inventory));
+    for (player, position, health, inventory, home) in &players {
+        records.save(Character::of(player, position, health, inventory, home));
     }
 }
 

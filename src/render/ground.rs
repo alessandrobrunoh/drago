@@ -141,30 +141,62 @@ fn update_chunks(
         }
     }
     for &chunk in wanted.difference(&present) {
-        let quads = draw_chunk(&mut commands, &map, &atlas, chunk);
-        if quads.positions.is_empty() {
-            continue;
+        let tiles = tiles_of(&map, chunk);
+        let ground = draw_chunk(&mut commands, &map, &atlas, chunk, &tiles);
+        // The ground of the nearer tiles covers what hangs behind it.
+        let layers = [
+            (ground, LAYER_GROUND),
+            (draw_cliffs(&map, &tiles), LAYER_GROUND - 1.0),
+        ];
+        for (quads, layer) in layers {
+            if quads.positions.is_empty() {
+                continue;
+            }
+            commands.spawn((
+                InChunk(chunk),
+                Mesh2d(meshes.add(quads.into_mesh())),
+                MeshMaterial2d(material.0.clone()),
+                Transform::from_xyz(0.0, 0.0, layer),
+                DespawnOnExit(AppState::Playing),
+            ));
         }
-        commands.spawn((
-            InChunk(chunk),
-            Mesh2d(meshes.add(quads.into_mesh())),
-            MeshMaterial2d(material.0.clone()),
-            Transform::from_xyz(0.0, 0.0, LAYER_GROUND),
-            DespawnOnExit(AppState::Playing),
-        ));
     }
 }
 
-/// Fills the ground mesh and creates the scenery that stands on it.
-fn draw_chunk(commands: &mut Commands, map: &Map, atlas: &Atlas, chunk: IVec2) -> Quads {
+/// The void is not a tile to draw.
+fn tiles_of(map: &Map, chunk: IVec2) -> Vec<(IVec2, Tile)> {
     let size = CHUNK_SIZE as i32;
-    let tiles: Vec<(IVec2, Tile)> = (0..size)
+    (0..size)
         .flat_map(|y| (0..size).map(move |x| chunk * size + IVec2::new(x, y)))
         .filter_map(|at| Some((at, map.tile(at)?)))
-        .collect();
+        .filter(|(_, tile)| !tile.is_void())
+        .collect()
+}
 
+/// Rock under the two sides of the island that face the player.
+fn draw_cliffs(map: &Map, tiles: &[(IVec2, Tile)]) -> Quads {
     let mut quads = Quads::default();
-    for &(at, tile) in &tiles {
+    for &(at, tile) in tiles {
+        for (side, offset) in [IVec2::Y, IVec2::X].into_iter().enumerate() {
+            if map.tile(at + offset).is_some_and(Tile::is_void) {
+                let frame = &frames::CLIFFS[side][tile.variant()];
+                quads.push(frame, tile_corner(at), light(at));
+            }
+        }
+    }
+    quads
+}
+
+/// Fills the ground mesh and creates the scenery that stands on it.
+fn draw_chunk(
+    commands: &mut Commands,
+    map: &Map,
+    atlas: &Atlas,
+    chunk: IVec2,
+    tiles: &[(IVec2, Tile)],
+) -> Quads {
+    let mut quads = Quads::default();
+    for &(at, tile) in tiles {
         let corner = tile_corner(at);
         let light = light(at);
         let own = material(tile);
@@ -174,13 +206,13 @@ fn draw_chunk(commands: &mut Commands, map: &Map, atlas: &Atlas, chunk: IVec2) -
             let Some(next) = map.tile(at + offset) else {
                 continue;
             };
-            if spreads_over(next, tile) {
+            if !next.is_void() && spreads_over(next, tile) {
                 quads.push(&frames::EDGES[material(next)][side], corner, light);
             }
         }
     }
     // Shadows and plants go over the ground of every nearby tile.
-    for &(at, tile) in &tiles {
+    for &(at, tile) in tiles {
         let Some(prop) = tile.prop() else { continue };
         let spot = prop_spot(at, prop);
         if let Some(shadow) = shadow(prop) {
@@ -234,6 +266,7 @@ fn material(tile: Tile) -> usize {
         Ground::Wild => zone,
         Ground::Path => 4 + zone,
         Ground::Arena => 8,
+        Ground::Sky => 9,
     }
 }
 
@@ -242,6 +275,7 @@ fn spreads_over(next: Tile, tile: Tile) -> bool {
     let rank = |tile: Tile| {
         let zone = tile.zone() as usize;
         match tile.ground() {
+            Ground::Sky => 20,
             Ground::Wild => 10 + zone,
             Ground::Arena => 5,
             Ground::Path => zone,

@@ -1,6 +1,7 @@
-//! Measures frames per second and memory in the worst case of the design: the
-//! whole map crossed, then the dragon with twenty enemies at 1920x1080. No
-//! window is opened, so the refresh rate of the screen does not hide the result.
+//! Measures frames per second and memory in the worst cases of the design: the
+//! whole world crossed, then the dragon with twenty enemies, then twenty people
+//! around a tower of the island, at 1920x1080. No window is opened, so the
+//! refresh rate of the screen does not hide the result.
 //!
 //! `cargo run --release --example benchmark`
 
@@ -23,17 +24,18 @@ use bevy::{
 };
 use drago::{
     ClientPlugin, RulesPlugin,
-    actors::{ActorKind, Mover, Player, Position, enemies::Minion},
+    actors::{Actor, ActorKind, Mover, Player, Position, enemies::Minion},
     combat::{
         cast::{Aim, CastRequest, Cooldowns},
         damage::Health,
         spells::SpellId,
     },
-    config::{MAP_SEED, MAP_SIZE},
+    config::{MAP_SEED, WORLD_SIZE},
     state::AppState,
     world::{
         generate::generate,
         grid::{Camp, Map},
+        island::ISLAND,
     },
 };
 
@@ -48,6 +50,8 @@ const MEASURE: Duration = Duration::from_secs(12);
 #[derive(Resource, Default)]
 struct Bench {
     frame: usize,
+    /// The dragon first, then the island.
+    is_above: bool,
     arrived: Option<Instant>,
     last: Option<Instant>,
     frames: Vec<f32>,
@@ -127,7 +131,7 @@ fn run(
     health.current = health.max;
     let index = bench.frame / STOP;
     bench.frame += 1;
-    let stops = MAP_SIZE / STRIDE;
+    let stops = WORLD_SIZE / STRIDE;
     if index < stops * stops {
         let stop = UVec2::new((index % stops) as u32, (index / stops) as u32);
         let position = (stop.as_vec2() + 0.5) * STRIDE as f32;
@@ -137,7 +141,11 @@ fn run(
         return;
     }
     let now = Instant::now();
-    let center = map.arena.center;
+    let center = if bench.is_above {
+        ISLAND.center
+    } else {
+        map.arena.center
+    };
     let Some(arrived) = bench.arrived else {
         commands
             .entity(entity)
@@ -171,16 +179,31 @@ fn run(
     frames.sort_by(f32::total_cmp);
     let average = frames.iter().sum::<f32>() / frames.len() as f32;
     let slow = frames[frames.len() * 99 / 100];
-    let near = minions
-        .iter()
-        .filter(|position| position.0.distance(center) < map.arena.radius)
-        .count();
-    println!("enemies in the arena: {near}, plus the dragon");
+    if bench.is_above {
+        println!("on the island: twenty people around a tower");
+    } else {
+        let near = minions
+            .iter()
+            .filter(|position| position.0.distance(center) < map.arena.radius)
+            .count();
+        println!("enemies in the arena: {near}, plus the dragon");
+    }
     println!(
         "average frame: {average:.2} ms, {:.0} fps",
         1000.0 / average
     );
     println!("slowest 1%: {slow:.2} ms, {:.0} fps", 1000.0 / slow);
+    if !bench.is_above {
+        bench.is_above = true;
+        bench.arrived = None;
+        bench.last = None;
+        for index in 0..19 {
+            let angle = index as f32 * std::f32::consts::TAU / 19.0;
+            let spot = ISLAND.center + Vec2::from_angle(angle) * 3.5;
+            commands.spawn(Actor::new(ActorKind::Player, spot));
+        }
+        return;
+    }
     let memory = Command::new("footprint")
         .arg(std::process::id().to_string())
         .output()

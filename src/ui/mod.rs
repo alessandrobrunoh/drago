@@ -3,10 +3,15 @@
 
 use bevy::prelude::*;
 
+pub mod battle;
+pub mod chat;
 pub mod hud;
 pub mod inventory;
 pub mod login;
 pub mod menu;
+pub mod minimap;
+pub mod party;
+pub mod scoreboard;
 
 use crate::render::atlas::Atlas;
 
@@ -34,6 +39,11 @@ impl Plugin for InterfacePlugin {
             login::LoginPlugin,
             hud::HudPlugin,
             inventory::InventoryPlugin,
+            chat::ChatPlugin,
+            party::PartyPlugin,
+            battle::BattleInterfacePlugin,
+            scoreboard::ScoreboardPlugin,
+            minimap::MinimapPlugin,
         ));
     }
 }
@@ -64,6 +74,28 @@ pub fn panel(node: Node) -> impl Bundle {
         },
         BackgroundColor(PANEL),
         BorderColor::all(EDGE),
+    )
+}
+
+/// Something to click, as large as what is put inside.
+pub fn button_frame(color: Color) -> impl Bundle {
+    (
+        Node {
+            border: px(2).all(),
+            padding: UiRect::axes(px(12), px(2)),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        BackgroundColor(color),
+        BorderColor::all(EDGE),
+    )
+}
+
+pub fn button(atlas: &Atlas, text: &str, color: Color) -> impl Bundle {
+    (
+        button_frame(color),
+        children![label(atlas, text, 20.0, TEXT)],
     )
 }
 

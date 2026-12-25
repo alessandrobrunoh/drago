@@ -5,19 +5,25 @@ use std::{collections::VecDeque, sync::LazyLock};
 use bevy::{platform::collections::HashSet, prelude::*};
 use drago_rules::{
     actors::ActorKind,
-    config::{MAP_SEED, MAP_SIZE, PATH_RADIUS},
+    config::{BASE_RADIUS, CHUNK_SIZE, MAP_SEED, MAP_SIZE, PATH_RADIUS, TOWER_RADIUS, WORLD_SIZE},
     world::{
         generate::generate,
         grid::{Ground, Map, Zone, tile_center, tile_of},
+        island::{ISLAND, is_in_the_sky},
         pathfinding::find_path,
     },
 };
 
 static MAP: LazyLock<Map> = LazyLock::new(|| generate(MAP_SEED));
 
-fn all_tiles() -> impl Iterator<Item = IVec2> {
-    let size = MAP_SIZE as i32;
+fn square(size: usize) -> impl Iterator<Item = IVec2> {
+    let size = size as i32;
     (0..size).flat_map(move |y| (0..size).map(move |x| IVec2::new(x, y)))
+}
+
+/// Tiles of the open world.
+fn all_tiles() -> impl Iterator<Item = IVec2> {
+    square(WORLD_SIZE)
 }
 
 /// Tiles that can be reached on foot, except those refused by `allowed`.
@@ -42,9 +48,86 @@ fn the_same_seed_gives_the_same_map() {
     assert_ne!(*MAP, generate(MAP_SEED + 1));
 }
 
+/// Saved characters stand on this map: if it changed, some would wake up inside
+/// a tree. The number comes from the map as it was before the island.
 #[test]
-fn the_map_takes_about_one_megabyte() {
-    assert!(MAP.memory() < 1_100_000);
+fn the_open_world_never_changes() {
+    let mut print: u64 = 0xCBF2_9CE4_8422_2325;
+    let mut add = |value: u64| {
+        print = (print ^ value).wrapping_mul(0x0100_0000_01B3);
+    };
+    for at in all_tiles() {
+        let tile = MAP.tile(at).unwrap();
+        add(tile.zone() as u64);
+        add(tile.ground() as u64);
+        add(tile.variant() as u64);
+        add(tile.prop().map_or(99, |prop| prop as u64));
+        add(u64::from(tile.is_blocked()));
+    }
+    for camp in &MAP.camps {
+        add(camp.position.x.to_bits().into());
+        add(camp.position.y.to_bits().into());
+        for kind in &camp.members {
+            add(*kind as u64);
+        }
+    }
+    assert_eq!(print, 0x8543_7D20_D4C6_6E82);
+}
+
+#[test]
+fn the_map_takes_about_one_megabyte_and_a_half() {
+    assert!(MAP.memory() < 1_600_000);
+}
+
+#[test]
+fn the_island_is_the_same_for_both_teams() {
+    let opposite = |at: IVec2| (ISLAND.center * 2.0).as_ivec2() - IVec2::ONE - at;
+    let mut land = 0;
+    for at in square(MAP_SIZE).filter(|at| is_in_the_sky(tile_center(*at))) {
+        let (one, other) = (MAP.tile(at).unwrap(), MAP.tile(opposite(at)).unwrap());
+        assert_eq!(one.is_void(), other.is_void(), "{at}");
+        assert_eq!(one.ground(), other.ground(), "{at}");
+        assert_eq!(one.prop(), other.prop(), "{at}");
+        assert_eq!(one.is_blocked(), other.is_blocked(), "{at}");
+        land += usize::from(!one.is_void());
+    }
+    assert!((3_000..8_000).contains(&land), "{land} tiles");
+    let [blue, red] = ISLAND.bases;
+    for tower in ISLAND.towers {
+        assert!((tower.distance(blue) - tower.distance(red)).abs() < 1e-3);
+        assert!(tower.distance(blue) > BASE_RADIUS + TOWER_RADIUS);
+    }
+}
+
+#[test]
+fn each_tower_can_be_reached_from_both_bases() {
+    for base in ISLAND.bases {
+        let tiles = reachable(base, |_| true);
+        for tower in ISLAND.towers {
+            for side in [Vec2::X, Vec2::Y, Vec2::NEG_X, Vec2::NEG_Y] {
+                let beside = tower + side * (TOWER_RADIUS - 1.0);
+                assert!(tiles.contains(&tile_of(beside)), "{base} {tower}");
+            }
+        }
+    }
+}
+
+#[test]
+fn island_and_open_world_are_apart() {
+    let from_start = reachable(MAP.start, |_| true);
+    let from_island = reachable(ISLAND.bases[0], |_| true);
+    assert!(from_start.is_disjoint(&from_island));
+    // Nobody can see one from the other: views are two chunks wide.
+    let world = from_start.iter().map(|at| at.max_element()).max().unwrap();
+    let island = from_island.iter().map(|at| at.min_element()).min().unwrap();
+    assert!(island - world > 3 * CHUNK_SIZE as i32);
+    for at in square(MAP_SIZE) {
+        let is_world = at.max_element() < WORLD_SIZE as i32;
+        let is_void = MAP.tile(at).unwrap().is_void();
+        if !is_in_the_sky(tile_center(at)) {
+            assert_eq!(is_void, !is_world, "{at}");
+        }
+    }
 }
 
 #[test]
@@ -92,7 +175,7 @@ fn every_zone_is_large_and_has_scenery() {
         tiles[tile.zone() as usize] += 1;
         props[tile.zone() as usize] += usize::from(tile.prop().is_some());
     }
-    let total = MAP_SIZE * MAP_SIZE;
+    let total = WORLD_SIZE * WORLD_SIZE;
     for zone in [Zone::Meadow, Zone::Forest, Zone::Rocks, Zone::Ash] {
         let index = zone as usize;
         assert!(

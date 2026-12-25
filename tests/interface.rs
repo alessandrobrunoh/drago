@@ -24,7 +24,8 @@ use bevy::{
 use common::{ARENA, Game, START};
 use drago::{
     ClientPlugin, RulesPlugin,
-    actors::Position,
+    actors::{Player, Position},
+    battle::{Battle, Phase, Score, Standing, Standings, Team},
     combat::{cast::Cooldowns, spells::SpellId},
     config::TICKS_PER_SECOND,
     input::Aiming,
@@ -33,9 +34,14 @@ use drago::{
         chest::{AtChest, Chest},
         inventory::{Inventory, Place},
     },
+    net::Online,
     online::ServerAddress,
+    social::{Channel, Roster, SocialCommand},
     state::AppState,
-    ui::inventory::{InventoryWindow, ItemSlot},
+    ui::{
+        inventory::{InventoryWindow, ItemSlot},
+        minimap::Minimap,
+    },
     world::{grid::Map, iso::to_screen},
 };
 
@@ -81,6 +87,24 @@ fn start_playing() -> Game {
     game
 }
 
+/// Everything asked to the server, which is not there.
+#[derive(Resource, Default)]
+struct Asked(Vec<SocialCommand>);
+
+/// The screen of who plays with others.
+fn start_online() -> Game {
+    let mut game = start_playing();
+    game.app.init_resource::<Asked>().add_systems(
+        Update,
+        |mut news: MessageReader<SocialCommand>, mut asked: ResMut<Asked>| {
+            asked.0.extend(news.read().cloned());
+        },
+    );
+    game.app.world_mut().insert_resource(Online);
+    game.steps(3);
+    game
+}
+
 /// What a person does with mouse and keyboard.
 trait Hands {
     fn window(&mut self) -> Entity;
@@ -90,6 +114,7 @@ trait Hands {
     fn click(&mut self, at: Vec2, button: MouseButton);
     fn drag(&mut self, from: Vec2, to: Vec2);
     fn press(&mut self, key: KeyCode);
+    fn key(&mut self, key: KeyCode, state: ButtonState);
     fn write(&mut self, text: &str);
     fn shows(&mut self, text: &str) -> bool;
     fn click_text(&mut self, text: &str);
@@ -164,20 +189,34 @@ impl Hands for Game {
     fn write(&mut self, text: &str) {
         let window = self.window();
         for letter in text.chars() {
+            let key_code = match letter {
+                'i' => KeyCode::KeyI,
+                'q' => KeyCode::KeyQ,
+                'w' => KeyCode::KeyW,
+                'e' => KeyCode::KeyE,
+                _ => KeyCode::KeyA,
+            };
             let text: String = letter.into();
-            self.send(KeyboardInput {
-                key_code: KeyCode::KeyA,
-                logical_key: Key::Character(text.as_str().into()),
-                state: ButtonState::Pressed,
-                text: Some(text.as_str().into()),
-                repeat: false,
-                window,
-            });
-            self.steps(1);
+            for state in [ButtonState::Pressed, ButtonState::Released] {
+                self.send(KeyboardInput {
+                    key_code,
+                    logical_key: Key::Character(text.as_str().into()),
+                    state,
+                    text: state.is_pressed().then(|| text.as_str().into()),
+                    repeat: false,
+                    window,
+                });
+                self.steps(1);
+            }
         }
     }
 
     fn press(&mut self, key: KeyCode) {
+        self.key(key, ButtonState::Pressed);
+        self.key(key, ButtonState::Released);
+    }
+
+    fn key(&mut self, key: KeyCode, state: ButtonState) {
         let window = self.window();
         let logical_key = match key {
             KeyCode::Backspace => Key::Backspace,
@@ -186,17 +225,15 @@ impl Hands for Game {
             KeyCode::Tab => Key::Tab,
             _ => Key::Dead(None),
         };
-        for state in [ButtonState::Pressed, ButtonState::Released] {
-            self.send(KeyboardInput {
-                key_code: key,
-                logical_key: logical_key.clone(),
-                state,
-                text: None,
-                repeat: false,
-                window,
-            });
-            self.steps(2);
-        }
+        self.send(KeyboardInput {
+            key_code: key,
+            logical_key,
+            state,
+            text: None,
+            repeat: false,
+            window,
+        });
+        self.steps(2);
     }
 
     fn click_text(&mut self, text: &str) {
@@ -335,6 +372,156 @@ fn write_name_and_password() {
     game.click_text("Play");
     game.steps(5);
     assert_eq!(*game.resource::<State<AppState>>().get(), AppState::Playing);
+}
+
+#[test]
+fn who_writes_does_not_play() {
+    let mut game = start_online();
+    game.press(KeyCode::Enter);
+    assert!(game.shows("Globale: _"));
+    game.write("qwei");
+    assert!(game.shows("Globale: qwei_"));
+    assert_eq!(game.resource::<Aiming>().0, None);
+    assert!(!game.resource::<InventoryWindow>().is_open);
+
+    // TAB chooses who reads, and does not show the people.
+    game.key(KeyCode::Tab, ButtonState::Pressed);
+    assert!(game.shows("Gruppo: qwei_") && !game.shows("stanno giocando"));
+    game.key(KeyCode::Tab, ButtonState::Released);
+    game.press(KeyCode::Tab);
+    game.press(KeyCode::Enter);
+    let said = SocialCommand::Say {
+        channel: Channel::World,
+        text: "qwei".to_owned(),
+    };
+    assert_eq!(game.resource::<Asked>().0, [said]);
+    assert!(!game.shows("Globale:"));
+
+    // Esc closes one thing at a time.
+    game.press(KeyCode::KeyI);
+    game.press(KeyCode::Enter);
+    game.write("no");
+    game.press(KeyCode::Escape);
+    assert!(!game.shows("Globale:"));
+    assert!(game.resource::<InventoryWindow>().is_open);
+    game.press(KeyCode::Escape);
+    assert!(!game.resource::<InventoryWindow>().is_open);
+    assert_eq!(game.resource::<Asked>().0.len(), 1);
+
+    // The keys work again.
+    game.press(KeyCode::KeyQ);
+    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::Slash));
+}
+
+#[test]
+fn there_is_no_chat_alone() {
+    let mut game = start_playing();
+    game.press(KeyCode::Enter);
+    assert!(!game.shows("Globale:"));
+    game.key(KeyCode::Tab, ButtonState::Pressed);
+    assert!(!game.shows("giocando"));
+}
+
+#[test]
+fn tab_shows_people_and_results() {
+    let mut game = start_online();
+    let me = game.player();
+    let own_name = game.get::<Player>(me).name;
+    let names = ["Anna".to_owned(), own_name.clone()];
+    game.resource_mut::<Roster>().0 = names.to_vec();
+    game.steps(2);
+    assert!(!game.shows("2 persone stanno giocando"));
+    game.key(KeyCode::Tab, ButtonState::Pressed);
+    assert!(game.shows("2 persone stanno giocando"));
+    game.steps(2);
+    game.click_text("Invita");
+    let invited = SocialCommand::Invite {
+        name: "Anna".to_owned(),
+    };
+    assert_eq!(game.resource::<Asked>().0, [invited]);
+
+    // More people than the table can hold.
+    game.resource_mut::<Roster>().0 = (0..45).map(|index| format!("Persona {index}")).collect();
+    game.steps(2);
+    assert!(game.shows("Persona 39") && !game.shows("Persona 40"));
+    assert!(game.shows("e altri 5"));
+    game.key(KeyCode::Tab, ButtonState::Released);
+    assert!(!game.shows("stanno giocando"));
+
+    // In a battle the table is another one.
+    game.set(me, Team::Blue);
+    game.resource_mut::<Battle>().phase = Phase::Fighting;
+    let line = |name: &str, team, kills| Standing {
+        name: name.to_owned(),
+        team,
+        score: Score {
+            kills,
+            damage: 1234.4,
+            ..default()
+        },
+    };
+    game.resource_mut::<Standings>().0 = vec![
+        line(&own_name, Team::Blue, 3),
+        line("Avversario", Team::Red, 0),
+    ];
+    game.steps(2);
+    assert!(!game.shows("Uccisioni"));
+    game.key(KeyCode::Tab, ButtonState::Pressed);
+    for text in ["Uccisioni", "Azzurri", "Rossi", "Avversario", "1234"] {
+        assert!(game.shows(text), "{text} is on the screen");
+    }
+    game.key(KeyCode::Tab, ButtonState::Released);
+    assert!(!game.shows("Uccisioni"));
+
+    // At the end it opens by itself.
+    game.resource_mut::<Battle>().phase = Phase::Over(Some(Team::Blue));
+    game.steps(2);
+    assert!(game.shows("Uccisioni"));
+}
+
+/// Where something of the interface is.
+fn area(game: &Game, entity: Entity) -> Rect {
+    let node = game.get::<ComputedNode>(entity);
+    let middle = game.get::<UiGlobalTransform>(entity).translation;
+    Rect::from_center_size(middle, node.size())
+}
+
+#[test]
+fn inventory_and_map_fit_together() {
+    let mut game = start_playing();
+    game.press(KeyCode::KeyI);
+    let slot = game.slot(Place::Equipped(Slot::Helmet));
+    game.click(slot, MouseButton::Left);
+    game.steps(3);
+    let world = game.app.world_mut();
+    let map = world
+        .query_filtered::<Entity, With<Minimap>>()
+        .single(world)
+        .unwrap();
+    let slots: Vec<Entity> = world
+        .query_filtered::<Entity, With<ItemSlot>>()
+        .iter(world)
+        .collect();
+    let screen = Rect::new(0.0, 0.0, 1280.0, 720.0);
+    let map = area(&game, map);
+    assert!(screen.contains(map.min) && screen.contains(map.max));
+    assert!(!slots.is_empty());
+    for slot in slots {
+        // The windows are the ancestors that have a color.
+        let mut window = area(&game, slot);
+        let mut entity = slot;
+        while game.has::<ChildOf>(entity) {
+            entity = game.get::<ChildOf>(entity).parent();
+            if game.has::<BackgroundColor>(entity) {
+                window = window.union(area(&game, entity));
+            }
+        }
+        assert!(
+            window.intersect(map).is_empty(),
+            "{window:?} covers {map:?}"
+        );
+        assert!(screen.contains(window.min) && screen.contains(window.max));
+    }
 }
 
 #[test]
