@@ -37,7 +37,7 @@ use bevy::{
     window::{ExitCondition, PrimaryWindow, WindowResolution},
     winit::WinitPlugin,
 };
-use drago::{
+use drago_client::{
     ClientPlugin, RulesPlugin,
     actors::{
         ActorKind, Faction, Mover, Player, Position,

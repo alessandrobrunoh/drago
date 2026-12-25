@@ -23,7 +23,7 @@ use bevy::{
     window::{ExitCondition, PrimaryWindow, WindowResolution},
     winit::WinitPlugin,
 };
-use drago::{
+use drago_client::{
     ClientPlugin, RulesPlugin,
     actors::{
         ActorKind, Mover, Player, Position,
@@ -611,7 +611,7 @@ fn go_to_camp(world: &mut World, kind: ActorKind, distance: f32) {
         .expect("a camp of this kind");
     let position = (0..32)
         .map(|step| camp.position + Vec2::from_angle(step as f32 * 0.2) * distance)
-        .find(|spot| map.is_walkable(drago::world::grid::tile_of(*spot)))
+        .find(|spot| map.is_walkable(drago_client::world::grid::tile_of(*spot)))
         .unwrap_or(camp.position);
     place_player(world, position);
     set_health::<Player>(world, 4000.0);
@@ -661,7 +661,7 @@ fn dragon_casts(world: &mut World, spell: SpellId) {
         .expect("the dragon exists");
     world
         .entity_mut(caster)
-        .remove::<drago::combat::cast::Casting>();
+        .remove::<drago_client::combat::cast::Casting>();
     // The others wait, or one of them would cover the spell in the picture.
     let mut cooldowns = world.get_mut::<Cooldowns>(caster).unwrap();
     cooldowns.clear();

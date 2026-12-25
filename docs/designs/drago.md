@@ -102,8 +102,16 @@ Sono obiettivi. Le misure fatte finora sono in "Memoria durante il gioco" e
 
 Questo documento descrive la prima versione, per un solo giocatore. Multiplayer,
 login e salvataggi sono arrivati dopo e sono descritti in
-[multiplayer.md](multiplayer.md). Con loro i file delle regole sono passati da
-`src/` a `crates/rules/src/`.
+[multiplayer.md](multiplayer.md).
+
+Gli elenchi dei file riportano la disposizione di allora. Oggi ciò che era in
+`src/` si trova in:
+
+*   `crates/content/src/`: spell, oggetti e personaggi, un file ciascuno, come
+    descritto in [content.md](content.md).
+*   `crates/rules/src/`: le regole.
+*   `crates/client/src/`: disegno, interfaccia, suoni e comandi.
+*   `apps/client/`: l'avvio, `assets/` ed `examples/`.
 
 *   **Multiplayer.** Nella prima versione il gioco è offline.
 *   **Armature visibili sul personaggio.** Solo l'arma cambia l'aspetto. Rendere

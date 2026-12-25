@@ -178,10 +178,10 @@ fn lookups() -> String {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    if !Path::new("src/render").exists() {
+    if !Path::new("crates/client/src/render").exists() {
         return Err("run this tool from the game's folder".into());
     }
-    let output = Path::new("assets/atlas");
+    let output = Path::new("apps/client/assets/atlas");
     fs::create_dir_all(output)?;
     let mut table = String::from(
         "//! Position of every frame. Written by `tools/atlas`: do not edit.\n\n\
@@ -225,7 +225,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         table,
         "\n/// Width and height of each image, in the order of `Sheet`.\n#[rustfmt::skip]\npub const SHEET_SIZES: [(u16, u16); 4] = {sizes:?};"
     )?;
-    fs::write("src/render/frames.rs", table)?;
+    fs::write("crates/client/src/render/frames.rs", table)?;
     RgbaImage::from_fn(48, palette::ALL.len() as u32 * 16, |x, y| {
         let [r, g, b] = palette::ALL[(y / 16) as usize][(x / 16) as usize];
         Rgba([r, g, b, 255])

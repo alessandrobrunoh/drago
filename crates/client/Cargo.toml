@@ -1,0 +1,34 @@
+[package]
+name = "drago-client"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# Only 2D, UI, windowing, UI picking and WAV sounds: no 3D, gamepad, Linux or web support.
+bevy = { workspace = true, features = [
+    "std",
+    "default_app",
+    "multi_threaded",
+    "bevy_winit",
+    "default_font",
+    "2d_bevy_render",
+    "ui_bevy_render",
+    "bevy_picking",
+    "ui_picking",
+    "bevy_audio",
+    "wav",
+] }
+# Single player runs the rules here: the client also needs the server's features.
+bevy_replicon = { workspace = true, features = ["client"] }
+bevy_replicon_renet = { workspace = true, features = ["client"] }
+drago-rules.workspace = true
+# Only for the login, in HTTPS unless the server is on this computer.
+ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
+
+[dev-dependencies]
+drago-server-lib.workspace = true
+
+[lints]
+workspace = true

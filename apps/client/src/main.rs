@@ -4,7 +4,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use bevy::{prelude::*, window::WindowResolution};
-use drago::{
+use drago_client::{
     ClientPlugin, RulesPlugin,
     audio::SoundPlugin,
     config::MAP_SEED,

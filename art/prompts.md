@@ -2,7 +2,7 @@
 
 Dalla radice del progetto eseguire `cargo run --manifest-path tools/atlas/Cargo.toml`.
 Il codice disegna i fotogrammi, salva la tavolozza in `art/palette.png`, compone
-i quattro fogli in `assets/atlas` e scrive le coordinate in `src/render/frames.rs`.
+i quattro fogli in `apps/client/assets/atlas` e scrive le coordinate in `crates/client/src/render/frames.rs`.
 I fogli sono larghi 2048 px. Le dimensioni qui sotto sono quelle delle **celle
 prima del ritaglio**: lo strumento elimina i margini vuoti e corregge il punto
 di ancoraggio, tranne per le icone che restano intere.

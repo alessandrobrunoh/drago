@@ -1,11 +1,11 @@
 import re,os
 from PIL import Image
 out=os.environ['DELTA_SCRATCH_DIR']+'/'
-table=open('src/render/frames.rs').read()
+table=open('crates/client/src/render/frames.rs').read()
 sprites={}
 for group,n,r,block in re.findall(r'pub static (\w+): \[\[Frame; (\d+)\]; (\d+)\] = \[(.*?)\n\];',table,re.S):
     if group in ('BODIES','DRAGON','TILES','SPARKS'):
-        atlas=Image.open('assets/atlas/'+dict(BODIES='characters',DRAGON='dragon',TILES='environment',SPARKS='effects')[group]+'.png').convert('RGBA')
+        atlas=Image.open('apps/client/assets/atlas/'+dict(BODIES='characters',DRAGON='dragon',TILES='environment',SPARKS='effects')[group]+'.png').convert('RGBA')
     for i,coords in enumerate(re.findall(r'f\(([^)]+)\)',block)):
         x,y,w,h,ax,ay=map(int,coords.split(','))
         sprites[group,i//int(n),i%int(n)]=(atlas.crop((x,y,x+w,y+h)),ax,ay)
@@ -163,7 +163,7 @@ def check():
                   (max(im.width-x for im,x,y in group),max(im.height-y for im,x,y in group)))
     sizes=eval(re.search(r'SHEET_SIZES: .*? = (.*);',table)[1],{'__builtins__':{}})
     for name,size in zip(('characters','dragon','environment','effects'),sizes):
-        atlas=Image.open('assets/atlas/'+name+'.png')
+        atlas=Image.open('apps/client/assets/atlas/'+name+'.png')
         assert atlas.size==size and size[0]==2048 and size[1]<=4096
         print(name,size, len(atlas.getcolors(100000)), 'rgba colors')
 if __name__=='__main__':

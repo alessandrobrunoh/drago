@@ -23,7 +23,7 @@ use bevy::{
     window::{ExitCondition, WindowResolution},
     winit::WinitPlugin,
 };
-use drago::{
+use drago_client::{
     ClientPlugin, RulesPlugin,
     actors::{Actor, ActorKind, Mover, Player, Position, enemies::Minion},
     combat::{

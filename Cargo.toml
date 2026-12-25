@@ -1,5 +1,8 @@
 [workspace]
-members = ["crates/content", "crates/macros", "crates/rules", "crates/server"]
+resolver = "3"
+members = ["apps/*", "crates/*"]
+# What `cargo run` starts.
+default-members = ["apps/client"]
 exclude = ["tools/atlas", "tools/sounds"]
 
 [workspace.package]
@@ -10,54 +13,17 @@ rust-version = "1.98"
 bevy = { version = "=0.20.1", default-features = false }
 bevy_replicon = { version = "0.45.11", default-features = false, features = ["server"] }
 bevy_replicon_renet = { version = "0.21.1", default-features = false, features = ["renet_netcode"] }
+drago-client = { path = "crates/client" }
 drago-content = { path = "crates/content" }
 drago-macros = { path = "crates/macros" }
 drago-rules = { path = "crates/rules" }
+drago-server-lib = { path = "crates/server" }
 serde = { version = "1", features = ["derive"] }
 
 [workspace.lints.clippy]
 # The parameters of a system are its dependencies: Bevy provides them.
 too_many_arguments = "allow"
 type_complexity = "allow"
-
-[package]
-name = "drago"
-version = "0.1.0"
-edition.workspace = true
-rust-version.workspace = true
-publish = false
-
-[dependencies]
-# Only 2D, UI, windowing, UI picking and WAV sounds: no 3D, gamepad, Linux or web support.
-bevy = { workspace = true, features = [
-    "std",
-    "default_app",
-    "multi_threaded",
-    "bevy_winit",
-    "default_font",
-    "2d_bevy_render",
-    "ui_bevy_render",
-    "bevy_picking",
-    "ui_picking",
-    "bevy_audio",
-    "wav",
-] }
-# Single player runs the rules here: the client also needs the server's features.
-bevy_replicon = { workspace = true, features = ["client"] }
-bevy_replicon_renet = { workspace = true, features = ["client"] }
-drago-rules.workspace = true
-# Only for the login, in HTTPS unless the server is on this computer.
-ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
-
-[dev-dependencies]
-drago-server = { path = "crates/server" }
-
-[features]
-# Faster rebuilds during development. Never enable it for a release build.
-dev = ["bevy/dynamic_linking"]
-
-[lints]
-workspace = true
 
 [profile.dev]
 opt-level = 1

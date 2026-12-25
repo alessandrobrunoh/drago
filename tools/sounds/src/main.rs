@@ -12,7 +12,7 @@ mod synth;
 
 use synth::{Clip, RATE};
 
-const FOLDER: &str = "assets/sounds";
+const FOLDER: &str = "apps/client/assets/sounds";
 
 /// Name of the file, sound, and loudest point from 0 to 1.
 type Entry = (&'static str, fn() -> Clip, f32);

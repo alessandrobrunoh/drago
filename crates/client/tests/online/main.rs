@@ -2,7 +2,7 @@
 
 mod crowd;
 mod network;
-#[path = "../../crates/server/tests/common/mod.rs"]
+#[path = "../../../server/tests/common/mod.rs"]
 mod postgres;
 mod saves;
 
@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 use bevy_replicon::prelude::{SendTargets, ToClients};
-use drago::{
+use drago_client::{
     actors::{
         Mover, Position,
         dragon::{Dragon, DragonPhase, DragonState},
@@ -162,7 +162,9 @@ fn two_people_fight_the_same_dragon() {
     net.until("Bruno sees the open chest", |net| {
         let world = net.people[bruno].0.world();
         world.resource::<DragonState>().phase == DragonPhase::Gone
-            && world.resource::<drago::items::chest::Chest>().is_unlocked
+            && world
+                .resource::<drago_client::items::chest::Chest>()
+                .is_unlocked
     });
 }
 
@@ -484,7 +486,7 @@ fn who_is_not_fighting_leaves_at_once() {
     // Waiting for a battle is not fighting.
     net.people[0].ask(SocialCommand::JoinBattle);
     net.until("Anna is in the queue", |net| {
-        net.on_server::<drago::battle::Queued>(1).is_some()
+        net.on_server::<drago_client::battle::Queued>(1).is_some()
     });
     net.people.remove(0);
     net.until("Anna is gone", |net| find(&mut net.server, 1).is_none());

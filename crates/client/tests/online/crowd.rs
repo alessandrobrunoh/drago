@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
-use drago::{
+use drago_client::{
     actors::{Position, player::PlayerCommand},
     battle::Team,
     combat::{

@@ -468,7 +468,7 @@ mod tests {
 
     #[test]
     fn every_sound_has_its_file() {
-        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/sounds");
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/client/assets/sounds");
         for sound in Sound::ALL {
             let file = folder.join(sound.file()).with_extension("wav");
             assert!(file.is_file(), "{} is missing", file.display());

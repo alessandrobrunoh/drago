@@ -1,7 +1,7 @@
 //! The whole game, drawing included, played with mouse and keyboard. Only the
 //! window is missing: its events are written by hand.
 
-#[path = "../crates/rules/tests/common/mod.rs"]
+#[path = "../../rules/tests/common/mod.rs"]
 mod common;
 
 use std::time::Duration;
@@ -24,7 +24,7 @@ use bevy::{
 };
 use bevy_replicon::prelude::FromClient;
 use common::{ARENA, Game, START};
-use drago::{
+use drago_client::{
     ClientPlugin, RulesPlugin,
     actors::{ActorKind, Facing, Player, Position},
     battle::{Battle, Phase, Score, Standing, Standings, Team},
@@ -61,6 +61,10 @@ fn start() -> Game {
             .set(WindowPlugin {
                 primary_window: Some(window),
                 exit_condition: ExitCondition::DontExit,
+                ..default()
+            })
+            .set(AssetPlugin {
+                file_path: concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/client/assets").into(),
                 ..default()
             })
             .disable::<WinitPlugin>()

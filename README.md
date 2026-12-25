@@ -112,6 +112,18 @@ Nell'inventario gli oggetti si trascinano. Un clic destro li indossa o li toglie
 un clic sinistro mostra la scheda. Lì si sceglie la spell di elmo, armatura e
 scarpe.
 
+## Com'è diviso il codice
+
+| Cartella | Contenuto |
+|---|---|
+| `apps/client`, `apps/server` | I due programmi: solo l'avvio, più immagini e suoni del gioco |
+| `crates/macros` | Gli attributi `#[item]`, `#[spell]` e gli altri |
+| `crates/content` | Oggetti, spell, stati e personaggi |
+| `crates/rules` | Le regole, uguali per server e partita in solitaria |
+| `crates/client` | Disegno, interfaccia, suoni, comandi, collegamento al server |
+| `crates/server` | Accessi, personaggi salvati, database |
+| `tools` | Programmi che creano immagini e suoni, e che preparano le copie da mandare |
+
 ## Dove cambiare le cose
 
 | File | Contenuto |
@@ -173,7 +185,7 @@ Il video richiede `ffmpeg`. Per rifarne solo una parte:
 
 ## Grafica
 
-Le immagini in `assets/atlas` sono create da `tools/atlas`, un progetto separato:
+Le immagini in `apps/client/assets/atlas` sono create da `tools/atlas`, un progetto separato:
 
 ```sh
 cargo run --manifest-path tools/atlas/Cargo.toml
@@ -183,11 +195,12 @@ Ogni soggetto è disegnato dal codice finché non c'è un'immagine che lo
 sostituisce in `art/source`. Nomi, misure e richieste per generare le immagini
 sono in [art/prompts.md](art/prompts.md).
 
-Il carattere è Jersey 10, con licenza OFL (`assets/fonts/OFL.txt`).
+Il carattere è Jersey 10, con licenza OFL
+(`apps/client/assets/fonts/OFL.txt`).
 
 ## Suoni
 
-I file in `assets/sounds` sono calcolati da `tools/sounds`, un altro progetto
+I file in `apps/client/assets/sounds` sono calcolati da `tools/sounds`, un altro progetto
 separato. Non usa registrazioni né librerie:
 
 ```sh

@@ -30,7 +30,7 @@ game() {
         mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
         cp tools/Info.plist "$app/Contents/"
         cp target/release/drago "$app/Contents/MacOS/"
-        cp -R assets "$app/Contents/Resources/"
+        cp -R apps/client/assets "$app/Contents/Resources/"
         # The game looks for the images next to the program.
         ln -s ../Resources/assets "$app/Contents/MacOS/assets"
         codesign --force --sign - "$app"
@@ -42,7 +42,7 @@ game() {
         rm -rf "$folder"
         mkdir -p "$folder"
         cp target/release/drago.exe "$folder/"
-        cp -R assets "$folder/"
+        cp -R apps/client/assets "$folder/"
         echo "pronto: $folder"
         ;;
     *)

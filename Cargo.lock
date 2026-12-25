@@ -2560,10 +2560,18 @@ name = "drago"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "drago-client",
+]
+
+[[package]]
+name = "drago-client"
+version = "0.1.0"
+dependencies = [
+ "bevy",
  "bevy_replicon",
  "bevy_replicon_renet",
  "drago-rules",
- "drago-server",
+ "drago-server-lib",
  "ureq",
 ]
 
@@ -2599,6 +2607,15 @@ dependencies = [
 
 [[package]]
 name = "drago-server"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "drago-rules",
+ "drago-server-lib",
+]
+
+[[package]]
+name = "drago-server-lib"
 version = "0.1.0"
 dependencies = [
  "argon2",

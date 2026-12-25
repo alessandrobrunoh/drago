@@ -13,7 +13,7 @@ use std::{
 };
 
 use bevy::{prelude::*, state::app::StatesPlugin};
-use drago::{
+use drago_client::{
     RulesPlugin, SoloPlugin,
     actors::{Mover, Player, Position, player::PlayerCommand},
     battle::{Battle, Phase},
