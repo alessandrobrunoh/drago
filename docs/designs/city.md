@@ -69,6 +69,8 @@ artigiani sono due.
     e i materiali restano al giocatore.
 *   Anche la Lancia del drago si può creare, ma dall'artigiano normale servono le
     scaglie, che si trovano solo nella cassa del drago.
+*   La scheda di un oggetto creato dice "Creato da" e il nome di chi l'ha creato. Il
+    nome resta lo stesso anche quando l'oggetto passa a un'altra persona.
 *   La ricetta si scrive dentro `#[item]`, con oggetti e quantità. Una ricetta
     sbagliata, per esempio con un oggetto che non esiste o con quantità zero, ferma
     la compilazione con un messaggio chiaro.
@@ -121,7 +123,8 @@ artigiani sono due.
 
 ## Non-Goals
 
-*   **Monete, mercato e scambi tra giocatori.**
+*   **Monete, mercato e scambi tra giocatori.** Un giorno gli oggetti si potranno
+    scambiare o perdere alla morte. Qui si prepara solo la firma di chi li ha creati.
 *   **Livelli di esperienza** nella raccolta o nella creazione. Conta solo
     l'attrezzo.
 *   **Materiali lavorati in più passaggi**, come legno che diventa assi.
@@ -160,7 +163,9 @@ combattimento: una scheda per ogni tier.
 *   **When**: apre il menu dell'artigiano normale, legge cosa manca, lo raccoglie,
     torna e preme "Crea".
 *   **Then**: la prima volta il pulsante era spento e la scheda mostrava i pezzi
-    mancanti. Ora i materiali della ricetta spariscono dalla borsa e compare l'elmo.
+    mancanti. Ora i materiali della ricetta spariscono dalla borsa e compare l'elmo. La
+    sua scheda dice "Creato da" e il nome del personaggio. Se passa a un'altra persona
+    attraverso la cassa del drago, anche lei legge quel nome.
 
 ### CUJ 4: Raccogliere più in fretta
 
@@ -294,6 +299,34 @@ materiali si sommano fino a 99 per posto, poi se ne occupa un altro.
     sparisce, non ogni pezzo aggiunto: se un giorno ci saranno gli scambi, andrà
     rivisto.
 
+### Creato da
+
+Ogni oggetto salvato sul server ha già un numero unico, che lo segue da un
+proprietario all'altro. Chi crea un oggetto aggiunge la sua firma: `Item` riceve il
+campo facoltativo `created_by`, con il nome del personaggio.
+
+*   La firma la scrive il server quando esegue `Craft`. Il client non invia nessun nome,
+    quindi non può firmare per un altro. Dopo la creazione non cambia più.
+*   Firmano entrambi gli artigiani. Il limite: la firma dice chi ha creato l'oggetto,
+    non che abbia raccolto i materiali.
+*   Hanno la firma armi, vestiti e attrezzi creati. I materiali no: si sommano in
+    mucchi, e quelli di persone diverse si mescolano.
+*   Restano senza firma gli oggetti iniziali, quelli presi dai nemici o dalla cassa e
+    quelli già salvati. Nella loro scheda la riga non compare.
+*   In solitaria il personaggio non ha un nome, quindi la scheda dice "Creato da te".
+*   Si salva il nome, non il numero del personaggio. Così la scheda si legge senza
+    chiedere altro al server, anche se chi ha creato l'oggetto non è collegato. Oggi un
+    nome non si può cambiare. Se un giorno si potrà, le firme già scritte terranno
+    quello vecchio.
+*   `Item` oggi si copia liberamente (`Copy`), e un testo di lunghezza libera lo
+    impedirebbe. Un nome ha al massimo 16 lettere semplici, quindi la firma le tiene in
+    uno spazio fisso.
+*   Nel database la tabella `items` riceve la colonna `created_by`, vuota per ciò che è
+    già salvato. Si scrive quando nasce la riga e non si aggiorna mai.
+
+Anche le spell scelte restano nell'oggetto e passano di mano con lui. Le descrive il
+documento del combattimento.
+
 ### Città
 
 La città occupa un cerchio di raggio 20 caselle attorno alla partenza attuale. Lì non
@@ -358,7 +391,7 @@ gratis restano a chi li ha.
 3.  Il client invia `Craft(oggetto)`, dove l'oggetto è già quello del tier scelto. Il
     server controlla nell'ordine: segno presente, oggetto con ricetta, materiali
     presenti (solo dall'artigiano normale), posto nella borsa.
-4.  Tolti i materiali e aggiunto l'oggetto in un solo passo. Il posto si controlla
+4.  Tolti i materiali e aggiunto l'oggetto firmato in un solo passo. Il posto si controlla
     dopo aver tolto i materiali, perché possono liberarne uno. Se qualcosa manca non
     cambia nulla.
 5.  Oltre 4 caselle, alla morte, all'inizio di una battaglia o con Esc il segno
@@ -639,6 +672,8 @@ Ogni fase si chiude quando il criterio indicato è soddisfatto.
     unito prima della fase 3, che tocca gli stessi file.
 *   Anche il combattimento aggiunge una migrazione del database. Chi arriva secondo
     prende il numero successivo.
+*   Tutti e due i lavori cambiano `Item`, `storage.rs` e la scheda dell'oggetto: qui
+    quantità e firma, là le spell scelte. Chi arriva secondo parte dal codice del primo.
 
 ### Target Files to Create/Modify
 
@@ -665,8 +700,8 @@ Ogni fase si chiude quando il criterio indicato è soddisfatto.
 | File | Azione | Che cosa e perché |
 |---|---|---|
 | `crates/rules/src/config.rs` | Modificare | Raggio della città, pezzi per punto, tempi di ritorno, tabella dei secondi per pezzo, 99 pezzi per posto, 5 scaglie. |
-| `crates/rules/src/items/inventory.rs` | Modificare | Quantità in `Item`, quinto posto indossabile, `add` che riempie i mucchi, unione di due mucchi quando si trascina. Funzioni nuove: quanti pezzi si hanno, togliere pezzi, dove andrebbe un oggetto. Il mucchio che riceve tiene il suo numero unico. |
-| `crates/rules/src/items/crafting.rs` | Creare | `AtCrafter(NpcId)`. Creazione su una copia della borsa, che sostituisce quella vera solo se tutto riesce: così non può restare a metà. Usa i pezzi nella borsa, non ciò che si indossa. Chiude il menu oltre 4 caselle o alla morte. |
+| `crates/rules/src/items/inventory.rs` | Modificare | Quantità e firma in `Item`, che resta `Copy`. La firma viaggia in rete, il numero unico no, come oggi. Quinto posto indossabile, `add` che riempie i mucchi, unione di due mucchi quando si trascina. Funzioni nuove: quanti pezzi si hanno, togliere pezzi, dove andrebbe un oggetto. Il mucchio che riceve tiene il suo numero unico. |
+| `crates/rules/src/items/crafting.rs` | Creare | `AtCrafter(NpcId)`. Creazione su una copia della borsa, che sostituisce quella vera solo se tutto riesce: così non può restare a metà. Firma l'oggetto con il nome in `Player`. Usa i pezzi nella borsa, non ciò che si indossa. Chiude il menu oltre 4 caselle o alla morte. |
 | `crates/rules/src/items/chest.rs` | Modificare | Un mucchio di 5 scaglie al posto della Lancia. |
 | `crates/rules/src/items/mod.rs` | Modificare | Modulo e sistemi nuovi. |
 | `crates/rules/src/world/city.rs` | Creare | `City`: centro, edifici, artigiani e porte. Costruisce la città sopra la mappa e sceglie, tra le caselle davanti alla porta, quelle che danno pietra o metallo. Dice se un punto è al sicuro. |
@@ -689,8 +724,8 @@ Ogni fase si chiude quando il criterio indicato è soddisfatto.
 
 | File | Azione | Che cosa e perché |
 |---|---|---|
-| `crates/server/migrations/0002_item_quantity.sql` | Creare | Colonna `quantity`, da 1 a 99, con valore 1 per le righe esistenti. |
-| `crates/server/src/storage.rs` | Modificare | Scrive e legge la quantità. Una quantità non valida ferma l'accesso, come un oggetto sconosciuto. |
+| `crates/server/migrations/0002_crafted_items.sql` | Creare | Colonna `quantity`, da 1 a 99, con valore 1 per le righe esistenti. Colonna `created_by`, facoltativa, vuota per le righe esistenti. |
+| `crates/server/src/storage.rs` | Modificare | Scrive e legge quantità e firma. La firma non è tra le colonne aggiornate quando la riga esiste già. Una quantità o una firma non valida ferma l'accesso, come un oggetto sconosciuto. |
 | `crates/server/src/records.rs` | Modificare | Chi raccoglie si salva al massimo ogni 2 secondi. Il numero unico si assegna comunque subito, perché il salvataggio periodico lo richiede. |
 | `crates/server/src/people.rs` | Modificare | Chi perde la connessione smette di raccogliere e chiude il menu. |
 
@@ -699,7 +734,7 @@ Ogni fase si chiude quando il criterio indicato è soddisfatto.
 | File | Azione | Che cosa e perché |
 |---|---|---|
 | `crates/client/src/input.rs` | Modificare | Il puntatore riconosce artigiani e punti di raccolta. L'artigiano risponde a entrambi i tasti, il punto solo al sinistro. Prima vengono nemici, oggetti a terra e cassa. Chi è al sicuro non si può puntare come nemico. Avvisi per borsa piena e punto esaurito. |
-| `crates/client/src/ui/item_card.rs` | Creare | La scheda di un oggetto, tolta da `view.rs`, così la usano inventario e artigiani. Mostra tier, attrezzi e materiali. |
+| `crates/client/src/ui/item_card.rs` | Creare | La scheda di un oggetto, tolta da `view.rs`, così la usano inventario e artigiani. Mostra tier, attrezzi, materiali e "Creato da", se c'è la firma. |
 | `crates/client/src/ui/crafting.rs` | Creare | La finestra: lista per tipo, scelta del tier, ricetta con "ne hai 3 di 8", pulsante "Crea". La scheda scorre se è più alta dello schermo. |
 | `crates/client/src/ui/inventory/view.rs` | Modificare | Quinto riquadro, quantità sull'icona, scheda condivisa. |
 | `crates/client/src/ui/inventory/hands.rs` | Modificare | Il clic destro indossa solo ciò che ha un posto, e dalla cassa riempie prima i mucchi. |
@@ -737,13 +772,13 @@ Ogni fase si chiude quando il criterio indicato è soddisfatto.
 
 | File | Azione | Che cosa controlla |
 |---|---|---|
-| `crates/rules/tests/crafting.rs` | Creare | CUJ 1, 3 e 5: gratis e no, da lontano, senza materiali, borsa piena, posto liberato dai materiali consumati. |
+| `crates/rules/tests/crafting.rs` | Creare | CUJ 1, 3 e 5: gratis e no, da lontano, senza materiali, borsa piena, posto liberato dai materiali consumati. Firma con entrambi gli artigiani, uguale dopo un passaggio dalla cassa a un'altra persona. Nessuna firma su materiali e oggetti trovati. |
 | `crates/rules/tests/gathering.rs` | Creare | CUJ 2, 4 e 5: tempi della tabella, interruzioni, due persone sull'ultimo pezzo, ritorno, cambio di attrezzo a metà. |
 | `crates/rules/tests/city.rs` | Creare | CUJ 6: colpi da dentro, da fuori e già partiti, nemico al confine, drago e basi invariati. |
 | `crates/rules/tests/world.rs` | Modificare | Impronta divisa tra fuori e dentro la città, caselle tutte raggiungibili, quantità minime di punti per materiale e tier. |
 | `crates/rules/tests/inventory.rs` | Modificare | Mucchi: somma, limite di 99, unione, conteggio. Nessun pezzo si crea o si perde. |
 | `crates/rules/tests/dragon.rs`, `crates/rules/tests/party.rs` | Modificare | Si aspettano la Lancia nella cassa: ora le scaglie. |
-| `crates/server/tests/storage.rs` | Modificare | Quantità salvata e riletta, e righe scritte prima della migrazione. |
+| `crates/server/tests/storage.rs` | Modificare | Quantità e firma salvate e rilette, anche dopo un cambio di proprietario, e righe scritte prima della migrazione. |
 | `crates/client/tests/interface.rs` | Modificare | Menu usato con il mouse, clic destro su un albero che fa camminare, finestre che entrano nello schermo con un riquadro in più. La prova della Lancia dalla cassa usa le scaglie. |
 | `crates/client/tests/online/main.rs`, `crates/client/tests/online/saves.rs` | Modificare | Due persone vedono lo stesso "3/5". I materiali si ritrovano dopo un riavvio. |
 
@@ -752,7 +787,7 @@ Ogni fase si chiude quando il criterio indicato è soddisfatto.
 | File | Azione | Che cosa e perché |
 |---|---|---|
 | `README.md` | Modificare | Comandi nuovi, e come si aggiungono materiali, attrezzi e ricette. |
-| `docs/designs/multiplayer.md` | Modificare | La città è una zona sicura. Quantità nei dati salvati. |
+| `docs/designs/multiplayer.md` | Modificare | La città è una zona sicura. Quantità e firma nei dati salvati. |
 | `docs/designs/drago.md` | Modificare | Contenuto della cassa, posti indossabili, partenza in città. Il file ha già modifiche di un altro lavoro, da non perdere. |
 | `docs/designs/content.md` | Modificare | Attributi nuovi, `tier`, `like` e ricette. |
 | `art/prompts.md` | Modificare | Gruppi di immagini nuovi. |
