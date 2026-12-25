@@ -74,7 +74,7 @@ pub(super) fn walk(time: Res<Time>, mut walkers: Walkers) {
 }
 
 /// Pushes overlapping enemies apart, so that a group does not look like one.
-pub(super) fn separate(
+pub(crate) fn separate(
     time: Res<Time>,
     map: Res<Map>,
     mut characters: Query<(&mut Position, &Body, &Faction), Without<Dead>>,

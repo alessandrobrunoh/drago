@@ -5,6 +5,7 @@ use bevy::prelude::*;
 pub mod chunks;
 pub mod generate;
 pub mod grid;
+pub mod island;
 pub mod iso;
 pub mod pathfinding;
 pub mod random;

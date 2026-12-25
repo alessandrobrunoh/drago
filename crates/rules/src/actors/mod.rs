@@ -15,6 +15,7 @@ pub use player::Player;
 
 use crate::{
     GameSet,
+    battle::Team,
     combat::{
         cast::Cooldowns,
         damage::{Health, Power},
@@ -23,6 +24,7 @@ use crate::{
         status::Statuses,
     },
     net::Online,
+    social::Party,
     state::AppState,
 };
 
@@ -48,11 +50,53 @@ pub enum Faction {
     Enemies,
 }
 
+/// What decides who helps whom. In a query it is [`Allegiance`].
+#[derive(Clone, Copy, Debug)]
+pub struct Stance {
+    entity: Entity,
+    faction: Faction,
+    party: Option<Party>,
+    team: Option<Team>,
+}
+
+pub type Allegiance = (
+    Entity,
+    &'static Faction,
+    Option<&'static Party>,
+    Option<&'static Team>,
+);
+
+impl From<(Entity, &Faction, Option<&Party>, Option<&Team>)> for Stance {
+    fn from(
+        (entity, faction, party, team): (Entity, &Faction, Option<&Party>, Option<&Team>),
+    ) -> Self {
+        Self {
+            entity,
+            faction: *faction,
+            party: party.copied(),
+            team: team.copied(),
+        }
+    }
+}
+
+impl Stance {
+    pub fn is_in_battle(&self) -> bool {
+        self.team.is_some()
+    }
+}
+
 /// How the second character stands towards the first. Small enemies and dragon
-/// help each other, while every player is alone against everybody.
-pub fn side_of(from: (Entity, Faction), other: (Entity, Faction)) -> Side {
-    let are_companions = from.1 == Faction::Enemies && other.1 == Faction::Enemies;
-    if from.0 == other.0 || are_companions {
+/// help each other. Players help their team during a battle, their party in the
+/// open world, and fight everybody else.
+pub fn side_of(from: Stance, other: Stance) -> Side {
+    let are_companions = if from.team.is_some() || other.team.is_some() {
+        from.team == other.team
+    } else if from.faction == Faction::Enemies {
+        other.faction == Faction::Enemies
+    } else {
+        from.party.is_some() && from.party == other.party
+    };
+    if from.entity == other.entity || are_companions {
         Side::Allied
     } else {
         Side::Hostile

@@ -7,10 +7,12 @@
 use bevy::{ecs::schedule::common_conditions::not, prelude::*};
 
 pub mod actors;
+pub mod battle;
 pub mod combat;
 pub mod config;
 pub mod items;
 pub mod net;
+pub mod social;
 pub mod state;
 pub mod world;
 
@@ -20,7 +22,7 @@ use state::AppState;
 /// Order of the rules inside each simulation step.
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum GameSet {
-    /// Active chunks and equipment.
+    /// Active chunks, equipment, and what people ask each other.
     World,
     /// Player orders and enemy AI.
     Decide,
@@ -65,6 +67,8 @@ impl Plugin for RulesPlugin {
                 actors::ActorsPlugin,
                 combat::CombatPlugin,
                 items::ItemsPlugin,
+                social::SocialPlugin,
+                battle::BattlePlugin,
             ));
     }
 }

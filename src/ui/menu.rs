@@ -12,8 +12,7 @@ use crate::{
     world::grid::Prop,
 };
 
-const CONTROLS: &str =
-    "Clic destro: cammina     Q W E R D F: spell, poi clic sinistro per lanciare     I: inventario";
+const CONTROLS: &str = "Clic destro: cammina     Q W E R D F: spell, poi clic sinistro per lanciare     I: inventario\nCon gli altri     Invio: chat     Tab tenuto premuto: chi gioca e risultati     In alto a destra: battaglia";
 
 /// Picture that shows the frames of a strip in turn.
 #[derive(Component)]

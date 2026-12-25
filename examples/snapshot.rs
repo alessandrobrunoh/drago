@@ -9,13 +9,17 @@ use std::{path::PathBuf, time::Duration};
 use bevy::{
     app::ScheduleRunnerPlugin,
     camera::RenderTarget,
+    input::{
+        ButtonState,
+        keyboard::{Key, KeyboardInput},
+    },
     prelude::*,
     render::{
         render_resource::TextureFormat,
         view::screenshot::{Screenshot, save_to_disk},
     },
     time::TimeUpdateStrategy,
-    window::{ExitCondition, WindowResolution},
+    window::{ExitCondition, PrimaryWindow, WindowResolution},
     winit::WinitPlugin,
 };
 use drago::{
@@ -23,11 +27,13 @@ use drago::{
     actors::{
         ActorKind, Mover, Player, Position,
         dragon::{Dragon, DragonPhase, DragonState},
-        player::PlayerCommand,
+        player::{NewPlayer, PlayerCommand},
     },
+    battle::{Battle, Phase, Score, Standing, Standings, Team, towers::Tower},
     combat::{
         cast::{Aim, CastRequest, Cooldowns},
-        damage::Health,
+        damage::{Health, Shielded},
+        fight::InCombat,
         spells::SpellId,
     },
     config::MAP_SEED,
@@ -37,10 +43,12 @@ use drago::{
         chest::Chest,
         inventory::{Inventory, Item, Place},
     },
+    net::{Controller, Online},
     render::DrawSet,
+    social::{ChatLine, Companion, Companions, Invitation, Party, Roster, Voice},
     state::AppState,
     ui::inventory::InventoryWindow,
-    world::{generate::generate, grid::Map},
+    world::{generate::generate, grid::Map, island::ISLAND},
 };
 
 /// The default window on a screen with double density.
@@ -193,7 +201,213 @@ const SCENES: &[Scene] = &[
         prepare: |world| set_health::<Player>(world, 0.0),
         wait: 1.0,
     },
+    // From here on the game believes it is on a server: the rules stay still,
+    // and the scene shows exactly what is written here.
+    Scene {
+        name: "menu_again",
+        prepare: |world| {
+            world
+                .resource_mut::<NextState<AppState>>()
+                .set(AppState::Menu);
+        },
+        wait: 0.3,
+    },
+    Scene {
+        name: "base",
+        prepare: start_battle,
+        wait: 1.5,
+    },
+    Scene {
+        name: "tower",
+        prepare: |world| {
+            let tower = ISLAND.center;
+            for (index, (player, team)) in fighters(world).into_iter().enumerate() {
+                let side = if team == Team::Blue { 1.0 } else { -1.0 };
+                let spot = tower + Vec2::new(side * 2.6, index as f32 * 0.7 - 3.0);
+                world
+                    .entity_mut(player)
+                    .remove::<Shielded>()
+                    .insert(Position(spot));
+            }
+            let mut battle = world.resource_mut::<Battle>();
+            battle.points = [412, 367];
+            battle.towers = [
+                tower_held(1.0, Some(Team::Blue), false),
+                tower_held(0.45, None, true),
+                tower_held(-0.7, Some(Team::Red), false),
+            ];
+            let me = player(world);
+            world.entity_mut(me).insert(InCombat);
+            tell_companions(world);
+        },
+        wait: 1.0,
+    },
+    Scene {
+        name: "chat",
+        prepare: |world| {
+            let lines = [
+                (Voice::World("Marta".into()), "Qualcuno per una battaglia?"),
+                (Voice::Party("Luca".into()), "Prendiamo la torre in basso"),
+                (Voice::Game, "Ada entra nel gruppo"),
+            ];
+            for (voice, text) in lines {
+                let text = text.to_owned();
+                world.write_message(ChatLine { voice, text });
+            }
+            press_enter(world);
+        },
+        wait: 0.4,
+    },
+    Scene {
+        name: "results",
+        prepare: |world| {
+            press_enter(world);
+            world.resource_mut::<Battle>().phase = Phase::Over(Some(Team::Blue));
+            world.resource_mut::<Battle>().clock = 9.0;
+        },
+        wait: 0.4,
+    },
+    Scene {
+        name: "people",
+        prepare: |world| {
+            set_phase(world, Phase::Gathering, 14.0);
+            world.resource_mut::<Battle>().queued = 3;
+            let start = world.resource::<Map>().start;
+            for (index, (player, _)) in fighters(world).into_iter().enumerate() {
+                let spot = start + Vec2::from_angle(index as f32 * 0.7) * 3.0;
+                let mut player = world.entity_mut(player);
+                player.remove::<(Team, InCombat)>().insert(Position(spot));
+                if index < 3 {
+                    player.insert(Party(1));
+                }
+            }
+            tell_companions(world);
+            world.resource_mut::<Roster>().0 = PEOPLE.map(str::to_owned).to_vec();
+            world.write_message(Invitation {
+                from: "Marta".to_owned(),
+            });
+            world
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(KeyCode::Tab);
+        },
+        wait: 0.8,
+    },
 ];
+
+const PEOPLE: [&str; 9] = [
+    "Ada", "Bruno", "Carla", "Dino", "Elsa", "Franco", "Gina", "Ivo", "Luca",
+];
+
+/// A battle without points lost, in this phase.
+fn set_phase(world: &mut World, phase: Phase, clock: f32) {
+    let mut battle = world.resource_mut::<Battle>();
+    *battle = Battle::default();
+    battle.phase = phase;
+    battle.clock = clock;
+}
+
+/// Two teams in their bases, as a server would describe them.
+fn start_battle(world: &mut World) {
+    world.insert_resource(Online);
+    world
+        .resource_mut::<NextState<AppState>>()
+        .set(AppState::Playing);
+    set_phase(world, Phase::Fighting, 754.0);
+    let mut lines = Vec::new();
+    for (index, name) in PEOPLE.into_iter().enumerate() {
+        let team = Team::ALL[index % 2];
+        let spot = team.base() + Vec2::from_angle(index as f32 * 1.9) * 3.0;
+        let player = NewPlayer {
+            // Number zero is the person in front of the screen.
+            player: Player {
+                id: index as u64,
+                name: name.to_owned(),
+            },
+            controller: Controller(None),
+            position: spot,
+            health: Some(1000.0 - index as f32 * 90.0),
+            inventory: Inventory::default(),
+        };
+        world.spawn((
+            player.into_bundle(),
+            team,
+            Shielded,
+            DespawnOnExit(AppState::Playing),
+        ));
+        lines.push(Standing {
+            name: name.to_owned(),
+            team,
+            score: Score {
+                kills: 9 - index as u16,
+                deaths: index as u16 / 2,
+                damage: 4210.0 - index as f32 * 333.0,
+                healing: index as f32 * 150.0,
+                towers: 2,
+            },
+        });
+    }
+    world.resource_mut::<Standings>().0 = lines;
+    tell_companions(world);
+}
+
+fn fighters(world: &mut World) -> Vec<(Entity, Team)> {
+    let mut fighters: Vec<_> = world
+        .query::<(Entity, &Player, &Team)>()
+        .iter(world)
+        .map(|(entity, player, team)| (player.id, entity, *team))
+        .collect();
+    fighters.sort_unstable_by_key(|(id, ..)| *id);
+    fighters
+        .into_iter()
+        .map(|(_, entity, team)| (entity, team))
+        .collect()
+}
+
+fn tower_held(hold: f32, owner: Option<Team>, is_contested: bool) -> Tower {
+    Tower {
+        hold,
+        owner,
+        is_contested,
+    }
+}
+
+/// Everybody on the side of the person in front of the screen.
+fn tell_companions(world: &mut World) {
+    let me = player(world);
+    let side = |entity: EntityRef| {
+        (
+            entity.get::<Team>().copied(),
+            entity.get::<Party>().copied(),
+        )
+    };
+    let own = side(world.entity(me));
+    let companions = world
+        .query::<(EntityRef, &Player, &Position, &Health)>()
+        .iter(world)
+        .filter(|(entity, ..)| entity.id() != me && side(*entity) == own)
+        .map(|(_, player, position, health)| Companion {
+            name: player.name.clone(),
+            health: health.fraction(),
+            position: position.0,
+        })
+        .collect();
+    world.resource_mut::<Companions>().0 = companions;
+}
+
+fn press_enter(world: &mut World) {
+    let window = world
+        .query_filtered::<Entity, With<PrimaryWindow>>()
+        .single(world)
+        .expect("there is a window");
+    world.write_message(KeyboardInput {
+        key_code: KeyCode::Enter,
+        logical_key: Key::Enter,
+        state: ButtonState::Pressed,
+        text: None,
+        repeat: false,
+        window,
+    });
+}
 
 /// Point on the ground used in place of the real mouse.
 #[derive(Resource, Default)]
@@ -331,9 +545,11 @@ fn play(world: &mut World) {
 
 fn player(world: &mut World) -> Entity {
     world
-        .query_filtered::<Entity, With<Player>>()
-        .single(world)
+        .query::<(Entity, &Player)>()
+        .iter(world)
+        .find(|(_, player)| player.id == 0)
         .expect("the player exists")
+        .0
 }
 
 fn player_position(world: &mut World) -> Vec2 {

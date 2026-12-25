@@ -10,14 +10,16 @@ use serde::{Deserialize, Serialize};
 
 use super::{Actor, ActorKind, Body, Mover, Position};
 use crate::{
+    battle::Team,
     combat::{
         cast::{Aim, CastRequest, Casting, Cooldowns},
         damage::{Dead, Health},
         definition::Targeting,
+        fight::{Fight, InCombat},
         spells::SpellId,
         status::Statuses,
     },
-    config::{MAP_SIZE, PLAYER_RESPAWN, REACH},
+    config::{BATTLE_RESPAWN, MAP_SIZE, PLAYER_RESPAWN, REACH},
     items::{
         chest::{AtChest, Chest},
         drops::GroundItem,
@@ -60,6 +62,19 @@ pub enum PlayerCommand {
         place: Place,
         choice: usize,
     },
+}
+
+impl PlayerCommand {
+    /// Whether it touches what is worn or its spells: not allowed in combat.
+    pub fn changes_equipment(&self) -> bool {
+        match self {
+            Self::ChooseSpell { .. } => true,
+            Self::MoveItem { from, to } => [from, to]
+                .iter()
+                .any(|place| matches!(place, Place::Equipped(_))),
+            _ => false,
+        }
+    }
 }
 
 /// Something to do after walking close enough.
@@ -107,6 +122,7 @@ impl NewPlayer {
             Held(self.inventory.weapon()),
             self.inventory,
             Order::None,
+            Fight::default(),
             DespawnOnExit(AppState::Playing),
         )
     }
@@ -142,6 +158,7 @@ type Commanded<'w, 's> = Query<
         Has<Casting>,
         Has<AtChest>,
         Has<Dead>,
+        Has<InCombat>,
     ),
 >;
 
@@ -193,11 +210,14 @@ pub(super) fn handle_commands(
             is_casting,
             is_at_chest,
             is_dead,
+            is_fighting,
         )) = players.get_mut(owner)
         else {
             continue;
         };
         match command.message {
+            // Changing weapon would be another way to change spells.
+            message if is_fighting && message.changes_equipment() => {}
             PlayerCommand::MoveItem { from, to } => {
                 let uses_chest = [from, to].iter().any(|place| place.is_in_chest());
                 if inventory.can_swap(from, to, is_at_chest.then_some(&*chest)) {
@@ -351,12 +371,14 @@ type Fallen<'w, 's> = Query<
         &'static mut Cooldowns,
         &'static mut Mover,
         &'static mut Order,
+        &'static mut Fight,
+        Option<&'static Team>,
         Option<&'static mut Respawning>,
     ),
     (With<Player>, With<Dead>),
 >;
 
-pub(super) fn respawn(mut commands: Commands, time: Res<Time>, map: Res<Map>, mut players: Fallen) {
+pub(crate) fn respawn(mut commands: Commands, time: Res<Time>, map: Res<Map>, mut players: Fallen) {
     for (
         entity,
         mut position,
@@ -365,23 +387,27 @@ pub(super) fn respawn(mut commands: Commands, time: Res<Time>, map: Res<Map>, mu
         mut cooldowns,
         mut mover,
         mut order,
+        mut fight,
+        team,
         waiting,
     ) in &mut players
     {
         let Some(mut waiting) = waiting else {
             mover.stop();
             *order = Order::None;
+            *fight = Fight::default();
+            let wait = team.map_or(PLAYER_RESPAWN, |_| BATTLE_RESPAWN);
             commands
                 .entity(entity)
-                .remove::<Casting>()
-                .insert(Respawning(PLAYER_RESPAWN));
+                .remove::<(Casting, InCombat)>()
+                .insert(Respawning(wait));
             continue;
         };
         // The passing of time is not worth telling the clients.
         let left = &mut waiting.bypass_change_detection().0;
         *left -= time.delta_secs();
         if *left <= 0.0 {
-            position.0 = map.start;
+            position.0 = team.map_or(map.start, |team| team.base());
             health.current = health.max;
             statuses.clear();
             cooldowns.clear();

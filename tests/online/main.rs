@@ -1,5 +1,6 @@
 //! Several people on the same server, through real network packets.
 
+mod crowd;
 mod network;
 #[path = "../../crates/server/tests/common/mod.rs"]
 mod postgres;
@@ -8,24 +9,29 @@ mod saves;
 use std::time::Duration;
 
 use bevy::prelude::*;
+use bevy_replicon::prelude::{SendTargets, ToClients};
 use drago::{
     actors::{
         Mover, Position,
         dragon::{Dragon, DragonPhase, DragonState},
         player::PlayerCommand,
     },
+    battle::{Battle, Phase, Standings, Team},
     combat::{
         cast::{Aim, Cooldowns},
         damage::Health,
         spells::SpellId,
     },
+    config::{LONGEST_MESSAGE, MESSAGES},
     items::{
         catalog::{ItemId, Slot},
         inventory::{Held, Inventory, Place},
     },
     net::{Controller, Online},
     online::ConnectionProblem,
+    social::{Channel, Companions, Party, Roster, SocialCommand},
     state::AppState,
+    world::island::{ISLAND, is_in_the_sky},
 };
 use network::{ARENA, Network, START, find, only};
 
@@ -264,11 +270,213 @@ fn a_second_login_takes_the_place_of_the_first() {
     });
 }
 
+/// The first two people are in the same party.
+fn make_party(net: &mut Network) {
+    let name = "giocatore 2".to_owned();
+    net.people[0].ask(SocialCommand::Invite { name });
+    net.until("the invitation is sent", |net| {
+        net.people[0].heard("Hai invitato") == 1
+    });
+    net.people[1].ask(SocialCommand::Answer { accepts: true });
+    net.until("both know the party", |net| {
+        net.people[..2].iter_mut().all(|person| {
+            let me = person.me().unwrap();
+            person.get::<Party>(me).is_some()
+        })
+    });
+}
+
+#[test]
+fn messages_reach_who_they_are_for() {
+    let mut net = Network::new();
+    let anna = net.join(1, START);
+    let bruno = net.join(2, START + Vec2::X * 200.0);
+    let carla = net.join(3, START + Vec2::Y * 2.0);
+    let names: Vec<String> = (1..=3).map(|id| format!("Giocatore {id}")).collect();
+    net.until("everybody knows who is there", |net| {
+        let knows = |person: &network::Person| person.0.world().resource::<Roster>().0 == names;
+        net.people.iter().all(knows)
+    });
+
+    // However far, everybody hears.
+    net.people[anna].say(Channel::World, "ciao a tutti, perché no");
+    net.until("the message is everywhere", |net| {
+        let heard = |person: &network::Person| person.heard("perché no") == 1;
+        net.people.iter().all(heard)
+    });
+
+    make_party(&mut net);
+    net.people[bruno].say(Channel::Party, "solo per noi");
+    net.until("Anna hears her party", |net| {
+        net.people[anna].heard("solo per noi") == 1
+    });
+    // One's companions are known even if they cannot be seen.
+    net.until("Anna knows where Bruno is", |net| {
+        let near = net.people[anna].0.world().resource::<Companions>();
+        near.0.len() == 1 && near.0[0].position == START + Vec2::X * 200.0
+    });
+    assert!(net.people[anna].player(2).is_none());
+    net.seconds(0.5);
+    assert_eq!(net.people[carla].heard("solo per noi"), 0);
+    let world = net.people[carla].0.world();
+    assert!(world.resource::<Companions>().0.is_empty());
+
+    // Who is alone has nobody to talk to.
+    net.people[carla].say(Channel::Party, "c'è qualcuno?");
+    net.until("Carla is told", |net| {
+        net.people[carla].heard("Non sei in un gruppo") == 1
+    });
+}
+
+#[test]
+fn messages_have_limits() {
+    let mut net = Network::new();
+    let anna = net.join(1, START);
+    let bruno = net.join(2, START + Vec2::X * 3.0);
+    net.people[anna].say(Channel::World, &"a".repeat(LONGEST_MESSAGE + 1));
+    net.people[anna].say(Channel::World, "una riga\nfalsa");
+    net.until("both are refused", |net| {
+        net.people[anna].heard("Messaggio non valido") == 2
+    });
+    // Those counted too.
+    for number in 0..6 {
+        net.people[anna].say(Channel::World, &format!("numero {number}"));
+    }
+    net.until("Anna must wait", |net| {
+        net.people[anna].heard("Troppi messaggi") > 0
+    });
+    net.seconds(0.5);
+    assert_eq!(net.people[bruno].heard("numero"), MESSAGES - 2);
+    assert_eq!(net.people[bruno].heard("aaa"), 0);
+    assert_eq!(net.people[bruno].heard("falsa"), 0);
+}
+
+#[test]
+fn two_hundred_names_arrive_whole() {
+    let mut net = Network::new();
+    net.join(1, START);
+    // The longest names, with letters that take more space than the others.
+    let names: Vec<String> = (0..200).map(|id| format!("èèèèèèèèèèèèè{id:03}")).collect();
+    net.server.world_mut().write_message(ToClients {
+        targets: SendTargets::CLIENTS_ONLY,
+        message: Roster(names.clone()),
+    });
+    net.until("the list is whole", |net| {
+        net.people[0].0.world().resource::<Roster>().0 == names
+    });
+}
+
+#[test]
+fn a_battle_hides_the_far_opponents() {
+    let mut net = Network::new();
+    for id in 1..=4 {
+        net.join(id, START + Vec2::X * (id as f32 * 2.0));
+    }
+    net.battle();
+    let teams: Vec<Team> = (1..=4)
+        .map(|id| net.on_server::<Team>(id).unwrap())
+        .collect();
+    let mate = (1..4).find(|index| teams[*index] == teams[0]).unwrap();
+    let foe = (1..4).find(|index| teams[*index] != teams[0]).unwrap();
+
+    // Anna's companion takes a tower far from her: she knows, and sees the tower.
+    let spot = ISLAND.towers[1] + Vec2::new(3.0, 0.0);
+    net.place(mate as u64 + 1, spot);
+    net.until("Anna follows her companion", |net| {
+        let world = net.people[0].0.world();
+        let near = world.resource::<Companions>();
+        world.resource::<Battle>().towers[1].hold != 0.0
+            && near.0.len() == 1
+            && near.0[0].position == spot
+    });
+    let names: Vec<String> = net.people[0]
+        .0
+        .world()
+        .resource::<Standings>()
+        .0
+        .iter()
+        .map(|line| line.name.clone())
+        .collect();
+    assert_eq!(names.len(), 4, "{names:?}");
+
+    // Of the opponents she only has the name.
+    assert!(net.people[0].player(foe as u64 + 1).is_none());
+    let opponent = format!("Giocatore {}", foe + 1);
+    let world = net.people[0].0.world();
+    let near = &world.resource::<Companions>().0;
+    assert!(near.iter().all(|companion| companion.name != opponent));
+
+    // Two leave: nobody is left in their team.
+    for index in (0..4).filter(|index| teams[*index] == teams[foe]) {
+        net.people[index].ask(SocialCommand::LeaveBattle);
+    }
+    net.until("Anna's team wins", |net| {
+        let battle = net.people[0].0.world().resource::<Battle>();
+        battle.phase == Phase::Over(Some(teams[0]))
+    });
+    let home = START + Vec2::X * ((foe as f32 + 1.0) * 2.0);
+    assert_eq!(net.on_server::<Position>(foe as u64 + 1).unwrap().0, home);
+}
+
+#[test]
+fn a_spell_that_hits_nobody_does_not_hold_back() {
+    let mut net = Network::new();
+    let anna = net.join(1, START);
+    net.people[anna].order(PlayerCommand::Cast {
+        spell: SpellId::Slash,
+        aim: Aim {
+            point: START + Vec2::X,
+            unit: None,
+        },
+    });
+    net.until("the spell is cast", |net| {
+        let cooldowns = net.on_server::<Cooldowns>(1).unwrap();
+        !cooldowns.is_ready(SpellId::Slash)
+    });
+    net.people.clear();
+    let wait = net.until("Anna is gone", |net| find(&mut net.server, 1).is_none());
+    // Not the twenty seconds of who runs away.
+    assert!(wait < Duration::from_secs(15), "{wait:?}");
+}
+
+#[test]
+fn there_is_time_to_come_back_to_a_battle() {
+    let mut net = Network::new();
+    net.join(1, START);
+    let bruno = net.join(2, START + Vec2::X * 2.0);
+    net.battle();
+    let team = net.on_server::<Team>(1).unwrap();
+    net.people.remove(0);
+    let bruno = bruno - 1;
+    net.until("the server notices", |net| {
+        net.on_server::<Controller>(1) == Some(Controller(None))
+    });
+    let anna = net.join(1, START);
+    assert_eq!(net.on_server::<Team>(1), Some(team));
+    assert!(is_in_the_sky(net.on_server::<Position>(1).unwrap().0));
+    let battle = net.people[anna].0.world().resource::<Battle>();
+    assert_eq!(battle.phase, Phase::Fighting);
+
+    // This time she does not.
+    net.people.remove(anna);
+    let wait = net.until("Anna is out", |net| find(&mut net.server, 1).is_none());
+    assert!(wait > Duration::from_secs(19), "{wait:?}");
+    net.until("Bruno wins", |net| {
+        let battle = net.people[bruno].0.world().resource::<Battle>();
+        battle.phase == Phase::Over(Some(team.other()))
+    });
+}
+
 #[test]
 fn who_is_not_fighting_leaves_at_once() {
     let mut net = Network::new();
     net.join(1, START);
     let bruno = net.join(2, START + Vec2::X);
+    // Waiting for a battle is not fighting.
+    net.people[0].ask(SocialCommand::JoinBattle);
+    net.until("Anna is in the queue", |net| {
+        net.on_server::<drago::battle::Queued>(1).is_some()
+    });
     net.people.remove(0);
     net.until("Anna is gone", |net| find(&mut net.server, 1).is_none());
     net.until("Bruno is alone", |net| {

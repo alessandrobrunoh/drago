@@ -9,26 +9,35 @@ use bevy::{
     sprite_render::AlphaMode2d,
 };
 
-use super::{DrawSet, Drawn};
+use super::{DrawSet, Drawn, battle::team_light};
 use crate::{
-    actors::dragon::{DragonPhase, DragonState},
+    actors::{
+        Allegiance,
+        dragon::{DragonPhase, DragonState},
+        side_of,
+    },
+    battle::{Battle, Team},
     combat::{
         cast::{ActiveSpell, Aim, Casting, CombatEvent, LockedAim, lock_aim, step_area},
         damage::Dead,
         definition::{Look, Shape, Side, SpellDef, Targeting},
         shapes::Area,
     },
-    config::{DRAGON_RESPAWN, DRAGON_WARNING},
+    config::{BASE_RADIUS, DRAGON_RESPAWN, DRAGON_WARNING, TOWER_RADIUS},
     input::{Aiming, Pointer},
     online::LocalPlayer,
     state::AppState,
     world::{
         grid::Map,
+        island::{ISLAND, is_in_the_sky},
         iso::{LAYER_GROUND_SIGNAL, to_screen},
     },
 };
 
 const DANGER: LinearRgba = LinearRgba::new(0.86, 0.06, 0.03, 1.0);
+/// A tower that belongs to nobody, and one that both teams want.
+const NEUTRAL: LinearRgba = LinearRgba::new(0.75, 0.72, 0.65, 1.0);
+const CONTESTED: LinearRgba = LinearRgba::new(1.0, 0.55, 0.05, 1.0);
 const PREVIEW: LinearRgba = LinearRgba::new(0.35, 0.72, 1.0, 1.0);
 const OUT_OF_RANGE: LinearRgba = LinearRgba::new(0.45, 0.45, 0.5, 1.0);
 /// Seconds of light left on an area after a hit.
@@ -123,20 +132,28 @@ fn collect_flashes(
 type Casters<'w, 's> = Query<'w, 's, (Entity, &'static Casting, &'static Drawn), Without<Dead>>;
 
 fn draw_signals(
-    map: Res<Map>,
-    dragon: Res<DragonState>,
+    (map, dragon, battle): (Res<Map>, Res<DragonState>, Res<Battle>),
     flashes: Res<Flashes>,
     aiming: Res<Aiming>,
     pointer: Res<Pointer>,
-    player: Single<(Entity, &Drawn), With<LocalPlayer>>,
+    player: Single<(Allegiance, &Drawn), With<LocalPlayer>>,
     casters: Casters,
     spells: Query<&ActiveSpell>,
     characters: Query<&Drawn>,
+    stances: Query<Allegiance>,
     mesh: Single<&Mesh2d, With<SignalMesh>>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
     let (me, my_place) = *player;
+    let is_friend = |caster: Entity| {
+        stances
+            .get(caster)
+            .is_ok_and(|other| side_of(me.into(), other.into()) == Side::Allied)
+    };
     let mut signals = Vec::new();
+    if is_in_the_sky(my_place.0) {
+        add_battlefield(&mut signals, &battle);
+    }
     let unit_at = |aim: &LockedAim| {
         aim.unit
             .and_then(|unit| characters.get(unit).ok())
@@ -163,7 +180,7 @@ fn draw_signals(
             next_step: 0,
             elapsed: casting.elapsed - def.cast_time,
         };
-        coming.add(&mut signals, caster == me, true);
+        coming.add(&mut signals, is_friend(caster), true);
     }
     for active in &spells {
         let Ok(caster) = characters.get(active.caster) else {
@@ -177,7 +194,7 @@ fn draw_signals(
             next_step: active.next_step,
             elapsed: active.elapsed,
         };
-        coming.add(&mut signals, active.caster == me, false);
+        coming.add(&mut signals, is_friend(active.caster), false);
     }
     for &(area, color, left) in &flashes.0 {
         let strength = left / FLASH;
@@ -212,6 +229,46 @@ fn circle(center: Vec2, radius: f32) -> Area {
     }
 }
 
+/// Bases, and the circles where towers are taken. The color inside a circle
+/// grows with the capture.
+fn add_battlefield(signals: &mut Vec<Signal>, battle: &Battle) {
+    for team in Team::ALL {
+        signals.push(Signal {
+            area: circle(team.base(), BASE_RADIUS),
+            color: team_light(team),
+            fill: 0.12,
+            border: 0.9,
+            progress: 0.0,
+        });
+    }
+    for (tower, spot) in battle.towers.iter().zip(ISLAND.towers) {
+        let holder = if tower.hold > 0.0 {
+            Team::Blue
+        } else {
+            Team::Red
+        };
+        signals.push(Signal {
+            area: circle(spot, TOWER_RADIUS),
+            color: team_light(holder),
+            fill: 0.0,
+            border: 0.0,
+            progress: tower.hold.abs(),
+        });
+        let color = match tower.owner {
+            _ if tower.is_contested => CONTESTED,
+            Some(team) => team_light(team),
+            None => NEUTRAL,
+        };
+        signals.push(Signal {
+            area: circle(spot, TOWER_RADIUS),
+            color,
+            fill: 0.08,
+            border: 0.9,
+            progress: 0.0,
+        });
+    }
+}
+
 /// A spell being cast or still running, with the steps it has left.
 struct Coming<'a> {
     def: &'static SpellDef,
@@ -225,9 +282,9 @@ struct Coming<'a> {
 
 impl Coming<'_> {
     /// Adds each different area once: steps repeated in the same place overlap.
-    fn add(&self, signals: &mut Vec<Signal>, is_mine: bool, is_casting: bool) {
-        // Whatever others cast to hurt is a danger, players included.
-        let (color, strength) = if !is_mine && self.def.affects(Side::Hostile) {
+    fn add(&self, signals: &mut Vec<Signal>, is_friend: bool, is_casting: bool) {
+        // Whatever opponents cast to hurt is a danger, players included.
+        let (color, strength) = if !is_friend && self.def.affects(Side::Hostile) {
             (DANGER, 1.0)
         } else {
             (look_color(self.def.look), 0.55)

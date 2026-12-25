@@ -1,15 +1,17 @@
 //! What travels between server and clients, and who can see it.
 //!
-//! The server sends the state of the world and clients send [`PlayerCommand`]s.
+//! The server sends the state of the world and clients send [`PlayerCommand`]s
+//! and [`SocialCommand`]s.
 //! Client and server must register the same things in the same order, so all the
 //! registrations are here.
 //!
 //! Clocks such as cooldowns are sent only when they start: each computer lets
 //! them run on its own.
 
-use bevy::prelude::*;
+use bevy::{prelude::*, time::common_conditions::on_timer};
 use bevy_replicon::{prelude::*, server::increment_tick};
 use serde::{Deserialize, Serialize};
+use std::time::Duration;
 
 use crate::{
     actors::{
@@ -17,9 +19,11 @@ use crate::{
         dragon::{Dragon, DragonState},
         player::{PlayerCommand, Respawning},
     },
+    battle::{self, Battle, Queued, Standings, Team},
     combat::{
         cast::{self, ActiveSpell, Casting, CombatEvent, Cooldowns},
         damage::{Dead, Health, Power, Shielded},
+        fight::InCombat,
         status::{self, Statuses},
     },
     config::STEPS_PER_UPDATE,
@@ -28,13 +32,14 @@ use crate::{
         drops::GroundItem,
         inventory::{Held, Inventory},
     },
+    social::{self, ChatLine, Companions, Invitation, Party, Roster, SocialCommand},
     state::AppState,
     world::grid::chunk_of,
 };
 
 /// Tells this game from any other program that knocks on the same port. What is
 /// sent is compared separately, and refused if client and server differ.
-pub const PROTOCOL: u64 = 0x0D2A_6001;
+pub const PROTOCOL: u64 = 0x0D2A_7001;
 
 /// Chunks around a player whose content is sent to them. One more than those
 /// that are drawn, so that things exist before they enter the screen.
@@ -121,6 +126,10 @@ impl Plugin for NetPlugin {
         .replicate_filtered::<Cooldowns, With<Player>>()
         .replicate_filtered::<Power, With<Player>>()
         .replicate_filtered::<Speed, With<Player>>()
+        .replicate::<InCombat>()
+        .replicate::<Party>()
+        .replicate::<Team>()
+        .replicate::<Queued>()
         .replicate_once::<GroundItem>()
         .replicate_once::<ActiveSpell>()
         .add_visibility_filter::<Controller>()
@@ -128,6 +137,13 @@ impl Plugin for NetPlugin {
         .add_mapped_client_message::<PlayerCommand>(Channel::Ordered)
         .add_mapped_server_message::<CombatEvent>(Channel::Ordered)
         .add_server_message::<ArenaNews>(Channel::Ordered)
+        .add_client_message::<SocialCommand>(Channel::Ordered)
+        .add_server_message::<ChatLine>(Channel::Ordered)
+        .add_server_message::<Invitation>(Channel::Ordered)
+        .add_server_message::<Roster>(Channel::Ordered)
+        .add_server_message::<Companions>(Channel::Ordered)
+        .add_server_message::<Battle>(Channel::Ordered)
+        .add_server_message::<Standings>(Channel::Ordered)
         .add_systems(
             FixedPostUpdate,
             increment_tick
@@ -136,7 +152,15 @@ impl Plugin for NetPlugin {
         )
         .add_systems(
             PostUpdate,
-            (place_things, tell_events, tell_arena)
+            (
+                place_things,
+                tell_events,
+                tell_arena,
+                social::tell_roster,
+                battle::tell_battle,
+                (social::tell_companions, battle::tell_standings)
+                    .run_if(on_timer(Duration::from_secs(1))),
+            )
                 .chain()
                 .before(ServerSystems::Send)
                 .run_if(in_state(ServerState::Running)),
@@ -145,6 +169,8 @@ impl Plugin for NetPlugin {
             FixedUpdate,
             (
                 hear_arena,
+                social::hear_people,
+                battle::hear_battle,
                 status::tick_statuses,
                 cast::tick_cooldowns,
                 cast::follow_casts,

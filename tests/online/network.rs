@@ -16,9 +16,11 @@ use bevy::{prelude::*, state::app::StatesPlugin};
 use drago::{
     RulesPlugin, SoloPlugin,
     actors::{Mover, Player, Position, player::PlayerCommand},
+    battle::{Battle, Phase},
     config::TICKS_PER_SECOND,
     items::inventory::Inventory,
     online::{LocalPlayer, OnlinePlugin, connect},
+    social::{Channel, ChatLine, SocialCommand},
     world::grid::{Arena, Map},
 };
 use drago_server::{
@@ -55,6 +57,14 @@ fn begin(app: &mut App) {
     app.update();
 }
 
+/// Everything a person could read in the chat.
+#[derive(Resource, Default)]
+struct Heard(Vec<ChatLine>);
+
+fn listen(mut lines: MessageReader<ChatLine>, mut heard: ResMut<Heard>) {
+    heard.0.extend(lines.read().cloned());
+}
+
 /// The program of someone playing, without window and drawing.
 pub struct Person(pub App);
 
@@ -62,7 +72,9 @@ impl Person {
     /// On the starting screen.
     pub fn new() -> Self {
         let mut app = rules();
-        app.add_plugins((SoloPlugin, OnlinePlugin));
+        app.add_plugins((SoloPlugin, OnlinePlugin))
+            .init_resource::<Heard>()
+            .add_systems(Update, listen);
         begin(&mut app);
         Self(app)
     }
@@ -81,6 +93,21 @@ impl Person {
 
     pub fn order(&mut self, command: PlayerCommand) {
         self.0.world_mut().write_message(command);
+    }
+
+    pub fn ask(&mut self, command: SocialCommand) {
+        self.0.world_mut().write_message(command);
+    }
+
+    pub fn say(&mut self, channel: Channel, text: &str) {
+        let text = text.to_owned();
+        self.ask(SocialCommand::Say { channel, text });
+    }
+
+    /// How many lines of the chat contain a text.
+    pub fn heard(&self, text: &str) -> usize {
+        let heard = &self.0.world().resource::<Heard>().0;
+        heard.iter().filter(|line| line.text.contains(text)).count()
     }
 
     pub fn me(&mut self) -> Option<Entity> {
@@ -152,7 +179,7 @@ impl Network {
             address: Address {
                 listen: SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
                 public: line.as_ref().map(|line| line.address),
-                most_players: 8,
+                most_players: 24,
             },
         });
         prepare(&mut server);
@@ -210,6 +237,25 @@ impl Network {
             self.step();
         }
         start.elapsed()
+    }
+
+    /// Everybody asks for a battle, which starts without the usual wait.
+    pub fn battle(&mut self) {
+        for person in &mut self.people {
+            person.ask(SocialCommand::JoinBattle);
+        }
+        let people = self.people.len();
+        self.until("everybody is in the queue", |net| {
+            let battle = net.server.world().resource::<Battle>();
+            battle.phase == Phase::Gathering && usize::from(battle.queued) == people
+        });
+        self.server.world_mut().resource_mut::<Battle>().clock = 0.0;
+        self.until("the battle starts on every screen", |net| {
+            net.people.iter().all(|person| {
+                let battle = person.0.world().resource::<Battle>();
+                battle.phase == Phase::Fighting
+            })
+        });
     }
 
     /// Moves a character without walking.

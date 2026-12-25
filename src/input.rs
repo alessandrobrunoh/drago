@@ -3,10 +3,11 @@
 use bevy::{ecs::system::SystemParam, picking::hover::HoverMap, prelude::*, window::PrimaryWindow};
 
 use crate::{
-    actors::{ActorKind, Faction, player::PlayerCommand, side_of},
+    actors::{ActorKind, Allegiance, player::PlayerCommand, side_of},
+    battle::Team,
     combat::{
         cast::{Aim, Cooldowns},
-        damage::Dead,
+        damage::{Dead, Shielded},
         definition::{Side, Targeting},
         spells::SpellId,
     },
@@ -18,6 +19,7 @@ use crate::{
     online::LocalPlayer,
     render::{DrawSet, Drawn, atlas::Frame, frames, snapped, sprites::height},
     state::AppState,
+    ui::chat::is_not_writing,
     world::{grid::Map, iso::to_ground},
 };
 
@@ -67,7 +69,7 @@ impl Plugin for InputPlugin {
             .add_message::<Clicked>()
             .add_systems(
                 Update,
-                (read_pointer, use_spells, use_mouse)
+                (read_pointer, use_spells.run_if(is_not_writing), use_mouse)
                     .chain()
                     .in_set(DrawSet::Input),
             )
@@ -82,27 +84,20 @@ fn stop_aiming(mut aiming: ResMut<Aiming>) {
 /// Things in the world that can be clicked.
 #[derive(SystemParam)]
 struct Targets<'w, 's> {
-    characters: Query<
-        'w,
-        's,
-        (Entity, &'static ActorKind, &'static Faction, &'static Drawn),
-        Without<Dead>,
-    >,
+    characters: Query<'w, 's, (Allegiance, &'static ActorKind, &'static Drawn), Without<Dead>>,
     items: Query<'w, 's, (Entity, &'static Transform), With<GroundItem>>,
-    player: Query<'w, 's, (Entity, &'static Faction), With<LocalPlayer>>,
+    player: Query<'w, 's, Allegiance, With<LocalPlayer>>,
 }
 
 impl Targets<'_, '_> {
     /// Character of the wanted side nearest to the mouse, within a tolerance.
     fn character(&self, mouse: Vec2, side: Side) -> Option<Entity> {
-        let (me, my_faction) = self.player.single().ok()?;
+        let me = self.player.single().ok()?;
         let nearest = self
             .characters
             .iter()
-            .filter(|(entity, _, faction, _)| {
-                side_of((me, *my_faction), (*entity, **faction)) == side
-            })
-            .map(|(entity, kind, _, drawn)| {
+            .filter(|(other, ..)| side_of(me.into(), (*other).into()) == side)
+            .map(|((entity, ..), kind, drawn)| {
                 let half = if *kind == ActorKind::Dragon {
                     52.0
                 } else {
@@ -120,7 +115,7 @@ impl Targets<'_, '_> {
             .map(|(entity, _)| entity);
         // Healing without pointing at anybody is for oneself.
         nearest.or(match side {
-            Side::Allied => Some(me),
+            Side::Allied => Some(me.0),
             Side::Hostile => None,
         })
     }
@@ -174,15 +169,28 @@ fn read_pointer(
     }
 }
 
+type SpellOwner<'w, 's> = Single<
+    'w,
+    's,
+    (
+        &'static Inventory,
+        &'static Cooldowns,
+        Has<Dead>,
+        Has<Shielded>,
+        Has<Team>,
+    ),
+    With<LocalPlayer>,
+>;
+
 fn use_spells(
     keys: Res<ButtonInput<KeyCode>>,
-    player: Single<(&Inventory, &Cooldowns, Has<Dead>), With<LocalPlayer>>,
+    player: SpellOwner,
     pointer: Res<Pointer>,
     mut aiming: ResMut<Aiming>,
     mut commands: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
 ) {
-    let (inventory, cooldowns, is_dead) = *player;
+    let (inventory, cooldowns, is_dead, is_shielded, is_in_battle) = *player;
     if is_dead || keys.just_pressed(KeyCode::Escape) {
         aiming.0 = None;
         return;
@@ -195,7 +203,9 @@ fn use_spells(
             notices.write(Notice("Nessun oggetto per questa spell"));
             continue;
         };
-        if !cooldowns.is_ready(spell) {
+        if is_shielded && is_in_battle {
+            notices.write(Notice("Esci dalla base per lanciare le spell"));
+        } else if !cooldowns.is_ready(spell) {
             notices.write(Notice("Spell in ricarica"));
         } else if spell.def().targeting == Targeting::Caster {
             aiming.0 = None;

@@ -219,6 +219,43 @@ fn environment() -> Vec<Group> {
             anchor: scenery::CHEST_FOOT,
             frames: vec![vec![scenery::chest(false), scenery::chest(true)]],
         },
+        Group {
+            name: "TOWER",
+            about: "Of nobody, then of each team.",
+            anchor: scenery::TOWER_FOOT,
+            frames: vec![
+                [palette::BONE, palette::CRYSTAL, palette::RED]
+                    .map(scenery::tower)
+                    .into(),
+            ],
+        },
+        Group {
+            name: "FLAGS",
+            about: "One for each team.",
+            anchor: scenery::FLAG_FOOT,
+            frames: vec![[palette::CRYSTAL, palette::RED].map(scenery::flag).into()],
+        },
+        Group {
+            name: "CLIFFS",
+            about: "Four variants under the bottom left and bottom right side of a tile.",
+            anchor: corner,
+            frames: (0..2)
+                .map(|side| {
+                    (0..4)
+                        .map(|variant| scenery::cliff(side, variant))
+                        .collect()
+                })
+                .collect(),
+        },
+        Group {
+            name: "CLOUDS",
+            about: "Seen from the island in the sky.",
+            anchor: (
+                scenery::CLOUD_SIZE.0 as f32 / 2.0,
+                scenery::CLOUD_SIZE.1 as f32 / 2.0,
+            ),
+            frames: vec![(0..4).map(scenery::cloud).collect()],
+        },
     ];
     // Here, and not with the effects, so that ground and tree shadows share an
     // image and are drawn together. Each one is centered on its own size.

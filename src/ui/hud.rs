@@ -15,11 +15,13 @@ use crate::{
     combat::{
         cast::Cooldowns,
         damage::{Dead, Health, Shielded},
+        fight::InCombat,
         status::Statuses,
     },
     config::DRAGON_RESPAWN,
     input::{Aiming, Notice},
     items::inventory::{Inventory, SpellKey},
+    net::Online,
     online::LocalPlayer,
     render::{
         DrawSet,
@@ -27,7 +29,7 @@ use crate::{
         frames,
     },
     state::AppState,
-    world::grid::Map,
+    world::{grid::Map, island::is_in_the_sky},
 };
 
 const HEALTH_WIDTH: f32 = 372.0;
@@ -70,6 +72,9 @@ struct ZoneName;
 /// Where to go; useless once arrived.
 #[derive(Component)]
 struct ZoneHint;
+/// Shown while spells and equipment cannot change.
+#[derive(Component)]
+struct FightText;
 #[derive(Component)]
 struct NoticeText(f32);
 #[derive(Component)]
@@ -86,6 +91,7 @@ impl Plugin for HudPlugin {
                 Update,
                 (
                     update_health,
+                    update_fight,
                     update_statuses,
                     update_spells,
                     update_dragon,
@@ -117,7 +123,12 @@ fn column(gap: f32) -> Node {
     }
 }
 
-fn spawn_hud(mut commands: Commands, atlas: Res<Atlas>) {
+fn spawn_hud(mut commands: Commands, atlas: Res<Atlas>, online: Option<Res<Online>>) {
+    let keys = if online.is_some() {
+        "I: inventario    Invio: chat    Tab: chi gioca"
+    } else {
+        "I: inventario"
+    };
     let screen = Node {
         position_type: PositionType::Absolute,
         width: percent(100),
@@ -131,7 +142,7 @@ fn spawn_hud(mut commands: Commands, atlas: Res<Atlas>) {
             DespawnOnExit(AppState::Playing),
         ))
         .with_children(|hud| {
-            spawn_zone(hud, &atlas);
+            spawn_zone(hud, &atlas, keys);
             spawn_dragon(hud, &atlas);
             spawn_player(hud, &atlas);
         });
@@ -155,7 +166,7 @@ fn spawn_hud(mut commands: Commands, atlas: Res<Atlas>) {
         });
 }
 
-fn spawn_zone(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
+fn spawn_zone(hud: &mut ChildSpawnerCommands, atlas: &Atlas, keys: &str) {
     hud.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -175,7 +186,7 @@ fn spawn_zone(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
             ZoneHint,
             label(atlas, "Segui il sentiero fino al drago", 20.0, MUTED),
         ));
-        corner.spawn(label(atlas, "I: inventario", 20.0, MUTED));
+        corner.spawn(label(atlas, keys, 20.0, MUTED));
     });
 }
 
@@ -208,6 +219,11 @@ fn spawn_player(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
     ))
     .with_children(|bottom| {
         bottom.spawn((NoticeText(0.0), label(atlas, "", 26.0, GOLD)));
+        bottom.spawn((
+            FightText,
+            label(atlas, "In combattimento", 20.0, RED.lighter(0.15)),
+            Visibility::Hidden,
+        ));
         spawn_chips(bottom, atlas, Owner::Player);
         spawn_bar(
             bottom,
@@ -378,6 +394,13 @@ fn update_health(
     );
 }
 
+fn update_fight(
+    player: Single<Has<InCombat>, With<LocalPlayer>>,
+    mut text: Single<&mut Visibility, With<FightText>>,
+) {
+    text.set_if_neq(shown(*player));
+}
+
 fn update_statuses(
     player: Single<&Statuses, With<LocalPlayer>>,
     dragon: Query<&Statuses, With<Dragon>>,
@@ -455,12 +478,16 @@ fn update_spells(
 fn update_dragon(
     state: Res<DragonState>,
     fighting: Query<(), (With<Dragon>, Without<Shielded>, Without<Dead>)>,
+    player: Single<&Position, With<LocalPlayer>>,
     mut bar: Single<&mut Visibility, With<DragonBar>>,
     mut text: Single<&mut Text, With<DragonReturn>>,
 ) {
-    bar.set_if_neq(shown(!fighting.is_empty()));
+    // The points of the battle are shown in the same place.
+    let is_above = is_in_the_sky(player.0);
+    bar.set_if_neq(shown(!fighting.is_empty() && !is_above));
     let value = match state.phase {
         DragonPhase::Alive | DragonPhase::Dying => String::new(),
+        _ if is_above => String::new(),
         DragonPhase::Gone | DragonPhase::Warning => {
             let left = (DRAGON_RESPAWN - state.since_death).max(0.0).ceil();
             format!("La cassa è aperta. Il drago torna tra {left:.0} s")
@@ -476,7 +503,8 @@ fn update_zone(
     mut hint: Single<&mut Node, With<ZoneHint>>,
 ) {
     let is_arrived = map.arena.contains(player.0);
-    let display = if is_arrived {
+    let is_above = is_in_the_sky(player.0);
+    let display = if is_arrived || is_above {
         Display::None
     } else {
         Display::Flex
@@ -486,6 +514,8 @@ fn update_zone(
     }
     let name = if is_arrived {
         "Tana di Vharok"
+    } else if is_above {
+        "Isola dei Venti"
     } else {
         map.tile_at(player.0).map_or("", |tile| tile.zone().name())
     };
