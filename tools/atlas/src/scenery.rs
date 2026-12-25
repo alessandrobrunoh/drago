@@ -7,9 +7,9 @@ use image::{Rgba, RgbaImage};
 use crate::{
     paint::{Canvas, Paint, Point, View, at, darken, flat, glowing, hash, rough},
     palette::{
-        ARENA, BARK, BONE, CINDER, CRYSTAL, FIRE, GOLD, GOLD_LEAF, GRASS_FOREST, GRASS_MEADOW,
-        GROUND_ASH, GROUND_ROCKS, HOLY, LEAF, LEATHER, PETAL, PINE, RED, ROCK, Ramp, TRAIL_ASH,
-        TRAIL_FOREST, TRAIL_MEADOW, TRAIL_ROCKS, VIOLET, WHITE_BARK,
+        ARENA, BARK, BONE, CINDER, CLOUD, CRYSTAL, FIRE, GOLD, GOLD_LEAF, GRASS_FOREST,
+        GRASS_MEADOW, GRASS_SKY, GROUND_ASH, GROUND_ROCKS, HOLY, LEAF, LEATHER, PETAL, PINE, RED,
+        ROCK, Ramp, TRAIL_ASH, TRAIL_FOREST, TRAIL_MEADOW, TRAIL_ROCKS, VIOLET, WHITE_BARK,
     },
 };
 
@@ -602,9 +602,173 @@ pub fn chest(is_open: bool) -> RgbaImage {
     c.finish()
 }
 
-/// Ground materials: wild and trail for each zone, then the arena. A material
-/// spills over those that come before it.
-pub const MATERIALS: [Material; 9] = [
+pub const TOWER_SIZE: (i32, i32) = (160, 220);
+pub const TOWER_FOOT: (f32, f32) = (80.0, 176.0);
+
+/// A tower with a large crystal, of the color of its owner.
+pub fn tower(light: Ramp) -> RgbaImage {
+    let mut canvas = Canvas::new(TOWER_SIZE.0, TOWER_SIZE.1, View::Front, TOWER_FOOT);
+    let c = &mut canvas;
+    let stone = rough(ROCK, 0.16, 2.0);
+    let shine = glowing(light, 0.12);
+    // Steps, then a body that narrows towards the top.
+    ring(c, stone, (38.0, 0.0), (38.0, 7.0));
+    ring(c, stone, (32.0, 7.0), (31.0, 14.0));
+    for (low, high) in [(14.0, 40.0), (43.0, 68.0), (71.0, 94.0)] {
+        let width = |z: f32| 25.0 - z * 0.1;
+        ring(c, stone, (width(low), low), (width(high), high));
+        // A band of light between one floor and the next.
+        ring(
+            c,
+            shine,
+            (width(high) - 1.0, high),
+            (width(high) - 1.0, high + 3.0),
+        );
+    }
+    ring(c, stone, (17.0, 97.0), (24.0, 105.0));
+    for tooth in 0..8 {
+        let foot = around(tooth as f32 * TAU / 8.0, 21.0, 105.0);
+        c.limb(foot, foot + at(0.0, 0.0, 6.0), 4.0, 3.0, stone);
+    }
+    // The crystal floats over the battlements.
+    let (low, middle, high) = (at(0.0, 0.0, 112.0), 128.0, at(0.0, 0.0, 154.0));
+    for side in 0..6 {
+        let corner = |index: i32| around(index as f32 * TAU / 6.0, 11.0, middle);
+        let shine = glowing(light, if side % 2 == 0 { 0.35 } else { 0.1 });
+        c.triangle([corner(side), corner(side + 1), high], shine);
+        c.triangle([corner(side), corner(side + 1), low], shine);
+    }
+    canvas.finish()
+}
+
+/// Side of a round wall between two radii and heights, closed above.
+fn ring(c: &mut Canvas, paint: Paint, low: (f32, f32), high: (f32, f32)) {
+    const SIDES: i32 = 14;
+    let corner =
+        |index: i32, (radius, z): (f32, f32)| around(index as f32 * TAU / SIDES as f32, radius, z);
+    for side in 0..SIDES {
+        c.quad(
+            [
+                corner(side, low),
+                corner(side + 1, low),
+                corner(side + 1, high),
+                corner(side, high),
+            ],
+            paint,
+        );
+        c.triangle(
+            [
+                corner(side, high),
+                corner(side + 1, high),
+                at(0.0, 0.0, high.1),
+            ],
+            paint,
+        );
+    }
+}
+
+pub const FLAG_SIZE: (i32, i32) = (128, 160);
+pub const FLAG_FOOT: (f32, f32) = (64.0, 140.0);
+
+/// The flag of a team on its pole.
+pub fn flag(cloth: Ramp) -> RgbaImage {
+    let mut canvas = Canvas::new(FLAG_SIZE.0, FLAG_SIZE.1, View::Front, FLAG_FOOT);
+    let c = &mut canvas;
+    let stone = rough(ROCK, 0.16, 2.0);
+    ring(c, stone, (15.0, 0.0), (14.0, 7.0));
+    ring(c, stone, (10.0, 7.0), (9.0, 13.0));
+    c.limb(
+        at(0.0, 0.0, 12.0),
+        at(0.0, 0.0, 122.0),
+        2.4,
+        1.8,
+        flat(BARK),
+    );
+    c.ball(at(0.0, 0.0, 125.0), 4.4, glowing(GOLD, 0.15));
+    // Waves grow away from the pole.
+    let point = |step: i32, z: f32| {
+        let part = step as f32 / 12.0;
+        let wave = (part * TAU * 0.9).sin() * 6.0 * part;
+        at(part * 26.0 + wave, -part * 42.0 + wave, z - part * 5.0)
+    };
+    for step in 0..12 {
+        for (low, high, paint) in [
+            // It is seen against the light, but its color matters.
+            (84.0, 118.0, glowing(cloth, 0.38)),
+            (80.0, 84.0, flat(GOLD)),
+        ] {
+            c.quad(
+                [
+                    point(step, low),
+                    point(step + 1, low),
+                    point(step + 1, high),
+                    point(step, high),
+                ],
+                paint,
+            );
+        }
+    }
+    canvas.finish()
+}
+
+pub const CLIFF_HEIGHT: i32 = 56;
+
+/// Rock that hangs under the edge of the island, aligned with the tile above
+/// it. Sides: bottom left, bottom right.
+pub fn cliff(side: usize, variant: usize) -> RgbaImage {
+    let height = TILE.1 + CLIFF_HEIGHT;
+    let mut image = RgbaImage::new(TILE.0 as u32, height as u32);
+    let half = TILE.0 / 2;
+    for step in 0..half {
+        let (x, top) = if side == 0 {
+            (step, half / 2 + step / 2)
+        } else {
+            (half + step, half - 1 - step / 2)
+        };
+        // Both ends are the same in every picture, so that they join.
+        let part = step as f32 / (half - 1) as f32;
+        let bump = (part * TAU / 2.0).sin();
+        let tooth = hash(step / 5 + variant as i32 * 17, side as i32 + 60);
+        let length = 24.0 + bump * (8.0 + 18.0 * tooth);
+        for down in 0..length as i32 {
+            let deep = down as f32 / length;
+            let layer = hash(x / 5 + variant as i32 * 7, down / 4 + side as i32 * 31);
+            let tone = match layer {
+                l if l > 0.82 => 3,
+                l if l < 0.25 => 1,
+                _ => 2,
+            };
+            let mut color = if down < 3 { GRASS_SKY[1] } else { ROCK[tone] };
+            // The right side is in the shade.
+            let light = if side == 0 { 1.0 } else { 0.8 };
+            color = darken(color, light * (1.0 - deep * 0.45));
+            put(&mut image, x, top + down, color);
+        }
+    }
+    image
+}
+
+pub const CLOUD_SIZE: (i32, i32) = (190, 90);
+
+pub fn cloud(variant: usize) -> RgbaImage {
+    let origin = (CLOUD_SIZE.0 as f32 / 2.0, 62.0);
+    let mut c = Canvas::new(CLOUD_SIZE.0, CLOUD_SIZE.1, View::Front, origin);
+    let seed = variant as i32 * 53 + 7;
+    let puffs = 7 + variant as i32;
+    for puff in 0..puffs {
+        let part = puff as f32 / (puffs - 1) as f32 * 2.0 - 1.0;
+        let along = part * 78.0;
+        let size = (1.0 - part * part) * 16.0 + 9.0 + hash(seed, puff) * 7.0;
+        // Along the screen, not along the ground.
+        let spot = at(along * 0.7, -along * 0.7, hash(seed, puff + 40) * 8.0);
+        c.ball(spot, size, glowing(CLOUD, 0.25));
+    }
+    c.finish_soft()
+}
+
+/// Ground materials: wild and trail for each zone, the arena, then the island
+/// in the sky. A material spills over those that come before it.
+pub const MATERIALS: [Material; 10] = [
     Material::Grass(GRASS_MEADOW),
     Material::Grass(GRASS_FOREST),
     Material::Stone(GROUND_ROCKS),
@@ -614,6 +778,7 @@ pub const MATERIALS: [Material; 9] = [
     Material::Dirt(TRAIL_ROCKS),
     Material::Dirt(TRAIL_ASH),
     Material::Slabs(ARENA),
+    Material::Grass(GRASS_SKY),
 ];
 
 #[derive(Clone, Copy)]
