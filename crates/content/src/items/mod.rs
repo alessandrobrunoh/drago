@@ -1,9 +1,10 @@
-//! What can be held or worn.
+//! What can be held, worn or ridden.
 
 use crate::ItemId;
 
 pub mod armors;
 pub mod helmets;
+pub mod mounts;
 pub mod shoes;
 pub mod weapons;
 

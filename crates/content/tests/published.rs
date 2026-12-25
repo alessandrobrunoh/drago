@@ -8,7 +8,7 @@ use drago_content::{
 
 /// Items in the saved games, with the spells to choose from in order: the
 /// choice is saved as a place in that list. A new item goes at the end.
-const PUBLISHED: [(&str, &str, &[&str]); 10] = [
+const PUBLISHED: [(&str, &str, &[&str]); 11] = [
     ("sword", "weapon", &[]),
     ("bow", "weapon", &[]),
     ("holy_staff", "weapon", &[]),
@@ -19,6 +19,7 @@ const PUBLISHED: [(&str, &str, &[&str]); 10] = [
     ("plate_armor", "armor", &["stone_skin", "regeneration"]),
     ("leather_boots", "shoes", &["sprint", "frost_field"]),
     ("plate_boots", "shoes", &["sprint", "frost_field"]),
+    ("horse", "mount", &[]),
 ];
 
 #[test]
@@ -44,7 +45,7 @@ fn published_items_never_change() {
 fn slots_never_change() {
     assert_eq!(
         Slot::ALL.map(Slot::key),
-        ["weapon", "helmet", "armor", "shoes"]
+        ["weapon", "helmet", "armor", "shoes", "mount"]
     );
 }
 

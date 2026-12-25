@@ -16,6 +16,7 @@ use crate::{
         status::Statuses,
     },
     items::chest::AtChest,
+    mounts::{Calling, Riding, Wounds},
     social::tell,
 };
 
@@ -55,7 +56,9 @@ fn renew(world: &mut World, player: Entity, to: Vec2) {
     let mut player = world.entity_mut(player);
     player
         .remove::<(Casting, AtChest, InCombat, Dead, Respawning, Shielded)>()
+        .remove::<(Riding, Calling)>()
         .insert((
+            Wounds::default(),
             Position(to),
             Mover::default(),
             Order::None,

@@ -2,7 +2,7 @@
 
 use crate::{
     StatusId,
-    definition::{Effect, EffectKind, Side, Step},
+    definition::{Effect, EffectKind, MountDef, Side, Step},
 };
 pub use crate::{
     StatusId::*,
@@ -21,6 +21,15 @@ pub const SLOW: f32 = 1.0;
 
 /// Cooldown of the primary spells of the weapons.
 pub const RHYTHM: f32 = 1.2;
+
+/// An animal: share of the walking speed added, health, and seconds to call it.
+pub const fn steed(speed: f32, health: f32, call: f32) -> Option<MountDef> {
+    Some(MountDef {
+        speed,
+        health,
+        call,
+    })
+}
 
 pub const fn damage(amount: f32) -> Effect {
     Effect {

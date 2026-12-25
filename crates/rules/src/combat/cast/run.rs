@@ -12,6 +12,7 @@ use crate::{
         spells::SpellId,
         status::Statuses,
     },
+    mounts::Riding,
 };
 
 type Character<'w, 's> = Query<
@@ -25,6 +26,7 @@ type Character<'w, 's> = Query<
         &'static mut Health,
         &'static mut Statuses,
         Has<Shielded>,
+        Option<&'static mut Riding>,
     ),
     Without<Dead>,
 >;
@@ -41,7 +43,7 @@ pub(in crate::combat) fn run_spells(
         let active = active.bypass_change_detection();
         let def = active.spell.def();
         // A spell ends with its caster.
-        let Ok((own, position, _, power, _, _, shielded)) = characters.get(active.caster) else {
+        let Ok((own, position, _, power, _, _, shielded, _)) = characters.get(active.caster) else {
             commands.entity(entity).despawn();
             continue;
         };
@@ -53,7 +55,7 @@ pub(in crate::combat) fn run_spells(
         {
             active.next_step += 1;
             // Read again at every step: buffs can start or end in between.
-            let Ok((_, _, _, _, _, statuses, _)) = characters.get(active.caster) else {
+            let Ok((_, _, _, _, _, statuses, ..)) = characters.get(active.caster) else {
                 break;
             };
             let strike = Strike {
@@ -89,7 +91,7 @@ pub(in crate::combat) fn run_spells(
                 },
             });
             for (target, side) in hits {
-                let Ok((_, _, _, _, mut health, mut statuses, shielded)) =
+                let Ok((_, _, _, _, mut health, mut statuses, shielded, mut riding)) =
                     characters.get_mut(target)
                 else {
                     continue;
@@ -113,15 +115,14 @@ pub(in crate::combat) fn run_spells(
                     restored: 0.0,
                 };
                 for effect in effects {
+                    // An animal takes the wounds of its rider, not the healing.
+                    let is_wound = matches!(effect.kind, EffectKind::Damage(_));
+                    let health = match &mut riding {
+                        Some(riding) if is_wound => &mut riding.health,
+                        _ => &mut *health,
+                    };
                     let before = health.current;
-                    apply_effect(
-                        effect,
-                        &strike,
-                        target,
-                        &mut health,
-                        &mut statuses,
-                        &mut events,
-                    );
+                    apply_effect(effect, &strike, target, health, &mut statuses, &mut events);
                     blow.lost += (before - health.current).max(0.0);
                     blow.restored += (health.current - before).max(0.0);
                 }

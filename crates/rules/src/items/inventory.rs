@@ -14,6 +14,7 @@ use crate::{
         spells::SpellId,
     },
     config::{BAG_SLOTS, CHEST_SLOTS},
+    mounts::Riding,
 };
 
 /// An item owned by someone, with the spell chosen by the player.
@@ -99,8 +100,11 @@ impl SpellKey {
 #[derive(Component, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Inventory {
     bag: [Option<Item>; BAG_SLOTS],
-    equipped: [Option<Item>; 4],
+    equipped: [Option<Item>; WORN],
 }
+
+/// Pieces that can be equipped together.
+const WORN: usize = Slot::ALL.len();
 
 /// Values of a player that depend on the equipment.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -111,7 +115,7 @@ pub struct Stats {
 }
 
 impl Default for Inventory {
-    /// Leather set, sword in hand, the other weapons in the bag.
+    /// Leather set, sword in hand, a horse, the other weapons in the bag.
     fn default() -> Self {
         let mut bag = [None; BAG_SLOTS];
         bag[0] = Some(Item::new(ItemId::Bow));
@@ -121,6 +125,7 @@ impl Default for Inventory {
             ItemId::LeatherHelmet,
             ItemId::LeatherJacket,
             ItemId::LeatherBoots,
+            ItemId::Horse,
         ]
         .map(|id| Some(Item::new(id)));
         Self { bag, equipped }
@@ -151,27 +156,36 @@ impl Inventory {
         self.equipped(Slot::Weapon).map(|item| item.id)
     }
 
-    pub fn spell(&self, key: SpellKey) -> Option<SpellId> {
+    /// The animal that comes when it is called.
+    pub fn mount(&self) -> Option<ItemId> {
+        self.equipped(Slot::Mount).map(|item| item.id)
+    }
+
+    /// In the saddle only the animal has spells, as if nothing else was worn.
+    pub fn spell(&self, key: SpellKey, is_riding: bool) -> Option<SpellId> {
+        let hand = if is_riding { Slot::Mount } else { Slot::Weapon };
         let (slot, index) = match key {
-            SpellKey::Q => (Slot::Weapon, 0),
-            SpellKey::W => (Slot::Weapon, 1),
-            SpellKey::E => (Slot::Weapon, 2),
+            SpellKey::Q => (hand, 0),
+            SpellKey::W => (hand, 1),
+            SpellKey::E => (hand, 2),
+            _ if is_riding => return None,
             SpellKey::R => (Slot::Helmet, 0),
             SpellKey::D => (Slot::Armor, 0),
             SpellKey::F => (Slot::Shoes, 0),
         };
         let item = self.equipped(slot)?;
-        Some(match item.def().spells {
-            ItemSpells::All(spells) => spells[index],
-            ItemSpells::One(spells) => spells[item.choice],
-        })
+        match item.def().spells {
+            ItemSpells::None => None,
+            ItemSpells::All(spells) => Some(spells[index]),
+            ItemSpells::One(spells) => Some(spells[item.choice]),
+        }
     }
 
-    /// Whether the equipment gives a spell right now.
-    pub fn knows(&self, spell: SpellId) -> bool {
+    /// Whether the player can cast a spell right now, on foot or in the saddle.
+    pub fn knows(&self, spell: SpellId, is_riding: bool) -> bool {
         SpellKey::ALL
             .iter()
-            .any(|key| self.spell(*key) == Some(spell))
+            .any(|key| self.spell(*key, is_riding) == Some(spell))
     }
 
     pub fn get(&self, place: Place, chest: &Chest) -> Option<Item> {
@@ -197,7 +211,7 @@ impl Inventory {
     pub fn empty() -> Self {
         Self {
             bag: [None; BAG_SLOTS],
-            equipped: [None; 4],
+            equipped: [None; WORN],
         }
     }
 
@@ -272,7 +286,7 @@ impl Inventory {
         (fits(Some(item), to) && fits(other, from)).then_some((item, other))
     }
 
-    pub fn stats(&self) -> Stats {
+    pub fn stats(&self, is_riding: bool) -> Stats {
         let base = ActorKind::Player.def();
         let mut stats = Stats {
             health: base.health,
@@ -283,6 +297,9 @@ impl Inventory {
             stats.health += def.health;
             stats.power += def.power;
             stats.speed += base.speed * def.speed;
+            if let Some(mount) = def.mount.filter(|_| is_riding) {
+                stats.speed += base.speed * mount.speed;
+            }
         }
         stats
     }
@@ -312,15 +329,19 @@ type Dressed = (
     &'static mut Power,
     &'static mut Speed,
     &'static mut Held,
+    Has<Riding>,
 );
 
-/// Health, power, speed and the weapon in hand follow the equipment.
-pub(super) fn apply_equipment(mut players: Query<Dressed, Changed<Inventory>>) {
-    for (inventory, mut health, mut power, mut speed, mut held) in &mut players {
-        let stats = inventory.stats();
-        health.set_max(stats.health);
-        power.0 = stats.power;
-        speed.0 = stats.speed;
+/// Health, power, speed and the weapon in hand follow the equipment and the
+/// saddle. Only what is different is written, because it is sent to the clients.
+pub(crate) fn apply_equipment(mut players: Query<Dressed>) {
+    for (inventory, mut health, mut power, mut speed, mut held, is_riding) in &mut players {
+        let stats = inventory.stats(is_riding);
+        if health.max != stats.health {
+            health.set_max(stats.health);
+        }
+        power.set_if_neq(Power(stats.power));
+        speed.set_if_neq(Speed(stats.speed));
         held.set_if_neq(Held(inventory.weapon()));
     }
 }

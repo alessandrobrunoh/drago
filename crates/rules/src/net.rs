@@ -33,6 +33,7 @@ use crate::{
         drops::GroundItem,
         inventory::{Held, Inventory},
     },
+    mounts::{self, Calling, Near, Parked, Riding},
     social::{self, ChatLine, Companions, Invitation, Party, Roster, SocialCommand},
     state::AppState,
     world::grid::chunk_of,
@@ -55,10 +56,11 @@ pub struct Online;
 #[component(immutable)]
 pub struct Controller(pub Option<ClientId>);
 
-/// Bag, equipment, cooldowns and orders of a player are nobody else's business.
+/// Bag, equipment, cooldowns and orders of a player are nobody else's business,
+/// and neither is the wait for an animal.
 impl VisibilityFilter for Controller {
     type ClientComponent = AuthorizedClient;
-    type Scope = (Inventory, Cooldowns, Power, Speed, Order);
+    type Scope = (Inventory, Cooldowns, Power, Speed, Order, Calling, Near);
 
     fn is_visible(&self, client: Entity, _: Option<&Self::ClientComponent>) -> bool {
         self.0 == Some(ClientId::Client(client))
@@ -135,6 +137,10 @@ impl Plugin for NetPlugin {
             .replicate_filtered::<Power, With<Player>>()
             .replicate_filtered::<Speed, With<Player>>()
             .replicate::<InCombat>()
+            .replicate::<Riding>()
+            .replicate::<Calling>()
+            .replicate::<Near>()
+            .replicate_once::<Parked>()
             .replicate::<Party>()
             .replicate::<Team>()
             .replicate::<Queued>()
@@ -183,6 +189,7 @@ impl Plugin for NetPlugin {
                     cast::tick_cooldowns,
                     mana::recover_mana,
                     fight::follow_fights,
+                    mounts::follow_calls,
                     cast::follow_casts,
                     cast::follow_spells,
                     follow_clocks,

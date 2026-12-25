@@ -54,6 +54,11 @@ pub const HEALTH_PER_SECOND: f32 = 0.03;
 pub const MANA_IN_COMBAT: f32 = 3.5;
 pub const MANA_IN_PEACE: f32 = 12.0;
 
+/// Distance from an animal left on the ground at which it goes away.
+pub const MOUNT_RANGE: f32 = 8.0;
+/// Seconds to climb back on an animal that is still there.
+pub const REMOUNT_TIME: f32 = 1.0;
+
 /// Letters in a message.
 pub const LONGEST_MESSAGE: usize = 120;
 /// Messages that a person can send in [`MESSAGES_TIME`] seconds.

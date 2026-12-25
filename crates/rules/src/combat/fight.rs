@@ -7,7 +7,10 @@ use super::{
     damage::{Dead, Health},
     definition::Side,
 };
-use crate::config::{COMBAT_TIME, HEALTH_PER_SECOND};
+use crate::{
+    config::{COMBAT_TIME, HEALTH_PER_SECOND},
+    mounts::{Riding, Wounds},
+};
 
 /// A spell reached a character. Only for the rules: clients receive
 /// [`super::cast::CombatEvent`], which does not say who the author is.
@@ -53,7 +56,7 @@ pub struct Fight {
     pub foe: Option<Entity>,
 }
 
-pub(super) fn remember_blows(
+pub(crate) fn remember_blows(
     mut commands: Commands,
     mut blows: MessageReader<Blow>,
     mut players: Query<&mut Fight>,
@@ -75,12 +78,21 @@ pub(crate) fn follow_fights(time: Res<Time>, mut players: Query<&mut InCombat>) 
     }
 }
 
+type Resting = (
+    Entity,
+    &'static mut Fight,
+    &'static mut Health,
+    Option<&'static mut InCombat>,
+    Option<&'static mut Riding>,
+    &'static mut Wounds,
+);
+
 pub(super) fn recover(
     mut commands: Commands,
     time: Res<Time>,
-    mut players: Query<(Entity, &mut Fight, &mut Health, Option<&mut InCombat>), Without<Dead>>,
+    mut players: Query<Resting, Without<Dead>>,
 ) {
-    for (entity, mut fight, mut health, combat) in &mut players {
+    for (entity, mut fight, mut health, combat, riding, mut wounds) in &mut players {
         if let Some(mut combat) = combat {
             let combat = combat.bypass_change_detection();
             combat.left -= time.delta_secs();
@@ -98,6 +110,14 @@ pub(super) fn recover(
                 let amount = health.max * HEALTH_PER_SECOND;
                 health.heal(amount);
             }
+            // The animals recover like their player.
+            if let Some(mut riding) = riding
+                && riding.health.current < riding.health.max
+            {
+                let amount = riding.health.max * HEALTH_PER_SECOND;
+                riding.health.heal(amount);
+            }
+            wounds.heal(HEALTH_PER_SECOND);
         }
     }
 }

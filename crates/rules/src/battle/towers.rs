@@ -8,6 +8,7 @@ use crate::{
     actors::Position,
     combat::damage::Dead,
     config::{CAPTURE_TIME, TOWER_DAMAGE_TIME, TOWER_RADIUS},
+    mounts::Riding,
     net::Controller,
     world::island::ISLAND,
 };
@@ -76,7 +77,8 @@ type Standing<'w, 's> = Query<
         &'static Controller,
         &'static mut Score,
     ),
-    Without<Dead>,
+    // From the saddle one can neither take a tower nor hold it.
+    (Without<Dead>, Without<Riding>),
 >;
 
 pub(super) fn hold_towers(time: Res<Time>, mut battle: ResMut<Battle>, mut people: Standing) {

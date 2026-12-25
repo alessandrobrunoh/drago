@@ -5,9 +5,9 @@ mod orders;
 mod queue;
 mod respawn;
 
-pub(super) use commands::handle_commands;
+pub(crate) use commands::handle_commands;
 pub(super) use orders::follow_orders;
-pub(super) use queue::run_queues;
+pub(crate) use queue::run_queues;
 pub(crate) use respawn::respawn;
 
 use bevy::{ecs::entity::MapEntities, prelude::*};
@@ -19,6 +19,7 @@ use crate::{
     combat::{cast::Aim, damage::Health, fight::Fight, mana::Mana, spells::SpellId},
     config::MAP_SIZE,
     items::inventory::{Held, Inventory, Place},
+    mounts::Wounds,
     net::Controller,
     state::AppState,
     world::grid::Map,
@@ -59,6 +60,9 @@ pub enum PlayerCommand {
         place: Place,
         choice: usize,
     },
+    /// Gets off the animal, or calls it, or stops calling it: see
+    /// [`crate::mounts`].
+    Mount,
 }
 
 impl PlayerCommand {
@@ -120,7 +124,7 @@ pub struct NewPlayer {
 impl NewPlayer {
     pub fn into_bundle(self) -> impl Bundle {
         let mut actor = Actor::new(ActorKind::Player, self.position);
-        let stats = self.inventory.stats();
+        let stats = self.inventory.stats(false);
         actor.health = Health::full(stats.health);
         actor.power.0 = stats.power;
         actor.speed.0 = stats.speed;
@@ -137,6 +141,7 @@ impl NewPlayer {
             Order::None,
             Queue::default(),
             Fight::default(),
+            Wounds::default(),
             DespawnOnExit(AppState::Playing),
         )
     }

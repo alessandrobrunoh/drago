@@ -11,6 +11,7 @@ pub mod battle;
 pub mod combat;
 pub mod config;
 pub mod items;
+pub mod mounts;
 pub mod net;
 pub mod social;
 pub mod state;
@@ -67,6 +68,7 @@ impl Plugin for RulesPlugin {
                 actors::ActorsPlugin,
                 combat::CombatPlugin,
                 items::ItemsPlugin,
+                mounts::MountsPlugin,
                 social::SocialPlugin,
                 battle::BattlePlugin,
             ));

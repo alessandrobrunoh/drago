@@ -132,7 +132,7 @@ fn the_spear_breathes_the_dragons_fire() {
         to: Place::Equipped(Slot::Weapon),
     });
     game.steps(3);
-    let ultimate = game.inventory(player).spell(SpellKey::E).unwrap();
+    let ultimate = game.inventory(player).spell(SpellKey::E, false).unwrap();
     assert_eq!(ultimate, SpellId::FireBreath);
     game.cast(player, ultimate, ARENA.center, None);
     game.seconds(1.1);

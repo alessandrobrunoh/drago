@@ -64,7 +64,7 @@ fn an_item_goes_only_where_it_fits() {
 fn changing_weapon_changes_its_three_spells() {
     let mut inventory = Inventory::default();
     let spells = |inventory: &Inventory| {
-        [SpellKey::Q, SpellKey::W, SpellKey::E].map(|key| inventory.spell(key).unwrap())
+        [SpellKey::Q, SpellKey::W, SpellKey::E].map(|key| inventory.spell(key, false).unwrap())
     };
     let sword = spells(&inventory);
     assert!(inventory.swap(Place::Bag(0), WEAPON, None));
@@ -78,11 +78,11 @@ fn changing_weapon_changes_its_three_spells() {
 #[test]
 fn the_other_pieces_offer_a_choice() {
     let mut inventory = Inventory::default();
-    assert_eq!(inventory.spell(SpellKey::R), Some(SpellId::Purify));
+    assert_eq!(inventory.spell(SpellKey::R, false), Some(SpellId::Purify));
     inventory.choose_spell(Place::Equipped(Slot::Helmet), 1);
-    assert_eq!(inventory.spell(SpellKey::R), Some(SpellId::WarCry));
+    assert_eq!(inventory.spell(SpellKey::R, false), Some(SpellId::WarCry));
     inventory.choose_spell(Place::Equipped(Slot::Helmet), 7);
-    assert_eq!(inventory.spell(SpellKey::R), Some(SpellId::WarCry));
+    assert_eq!(inventory.spell(SpellKey::R, false), Some(SpellId::WarCry));
 }
 
 #[test]
@@ -103,7 +103,7 @@ fn a_full_bag_refuses_items() {
         assert!(inventory.add(Item::new(ItemId::PlateBoots)));
     }
     assert!(!inventory.add(Item::new(ItemId::PlateBoots)));
-    assert_eq!(count(&inventory, &Chest::default()), BAG_SLOTS + 4);
+    assert_eq!(count(&inventory, &Chest::default()), BAG_SLOTS + 5);
 }
 
 #[test]

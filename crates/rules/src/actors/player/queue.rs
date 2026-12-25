@@ -13,6 +13,7 @@ use crate::{
         status::Statuses,
     },
     items::inventory::Inventory,
+    mounts::{Calling, Riding},
     world::grid::Map,
 };
 
@@ -32,12 +33,14 @@ type Waiting<'w, 's> = Query<
         &'static Cooldowns,
         &'static Statuses,
         Has<Casting>,
+        Has<Riding>,
+        Has<Calling>,
     ),
     (With<Player>, Without<Dead>),
 >;
 
 /// Starts what was asked too early, as soon as it can start.
-pub(in crate::actors) fn run_queues(
+pub(crate) fn run_queues(
     time: Res<Time>,
     map: Res<Map>,
     mut players: Waiting,
@@ -53,12 +56,14 @@ pub(in crate::actors) fn run_queues(
         cooldowns,
         statuses,
         is_casting,
+        is_riding,
+        is_calling,
     ) in &mut players
     {
         if let Some((spell, aim, left)) = queue.cast {
             let is_free = !is_casting || spell.def().is_instant();
-            // The weapon can change while its spell waits.
-            if !inventory.knows(spell) {
+            // The weapon can change while its spell waits, or give way to an animal.
+            if !inventory.knows(spell, is_riding) {
                 queue.cast = None;
             } else if is_free && cooldowns.is_ready(spell) && !statuses.is_stunned() {
                 queue.cast = None;
@@ -68,7 +73,8 @@ pub(in crate::actors) fn run_queues(
                 queue.cast = (left > 0.0).then_some((spell, aim, left));
             }
         }
-        if !is_casting && let Some(target) = queue.walk.take() {
+        let is_still = is_casting || is_calling;
+        if !is_still && let Some(target) = queue.walk.take() {
             mover.go_to(&map, position.0, target);
         }
     }

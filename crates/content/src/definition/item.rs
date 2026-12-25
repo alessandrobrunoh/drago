@@ -9,10 +9,18 @@ pub enum Slot {
     Helmet,
     Armor,
     Shoes,
+    /// The animal to ride: see [`MountDef`].
+    Mount,
 }
 
 impl Slot {
-    pub const ALL: [Self; 4] = [Self::Weapon, Self::Helmet, Self::Armor, Self::Shoes];
+    pub const ALL: [Self; 5] = [
+        Self::Weapon,
+        Self::Helmet,
+        Self::Armor,
+        Self::Shoes,
+        Self::Mount,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -20,6 +28,7 @@ impl Slot {
             Self::Helmet => "Elmo",
             Self::Armor => "Armatura",
             Self::Shoes => "Scarpe",
+            Self::Mount => "Cavalcatura",
         }
     }
 
@@ -30,6 +39,7 @@ impl Slot {
             Self::Helmet => "helmet",
             Self::Armor => "armor",
             Self::Shoes => "shoes",
+            Self::Mount => "mount",
         }
     }
 
@@ -41,7 +51,9 @@ impl Slot {
 /// Spells an item gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemSpells {
-    /// Primary, secondary and ultimate of a weapon.
+    /// An animal that only runs.
+    None,
+    /// Primary, secondary and ultimate of a weapon, or of an animal.
     All([SpellId; 3]),
     /// One of two, chosen by the player. The choice is saved as a place in this
     /// list, so their order must never change.
@@ -51,14 +63,27 @@ pub enum ItemSpells {
 impl ItemSpells {
     pub(crate) const fn new(slot: Slot, spells: &[SpellId]) -> Self {
         match (slot, spells) {
-            (Slot::Weapon, &[primary, secondary, ultimate]) => {
+            (Slot::Weapon | Slot::Mount, &[primary, secondary, ultimate]) => {
                 Self::All([primary, secondary, ultimate])
             }
+            (Slot::Mount, &[]) => Self::None,
             (Slot::Weapon, _) => panic!("a weapon needs three spells"),
+            (Slot::Mount, _) => panic!("a mount needs three spells or none"),
             (_, &[first, second]) => Self::One([first, second]),
             _ => panic!("helmet, armor and shoes need two spells to choose from"),
         }
     }
+}
+
+/// How an animal is, when somebody rides it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MountDef {
+    /// Share of the walking speed added: `0.7` means +70%.
+    pub speed: f32,
+    /// Its own health: it takes the blows in place of the rider.
+    pub health: f32,
+    /// Seconds to call it from far away.
+    pub call: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -70,6 +95,8 @@ pub struct ItemDef {
     pub power: f32,
     /// Share of the walking speed added: `0.1` means +10%.
     pub speed: f32,
+    /// Only for the slot of the mounts.
+    pub mount: Option<MountDef>,
     pub spells: ItemSpells,
 }
 
@@ -81,10 +108,15 @@ impl ItemDef {
         health: 0.0,
         power: 0.0,
         speed: 0.0,
-        spells: ItemSpells::One([SpellId::ALL[0]; 2]),
+        mount: None,
+        spells: ItemSpells::None,
     };
 
     pub(crate) const fn check(&self) {
         assert!(!self.name.is_empty(), "the name is empty");
+        assert!(
+            matches!(self.slot, Slot::Mount) == self.mount.is_some(),
+            "`mount` goes with `slot = Mount`, and only with it"
+        );
     }
 }

@@ -14,6 +14,7 @@ use crate::{
         status::Statuses,
     },
     config::{BATTLE_RESPAWN, PLAYER_RESPAWN},
+    mounts,
     world::grid::Map,
 };
 
@@ -57,10 +58,11 @@ pub(crate) fn respawn(mut commands: Commands, time: Res<Time>, map: Res<Map>, mu
             *queue = Queue::default();
             *fight = Fight::default();
             let wait = team.map_or(PLAYER_RESPAWN, |_| BATTLE_RESPAWN);
-            commands
-                .entity(entity)
+            let mut player = commands.entity(entity);
+            player
                 .remove::<(Casting, InCombat)>()
                 .insert(Respawning(wait));
+            mounts::forget(&mut player);
             continue;
         };
         // The passing of time is not worth telling the clients.

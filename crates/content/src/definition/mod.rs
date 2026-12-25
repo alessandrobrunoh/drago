@@ -7,6 +7,6 @@ mod spell;
 mod status;
 
 pub use actor::{ActorDef, Faction};
-pub use item::{ItemDef, ItemSpells, Slot};
+pub use item::{ItemDef, ItemSpells, MountDef, Slot};
 pub use spell::{Effect, EffectKind, Look, Shape, Side, SpellDef, Step, Targeting};
 pub use status::StatusDef;

@@ -814,7 +814,7 @@ impl Film {
     }
 
     fn can_cast(&mut self, key: SpellKey) -> bool {
-        let Some(spell) = self.inventory().spell(key) else {
+        let Some(spell) = self.inventory().spell(key, false) else {
             return false;
         };
         let player = self.player();

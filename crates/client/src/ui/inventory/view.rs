@@ -223,6 +223,7 @@ impl View<'_> {
                 let stats = [def.slot.name().to_owned(), stats(def)].join("  ");
                 panel.spawn(label(self.atlas, stats, 20.0, TEXT));
                 match def.spells {
+                    ItemSpells::None => {}
                     ItemSpells::All(spells) => {
                         for (spell, key) in spells.into_iter().zip(["Q", "W", "E"]) {
                             self.spell(panel, spell, key, None);
@@ -338,6 +339,11 @@ fn stats(def: &ItemDef) -> String {
     }
     if def.speed > 0.0 {
         parts.push(format!("+{:.0}% velocità", def.speed * 100.0));
+    }
+    if let Some(mount) = def.mount {
+        parts.push(format!("+{:.0}% velocità in sella", mount.speed * 100.0));
+        parts.push(format!("{:.0} vita", mount.health));
+        parts.push(format!("arriva in {:.0} secondi", mount.call));
     }
     parts.join("  ")
 }

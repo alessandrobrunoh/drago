@@ -16,6 +16,7 @@ use drago_rules::{
     config::{
         BASE_RADIUS, BATTLE_POINTS, BATTLE_RESPAWN, DEATH_POINTS, GATHERING_TIME, RESULT_TIME,
     },
+    mounts::Riding,
     social::SocialCommand,
     world::island::{ISLAND, is_in_the_sky},
 };
@@ -266,6 +267,36 @@ fn towers_wear_the_opponents_down() {
     game.steps(3);
     let tower = game.resource::<Battle>().towers[0];
     assert!(!tower.is_contested && tower.hold < 1.0);
+}
+
+#[test]
+fn from_the_saddle_nobody_takes_or_defends_a_tower() {
+    let (mut game, people) = fight(2);
+    let (blue, red) = rivals(&game, &people);
+    let spot = ISLAND.towers[0];
+    let ride = |game: &mut Game, player: Entity| {
+        game.command_from(player, PlayerCommand::Mount);
+        game.steps(3);
+    };
+    game.place(blue, spot + Vec2::X * 3.0);
+    ride(&mut game, blue);
+    game.seconds(3.0);
+    assert!(game.has::<Riding>(blue));
+    let hold = |game: &Game| game.resource::<Battle>().towers[0].hold;
+    let held = hold(&game);
+    game.seconds(2.0);
+    assert!(hold(&game) <= held, "the rider still takes the tower");
+
+    // On foot the wait starts again. A rider of the other team does not stop it.
+    ride(&mut game, blue);
+    game.place(red, spot - Vec2::X * 3.0);
+    ride(&mut game, red);
+    game.seconds(3.0);
+    assert!(game.has::<Riding>(red));
+    assert!(!game.resource::<Battle>().towers[0].is_contested);
+    game.seconds(10.0);
+    assert_eq!(game.resource::<Battle>().towers[0].owner, Some(Team::Blue));
+    assert_eq!(game.get::<Score>(red).towers, 0);
 }
 
 #[test]

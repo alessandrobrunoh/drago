@@ -17,6 +17,7 @@ use crate::{
         drops::GroundItem,
         inventory::{Inventory, SpellKey},
     },
+    mounts::Riding,
     world::grid::Map,
 };
 
@@ -45,6 +46,7 @@ type Ordered<'w, 's> = Query<
         &'static mut Order,
         &'static mut Inventory,
         &'static Cooldowns,
+        Has<Riding>,
     ),
     (With<Player>, Without<Dead>, Without<Casting>),
 >;
@@ -60,7 +62,7 @@ pub(in crate::actors) fn follow_orders(
 ) {
     // Two players can reach the same item in the same step.
     let mut taken = HashSet::new();
-    for (entity, position, mut facing, mut mover, mut order, mut inventory, cooldowns) in
+    for (entity, position, mut facing, mut mover, mut order, mut inventory, cooldowns, is_riding) in
         &mut players
     {
         let strike = |spell: SpellId, unit: Entity| {
@@ -72,11 +74,18 @@ pub(in crate::actors) fn follow_orders(
         let errand = match *order {
             Order::None => continue,
             Order::Cast { spell, unit, .. } => {
-                strike(spell, unit).filter(|_| cooldowns.is_ready(spell) && inventory.knows(spell))
+                let can_cast = cooldowns.is_ready(spell) && inventory.knows(spell, is_riding);
+                strike(spell, unit).filter(|_| can_cast)
             }
-            Order::Attack(unit) => inventory
-                .spell(SpellKey::Q)
-                .and_then(|spell| strike(spell, unit)),
+            Order::Attack(unit) => match inventory.spell(SpellKey::Q, is_riding) {
+                Some(spell) => strike(spell, unit),
+                // From an animal that only runs the enemy is just followed.
+                None if is_riding => characters
+                    .get(unit)
+                    .ok()
+                    .map(|(target, body)| (target.0, REACH + body.0, None)),
+                None => None,
+            },
             Order::OpenChest => Some((map.arena.chest, REACH, None)),
             Order::PickUp(item) => items
                 .get(item)

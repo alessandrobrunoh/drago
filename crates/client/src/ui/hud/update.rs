@@ -23,6 +23,7 @@ use crate::{
     config::DRAGON_RESPAWN,
     input::{Aiming, Notice},
     items::inventory::{Inventory, SpellKey},
+    mounts::Riding,
     online::LocalPlayer,
     render::atlas::spell_icon,
     ui::{BUFF, DEBUFF, EDGE, GOLD, ICON, set_text, shown},
@@ -92,20 +93,20 @@ pub(super) fn update_statuses(
 
 pub(super) fn update_spells(
     aiming: Res<Aiming>,
-    player: Single<(&Inventory, &Cooldowns, &Mana), With<LocalPlayer>>,
+    player: Single<(&Inventory, &Cooldowns, &Mana, Has<Riding>), With<LocalPlayer>>,
     mut slots: Query<(&SpellSlot, &mut BorderColor)>,
     mut icons: Query<(&SpellIcon, &mut ImageNode, &mut Visibility)>,
     mut shades: Query<(&SpellShade, &mut Node)>,
     mut times: Query<(&SpellTime, &mut Text)>,
 ) {
-    let (inventory, cooldowns, mana) = *player;
+    let (inventory, cooldowns, mana, is_riding) = *player;
     for (slot, mut border) in &mut slots {
-        let spell = inventory.spell(slot.0);
+        let spell = inventory.spell(slot.0, is_riding);
         let is_aimed = spell.is_some() && spell == aiming.0;
         border.set_if_neq(BorderColor::all(if is_aimed { GOLD } else { EDGE }));
     }
     for (icon, mut image, mut visibility) in &mut icons {
-        let spell = inventory.spell(icon.0);
+        let spell = inventory.spell(icon.0, is_riding);
         visibility.set_if_neq(shown(spell.is_some()));
         let rect = spell.map(|spell| spell_icon(spell).rect());
         if rect.is_some() && image.rect != rect {
@@ -121,7 +122,8 @@ pub(super) fn update_spells(
         }
     }
     let left = |key: SpellKey| {
-        inventory.spell(key).map_or((0.0, 0.0), |spell| {
+        let spell = inventory.spell(key, is_riding);
+        spell.map_or((0.0, 0.0), |spell| {
             let seconds = cooldowns.remaining(spell);
             (seconds, seconds / spell.def().cooldown)
         })

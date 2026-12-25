@@ -24,6 +24,7 @@ use crate::{
         drops::GroundItem,
         inventory::{Inventory, SpellKey},
     },
+    mounts::Riding,
     online::LocalPlayer,
     render::{Closeness, DrawSet, Drawn, atlas::Frame, frames, snapped, sprites::height},
     selection::Selection,
@@ -248,6 +249,7 @@ type SpellOwner<'w, 's> = Single<
         Has<Dead>,
         Has<Shielded>,
         Has<Team>,
+        Has<Riding>,
     ),
     With<LocalPlayer>,
 >;
@@ -261,7 +263,7 @@ fn use_spells(
     mut commands: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
 ) {
-    let (inventory, cooldowns, mana, is_dead, is_shielded, is_in_battle) = *player;
+    let (inventory, cooldowns, mana, is_dead, is_shielded, is_in_battle, is_riding) = *player;
     if is_dead || keys.just_pressed(KeyCode::Escape) {
         aiming.0 = None;
         return;
@@ -271,10 +273,14 @@ fn use_spells(
         commands.write(PlayerCommand::Stop);
     }
     for (code, key) in KEYS {
-        let spell = inventory.spell(key);
+        let spell = inventory.spell(key, is_riding);
         if keys.just_pressed(code) {
             let Some(spell) = spell else {
-                notices.write(Notice("Nessun oggetto per questa spell"));
+                notices.write(Notice(if is_riding {
+                    "Smonta per usare le tue spell"
+                } else {
+                    "Nessun oggetto per questa spell"
+                }));
                 continue;
             };
             let starts_now =
@@ -302,8 +308,11 @@ fn use_spells(
             cast(spell, &pointer, &mut commands, &mut notices);
         }
     }
-    // The equipment can change while a spell is being aimed.
-    if aiming.0.is_some_and(|spell| !inventory.knows(spell)) {
+    // The equipment, or the saddle, can change while a spell is being aimed.
+    if aiming
+        .0
+        .is_some_and(|spell| !inventory.knows(spell, is_riding))
+    {
         aiming.0 = None;
     }
 }
