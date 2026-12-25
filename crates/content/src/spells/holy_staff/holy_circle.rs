@@ -5,6 +5,7 @@ use drago_macros::spell;
     name = "Cerchio sacro",
     cooldown = 30.0,
     cast_time = NORMAL,
+    mana = 40.0,
     targeting = Ground,
     range = 6.0,
     look = Light,

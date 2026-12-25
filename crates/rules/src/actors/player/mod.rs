@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Actor, ActorKind};
 use crate::{
-    combat::{cast::Aim, damage::Health, fight::Fight, spells::SpellId},
+    combat::{cast::Aim, damage::Health, fight::Fight, mana::Mana, spells::SpellId},
     config::MAP_SIZE,
     items::inventory::{Held, Inventory, Place},
     net::Controller,
@@ -129,6 +129,7 @@ impl NewPlayer {
         }
         (
             actor,
+            Mana::default(),
             self.player,
             self.controller,
             Held(self.inventory.weapon()),

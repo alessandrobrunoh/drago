@@ -13,6 +13,7 @@ use crate::{
         cast::{Aim, Casting, Cooldowns},
         damage::Dead,
         fight::InCombat,
+        mana::Mana,
     },
     config::CAST_BUFFER,
     items::{
@@ -39,6 +40,7 @@ type Commanded<'w, 's> = Query<
         &'static mut Queue,
         &'static mut Inventory,
         &'static Cooldowns,
+        &'static Mana,
         Option<&'static Casting>,
         Has<AtChest>,
         Has<Dead>,
@@ -98,6 +100,7 @@ pub(in crate::actors) fn handle_commands(
             mut queue,
             mut inventory,
             cooldowns,
+            mana,
             casting,
             is_at_chest,
             is_dead,
@@ -161,7 +164,10 @@ pub(in crate::actors) fn handle_commands(
                 let Some(point) = on_map(aim.point) else {
                     continue;
                 };
-                if inventory.knows(spell) && cooldowns.remaining(spell) <= CAST_BUFFER {
+                if inventory.knows(spell)
+                    && mana.affords(spell)
+                    && cooldowns.remaining(spell) <= CAST_BUFFER
+                {
                     queue.cast = Some((spell, Aim { point, ..aim }, CAST_BUFFER));
                 }
             }

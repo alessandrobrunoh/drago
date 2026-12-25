@@ -46,6 +46,7 @@ use drago_client::{
     combat::{
         cast::{Casting, Cooldowns},
         damage::{Dead, Health},
+        mana::Mana,
         spells::SpellId,
         status::Statuses,
     },
@@ -519,6 +520,7 @@ impl Film {
         let player = self.player();
         let mut player = self.app.world_mut().entity_mut(player);
         player.insert(Cooldowns::default());
+        player.insert(Mana::default());
         player.insert(Statuses::default());
     }
 
@@ -821,6 +823,7 @@ impl Film {
             && player
                 .get::<Cooldowns>()
                 .is_some_and(|cooldowns| cooldowns.is_ready(spell))
+            && player.get::<Mana>().is_some_and(|mana| mana.affords(spell))
             && player
                 .get::<Statuses>()
                 .is_some_and(|statuses| !statuses.is_stunned())

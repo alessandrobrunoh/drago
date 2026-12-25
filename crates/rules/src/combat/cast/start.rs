@@ -9,6 +9,7 @@ use crate::{
     combat::{
         damage::{Dead, Shielded},
         definition::{SpellDef, Step, Targeting},
+        mana::Mana,
         shapes::Area,
         spells::SpellId,
         status::Statuses,
@@ -52,6 +53,7 @@ type Caster<'w, 's> = Query<
         Allegiance,
         &'static Statuses,
         &'static mut Cooldowns,
+        Option<&'static mut Mana>,
         &'static mut Mover,
         Has<Casting>,
         Has<Shielded>,
@@ -68,8 +70,17 @@ pub(in crate::combat) fn start_casts(
 ) {
     for request in requests.read() {
         let def = request.spell.def();
-        let Ok((position, mut facing, own, statuses, mut cooldowns, mut mover, busy, shielded)) =
-            casters.get_mut(request.caster)
+        let Ok((
+            position,
+            mut facing,
+            own,
+            statuses,
+            mut cooldowns,
+            mana,
+            mut mover,
+            busy,
+            shielded,
+        )) = casters.get_mut(request.caster)
         else {
             continue;
         };
@@ -78,6 +89,9 @@ pub(in crate::combat) fn start_casts(
         let is_guarded = shielded && own.is_in_battle();
         let is_busy = busy && !def.is_instant();
         if is_busy || is_guarded || statuses.is_stunned() || !cooldowns.is_ready(request.spell) {
+            continue;
+        }
+        if mana.as_ref().is_some_and(|it| !it.affords(request.spell)) {
             continue;
         }
         let mut aim = request.aim;
@@ -95,7 +109,7 @@ pub(in crate::combat) fn start_casts(
         let aim = lock_aim(def, position.0, facing.0, aim);
         if def.is_instant() {
             // The character goes on with whatever it was doing.
-            cooldowns.start(request.spell);
+            pay(request.spell, &mut cooldowns, mana);
             release(
                 &mut commands,
                 &mut events,
@@ -115,6 +129,16 @@ pub(in crate::combat) fn start_casts(
             aim,
             elapsed: 0.0,
         });
+    }
+}
+
+/// What a spell takes from its caster when the cast ends, even if interrupted.
+fn pay(spell: SpellId, cooldowns: &mut Cooldowns, mana: Option<Mut<Mana>>) {
+    cooldowns.start(spell);
+    if let Some(mut mana) = mana
+        && spell.def().mana > 0.0
+    {
+        mana.pay(spell);
     }
 }
 
@@ -174,10 +198,17 @@ pub(crate) fn follow_spells(time: Res<Time>, mut spells: Query<&mut ActiveSpell>
 pub(in crate::combat) fn progress_casts(
     mut commands: Commands,
     time: Res<Time>,
-    mut casters: Query<(Entity, &mut Casting, &mut Cooldowns, &Statuses, Has<Dead>)>,
+    mut casters: Query<(
+        Entity,
+        &mut Casting,
+        &mut Cooldowns,
+        Option<&mut Mana>,
+        &Statuses,
+        Has<Dead>,
+    )>,
     mut events: MessageWriter<CombatEvent>,
 ) {
-    for (entity, mut casting, mut cooldowns, statuses, dead) in &mut casters {
+    for (entity, mut casting, mut cooldowns, mana, statuses, dead) in &mut casters {
         casting.bypass_change_detection().elapsed += time.delta_secs();
         let interrupted = dead || statuses.is_stunned();
         let done = casting.elapsed >= casting.spell.def().cast_time;
@@ -185,7 +216,7 @@ pub(in crate::combat) fn progress_casts(
             continue;
         }
         commands.entity(entity).remove::<Casting>();
-        cooldowns.start(casting.spell);
+        pay(casting.spell, &mut cooldowns, mana);
         if !interrupted {
             release(
                 &mut commands,

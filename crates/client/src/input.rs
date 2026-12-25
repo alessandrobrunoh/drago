@@ -9,6 +9,7 @@ use crate::{
         cast::{Aim, Cooldowns},
         damage::{Dead, Shielded},
         definition::{Side, Targeting},
+        mana::Mana,
         spells::SpellId,
     },
     config::CAST_BUFFER,
@@ -222,6 +223,7 @@ type SpellOwner<'w, 's> = Single<
     (
         &'static Inventory,
         &'static Cooldowns,
+        &'static Mana,
         Has<Dead>,
         Has<Shielded>,
         Has<Team>,
@@ -238,7 +240,7 @@ fn use_spells(
     mut commands: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
 ) {
-    let (inventory, cooldowns, is_dead, is_shielded, is_in_battle) = *player;
+    let (inventory, cooldowns, mana, is_dead, is_shielded, is_in_battle) = *player;
     if is_dead || keys.just_pressed(KeyCode::Escape) {
         aiming.0 = None;
         return;
@@ -260,6 +262,8 @@ fn use_spells(
                 notices.write(Notice("Esci dalla base per lanciare le spell"));
             } else if cooldowns.remaining(spell) > CAST_BUFFER {
                 notices.write(Notice("Spell in ricarica"));
+            } else if !mana.affords(spell) {
+                notices.write(Notice("Mana insufficiente"));
             } else if starts_now {
                 aiming.0 = None;
                 cast(spell, &pointer, &mut commands, &mut notices);

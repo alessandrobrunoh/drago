@@ -35,6 +35,7 @@ use drago_client::{
         cast::{Aim, CastRequest, Cooldowns},
         damage::{Health, Shielded},
         fight::InCombat,
+        mana::Mana,
         spells::SpellId,
         status::Statuses,
     },
@@ -641,6 +642,11 @@ fn cast(world: &mut World, spell: SpellId, toward: Vec2) {
     let caster = player(world);
     let point = player_position(world) + toward;
     world.get_mut::<Cooldowns>(caster).unwrap().clear();
+    // Enough for any spell, and not full to show the bar.
+    world.entity_mut(caster).insert(Mana {
+        current: 140.0,
+        ..default()
+    });
     // A stun would refuse the spell.
     world.get_mut::<Statuses>(caster).unwrap().clear();
     world.write_message(CastRequest {

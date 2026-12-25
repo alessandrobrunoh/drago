@@ -28,7 +28,7 @@ use drago_client::{
     ClientPlugin, RulesPlugin,
     actors::{ActorKind, Facing, Player, Position},
     battle::{Battle, Phase, Score, Standing, Standings, Team},
-    combat::{cast::Cooldowns, spells::SpellId},
+    combat::{cast::Cooldowns, mana::Mana, spells::SpellId},
     config::TICKS_PER_SECOND,
     input::Aiming,
     items::{
@@ -429,6 +429,24 @@ fn a_click_on_an_enemy_attacks_it_until_it_falls() {
     game.click(spot, MouseButton::Right);
     game.seconds(4.0);
     assert!(game.health(enemy) < 180.0, "{}", game.health(enemy));
+}
+
+#[test]
+fn without_mana_the_key_says_so() {
+    let mut game = start_playing();
+    let me = game.player();
+    game.set(
+        me,
+        Mana {
+            current: 1.0,
+            ..default()
+        },
+    );
+    game.press(KeyCode::KeyE);
+    assert!(game.shows("Mana insufficiente"));
+    assert_eq!(game.resource::<Aiming>().0, None);
+    game.seconds(0.5);
+    assert!(game.get::<Cooldowns>(me).is_ready(SpellId::Whirlwind));
 }
 
 #[test]

@@ -105,8 +105,9 @@ In chat `/invita Nome` invita nel gruppo e `/esci` lo lascia. Il pulsante
 "Battaglia", in alto a destra, mette in coda per "Cattura i punti": servono almeno
 due persone collegate.
 
-In combattimento non si cambiano spell ed equipaggiamento. Dopo 10 secondi senza
-colpi la vita torna da sola.
+Le spell costano mana, tranne la Q. La mana torna da sola, più in fretta fuori dal
+combattimento. In combattimento non si cambiano spell ed equipaggiamento. Dopo 10
+secondi senza colpi torna da sola anche la vita.
 
 Nell'inventario gli oggetti si trascinano. Un clic destro li indossa o li toglie,
 un clic sinistro mostra la scheda. Lì si sceglie la spell di elmo, armatura e

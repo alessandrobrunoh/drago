@@ -23,6 +23,9 @@ impl SpellDef {
         } else {
             format!("lancio {} s", number(self.cast_time))
         };
+        if self.mana > 0.0 {
+            lines.push(format!("Costa {} mana", number(self.mana)));
+        }
         lines.push(format!("Ricarica {} s, {cast}", number(self.cooldown)));
         lines.join("\n")
     }

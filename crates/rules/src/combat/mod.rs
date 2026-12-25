@@ -5,6 +5,7 @@ use bevy::prelude::*;
 pub mod cast;
 pub mod damage;
 pub mod fight;
+pub mod mana;
 pub mod shapes;
 pub mod status;
 
@@ -30,6 +31,7 @@ impl Plugin for CombatPlugin {
                 (
                     status::tick_statuses,
                     cast::tick_cooldowns,
+                    mana::recover_mana,
                     cast::start_casts,
                     cast::progress_casts,
                     cast::run_spells,

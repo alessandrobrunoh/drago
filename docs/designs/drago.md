@@ -305,7 +305,7 @@ non codice dedicato per ogni spell.
 
 Ogni spell è una definizione costante con questi campi:
 
-*   nome, icona, ricarica, tempo di lancio e gittata;
+*   nome, icona, ricarica, tempo di lancio, costo in mana e gittata;
 *   tipo di bersaglio: se stessi, un'unità, un punto a terra o una direzione;
 *   una sequenza di passi. Ogni passo ha un ritardo, una forma (unità singola,
     cerchio, cono o linea), una distanza dal punto mirato e un elenco di effetti.
@@ -324,7 +324,7 @@ lancio: chi lancia, quale spell e verso dove. Da lì in poi il percorso è unico
 flowchart LR
     A["Tastiera e mouse"] --> C["Richiesta di lancio"]
     B["Intelligenza di nemici e drago"] --> C
-    C --> D["Controlli: ricarica, gittata, stun"]
+    C --> D["Controlli: ricarica, mana, gittata, stun"]
     D --> E["Esecuzione dei passi"]
     E --> F["Danno, cura, stati, cleanse"]
     G["Definizione della spell"] --> D
@@ -373,6 +373,10 @@ squadre: vedi [multiplayer.md](multiplayer.md).
 Chi ha dato o ricevuto un colpo negli ultimi 10 secondi è in combattimento: non
 può cambiare spell né equipaggiamento. Fuori dal combattimento la vita torna da
 sola, del 3% al secondo.
+
+I giocatori hanno 200 di mana. Torna sempre da sola: 3,5 al secondo in
+combattimento, 12 fuori. È piena al risveglio, all'ingresso nel mondo e all'inizio
+di una battaglia. Nemici e drago non hanno mana e lanciano gratis.
 
 ### Nemici e drago
 
@@ -676,7 +680,17 @@ Tempo di lancio:
 *   **0,35:** le altre.
 
 Un nuovo ordine di movimento annulla il lancio senza avviare la ricarica. Uno
-stun lo interrompe e avvia la ricarica.
+stun lo interrompe, avvia la ricarica e fa pagare la mana.
+
+Costo in mana:
+
+*   **0:** le quattro spell Q.
+*   **10:** Scatto.
+*   **15:** Colpo stordente, Pioggia di frecce e Scaglie.
+*   **20:** Cura, Purificazione, Grido di guerra, Pelle di pietra e Campo di gelo.
+*   **25:** Rigenerazione.
+*   **35:** Turbine e Freccia perforante.
+*   **40:** Cerchio sacro e Soffio di fuoco.
 
 **Personaggi**
 

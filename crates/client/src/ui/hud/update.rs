@@ -17,6 +17,7 @@ use crate::{
         cast::Cooldowns,
         damage::{Dead, Health, Shielded},
         fight::InCombat,
+        mana::Mana,
         status::Statuses,
     },
     config::DRAGON_RESPAWN,
@@ -27,6 +28,9 @@ use crate::{
     ui::{BUFF, DEBUFF, EDGE, GOLD, ICON, set_text, shown},
     world::{grid::Map, island::is_in_the_sky},
 };
+
+/// Tint of the spells that cost more than the mana left.
+const NO_MANA: Color = Color::srgb(0.3, 0.4, 0.85);
 
 pub(super) fn update_health(
     player: Single<&Health, With<LocalPlayer>>,
@@ -88,13 +92,13 @@ pub(super) fn update_statuses(
 
 pub(super) fn update_spells(
     aiming: Res<Aiming>,
-    player: Single<(&Inventory, &Cooldowns), With<LocalPlayer>>,
+    player: Single<(&Inventory, &Cooldowns, &Mana), With<LocalPlayer>>,
     mut slots: Query<(&SpellSlot, &mut BorderColor)>,
     mut icons: Query<(&SpellIcon, &mut ImageNode, &mut Visibility)>,
     mut shades: Query<(&SpellShade, &mut Node)>,
     mut times: Query<(&SpellTime, &mut Text)>,
 ) {
-    let (inventory, cooldowns) = *player;
+    let (inventory, cooldowns, mana) = *player;
     for (slot, mut border) in &mut slots {
         let spell = inventory.spell(slot.0);
         let is_aimed = spell.is_some() && spell == aiming.0;
@@ -106,6 +110,14 @@ pub(super) fn update_spells(
         let rect = spell.map(|spell| spell_icon(spell).rect());
         if rect.is_some() && image.rect != rect {
             image.rect = rect;
+        }
+        let color = if spell.is_some_and(|spell| !mana.affords(spell)) {
+            NO_MANA
+        } else {
+            Color::WHITE
+        };
+        if image.color != color {
+            image.color = color;
         }
     }
     let left = |key: SpellKey| {
