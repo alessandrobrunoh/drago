@@ -90,8 +90,8 @@ Il server controlla ogni valore, perché un programma modificato può inviare
 qualsiasi cosa.
 
 Anche i comandi dati in anticipo aspettano sul server, separati per ogni giocatore
-(`Queue` in `crates/rules/src/actors/player.rs`). Così online il gioco risponde
-come in solitaria. Unica differenza: la finestra delle impostazioni non ferma il
+(`Queue` in `crates/rules/src/actors/player/mod.rs`). Così online il gioco
+risponde come in solitaria. Unica differenza: la finestra delle impostazioni non ferma il
 mondo, perché è condiviso.
 
 ## Rete

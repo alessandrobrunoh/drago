@@ -1,0 +1,159 @@
+//! The characters of the people playing: orders, death and return.
+
+mod commands;
+mod orders;
+mod queue;
+mod respawn;
+
+pub(super) use commands::handle_commands;
+pub(super) use orders::follow_orders;
+pub(super) use queue::run_queues;
+pub(crate) use respawn::respawn;
+
+use bevy::{ecs::entity::MapEntities, prelude::*};
+use bevy_replicon::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use super::{Actor, ActorKind};
+use crate::{
+    combat::{cast::Aim, damage::Health, fight::Fight, spells::SpellId},
+    config::MAP_SIZE,
+    items::inventory::{Held, Inventory, Place},
+    net::Controller,
+    state::AppState,
+    world::grid::Map,
+};
+
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Player {
+    /// Number of the character. Zero in single player.
+    pub id: u64,
+    pub name: String,
+}
+
+/// What the person playing asks for, already translated from clicks and keys.
+/// On a server it can contain anything, so every value is checked.
+#[derive(Message, Clone, Copy, Debug, MapEntities, Serialize, Deserialize)]
+pub enum PlayerCommand {
+    /// A new click on the ground.
+    MoveTo(Vec2),
+    /// The button is still held down. It never interrupts a spell.
+    KeepMoving(Vec2),
+    Cast {
+        spell: SpellId,
+        #[entities]
+        aim: Aim,
+    },
+    /// Chases an enemy and repeats the primary spell of the weapon.
+    Attack(#[entities] Entity),
+    /// Drops whatever the character is doing, spells included.
+    Stop,
+    OpenChest,
+    CloseChest,
+    PickUp(#[entities] Entity),
+    MoveItem {
+        from: Place,
+        to: Place,
+    },
+    ChooseSpell {
+        place: Place,
+        choice: usize,
+    },
+}
+
+impl PlayerCommand {
+    /// Whether it touches what is worn or its spells: not allowed in combat.
+    pub fn changes_equipment(&self) -> bool {
+        match self {
+            Self::ChooseSpell { .. } => true,
+            Self::MoveItem { from, to } => [from, to]
+                .iter()
+                .any(|place| matches!(place, Place::Equipped(_))),
+            _ => false,
+        }
+    }
+}
+
+/// Something to do after walking close enough. Its player sees it too, to draw
+/// a ring under the enemy.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum Order {
+    #[default]
+    None,
+    Cast {
+        spell: SpellId,
+        #[entities]
+        unit: Entity,
+        /// Enemy to go back to after the spell.
+        #[entities]
+        then: Option<Entity>,
+    },
+    Attack(#[entities] Entity),
+    OpenChest,
+    PickUp(#[entities] Entity),
+}
+
+/// Commands given a little too early. They run as soon as they can, instead of
+/// being lost.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct Queue {
+    walk: Option<Vec2>,
+    /// Spell, aim and seconds before it is forgotten.
+    cast: Option<(SpellId, Aim, f32)>,
+}
+
+/// Seconds left before the player comes back.
+#[derive(Component, Debug, Serialize, Deserialize)]
+pub struct Respawning(pub f32);
+
+/// A player about to enter the world.
+#[derive(Clone, Debug)]
+pub struct NewPlayer {
+    pub player: Player,
+    pub controller: Controller,
+    pub position: Vec2,
+    /// Full health when missing.
+    pub health: Option<f32>,
+    pub inventory: Inventory,
+}
+
+impl NewPlayer {
+    pub fn into_bundle(self) -> impl Bundle {
+        let mut actor = Actor::new(ActorKind::Player, self.position);
+        let stats = self.inventory.stats();
+        actor.health = Health::full(stats.health);
+        actor.power.0 = stats.power;
+        actor.speed.0 = stats.speed;
+        if let Some(health) = self.health {
+            actor.health.current = health.clamp(1.0, stats.health);
+        }
+        (
+            actor,
+            self.player,
+            self.controller,
+            Held(self.inventory.weapon()),
+            self.inventory,
+            Order::None,
+            Queue::default(),
+            Fight::default(),
+            DespawnOnExit(AppState::Playing),
+        )
+    }
+}
+
+pub(crate) fn spawn_solo(mut commands: Commands, map: Res<Map>) {
+    let player = NewPlayer {
+        player: Player::default(),
+        controller: Controller(Some(ClientId::Server)),
+        position: map.start,
+        health: None,
+        inventory: Inventory::default(),
+    };
+    commands.spawn(player.into_bundle());
+}
+
+/// Points come from outside: far ones are brought back to the edge of the map.
+fn on_map(point: Vec2) -> Option<Vec2> {
+    let edge = Vec2::splat(MAP_SIZE as f32);
+    point.is_finite().then(|| point.clamp(Vec2::ZERO, edge))
+}

@@ -1,0 +1,185 @@
+//! Which areas are shown on the ground, and how strongly.
+
+use bevy::prelude::*;
+
+use super::{Signal, look_color};
+use crate::{
+    battle::{Battle, Team},
+    combat::{
+        cast::{Aim, LockedAim, lock_aim, step_area},
+        definition::{Shape, Side, SpellDef, Targeting},
+        shapes::Area,
+    },
+    config::{BASE_RADIUS, TOWER_RADIUS},
+    render::battle::team_light,
+    world::island::ISLAND,
+};
+
+pub(super) const DANGER: LinearRgba = LinearRgba::new(0.86, 0.06, 0.03, 1.0);
+
+/// A tower that belongs to nobody, and one that both teams want.
+const NEUTRAL: LinearRgba = LinearRgba::new(0.75, 0.72, 0.65, 1.0);
+
+const CONTESTED: LinearRgba = LinearRgba::new(1.0, 0.55, 0.05, 1.0);
+
+const PREVIEW: LinearRgba = LinearRgba::new(0.35, 0.72, 1.0, 1.0);
+
+pub(super) const TARGET: LinearRgba = LinearRgba::new(1.0, 0.3, 0.12, 1.0);
+
+const OUT_OF_RANGE: LinearRgba = LinearRgba::new(0.45, 0.45, 0.5, 1.0);
+
+/// Radius of the ring under a single target.
+pub(super) const RING: f32 = 0.62;
+
+pub(super) fn circle(center: Vec2, radius: f32) -> Area {
+    Area {
+        shape: Shape::Circle { radius },
+        origin: center,
+        direction: Vec2::X,
+    }
+}
+
+/// Bases, and the circles where towers are taken. The color inside a circle
+/// grows with the capture.
+pub(super) fn add_battlefield(signals: &mut Vec<Signal>, battle: &Battle) {
+    for team in Team::ALL {
+        signals.push(Signal {
+            area: circle(team.base(), BASE_RADIUS),
+            color: team_light(team),
+            fill: 0.12,
+            border: 0.9,
+            progress: 0.0,
+        });
+    }
+    for (tower, spot) in battle.towers.iter().zip(ISLAND.towers) {
+        let holder = if tower.hold > 0.0 {
+            Team::Blue
+        } else {
+            Team::Red
+        };
+        signals.push(Signal {
+            area: circle(spot, TOWER_RADIUS),
+            color: team_light(holder),
+            fill: 0.0,
+            border: 0.0,
+            progress: tower.hold.abs(),
+        });
+        let color = match tower.owner {
+            _ if tower.is_contested => CONTESTED,
+            Some(team) => team_light(team),
+            None => NEUTRAL,
+        };
+        signals.push(Signal {
+            area: circle(spot, TOWER_RADIUS),
+            color,
+            fill: 0.08,
+            border: 0.9,
+            progress: 0.0,
+        });
+    }
+}
+
+/// A spell being cast or still running, with the steps it has left.
+pub(super) struct Coming<'a> {
+    pub(super) def: &'static SpellDef,
+    pub(super) aim: &'a LockedAim,
+    pub(super) caster: Vec2,
+    pub(super) unit: Vec2,
+    pub(super) next_step: usize,
+    /// Seconds from the end of the cast, negative while casting.
+    pub(super) elapsed: f32,
+}
+
+impl Coming<'_> {
+    /// Adds each different area once: steps repeated in the same place overlap.
+    pub(super) fn add(&self, signals: &mut Vec<Signal>, is_friend: bool, is_casting: bool) {
+        // Whatever opponents cast to hurt is a danger, players included.
+        let (color, strength) = if !is_friend && self.def.affects(Side::Hostile) {
+            (DANGER, 1.0)
+        } else {
+            (look_color(self.def.look), 0.55)
+        };
+        let mut seen: Vec<Area> = Vec::new();
+        for step in &self.def.steps[self.next_step.min(self.def.steps.len())..] {
+            let mut area = step_area(self.def, step, self.aim, self.caster, self.unit);
+            if area.shape == Shape::Unit {
+                area.shape = Shape::Circle { radius: RING };
+            }
+            if seen.contains(&area) {
+                continue;
+            }
+            seen.push(area);
+            let total = self.def.cast_time + step.at;
+            let progress = 1.0 - (step.at - self.elapsed) / total.max(0.01);
+            // An area already hit once stays lit until its last step.
+            let is_repeated = !is_casting && self.next_step > 0;
+            signals.push(Signal {
+                area,
+                color,
+                fill: 0.16 * strength,
+                border: 0.85 * strength,
+                progress: if is_repeated && step.offset == (0.0, 0.0) {
+                    0.0
+                } else {
+                    progress.clamp(0.0, 1.0) * strength
+                },
+            });
+        }
+    }
+}
+
+/// Range and area of the spell being aimed.
+pub(super) fn add_preview(
+    signals: &mut Vec<Signal>,
+    def: &SpellDef,
+    from: Vec2,
+    mouse: Vec2,
+    unit: Option<Vec2>,
+) {
+    if def.range > 0.0 && def.targeting != Targeting::Direction {
+        signals.push(Signal {
+            area: circle(from, def.range),
+            color: PREVIEW,
+            fill: 0.05,
+            border: 0.4,
+            progress: 0.0,
+        });
+    }
+    if let Targeting::Unit(_) = def.targeting {
+        let (center, color) = match unit {
+            Some(center) => (center, PREVIEW),
+            None => (mouse, OUT_OF_RANGE),
+        };
+        signals.push(Signal {
+            area: circle(center, RING),
+            color,
+            fill: 0.3,
+            border: 1.0,
+            progress: 0.0,
+        });
+        return;
+    }
+    let aim = lock_aim(
+        def,
+        from,
+        Vec2::X,
+        Aim {
+            point: mouse,
+            unit: None,
+        },
+    );
+    let mut seen: Vec<Area> = Vec::new();
+    for step in def.steps {
+        let area = step_area(def, step, &aim, from, from);
+        if !seen.contains(&area) {
+            seen.push(area);
+            signals.push(Signal {
+                area,
+                color: PREVIEW,
+                fill: 0.26,
+                border: 0.95,
+                progress: 0.0,
+            });
+        }
+    }
+}

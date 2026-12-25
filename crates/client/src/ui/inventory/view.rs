@@ -1,170 +1,41 @@
-//! Inventory, chest and item details, with drag and drop.
-//!
-//! The windows are built again whenever their content changes. It happens a few
-//! times per minute, and it keeps every slot equal to what the rules say.
+//! What the windows show.
 
-use bevy::{ecs::system::SystemParam, prelude::*, window::PrimaryWindow};
+use bevy::prelude::*;
 
 use super::{
-    EDGE, GOLD, ICON, INK, MUTED, SLOT, TEXT, chat::is_not_writing, label, minimap, panel,
+    InventoryWindow, ItemSlot, close,
+    hands::{Hands, click_slot, drop_on_slot, paint_on_out, paint_on_over, start_drag},
 };
 use crate::{
     actors::{Speed, player::PlayerCommand},
     combat::{
         damage::{Health, Power},
-        fight::InCombat,
         spells::SpellId,
     },
     config::{BAG_SLOTS, CHEST_SLOTS},
-    input::Notice,
     items::{
         catalog::{ItemDef, ItemSpells, Slot},
-        chest::{AtChest, Chest},
+        chest::Chest,
         inventory::{Inventory, Item, Place},
     },
-    online::LocalPlayer,
-    render::{
-        DrawSet,
-        atlas::{Atlas, Sheet, item_icon, spell_icon},
-    },
-    state::AppState,
+    render::atlas::{Atlas, Sheet, item_icon, spell_icon},
+    ui::{EDGE, GOLD, ICON, INK, MUTED, SLOT, TEXT, label, panel},
 };
 
 const SLOT_SIZE: f32 = ICON + 6.0;
+
 const GAP: f32 = 5.0;
+
 const BAG_COLUMNS: usize = 6;
+
 const CHEST_COLUMNS: usize = 3;
 
-#[derive(Resource, Default, Debug)]
-pub struct InventoryWindow {
-    pub is_open: bool,
-    /// Item described next to the inventory.
-    pub selected: Option<Place>,
-}
-
-/// Root of all the windows.
-#[derive(Component)]
-struct Windows;
-
-/// Square that holds an item, where items can be dropped.
-#[derive(Component, Clone, Copy)]
-pub struct ItemSlot(pub Place);
-
-/// Copy of the icon that follows the mouse.
-#[derive(Component)]
-struct Ghost;
-
-pub struct InventoryPlugin;
-
-impl Plugin for InventoryPlugin {
-    fn build(&self, app: &mut App) {
-        app.init_resource::<InventoryWindow>().add_systems(
-            Update,
-            (use_keys.run_if(is_not_writing), rebuild, follow_mouse)
-                .chain()
-                .after(DrawSet::Input)
-                .run_if(in_state(AppState::Playing)),
-        );
-    }
-}
-
-pub(super) fn use_keys(
-    keys: Res<ButtonInput<KeyCode>>,
-    mut window: ResMut<InventoryWindow>,
-    at_chest: Query<(), (With<LocalPlayer>, With<AtChest>)>,
-    mut orders: MessageWriter<PlayerCommand>,
-) {
-    let is_open = window.is_open || !at_chest.is_empty();
-    let closes = keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::KeyI);
-    if is_open && closes {
-        close(&mut window, &mut orders);
-    } else if keys.just_pressed(KeyCode::KeyI) {
-        window.is_open = true;
-    }
-}
-
-fn close(window: &mut InventoryWindow, orders: &mut MessageWriter<PlayerCommand>) {
-    window.is_open = false;
-    window.selected = None;
-    orders.write(PlayerCommand::CloseChest);
-}
-
-type Wearer<'w, 's> = Single<
-    'w,
-    's,
-    (
-        Ref<'static, Inventory>,
-        &'static Health,
-        Ref<'static, Power>,
-        Ref<'static, Speed>,
-        Has<AtChest>,
-    ),
-    With<LocalPlayer>,
->;
-
-fn rebuild(
-    mut commands: Commands,
-    atlas: Res<Atlas>,
-    window: Res<InventoryWindow>,
-    chest: Res<Chest>,
-    player: Wearer,
-    mut was_at_chest: Local<bool>,
-    drawn: Query<Entity, With<Windows>>,
-) {
-    let (inventory, health, power, speed, is_at_chest) = player.into_inner();
-    let is_stale = window.is_changed()
-        || inventory.is_changed()
-        || chest.is_changed()
-        || power.is_changed()
-        || speed.is_changed()
-        || *was_at_chest != is_at_chest;
-    if !is_stale {
-        return;
-    }
-    *was_at_chest = is_at_chest;
-    for entity in &drawn {
-        commands.entity(entity).despawn();
-    }
-    if !window.is_open && !is_at_chest {
-        return;
-    }
-    let view = View {
-        atlas: &atlas,
-        inventory: &inventory,
-        chest: &chest,
-        selected: window.selected,
-    };
-    commands
-        .spawn((
-            Windows,
-            Node {
-                position_type: PositionType::Absolute,
-                // Beside the map of the corner, which stays readable.
-                right: px(minimap::WIDTH + 30.0),
-                top: px(0),
-                bottom: px(70),
-                align_items: AlignItems::Center,
-                column_gap: px(10),
-                ..default()
-            },
-            Pickable::IGNORE,
-            DespawnOnExit(AppState::Playing),
-        ))
-        .with_children(|windows| {
-            if is_at_chest {
-                view.chest(windows);
-            }
-            view.details(windows);
-            view.inventory(windows, (health, &power, &speed));
-        });
-}
-
 /// What is needed to draw the windows.
-struct View<'a> {
-    atlas: &'a Atlas,
-    inventory: &'a Inventory,
-    chest: &'a Chest,
-    selected: Option<Place>,
+pub(super) struct View<'a> {
+    pub(super) atlas: &'a Atlas,
+    pub(super) inventory: &'a Inventory,
+    pub(super) chest: &'a Chest,
+    pub(super) selected: Option<Place>,
 }
 
 fn grid(columns: usize) -> Node {
@@ -178,7 +49,7 @@ fn grid(columns: usize) -> Node {
 }
 
 impl View<'_> {
-    fn chest(&self, parent: &mut ChildSpawnerCommands) {
+    pub(super) fn chest(&self, parent: &mut ChildSpawnerCommands) {
         parent.spawn(panel(Node::default())).with_children(|panel| {
             self.header(panel, "Cassa del drago");
             panel
@@ -197,7 +68,7 @@ impl View<'_> {
         });
     }
 
-    fn inventory(
+    pub(super) fn inventory(
         &self,
         parent: &mut ChildSpawnerCommands,
         (health, power, speed): (&Health, &Power, &Speed),
@@ -334,7 +205,7 @@ impl View<'_> {
             .observe(drop_on_slot);
     }
 
-    fn details(&self, parent: &mut ChildSpawnerCommands) {
+    pub(super) fn details(&self, parent: &mut ChildSpawnerCommands) {
         let Some((place, item)) = self
             .selected
             .and_then(|place| Some((place, self.inventory.get(place, self.chest)?)))
@@ -449,7 +320,7 @@ struct Choice {
     index: usize,
 }
 
-fn icon_node() -> Node {
+pub(super) fn icon_node() -> Node {
     Node {
         width: px(ICON),
         height: px(ICON),
@@ -469,132 +340,4 @@ fn stats(def: &ItemDef) -> String {
         parts.push(format!("+{:.0}% velocità", def.speed * 100.0));
     }
     parts.join("  ")
-}
-
-fn paint_on_over(over: On<PointerOver>, mut slots: Query<&mut BackgroundColor>) {
-    if let Ok(mut color) = slots.get_mut(over.event_target()) {
-        color.0 = SLOT.lighter(0.09);
-    }
-}
-
-fn paint_on_out(out: On<PointerOut>, mut slots: Query<&mut BackgroundColor>) {
-    if let Ok(mut color) = slots.get_mut(out.event_target()) {
-        color.0 = SLOT;
-    }
-}
-
-/// Asks to move items. Whoever runs the rules has the last word.
-#[derive(SystemParam)]
-struct Hands<'w, 's> {
-    player: Single<'w, 's, (&'static Inventory, Has<AtChest>, Has<InCombat>), With<LocalPlayer>>,
-    chest: Res<'w, Chest>,
-    window: ResMut<'w, InventoryWindow>,
-    orders: MessageWriter<'w, PlayerCommand>,
-    notices: MessageWriter<'w, Notice>,
-}
-
-impl Hands<'_, '_> {
-    /// Returns whether the order was given: in combat some are not possible.
-    fn order(&mut self, order: PlayerCommand) -> bool {
-        let (_, _, is_fighting) = *self.player;
-        if is_fighting && order.changes_equipment() {
-            self.notices
-                .write(Notice("In combattimento non puoi cambiare spell"));
-            return false;
-        }
-        self.orders.write(order);
-        true
-    }
-
-    /// Where it is not allowed, the item simply stays in its place.
-    fn move_item(&mut self, from: Place, to: Place) {
-        let (inventory, is_at_chest, _) = *self.player;
-        if inventory.can_swap(from, to, is_at_chest.then_some(&*self.chest))
-            && self.order(PlayerCommand::MoveItem { from, to })
-        {
-            self.window.selected = Some(to);
-        }
-    }
-}
-
-/// Left click selects an item, right click moves it where it is most useful.
-fn click_slot(click: On<PointerClick>, slots: Query<&ItemSlot>, mut hands: Hands) {
-    let Ok(&ItemSlot(place)) = slots.get(click.event_target()) else {
-        return;
-    };
-    let (inventory, ..) = *hands.player;
-    let Some(item) = inventory.get(place, &hands.chest) else {
-        return;
-    };
-    match click.button {
-        PointerButton::Primary => hands.window.selected = Some(place),
-        PointerButton::Secondary => {
-            let target = match place {
-                Place::Bag(_) => Some(Place::Equipped(item.def().slot)),
-                Place::Equipped(_) | Place::Chest(_) => inventory.first_free(),
-            };
-            if let Some(target) = target {
-                hands.move_item(place, target);
-            }
-        }
-        PointerButton::Middle => {}
-    }
-}
-
-fn start_drag(
-    drag: On<PointerDragStart>,
-    mut commands: Commands,
-    atlas: Res<Atlas>,
-    slots: Query<&ItemSlot>,
-    inventory: Single<&Inventory, With<LocalPlayer>>,
-    chest: Res<Chest>,
-) {
-    let Ok(slot) = slots.get(drag.event_target()) else {
-        return;
-    };
-    let Some(item) = inventory.get(slot.0, &chest) else {
-        return;
-    };
-    if drag.button == PointerButton::Primary {
-        commands.spawn((
-            Ghost,
-            Node {
-                position_type: PositionType::Absolute,
-                ..icon_node()
-            },
-            atlas.picture(Sheet::Effects, item_icon(item.id)),
-            GlobalZIndex(10),
-            Visibility::Hidden,
-            Pickable::IGNORE,
-            DespawnOnExit(AppState::Playing),
-        ));
-    }
-}
-
-fn drop_on_slot(drop: On<PointerDragDrop>, slots: Query<&ItemSlot>, mut hands: Hands) {
-    let (Ok(from), Ok(to)) = (slots.get(drop.dropped), slots.get(drop.event_target())) else {
-        return;
-    };
-    if drop.button == PointerButton::Primary {
-        hands.move_item(from.0, to.0);
-    }
-}
-
-fn follow_mouse(
-    mut commands: Commands,
-    mouse: Res<ButtonInput<MouseButton>>,
-    window: Single<&Window, With<PrimaryWindow>>,
-    scale: Res<UiScale>,
-    mut ghosts: Query<(Entity, &mut Node, &mut Visibility), With<Ghost>>,
-) {
-    for (entity, mut node, mut visibility) in &mut ghosts {
-        if !mouse.pressed(MouseButton::Left) {
-            commands.entity(entity).despawn();
-        } else if let Some(cursor) = window.cursor_position() {
-            let corner = cursor / scale.0 - ICON / 2.0;
-            node.left = px(corner.x);
-            node.top = px(corner.y);
-            visibility.set_if_neq(Visibility::Inherited);
-        }
-    }
 }

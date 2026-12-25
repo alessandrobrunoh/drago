@@ -1,0 +1,91 @@
+//! Gives a body to the characters that the rules create.
+
+use bevy::{prelude::*, sprite::Anchor};
+
+use super::{
+    Aura, BAR_WIDTH, Bar, BarFill, Shadow, Stars, WeaponSprite, animate::Visual, frame_of, height,
+};
+use crate::{
+    actors::{ActorKind, Facing, Position},
+    render::{
+        Drawn, Glide,
+        atlas::{Atlas, Sheet},
+        frames, snapped,
+    },
+    world::iso::depth,
+};
+
+pub(super) fn dress_characters(
+    mut commands: Commands,
+    atlas: Res<Atlas>,
+    characters: Query<(Entity, &ActorKind, &Position, &Facing), Without<Visual>>,
+) {
+    for (entity, &kind, position, facing) in &characters {
+        let is_dragon = kind == ActorKind::Dragon;
+        let (sheet, shadow) = if is_dragon {
+            (Sheet::Dragon, &frames::SHADOW_DRAGON[0][0])
+        } else {
+            (Sheet::Characters, &frames::SHADOW_SMALL[0][0])
+        };
+        commands
+            .entity(entity)
+            .insert((
+                Visual::new(position.0, facing.0),
+                Glide::still(position.0),
+                Drawn(position.0),
+                atlas.sprite(sheet, frame_of(kind, 0, 0)),
+                Transform::from_translation(snapped(position.0).extend(depth(position.0))),
+            ))
+            .with_children(|parts| {
+                parts.spawn((Shadow, atlas.sprite(Sheet::Environment, shadow)));
+                parts.spawn((
+                    Stars,
+                    atlas.sprite(Sheet::Effects, &frames::STARS[0][0]),
+                    Transform::from_xyz(0.0, height(kind) + 2.0, 0.03),
+                    Visibility::Hidden,
+                ));
+                if kind == ActorKind::Player {
+                    parts.spawn((
+                        WeaponSprite,
+                        atlas.sprite(Sheet::Characters, &frames::WEAPONS[0][0]),
+                        Transform::from_xyz(0.0, 0.0, 0.01),
+                    ));
+                }
+                if !is_dragon {
+                    parts.spawn((
+                        Aura,
+                        atlas.sprite(Sheet::Effects, &frames::AURAS[0][0]),
+                        Transform::from_xyz(0.0, 0.0, -0.01),
+                        Visibility::Hidden,
+                    ));
+                    spawn_bar(parts, kind);
+                }
+            });
+    }
+}
+
+fn spawn_bar(parts: &mut ChildSpawnerCommands, kind: ActorKind) {
+    let color = if kind == ActorKind::Player {
+        Color::srgb_u8(99, 199, 77)
+    } else {
+        Color::srgb_u8(228, 59, 68)
+    };
+    let block = |color: Color, size: Vec2| Sprite {
+        color,
+        custom_size: Some(size),
+        ..default()
+    };
+    parts
+        .spawn((
+            Bar,
+            block(Color::srgb_u8(24, 20, 37), Vec2::new(BAR_WIDTH + 2.0, 4.0)),
+            Transform::from_xyz(0.0, height(kind) + 5.0, 0.02),
+            Visibility::Hidden,
+        ))
+        .with_child((
+            BarFill,
+            block(color, Vec2::new(BAR_WIDTH, 2.0)),
+            Anchor::CENTER_LEFT,
+            Transform::from_xyz(-BAR_WIDTH / 2.0, 0.0, 0.01),
+        ));
+}

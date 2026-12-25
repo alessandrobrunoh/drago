@@ -1,0 +1,189 @@
+//! Checks and obeys what a player asks.
+
+use bevy::{
+    platform::collections::{HashMap, HashSet},
+    prelude::*,
+};
+use bevy_replicon::prelude::*;
+
+use super::{Order, PlayerCommand, Queue, on_map, orders::HERE, queue::COMMITTED};
+use crate::{
+    actors::{Mover, Position},
+    combat::{
+        cast::{Aim, Casting, Cooldowns},
+        damage::Dead,
+        fight::InCombat,
+    },
+    config::CAST_BUFFER,
+    items::{
+        chest::{AtChest, Chest},
+        inventory::Inventory,
+    },
+    net::Controller,
+    world::grid::Map,
+};
+
+/// Commands accepted from each person in a single step. A person cannot give
+/// this many: the rest comes from someone trying to slow the server down.
+const MOST_COMMANDS: usize = 16;
+
+type Commanded<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static Controller,
+        &'static Position,
+        &'static mut Mover,
+        &'static mut Order,
+        &'static mut Queue,
+        &'static mut Inventory,
+        &'static Cooldowns,
+        Option<&'static Casting>,
+        Has<AtChest>,
+        Has<Dead>,
+        Has<InCombat>,
+    ),
+>;
+
+pub(in crate::actors) fn handle_commands(
+    mut commands: Commands,
+    mut inbox: MessageReader<FromClient<PlayerCommand>>,
+    map: Res<Map>,
+    mut players: Commanded,
+    mut chest: ResMut<Chest>,
+) {
+    if inbox.is_empty() {
+        return;
+    }
+    let owners: HashMap<ClientId, Entity> = players
+        .iter()
+        .filter_map(|(entity, controller, ..)| Some((controller.0?, entity)))
+        .collect();
+    let mut counts: HashMap<ClientId, usize> = HashMap::default();
+    let accepted: Vec<_> = inbox
+        .read()
+        .filter(|command| {
+            let count = counts.entry(command.client_id).or_default();
+            *count += 1;
+            *count <= MOST_COMMANDS
+        })
+        .collect();
+    // Only the last destination counts: looking for a path is the slowest part.
+    let mut walking = HashSet::new();
+    let last_walk: Vec<bool> = accepted
+        .iter()
+        .rev()
+        .map(|command| {
+            let is_walk = matches!(
+                command.message,
+                PlayerCommand::MoveTo(_) | PlayerCommand::KeepMoving(_)
+            );
+            is_walk && walking.insert(command.client_id)
+        })
+        .collect();
+
+    // Casts cancelled in this step: their component is still there.
+    let mut cancelled = HashSet::new();
+    for (command, is_last_walk) in accepted.iter().zip(last_walk.into_iter().rev()) {
+        let Some(&owner) = owners.get(&command.client_id) else {
+            continue;
+        };
+        let Ok((
+            entity,
+            _,
+            position,
+            mut mover,
+            mut order,
+            mut queue,
+            mut inventory,
+            cooldowns,
+            casting,
+            is_at_chest,
+            is_dead,
+            is_fighting,
+        )) = players.get_mut(owner)
+        else {
+            continue;
+        };
+        let casting = casting.filter(|_| !cancelled.contains(&entity));
+        match command.message {
+            // Changing weapon would be another way to change spells.
+            message if is_fighting && message.changes_equipment() => {}
+            PlayerCommand::MoveItem { from, to } => {
+                let uses_chest = [from, to].iter().any(|place| place.is_in_chest());
+                if inventory.can_swap(from, to, is_at_chest.then_some(&*chest)) {
+                    inventory.swap(from, to, uses_chest.then_some(&mut *chest));
+                }
+            }
+            PlayerCommand::ChooseSpell { place, choice } => inventory.choose_spell(place, choice),
+            PlayerCommand::CloseChest => {
+                commands.entity(entity).remove::<AtChest>();
+            }
+            // The rest is not for the dead.
+            _ if is_dead => {}
+            PlayerCommand::MoveTo(target) => {
+                let Some(target) = on_map(target) else {
+                    continue;
+                };
+                order.set_if_neq(Order::None);
+                queue.cast = None;
+                if casting.is_some_and(|casting| casting.remaining() <= COMMITTED) {
+                    queue.walk = Some(target);
+                    continue;
+                }
+                // Cancels the cast before its cooldown starts.
+                if casting.is_some() {
+                    commands.entity(entity).remove::<Casting>();
+                    cancelled.insert(entity);
+                }
+                queue.walk = None;
+                if is_last_walk {
+                    mover.go_to(&map, position.0, target);
+                }
+            }
+            PlayerCommand::KeepMoving(target) => {
+                let Some(target) = on_map(target) else {
+                    continue;
+                };
+                if casting.is_some() {
+                    queue.walk = Some(target);
+                } else if !matches!(*order, Order::Cast { .. })
+                    && position.0.distance(target) > HERE
+                {
+                    order.set_if_neq(Order::None);
+                    if is_last_walk {
+                        mover.go_to(&map, position.0, target);
+                    }
+                }
+            }
+            PlayerCommand::Cast { spell, aim } => {
+                let Some(point) = on_map(aim.point) else {
+                    continue;
+                };
+                if inventory.knows(spell) && cooldowns.remaining(spell) <= CAST_BUFFER {
+                    queue.cast = Some((spell, Aim { point, ..aim }, CAST_BUFFER));
+                }
+            }
+            PlayerCommand::Attack(unit) => {
+                if unit != entity {
+                    queue.walk = None;
+                    order.set_if_neq(Order::Attack(unit));
+                }
+            }
+            PlayerCommand::Stop => {
+                commands.entity(entity).remove::<Casting>();
+                cancelled.insert(entity);
+                *queue = Queue::default();
+                order.set_if_neq(Order::None);
+                mover.stop();
+            }
+            PlayerCommand::OpenChest => {
+                order.set_if_neq(Order::OpenChest);
+            }
+            PlayerCommand::PickUp(item) => {
+                order.set_if_neq(Order::PickUp(item));
+            }
+        }
+    }
+}
