@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     actors::{
-        ActorKind, Player, Position,
+        ActorKind, Position,
         dragon::{Dragon, DragonPhase, DragonState},
         player::Respawning,
     },
@@ -20,6 +20,7 @@ use crate::{
     config::DRAGON_RESPAWN,
     input::{Aiming, Notice},
     items::inventory::{Inventory, SpellKey},
+    online::LocalPlayer,
     render::{
         DrawSet,
         atlas::{Atlas, Sheet, spell_icon},
@@ -361,7 +362,7 @@ fn spawn_spell(parent: &mut ChildSpawnerCommands, atlas: &Atlas, key: SpellKey) 
 }
 
 fn update_health(
-    player: Single<&Health, With<Player>>,
+    player: Single<&Health, With<LocalPlayer>>,
     dragon: Query<&Health, With<Dragon>>,
     mut fills: Query<(&HealthFill, &mut Node)>,
     mut text: Single<&mut Text, With<HealthText>>,
@@ -383,7 +384,7 @@ fn update_health(
 }
 
 fn update_statuses(
-    player: Single<&Statuses, With<Player>>,
+    player: Single<&Statuses, With<LocalPlayer>>,
     dragon: Query<&Statuses, With<Dragon>>,
     mut chips: Query<(&Chip, &mut Text, &mut TextColor, &mut Node)>,
 ) {
@@ -412,14 +413,14 @@ fn update_statuses(
 }
 
 fn update_spells(
-    inventory: Res<Inventory>,
     aiming: Res<Aiming>,
-    cooldowns: Single<&Cooldowns, With<Player>>,
+    player: Single<(&Inventory, &Cooldowns), With<LocalPlayer>>,
     mut slots: Query<(&SpellSlot, &mut BorderColor)>,
     mut icons: Query<(&SpellIcon, &mut ImageNode, &mut Visibility)>,
     mut shades: Query<(&SpellShade, &mut Node)>,
     mut times: Query<(&SpellTime, &mut Text)>,
 ) {
+    let (inventory, cooldowns) = *player;
     for (slot, mut border) in &mut slots {
         let spell = inventory.spell(slot.0);
         let is_aimed = spell.is_some() && spell == aiming.0;
@@ -475,7 +476,7 @@ fn update_dragon(
 
 fn update_zone(
     map: Res<Map>,
-    player: Single<&Position, With<Player>>,
+    player: Single<&Position, With<LocalPlayer>>,
     mut text: Single<&mut Text, With<ZoneName>>,
     mut hint: Single<&mut Node, With<ZoneHint>>,
 ) {
@@ -514,7 +515,7 @@ fn update_notice(
 }
 
 fn update_death(
-    player: Single<Option<&Respawning>, With<Player>>,
+    player: Single<Option<&Respawning>, With<LocalPlayer>>,
     mut screen: Single<&mut Visibility, With<DeathScreen>>,
     mut text: Single<&mut Text, With<DeathTime>>,
 ) {

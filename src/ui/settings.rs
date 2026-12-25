@@ -1,5 +1,5 @@
-//! Settings window, over the starting screen or over the game, which waits.
-//! Like the inventory it is built again whenever something changes.
+//! Settings window, over the starting screen or over the game. The game waits,
+//! but a world shared with others does not. Like the inventory it is built again whenever something changes.
 
 use bevy::{
     prelude::*,
@@ -11,7 +11,9 @@ use super::{
 };
 use crate::{
     input::Aiming,
-    items::chest::Chest,
+    items::chest::AtChest,
+    net::Online,
+    online::LocalPlayer,
     render::{DrawSet, atlas::Atlas},
     settings::{CastMode, LEVELS, Settings},
     state::AppState,
@@ -85,13 +87,13 @@ fn use_escape(
     state: Res<State<AppState>>,
     aiming: Res<Aiming>,
     inventory: Res<InventoryWindow>,
-    chest: Res<Chest>,
+    looting: Query<(), (With<LocalPlayer>, With<AtChest>)>,
     mut window: ResMut<SettingsWindow>,
 ) {
     if !keys.just_pressed(KeyCode::Escape) {
         return;
     }
-    let is_busy = aiming.0.is_some() || inventory.is_open || chest.is_window_open;
+    let is_busy = aiming.0.is_some() || inventory.is_open || !looting.is_empty();
     if window.is_open {
         window.is_open = false;
     } else if *state.get() == AppState::Playing && !is_busy {
@@ -99,9 +101,14 @@ fn use_escape(
     }
 }
 
-fn pause(window: Res<SettingsWindow>, mut time: ResMut<Time<Virtual>>) {
-    if window.is_changed() && window.is_open != time.is_paused() {
-        if window.is_open {
+fn pause(
+    window: Res<SettingsWindow>,
+    online: Option<Res<Online>>,
+    mut time: ResMut<Time<Virtual>>,
+) {
+    let stops = window.is_open && online.is_none();
+    if stops != time.is_paused() {
+        if stops {
             time.pause();
         } else {
             time.unpause();

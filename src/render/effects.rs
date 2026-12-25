@@ -16,7 +16,7 @@ use super::{
     sprites::{Footstep, Visual, height},
 };
 use crate::{
-    actors::{ActorKind, Faction, Player},
+    actors::ActorKind,
     combat::{
         cast::{ActiveSpell, Casting, CombatEvent, step_area},
         definition::{Look, Shape, Side, Targeting},
@@ -25,6 +25,7 @@ use crate::{
     },
     input::Clicked,
     items::chest::Chest,
+    online::LocalPlayer,
     settings::Settings,
     state::AppState,
     world::{
@@ -481,7 +482,7 @@ fn show_numbers(
     settings: Res<Settings>,
     mut events: MessageReader<CombatEvent>,
     mut shake: ResMut<Shake>,
-    characters: Query<(&Drawn, &ActorKind, &Faction)>,
+    characters: Query<(&Drawn, &ActorKind, Has<LocalPlayer>)>,
 ) {
     const HURT: Color = Color::srgb(1.0, 0.36, 0.32);
     const DEALT: Color = Color::srgb(1.0, 0.95, 0.82);
@@ -495,7 +496,7 @@ fn show_numbers(
             CombatEvent::Damaged { target, amount, .. } => {
                 let is_great = amount >= 120.0;
                 let color = match characters.get(target) {
-                    Ok((_, _, Faction::Player)) => HURT,
+                    Ok((_, _, true)) => HURT,
                     _ if is_great => GREAT,
                     _ => DEALT,
                 };
@@ -505,18 +506,14 @@ fn show_numbers(
             CombatEvent::Healed { target, amount } => {
                 (target, format!("+{amount:.0}"), HEALED, 9.0)
             }
-            CombatEvent::StatusApplied {
-                target,
-                name,
-                is_debuff,
-            } => {
-                let color = if is_debuff { DEBUFF } else { BUFF };
-                (target, name.to_owned(), color, 8.0)
+            CombatEvent::StatusApplied { target, status } => {
+                let color = if status.is_debuff { DEBUFF } else { BUFF };
+                (target, status.name.to_owned(), color, 8.0)
             }
             CombatEvent::Cleansed { target } => (target, "Purificato".to_owned(), BUFF, 8.0),
             CombatEvent::Released { .. } | CombatEvent::Step { .. } => continue,
         };
-        let Ok((drawn, kind, faction)) = characters.get(target) else {
+        let Ok((drawn, kind, is_me)) = characters.get(target) else {
             continue;
         };
         let feet = to_screen(drawn.0);
@@ -541,7 +538,7 @@ fn show_numbers(
                     let wait = if is_swing { 0.1 } else { 0.0 };
                     stage.hit(spell.def().look, place, wait);
                 }
-                if *faction == Faction::Player {
+                if is_me {
                     shake.push((feet - from).normalize_or_zero() * 2.5);
                     shake.add((amount / 250.0).clamp(0.25, 0.7));
                 }
@@ -615,7 +612,7 @@ fn ambient(
     time: Res<Time>,
     map: Res<Map>,
     chest: Res<Chest>,
-    player: Single<&Drawn, With<Player>>,
+    player: Single<&Drawn, With<LocalPlayer>>,
     mut stage: Stage,
     mut wait: Local<f32>,
 ) {

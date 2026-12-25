@@ -8,13 +8,13 @@ use std::{
 use bevy::{prelude::*, sprite::Anchor};
 
 use super::{
-    DrawSet, Drawn, Focus, LastPosition, Zoom,
+    DrawSet, Drawn, Focus, Glide, Zoom,
     atlas::{Atlas, Frame, Sheet, item_icon, set_frame},
     effects::flight_time,
     frames, snapped,
 };
 use crate::{
-    actors::{ActorKind, Facing, Player, Position},
+    actors::{ActorKind, Facing, Position},
     combat::{
         cast::{Casting, CombatEvent},
         damage::{Dead, Health, Shielded},
@@ -23,7 +23,12 @@ use crate::{
         status::Statuses,
     },
     input::Pointer,
-    items::{chest::Chest, drops::GroundItem, inventory::Inventory},
+    items::{
+        chest::{AtChest, Chest},
+        drops::GroundItem,
+        inventory::Held,
+    },
+    online::LocalPlayer,
     state::AppState,
     world::{
         grid::Map,
@@ -244,7 +249,7 @@ fn dress_characters(
             .entity(entity)
             .insert((
                 Visual::new(position.0, facing.0),
-                LastPosition(position.0),
+                Glide::still(position.0),
                 Drawn(position.0),
                 atlas.sprite(sheet, frame_of(kind, 0, 0)),
                 Transform::from_translation(snapped(position.0).extend(depth(position.0))),
@@ -362,6 +367,7 @@ type Animated<'w, 's> = Query<
         Option<&'static Casting>,
         Has<Dead>,
         Has<Shielded>,
+        Has<LocalPlayer>,
     ),
 >;
 
@@ -386,6 +392,7 @@ fn animate(
         casting,
         dead,
         shielded,
+        is_me,
     ) in &mut characters
     {
         let old_step = (visual.walked * 2.0) as usize;
@@ -399,7 +406,7 @@ fn animate(
         }
 
         let at = to_screen(drawn.0) + visual.push;
-        let place = if *kind == ActorKind::Player {
+        let place = if is_me {
             // Measured from the camera, or the two roundings would make it tremble.
             zoom.fit(at - focus.exact) + focus.fitted
         } else {
@@ -601,20 +608,19 @@ fn place_shadows(
 
 /// The weapon is a second sprite with the same frames as the body.
 fn show_weapon(
-    inventory: Res<Inventory>,
-    player: Single<(&Visual, &Sprite), (With<Player>, Without<WeaponSprite>)>,
-    weapon: Single<(&mut Sprite, &mut Anchor, &mut Visibility), With<WeaponSprite>>,
+    owners: Query<(&Visual, &Sprite, &Held), Without<WeaponSprite>>,
+    mut weapons: Query<(&ChildOf, &mut Sprite, &mut Anchor, &mut Visibility), With<WeaponSprite>>,
 ) {
-    let (visual, body) = *player;
-    let (mut sprite, mut anchor, mut visibility) = weapon.into_inner();
-    if let Some(item) = inventory.weapon() {
+    for (owner, mut sprite, mut anchor, mut visibility) in &mut weapons {
+        let Ok((visual, body, &Held(Some(item)))) = owners.get(owner.parent()) else {
+            visibility.set_if_neq(Visibility::Hidden);
+            continue;
+        };
         visibility.set_if_neq(Visibility::Inherited);
         let (view, flip_x) = view(visual.sector);
         let frame = &frames::WEAPONS[item as usize][view * VIEW + visual.frame];
         set_frame(&mut sprite, &mut anchor, frame, flip_x);
         sprite.color = body.color;
-    } else {
-        visibility.set_if_neq(Visibility::Hidden);
     }
 }
 
@@ -725,10 +731,11 @@ fn spawn_chest(mut commands: Commands, atlas: Res<Atlas>, map: Res<Map>) {
 fn update_chest(
     time: Res<Time>,
     chest: Res<Chest>,
+    looters: Query<(), With<AtChest>>,
     sprite: Single<(&mut ChestSprite, &mut Sprite, &mut Anchor)>,
 ) {
     let (mut lid, mut sprite, mut anchor) = sprite.into_inner();
-    let is_open = chest.is_unlocked || chest.is_window_open;
+    let is_open = chest.is_unlocked || !looters.is_empty();
     let way = if is_open { 1.0 } else { -1.0 };
     lid.0 = (lid.0 + way * time.delta_secs() / CHEST_TIME).clamp(0.0, 1.0);
     let frames = &frames::CHEST[0];

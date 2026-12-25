@@ -4,15 +4,16 @@
 use bevy::{audio::Volume, prelude::*};
 
 use crate::{
-    actors::{ActorKind, Player, Position, dragon::Dragon},
+    actors::{ActorKind, Position, dragon::Dragon},
     combat::{
         cast::{Casting, CombatEvent},
-        damage::{Dead, Died, Shielded},
+        damage::{Dead, Shielded},
         definition::Look,
         spells::SpellId,
     },
     input::Notice,
     items::{chest::Chest, inventory::Inventory},
+    online::LocalPlayer,
     render::{effects::flight_time, sprites::Footstep},
     settings::{LEVELS, Settings},
     state::AppState,
@@ -241,7 +242,7 @@ fn hit_sound(look: Look) -> (Sound, f32) {
 fn hear_combat(
     mut speaker: ResMut<Speaker>,
     mut events: MessageReader<CombatEvent>,
-    player: Single<(Entity, &Position), With<Player>>,
+    player: Single<(Entity, &Position), With<LocalPlayer>>,
     characters: Query<&Position>,
     casts: Query<(&Casting, &Position), Added<Casting>>,
 ) {
@@ -287,7 +288,7 @@ fn hear_steps(
     mut speaker: ResMut<Speaker>,
     mut steps: MessageReader<Footstep>,
     map: Res<Map>,
-    player: Single<&Position, With<Player>>,
+    player: Single<&Position, With<LocalPlayer>>,
 ) {
     for step in steps.read() {
         let near = loudness(player.0, step.at);
@@ -314,14 +315,10 @@ fn hear_steps(
 
 fn hear_deaths(
     mut speaker: ResMut<Speaker>,
-    mut deaths: MessageReader<Died>,
-    player: Single<&Position, With<Player>>,
-    characters: Query<(&ActorKind, &Position)>,
+    player: Single<&Position, With<LocalPlayer>>,
+    deaths: Query<(&ActorKind, &Position), Added<Dead>>,
 ) {
-    for death in deaths.read() {
-        let Ok((kind, at)) = characters.get(death.0) else {
-            continue;
-        };
+    for (kind, at) in &deaths {
         let sound = match kind {
             ActorKind::Player => Sound::PlayerDeath,
             ActorKind::Dragon => Sound::DragonDeath,
@@ -342,7 +339,7 @@ fn hear_interface(
     mut speaker: ResMut<Speaker>,
     mut pressed: MessageReader<Pressed>,
     mut notices: MessageReader<Notice>,
-    inventory: Res<Inventory>,
+    inventory: Query<Ref<Inventory>, With<LocalPlayer>>,
     window: Res<InventoryWindow>,
     settings: Res<SettingsWindow>,
     mut were_open: Local<(bool, bool)>,
@@ -353,7 +350,10 @@ fn hear_interface(
     if notices.read().count() > 0 {
         speaker.play(Sound::Error, 0.45);
     }
-    if inventory.is_changed() && !inventory.is_added() {
+    if inventory
+        .iter()
+        .any(|inventory| inventory.is_changed() && !inventory.is_added())
+    {
         speaker.play(Sound::Equip, 0.7);
     }
     let are_open = (window.is_open, settings.is_open);
@@ -410,7 +410,7 @@ fn mix_loops(
     settings: Res<Settings>,
     state: Res<State<AppState>>,
     map: Res<Map>,
-    player: Query<&Position, With<Player>>,
+    player: Query<&Position, With<LocalPlayer>>,
     fight: Query<(), (With<Dragon>, Without<Shielded>, Without<Dead>)>,
     mut loops: Query<(&mut Loop, &mut AudioSink)>,
 ) {

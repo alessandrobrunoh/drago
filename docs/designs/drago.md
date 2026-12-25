@@ -98,13 +98,16 @@ Sono obiettivi. Le misure fatte finora sono in "Memoria durante il gioco" e
 
 ## Non-Goals
 
-*   **Multiplayer.** Il gioco è offline. Aggiungere il multiplayer in seguito
-    richiederebbe di riscrivere gran parte di movimento e combattimento, perché
-    un server dovrebbe decidere l'esito di ogni azione.
+Questo documento descrive la prima versione, per un solo giocatore. Multiplayer,
+login e salvataggi sono arrivati dopo e sono descritti in
+[multiplayer.md](multiplayer.md). Con loro i file delle regole sono passati da
+`src/` a `crates/rules/src/`.
+
+*   **Multiplayer.** Nella prima versione il gioco è offline.
 *   **Armature visibili sul personaggio.** Solo l'arma cambia l'aspetto. Rendere
     visibile ogni pezzo richiederebbe di ridisegnarlo per ogni animazione.
-*   **Salvataggi.** Chiudendo il gioco si perdono i progressi. Restano solo le
-    impostazioni.
+*   **Salvataggi.** Chiudendo una partita in solitaria si perdono i progressi.
+    Restano solo le impostazioni.
 *   **Crafting, commercio, missioni e livelli di esperienza.**
 *   **Pubblicazione su Steam o altri store.**
 *   **Copiare immagini, nomi o testi di Albion Online e Drakantos.** Sono
@@ -352,7 +355,8 @@ danno = valore della spell
 Ogni personaggio appartiene a una fazione: giocatore o nemici. Una spell colpisce
 i bersagli ostili o alleati rispetto a chi la lancia. Per questo il soffio di
 fuoco ferisce il giocatore quando lo usa il drago, e il drago quando lo usa il
-giocatore.
+giocatore. Nel gioco online i giocatori sono ostili tra loro: vedi
+[multiplayer.md](multiplayer.md).
 
 ### Nemici e drago
 
@@ -433,7 +437,7 @@ modificato a ogni fotogramma, altrimenti resta ordinato com'era prima.
 
 ### Memoria durante il gioco
 
-Tutta la grafica sta in quattro immagini larghe 2048 pixel e alte da 136 a 1768:
+Tutta la grafica sta in quattro immagini larghe 2048 pixel e alte da 136 a 1780:
 personaggi e armi, drago, ambiente, effetti e icone. In totale occupano circa
 29 MB. Bevy tiene solo la copia usata dalla scheda grafica, senza una seconda
 copia per il codice.
@@ -621,7 +625,7 @@ Distanze in caselle, tempi in secondi. "Potenza" moltiplica danni e cure.
 | Arco | W | Pioggia di frecce | Punto entro 8, cerchio raggio 2,5 | 3 passi ogni 0,5: 45 danni | 9 |
 | Arco | E | Freccia perforante | Direzione, linea 10x1 | 280 danni, danni subiti +20% per 5 | 25 |
 | Bastone sacro | Q | Luce | Unità ostile entro 7 | 46 danni | 1,2 |
-| Bastone sacro | W | Cura | Unità alleata entro 7, anche se stessi | cura 200 | 10 |
+| Bastone sacro | W | Cura | Se stessi; per lo sciamano un compagno entro 7 | cura 200 | 10 |
 | Bastone sacro | E | Cerchio sacro | Punto entro 6, cerchio raggio 3 | 5 passi ogni 1: 70 danni agli ostili, cura 60 agli alleati | 30 |
 | Lancia del drago | Q | Artiglio | Direzione, cono 60°, lungo 3 | 54 danni | 1,6 |
 | Lancia del drago | W | Scaglie | Se stessi | danni subiti -30% per 5 | 14 |

@@ -2,7 +2,9 @@
 
 use bevy::prelude::*;
 
-use super::{EDGE, GOLD, MUTED, RED, SLOT, TEXT, button, label, settings::SettingsWindow};
+use super::{
+    EDGE, GOLD, MUTED, RED, SLOT, TEXT, button, label, login::LoginForm, settings::SettingsWindow,
+};
 use crate::{
     render::{
         atlas::{Atlas, Frame, Sheet},
@@ -102,6 +104,13 @@ fn spawn_menu(mut commands: Commands, atlas: Res<Atlas>) {
                                 next.set(AppState::Playing);
                             },
                         );
+                        let mut online = row.spawn(framed(230.0, 66.0, GOLD));
+                        button(&mut online, RED);
+                        online
+                            .with_child(label(&atlas, "Online", 44.0, TEXT))
+                            .observe(|_: On<PointerClick>, mut form: ResMut<LoginForm>| {
+                                form.is_open = true;
+                            });
                         let mut settings = row.spawn(framed(230.0, 66.0, EDGE));
                         button(&mut settings, SLOT);
                         settings
@@ -215,9 +224,10 @@ fn breathe(time: Res<Time>, dragon: Single<(&mut Node, &mut ImageNode), With<Idl
 fn start_with_enter(
     keys: Res<ButtonInput<KeyCode>>,
     window: Res<SettingsWindow>,
+    form: Res<LoginForm>,
     mut next: ResMut<NextState<AppState>>,
 ) {
-    if keys.just_pressed(KeyCode::Enter) && !window.is_open {
+    if keys.just_pressed(KeyCode::Enter) && !window.is_open && !form.is_open {
         next.set(AppState::Playing);
     }
 }

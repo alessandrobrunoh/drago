@@ -12,18 +12,18 @@ use bevy::{
 use super::{DrawSet, Drawn};
 use crate::{
     actors::{
-        Faction, Player,
         dragon::{DragonPhase, DragonState},
         player::Order,
     },
     combat::{
         cast::{ActiveSpell, Aim, Casting, CombatEvent, LockedAim, lock_aim, step_area},
         damage::Dead,
-        definition::{Look, Shape, SpellDef, Targeting},
+        definition::{Look, Shape, Side, SpellDef, Targeting},
         shapes::Area,
     },
     config::{DRAGON_RESPAWN, DRAGON_WARNING},
     input::{Aiming, Pointer},
+    online::LocalPlayer,
     state::AppState,
     world::{
         grid::Map,
@@ -124,8 +124,7 @@ fn collect_flashes(
     }
 }
 
-type Casters<'w, 's> =
-    Query<'w, 's, (&'static Casting, &'static Faction, &'static Drawn), Without<Dead>>;
+type Casters<'w, 's> = Query<'w, 's, (Entity, &'static Casting, &'static Drawn), Without<Dead>>;
 
 fn draw_signals(
     map: Res<Map>,
@@ -133,18 +132,19 @@ fn draw_signals(
     flashes: Res<Flashes>,
     aiming: Res<Aiming>,
     pointer: Res<Pointer>,
-    player: Single<(&Drawn, &Order), With<Player>>,
+    player: Single<(Entity, &Drawn, Option<&Order>), With<LocalPlayer>>,
     casters: Casters,
     spells: Query<&ActiveSpell>,
-    characters: Query<(&Drawn, &Faction)>,
+    characters: Query<&Drawn>,
     mesh: Single<&Mesh2d, With<SignalMesh>>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
+    let (me, my_place, order) = *player;
     let mut signals = Vec::new();
     let unit_at = |aim: &LockedAim| {
         aim.unit
             .and_then(|unit| characters.get(unit).ok())
-            .map_or(aim.point, |(drawn, _)| drawn.0)
+            .map_or(aim.point, |drawn| drawn.0)
     };
 
     if dragon.phase == DragonPhase::Warning {
@@ -157,9 +157,8 @@ fn draw_signals(
             progress: 1.0 - left / (DRAGON_RESPAWN - DRAGON_WARNING),
         });
     }
-    let (player, order) = *player;
-    if let Order::Attack(enemy) = *order
-        && let Ok((drawn, _)) = characters.get(enemy)
+    if let Some(&Order::Attack(enemy)) = order
+        && let Ok(drawn) = characters.get(enemy)
     {
         signals.push(Signal {
             area: circle(drawn.0, RING),
@@ -169,7 +168,7 @@ fn draw_signals(
             progress: 0.0,
         });
     }
-    for (casting, faction, drawn) in &casters {
+    for (caster, casting, drawn) in &casters {
         let def = casting.spell.def();
         let coming = Coming {
             def,
@@ -179,10 +178,10 @@ fn draw_signals(
             next_step: 0,
             elapsed: casting.elapsed - def.cast_time,
         };
-        coming.add(&mut signals, *faction, true);
+        coming.add(&mut signals, caster == me, true);
     }
     for active in &spells {
-        let Ok((caster, faction)) = characters.get(active.caster) else {
+        let Ok(caster) = characters.get(active.caster) else {
             continue;
         };
         let coming = Coming {
@@ -193,7 +192,7 @@ fn draw_signals(
             next_step: active.next_step,
             elapsed: active.elapsed,
         };
-        coming.add(&mut signals, *faction, false);
+        coming.add(&mut signals, active.caster == me, false);
     }
     for &(area, color, left) in &flashes.0 {
         let strength = left / FLASH;
@@ -209,8 +208,8 @@ fn draw_signals(
         let unit = pointer
             .unit(spell.def().targeting)
             .and_then(|unit| characters.get(unit).ok())
-            .map(|(drawn, _)| drawn.0);
-        add_preview(&mut signals, spell.def(), player.0, ground, unit);
+            .map(|drawn| drawn.0);
+        add_preview(&mut signals, spell.def(), my_place.0, ground, unit);
     }
 
     let mut rows = Rows::default();
@@ -241,14 +240,12 @@ struct Coming<'a> {
 
 impl Coming<'_> {
     /// Adds each different area once: steps repeated in the same place overlap.
-    fn add(&self, signals: &mut Vec<Signal>, faction: Faction, is_casting: bool) {
-        let color = match faction {
-            Faction::Enemies => DANGER,
-            Faction::Player => look_color(self.def.look),
-        };
-        let strength = match faction {
-            Faction::Enemies => 1.0,
-            Faction::Player => 0.55,
+    fn add(&self, signals: &mut Vec<Signal>, is_mine: bool, is_casting: bool) {
+        // Whatever others cast to hurt is a danger, players included.
+        let (color, strength) = if !is_mine && self.def.affects(Side::Hostile) {
+            (DANGER, 1.0)
+        } else {
+            (look_color(self.def.look), 0.55)
         };
         let mut seen: Vec<Area> = Vec::new();
         for step in &self.def.steps[self.next_step.min(self.def.steps.len())..] {

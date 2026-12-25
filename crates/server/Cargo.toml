@@ -1,0 +1,28 @@
+[package]
+name = "drago-server"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+argon2 = "0.6.0"
+axum = { version = "0.8.9", default-features = false, features = ["form", "http1", "tokio"] }
+bevy.workspace = true
+bevy_replicon.workspace = true
+bevy_replicon_renet = { workspace = true, features = ["server"] }
+drago-rules.workspace = true
+serde.workspace = true
+# Without encryption: the database is on the same computer.
+sqlx = { version = "0.9.1", default-features = false, features = [
+    "runtime-tokio",
+    "postgres",
+    "macros",
+    "migrate",
+    "uuid",
+] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time"] }
+uuid = { version = "1", features = ["v4"] }
+
+[lints]
+workspace = true

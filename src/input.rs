@@ -3,7 +3,7 @@
 use bevy::{ecs::system::SystemParam, picking::hover::HoverMap, prelude::*, window::PrimaryWindow};
 
 use crate::{
-    actors::{ActorKind, Faction, Player, player::PlayerCommand},
+    actors::{ActorKind, Faction, player::PlayerCommand, side_of},
     combat::{
         cast::{Aim, Cooldowns},
         damage::Dead,
@@ -12,10 +12,11 @@ use crate::{
     },
     config::CAST_BUFFER,
     items::{
-        chest::Chest,
+        chest::{AtChest, Chest},
         drops::GroundItem,
         inventory::{Inventory, SpellKey},
     },
+    online::LocalPlayer,
     render::{DrawSet, Drawn, atlas::Frame, frames, snapped, sprites::height},
     settings::{CastMode, Settings},
     state::AppState,
@@ -129,15 +130,18 @@ struct Targets<'w, 's> {
         Without<Dead>,
     >,
     items: Query<'w, 's, (Entity, &'static Transform), With<GroundItem>>,
-    player: Query<'w, 's, Entity, With<Player>>,
+    player: Query<'w, 's, (Entity, &'static Faction), With<LocalPlayer>>,
 }
 
 impl Targets<'_, '_> {
     /// Character of the wanted side nearest to the mouse, with its distance.
-    fn nearest(&self, mouse: Vec2, wanted: Faction) -> Option<(Entity, f32)> {
+    fn nearest(&self, mouse: Vec2, side: Side) -> Option<(Entity, f32)> {
+        let (me, my_faction) = self.player.single().ok()?;
         self.characters
             .iter()
-            .filter(|(_, _, faction, _)| **faction == wanted)
+            .filter(|(entity, _, faction, _)| {
+                side_of((me, *my_faction), (*entity, **faction)) == side
+            })
             .map(|(entity, kind, _, drawn)| {
                 let half = if *kind == ActorKind::Dragon {
                     39.0
@@ -196,11 +200,11 @@ fn read_pointer(
     } else {
         TOLERANCE
     };
-    let enemy = targets.nearest(mouse, Faction::Enemies);
+    let enemy = targets.nearest(mouse, Side::Hostile);
     pointer.hostile = within(enemy, reach);
     // Healing without pointing at anybody is for oneself.
-    pointer.allied = within(targets.nearest(mouse, Faction::Player), TOLERANCE)
-        .or_else(|| targets.player.single().ok());
+    pointer.allied = within(targets.nearest(mouse, Side::Allied), TOLERANCE)
+        .or_else(|| targets.player.single().ok().map(|(me, _)| me));
 
     pointer.is_on_interface = hovered
         .values()
@@ -220,15 +224,14 @@ fn read_pointer(
 
 fn use_spells(
     keys: Res<ButtonInput<KeyCode>>,
-    inventory: Res<Inventory>,
     settings: Res<Settings>,
-    player: Single<(&Cooldowns, Has<Dead>), With<Player>>,
+    player: Single<(&Inventory, &Cooldowns, Has<Dead>), With<LocalPlayer>>,
     pointer: Res<Pointer>,
     mut aiming: ResMut<Aiming>,
     mut commands: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
 ) {
-    let (cooldowns, is_dead) = *player;
+    let (inventory, cooldowns, is_dead) = *player;
     if is_dead || keys.just_pressed(KeyCode::Escape) {
         aiming.0 = None;
         return;
@@ -266,11 +269,7 @@ fn use_spells(
         }
     }
     // The equipment can change while a spell is being aimed.
-    if let Some(spell) = aiming.0
-        && !SpellKey::ALL
-            .iter()
-            .any(|key| inventory.spell(*key) == Some(spell))
-    {
+    if aiming.0.is_some_and(|spell| !inventory.knows(spell)) {
         aiming.0 = None;
     }
 }
@@ -303,17 +302,18 @@ fn use_mouse(
     buttons: Res<ButtonInput<MouseButton>>,
     pointer: Res<Pointer>,
     chest: Res<Chest>,
-    player: Single<Has<Dead>, With<Player>>,
+    player: Single<(Has<Dead>, Has<AtChest>), With<LocalPlayer>>,
     mut aiming: ResMut<Aiming>,
     mut held: Local<Held>,
     mut commands: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
     mut clicks: MessageWriter<Clicked>,
 ) {
-    if *player || !buttons.pressed(MouseButton::Right) {
+    let (is_dead, is_at_chest) = *player;
+    if is_dead || !buttons.pressed(MouseButton::Right) {
         held.is_walking = false;
     }
-    if *player {
+    if is_dead {
         return;
     }
     let Some(ground) = pointer.ground else {
@@ -340,7 +340,7 @@ fn use_mouse(
         if let Some(item) = pointer.item {
             commands.write(PlayerCommand::PickUp(item));
         } else if pointer.is_on_chest {
-            if chest.is_unlocked || chest.is_window_open {
+            if chest.is_unlocked || is_at_chest {
                 commands.write(PlayerCommand::OpenChest);
             } else {
                 notices.write(Notice("La cassa si apre solo quando il drago è sconfitto"));

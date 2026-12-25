@@ -7,12 +7,16 @@ pub mod atlas;
 pub mod effects;
 pub mod frames;
 pub mod ground;
+pub mod names;
 pub mod signals;
 pub mod sprites;
 
 use crate::{
     GameSet,
-    actors::{Player, Position},
+    actors::Position,
+    config::{STEPS_PER_UPDATE, TICKS_PER_SECOND},
+    net::Online,
+    online::LocalPlayer,
     settings::Settings,
     state::AppState,
     world::iso::to_screen,
@@ -108,11 +112,27 @@ impl Shake {
     }
 }
 
-/// Position before the last simulation step.
+/// Where a character is going on the screen, to draw the moments between two
+/// known positions.
 #[derive(Component, Clone, Copy, Debug)]
-pub struct LastPosition(pub Vec2);
+pub struct Glide {
+    from: Vec2,
+    to: Vec2,
+    /// Seconds since `to` was received. Used only online.
+    age: f32,
+}
 
-/// Ground position to draw in this frame, between the last two simulation steps.
+impl Glide {
+    pub fn still(at: Vec2) -> Self {
+        Self {
+            from: at,
+            to: at,
+            age: 0.0,
+        }
+    }
+}
+
+/// Ground position to draw in this frame.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Drawn(pub Vec2);
 
@@ -141,11 +161,18 @@ impl Plugin for RenderPlugin {
             .add_systems(FixedUpdate, remember_positions.before(GameSet::World))
             .add_systems(
                 Update,
-                (interpolate, follow_player).chain().in_set(DrawSet::Place),
+                (
+                    interpolate.run_if(not(resource_exists::<Online>)),
+                    follow_updates.run_if(resource_exists::<Online>),
+                    follow_player,
+                )
+                    .chain()
+                    .in_set(DrawSet::Place),
             )
             .add_plugins((
                 sprites::SpritesPlugin,
                 ground::GroundPlugin,
+                names::NamesPlugin,
                 signals::SignalsPlugin,
                 effects::EffectsPlugin,
             ));
@@ -180,23 +207,42 @@ fn fit_window(
     }
 }
 
-fn remember_positions(mut characters: Query<(&Position, &mut LastPosition)>) {
-    for (position, mut last) in &mut characters {
-        last.0 = position.0;
+fn remember_positions(online: Option<Res<Online>>, mut characters: Query<(&Position, &mut Glide)>) {
+    if online.is_none() {
+        for (position, mut glide) in &mut characters {
+            glide.from = position.0;
+        }
     }
 }
 
-fn interpolate(
-    time: Res<Time<Fixed>>,
-    mut characters: Query<(&Position, &LastPosition, &mut Drawn)>,
-) {
+/// Between the last two simulation steps.
+fn interpolate(time: Res<Time<Fixed>>, mut characters: Query<(&Position, &Glide, &mut Drawn)>) {
     let part = time.overstep_fraction();
-    for (position, last, mut drawn) in &mut characters {
-        drawn.0 = if position.0.distance(last.0) > TELEPORT {
+    for (position, glide, mut drawn) in &mut characters {
+        drawn.0 = if position.0.distance(glide.from) > TELEPORT {
             position.0
         } else {
-            last.0.lerp(position.0, part)
+            glide.from.lerp(position.0, part)
         };
+    }
+}
+
+/// The server tells the positions a few times per second: each one is reached
+/// smoothly while the next one travels.
+fn follow_updates(time: Res<Time>, mut characters: Query<(&Position, &mut Glide, &mut Drawn)>) {
+    // A little longer than the wait, not to stop when an update is late.
+    const TRIP: f32 = STEPS_PER_UPDATE as f32 / TICKS_PER_SECOND as f32 * 1.3;
+    for (position, mut glide, mut drawn) in &mut characters {
+        if glide.to != position.0 {
+            let is_far = position.0.distance(drawn.0) > TELEPORT;
+            *glide = Glide {
+                from: if is_far { position.0 } else { drawn.0 },
+                to: position.0,
+                age: 0.0,
+            };
+        }
+        glide.age += time.delta_secs();
+        drawn.0 = glide.from.lerp(glide.to, (glide.age / TRIP).min(1.0));
     }
 }
 
@@ -210,7 +256,7 @@ fn follow_player(
     window: Single<&Window, With<PrimaryWindow>>,
     zoom: Res<Zoom>,
     settings: Res<Settings>,
-    player: Single<&Drawn, With<Player>>,
+    player: Single<&Drawn, With<LocalPlayer>>,
     mut camera: Single<&mut Transform, With<Camera2d>>,
     mut focus: ResMut<Focus>,
     mut shake: ResMut<Shake>,

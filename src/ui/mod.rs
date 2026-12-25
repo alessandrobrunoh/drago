@@ -5,6 +5,7 @@ use bevy::prelude::*;
 
 pub mod hud;
 pub mod inventory;
+pub mod login;
 pub mod menu;
 pub mod settings;
 
@@ -31,6 +32,7 @@ impl Plugin for InterfacePlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<Pressed>().add_plugins((
             menu::MenuPlugin,
+            login::LoginPlugin,
             hud::HudPlugin,
             inventory::InventoryPlugin,
             settings::SettingsWindowPlugin,
