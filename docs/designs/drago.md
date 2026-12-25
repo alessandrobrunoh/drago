@@ -96,14 +96,17 @@ Sono obiettivi, non valori già misurati.
 
 ## Non-Goals
 
-*   **Multiplayer.** Il gioco è offline. Aggiungere il multiplayer in seguito
-    richiederebbe di riscrivere gran parte di movimento e combattimento, perché
-    un server dovrebbe decidere l'esito di ogni azione.
+Questo documento descrive la prima versione, per un solo giocatore. Multiplayer,
+login e salvataggi sono arrivati dopo e sono descritti in
+[multiplayer.md](multiplayer.md). Con loro i file delle regole sono passati da
+`src/` a `crates/rules/src/`.
+
+*   **Multiplayer.** Nella prima versione il gioco è offline.
 *   **Armature visibili sul personaggio.** Solo l'arma cambia l'aspetto. Rendere
     visibile ogni pezzo richiederebbe di ridisegnarlo per ogni animazione.
 *   **Otto direzioni disegnate.** Il personaggio guarda verso le quattro
     diagonali: due disegnate e due specchiate.
-*   **Salvataggi.** Chiudendo il gioco si perdono i progressi.
+*   **Salvataggi.** Chiudendo una partita in solitaria si perdono i progressi.
 *   **Crafting, commercio, missioni, livelli di esperienza e audio.**
 *   **Pubblicazione su Steam o altri store.**
 *   **Copiare immagini, nomi o testi di Albion Online e Drakantos.** Sono
