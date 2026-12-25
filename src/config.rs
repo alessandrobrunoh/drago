@@ -15,6 +15,9 @@ pub const TICKS_PER_SECOND: f64 = 60.0;
 /// Farthest tile a path search can reach from its start.
 pub const PATH_RADIUS: i32 = 32;
 
+/// A spell asked at most this many seconds before it is ready starts on its own.
+pub const CAST_BUFFER: f32 = 0.45;
+
 /// Seconds between the player's death and the return to the starting point.
 pub const PLAYER_RESPAWN: f32 = 3.0;
 

@@ -5,11 +5,14 @@ mod common;
 use bevy::prelude::*;
 use common::{Game, START};
 use drago::{
-    actors::{ActorKind, Faction, Position, player::PlayerCommand},
+    actors::{
+        ActorKind, Faction, Position,
+        player::{Order, PlayerCommand},
+    },
     combat::{
         cast::{Aim, Casting, Cooldowns},
         damage::{Health, Power},
-        definition::{EffectKind, Side},
+        definition::{EffectKind, Side, Targeting},
         spells::{self, SpellId},
     },
 };
@@ -119,6 +122,142 @@ fn walking_cancels_a_cast_without_cooldown() {
 }
 
 #[test]
+fn holding_the_button_never_cancels_a_cast() {
+    let mut game = Game::new();
+    let player = game.player();
+    game.cast(player, SpellId::FireBreath, START + Vec2::X, None);
+    game.steps(2);
+    for _ in 0..12 {
+        game.command(PlayerCommand::KeepMoving(START + Vec2::Y * 5.0));
+        game.seconds(0.05);
+    }
+    assert!(game.has::<Casting>(player));
+    assert_eq!(game.get::<Position>(player).0, START);
+    // The walk starts by itself as soon as the spell is out.
+    game.seconds(1.0);
+    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::FireBreath));
+    assert!(game.get::<Position>(player).0.distance(START) > 1.0);
+}
+
+#[test]
+fn a_click_at_the_end_of_a_cast_waits_for_it() {
+    let mut game = Game::new();
+    let player = game.player();
+    game.cast(player, SpellId::FireBreath, START + Vec2::X, None);
+    game.seconds(0.9);
+    game.command(PlayerCommand::MoveTo(START + Vec2::Y * 5.0));
+    game.seconds(0.5);
+    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::FireBreath));
+    assert!(game.get::<Position>(player).0.distance(START) > 0.5);
+}
+
+#[test]
+fn stopping_drops_the_cast_and_the_walk() {
+    let mut game = Game::new();
+    let player = game.player();
+    game.cast(player, SpellId::FireBreath, START + Vec2::X, None);
+    game.seconds(0.9);
+    game.command(PlayerCommand::KeepMoving(START + Vec2::Y * 5.0));
+    game.command(PlayerCommand::Stop);
+    game.seconds(0.5);
+    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::FireBreath));
+    assert_eq!(game.get::<Position>(player).0, START);
+}
+
+#[test]
+fn buffs_on_oneself_do_not_stop_the_walk() {
+    let mut game = Game::new();
+    let player = game.player();
+    game.command(PlayerCommand::MoveTo(START + Vec2::X * 10.0));
+    game.seconds(0.3);
+    let before = game.get::<Position>(player).0;
+    game.cast(player, SpellId::StoneSkin, START, None);
+    game.steps(3);
+    assert!(!game.has::<Casting>(player));
+    assert!(game.has_status(player, &spells::HARDENED));
+    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::StoneSkin));
+    let walked = game.get::<Position>(player).0.distance(before);
+    assert!(walked > 0.15, "{walked}");
+}
+
+#[test]
+fn a_buff_can_start_in_the_middle_of_a_cast() {
+    let mut game = Game::new();
+    let player = game.player();
+    game.cast(player, SpellId::FireBreath, START + Vec2::X, None);
+    game.seconds(0.3);
+    game.command(PlayerCommand::Cast {
+        spell: SpellId::Sprint,
+        aim: Aim {
+            point: START,
+            unit: None,
+        },
+    });
+    game.steps(3);
+    assert!(game.has_status(player, &spells::HASTED));
+    assert_eq!(
+        game.get::<Casting>(player).spell,
+        SpellId::FireBreath,
+        "the breath goes on"
+    );
+}
+
+#[test]
+fn a_spell_asked_a_little_early_starts_when_it_can() {
+    let mut game = Game::new();
+    let player = game.player();
+    let slash = PlayerCommand::Cast {
+        spell: SpellId::Slash,
+        aim: Aim {
+            point: START + Vec2::X,
+            unit: None,
+        },
+    };
+    game.command(slash);
+    let def = SpellId::Slash.def();
+    let ready = f64::from(def.cast_time + def.cooldown);
+    game.seconds(ready - 0.3);
+    let left = game.get::<Cooldowns>(player).remaining(SpellId::Slash);
+    assert!((0.1..0.45).contains(&left), "{left}");
+    game.command(slash);
+    game.seconds(0.65);
+    let left = game.get::<Cooldowns>(player).remaining(SpellId::Slash);
+    assert!(left > 0.8, "it was cast again: {left}");
+
+    // Asked much too early it is forgotten.
+    game.command(slash);
+    game.seconds(2.0);
+    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
+}
+
+#[test]
+fn an_attack_order_chases_and_repeats_until_the_enemy_falls() {
+    let mut game = Game::new();
+    let player = game.player();
+    let enemy = game.dummy(ActorKind::Goblin, START + Vec2::X * 7.0);
+    game.command(PlayerCommand::Attack(enemy));
+    game.seconds(3.0);
+    let first = game.health(enemy);
+    assert!(first < 250.0);
+    // Another spell does not make the character forget its enemy.
+    game.command(PlayerCommand::Cast {
+        spell: SpellId::Whirlwind,
+        aim: Aim {
+            point: START,
+            unit: None,
+        },
+    });
+    game.seconds(1.0);
+    assert_eq!(game.get::<Order>(player), Order::Attack(enemy));
+    game.set(enemy, Health::full(1000.0));
+    game.seconds(6.0);
+    assert!(game.health(enemy) < 850.0, "{}", game.health(enemy));
+    game.set_health(enemy, 0.0);
+    game.seconds(0.2);
+    assert_eq!(game.get::<Order>(player), Order::None);
+}
+
+#[test]
 fn a_stun_interrupts_a_cast_and_starts_the_cooldown() {
     let mut game = Game::new();
     let player = game.player();
@@ -190,7 +329,13 @@ fn every_spell_can_be_described_and_reaches_someone() {
         let def = spell.def();
         assert!(!def.name.is_empty());
         assert!(def.describe().contains("Ricarica"), "{}", def.name);
-        assert!(def.cooldown > 0.0 && def.cast_time > 0.0);
+        assert!(def.cooldown > 0.0 && def.cast_time >= 0.0);
+        // Only what needs no aim can start without a warning.
+        assert!(!def.is_instant() || def.targeting == Targeting::Caster);
+        let hurts = def
+            .effects()
+            .any(|effect| matches!(effect.kind, EffectKind::Damage(_)));
+        assert!(!def.is_instant() || !hurts, "{}", def.name);
         assert!(def.steps.windows(2).all(|pair| pair[0].at <= pair[1].at));
         assert!(def.affects(Side::Hostile) || def.affects(Side::Allied));
     }

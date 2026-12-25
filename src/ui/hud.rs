@@ -174,7 +174,12 @@ fn spawn_zone(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
             ZoneHint,
             label(atlas, "Segui il sentiero fino al drago", 20.0, MUTED),
         ));
-        corner.spawn(label(atlas, "I: inventario", 20.0, MUTED));
+        corner.spawn(label(
+            atlas,
+            "I: inventario    Esc: impostazioni",
+            20.0,
+            MUTED,
+        ));
     });
 }
 

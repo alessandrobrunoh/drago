@@ -6,6 +6,7 @@ use bevy::prelude::*;
 pub mod hud;
 pub mod inventory;
 pub mod menu;
+pub mod settings;
 
 use crate::render::atlas::Atlas;
 
@@ -21,16 +22,50 @@ pub const GREEN: Color = Color::srgb_u8(82, 176, 72);
 pub const BUFF: Color = Color::srgb_u8(140, 215, 255);
 pub const DEBUFF: Color = Color::srgb_u8(222, 150, 255);
 
-/// Side of an icon: its 24 pixels at twice their size.
-pub const ICON: f32 = 48.0;
+/// Side of an icon: its 18 pixels at three times their size.
+pub const ICON: f32 = 54.0;
 
 pub struct InterfacePlugin;
 
 impl Plugin for InterfacePlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((menu::MenuPlugin, hud::HudPlugin, inventory::InventoryPlugin));
+        app.add_message::<Pressed>().add_plugins((
+            menu::MenuPlugin,
+            hud::HudPlugin,
+            inventory::InventoryPlugin,
+            settings::SettingsWindowPlugin,
+        ));
     }
 }
+
+/// A button of the interface was pressed.
+#[derive(Message, Clone, Copy, Debug)]
+pub struct Pressed;
+
+/// A button that lights up under the mouse and does something when clicked.
+#[derive(Component, Clone, Copy)]
+pub struct Paint(pub Color);
+
+/// Adds to an entity the look and the sound of every button.
+pub fn button(entity: &mut EntityCommands, color: Color) {
+    entity
+        .insert((Paint(color), BackgroundColor(color)))
+        .observe(|over: On<PointerOver>, mut buttons: Buttons| {
+            if let Ok((paint, mut color)) = buttons.get_mut(over.event_target()) {
+                color.0 = paint.0.lighter(0.1);
+            }
+        })
+        .observe(|out: On<PointerOut>, mut buttons: Buttons| {
+            if let Ok((paint, mut color)) = buttons.get_mut(out.event_target()) {
+                color.0 = paint.0;
+            }
+        })
+        .observe(|_: On<PointerClick>, mut pressed: MessageWriter<Pressed>| {
+            pressed.write(Pressed);
+        });
+}
+
+type Buttons<'w, 's> = Query<'w, 's, (&'static Paint, &'static mut BackgroundColor)>;
 
 /// Text that never gets in the way of the mouse.
 pub fn label(atlas: &Atlas, text: impl Into<String>, size: f32, color: Color) -> impl Bundle {

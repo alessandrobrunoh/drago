@@ -8,6 +8,7 @@ use std::{path::PathBuf, time::Duration};
 
 use bevy::{
     app::ScheduleRunnerPlugin,
+    audio::AudioPlugin,
     camera::RenderTarget,
     prelude::*,
     render::{
@@ -22,13 +23,14 @@ use drago::{
     ClientPlugin, RulesPlugin,
     actors::{
         ActorKind, Mover, Player, Position,
-        dragon::{Dragon, DragonPhase, DragonState},
+        dragon::{Dragon, DragonPhase, DragonState, ENRAGED_SPELLS},
         player::PlayerCommand,
     },
     combat::{
         cast::{Aim, CastRequest, Cooldowns},
         damage::Health,
         spells::SpellId,
+        status::Statuses,
     },
     config::MAP_SEED,
     input::{Aiming, Pointer},
@@ -39,7 +41,7 @@ use drago::{
     },
     render::DrawSet,
     state::AppState,
-    ui::inventory::InventoryWindow,
+    ui::{inventory::InventoryWindow, settings::SettingsWindow},
     world::{generate::generate, grid::Map},
 };
 
@@ -61,8 +63,14 @@ const SCENES: &[Scene] = &[
         wait: 4.0,
     },
     Scene {
+        name: "settings",
+        prepare: |world| world.resource_mut::<SettingsWindow>().is_open = true,
+        wait: 0.5,
+    },
+    Scene {
         name: "start",
         prepare: |world| {
+            world.resource_mut::<SettingsWindow>().is_open = false;
             world
                 .resource_mut::<NextState<AppState>>()
                 .set(AppState::Playing);
@@ -87,6 +95,16 @@ const SCENES: &[Scene] = &[
             equip(world, ItemId::Sword);
         },
         wait: 1.6,
+    },
+    Scene {
+        name: "slash",
+        prepare: |world| cast(world, SpellId::Slash, Vec2::new(-1.0, 0.3)),
+        wait: 0.3,
+    },
+    Scene {
+        name: "frost",
+        prepare: |world| cast(world, SpellId::FrostField, Vec2::ZERO),
+        wait: 0.25,
     },
     Scene {
         name: "whirlwind",
@@ -138,7 +156,7 @@ const SCENES: &[Scene] = &[
     Scene {
         name: "breath",
         prepare: |world| dragon_casts(world, SpellId::FireBreath),
-        wait: 1.75,
+        wait: 1.55,
     },
     Scene {
         name: "meteors",
@@ -206,6 +224,7 @@ struct Script {
     pictures: Vec<PathBuf>,
     next: usize,
     clock: f32,
+    is_taken: bool,
 }
 
 fn main() -> AppExit {
@@ -234,6 +253,7 @@ fn main() -> AppExit {
                     ..default()
                 })
                 .set(ImagePlugin::default_nearest())
+                .disable::<AudioPlugin>()
                 .disable::<WinitPlugin>(),
             ScheduleRunnerPlugin::run_loop(Duration::ZERO),
             RulesPlugin {
@@ -253,6 +273,7 @@ fn main() -> AppExit {
             pictures: Vec::new(),
             next: 0,
             clock: 0.0,
+            is_taken: false,
         })
         .add_systems(
             Update,
@@ -300,10 +321,14 @@ fn play(world: &mut World) {
         .checked_sub(1)
         .and_then(|index| script.scenes.get(index).copied());
 
-    if let Some(scene) = current {
+    let is_taken = script.is_taken;
+    if let Some(scene) = current
+        && !is_taken
+    {
         if clock < scene.wait {
             return;
         }
+        script.is_taken = true;
         let path = script.folder.join(format!("{}.png", scene.name));
         let wanted = &world.resource::<Wanted>().0;
         if wanted.is_empty() || wanted.iter().any(|name| name == scene.name) {
@@ -315,8 +340,14 @@ fn play(world: &mut World) {
                 .spawn(Screenshot::image(canvas))
                 .observe(save_to_disk(path));
         }
+        // The picture is of the next frame, so the next scene waits a little.
+        return;
+    }
+    if current.is_some_and(|scene| clock < scene.wait + 0.05) {
+        return;
     }
     let mut script = world.resource_mut::<Script>();
+    script.is_taken = false;
     script.clock = 0.0;
     script.next += 1;
     let next = script.next;
@@ -398,6 +429,8 @@ fn cast(world: &mut World, spell: SpellId, toward: Vec2) {
     let caster = player(world);
     let point = player_position(world) + toward;
     world.get_mut::<Cooldowns>(caster).unwrap().clear();
+    // A stun would refuse the spell.
+    world.get_mut::<Statuses>(caster).unwrap().clear();
     world.write_message(CastRequest {
         caster,
         spell,
@@ -417,7 +450,12 @@ fn dragon_casts(world: &mut World, spell: SpellId) {
     world
         .entity_mut(caster)
         .remove::<drago::combat::cast::Casting>();
-    world.get_mut::<Cooldowns>(caster).unwrap().clear();
+    // The others wait, or one of them would cover the spell in the picture.
+    let mut cooldowns = world.get_mut::<Cooldowns>(caster).unwrap();
+    cooldowns.clear();
+    for other in ENRAGED_SPELLS.iter().filter(|other| **other != spell) {
+        cooldowns.start(*other);
+    }
     world.write_message(CastRequest {
         caster,
         spell,

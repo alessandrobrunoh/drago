@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use bevy::{
     app::PluginsState,
+    audio::AudioPlugin,
     input::{
         ButtonState,
         keyboard::{Key, KeyboardInput},
@@ -23,7 +24,7 @@ use bevy::{
 use common::{ARENA, Game, START};
 use drago::{
     ClientPlugin, RulesPlugin,
-    actors::Position,
+    actors::{ActorKind, Facing, Position},
     combat::{cast::Cooldowns, spells::SpellId},
     config::TICKS_PER_SECOND,
     input::Aiming,
@@ -32,8 +33,12 @@ use drago::{
         chest::Chest,
         inventory::{Inventory, Place},
     },
+    settings::{CastMode, Settings},
     state::AppState,
-    ui::inventory::{InventoryWindow, ItemSlot},
+    ui::{
+        inventory::{InventoryWindow, ItemSlot},
+        settings::SettingsWindow,
+    },
     world::{grid::Map, iso::to_screen},
 };
 
@@ -52,6 +57,7 @@ fn start() -> Game {
                 ..default()
             })
             .disable::<WinitPlugin>()
+            .disable::<AudioPlugin>()
             .disable::<LogPlugin>(),
         RulesPlugin {
             map: Map::open(START, ARENA),
@@ -87,6 +93,7 @@ trait Hands {
     fn button(&mut self, button: MouseButton, state: ButtonState);
     fn click(&mut self, at: Vec2, button: MouseButton);
     fn drag(&mut self, from: Vec2, to: Vec2);
+    fn key(&mut self, key: KeyCode, state: ButtonState);
     fn press(&mut self, key: KeyCode);
     fn click_text(&mut self, text: &str);
     fn slot(&mut self, place: Place) -> Vec2;
@@ -149,19 +156,22 @@ impl Hands for Game {
         self.button(MouseButton::Left, ButtonState::Released);
     }
 
-    fn press(&mut self, key: KeyCode) {
+    fn key(&mut self, key: KeyCode, state: ButtonState) {
         let window = self.window();
-        for state in [ButtonState::Pressed, ButtonState::Released] {
-            self.send(KeyboardInput {
-                key_code: key,
-                logical_key: Key::Dead(None),
-                state,
-                text: None,
-                repeat: false,
-                window,
-            });
-            self.steps(2);
-        }
+        self.send(KeyboardInput {
+            key_code: key,
+            logical_key: Key::Dead(None),
+            state,
+            text: None,
+            repeat: false,
+            window,
+        });
+        self.steps(2);
+    }
+
+    fn press(&mut self, key: KeyCode) {
+        self.key(key, ButtonState::Pressed);
+        self.key(key, ButtonState::Released);
     }
 
     fn click_text(&mut self, text: &str) {
@@ -222,6 +232,7 @@ fn play_walk_and_aim_a_spell() {
     assert!(position.distance(goal) < 0.3, "{position} is not {goal}");
 
     // The key only shows where the spell will go: the click casts it.
+    game.resource_mut::<Settings>().cast_mode = CastMode::Click;
     game.press(KeyCode::KeyQ);
     assert_eq!(game.resource::<Aiming>().0, Some(SpellId::Slash));
     assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
@@ -236,6 +247,117 @@ fn play_walk_and_aim_a_spell() {
     assert!(game.resource::<Aiming>().0.is_some());
     game.click(spot, MouseButton::Right);
     assert_eq!(game.resource::<Aiming>().0, None);
+}
+
+#[test]
+fn letting_the_key_go_casts() {
+    let mut game = start_playing();
+    let player = game.player();
+    assert_eq!(game.resource::<Settings>().cast_mode, CastMode::Release);
+    let spot = game.on_screen(START + Vec2::new(2.0, 0.0));
+    game.point(spot);
+
+    game.key(KeyCode::KeyQ, ButtonState::Pressed);
+    game.seconds(0.4);
+    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::Slash));
+    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
+    game.key(KeyCode::KeyQ, ButtonState::Released);
+    game.seconds(0.4);
+    assert_eq!(game.resource::<Aiming>().0, None);
+    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
+
+    // The right button gives up before the key goes up.
+    game.key(KeyCode::KeyE, ButtonState::Pressed);
+    game.key(KeyCode::KeyE, ButtonState::Released);
+    game.seconds(0.5);
+    let whirlwind = SpellId::Whirlwind;
+    assert!(!game.get::<Cooldowns>(player).is_ready(whirlwind));
+    game.seconds(1.5);
+    game.key(KeyCode::KeyQ, ButtonState::Pressed);
+    game.click(spot, MouseButton::Right);
+    game.key(KeyCode::KeyQ, ButtonState::Released);
+    game.seconds(0.4);
+    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
+    let position = game.get::<Position>(player).0;
+    assert!(position.distance(START) < 0.01, "cancelling is not walking");
+}
+
+#[test]
+fn pressing_the_key_casts_at_once() {
+    let mut game = start_playing();
+    let player = game.player();
+    game.resource_mut::<Settings>().cast_mode = CastMode::Press;
+    let spot = game.on_screen(START + Vec2::new(0.0, 2.0));
+    game.point(spot);
+    game.key(KeyCode::KeyQ, ButtonState::Pressed);
+    assert_eq!(game.resource::<Aiming>().0, None);
+    game.seconds(0.4);
+    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
+    let facing = game.get::<Facing>(player).0;
+    assert!(facing.y > 0.95, "towards the mouse: {facing}");
+}
+
+#[test]
+fn a_held_button_walks_while_a_spell_is_aimed_and_after_it() {
+    let mut game = start_playing();
+    let player = game.player();
+    let spot = game.on_screen(START + Vec2::new(6.0, 0.0));
+    game.point(spot);
+    game.button(MouseButton::Right, ButtonState::Pressed);
+    game.seconds(0.3);
+    let start = game.get::<Position>(player).0;
+    game.key(KeyCode::KeyQ, ButtonState::Pressed);
+    game.seconds(0.3);
+    let aiming = game.get::<Position>(player).0;
+    assert!(aiming.distance(start) > 0.9, "the walk went on");
+    game.key(KeyCode::KeyQ, ButtonState::Released);
+    game.seconds(0.6);
+    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
+    let after = game.get::<Position>(player).0;
+    assert!(after.distance(aiming) > 1.0, "and after the blow");
+}
+
+#[test]
+fn a_click_on_an_enemy_attacks_it_until_it_falls() {
+    let mut game = start_playing();
+    let enemy = game.dummy(ActorKind::Goblin, START + Vec2::new(4.0, 0.0));
+    game.steps(3);
+    let spot = game.on_screen(START + Vec2::new(4.0, 0.0)) - Vec2::new(0.0, 30.0);
+    game.click(spot, MouseButton::Right);
+    game.seconds(4.0);
+    assert!(game.health(enemy) < 180.0, "{}", game.health(enemy));
+}
+
+#[test]
+fn settings_change_with_the_mouse_and_stop_the_game() {
+    let mut game = start();
+    game.click_text("Impostazioni");
+    game.steps(3);
+    assert!(game.resource::<SettingsWindow>().is_open);
+    game.click_text("Alla pressione");
+    game.steps(3);
+    assert_eq!(game.resource::<Settings>().cast_mode, CastMode::Press);
+    game.press(KeyCode::Escape);
+    game.steps(3);
+    assert!(!game.resource::<SettingsWindow>().is_open);
+
+    game.click_text("Play");
+    game.steps(5);
+    let player = game.player();
+    let spot = game.on_screen(START + Vec2::new(8.0, 0.0));
+    game.click(spot, MouseButton::Right);
+    game.seconds(0.3);
+    game.press(KeyCode::Escape);
+    assert!(game.resource::<SettingsWindow>().is_open);
+    let stopped = game.get::<Position>(player).0;
+    game.seconds(0.5);
+    assert_eq!(game.get::<Position>(player).0, stopped);
+    // Keys are for the window now.
+    game.press(KeyCode::KeyQ);
+    game.press(KeyCode::Escape);
+    game.seconds(0.5);
+    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
+    assert!(game.get::<Position>(player).0.distance(stopped) > 1.0);
 }
 
 #[test]
@@ -308,6 +430,6 @@ fn take_the_spear_from_the_chest() {
     );
     game.drag(from, to);
     game.press(KeyCode::Escape);
-    game.press(KeyCode::KeyE);
+    game.key(KeyCode::KeyE, ButtonState::Pressed);
     assert_eq!(game.resource::<Aiming>().0, Some(SpellId::FireBreath));
 }

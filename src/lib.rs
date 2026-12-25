@@ -11,6 +11,7 @@ pub mod config;
 pub mod input;
 pub mod items;
 pub mod render;
+pub mod settings;
 pub mod state;
 pub mod ui;
 pub mod world;
@@ -41,6 +42,7 @@ pub struct ClientPlugin;
 impl Plugin for ClientPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
+            settings::SettingsPlugin,
             render::RenderPlugin,
             input::InputPlugin,
             ui::InterfacePlugin,

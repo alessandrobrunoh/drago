@@ -14,6 +14,7 @@ use crate::{
     actors::{
         Faction, Player,
         dragon::{DragonPhase, DragonState},
+        player::Order,
     },
     combat::{
         cast::{ActiveSpell, Aim, Casting, CombatEvent, LockedAim, lock_aim, step_area},
@@ -32,6 +33,7 @@ use crate::{
 
 const DANGER: LinearRgba = LinearRgba::new(0.86, 0.06, 0.03, 1.0);
 const PREVIEW: LinearRgba = LinearRgba::new(0.35, 0.72, 1.0, 1.0);
+const TARGET: LinearRgba = LinearRgba::new(1.0, 0.3, 0.12, 1.0);
 const OUT_OF_RANGE: LinearRgba = LinearRgba::new(0.45, 0.45, 0.5, 1.0);
 /// Seconds of light left on an area after a hit.
 const FLASH: f32 = 0.22;
@@ -131,7 +133,7 @@ fn draw_signals(
     flashes: Res<Flashes>,
     aiming: Res<Aiming>,
     pointer: Res<Pointer>,
-    player: Single<&Drawn, With<Player>>,
+    player: Single<(&Drawn, &Order), With<Player>>,
     casters: Casters,
     spells: Query<&ActiveSpell>,
     characters: Query<(&Drawn, &Faction)>,
@@ -153,6 +155,18 @@ fn draw_signals(
             fill: 0.2,
             border: 0.9,
             progress: 1.0 - left / (DRAGON_RESPAWN - DRAGON_WARNING),
+        });
+    }
+    let (player, order) = *player;
+    if let Order::Attack(enemy) = *order
+        && let Ok((drawn, _)) = characters.get(enemy)
+    {
+        signals.push(Signal {
+            area: circle(drawn.0, RING),
+            color: TARGET,
+            fill: 0.0,
+            border: 0.8,
+            progress: 0.0,
         });
     }
     for (casting, faction, drawn) in &casters {
@@ -186,14 +200,14 @@ fn draw_signals(
         signals.push(Signal {
             area,
             color,
-            fill: 0.5 * strength,
-            border: 0.8 * strength,
+            fill: 0.3 * strength,
+            border: 0.6 * strength,
             progress: 0.0,
         });
     }
     if let (Some(spell), Some(ground)) = (aiming.0, pointer.ground) {
         let unit = pointer
-            .unit
+            .unit(spell.def().targeting)
             .and_then(|unit| characters.get(unit).ok())
             .map(|(drawn, _)| drawn.0);
         add_preview(&mut signals, spell.def(), player.0, ground, unit);

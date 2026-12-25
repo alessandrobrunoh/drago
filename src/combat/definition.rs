@@ -98,6 +98,7 @@ pub enum Look {
 pub struct SpellDef {
     pub name: &'static str,
     pub cooldown: f32,
+    /// Zero for spells that start at once, without stopping whoever casts them.
     pub cast_time: f32,
     /// Farthest point or unit that can be aimed at.
     pub range: f32,
@@ -107,6 +108,10 @@ pub struct SpellDef {
 }
 
 impl SpellDef {
+    pub fn is_instant(&self) -> bool {
+        self.cast_time <= 0.0
+    }
+
     /// Seconds between the end of the cast and the last step.
     pub fn duration(&self) -> f32 {
         self.steps.last().map_or(0.0, |step| step.at)
@@ -153,7 +158,12 @@ impl SpellDef {
             }
             index += count;
         }
-        lines.push(format!("Ricarica {} s", number(self.cooldown)));
+        let cast = if self.is_instant() {
+            "istantanea".to_owned()
+        } else {
+            format!("lancio {} s", number(self.cast_time))
+        };
+        lines.push(format!("Ricarica {} s, {cast}", number(self.cooldown)));
         lines.join("\n")
     }
 

@@ -287,11 +287,11 @@ fn reveal_player(
     mut scenery: Query<(&Tall, &Transform, &mut Sprite)>,
 ) {
     let feet = snapped(player.0);
-    let body = Rect::from_corners(feet + Vec2::new(-9.0, 4.0), feet + Vec2::new(9.0, 40.0));
+    let body = Rect::from_corners(feet + Vec2::new(-7.0, 3.0), feet + Vec2::new(7.0, 30.0));
     let step = time.delta_secs() / FADE_TIME;
     for (tall, transform, mut sprite) in &mut scenery {
         let hides = transform.translation.z > depth(player.0)
-            && !tall.bounds.inflate(-6.0).intersect(body).is_empty();
+            && !tall.bounds.inflate(-4.5).intersect(body).is_empty();
         let alpha = sprite.color.alpha();
         let target = if hides { SEE_THROUGH } else { 1.0 };
         if alpha != target {

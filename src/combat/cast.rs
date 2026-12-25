@@ -77,6 +77,11 @@ impl Casting {
     pub fn progress(&self) -> f32 {
         (self.elapsed / self.spell.def().cast_time).clamp(0.0, 1.0)
     }
+
+    /// Seconds before the spell starts.
+    pub fn remaining(&self) -> f32 {
+        (self.spell.def().cast_time - self.elapsed).max(0.0)
+    }
 }
 
 /// A spell that has been cast and still has steps to run.
@@ -99,12 +104,15 @@ pub enum CombatEvent {
     },
     /// A step hit its area. `at` is its center, `from` the caster's position.
     Step {
+        caster: Entity,
         spell: SpellId,
         area: Area,
         from: Vec2,
         at: Vec2,
     },
     Damaged {
+        source: Entity,
+        spell: SpellId,
         target: Entity,
         amount: f32,
     },
@@ -157,7 +165,7 @@ type Caster<'w, 's> = Query<
         &'static mut Facing,
         &'static Faction,
         &'static Statuses,
-        &'static Cooldowns,
+        &'static mut Cooldowns,
         &'static mut Mover,
         Has<Casting>,
     ),
@@ -169,15 +177,17 @@ pub(super) fn start_casts(
     mut requests: MessageReader<CastRequest>,
     mut casters: Caster,
     targets: Query<(&Position, &Faction, &Body), Without<Dead>>,
+    mut events: MessageWriter<CombatEvent>,
 ) {
     for request in requests.read() {
         let def = request.spell.def();
-        let Ok((position, mut facing, faction, statuses, cooldowns, mut mover, busy)) =
+        let Ok((position, mut facing, faction, statuses, mut cooldowns, mut mover, busy)) =
             casters.get_mut(request.caster)
         else {
             continue;
         };
-        if busy || statuses.is_stunned() || !cooldowns.is_ready(request.spell) {
+        let is_busy = busy && !def.is_instant();
+        if is_busy || statuses.is_stunned() || !cooldowns.is_ready(request.spell) {
             continue;
         }
         let mut aim = request.aim;
@@ -193,6 +203,18 @@ pub(super) fn start_casts(
             aim.point = target.0;
         }
         let aim = lock_aim(def, position.0, facing.0, aim);
+        if def.is_instant() {
+            // The character goes on with whatever it was doing.
+            cooldowns.start(request.spell);
+            release(
+                &mut commands,
+                &mut events,
+                request.caster,
+                request.spell,
+                aim,
+            );
+            continue;
+        }
         if def.targeting != Targeting::Caster {
             facing.0 = aim.direction;
         }
@@ -204,6 +226,24 @@ pub(super) fn start_casts(
             elapsed: 0.0,
         });
     }
+}
+
+/// The spell leaves its caster: from now on its steps run on their own.
+fn release(
+    commands: &mut Commands,
+    events: &mut MessageWriter<CombatEvent>,
+    caster: Entity,
+    spell: SpellId,
+    aim: LockedAim,
+) {
+    commands.spawn(ActiveSpell {
+        spell,
+        caster,
+        aim,
+        elapsed: 0.0,
+        next_step: 0,
+    });
+    events.write(CombatEvent::Released { caster, spell });
 }
 
 fn side_of(caster: Faction, other: Faction) -> Side {
@@ -238,17 +278,13 @@ pub(super) fn progress_casts(
         commands.entity(entity).remove::<Casting>();
         cooldowns.start(casting.spell);
         if !interrupted {
-            commands.spawn(ActiveSpell {
-                spell: casting.spell,
-                caster: entity,
-                aim: casting.aim,
-                elapsed: 0.0,
-                next_step: 0,
-            });
-            events.write(CombatEvent::Released {
-                caster: entity,
-                spell: casting.spell,
-            });
+            release(
+                &mut commands,
+                &mut events,
+                entity,
+                casting.spell,
+                casting.aim,
+            );
         }
     }
 }
@@ -292,7 +328,12 @@ pub(super) fn run_spells(
             let Ok((_, _, _, _, _, _, statuses, _)) = characters.get(active.caster) else {
                 break;
             };
-            let caster = (statuses.clone(), power);
+            let blow = Blow {
+                source: active.caster,
+                spell: active.spell,
+                statuses: statuses.clone(),
+                power,
+            };
             let single = match def.targeting {
                 Targeting::Unit(_) => active.aim.unit,
                 _ => Some(active.caster),
@@ -309,6 +350,7 @@ pub(super) fn run_spells(
                 .map(|(target, _, _, other, ..)| (target, side_of(faction, *other)))
                 .collect();
             events.write(CombatEvent::Step {
+                caster: active.caster,
                 spell: active.spell,
                 area,
                 from,
@@ -330,7 +372,7 @@ pub(super) fn run_spells(
                 for effect in step.effects.iter().filter(|effect| effect.side == side) {
                     apply_effect(
                         effect,
-                        &caster,
+                        &blow,
                         target,
                         &mut health,
                         &mut statuses,
@@ -346,9 +388,17 @@ pub(super) fn run_spells(
     }
 }
 
+/// Who strikes, how, and how hard at this moment.
+struct Blow {
+    source: Entity,
+    spell: SpellId,
+    statuses: Statuses,
+    power: f32,
+}
+
 fn apply_effect(
     effect: &Effect,
-    (caster, power): &(Statuses, f32),
+    blow: &Blow,
     target: Entity,
     health: &mut Health,
     statuses: &mut Statuses,
@@ -356,14 +406,19 @@ fn apply_effect(
 ) {
     match effect.kind {
         EffectKind::Damage(base) => {
-            let amount = damage_amount(base, *power, caster, statuses);
+            let amount = damage_amount(base, blow.power, &blow.statuses, statuses);
             health.current = (health.current - amount).max(0.0);
-            events.write(CombatEvent::Damaged { target, amount });
+            events.write(CombatEvent::Damaged {
+                source: blow.source,
+                spell: blow.spell,
+                target,
+                amount,
+            });
         }
         EffectKind::Heal(base) => {
             // A character killed by the same step stays dead.
             if health.current > 0.0 {
-                let amount = base * power;
+                let amount = base * blow.power;
                 health.heal(amount);
                 events.write(CombatEvent::Healed { target, amount });
             }

@@ -1,12 +1,16 @@
 //! Characters, chest and items on the ground: which frame to show and where.
 
-use std::ops::Range;
+use std::{
+    f32::consts::{FRAC_PI_4, PI, TAU},
+    ops::Range,
+};
 
 use bevy::{prelude::*, sprite::Anchor};
 
 use super::{
-    DrawSet, Drawn, LastPosition,
+    DrawSet, Drawn, Focus, LastPosition, Zoom,
     atlas::{Atlas, Frame, Sheet, item_icon, set_frame},
+    effects::flight_time,
     frames, snapped,
 };
 use crate::{
@@ -18,74 +22,119 @@ use crate::{
         spells::SpellId,
         status::Statuses,
     },
+    input::Pointer,
     items::{chest::Chest, drops::GroundItem, inventory::Inventory},
     state::AppState,
     world::{
         grid::Map,
-        iso::{LAYER_SHADOW, depth},
+        iso::{LAYER_SHADOW, depth, to_screen},
     },
 };
 
 /// Seconds for each frame after the spell has been released.
-const STRIKE_FRAME: f32 = 0.09;
+const STRIKE_FRAME: f32 = 0.06;
 /// Shortest time a character holds the final pose of a spell.
-const STRIKE_HOLD: f32 = 0.3;
-const IDLE_FRAME: f32 = 0.22;
-const FLASH: f32 = 0.09;
-const BAR_WIDTH: f32 = 24.0;
+const STRIKE_HOLD: f32 = 0.26;
+const IDLE_FRAME: f32 = 0.17;
+const BREATH_FRAME: f32 = 0.09;
+/// How long a blow shows on whoever takes it.
+const FLASH: f32 = 0.08;
+const HURT: f32 = 0.18;
+/// A blow freezes for an instant who gives it and who takes it.
+const HIT_STOP: f32 = 0.05;
+/// Turning speed, in radians per second.
+const TURN: f32 = 18.0;
+/// Turns per second of a whirlwind.
+const SPIN: f32 = 2.5;
+const CHEST_TIME: f32 = 0.4;
+const BAR_WIDTH: f32 = 20.0;
 
-/// Frames of each animation inside the strip of a character.
+/// Frames of each animation inside the strip of a character, for one direction.
 struct Clips {
     idle: Range<usize>,
     walk: Range<usize>,
+    hurt: Range<usize>,
     death: Range<usize>,
-    /// Where the frames seen from the back start in the same strip.
-    view: usize,
     /// Tiles walked in one cycle of steps.
     stride: f32,
     death_time: f32,
 }
 
+/// Frames of a character in each of the five directions of its strip.
+const VIEW: usize = 49;
+
 fn clips(kind: ActorKind) -> Clips {
     match kind {
         ActorKind::Dragon => Clips {
-            idle: 0..4,
-            walk: 4..8,
-            death: 23..31,
-            view: 0,
-            stride: 2.4,
-            death_time: 1.2,
+            idle: 0..6,
+            walk: 6..14,
+            hurt: 0..0,
+            death: 45..55,
+            stride: 2.6,
+            death_time: 1.3,
         },
         _ => Clips {
-            idle: 0..4,
-            walk: 4..12,
-            death: 24..30,
-            view: 30,
-            stride: 1.7,
-            death_time: 0.6,
+            idle: 0..6,
+            walk: 6..14,
+            hurt: 40..42,
+            death: 42..49,
+            stride: 1.8,
+            death_time: 0.55,
         },
     }
 }
 
-fn spell_clip(kind: ActorKind, spell: SpellId) -> Range<usize> {
+/// How a character moves while it casts a spell.
+struct Strike {
+    frames: Range<usize>,
+    /// Frames before the blow.
+    windup: usize,
+    /// Last frames, repeated until the spell ends.
+    looped: usize,
+}
+
+fn strike(kind: ActorKind, spell: SpellId) -> Strike {
+    let strike = |frames, windup, looped| Strike {
+        frames,
+        windup,
+        looped,
+    };
     match (kind, spell) {
-        (ActorKind::Dragon, SpellId::Claw) => 8..13,
-        (ActorKind::Dragon, SpellId::TailSweep) => 18..23,
-        (ActorKind::Dragon, _) => 13..18,
+        (ActorKind::Dragon, SpellId::Claw) => strike(14..21, 4, 1),
+        (ActorKind::Dragon, SpellId::FireBreath) => strike(21..30, 5, 3),
+        (ActorKind::Dragon, SpellId::TailSweep) => strike(30..38, 4, 1),
+        (ActorKind::Dragon, _) => strike(38..45, 3, 1),
         // The spear is pointed forward to breathe fire.
-        (_, SpellId::FireBreath) => 12..18,
+        (_, SpellId::FireBreath) => strike(21..27, 3, 2),
+        (_, SpellId::Whirlwind) => strike(14..21, 3, 4),
         _ => match spell.def().look {
-            Look::Slash | Look::Arrow => 12..18,
-            _ => 18..24,
+            Look::Slash => strike(14..21, 3, 1),
+            Look::Arrow => strike(27..33, 4, 1),
+            _ => strike(33..40, 4, 1),
         },
     }
+}
+
+/// A step on the ground, to raise some dust and to be heard.
+#[derive(Message, Clone, Copy, Debug)]
+pub struct Footstep {
+    pub at: Vec2,
+    pub kind: ActorKind,
+}
+
+/// A blow that will be seen when its arrow arrives.
+#[derive(Clone, Copy, Debug)]
+struct Blow {
+    delay: f32,
+    push: Vec2,
 }
 
 /// What the drawing remembers about a character.
-#[derive(Component, Debug, Default)]
+#[derive(Component, Debug)]
 pub struct Visual {
-    is_back: bool,
-    flip_x: bool,
+    /// Angle on the ground, which follows the real one smoothly.
+    heading: f32,
+    sector: usize,
     frame: usize,
     /// Steps walked, as a part of the cycle.
     walked: f32,
@@ -94,7 +143,12 @@ pub struct Visual {
     clock: f32,
     /// Last spell released and the time since then.
     strike: Option<(SpellId, f32)>,
+    blow: Option<Blow>,
     flash: f32,
+    hurt: f32,
+    freeze: f32,
+    /// Shift on the screen after a blow, in art pixels.
+    push: Vec2,
     since_death: f32,
 }
 
@@ -108,14 +162,19 @@ struct Bar;
 struct BarFill;
 #[derive(Component)]
 struct Stars;
+/// Glow around the feet of who has a status.
 #[derive(Component)]
-struct ChestSprite;
+struct Aura;
+/// How open the lid is, from 0 to 1.
+#[derive(Component)]
+struct ChestSprite(f32);
 
 pub struct SpritesPlugin;
 
 impl Plugin for SpritesPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::Playing), spawn_chest)
+        app.add_message::<Footstep>()
+            .add_systems(OnEnter(AppState::Playing), spawn_chest)
             .add_systems(
                 Update,
                 (
@@ -127,6 +186,7 @@ impl Plugin for SpritesPlugin {
                         show_weapon,
                         update_bars,
                         update_stars,
+                        update_auras,
                         update_chest,
                         float_items,
                     )
@@ -141,25 +201,39 @@ impl Plugin for SpritesPlugin {
 /// Height of a character, to place what floats over its head.
 pub fn height(kind: ActorKind) -> f32 {
     match kind {
-        ActorKind::Dragon => 92.0,
-        _ => 44.0,
+        ActorKind::Dragon => 72.0,
+        _ => 34.0,
     }
 }
 
-/// The dragon has one strip for each view, the others a single one for both.
-fn frame_of(kind: ActorKind, is_back: bool, index: usize) -> &'static Frame {
+/// Strip and mirroring for each eighth of a turn, from the ground's X axis.
+fn view(sector: usize) -> (usize, bool) {
+    const VIEWS: [(usize, bool); 8] = [
+        (1, false),
+        (0, false),
+        (1, true),
+        (2, true),
+        (3, true),
+        (4, false),
+        (3, false),
+        (2, false),
+    ];
+    VIEWS[sector % 8]
+}
+
+fn frame_of(kind: ActorKind, view: usize, index: usize) -> &'static Frame {
     match kind {
-        ActorKind::Dragon => &frames::DRAGON[usize::from(is_back)][index],
-        _ => &frames::BODIES[kind as usize][index],
+        ActorKind::Dragon => &frames::DRAGON[view][index],
+        _ => &frames::BODIES[kind as usize][view * VIEW + index],
     }
 }
 
 fn dress_characters(
     mut commands: Commands,
     atlas: Res<Atlas>,
-    characters: Query<(Entity, &ActorKind, &Position), Without<Visual>>,
+    characters: Query<(Entity, &ActorKind, &Position, &Facing), Without<Visual>>,
 ) {
-    for (entity, &kind, position) in &characters {
+    for (entity, &kind, position, facing) in &characters {
         let is_dragon = kind == ActorKind::Dragon;
         let (sheet, shadow) = if is_dragon {
             (Sheet::Dragon, &frames::SHADOW_DRAGON[0][0])
@@ -169,13 +243,10 @@ fn dress_characters(
         commands
             .entity(entity)
             .insert((
-                Visual {
-                    last: position.0,
-                    ..default()
-                },
+                Visual::new(position.0, facing.0),
                 LastPosition(position.0),
                 Drawn(position.0),
-                atlas.sprite(sheet, frame_of(kind, false, 0)),
+                atlas.sprite(sheet, frame_of(kind, 0, 0)),
                 Transform::from_translation(snapped(position.0).extend(depth(position.0))),
             ))
             .with_children(|parts| {
@@ -194,6 +265,12 @@ fn dress_characters(
                     ));
                 }
                 if !is_dragon {
+                    parts.spawn((
+                        Aura,
+                        atlas.sprite(Sheet::Effects, &frames::AURAS[0][0]),
+                        Transform::from_xyz(0.0, 0.0, -0.01),
+                        Visibility::Hidden,
+                    ));
                     spawn_bar(parts, kind);
                 }
             });
@@ -214,29 +291,55 @@ fn spawn_bar(parts: &mut ChildSpawnerCommands, kind: ActorKind) {
     parts
         .spawn((
             Bar,
-            block(Color::srgb_u8(24, 20, 37), Vec2::new(BAR_WIDTH + 2.0, 5.0)),
-            Transform::from_xyz(0.0, height(kind) + 6.5, 0.02),
+            block(Color::srgb_u8(24, 20, 37), Vec2::new(BAR_WIDTH + 2.0, 4.0)),
+            Transform::from_xyz(0.0, height(kind) + 5.0, 0.02),
             Visibility::Hidden,
         ))
         .with_child((
             BarFill,
-            block(color, Vec2::new(BAR_WIDTH, 3.0)),
+            block(color, Vec2::new(BAR_WIDTH, 2.0)),
             Anchor::CENTER_LEFT,
             Transform::from_xyz(-BAR_WIDTH / 2.0, 0.0, 0.001),
         ));
 }
 
-fn read_events(mut events: MessageReader<CombatEvent>, mut visuals: Query<&mut Visual>) {
+fn read_events(
+    mut events: MessageReader<CombatEvent>,
+    mut characters: Query<(&mut Visual, &Drawn, &ActorKind)>,
+) {
     for event in events.read() {
         match *event {
             CombatEvent::Released { caster, spell } => {
-                if let Ok(mut visual) = visuals.get_mut(caster) {
+                if let Ok((mut visual, _, kind)) = characters.get_mut(caster) {
                     visual.strike = Some((spell, 0.0));
+                    // A small lunge gives weight to blows with a weapon.
+                    let is_close = spell.def().look == Look::Slash;
+                    if is_close && *kind != ActorKind::Dragon && spell != SpellId::Whirlwind {
+                        let way = to_screen(Vec2::from_angle(visual.heading));
+                        visual.push = way.normalize_or_zero() * 4.0;
+                    }
                 }
             }
-            CombatEvent::Damaged { target, .. } => {
-                if let Ok(mut visual) = visuals.get_mut(target) {
-                    visual.flash = FLASH;
+            CombatEvent::Damaged {
+                source,
+                spell,
+                target,
+                ..
+            } => {
+                let Ok((mut attacker, from, _)) = characters.get_mut(source) else {
+                    continue;
+                };
+                let from = to_screen(from.0);
+                if spell.def().look == Look::Slash {
+                    attacker.freeze = HIT_STOP;
+                }
+                if let Ok((mut visual, at, kind)) = characters.get_mut(target) {
+                    let to = to_screen(at.0);
+                    let force = if *kind == ActorKind::Dragon { 1.0 } else { 4.0 };
+                    visual.blow = Some(Blow {
+                        delay: flight_time(spell, from, to),
+                        push: (to - from).normalize_or_zero() * force,
+                    });
                 }
             }
             _ => {}
@@ -248,6 +351,7 @@ type Animated<'w, 's> = Query<
     'w,
     's,
     (
+        Entity,
         &'static ActorKind,
         &'static Drawn,
         &'static Facing,
@@ -261,9 +365,17 @@ type Animated<'w, 's> = Query<
     ),
 >;
 
-fn animate(time: Res<Time>, mut characters: Animated) {
+fn animate(
+    time: Res<Time>,
+    zoom: Res<Zoom>,
+    focus: Res<Focus>,
+    pointer: Res<Pointer>,
+    mut characters: Animated,
+    mut footsteps: MessageWriter<Footstep>,
+) {
     let seconds = time.delta_secs();
     for (
+        entity,
         kind,
         drawn,
         facing,
@@ -276,15 +388,36 @@ fn animate(time: Res<Time>, mut characters: Animated) {
         shielded,
     ) in &mut characters
     {
-        transform.translation = snapped(drawn.0).extend(depth(drawn.0));
-        visual.turn(facing.0);
-        let index = visual.advance(*kind, drawn.0, casting, dead, seconds);
-        visual.frame = index + if visual.is_back { clips(*kind).view } else { 0 };
-        let frame = frame_of(*kind, visual.is_back, visual.frame);
-        set_frame(&mut sprite, &mut anchor, frame, visual.flip_x);
+        let old_step = (visual.walked * 2.0) as usize;
+        visual.frame = visual.advance(*kind, drawn.0, casting, dead, seconds);
+        visual.turn(facing.0, seconds);
+        if (visual.walked * 2.0) as usize != old_step && !dead {
+            footsteps.write(Footstep {
+                at: drawn.0,
+                kind: *kind,
+            });
+        }
+
+        let at = to_screen(drawn.0) + visual.push;
+        let place = if *kind == ActorKind::Player {
+            // Measured from the camera, or the two roundings would make it tremble.
+            zoom.fit(at - focus.exact) + focus.fitted
+        } else {
+            zoom.fit(at)
+        };
+        transform.translation = place.extend(depth(drawn.0));
+        let (view, flip_x) = view(visual.sector);
+        let frame = frame_of(*kind, view, visual.frame);
+        set_frame(&mut sprite, &mut anchor, frame, flip_x);
 
         // A blow lights the whole sprite up for an instant.
-        let light = if visual.flash > 0.0 { 3.5 } else { 1.0 };
+        let light = if visual.flash > 0.0 {
+            3.5
+        } else if pointer.enemy == Some(entity) {
+            1.4
+        } else {
+            1.0
+        };
         let shade = if shielded { 0.78 } else { 1.0 };
         let fade = (visual.since_death - clips(*kind).death_time - 0.05).max(0.0) * 4.0;
         let alpha = if *kind == ActorKind::Player {
@@ -298,16 +431,50 @@ fn animate(time: Res<Time>, mut characters: Animated) {
 }
 
 impl Visual {
-    /// Four views: two drawn and two mirrored.
-    fn turn(&mut self, facing: Vec2) {
-        let across = facing.x - facing.y;
-        let down = facing.x + facing.y;
-        // Near the border between two views the character keeps the current one.
-        if across.abs() > 0.12 {
-            self.flip_x = across < 0.0;
+    fn new(at: Vec2, facing: Vec2) -> Self {
+        let heading = facing.to_angle();
+        Self {
+            heading,
+            sector: (heading / FRAC_PI_4).round().rem_euclid(8.0) as usize,
+            frame: 0,
+            walked: 0.0,
+            last: at,
+            since_step: 1.0,
+            clock: 0.0,
+            strike: None,
+            blow: None,
+            flash: 0.0,
+            hurt: 0.0,
+            freeze: 0.0,
+            push: Vec2::ZERO,
+            since_death: 0.0,
         }
-        if down.abs() > 0.12 {
-            self.is_back = down < 0.0;
+    }
+
+    /// Mouth of the dragon, or tip of the spear, from the feet on the screen.
+    pub fn mouth(&self, kind: ActorKind) -> Vec2 {
+        if kind != ActorKind::Dragon {
+            let way = to_screen(Vec2::from_angle(self.heading));
+            return way.normalize_or_zero() * 14.0 + Vec2::new(0.0, 14.0);
+        }
+        let (view, flip_x) = view(self.sector);
+        let (x, y) = frames::DRAGON_MOUTH[view];
+        let x = f32::from(x);
+        Vec2::new(if flip_x { -x } else { x }, y.into())
+    }
+
+    /// Turns through the eight views instead of jumping to the new one.
+    fn turn(&mut self, facing: Vec2, seconds: f32) {
+        if let Some((SpellId::Whirlwind, _)) = self.strike {
+            self.heading = (self.heading + SPIN * TAU * seconds).rem_euclid(TAU);
+        } else {
+            let away = turn_between(self.heading, facing.to_angle());
+            self.heading += away.clamp(-TURN * seconds, TURN * seconds);
+        }
+        // Near the border between two views the character keeps the current one.
+        let middle = self.sector as f32 * FRAC_PI_4;
+        if turn_between(middle, self.heading).abs() > FRAC_PI_4 * 0.62 {
+            self.sector = (self.heading / FRAC_PI_4).round().rem_euclid(8.0) as usize;
         }
     }
 
@@ -320,17 +487,25 @@ impl Visual {
         dead: bool,
         seconds: f32,
     ) -> usize {
+        self.take_blow(seconds);
+        // The body stands still for the instant of the blow, the clocks with it.
+        self.freeze -= seconds;
+        let running = if self.freeze > 0.0 { 0.0 } else { seconds };
+
         let clips = clips(kind);
-        self.clock += seconds;
-        self.flash -= seconds;
+        self.clock += running;
         let moved = at.distance(self.last);
         self.last = at;
-        self.walked = (self.walked + moved / clips.stride).fract();
-        self.since_step = if moved > 0.001 {
-            0.0
+        if moved > 0.001 {
+            self.since_step = 0.0;
+            self.walked = (self.walked + moved / clips.stride).fract();
         } else {
-            self.since_step + seconds
-        };
+            self.since_step += seconds;
+            if self.since_step > 0.1 {
+                // The next walk starts from a foot on the ground.
+                self.walked = 0.0;
+            }
+        }
 
         if dead {
             self.since_death += seconds;
@@ -340,37 +515,76 @@ impl Visual {
         }
         self.since_death = 0.0;
 
+        let is_walking = self.since_step < 0.05;
         if let Some(casting) = casting {
             self.strike = None;
-            let clip = spell_clip(kind, casting.spell);
-            let windup = windup(&clip);
-            let index = (casting.progress() * windup as f32) as usize;
-            return clip.start + index.min(windup - 1);
+            return strike(kind, casting.spell).frame(casting.spell, casting.elapsed);
         }
-        let is_walking = self.since_step < 0.06;
         if let Some((spell, since)) = &mut self.strike {
-            *since += seconds;
-            let clip = spell_clip(kind, *spell);
-            let windup = windup(&clip);
-            let hold = spell.def().duration().max(STRIKE_HOLD);
+            *since += running;
+            let (spell, since) = (*spell, *since);
+            let def = spell.def();
+            let hold = def.duration().max(STRIKE_HOLD);
             // Walking away shows the steps, even if the spell goes on alone.
-            if *since < hold && !(is_walking && *since > 0.1) {
-                let index = windup + (*since / STRIKE_FRAME) as usize;
-                return clip.start + index.min(clip.len() - 1);
+            let is_left = is_walking
+                && spell != SpellId::Whirlwind
+                && (def.is_instant() || since > STRIKE_FRAME * 2.0);
+            if since < hold && !is_left {
+                return strike(kind, spell).frame(spell, def.cast_time + since);
             }
             self.strike = None;
         }
         if is_walking {
             clips.walk.start + (self.walked * clips.walk.len() as f32) as usize
+        } else if self.hurt > 0.0 && !clips.hurt.is_empty() {
+            let part = 1.0 - self.hurt / HURT;
+            let index = (part * clips.hurt.len() as f32) as usize;
+            clips.hurt.start + index.min(clips.hurt.len() - 1)
         } else {
             clips.idle.start + (self.clock / IDLE_FRAME) as usize % clips.idle.len()
         }
     }
+
+    fn take_blow(&mut self, seconds: f32) {
+        self.flash -= seconds;
+        self.hurt -= seconds;
+        self.push *= (-16.0 * seconds).exp();
+        if let Some(blow) = &mut self.blow {
+            blow.delay -= seconds;
+            if blow.delay <= 0.0 {
+                self.push = blow.push;
+                self.flash = FLASH;
+                self.hurt = HURT;
+                self.freeze = HIT_STOP;
+                self.blow = None;
+            }
+        }
+    }
 }
 
-/// Frames before the spell is released.
-fn windup(clip: &Range<usize>) -> usize {
-    clip.len().div_ceil(2)
+/// Shortest turn from an angle to another.
+fn turn_between(from: f32, to: f32) -> f32 {
+    (to - from + PI).rem_euclid(TAU) - PI
+}
+
+impl Strike {
+    /// Frame at some seconds from the start of the cast. The blow falls together
+    /// with the first step of the spell.
+    fn frame(&self, spell: SpellId, seconds: f32) -> usize {
+        let def = spell.def();
+        let blow = def.cast_time + def.steps.first().map_or(0.0, |step| step.at);
+        if seconds < blow {
+            let index = (seconds / blow * self.windup as f32) as usize;
+            return self.frames.start + index.min(self.windup - 1);
+        }
+        let count = self.frames.len();
+        let index = self.windup + ((seconds - blow) / STRIKE_FRAME) as usize;
+        if index < count {
+            return self.frames.start + index;
+        }
+        let shift = ((seconds - blow) / BREATH_FRAME) as usize % self.looped;
+        self.frames.end - self.looped + shift
+    }
 }
 
 /// Shadows lie under everything, whatever the depth of their owner.
@@ -395,8 +609,9 @@ fn show_weapon(
     let (mut sprite, mut anchor, mut visibility) = weapon.into_inner();
     if let Some(item) = inventory.weapon() {
         visibility.set_if_neq(Visibility::Inherited);
-        let frame = &frames::WEAPONS[item as usize][visual.frame];
-        set_frame(&mut sprite, &mut anchor, frame, visual.flip_x);
+        let (view, flip_x) = view(visual.sector);
+        let frame = &frames::WEAPONS[item as usize][view * VIEW + visual.frame];
+        set_frame(&mut sprite, &mut anchor, frame, flip_x);
         sprite.color = body.color;
     } else {
         visibility.set_if_neq(Visibility::Hidden);
@@ -405,27 +620,34 @@ fn show_weapon(
 
 fn update_bars(
     owners: Query<(&Health, Has<Dead>, &Children)>,
-    mut bars: Query<(&mut Visibility, &Children), With<Bar>>,
-    mut fills: Query<&mut Sprite, With<BarFill>>,
+    mut bars: Query<(&mut Visibility, &mut Sprite, &Children), With<Bar>>,
+    mut fills: Query<&mut Sprite, (With<BarFill>, Without<Bar>)>,
 ) {
     for (health, dead, parts) in &owners {
         for part in parts {
-            let Ok((mut visibility, inner)) = bars.get_mut(*part) else {
+            let Ok((mut visibility, mut frame, inner)) = bars.get_mut(*part) else {
                 continue;
             };
             let is_shown = !dead && health.current < health.max;
-            visibility.set_if_neq(if is_shown {
-                Visibility::Inherited
-            } else {
-                Visibility::Hidden
-            });
+            visibility.set_if_neq(shown(is_shown));
+            // The engine sorts a sprite again only when it changes, not when it
+            // moves: the frame would keep an old depth and cover its own fill.
+            frame.set_changed();
             for fill in inner {
                 if let Ok(mut sprite) = fills.get_mut(*fill) {
                     let width = (health.fraction() * BAR_WIDTH).ceil();
-                    sprite.custom_size = Some(Vec2::new(width, 3.0));
+                    sprite.custom_size = Some(Vec2::new(width, 2.0));
                 }
             }
         }
+    }
+}
+
+fn shown(is_shown: bool) -> Visibility {
+    if is_shown {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
     }
 }
 
@@ -439,12 +661,49 @@ fn update_stars(
         let is_shown = owners
             .get(owner.parent())
             .is_ok_and(|(statuses, dead)| statuses.is_stunned() && !dead);
-        visibility.set_if_neq(if is_shown {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
+        visibility.set_if_neq(shown(is_shown));
         set_frame(&mut sprite, &mut anchor, &frames::STARS[0][index], false);
+    }
+}
+
+/// Row of [`frames::AURAS`] for what a character is going through.
+fn aura(statuses: &Statuses) -> Option<usize> {
+    const STONE: usize = 1;
+    const RAGE: usize = 2;
+    const FROST: usize = 3;
+    const DARK: usize = 4;
+    statuses.iter().find_map(|status| {
+        let def = status.def;
+        if def.taken < 0.0 {
+            Some(STONE)
+        } else if def.dealt > 0.0 || def.speed > 0.0 {
+            Some(RAGE)
+        } else if def.speed < 0.0 {
+            Some(FROST)
+        } else if def.taken > 0.0 {
+            Some(DARK)
+        } else {
+            None
+        }
+    })
+}
+
+fn update_auras(
+    time: Res<Time>,
+    owners: Query<(&Statuses, Has<Dead>)>,
+    mut auras: Query<(&ChildOf, &mut Visibility, &mut Sprite, &mut Anchor), With<Aura>>,
+) {
+    let index = (time.elapsed_secs() * 10.0) as usize % 6;
+    for (owner, mut visibility, mut sprite, mut anchor) in &mut auras {
+        let row = owners
+            .get(owner.parent())
+            .ok()
+            .filter(|(_, dead)| !dead)
+            .and_then(|(statuses, _)| aura(statuses));
+        visibility.set_if_neq(shown(row.is_some()));
+        if let Some(row) = row {
+            set_frame(&mut sprite, &mut anchor, &frames::AURAS[row][index], false);
+        }
     }
 }
 
@@ -452,7 +711,7 @@ fn spawn_chest(mut commands: Commands, atlas: Res<Atlas>, map: Res<Map>) {
     let at = map.arena.chest;
     commands
         .spawn((
-            ChestSprite,
+            ChestSprite(0.0),
             atlas.sprite(Sheet::Environment, &frames::CHEST[0][0]),
             Transform::from_translation(snapped(at).extend(depth(at))),
             DespawnOnExit(AppState::Playing),
@@ -463,11 +722,18 @@ fn spawn_chest(mut commands: Commands, atlas: Res<Atlas>, map: Res<Map>) {
         ));
 }
 
-fn update_chest(chest: Res<Chest>, sprite: Single<(&mut Sprite, &mut Anchor), With<ChestSprite>>) {
-    let (mut sprite, mut anchor) = sprite.into_inner();
+fn update_chest(
+    time: Res<Time>,
+    chest: Res<Chest>,
+    sprite: Single<(&mut ChestSprite, &mut Sprite, &mut Anchor)>,
+) {
+    let (mut lid, mut sprite, mut anchor) = sprite.into_inner();
     let is_open = chest.is_unlocked || chest.is_window_open;
-    let frame = &frames::CHEST[0][usize::from(is_open)];
-    set_frame(&mut sprite, &mut anchor, frame, false);
+    let way = if is_open { 1.0 } else { -1.0 };
+    lid.0 = (lid.0 + way * time.delta_secs() / CHEST_TIME).clamp(0.0, 1.0);
+    let frames = &frames::CHEST[0];
+    let index = (lid.0 * (frames.len() - 1) as f32).round() as usize;
+    set_frame(&mut sprite, &mut anchor, &frames[index], false);
 }
 
 fn dress_items(
@@ -491,9 +757,63 @@ fn dress_items(
     }
 }
 
-fn float_items(time: Res<Time>, mut items: Query<(&Position, &mut Transform), With<GroundItem>>) {
-    let lift = ((time.elapsed_secs() * 3.0).sin() * 2.0 + 3.0).round();
+fn float_items(
+    time: Res<Time>,
+    zoom: Res<Zoom>,
+    mut items: Query<(&Position, &mut Transform), With<GroundItem>>,
+) {
+    let lift = (time.elapsed_secs() * 3.0).sin() * 1.5 + 3.0;
     for (position, mut transform) in &mut items {
-        transform.translation.y = snapped(position.0).y + lift;
+        let at = snapped(position.0) + Vec2::new(0.0, lift);
+        transform.translation.y = zoom.fit(at).y;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn views_follow_the_direction_on_the_screen() {
+        for sector in 0..8 {
+            let way = to_screen(Vec2::from_angle(sector as f32 * FRAC_PI_4));
+            let (view, flip_x) = view(sector);
+            // Views go from the front to the back, the mirrored ones look left.
+            assert_eq!(flip_x, way.x < -1.0, "{sector}");
+            match view {
+                0 | 1 => assert!(way.y < -1.0, "{sector}"),
+                2 => assert!(way.y.abs() < 1.0, "{sector}"),
+                _ => assert!(way.y > 1.0, "{sector}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_turn_takes_the_short_way() {
+        assert!((turn_between(0.1, TAU - 0.1) + 0.2).abs() < 1e-5);
+        let mut visual = Visual::new(Vec2::ZERO, Vec2::X);
+        for _ in 0..30 {
+            visual.turn(Vec2::NEG_Y, 1.0 / 60.0);
+        }
+        assert_eq!(visual.sector, 6);
+    }
+
+    #[test]
+    fn the_blow_is_shown_when_the_spell_hits() {
+        for spell in SpellId::ALL {
+            for kind in [ActorKind::Player, ActorKind::Dragon] {
+                let def = spell.def();
+                let strike = strike(kind, spell);
+                let blow = def.cast_time + def.steps[0].at;
+                let hit = strike.frames.start + strike.windup;
+                assert_eq!(strike.frame(spell, blow + 0.001), hit, "{}", def.name);
+                if !def.is_instant() {
+                    assert_eq!(strike.frame(spell, 0.0), strike.frames.start);
+                    assert_eq!(strike.frame(spell, blow - 0.001), hit - 1, "{}", def.name);
+                }
+                // Even much later it stays inside its own animation.
+                assert!(strike.frames.contains(&strike.frame(spell, 60.0)));
+            }
+        }
     }
 }

@@ -11,10 +11,15 @@ use crate::{
     },
 };
 
+/// Seconds to reach full speed: enough to feel some weight, too short to wait.
+const START_TIME: f32 = 0.06;
+
 /// Points still to walk through, the nearest last.
 #[derive(Component, Clone, Debug, Default)]
 pub struct Mover {
     path: Vec<Vec2>,
+    /// Part of the full speed reached so far. A change of path keeps it.
+    pace: f32,
 }
 
 impl Mover {
@@ -25,6 +30,7 @@ impl Mover {
 
     pub fn stop(&mut self) {
         self.path.clear();
+        self.pace = 0.0;
     }
 
     pub fn is_moving(&self) -> bool {
@@ -51,11 +57,16 @@ type Walkers<'w, 's> = Query<
 >;
 
 pub(super) fn walk(time: Res<Time>, mut walkers: Walkers) {
+    let seconds = time.delta_secs();
     for (mut position, mut facing, mut mover, speed, statuses) in &mut walkers {
         if !mover.is_moving() || statuses.is_stunned() {
+            if mover.pace > 0.0 {
+                mover.pace = 0.0;
+            }
             continue;
         }
-        let mut left = speed.0 * statuses.speed_multiplier() * time.delta_secs();
+        mover.pace = (mover.pace + seconds / START_TIME).min(1.0);
+        let mut left = speed.0 * statuses.speed_multiplier() * mover.pace * seconds;
         while let Some(&target) = mover.path.last() {
             let offset = target - position.0;
             let distance = offset.length();

@@ -88,10 +88,18 @@ impl SpellId {
     }
 }
 
-/// Time to cast a primary spell, a devastating one, and everything else.
-const QUICK: f32 = 0.3;
+/// Buffs on oneself start at once and do not even slow down the caster.
+const INSTANT: f32 = 0.0;
+/// Primary spells, repeated all the time.
+const QUICK: f32 = 0.2;
+const NORMAL: f32 = 0.35;
+/// Blows of the dragon that must be seen coming.
+const HEAVY: f32 = 0.5;
+/// Devastating spells.
 const SLOW: f32 = 1.0;
-const NORMAL: f32 = 0.5;
+
+/// Cooldown of the primary spells of the weapons.
+const RHYTHM: f32 = 1.2;
 
 const fn damage(amount: f32) -> Effect {
     Effect {
@@ -232,7 +240,7 @@ pub static HASTED: StatusDef = StatusDef {
 
 static SLASH: SpellDef = SpellDef {
     name: "Fendente",
-    cooldown: 2.0,
+    cooldown: RHYTHM,
     cast_time: QUICK,
     range: 0.0,
     targeting: Targeting::Direction,
@@ -243,7 +251,7 @@ static SLASH: SpellDef = SpellDef {
             length: 2.5,
             angle: 90.0,
         },
-        &[damage(60.0)],
+        &[damage(37.0)],
     )],
 };
 
@@ -271,12 +279,12 @@ static WHIRLWIND: SpellDef = SpellDef {
 
 static ARROW: SpellDef = SpellDef {
     name: "Freccia",
-    cooldown: 2.0,
+    cooldown: RHYTHM,
     cast_time: QUICK,
     range: 8.0,
     targeting: Targeting::Unit(Side::Hostile),
     look: Look::Arrow,
-    steps: &[step(0.0, Shape::Unit, &[damage(55.0)])],
+    steps: &[step(0.0, Shape::Unit, &[damage(34.0)])],
 };
 
 static ARROW_RAIN: SpellDef = SpellDef {
@@ -310,12 +318,12 @@ static PIERCING_ARROW: SpellDef = SpellDef {
 
 static LIGHT: SpellDef = SpellDef {
     name: "Luce",
-    cooldown: 2.0,
+    cooldown: RHYTHM,
     cast_time: QUICK,
     range: 7.0,
     targeting: Targeting::Unit(Side::Hostile),
     look: Look::Light,
-    steps: &[step(0.0, Shape::Unit, &[damage(75.0)])],
+    steps: &[step(0.0, Shape::Unit, &[damage(46.0)])],
 };
 
 static HEAL: SpellDef = SpellDef {
@@ -346,8 +354,9 @@ static HOLY_CIRCLE: SpellDef = SpellDef {
 
 static CLAW: SpellDef = SpellDef {
     name: "Artiglio",
-    cooldown: 2.0,
-    cast_time: QUICK,
+    cooldown: 1.6,
+    // A little slower than the others: the dragon's claw must be seen coming.
+    cast_time: 0.3,
     range: 0.0,
     targeting: Targeting::Direction,
     look: Look::Slash,
@@ -357,14 +366,14 @@ static CLAW: SpellDef = SpellDef {
             length: 3.0,
             angle: 60.0,
         },
-        &[damage(65.0)],
+        &[damage(54.0)],
     )],
 };
 
 static SCALES: SpellDef = SpellDef {
     name: "Scaglie",
     cooldown: 14.0,
-    cast_time: NORMAL,
+    cast_time: INSTANT,
     range: 0.0,
     targeting: Targeting::Caster,
     look: Look::Stone,
@@ -393,7 +402,7 @@ static FIRE_BREATH: SpellDef = SpellDef {
 static PURIFY: SpellDef = SpellDef {
     name: "Purificazione",
     cooldown: 20.0,
-    cast_time: NORMAL,
+    cast_time: INSTANT,
     range: 0.0,
     targeting: Targeting::Caster,
     look: Look::Light,
@@ -410,7 +419,7 @@ static PURIFY: SpellDef = SpellDef {
 static WAR_CRY: SpellDef = SpellDef {
     name: "Grido di guerra",
     cooldown: 25.0,
-    cast_time: NORMAL,
+    cast_time: INSTANT,
     range: 0.0,
     targeting: Targeting::Caster,
     look: Look::Rage,
@@ -422,7 +431,7 @@ static WAR_CRY: SpellDef = SpellDef {
 static STONE_SKIN: SpellDef = SpellDef {
     name: "Pelle di pietra",
     cooldown: 25.0,
-    cast_time: NORMAL,
+    cast_time: INSTANT,
     range: 0.0,
     targeting: Targeting::Caster,
     look: Look::Stone,
@@ -432,7 +441,7 @@ static STONE_SKIN: SpellDef = SpellDef {
 static REGENERATION: SpellDef = SpellDef {
     name: "Rigenerazione",
     cooldown: 25.0,
-    cast_time: NORMAL,
+    cast_time: INSTANT,
     range: 0.0,
     targeting: Targeting::Caster,
     look: Look::Light,
@@ -444,7 +453,7 @@ static REGENERATION: SpellDef = SpellDef {
 static SPRINT: SpellDef = SpellDef {
     name: "Scatto",
     cooldown: 15.0,
-    cast_time: NORMAL,
+    cast_time: INSTANT,
     range: 0.0,
     targeting: Targeting::Caster,
     look: Look::Rage,
@@ -454,7 +463,7 @@ static SPRINT: SpellDef = SpellDef {
 static FROST_FIELD: SpellDef = SpellDef {
     name: "Campo di gelo",
     cooldown: 18.0,
-    cast_time: NORMAL,
+    cast_time: INSTANT,
     range: 0.0,
     targeting: Targeting::Caster,
     look: Look::Frost,
@@ -480,7 +489,7 @@ static CURSE: SpellDef = SpellDef {
 static TAIL_SWEEP: SpellDef = SpellDef {
     name: "Colpo di coda",
     cooldown: 12.0,
-    cast_time: NORMAL,
+    cast_time: HEAVY,
     range: 0.0,
     targeting: Targeting::Caster,
     look: Look::Stone,
@@ -521,7 +530,7 @@ static METEOR_RAIN: SpellDef = SpellDef {
 static ROAR: SpellDef = SpellDef {
     name: "Ruggito",
     cooldown: 20.0,
-    cast_time: NORMAL,
+    cast_time: HEAVY,
     range: 0.0,
     targeting: Targeting::Caster,
     look: Look::Rage,

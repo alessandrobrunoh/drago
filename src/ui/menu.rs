@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 
-use super::{GOLD, MUTED, RED, TEXT, label};
+use super::{EDGE, GOLD, MUTED, RED, SLOT, TEXT, button, label, settings::SettingsWindow};
 use crate::{
     render::{
         atlas::{Atlas, Frame, Sheet},
@@ -12,8 +12,11 @@ use crate::{
     world::grid::Prop,
 };
 
-const CONTROLS: &str =
-    "Clic destro: cammina     Q W E R D F: spell, poi clic sinistro per lanciare     I: inventario";
+const CONTROLS: &str = "Clic destro: cammina e attacca     Q W E R D F: spell     S: fermati     I: inventario     Esc: impostazioni";
+
+/// The dragon looks to the right, towards who is about to play.
+const DRAGON_VIEW: usize = 1;
+const DRAGON_FOOT: f32 = 255.0;
 
 /// Picture that shows the frames of a strip in turn.
 #[derive(Component)]
@@ -73,42 +76,43 @@ fn spawn_menu(mut commands: Commands, atlas: Res<Atlas>) {
                     Pickable::IGNORE,
                 ))
                 .with_children(|bottom| {
-                    bottom
-                        .spawn((
+                    let framed = |width: f32, height: f32, color: Color| {
+                        (
                             Node {
-                                width: px(230),
-                                height: px(66),
+                                width: px(width),
+                                height: px(height),
                                 border: px(4).all(),
                                 align_items: AlignItems::Center,
                                 justify_content: JustifyContent::Center,
                                 ..default()
                             },
-                            BackgroundColor(RED),
-                            BorderColor::all(GOLD),
-                        ))
-                        .with_child(label(&atlas, "Play", 44.0, TEXT))
-                        .observe(
+                            BorderColor::all(color),
+                        )
+                    };
+                    // Side by side, to leave the ground to the dragon.
+                    let row = Node {
+                        column_gap: px(18),
+                        ..default()
+                    };
+                    bottom.spawn((row, Pickable::IGNORE)).with_children(|row| {
+                        let mut play = row.spawn(framed(230.0, 66.0, GOLD));
+                        button(&mut play, RED);
+                        play.with_child(label(&atlas, "Play", 44.0, TEXT)).observe(
                             |_: On<PointerClick>, mut next: ResMut<NextState<AppState>>| {
                                 next.set(AppState::Playing);
                             },
-                        )
-                        .observe(paint_on_over)
-                        .observe(paint_on_out);
+                        );
+                        let mut settings = row.spawn(framed(230.0, 66.0, EDGE));
+                        button(&mut settings, SLOT);
+                        settings
+                            .with_child(label(&atlas, "Impostazioni", 32.0, TEXT))
+                            .observe(|_: On<PointerClick>, mut window: ResMut<SettingsWindow>| {
+                                window.is_open = true;
+                            });
+                    });
                     bottom.spawn(label(&atlas, CONTROLS, 22.0, MUTED));
                 });
         });
-}
-
-fn paint_on_over(over: On<PointerOver>, mut buttons: Query<&mut BackgroundColor>) {
-    if let Ok(mut color) = buttons.get_mut(over.event_target()) {
-        color.0 = RED.lighter(0.12);
-    }
-}
-
-fn paint_on_out(out: On<PointerOut>, mut buttons: Query<&mut BackgroundColor>) {
-    if let Ok(mut color) = buttons.get_mut(out.event_target()) {
-        color.0 = RED;
-    }
 }
 
 /// The dragon among its trees, made with the pictures of the game.
@@ -116,12 +120,12 @@ fn spawn_scenery(screen: &mut ChildSpawnerCommands, atlas: &Atlas) {
     let prop = |prop: Prop, variant: usize| &frames::PROPS[prop as usize][variant];
     // From the farthest to the nearest: picture, place, zoom and light.
     let trees = [
-        (prop(Prop::Pine, 0), -560.0, 210.0, 3.0, 0.32),
-        (prop(Prop::DeadTree, 1), -330.0, 225.0, 3.0, 0.32),
-        (prop(Prop::Pillar, 0), 330.0, 215.0, 3.0, 0.4),
-        (prop(Prop::Pine, 1), 540.0, 215.0, 3.0, 0.32),
-        (prop(Prop::Pine, 2), -470.0, 110.0, 4.0, 0.55),
-        (prop(Prop::DeadTree, 0), 455.0, 120.0, 4.0, 0.55),
+        (prop(Prop::Pine, 0), -560.0, 250.0, 4.0, 0.32),
+        (prop(Prop::DeadTree, 1), -330.0, 265.0, 4.0, 0.32),
+        (prop(Prop::Pillar, 0), 330.0, 255.0, 4.0, 0.4),
+        (prop(Prop::Pine, 1), 540.0, 255.0, 4.0, 0.32),
+        (prop(Prop::Pine, 2), -470.0, 150.0, 5.0, 0.55),
+        (prop(Prop::DeadTree, 0), 455.0, 160.0, 5.0, 0.55),
     ];
     // Ground under everything.
     screen.spawn((
@@ -129,7 +133,7 @@ fn spawn_scenery(screen: &mut ChildSpawnerCommands, atlas: &Atlas) {
             position_type: PositionType::Absolute,
             bottom: px(0),
             width: percent(100),
-            height: px(300),
+            height: px(340),
             border: px(6).top(),
             ..default()
         },
@@ -148,15 +152,15 @@ fn spawn_scenery(screen: &mut ChildSpawnerCommands, atlas: &Atlas) {
             light,
         ));
     }
-    let dragon = &frames::DRAGON[0][0];
+    let dragon = &frames::DRAGON[DRAGON_VIEW][0];
     screen.spawn((
         IdleDragon,
-        standing(atlas, Sheet::Dragon, dragon, 0.0, 215.0, 3.0, 1.0),
+        standing(atlas, Sheet::Dragon, dragon, 0.0, DRAGON_FOOT, 4.0, 1.0),
     ));
     let front = [
-        (prop(Prop::Boulder, 0), -300.0, 150.0, 3.0, 0.85),
-        (prop(Prop::Bones, 1), 235.0, 165.0, 3.0, 0.9),
-        (prop(Prop::Crystal, 0), 330.0, 140.0, 3.0, 0.95),
+        (prop(Prop::Boulder, 0), -300.0, 190.0, 4.0, 0.85),
+        (prop(Prop::Bones, 1), 235.0, 205.0, 4.0, 0.9),
+        (prop(Prop::Crystal, 0), 330.0, 180.0, 4.0, 0.95),
     ];
     for (frame, x, foot, zoom, light) in front {
         screen.spawn(standing(
@@ -200,16 +204,20 @@ fn place(frame: &Frame, x: f32, foot: f32, zoom: f32) -> Node {
 }
 
 fn breathe(time: Res<Time>, dragon: Single<(&mut Node, &mut ImageNode), With<IdleDragon>>) {
-    let frame = &frames::DRAGON[0][(time.elapsed_secs() * 4.0) as usize % 4];
+    let frame = &frames::DRAGON[DRAGON_VIEW][(time.elapsed_secs() * 6.0) as usize % 6];
     let (mut node, mut picture) = dragon.into_inner();
     if picture.rect != Some(frame.rect()) {
         picture.rect = Some(frame.rect());
-        *node = place(frame, 0.0, 215.0, 3.0);
+        *node = place(frame, 0.0, DRAGON_FOOT, 4.0);
     }
 }
 
-fn start_with_enter(keys: Res<ButtonInput<KeyCode>>, mut next: ResMut<NextState<AppState>>) {
-    if keys.just_pressed(KeyCode::Enter) {
+fn start_with_enter(
+    keys: Res<ButtonInput<KeyCode>>,
+    window: Res<SettingsWindow>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    if keys.just_pressed(KeyCode::Enter) && !window.is_open {
         next.set(AppState::Playing);
     }
 }

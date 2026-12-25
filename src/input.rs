@@ -10,20 +10,28 @@ use crate::{
         definition::{Side, Targeting},
         spells::SpellId,
     },
+    config::CAST_BUFFER,
     items::{
         chest::Chest,
         drops::GroundItem,
         inventory::{Inventory, SpellKey},
     },
     render::{DrawSet, Drawn, atlas::Frame, frames, snapped, sprites::height},
+    settings::{CastMode, Settings},
     state::AppState,
-    world::{grid::Map, iso::to_ground},
+    ui::settings::SettingsWindow,
+    world::{
+        grid::Map,
+        iso::{TILE_WIDTH, to_ground},
+    },
 };
 
 /// Seconds between two orders while the right button is held down.
-const REPEAT: f32 = 0.12;
+const REPEAT: f32 = 0.05;
 /// Pixels around a character that still count as pointing at it.
-const TOLERANCE: f32 = 10.0;
+const TOLERANCE: f32 = 5.0;
+/// Pixels within which an aimed spell finds a target on its own.
+const ASSISTANCE: f32 = TILE_WIDTH * 2.0;
 
 const KEYS: [(KeyCode, SpellKey); 6] = [
     (KeyCode::KeyQ, SpellKey::Q),
@@ -34,18 +42,46 @@ const KEYS: [(KeyCode, SpellKey); 6] = [
     (KeyCode::KeyF, SpellKey::F),
 ];
 
-/// Spell waiting for the click that aims it.
+/// Spell waiting for the click, or for the key to be let go.
 #[derive(Resource, Default, Debug)]
 pub struct Aiming(pub Option<SpellId>);
 
-/// What the mouse points at in the world. Empty when it is over the interface.
+/// What the mouse points at in the world.
 #[derive(Resource, Default, Debug)]
 pub struct Pointer {
     pub ground: Option<Vec2>,
-    /// Character that the spell being aimed can hit.
-    pub unit: Option<Entity>,
+    /// The mouse is over the interface: clicks are not for the world.
+    pub is_on_interface: bool,
+    /// Enemy right under the mouse.
+    pub enemy: Option<Entity>,
+    /// Characters that a spell cast now would take.
+    hostile: Option<Entity>,
+    allied: Option<Entity>,
     pub item: Option<Entity>,
     pub is_on_chest: bool,
+}
+
+impl Pointer {
+    /// Character that a spell for one target would hit.
+    pub fn unit(&self, targeting: Targeting) -> Option<Entity> {
+        match targeting {
+            Targeting::Unit(Side::Hostile) => self.hostile,
+            Targeting::Unit(Side::Allied) => self.allied,
+            _ => None,
+        }
+    }
+
+    fn aim(&self, spell: SpellId) -> Result<Aim, Notice> {
+        let targeting = spell.def().targeting;
+        let unit = self.unit(targeting);
+        if matches!(targeting, Targeting::Unit(_)) && unit.is_none() {
+            return Err(Notice("Serve un bersaglio"));
+        }
+        Ok(Aim {
+            point: self.ground.unwrap_or_default(),
+            unit,
+        })
+    }
 }
 
 /// Short text that tells the player why nothing happened.
@@ -66,7 +102,12 @@ impl Plugin for InputPlugin {
             .add_message::<Clicked>()
             .add_systems(
                 Update,
-                (read_pointer, use_spells, use_mouse)
+                (
+                    read_pointer,
+                    (use_spells, use_mouse)
+                        .chain()
+                        .run_if(|window: Res<SettingsWindow>| !window.is_open),
+                )
                     .chain()
                     .in_set(DrawSet::Input),
             )
@@ -92,45 +133,33 @@ struct Targets<'w, 's> {
 }
 
 impl Targets<'_, '_> {
-    /// Character of the wanted side nearest to the mouse, within a tolerance.
-    fn character(&self, mouse: Vec2, side: Side) -> Option<Entity> {
-        let wanted = match side {
-            Side::Hostile => Faction::Enemies,
-            Side::Allied => Faction::Player,
-        };
-        let nearest = self
-            .characters
+    /// Character of the wanted side nearest to the mouse, with its distance.
+    fn nearest(&self, mouse: Vec2, wanted: Faction) -> Option<(Entity, f32)> {
+        self.characters
             .iter()
             .filter(|(_, _, faction, _)| **faction == wanted)
             .map(|(entity, kind, _, drawn)| {
                 let half = if *kind == ActorKind::Dragon {
-                    52.0
+                    39.0
                 } else {
-                    11.0
+                    8.0
                 };
                 let feet = snapped(drawn.0);
                 let body = Rect::from_corners(
-                    feet - Vec2::new(half, 4.0),
+                    feet - Vec2::new(half, 3.0),
                     feet + Vec2::new(half, height(*kind)),
                 );
                 (entity, mouse.distance(mouse.clamp(body.min, body.max)))
             })
-            .filter(|(_, distance)| *distance <= TOLERANCE)
             .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(entity, _)| entity);
-        // Healing without pointing at anybody is for oneself.
-        nearest.or_else(|| match side {
-            Side::Allied => self.player.single().ok(),
-            Side::Hostile => None,
-        })
     }
 
     fn item(&self, mouse: Vec2) -> Option<Entity> {
         self.items
             .iter()
             .find(|(_, transform)| {
-                let middle = transform.translation.truncate() + Vec2::new(0.0, 12.0);
-                middle.distance(mouse) < 16.0
+                let middle = transform.translation.truncate() + Vec2::new(0.0, 9.0);
+                middle.distance(mouse) < 12.0
             })
             .map(|(entity, _)| entity)
     }
@@ -142,18 +171,11 @@ fn read_pointer(
     hovered: Res<HoverMap>,
     interface: Query<(), With<Node>>,
     map: Res<Map>,
-    aiming: Res<Aiming>,
+    settings: Res<Settings>,
     targets: Targets,
     mut pointer: ResMut<Pointer>,
 ) {
     *pointer = Pointer::default();
-    let is_over_interface = hovered
-        .values()
-        .flat_map(|entities| entities.keys())
-        .any(|entity| interface.contains(*entity));
-    if is_over_interface {
-        return;
-    }
     let (camera, transform) = *camera;
     let Some(mouse) = window.cursor_position().and_then(|cursor| {
         camera
@@ -163,20 +185,43 @@ fn read_pointer(
         return;
     };
     pointer.ground = Some(to_ground(mouse));
+
+    let within = |found: Option<(Entity, f32)>, reach: f32| {
+        found
+            .filter(|(_, distance)| *distance <= reach)
+            .map(|(entity, _)| entity)
+    };
+    let reach = if settings.assists_aim {
+        ASSISTANCE
+    } else {
+        TOLERANCE
+    };
+    let enemy = targets.nearest(mouse, Faction::Enemies);
+    pointer.hostile = within(enemy, reach);
+    // Healing without pointing at anybody is for oneself.
+    pointer.allied = within(targets.nearest(mouse, Faction::Player), TOLERANCE)
+        .or_else(|| targets.player.single().ok());
+
+    pointer.is_on_interface = hovered
+        .values()
+        .flat_map(|entities| entities.keys())
+        .any(|entity| interface.contains(*entity));
+    if pointer.is_on_interface {
+        return;
+    }
+    pointer.enemy = within(enemy, TOLERANCE);
     pointer.item = targets.item(mouse);
     let chest: &Frame = &frames::CHEST[0][0];
     pointer.is_on_chest = chest
         .bounds(snapped(map.arena.chest))
         .inflate(3.0)
         .contains(mouse);
-    if let Some(Targeting::Unit(side)) = aiming.0.map(|spell| spell.def().targeting) {
-        pointer.unit = targets.character(mouse, side);
-    }
 }
 
 fn use_spells(
     keys: Res<ButtonInput<KeyCode>>,
     inventory: Res<Inventory>,
+    settings: Res<Settings>,
     player: Single<(&Cooldowns, Has<Dead>), With<Player>>,
     pointer: Res<Pointer>,
     mut aiming: ResMut<Aiming>,
@@ -188,27 +233,36 @@ fn use_spells(
         aiming.0 = None;
         return;
     }
+    if keys.just_pressed(KeyCode::KeyS) {
+        aiming.0 = None;
+        commands.write(PlayerCommand::Stop);
+    }
     for (code, key) in KEYS {
-        if !keys.just_pressed(code) {
-            continue;
+        let spell = inventory.spell(key);
+        if keys.just_pressed(code) {
+            let Some(spell) = spell else {
+                notices.write(Notice("Nessun oggetto per questa spell"));
+                continue;
+            };
+            let starts_now =
+                settings.cast_mode == CastMode::Press || spell.def().targeting == Targeting::Caster;
+            if cooldowns.remaining(spell) > CAST_BUFFER {
+                notices.write(Notice("Spell in ricarica"));
+            } else if starts_now {
+                aiming.0 = None;
+                cast(spell, &pointer, &mut commands, &mut notices);
+            } else {
+                aiming.0 = Some(spell);
+            }
         }
-        let Some(spell) = inventory.spell(key) else {
-            notices.write(Notice("Nessun oggetto per questa spell"));
-            continue;
-        };
-        if !cooldowns.is_ready(spell) {
-            notices.write(Notice("Spell in ricarica"));
-        } else if spell.def().targeting == Targeting::Caster {
+        // Both can happen in the same frame, when the key is only tapped.
+        if keys.just_released(code)
+            && settings.cast_mode == CastMode::Release
+            && let Some(spell) = spell
+            && aiming.0 == Some(spell)
+        {
             aiming.0 = None;
-            commands.write(PlayerCommand::Cast {
-                spell,
-                aim: Aim {
-                    point: pointer.ground.unwrap_or_default(),
-                    unit: None,
-                },
-            });
-        } else {
-            aiming.0 = Some(spell);
+            cast(spell, &pointer, &mut commands, &mut notices);
         }
     }
     // The equipment can change while a spell is being aimed.
@@ -221,11 +275,27 @@ fn use_spells(
     }
 }
 
+fn cast(
+    spell: SpellId,
+    pointer: &Pointer,
+    commands: &mut MessageWriter<PlayerCommand>,
+    notices: &mut MessageWriter<Notice>,
+) {
+    match pointer.aim(spell) {
+        Ok(aim) => {
+            commands.write(PlayerCommand::Cast { spell, aim });
+        }
+        Err(notice) => {
+            notices.write(notice);
+        }
+    }
+}
+
 #[derive(Default)]
 struct Held {
     since: f32,
-    /// The button was pressed to cancel a spell, not to walk.
-    is_cancel: bool,
+    /// The button went down to walk, not to cancel a spell or on something.
+    is_walking: bool,
 }
 
 fn use_mouse(
@@ -240,63 +310,58 @@ fn use_mouse(
     mut notices: MessageWriter<Notice>,
     mut clicks: MessageWriter<Clicked>,
 ) {
+    if *player || !buttons.pressed(MouseButton::Right) {
+        held.is_walking = false;
+    }
     if *player {
         return;
     }
     let Some(ground) = pointer.ground else {
         return;
     };
-    let left = buttons.just_pressed(MouseButton::Left);
-    let right = buttons.just_pressed(MouseButton::Right);
+    let is_blocked = pointer.is_on_interface;
+    let left = buttons.just_pressed(MouseButton::Left) && !is_blocked;
+    let right = buttons.just_pressed(MouseButton::Right) && !is_blocked;
 
     if let Some(spell) = aiming.0 {
         if right {
             aiming.0 = None;
-            held.is_cancel = true;
-        } else if left {
-            let needs_unit = matches!(spell.def().targeting, Targeting::Unit(_));
-            if needs_unit && pointer.unit.is_none() {
-                notices.write(Notice("Serve un bersaglio"));
-                return;
-            }
-            aiming.0 = None;
-            commands.write(PlayerCommand::Cast {
-                spell,
-                aim: Aim {
-                    point: ground,
-                    unit: pointer.unit,
-                },
-            });
-        }
-        return;
-    }
-
-    if left || right {
-        held.is_cancel = false;
-        held.since = 0.0;
-        if let Some(item) = pointer.item {
-            commands.write(PlayerCommand::PickUp(item));
-            held.is_cancel = true;
             return;
         }
-        if pointer.is_on_chest {
+        if left {
+            let is_aimed = pointer.aim(spell).is_ok();
+            cast(spell, &pointer, &mut commands, &mut notices);
+            if is_aimed {
+                aiming.0 = None;
+            }
+            return;
+        }
+    } else if left || right {
+        if let Some(item) = pointer.item {
+            commands.write(PlayerCommand::PickUp(item));
+        } else if pointer.is_on_chest {
             if chest.is_unlocked || chest.is_window_open {
                 commands.write(PlayerCommand::OpenChest);
             } else {
                 notices.write(Notice("La cassa si apre solo quando il drago è sconfitto"));
             }
-            held.is_cancel = true;
-            return;
+        } else if let Some(enemy) = pointer.enemy {
+            commands.write(PlayerCommand::Attack(enemy));
+        } else if right {
+            held.is_walking = true;
+            held.since = 0.0;
+            clicks.write(Clicked(ground));
+            commands.write(PlayerCommand::MoveTo(ground));
         }
+        return;
     }
-    if right {
-        clicks.write(Clicked(ground));
-        commands.write(PlayerCommand::MoveTo(ground));
-    } else if buttons.pressed(MouseButton::Right) && !held.is_cancel {
+
+    // Goes on while a spell is being aimed, so that the character never freezes.
+    if held.is_walking {
         held.since += time.delta_secs();
         if held.since >= REPEAT {
             held.since = 0.0;
-            commands.write(PlayerCommand::MoveTo(ground));
+            commands.write(PlayerCommand::KeepMoving(ground));
         }
     }
 }

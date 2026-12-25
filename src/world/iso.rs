@@ -1,10 +1,10 @@
 //! Conversions between the flat ground, where all rules are computed, and the
-//! isometric view, where one ground tile is a diamond of 64x32 pixels.
+//! isometric view, where one ground tile is a diamond of 48x24 pixels.
 
 use bevy::prelude::*;
 
-pub const TILE_WIDTH: f32 = 64.0;
-pub const TILE_HEIGHT: f32 = 32.0;
+pub const TILE_WIDTH: f32 = 48.0;
+pub const TILE_HEIGHT: f32 = 24.0;
 
 /// Drawing layers, from back to front. Actors and scenery use [`depth`].
 pub const LAYER_GROUND: f32 = -20.0;

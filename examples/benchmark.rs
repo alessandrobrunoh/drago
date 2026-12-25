@@ -11,6 +11,7 @@ use std::{
 
 use bevy::{
     app::ScheduleRunnerPlugin,
+    audio::AudioPlugin,
     camera::RenderTarget,
     prelude::*,
     render::{
@@ -79,6 +80,7 @@ fn main() -> AppExit {
                 ..default()
             })
             .set(ImagePlugin::default_nearest())
+            .disable::<AudioPlugin>()
             .disable::<WinitPlugin>(),
         ScheduleRunnerPlugin::run_loop(Duration::ZERO),
         RulesPlugin { map, luck: 1 },
