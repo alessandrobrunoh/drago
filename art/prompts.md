@@ -1,63 +1,122 @@
-# Immagini generate
+# Atlanti e guida al disegno
 
-Al momento nessuna immagine è generata: tutta la grafica è disegnata dal codice
-di `tools/atlas`. Per sostituire un soggetto basta salvare l'immagine in
-`art/source` e rieseguire lo strumento, senza toccare il gioco.
+Dalla radice del progetto eseguire `cargo run --manifest-path tools/atlas/Cargo.toml`.
+Il codice disegna i fotogrammi, salva la tavolozza in `art/palette.png`, compone
+i quattro fogli in `assets/atlas` e scrive le coordinate in `src/render/frames.rs`.
+I fogli sono larghi 2048 px. Le dimensioni qui sotto sono quelle delle **celle
+prima del ritaglio**: lo strumento elimina i margini vuoti e corregge il punto
+di ancoraggio, tranne per le icone che restano intere.
 
-## Come sostituire un soggetto
+## Stile
 
-1.  Generare un'immagine PNG con sfondo trasparente, divisa in celle uguali. Ogni
-    cella contiene un fotogramma.
-2.  Salvarla come `art/source/<gruppo>_<numero>@<colonne>x<righe>.png`. Le celle
-    si leggono da sinistra a destra e dall'alto in basso.
-3.  Eseguire `cargo run --manifest-path tools/atlas/Cargo.toml`.
+Fantasy vivace, personaggi originali con testa grande, mani e scarponi ben
+leggibili. Occhi di 1×2 o 2×2 px. Disegnare alla risoluzione finale, con forme
+compatte e un contorno scuro selettivo di un pixel. Luce dall'alto a sinistra,
+ombre fredde tendenti al viola. Ogni riga della tavolozza contiene ombra,
+colore di base e luce: al massimo tre toni per materiale oltre al contorno.
+Niente sfumature, retini, rumore, punti isolati o bordi sfocati. Trasparenza
+parziale solo per le ombre a terra e le parti soffuse degli effetti.
+Il terreno deve restare più tranquillo e meno contrastato delle figure.
 
-Lo strumento riduce l'immagine alla griglia di pixel, usa i colori di
-`art/palette.png` e la adatta alla misura del soggetto che sostituisce.
+Per valutare una sequenza, ingrandirla almeno quattro volte senza interpolare,
+su un prato e accanto a un albero. Verificare che i piedi restino sul terreno,
+che i volumi siano costanti e che il movimento si legga anche in silhouette.
+Alternare preparazione, scatto con scia allungata, slancio residuo e rientro.
 
-| Gruppo | Numero | Fotogrammi |
+## `characters.png`
+
+Celle 112×112, piedi in (56, 68), figura alta circa 33 px senza accessori.
+Cinque direzioni sullo schermo: basso, basso-destra, destra, alto-destra, alto.
+Il gioco specchia le tre direzioni intermedie. Ogni striscia ha 245 fotogrammi;
+l'indice è `direzione * 49 + fotogramma`, a partire da zero.
+
+* `BODIES`: 0 avventuriero dai capelli castani spettinati, sciarpa rossa,
+  tunica verde acqua, mani vuote; 1 goblin verde con lunghe orecchie, bandana
+  rossa e clava; 2 arciere scheletro con cappuccio blu, occhi luminosi e arco;
+  3 sciamano in veste viola con orlo d'oro, maschera d'osso, piume e bastone
+  con teschio.
+* `WEAPONS`: 0 spada, 1 arco, 2 bastone sacro, 3 lancia del drago color brace.
+  Stessa posa del giocatore, senza le parti nascoste dal corpo.
+
+| Intervallo | Movimento |
+|---|---|
+| 0–5 | Respiro, in ciclo |
+| 6–13 | Corsa, appoggi a 6 e 10, busto inclinato, capelli e stoffa al vento |
+| 14–20 | Fendente, impatto a 17 |
+| 21–26 | Affondo, impatto a 24 |
+| 27–32 | Tensione dell'arco, rilascio a 31 |
+| 33–39 | Raccolta di energia, lancio a 37 |
+| 40–41 | Contraccolpo |
+| 42–48 | Caduta, ultimo fotogramma a terra |
+
+## `dragon.png`
+
+Vharok: quattro zampe, grandi ali, squame rosso-arancio, ventre giallo, corna
+chiare e coda spinosa. Altezza indicativa 75 px, larghezza massima 190 px.
+`DRAGON`: una striscia di 55 fotogrammi per ciascuna delle cinque direzioni
+precedenti. Cella 224×176; (112, 112) è il punto a terra sotto il centro del
+corpo. `DRAGON_MOUTH` dà lo scarto fino alle fauci durante il soffio, con
+ascissa positiva verso destra e ordinata positiva **verso l'alto**.
+
+| Intervallo | Movimento |
+|---|---|
+| 0–5 | Respiro, ali e coda in movimento |
+| 6–13 | Passo pesante |
+| 14–20 | Artigliata, impatto a 18 |
+| 21–29 | Inspirazione con petto luminoso, fauci aperte da 26, ciclo 27–29 |
+| 30–37 | Rotazione e colpo di coda, impatto a 34 |
+| 38–44 | Ruggito, testa alta e ali spiegate da 41 |
+| 45–54 | Crollo e immobilità |
+
+## `environment.png`
+
+Un rombo misura 48×24 px. Uno spostamento di `(x, y)` caselle corrisponde a
+`((x-y)*24, (x+y)*12)` px, con asse verticale verso il basso.
+
+* `TILES`: quattro varianti per prato, foresta, rocce, cenere, poi i quattro
+  sentieri nello stesso ordine, infine l'arena. `EDGES`: stessi materiali,
+  lati −X, +X, −Y, +Y. Ancoraggio in alto a sinistra per entrambi.
+* `PROPS`: celle 96×108, base (48, 93), quattro varianti per quercia, betulla,
+  pino, albero secco, masso, cristallo, pilastro, ceppo, cespuglio, felce,
+  fiori, erba, funghi, ciottoli, ossa. Chiome a gruppi di foglie ben distinti.
+* `CHEST`: 48×48, base (24, 35). Chiuso, tre fasi di apertura, aperto con luce dorata.
+* `SHADOW_SMALL`, `SHADOW_MEDIUM`, `SHADOW_LARGE`, `SHADOW_DRAGON`: ombre
+  centrate di 20×9, 33×15, 53×24 e 113×50 px.
+
+## `effects.png`
+
+L'ordine degli otto aspetti è acciaio, osso, luce sacra, fuoco, gelo, oscurità,
+pietra, furia. Ancoraggio al centro salvo indicazioni diverse.
+
+| Gruppo | Cella | Strisce × fotogrammi, ordine |
 |---|---|---|
-| `bodies` | 0 giocatore, 1 goblin, 2 arciere, 3 sciamano | 60: 30 di fronte e 30 di spalle |
-| `weapons` | 0 spada, 1 arco, 2 bastone, 3 lancia | 60, gli stessi del giocatore |
-| `dragon` | 0 di fronte, 1 di spalle | 31 |
-| `props` | da 0 a 14, nell'ordine di `Prop` in `src/world/grid.rs` | 4 varianti |
-| `tiles` | 0-3 terreno delle zone, 4-7 sentieri, 8 arena | 4 varianti |
-| `chest` | 0 | 2: chiusa, aperta |
-| `spell_icons` | 0 | 22, nell'ordine di `SpellId` |
-| `item_icons` | 0 | 10, nell'ordine di `ItemId` |
+| `SPARKS` | 12×12 | 8×4, particelle sempre più piccole |
+| `ARROWS` | 24×24 | 1×16, da destra in senso orario sullo schermo |
+| `ORBS` | 16×16 | 2×4, luce e oscurità |
+| `METEOR` | 48×64 | 1×4, caduta verticale, base (24, 64) |
+| `STARS` | 24×12 | 1×4, stelle rotanti |
+| `CLICK` | 24×12 | 1×5, bersaglio che si chiude e svanisce |
+| `SWINGS` | 224×136 | 2×96, lama e tre artigli, piedi (112, 80) |
+| `WHIRL` | 224×160 | 1×6, vortice di raggio 3 caselle, base (112, 100) |
+| `IMPACTS` | 32×32 | 8×5, esplosioni d'impatto |
+| `EXPLOSION` | 160×160 | 1×8, lampo, fuoco e fumo, raggio 2, base (80, 112) |
+| `SHOCKWAVES` | 288×160 | 4×6, pietra, furia, gelo e luce, raggio massimo 4 |
+| `FLAMES` | 24×24 | 1×8, fiammata e fumo |
+| `DUST` | 16×16 | 1×5, polvere, base (8, 12) |
+| `PILLAR` | 32×112 | 1×6, luce sacra discendente, base (16, 104) |
+| `AURAS` | 40×24 | 5×6, luce, pietra, furia, gelo e oscurità |
+| `SPELL_ICONS` | 18×18 | 1×22, sfondo pieno, ordine di `SpellId` in `src/combat/spells.rs` |
+| `ITEM_ICONS` | 18×18 | 1×10, sfondo trasparente, ordine di `ItemId` in `src/items/catalog.rs` |
 
-Ordine dei fotogrammi:
+In `SWINGS` l'indice è `direzione * 6 + fotogramma`: sedici direzioni a passi
+di 22,5° sul terreno, partendo da +X, prima della proiezione. Scia a 9 px dal
+suolo. Lama: arco di 90° e raggio 2,5 caselle. Artigli: 60° e raggio 3.
 
-*   **Personaggi:** 4 fermo, 8 camminata, 6 attacco, 6 lancio, 6 morte.
-*   **Drago:** 4 fermo, 4 camminata, 5 artiglio, 5 soffio, 5 coda, 8 morte.
+## Sostituire una striscia
 
-Di fronte il soggetto guarda in basso a destra, di spalle in alto a destra. Le
-altre due direzioni sono specchiate dal gioco.
-
-## Richieste
-
-Base comune, da mettere all'inizio di ogni richiesta:
-
-> Pixel art per un gioco isometrico fantasy, vista dall'alto con rombi 2:1. Pixel
-> netti e tutti della stessa dimensione, contorno scuro di un pixel, luce
-> dall'alto a sinistra (dal davanti per i personaggi, che devono avere il viso
-> illuminato), ombre fredde tendenti al viola. Usa solo i colori della
-> palette allegata. Sfondo trasparente, nessuna ombra a terra, nessun testo.
-> Soggetto originale, non preso da altri giochi.
-
-Poi, per ogni soggetto:
-
-*   **Giocatore:** avventuriero con capelli castani folti, sciarpa rossa e tunica
-    verde acqua, mani vuote. Testa grande, circa tre teste di altezza.
-*   **Goblin:** pelle verde, orecchie lunghe, bandana rossa, clava di legno.
-*   **Arciere scheletro:** cappuccio blu, ossa chiare, occhi azzurri accesi, arco.
-*   **Sciamano:** veste viola con orlo dorato, maschera d'osso, piume colorate,
-    bastone con teschio.
-*   **Drago:** quattro zampe e ali grandi, squame arancioni e rosse, ventre
-    giallo, corna chiare, coda appuntita.
-*   **Animazioni:** griglia di *N* fotogrammi dello stesso personaggio, stessa
-    scala e stessa posizione dei piedi in ogni cella. Indicare l'azione di ogni
-    riga.
-
-Accanto a ogni immagine aggiunta va scritta qui la richiesta completa e il
-modello usato, per poterla rigenerare con lo stesso stile.
+È possibile inserire in `art/source` un PNG con celle uguali chiamato
+`<gruppo>_<striscia>@<colonne>x<righe>.png` in minuscolo, ad esempio
+`bodies_0@49x5.png`. Le celle si leggono per righe da sinistra a destra.
+Lo strumento adatta scala e posizione all'insieme dei fotogrammi originali,
+riconduce i colori alla tavolozza e rende la trasparenza binaria. Per ombre
+ed effetti semitrasparenti conviene quindi intervenire direttamente nel codice.

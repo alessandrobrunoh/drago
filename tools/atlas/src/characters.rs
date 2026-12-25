@@ -1,606 +1,1640 @@
-//! Player, small enemies and weapons: one skeleton, different clothes.
+//! Cut-out rig. The grip and blade use the same local coordinates as the hands.
+use crate::{Point, paint::Canvas, palette::*};
+use image::imageops;
 
-use image::RgbaImage;
-
-use crate::{
-    paint::{Canvas, FACE_LIGHT, Paint, Point, View, at, flat, glowing, key, rough, wave},
-    palette::{
-        BONE, CRYSTAL, Color, FIRE, GOBLIN, GOLD, HAIR, HOLY, LEATHER, NIGHT, RED, SCALE, SKIN,
-        STEEL, TEAL, VIOLET,
-    },
-};
-
-pub const SIZE: i32 = 64;
-/// Pixel where the feet touch the ground.
-pub const FEET: (f32, f32) = (32.0, 54.0);
-
-/// Animations in the order they appear in a strip, with their frame count.
-pub const ANIMATIONS: [(Animation, usize); 5] = [
-    (Animation::Idle, 4),
-    (Animation::Walk, 8),
-    (Animation::Attack, 6),
-    (Animation::Cast, 6),
-    (Animation::Death, 6),
-];
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Animation {
-    Idle,
-    Walk,
-    Attack,
-    Cast,
-    Death,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Who {
-    Player,
-    Goblin,
-    Archer,
-    Shaman,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Weapon {
-    Sword,
-    Bow,
-    Staff,
-    Spear,
-    Club,
-    Totem,
-}
-
-/// Angles in degrees: 0 points forward, 90 up, -90 down.
 struct Pose {
-    bob: f32,
-    lean: f32,
-    /// Forward shift of the right foot; the left one mirrors it.
-    stride: f32,
-    lift: f32,
-    right_arm: f32,
-    left_arm: f32,
-    /// Angle of the weapon.
-    grip: f32,
-    /// Rotation of the whole body while falling.
-    fall: f32,
-    glow: bool,
+    d: usize,
+    f: usize,
+    hip: Point,
+    neck: Point,
+    feet: [Point; 2],
+    hands: [Point; 2],
+    wind: i32,
+    hair: i32,
+    blade: i32,
+    behind: bool,
 }
 
-fn pose(animation: Animation, frame: usize) -> Pose {
-    let rest = Pose {
-        bob: 0.0,
-        lean: 0.0,
-        stride: 0.0,
-        lift: 0.0,
-        right_arm: -62.0,
-        left_arm: -72.0,
-        grip: 38.0,
-        fall: 0.0,
-        glow: false,
-    };
-    match animation {
-        Animation::Idle => Pose {
-            bob: key(&[0.0, 0.5, 1.0, 0.5], frame),
-            ..rest
-        },
-        Animation::Walk => {
-            let phase = frame as f32 / 8.0;
-            Pose {
-                bob: wave(phase * 2.0 + 0.1) * 0.8,
-                lean: 1.5,
-                stride: wave(phase) * 6.0,
-                lift: wave(phase + 0.25),
-                right_arm: -80.0 - wave(phase) * 32.0,
-                left_arm: -80.0 + wave(phase) * 32.0,
-                grip: 30.0,
-                ..rest
-            }
+fn add((x, y): Point, (u, v): Point) -> Point {
+    (x + u, y + v)
+}
+
+impl Pose {
+    fn new(index: usize) -> Self {
+        let d = index / 49;
+        let f = index % 49;
+        let (sin, cos) = [(0, 10), (8, 6), (10, 0), (8, -6), (0, -10)][d];
+        let project = |side: i32, forward: i32, height: i32| {
+            (
+                (cos * side + sin * forward) / 10,
+                (cos * forward - sin * side) / 20 - height,
+            )
+        };
+        let mut feet = [project(-4, -2, 1), project(4, 2, 1)];
+        if d == 0 || d == 4 {
+            feet = [(-4, -1), (4, -1)];
         }
-        Animation::Attack => Pose {
-            lean: key(&[-1.0, -2.0, -2.5, 3.5, 4.0, 1.5], frame),
-            stride: key(&[-1.0, -2.0, -2.0, 4.0, 4.0, 2.0], frame),
-            right_arm: key(&[30.0, 95.0, 120.0, 20.0, -25.0, -50.0], frame),
-            left_arm: key(&[-60.0, -30.0, -20.0, -100.0, -110.0, -80.0], frame),
-            grip: key(&[70.0, 130.0, 160.0, 10.0, -40.0, 10.0], frame),
-            ..rest
-        },
-        Animation::Cast => Pose {
-            bob: key(&[0.0, 0.5, 1.0, 1.5, 1.0, 0.0], frame),
-            right_arm: key(&[-30.0, 10.0, 40.0, 55.0, 30.0, -30.0], frame),
-            left_arm: key(&[-40.0, 0.0, 30.0, 45.0, 10.0, -40.0], frame),
-            grip: key(&[50.0, 70.0, 85.0, 90.0, 60.0, 45.0], frame),
-            glow: (1..5).contains(&frame),
-            ..rest
-        },
-        Animation::Death => Pose {
-            bob: key(&[0.0, -1.0, -1.0, 0.0, 0.0, 0.0], frame),
-            lean: key(&[-2.0, -2.0, 0.0, 0.0, 0.0, 0.0], frame),
-            fall: key(&[0.0, 18.0, 45.0, 74.0, 90.0, 90.0], frame),
-            right_arm: key(&[0.0, 30.0, 50.0, 20.0, 0.0, 0.0], frame),
-            left_arm: key(&[0.0, 30.0, 50.0, 20.0, 0.0, 0.0], frame),
-            ..rest
-        },
+        let rest = [-116, -127, -55, -64, -72][d];
+        let aim = [90, 30, 0, -30, -90][d];
+        let mut blade = rest;
+        let mut wind = [0, 1, 2, 1, 0, -1][f % 6];
+        let mut hair = 0;
+        let mut grip = (-10, 2, 11);
+        let mut free = (8, 1, 10);
+        // Lift at the belt, forward lean, and pitch of the head.
+        let (bounce, lean, nod) = match f {
+            0..=5 => {
+                let rise = [0, 0, 1, 1, 1, 0][f];
+                grip.2 += rise;
+                free.2 += rise;
+                blade += wind * 2;
+                (0, 0, -rise)
+            }
+            6..=13 => {
+                let i = f - 6;
+                let step = [6, 3, -2, -6, -6, -3, 2, 6][i];
+                let lift = [0, 0, 1, 3, 7, 7, 5, 2];
+                feet = [
+                    project(-3, step, 1 + lift[i]),
+                    project(3, -step, 1 + lift[(i + 4) % 8]),
+                ];
+                grip = (-8, 2 - step, 12 - step / 3);
+                free = (7, 2 + step, 12 + step / 3);
+                blade = if d <= 1 {
+                    -138 - step * 4
+                } else {
+                    rest + step * 4
+                };
+                wind = [2, 4, 3, 1, -1, -2, 0, 1][i];
+                hair = [0, 1, 0, -1][i % 4];
+                ([0, -1, 1, 2][i % 4], 4, 1)
+            }
+            14..=20 => {
+                let i = f - 14;
+                grip = [
+                    (-10, 1, 12),
+                    (-11, -3, 16),
+                    (-10, -6, 20),
+                    (-4, 13, 13),
+                    (4, 10, 10),
+                    (1, 7, 9),
+                    (-6, 4, 10),
+                ][i];
+                free = [
+                    (7, 4, 11),
+                    (6, 6, 13),
+                    (5, 7, 14),
+                    (9, -5, 13),
+                    (8, -4, 10),
+                    (8, -1, 9),
+                    (8, 0, 10),
+                ][i];
+                blade = [rest - 18, -122, -145, aim, aim + 42, aim + 22, rest + 28][i];
+                if d == 0 {
+                    blade = [-132, -146, -160, 108, 38, 12, -92][i];
+                }
+                if d == 4 {
+                    blade = [-52, -22, 4, -86, -141, -165, -38][i];
+                }
+                wind = [0, -2, -3, 5, 4, 2, 1][i];
+                (
+                    [0, -1, -2, 0, -2, -1, 0][i],
+                    [-1, -3, -5, 6, 5, 3, 1][i],
+                    [0, 0, -1, 1, 2, 1, 0][i],
+                )
+            }
+            21..=26 => {
+                let i = f - 21;
+                grip = (-6, [0, -3, -5, 15, 12, 5][i], 12);
+                free = (4, [4, 6, 7, 10, 8, 4][i], 11);
+                blade = [rest + 12, aim - 12, aim - 5, aim, aim + 3, aim - 20][i];
+                wind = [0, -1, -3, 5, 4, 2][i];
+                (
+                    [0, -1, -2, 0, -1, 0][i],
+                    [0, -2, -4, 6, 4, 1][i],
+                    [0, 0, 1, 1, 2, 0][i],
+                )
+            }
+            27..=32 => {
+                let i = f - 27;
+                grip = (-4, [6, 9, 10, 11, 12, 8][i], [12, 14, 15, 15, 16, 13][i]);
+                free = (3, [5, 3, 0, -3, -6, 0][i], 15);
+                (0, [1, 0, -1, -2, -3, 0][i], [0, 0, 1, 1, -1, 0][i])
+            }
+            33..=39 => {
+                let i = f - 33;
+                let h = [11, 13, 15, 17, 23, 20, 14][i];
+                let spread = [7, 5, 5, 6, 11, 11, 9][i];
+                grip = (-spread, [4, 6, 6, 6, 9, 6, 3][i], h);
+                free = (spread, grip.1, h);
+                blade = rest + [0, 3, 6, 9, -7, -4, 0][i];
+                wind = [0, 1, 3, 4, 6, 4, 2][i];
+                (
+                    [-1, -2, -2, -1, 2, 1, 0][i],
+                    [1, 2, 2, 0, -2, -1, 0][i],
+                    [0, 1, 1, 0, -1, -1, 0][i],
+                )
+            }
+            40..=41 => {
+                grip = (-11, 5, 14);
+                free = (11, 6, 14);
+                blade = aim - 28;
+                (0, if f == 40 { -6 } else { -3 }, -1)
+            }
+            _ => {
+                grip = (-9, 4, if f < 45 { 14 } else { 9 });
+                free = (9, 3, 9);
+                blade = if d == 0 { -142 } else { -55 };
+                (0, 0, 0)
+            }
+        };
+        if (14..=26).contains(&f) {
+            feet = if d == 1 {
+                [project(-4, -4, 1), project(4, 4, 1)]
+            } else {
+                [project(-4, 4, 1), project(4, -4, 1)]
+            };
+        } else if d == 3 && !(6..=13).contains(&f) {
+            feet = [project(-4, 2, 1), project(4, -2, 1)];
+        } else if d == 2 && !(6..=13).contains(&f) {
+            feet = [project(-3, -3, 1), project(3, 3, 1)];
+        }
+        let hip = project(0, lean / 3, 8 + bounce);
+        let neck = project(0, lean, 17 + bounce - nod);
+        let hand = |(s, u, z)| project(s, u + lean / 2, z + bounce);
+        let mut hands = [hand(grip), hand(free)];
+        // A little cheat in profile keeps the upright weapon clear of the face.
+        if d == 2 && f < 14 {
+            hands[0].0 += 7;
+        }
+        if d == 1 && f < 14 {
+            hands[0].0 -= 4;
+        }
+        if d == 3 && f < 14 {
+            hands[0].0 += 2;
+        }
+        if d == 1 && (33..40).contains(&f) {
+            hands[0].0 -= 5;
+        }
+        if d == 2 && (33..40).contains(&f) {
+            hands[0].0 += 5;
+        }
+        if d == 2 && (14..17).contains(&f) {
+            blade = [-123, -140, -158][f - 14];
+        }
+        if d == 1 && f == 20 {
+            blade = -140;
+        }
+        if d == 4 && (17..=18).contains(&f) {
+            blade += 18;
+            hands[0].0 += 4;
+        }
+        if d == 2 && (21..=26).contains(&f) {
+            hands[0].0 = [3, 0, -2, 13, 10, 6][f - 21];
+        }
+        if f == 20 && d == 0 {
+            blade = -117;
+        }
+        if d == 2 && (27..33).contains(&f) {
+            hands[0].0 += 4;
+        }
+        if d == 1 && (27..33).contains(&f) {
+            hands[0].0 += 6;
+        }
+        if d == 0 && (27..33).contains(&f) {
+            hands[0].0 += 3;
+        }
+        // Seen from behind, the bow is held out to the side of the head.
+        if d == 4 && (27..33).contains(&f) {
+            hands[0] = add(hands[0], (13, -3));
+            hands[1] = add(hands[1], (12, -1));
+        }
+        if f >= 42 {
+            blade = 85;
+        }
+        if d == 1 && f == 17 {
+            hands[0].1 += 2;
+        }
+        Self {
+            d,
+            f,
+            hip,
+            neck,
+            feet,
+            hands,
+            wind,
+            hair,
+            blade,
+            behind: d >= 3 && !(14..=16).contains(&f),
+        }
+    }
+
+    /// Exaggerates the shared skeleton into the posture of each enemy.
+    fn adapt(&mut self, who: usize) {
+        if who == 0 {
+            return;
+        }
+        let (sin, cos) = [(0, 10), (8, 6), (10, 0), (8, -6), (0, -10)][self.d];
+        let f = self.f;
+        // Forward throw of the upper body, crouch, height of the leap.
+        let (throw, crouch, leap) = match (who, f) {
+            (1, 14..=20) => (
+                [-1, -3, -2, 4, 4, 3, 1][f - 14],
+                [2, 3, -1, 2, 3, 2, 1][f - 14],
+                [0, 0, 4, 0, 0, 0, 0][f - 14],
+            ),
+            (1, 21..=26) => ([-1, -3, -4, 4, 3, 1][f - 21], [1, 2, 3, 1, 1, 0][f - 21], 0),
+            (2, 27..=32) => (
+                [0, -1, -2, -3, -5, -2][f - 27],
+                [0, 1, 1, 2, 0, 1][f - 27],
+                0,
+            ),
+            (3, 33..=39) => (
+                [0, -1, -3, -3, 4, 2, 1][f - 33],
+                [1, 2, 3, 3, -1, 0, 1][f - 33],
+                [0, 0, 0, 0, 3, 1, 0][f - 33],
+            ),
+            _ => (0, 0, 0),
+        };
+        let shift = (sin * throw / 10, cos * throw / 20 + crouch);
+        self.neck = add(self.neck, (shift.0, shift.1 - leap));
+        self.hip = add(self.hip, (shift.0 / 2, crouch / 2 - leap));
+        for hand in &mut self.hands {
+            *hand = add(*hand, (shift.0, shift.1 - leap));
+        }
+        for foot in &mut self.feet {
+            foot.1 -= leap;
+        }
+        if who == 1 {
+            // Hunched, bow-legged, with the club dragged low while waiting.
+            self.neck = add(self.neck, (sin / 5, 3));
+            for foot in &mut self.feet {
+                foot.0 += (foot.0 - self.hip.0).signum();
+            }
+            if f < 6 {
+                self.blade = [152, 158, 24, 24, 28][self.d] + self.wind * 2;
+                self.hands[0].1 += 1;
+            }
+            // Wide weapon: keep it below the nose in profile and in the odd poses.
+            if self.d == 2 && !(14..=16).contains(&f) {
+                self.blade = self.blade.max(if self.running() {
+                    8 + self.wind * 4
+                } else {
+                    -6
+                });
+            }
+            if self.d < 2 && (27..33).contains(&f) {
+                self.blade = [70, 25][self.d];
+            }
+        } else if self.d == 2 && (f < 14 || (33..42).contains(&f)) {
+            self.hands[0].0 += if who == 3 { 5 } else { 3 };
+        }
+        // The weapon drops along with the body instead of digging into the soil.
+        if f >= 42 {
+            self.blade = [15, 25, 45, 65, 82, 85, 85][f - 42];
+        }
+    }
+
+    fn running(&self) -> bool {
+        (6..14).contains(&self.f)
+    }
+
+    fn blinking(&self) -> bool {
+        self.f == 4 || self.f >= 40
+    }
+
+    fn fall(&self, c: &mut Canvas) {
+        if self.f < 42 {
+            return;
+        }
+        let i = self.f - 42;
+        let sign = if self.d == 4 { 1. } else { -1. };
+        let angle = sign * [10.0_f32, 20., 38., 66., 92., 84., 90.][i].to_radians();
+        let (s, k) = angle.sin_cos();
+        let source = c.image.clone();
+        let (ax, ay) = c.anchor;
+        for (x, y, p) in c.image.enumerate_pixels_mut() {
+            let dx = (x as i32 - ax) as f32;
+            let dy = (y as i32 - ay + [16, 15, 13, 9, 4, 6, 5][i]) as f32;
+            let u = ax + (k * dx + s * dy).round() as i32;
+            let v = ay - 16 + (k * dy - s * dx).round() as i32;
+            *p = source
+                .get_pixel_checked(u as u32, v as u32)
+                .copied()
+                .unwrap_or(image::Rgba([0; 4]));
+        }
     }
 }
 
-struct Rig {
-    canvas: Canvas,
-    fall: f32,
-    /// Vertical size of the character compared to the player.
-    scale: f32,
+pub fn body(c: &mut Canvas, who: usize, index: usize) {
+    let mut p = Pose::new(index);
+    p.adapt(who);
+    match who {
+        0 => figure(c, &p, 0),
+        1 => goblin(c, &p),
+        2 => archer(c, &p),
+        _ => shaman(c, &p),
+    }
+    p.fall(c);
+}
+pub fn weapon(c: &mut Canvas, kind: usize, index: usize) {
+    let p = Pose::new(index);
+    equip(c, &p, kind);
+    p.fall(c);
 }
 
-impl Rig {
-    /// Applies the size and the fall backwards.
-    fn place(&self, point: Point) -> Point {
-        let point = point * self.scale;
-        let (sin, cos) = self.fall.to_radians().sin_cos();
-        at(
-            point.x * cos - point.z * sin,
-            point.y,
-            point.x * sin + point.z * cos + sin * 3.5,
+fn figure(c: &mut Canvas, p: &Pose, who: usize) {
+    scarf(c, p);
+    for i in [1, 0] {
+        let (x, y) = p.feet[i];
+        let toe = if p.d == 0 || p.d == 4 {
+            if i == 0 { -1 } else { 1 }
+        } else {
+            1
+        };
+        let top = add(p.hip, (if i == 0 { -2 } else { 2 }, 0));
+        link(c, top, (x, y - 3), 2, NIGHT[1]);
+        c.oval((x + toe, y - 1), 3, 1, LEATHER[0]);
+        c.rect((x - 2, y - 4), 5, 4, LEATHER[0]);
+        c.rect((x - 2, y - 4), 5, 2, LEATHER[1]);
+        c.rect((x - 2, y - 4), 2, 2, LEATHER[2]);
+        c.rect((x + toe - 2, y - 2), 4, 2, LEATHER[1]);
+    }
+    arm(c, p, 1);
+    if p.behind {
+        arm(c, p, 0);
+    }
+    let (x, y) = p.hip;
+    let (u, v) = p.neck;
+    let cloth = TEAL;
+    c.poly(
+        &[
+            (u - 4, v),
+            (u + 4, v),
+            (x + 5, y + 2),
+            (x + 2, y + 3),
+            (x - 5, y + 2),
+        ],
+        cloth[0],
+    );
+    c.poly(
+        &[
+            (u - 4, v + 1),
+            (u + 2, v + 2),
+            (x + 3, y + 1),
+            (x - 1, y + 2),
+            (x - 5, y + 1),
+        ],
+        cloth[1],
+    );
+    c.poly(
+        &[(u - 3, v + 2), (u, v + 2), (x - 2, y), (x - 4, y)],
+        cloth[2],
+    );
+    let side = [0, 2, 3, 2, 0][p.d];
+    c.line((u + 3, v + 1), (x - 3, y), LEATHER[0]);
+    c.line((u + 2, v + 1), (x - 4, y), LEATHER[2]);
+    c.rect((x - 5, y - 1), 11, 2, LEATHER[0]);
+    c.rect((x - 5, y - 1), 7, 1, LEATHER[1]);
+    c.rect((x + side - 1, y - 1), 3, 2, GOLD[1]);
+    c.rect((x + side - 1, y - 1), 2, 1, GOLD[2]);
+    if !p.behind {
+        arm(c, p, 0);
+    }
+    c.oval((u, v + 1), 6, 2, RED[0]);
+    c.poly(
+        &[
+            (u - 6, v - 1),
+            (u + 5, v - 1),
+            (u + 3, v + 1),
+            (u - 1, v + 3),
+            (u - 5, v + 2),
+        ],
+        RED[1],
+    );
+    c.rect((u - 5, v), 5, 1, RED[2]);
+    hair(c, p);
+    if p.d >= 3 {
+        scarf(c, p);
+    }
+    if !p.behind {
+        fist(c, p.hands[0], who);
+    }
+    c.outline(INK);
+}
+
+fn link(c: &mut Canvas, (x, y): Point, (u, v): Point, r: i32, color: Color) {
+    let n = (x - u).abs().max((y - v).abs()).max(1);
+    for t in 0..=n {
+        c.oval((x + (u - x) * t / n, y + (v - y) * t / n), r, r, color);
+    }
+}
+
+fn arm(c: &mut Canvas, p: &Pose, i: usize) {
+    let s = if i == 0 { -1 } else { 1 };
+    let shoulder = add(p.neck, (s * [5, 4, 0, -4, -5][p.d], 4));
+    let hand = p.hands[i];
+    link(c, shoulder, hand, 2, TEAL[0]);
+    link(c, shoulder, hand, 1, TEAL[1]);
+    c.oval(add(shoulder, (-1, -1)), 1, 1, TEAL[2]);
+    fist(c, hand, 0);
+}
+
+fn fist(c: &mut Canvas, (x, y): Point, who: usize) {
+    let [dark, mid, light] = [LEATHER, GOBLIN, BONE, BARK][who];
+    c.stamp(
+        (x - 2, y - 2),
+        &[".111.", "13321", "13221", "12221", ".1100"],
+        &[INK, dark, mid, light],
+    );
+}
+
+/// Paints a part with its own outline, so that it stands out from what is below.
+fn layer(c: &mut Canvas, draw: impl FnOnce(&mut Canvas)) {
+    let mut part = Canvas::new((112, 112), c.anchor);
+    draw(&mut part);
+    part.outline(INK);
+    imageops::overlay(&mut c.image, &part.image, 0, 0);
+}
+
+/// Local coordinates of a held object, X along its length.
+fn turned((x, y): Point, angle: i32) -> impl Fn(i32, i32) -> Point {
+    let (s, k) = (angle as f32).to_radians().sin_cos();
+    move |u, v| {
+        (
+            x + (u as f32 * k - v as f32 * s).round() as i32,
+            y + (u as f32 * s + v as f32 * k).round() as i32,
         )
     }
-
-    fn ball(&mut self, center: Point, radius: f32, paint: Paint) {
-        let center = self.place(center);
-        self.canvas.ball(center, radius * self.scale, paint);
-    }
-
-    fn limb(&mut self, from: Point, to: Point, start: f32, end: f32, paint: Paint) {
-        let (from, to) = (self.place(from), self.place(to));
-        self.canvas
-            .limb(from, to, start * self.scale, end * self.scale, paint);
-    }
-
-    fn triangle(&mut self, corners: [Point; 3], paint: Paint) {
-        let corners = corners.map(|corner| self.place(corner));
-        self.canvas.triangle(corners, paint);
-    }
-
-    fn dot(&mut self, point: Point, shift: (i32, i32), color: Color) {
-        let point = self.place(point);
-        self.canvas.dot(point, shift, color);
-    }
 }
 
-fn along(angle: f32, length: f32) -> Point {
-    let (sin, cos) = angle.to_radians().sin_cos();
-    at(cos * length, 0.0, sin * length)
-}
-
-const HIP: f32 = 14.0;
-const SHOULDER: f32 = 26.0;
-const ARM: f32 = 10.5;
-
-fn right_hand(pose: &Pose) -> Point {
-    at(pose.lean, 6.2, SHOULDER - 1.0 + pose.bob) + along(pose.right_arm, ARM)
-}
-
-fn left_hand(pose: &Pose) -> Point {
-    at(pose.lean, -6.2, SHOULDER - 1.0 + pose.bob) + along(pose.left_arm, ARM)
-}
-
-/// One frame of a character, with its own weapon for enemies.
-pub fn character(who: Who, view: View, animation: Animation, frame: usize) -> RgbaImage {
-    let pose = pose(animation, frame);
-    let mut rig = rig(who, view, &pose);
-    draw_body(&mut rig, who, &pose, view);
-    match who {
-        Who::Player => {}
-        Who::Goblin => draw_weapon(&mut rig, Weapon::Club, &pose),
-        Who::Archer => draw_weapon(&mut rig, Weapon::Bow, &pose),
-        Who::Shaman => draw_weapon(&mut rig, Weapon::Totem, &pose),
-    }
-    rig.canvas.finish()
-}
-
-/// Only the weapon, already cut where the player's body hides it.
-pub fn weapon(weapon: Weapon, view: View, animation: Animation, frame: usize) -> RgbaImage {
-    let pose = pose(animation, frame);
-    let mut rig = rig(Who::Player, view, &pose);
-    rig.canvas.is_mask = true;
-    draw_body(&mut rig, Who::Player, &pose, view);
-    rig.canvas.is_mask = false;
-    draw_weapon(&mut rig, weapon, &pose);
-    rig.canvas.finish()
-}
-
-fn rig(who: Who, view: View, pose: &Pose) -> Rig {
-    // A fallen body is moved forward to stay centered in its frame.
-    let sink = pose.fall / 90.0 * 13.0;
-    let shift = match view {
-        View::Front => (sink * 0.8, sink * 0.35),
-        View::Back => (sink * 0.8, -sink * 0.25),
-    };
-    let mut canvas = Canvas::new(SIZE, SIZE, view, (FEET.0 + shift.0, FEET.1 + shift.1));
-    canvas.light = FACE_LIGHT;
-    Rig {
-        canvas,
-        fall: pose.fall,
-        scale: match who {
-            Who::Player => 1.0,
-            Who::Goblin => 0.82,
-            Who::Archer => 0.98,
-            Who::Shaman => 0.92,
-        },
+fn legs(c: &mut Canvas, p: &Pose, leg: Color, radius: i32, boot: Ramp) {
+    for i in [1, 0] {
+        let (x, y) = p.feet[i];
+        let toe = if p.d == 0 || p.d == 4 {
+            2 * i as i32 - 1
+        } else {
+            1
+        };
+        link(
+            c,
+            add(p.hip, (4 * i as i32 - 2, 0)),
+            (x, y - 3),
+            radius,
+            leg,
+        );
+        c.oval((x + toe, y - 1), 3, 1, boot[0]);
+        c.rect((x - 2, y - 4), 5, 4, boot[0]);
+        c.rect((x - 2, y - 4), 4, 3, boot[1]);
+        c.rect((x + toe - 2, y - 2), 4, 2, boot[1]);
+        c.rect((x - 2, y - 4), 2, 2, boot[2]);
     }
 }
 
-struct Outfit {
-    skin: Paint,
-    torso: Paint,
-    sleeves: Paint,
-    legs: Paint,
-    boots: Paint,
-    /// Thickness of limbs and torso.
-    bulk: f32,
+fn shoulder(p: &Pose, i: usize) -> Point {
+    let side = if i == 0 { -1 } else { 1 };
+    add(p.neck, (side * [5, 4, 0, -4, -5][p.d], 4))
 }
 
-fn outfit(who: Who) -> Outfit {
-    match who {
-        Who::Player => Outfit {
-            skin: flat(SKIN),
-            torso: flat(TEAL),
-            sleeves: flat(TEAL),
-            legs: flat(LEATHER),
-            boots: flat(HAIR),
-            bulk: 1.0,
-        },
-        Who::Goblin => Outfit {
-            skin: flat(GOBLIN),
-            torso: rough(LEATHER, 0.2, 2.0),
-            sleeves: flat(GOBLIN),
-            legs: flat(RED),
-            boots: flat(GOBLIN),
-            bulk: 1.05,
-        },
-        Who::Archer => Outfit {
-            skin: flat(BONE),
-            torso: rough(NIGHT, 0.15, 2.0),
-            sleeves: flat(BONE),
-            legs: flat(BONE),
-            boots: flat(LEATHER),
-            bulk: 0.72,
-        },
-        Who::Shaman => Outfit {
-            skin: flat(GOBLIN),
-            torso: flat(VIOLET),
-            sleeves: flat(VIOLET),
-            legs: flat(VIOLET),
-            boots: flat(LEATHER),
-            bulk: 1.0,
-        },
-    }
-}
-
-fn draw_body(rig: &mut Rig, who: Who, pose: &Pose, view: View) {
-    let outfit = outfit(who);
-    let bulk = outfit.bulk;
-    let up = pose.bob;
-    let hip = at(pose.lean * 0.3, 0.0, HIP + up * 0.6);
-
-    for side in [1.0, -1.0] {
-        let step = pose.stride * side;
-        let lift = (pose.lift * side).max(0.0) * 2.5;
-        let top = hip + at(0.0, 2.9 * side, 0.0);
-        let foot = at(step, 3.1 * side, 2.2 + lift);
-        let knee = top.lerp(foot, 0.5) + at(1.4 + lift * 0.5, 0.0, 0.0);
-        rig.limb(top, knee, 3.0 * bulk, 2.5 * bulk, outfit.legs);
-        rig.limb(knee, foot, 2.5 * bulk, 2.3 * bulk, outfit.boots);
-        rig.limb(foot, foot + at(2.4, 0.0, -0.4), 2.2, 1.9, outfit.boots);
-    }
-
-    let chest = at(pose.lean * 0.9, 0.0, SHOULDER - 3.0 + up);
-    if who == Who::Shaman {
-        // A robe instead of visible legs.
-        rig.limb(at(0.0, 0.0, 4.5), chest, 6.6, 4.8, outfit.torso);
-        rig.limb(at(0.0, 0.0, 4.0), at(0.0, 0.0, 4.6), 6.9, 6.8, flat(GOLD));
+/// Leaf shape between two points, split into a lit and a shaded half.
+fn leaf(c: &mut Canvas, base: Point, tip: Point, width: i32, ramp: Ramp) {
+    let middle = ((base.0 + 2 * tip.0) / 3, (base.1 + 2 * tip.1) / 3);
+    let across = if (tip.0 - base.0).abs() > (tip.1 - base.1).abs() {
+        (0, width)
     } else {
-        rig.limb(hip, chest, 4.6 * bulk, 5.4 * bulk, outfit.torso);
-        // Tunic hem and belt.
-        rig.limb(
-            hip,
-            hip + at(0.0, 0.0, -2.5),
-            4.9 * bulk,
-            5.2 * bulk,
-            outfit.torso,
-        );
-        rig.limb(
-            hip + at(0.0, 0.0, 1.8),
-            hip + at(0.0, 0.0, 2.4),
-            5.1 * bulk,
-            5.1 * bulk,
-            flat(HAIR),
-        );
-        rig.dot(hip + at(5.2, 0.6, 2.2), (0, 0), GOLD[3]);
-    }
-    if who == Who::Player {
-        // Shoulder pads and a short scarf.
-        for side in [1.0, -1.0] {
-            rig.ball(chest + at(0.0, 5.4 * side, 2.6), 3.2, flat(LEATHER));
-        }
-        rig.limb(
-            chest + at(0.0, -2.0, 5.0),
-            chest + at(0.0, 2.0, 5.0),
-            3.6,
-            3.6,
-            flat(RED),
-        );
-        rig.limb(
-            chest + at(-3.5, -1.0, 4.5),
-            chest + at(-8.0 - pose.stride.abs() * 0.4, -2.0, 0.5 + pose.bob),
-            2.0,
-            1.0,
-            flat(RED),
-        );
-    }
-
-    for (side, hand) in [(1.0, right_hand(pose)), (-1.0, left_hand(pose))] {
-        let shoulder = at(pose.lean, 6.0 * side, SHOULDER - 1.0 + up);
-        let elbow = shoulder.lerp(hand, 0.55) + at(-0.8, 0.6 * side, -0.6);
-        rig.limb(shoulder, elbow, 2.7 * bulk, 2.2 * bulk, outfit.sleeves);
-        rig.limb(elbow, hand, 2.0 * bulk, 1.8 * bulk, outfit.skin);
-        rig.ball(hand, 2.2, outfit.skin);
-        if pose.glow && who != Who::Archer {
-            let ramp = if who == Who::Shaman { VIOLET } else { HOLY };
-            rig.ball(hand + at(1.5, 0.0, 1.5), 2.4, glowing(ramp, 0.4));
-        }
-    }
-
-    let head = at(pose.lean * 1.2 + 0.6, 0.0, SHOULDER + 7.6 + up);
-    draw_head(rig, who, head, view);
+        (width, 0)
+    };
+    c.poly(
+        &[
+            base,
+            add(middle, (-across.0, -across.1)),
+            tip,
+            add(middle, across),
+        ],
+        ramp[1],
+    );
+    c.poly(&[base, middle, tip, add(middle, across)], ramp[0]);
+    c.line(add(middle, (-across.0, -across.1)), tip, ramp[2]);
 }
 
-fn draw_head(rig: &mut Rig, who: Who, head: Point, view: View) {
-    let eyes = [at(6.2, 2.2, -0.6), at(6.2, -2.2, -0.6)];
-    match who {
-        Who::Player => {
-            rig.ball(head, 6.6, flat(SKIN));
-            let hair = flat(HAIR);
-            rig.ball(head + at(-3.0, 0.0, 1.8), 6.6, hair);
-            for (y, z) in [(-4.2, 4.4), (-1.5, 5.6), (1.5, 5.8), (4.2, 4.6)] {
-                rig.limb(
-                    head + at(-0.5, y, z),
-                    head + at(1.8, y * 0.9, z + 0.2),
-                    2.2,
-                    1.4,
-                    hair,
-                );
-            }
-            rig.limb(
-                head + at(-2.0, 0.0, 6.0),
-                head + at(-4.5, 1.5, 8.4),
-                2.2,
-                0.8,
-                hair,
-            );
-            if view == View::Front {
-                for eye in eyes {
-                    let eye = head + eye + at(0.0, 0.0, 2.4);
-                    // One pixel in, away from the line around the face.
-                    rig.dot(eye, (-1, 0), NIGHT[0]);
-                    rig.dot(eye, (-1, 1), NIGHT[0]);
-                }
-            }
-        }
-        Who::Goblin => {
-            rig.ball(head, 6.8, flat(GOBLIN));
-            for side in [1.0, -1.0] {
-                rig.limb(
-                    head + at(-0.5, 5.6 * side, 0.6),
-                    head + at(-2.5, 13.0 * side, 3.6),
-                    2.6,
-                    0.7,
-                    flat(GOBLIN),
-                );
-            }
-            rig.limb(
-                head + at(5.6, 0.0, -1.2),
-                head + at(9.2, 0.0, -2.6),
-                1.9,
-                1.0,
-                flat(GOBLIN),
-            );
-            // Red headband with a tail.
-            for step in -6..=6 {
-                let angle = step as f32 * 0.28;
-                let point = at(angle.cos() * 5.6, angle.sin() * 5.6, 3.4);
-                rig.ball(head + point, 1.9, flat(RED));
-            }
-            rig.limb(
-                head + at(-5.0, 0.0, 3.0),
-                head + at(-10.0, 1.0, 0.0),
-                1.8,
-                0.9,
-                flat(RED),
-            );
-            if view == View::Front {
-                for eye in eyes {
-                    rig.dot(head + eye, (0, 0), HOLY[2]);
-                    rig.dot(head + eye, (1, 0), RED[2]);
-                }
-                rig.dot(head + at(6.4, 1.4, -4.0), (0, 0), BONE[4]);
-                rig.dot(head + at(6.4, -1.4, -4.0), (0, 0), BONE[4]);
-            }
-        }
-        Who::Archer => {
-            rig.ball(head, 5.9, flat(BONE));
-            rig.ball(head + at(1.6, 0.0, -4.0), 3.6, flat(BONE));
-            let hood = rough(NIGHT, 0.12, 2.0);
-            rig.ball(head + at(-2.2, 0.0, 1.6), 7.2, hood);
-            rig.limb(
-                head + at(-3.0, 0.0, 5.0),
-                head + at(-9.5, 0.0, 3.0),
-                4.0,
-                1.0,
-                hood,
-            );
-            rig.limb(
-                head + at(-3.0, -4.0, -7.0),
-                head + at(-3.0, 4.0, -7.0),
-                4.2,
-                4.2,
-                hood,
-            );
-            if view == View::Front {
-                for eye in eyes {
-                    rig.dot(head + eye, (0, 0), CRYSTAL[3]);
-                    rig.dot(head + eye, (0, 1), NIGHT[0]);
-                    rig.dot(head + eye, (1, 0), NIGHT[0]);
-                }
-            }
-        }
-        Who::Shaman => {
-            rig.ball(head, 6.4, flat(GOBLIN));
-            let hood = flat(VIOLET);
-            rig.ball(head + at(-1.8, 0.0, 1.2), 7.2, hood);
-            // Bone mask.
-            rig.ball(head + at(3.2, 0.0, 0.4), 4.7, flat(BONE));
-            for (y, ramp) in [(-3.4, RED), (0.0, GOLD), (3.4, TEAL)] {
-                rig.limb(
-                    head + at(-0.5, y, 6.0),
-                    head + at(-3.5, y * 1.9, 14.0),
-                    1.6,
-                    1.0,
-                    flat(ramp),
-                );
-            }
-            if view == View::Front {
-                for eye in eyes {
-                    rig.dot(head + eye + at(1.4, 0.0, 0.6), (0, 0), FIRE[1]);
-                    rig.dot(head + eye + at(1.4, 0.0, 0.6), (0, 1), VIOLET[0]);
-                }
-                rig.dot(head + at(7.8, 0.0, 3.2), (0, 0), RED[2]);
-                rig.dot(head + at(7.8, 0.0, 3.2), (0, 1), RED[2]);
-            }
-        }
+fn goblin(c: &mut Canvas, p: &Pose) {
+    let club = |c: &mut Canvas| layer(c, |c| club(c, p));
+    goblin_arm(c, p, 1);
+    if p.behind {
+        club(c);
+        goblin_arm(c, p, 0);
     }
+    legs(c, p, GOBLIN[0], 2, GOBLIN);
+    let (x, y) = p.hip;
+    let (u, v) = p.neck;
+    let back = p.d >= 3;
+    c.poly(
+        &[
+            (u - 5, v),
+            (u + 5, v),
+            (x + 6, y),
+            (x + 4, y + 3),
+            (x - 4, y + 3),
+            (x - 6, y),
+        ],
+        GOBLIN[0],
+    );
+    c.poly(
+        &[
+            (u - 5, v),
+            (u + 3, v),
+            (x + 4, y),
+            (x + 2, y + 2),
+            (x - 4, y + 2),
+            (x - 6, y),
+        ],
+        GOBLIN[1],
+    );
+    if back {
+        c.poly(
+            &[(u - 5, v), (u + 5, v), (x + 6, y), (x - 6, y)],
+            LEATHER[0],
+        );
+        c.poly(
+            &[(u - 5, v), (u + 2, v), (x + 2, y), (x - 6, y)],
+            LEATHER[1],
+        );
+        c.poly(
+            &[(u - 5, v), (u - 3, v), (x - 4, y), (x - 6, y)],
+            LEATHER[2],
+        );
+    } else {
+        let turn = [0, 2, 4][p.d];
+        c.oval((x + turn - 1, y - 2), 2, 2, GOBLIN[2]);
+        c.poly(
+            &[
+                (u + 4 + turn / 2, v),
+                (u + 6, v),
+                (x + 7, y),
+                (x + 4 + turn / 2, y),
+            ],
+            LEATHER[0],
+        );
+        c.poly(
+            &[
+                (u - 6, v),
+                (u - 3 + turn / 2, v),
+                (x - 4 + turn, y),
+                (x - 7, y),
+            ],
+            LEATHER[1],
+        );
+        c.poly(
+            &[(u - 6, v), (u - 4, v), (x - 6, y), (x - 7, y)],
+            LEATHER[2],
+        );
+    }
+    c.rect((x - 6, y), 13, 2, BARK[0]);
+    c.rect((x - 6, y), 8, 1, BARK[2]);
+    let sway = p.wind.clamp(-2, 3);
+    let front = [0, 1, 2, 1, 0][p.d];
+    c.poly(
+        &[
+            (x + front - 3, y + 2),
+            (x + front + 3, y + 2),
+            (x + front + 3 - sway, y + 5),
+            (x + front - sway, y + 7),
+            (x + front - 3 - sway, y + 5),
+        ],
+        RED[0],
+    );
+    c.poly(
+        &[
+            (x + front - 3, y + 2),
+            (x + front + 1, y + 2),
+            (x + front + 1 - sway, y + 5),
+            (x + front - 3 - sway, y + 4),
+        ],
+        RED[1],
+    );
+    if !p.behind {
+        goblin_arm(c, p, 0);
+    }
+    layer(c, |c| goblin_head(c, p));
+    if !p.behind {
+        club(c);
+        layer(c, |c| goblin_hand(c, p.hands[0]));
+    }
+    c.outline(INK);
 }
 
-fn draw_weapon(rig: &mut Rig, weapon: Weapon, pose: &Pose) {
-    let hand = right_hand(pose) + at(0.8, 0.6, 0.0);
-    let toward = along(pose.grip, 1.0);
-    let across = along(pose.grip + 90.0, 1.0);
-    let wood = rough(LEATHER, 0.1, 2.0);
-    match weapon {
-        Weapon::Sword => {
-            rig.limb(
-                hand - toward * 3.0,
-                hand + toward * 2.0,
-                1.2,
-                1.2,
-                flat(LEATHER),
-            );
-            rig.ball(hand - toward * 3.6, 1.6, flat(GOLD));
-            let guard = hand + toward * 2.8;
-            rig.limb(
-                guard - across * 3.6,
-                guard + across * 3.6,
-                1.2,
-                1.2,
-                flat(GOLD),
-            );
-            let tip = hand + toward * 21.0;
-            rig.triangle(
-                [guard + across * 1.9, guard - across * 0.1, tip],
-                glowing(STEEL, 0.55),
-            );
-            rig.triangle(
-                [guard - across * 1.9, guard + across * 0.1, tip],
-                glowing(STEEL, 0.2),
-            );
-            rig.limb(guard, hand + toward * 16.0, 1.3, 0.9, glowing(STEEL, 0.3));
-        }
-        Weapon::Bow => {
-            // The bow stays upright in front of the hand.
-            let center = hand + along(pose.grip * 0.35, 1.5);
-            let mut last = None;
-            for step in -8..=8 {
-                let t = step as f32 / 8.0;
-                let point = center + at(4.6 * (1.0 - t * t), 0.0, t * 13.5);
-                if let Some(last) = last {
-                    rig.limb(last, point, 1.3, 1.3, flat(LEATHER));
-                }
-                last = Some(point);
-            }
-            let (low, high) = (center + at(0.0, 0.0, -13.0), center + at(0.0, 0.0, 13.0));
-            let pull = if pose.right_arm > 60.0 { -5.0 } else { -0.5 };
-            let middle = center + at(pull, 0.0, 0.0);
-            rig.limb(low, middle, 0.5, 0.5, flat(BONE));
-            rig.limb(middle, high, 0.5, 0.5, flat(BONE));
-            rig.ball(center + at(4.6, 0.0, 0.0), 1.8, flat(GOLD));
-        }
-        Weapon::Staff => {
-            let (low, high) = (hand - toward * 14.0, hand + toward * 14.0);
-            rig.limb(low, high, 1.2, 1.4, rough(BONE, 0.1, 2.0));
-            for side in [1.0, -1.0] {
-                rig.limb(
-                    high,
-                    high + toward * 3.0 + across * 3.4 * side,
-                    1.2,
-                    0.9,
-                    flat(GOLD),
-                );
-                rig.limb(
-                    high + toward * 3.0 + across * 3.4 * side,
-                    high + toward * 7.0 + across * 1.8 * side,
-                    0.9,
-                    0.7,
-                    flat(GOLD),
-                );
-            }
-            rig.ball(high + toward * 3.8, 2.5, glowing(HOLY, 0.3));
-        }
-        Weapon::Spear => {
-            let (low, high) = (hand - toward * 15.0, hand + toward * 13.0);
-            rig.limb(low, high, 1.2, 1.2, flat(CRYSTAL_WOOD));
-            rig.ball(high, 2.2, flat(GOLD));
-            for side in [1.0, -1.0] {
-                rig.limb(
-                    high,
-                    high - toward * 1.0 + across * 5.0 * side,
-                    1.4,
-                    0.5,
-                    flat(SCALE),
-                );
-            }
-            let tip = high + toward * 11.0;
-            rig.triangle(
-                [high + across * 2.8, high - across * 0.1, tip],
-                glowing(FIRE, 0.2),
-            );
-            rig.triangle(
-                [high - across * 2.8, high + across * 0.1, tip],
-                glowing(FIRE, 0.0),
-            );
-        }
-        Weapon::Club => {
-            let end = hand + toward * 13.0;
-            rig.limb(hand - toward * 3.0, end, 1.3, 3.4, wood);
-            for (reach, side) in [(9.0, 1.0), (12.0, -1.0), (13.0, 1.0)] {
-                let base = hand + toward * reach;
-                rig.limb(base, base + across * 4.6 * side, 1.1, 0.4, flat(BONE));
-            }
-        }
-        Weapon::Totem => {
-            let (low, high) = (hand - toward * 13.0, hand + toward * 13.0);
-            rig.limb(low, high, 1.2, 1.3, wood);
-            rig.ball(high + toward * 2.5, 3.6, flat(BONE));
-            for side in [1.0, -1.0] {
-                rig.limb(
-                    high + toward * 3.0 + across * 2.5 * side,
-                    high + toward * 7.0 + across * 5.5 * side,
-                    1.3,
-                    0.5,
-                    flat(BONE),
-                );
-            }
-            rig.dot(high + toward * 2.5 + at(3.2, 1.2, 0.0), (0, 0), VIOLET[4]);
-            rig.dot(high + toward * 2.5 + at(3.2, -1.2, 0.0), (0, 0), VIOLET[4]);
-        }
+fn goblin_hand(c: &mut Canvas, (x, y): Point) {
+    c.stamp(
+        (x - 3, y - 3),
+        &["..111.", ".13321", "133221", "132221", "122211", ".1111."],
+        &[INK, GOBLIN[0], GOBLIN[1], GOBLIN[2]],
+    );
+}
+
+fn goblin_arm(c: &mut Canvas, p: &Pose, i: usize) {
+    let from = shoulder(p, i);
+    let hand = p.hands[i];
+    link(c, from, hand, 2, GOBLIN[0]);
+    link(c, add(from, (-1, -1)), add(hand, (-1, -1)), 1, GOBLIN[1]);
+    let wrist = ((from.0 + 2 * hand.0) / 3, (from.1 + 2 * hand.1) / 3);
+    c.oval(wrist, 2, 2, LEATHER[0]);
+    c.oval(add(wrist, (-1, -1)), 1, 1, LEATHER[1]);
+    goblin_hand(c, hand);
+}
+
+fn club(c: &mut Canvas, p: &Pose) {
+    if p.f == 17 {
+        smear(c, p, p.hands[0], p.blade, 21, BONE);
+    }
+    let at = turned(p.hands[0], p.blade);
+    if p.f == 24 {
+        c.poly(&[at(2, -6), at(25, 0), at(2, 6)], BONE[2]);
+    }
+    let mut panel = |points: &[Point], color| {
+        c.poly(
+            &points.iter().map(|&(u, v)| at(u, v)).collect::<Vec<_>>(),
+            color,
+        );
+    };
+    panel(
+        &[
+            (-5, -1),
+            (5, -2),
+            (12, -5),
+            (18, -5),
+            (21, -2),
+            (21, 2),
+            (18, 5),
+            (12, 5),
+            (5, 2),
+            (-5, 1),
+        ],
+        BARK[0],
+    );
+    panel(
+        &[
+            (-5, -1),
+            (5, -2),
+            (12, -5),
+            (18, -5),
+            (20, -2),
+            (19, 1),
+            (12, 2),
+            (5, 0),
+        ],
+        BARK[1],
+    );
+    panel(&[(6, -2), (12, -5), (18, -5), (18, -3), (12, -3)], BARK[2]);
+    panel(&[(9, -4), (11, -5), (11, 5), (9, 4)], STEEL[0]);
+    panel(&[(9, -4), (11, -5), (11, 0), (9, 0)], STEEL[1]);
+    for (u, v) in [(14, -6), (18, -5), (21, 0), (18, 5), (14, 6)] {
+        let (x, y) = at(u, v);
+        c.rect((x - 1, y - 1), 2, 2, BONE[1]);
+        c.dot((x - 1, y - 1), BONE[2]);
     }
 }
 
-/// Dark shaft of the dragon spear.
-const CRYSTAL_WOOD: crate::palette::Ramp = crate::palette::CINDER;
+#[rustfmt::skip]
+fn goblin_head(c:&mut Canvas,p:&Pose) {
+    let (x,y)=p.neck;
+    let flap=p.wind.clamp(-3,4);
+    let stream=if p.running() {5} else {0};
+    // Knotted ends of the bandana.
+    let knot=add(p.neck,[(7,-9),(-7,-9),(-8,-9),(-4,-8),(0,-8)][p.d]);
+    let side=if p.d==0 {1} else {-1};
+    let tails=|c:&mut Canvas| {
+        for (dx,dy) in [(7,2),(4,7)] {
+            let tip=add(knot,(side*(dx+stream/2),dy-stream/2-flap/2));
+            c.poly(&[knot,add(tip,(0,-2)),tip,add(knot,(0,2))],RED[0]);
+            c.poly(&[knot,add(tip,(0,-2)),add(knot,(0,1))],RED[1]);
+        }
+        c.oval(knot,2,1,RED[1]);
+        c.rect(add(knot,(-1,-1)),2,1,RED[2]);
+    };
+    if p.d<3 { tails(c); }
+    let ear=|c:&mut Canvas,base:i32,tip:i32,rise:i32| {
+        let end=(x+tip,y-rise+flap);
+        c.poly(&[(x+base,y-9),end,(x+(base+tip)/2,y-4),(x+base,y-3)],GOBLIN[0]);
+        c.poly(&[(x+base,y-9),end,(x+base,y-6)],GOBLIN[1]);
+        c.line((x+base,y-9),end,GOBLIN[2]);
+        if p.d<3 { c.line((x+base,y-6),(x+(base+2*tip)/3,y-7+flap/2),RED[0]); }
+    };
+    match p.d {
+        0|4=>{ ear(c,-6,-18,10); ear(c,6,18,10); }
+        1=>ear(c,6,15,12),
+        3=>{ ear(c,-6,-17,9); ear(c,6,14,11); }
+        _=>{}
+    }
+    let colors=&[INK,GOBLIN[0],GOBLIN[1],GOBLIN[2],RED[0],RED[1],RED[2],BONE[1],BONE[2],GOLD[2]];
+    c.stamp((x-8,y-14),&[
+        ".....5555555.....",
+        "...55666665554...",
+        "..5566666555544..",
+        ".555666555555544.",
+        ".555555555555444.",
+        ".444444444444444.",
+    ],colors);
+    let face:&[&str]=match p.d {
+        0=>&[
+            ".220022222220011.",
+            ".229900222009911.",
+            ".229902333209911.",
+            "..22223333122211.",
+            "..28221331122811.",
+            "..27000000000711.",
+            "...222222222111..",
+            ".....2221111.....",
+        ],
+        1=>&[
+            ".122200222222001.",
+            ".122299002220099.",
+            ".122299022333099.",
+            "..12222222333322.",
+            "..11228222133128.",
+            "..1122700000007..",
+            "...11222222221...",
+            ".....1112222.....",
+        ],
+        2=>&[
+            ".112222222001221....",
+            ".1122222229900233...",
+            ".11222222299022333..",
+            "..112222222222333321",
+            "..1122222822221111..",
+            "...1122227000007....",
+            "....112222222221....",
+            "......11122222......",
+        ],
+        _=>&[
+            ".112222222222111.",
+            ".112222222222111.",
+            ".111222222221111.",
+            "..1112222222111..",
+            "..1111222211111..",
+            "...11111111111...",
+            ".....1111111.....",
+        ],
+    };
+    c.stamp((x-8,y-8),face,colors);
+    if p.blinking() {
+        let eyes:&[Point]=match p.d {
+            0=>&[(-5,3),(3,3)],1=>&[(-3,3),(5,3)],2=>&[(2,3)],_=>&[],
+        };
+        for &(a,w) in eyes {
+            c.rect((x+a,y-7),w,2,GOBLIN[1]);
+            c.rect((x+a,y-6),w,1,INK);
+        }
+    }
+    match p.d {
+        1=>ear(c,-5,-18,9),
+        2=>ear(c,-1,-15,11),
+        3=>{
+            c.stamp((x+7,y-5),&["22.","232","11."],colors);
+            tails(c);
+        }
+        4=>tails(c),
+        _=>{}
+    }
+}
+
+fn archer(c: &mut Canvas, p: &Pose) {
+    let bow = |c: &mut Canvas| {
+        layer(c, |c| {
+            bow(c, p, bow_angle(p), [BARK, BLUE]);
+        })
+    };
+    if p.d < 3 {
+        cape(c, p);
+        quiver(c, p);
+    }
+    bone_arm(c, p, 1);
+    if p.behind {
+        bow(c);
+        bone_arm(c, p, 0);
+    }
+    legs(c, p, BONE[1], 1, LEATHER);
+    let (x, y) = p.hip;
+    let (u, v) = p.neck;
+    // Ribs over a dark hollow, then a ragged kilt.
+    c.poly(&[(u - 4, v), (u + 4, v), (x + 3, y), (x - 3, y)], INK);
+    let turn = [0, 1, 2, 0, 0][p.d];
+    for j in 0..3 {
+        let row = v + 2 + j * 2;
+        c.line(
+            (u + turn - 4 + j / 2, row),
+            (u + turn + 3 - j / 2, row),
+            BONE[1],
+        );
+        c.line((u + turn - 4 + j / 2, row), (u + turn - 2, row), BONE[2]);
+    }
+    c.line((u + turn, v + 1), (x + turn, y), BONE[1]);
+    let sway = p.wind.clamp(-2, 3);
+    c.poly(
+        &[
+            (x - 4, y),
+            (x + 4, y),
+            (x + 5 - sway, y + 4),
+            (x + 2 - sway, y + 3),
+            (x - sway, y + 5),
+            (x - 3 - sway, y + 3),
+            (x - 5 - sway, y + 4),
+        ],
+        BLUE[0],
+    );
+    c.poly(
+        &[
+            (x - 4, y),
+            (x + 1, y),
+            (x + 1 - sway, y + 3),
+            (x - 3 - sway, y + 2),
+            (x - 5 - sway, y + 3),
+        ],
+        BLUE[1],
+    );
+    c.rect((x - 4, y - 1), 9, 2, LEATHER[0]);
+    c.rect((x - 4, y - 1), 6, 1, LEATHER[2]);
+    if !p.behind {
+        bone_arm(c, p, 0);
+    }
+    if p.d >= 3 {
+        cape(c, p);
+        quiver(c, p);
+    }
+    layer(c, |c| hood(c, p));
+    if !p.behind {
+        bow(c);
+        layer(c, |c| fist(c, p.hands[0], 2));
+        if (27..31).contains(&p.f) {
+            layer(c, |c| fist(c, p.hands[1], 2));
+        }
+    }
+    c.outline(INK);
+}
+
+fn bone_arm(c: &mut Canvas, p: &Pose, i: usize) {
+    let from = shoulder(p, i);
+    let hand = p.hands[i];
+    link(c, from, hand, 1, BONE[1]);
+    c.line(add(from, (0, 1)), add(hand, (0, 1)), BONE[0]);
+    c.oval(from, 2, 2, BLUE[0]);
+    c.oval(add(from, (-1, -1)), 1, 1, BLUE[1]);
+    let wrist = ((from.0 + 2 * hand.0) / 3, (from.1 + 2 * hand.1) / 3);
+    c.oval(wrist, 2, 2, BLUE[0]);
+    c.oval(add(wrist, (-1, -1)), 1, 1, BLUE[1]);
+    fist(c, hand, 2);
+}
+
+fn cape(c: &mut Canvas, p: &Pose) {
+    let (x, y) = p.neck;
+    let forward = [0, 8, 10, 8, 0][p.d];
+    let trail = forward * if p.running() { 13 } else { 4 } / 10 + p.wind * forward / 10;
+    let rise = if p.running() { 4 + p.wind } else { 0 };
+    let flare = if p.d == 2 { 4 } else { 7 } + p.wind.abs() / 2;
+    let hem = y + 15 - rise;
+    c.poly(
+        &[
+            (x - 5, y),
+            (x + 5, y),
+            (x + flare - trail, hem - 1),
+            (x + flare / 2 - trail, hem - 3),
+            (x - trail, hem + 1),
+            (x - flare / 2 - trail, hem - 2),
+            (x - flare - trail, hem),
+        ],
+        BLUE[0],
+    );
+    if p.d > 0 {
+        c.poly(
+            &[
+                (x - 5, y),
+                (x + 1, y),
+                (x - trail, hem - 1),
+                (x - flare / 2 - trail, hem - 4),
+                (x - flare - trail, hem - 2),
+            ],
+            BLUE[1],
+        );
+        c.poly(
+            &[
+                (x - 5, y),
+                (x - 3, y),
+                (x - flare + 2 - trail, hem - 5),
+                (x - flare - trail, hem - 3),
+            ],
+            BLUE[2],
+        );
+    }
+}
+
+fn quiver(c: &mut Canvas, p: &Pose) {
+    if p.d == 0 {
+        return;
+    }
+    let (x, y) = add(p.neck, [(0, 0), (-8, 2), (-9, 3), (-3, 3), (2, 3)][p.d]);
+    layer(c, |c| {
+        link(c, (x, y), (x + 3, y + 8), 2, LEATHER[0]);
+        link(c, (x - 1, y), (x + 2, y + 7), 1, LEATHER[1]);
+        c.rect((x - 2, y - 1), 5, 2, GOLD[1]);
+        c.rect((x - 2, y - 1), 3, 1, GOLD[2]);
+        for (dx, ramp) in [(-3, RED), (1, BONE)] {
+            c.rect((x + dx, y - 6), 3, 4, ramp[1]);
+            c.rect((x + dx, y - 6), 1, 4, ramp[2]);
+        }
+    });
+}
+
+#[rustfmt::skip]
+fn hood(c:&mut Canvas,p:&Pose) {
+    let (x,y)=p.neck;
+    let front=[
+        "........33.......",
+        "......23322......",
+        "....2333222221...",
+        "...233322222211..",
+        "..23332222222211.",
+        "..23322222222211.",
+    ];
+    let turned=[
+        ".....33..........",
+        "....23332........",
+        "....233322222....",
+        "...23332222221...",
+        "..2333222222221..",
+        ".23332222222221..",
+    ];
+    let face:&[&str]=match p.d {
+        0=>&[
+            ".2332211111222211",
+            ".2210000000001211",
+            ".2205666655540211",
+            ".2205000500050211",
+            ".2205870508750211",
+            ".2205770507750211",
+            ".2214555055541211",
+            "..220455555401211",
+            "..222050505002111",
+            "...2221111122111.",
+            ".....22222111....",
+        ],
+        1=>&[
+            ".2332222111111211",
+            ".2322211000000011",
+            ".2322215666665501",
+            ".2322215000500001",
+            ".2222215087508701",
+            ".2222215077507701",
+            ".2222114555505501",
+            "..222110455555411",
+            "..22221105050501.",
+            "...2222111111111.",
+            ".....222221111...",
+        ],
+        2=>&[
+            ".233222222221111.",
+            ".232222222110000.",
+            ".232222222156665.",
+            ".232222222150005.",
+            ".222222222150875.",
+            ".222222222150775.",
+            ".222222221145550.",
+            "..22222221105555.",
+            "..22222211100505.",
+            "...22222211111...",
+            ".....222221111...",
+        ],
+        _=>&[
+            ".2333222212222111",
+            ".2332222212222111",
+            ".2332222211222111",
+            ".2322222221221111",
+            ".2322222221221111",
+            ".2222222221221111",
+            ".2222222222211111",
+            "..22222222211111.",
+            "..22222222111111.",
+            "...222221111111..",
+            ".....111111111...",
+        ],
+    };
+    let colors=&[INK,BLUE[0],BLUE[1],BLUE[2],BONE[0],BONE[1],BONE[2],FROST[1],FROST[2]];
+    // The empty point of the hood drags behind the head.
+    if (1..4).contains(&p.d) {
+        let tip=(x-10-if p.running() {4} else {0},y-13+p.wind.clamp(-3,4));
+        c.poly(&[(x-3,y-17),tip,(x-7,y-9)],BLUE[1]);
+        c.line((x-3,y-17),tip,BLUE[2]);
+        c.line(tip,(x-7,y-9),BLUE[0]);
+    }
+    c.stamp((x-8,y-16),if matches!(p.d,0|4) {&front} else {&turned},colors);
+    c.stamp((x-8,y-10),face,colors);
+    if p.blinking() {
+        let eyes:&[i32]=match p.d {0=>&[-3,1],1=>&[0,4],2=>&[4],_=>&[]};
+        for &a in eyes {
+            c.rect((x+a,y-6),3,1,INK);
+            c.rect((x+a,y-5),3,1,FROST[0]);
+        }
+    }
+}
+
+fn shaman(c: &mut Canvas, p: &Pose) {
+    let staff = |c: &mut Canvas| layer(c, |c| skull_staff(c, p));
+    sleeve(c, p, 1);
+    if p.behind {
+        staff(c);
+        sleeve(c, p, 0);
+    }
+    legs(c, p, NIGHT[1], 2, LEATHER);
+    robe(c, p);
+    if !p.behind {
+        sleeve(c, p, 0);
+    }
+    plumes(c, p);
+    layer(c, |c| mask(c, p));
+    if !p.behind {
+        staff(c);
+        layer(c, |c| fist(c, p.hands[0], 3));
+    }
+    c.outline(INK);
+}
+
+fn robe(c: &mut Canvas, p: &Pose) {
+    let (x, y) = p.neck;
+    let forward = [0, 8, 10, 8, 0][p.d];
+    let trail = forward * if p.running() { 5 } else { 1 } / 10 + p.wind / 2;
+    let center = p.hip.0 - trail;
+    let ground = p.feet[0].1.max(p.feet[1].1) - 1;
+    let flare = if p.d == 2 { 8 } else { 9 } + i32::from(p.f == 37);
+    // Five waves along the edge travel with the step.
+    let cloth = |lift: i32, left: i32, right: i32| {
+        let mut points = vec![(x - 4 * left / 9, y), (x + 4 * right / 9, y)];
+        for j in (0..=4).rev() {
+            let wave = [0, 1, 0, -1][(j as usize + p.f / 2) % 4];
+            points.push((center - left + (left + right) * j / 4, ground - lift + wave));
+        }
+        points
+    };
+    c.poly(&cloth(0, flare, flare), GOLD[0]);
+    c.poly(&cloth(0, flare, flare / 2), GOLD[1]);
+    c.poly(&cloth(3, flare, flare), VIOLET[0]);
+    c.poly(&cloth(3, flare, flare / 3), VIOLET[1]);
+    c.poly(
+        &[
+            (x - 4, y + 1),
+            (x - 2, y + 1),
+            (center - flare + 3, ground - 5),
+            (center - flare + 1, ground - 4),
+        ],
+        VIOLET[2],
+    );
+    c.line((x, y + 5), (center - 1, ground - 4), VIOLET[0]);
+    let (u, v) = p.hip;
+    c.rect((u - 5, v - 2), 11, 2, GOLD[0]);
+    c.rect((u - 5, v - 2), 7, 1, GOLD[1]);
+    if p.d < 3 {
+        let side = [0, 2, 4][p.d];
+        c.rect((u + side - 1, v - 3), 3, 3, BONE[1]);
+        c.rect((u + side - 1, v - 3), 2, 1, BONE[2]);
+        c.rect((u + side - 1, v), 2, 4, RED[1]);
+    }
+}
+
+fn sleeve(c: &mut Canvas, p: &Pose, i: usize) {
+    let from = shoulder(p, i);
+    let hand = p.hands[i];
+    let cuff = ((from.0 + 3 * hand.0) / 4, (from.1 + 3 * hand.1) / 4);
+    let drop = add(cuff, (-p.wind.clamp(-2, 2), 5));
+    c.poly(
+        &[
+            add(from, (-2, -2)),
+            add(from, (2, -2)),
+            add(cuff, (3, -2)),
+            add(drop, (2, 0)),
+            add(drop, (-2, 0)),
+            add(cuff, (-3, -1)),
+        ],
+        VIOLET[0],
+    );
+    link(c, from, cuff, 2, VIOLET[1]);
+    c.line(add(from, (-1, -2)), add(cuff, (-1, -2)), VIOLET[2]);
+    c.line(add(drop, (-2, 0)), add(drop, (2, 0)), GOLD[1]);
+    fist(c, hand, 3);
+}
+
+fn plumes(c: &mut Canvas, p: &Pose) {
+    let (x, y) = p.neck;
+    let lean =
+        [0, -4, -7, -4, 0][p.d] - p.wind - if p.running() { [0, 3, 4, 3, 0][p.d] } else { 0 };
+    for (base, dx, height, ramp) in [
+        (-5, -12, 20, TEAL),
+        (5, 12, 20, TEAL),
+        (-3, -6, 25, GOLD),
+        (3, 6, 25, GOLD),
+        (0, 0, 28, RED),
+    ] {
+        let base = if p.d == 2 { base / 2 - 2 } else { base };
+        let dx = if p.d == 2 { dx * 2 / 3 } else { dx };
+        layer(c, |c| {
+            leaf(
+                c,
+                (x + base, y - 12),
+                (x + dx + lean, y - height + lean.abs() / 3),
+                2,
+                ramp,
+            )
+        });
+    }
+}
+
+#[rustfmt::skip]
+fn mask(c:&mut Canvas,p:&Pose) {
+    let (x,y)=p.neck;
+    let rows:&[&str]=match p.d {
+        0=>&[
+            "....222222222....",
+            "..2233332222211..",
+            ".223332222222211.",
+            ".225666666655411.",
+            ".226666666555511.",
+            ".226666676655411.",
+            ".226000070000511.",
+            ".226033070330411.",
+            ".226600066000411.",
+            ".225666666655411.",
+            ".225776666677411.",
+            ".225566666654411.",
+            ".221560606054111.",
+            "..2155050504411..",
+            "...22455554411...",
+            "......44444......",
+        ],
+        1=>&[
+            "....222222222....",
+            "..2233332222211..",
+            ".223332222222211.",
+            ".222256666666551.",
+            ".222266666666551.",
+            ".222266666676551.",
+            ".222260000700051.",
+            ".222260330703351.",
+            ".222266000660041.",
+            ".222256666666541.",
+            ".222257766667741.",
+            ".222255666666541.",
+            ".222115606060411.",
+            "..2211550505041..",
+            "...22114555541...",
+            "........44444....",
+        ],
+        2=>&[
+            "....222222222......",
+            "..2233332222221....",
+            ".223332222222221...",
+            ".233222221566666...",
+            ".232222221666675...",
+            ".222222221666676...",
+            ".222222221600006...",
+            ".222222221603306...",
+            ".2222222216600066..",
+            ".22222221156666665.",
+            ".22222221157766665.",
+            "..2222221155666654.",
+            "..222222115060605..",
+            "...22221115050504..",
+            "....22211145555....",
+            "..........44444....",
+        ],
+        _=>&[
+            "....222222222....",
+            "..2233332222211..",
+            ".223332222222211.",
+            ".233322222222211.",
+            ".233222222222211.",
+            ".232222222222111.",
+            ".888888888888888.",
+            ".777777777777777.",
+            ".222222222222111.",
+            ".222222222222111.",
+            ".222222222222111.",
+            ".222222222221111.",
+            "..2222222221111..",
+            "..2222222221111..",
+            "...22222211111...",
+            ".....1111111.....",
+        ],
+    };
+    let paint=if p.d<3 {RED[1]} else {GOLD[0]};
+    c.stamp((x-8,y-15),rows,&[
+        INK,VIOLET[0],VIOLET[1],VIOLET[2],BONE[0],BONE[1],BONE[2],paint,GOLD[1],
+    ]);
+    if p.d==3 { c.stamp((x+6,y-9),&["66.","665","655","654","55.","4.."],&[INK,INK,INK,INK,BONE[0],BONE[1],BONE[2]]); }
+    if p.blinking() {
+        let eyes:&[Point]=match p.d {0=>&[(-3,2),(2,2)],1=>&[(-1,2),(4,2)],2=>&[(4,2)],_=>&[]};
+        for &(a,w) in eyes { c.rect((x+a,y-8),w,1,VIOLET[0]); }
+    }
+}
+
+fn skull_staff(c: &mut Canvas, p: &Pose) {
+    let angle = match p.f {
+        14..=26 | 42.. => p.blade,
+        27..=32 => [14, 17, 6, -34, -58][p.d],
+        35..=36 => [-125, -130, -62, -60, -60][p.d],
+        37..=38 => [-118, 12, -36, -48, -105][p.d],
+        40..=41 if p.d < 2 => -132,
+        _ => [-105, -112, -74, -74, -81][p.d] + p.wind,
+    };
+    if p.f == 17 {
+        smear(c, p, p.hands[0], angle, 22, VIOLET);
+    }
+    let at = turned(p.hands[0], angle);
+    let (x, y) = at(19, 0);
+    if (35..=37).contains(&p.f) {
+        let r = [6, 7, 9][p.f - 35];
+        c.poly(
+            &[
+                (x, y - r),
+                (x + r / 2, y - r / 2),
+                (x + r, y),
+                (x + r / 2, y + r / 2),
+                (x, y + r),
+                (x - r / 2, y + r / 2),
+                (x - r, y),
+                (x - r / 2, y - r / 2),
+            ],
+            VIOLET[1],
+        );
+        c.poly(
+            &[
+                (x, y + 1 - r),
+                (x + r - 1, y),
+                (x, y + r - 1),
+                (x + 1 - r, y),
+            ],
+            VIOLET[2],
+        );
+    }
+    c.poly(&[at(-10, -1), at(16, -1), at(16, 1), at(-10, 1)], BARK[0]);
+    c.poly(&[at(-10, -1), at(16, -1), at(16, 0), at(-10, 0)], BARK[2]);
+    c.oval(at(12, 0), 2, 1, GOLD[1]);
+    // Two charms swing below the head of the staff.
+    let string = at(12, 0);
+    for (side, ramp) in [(-3, RED), (3, TEAL)] {
+        leaf(
+            c,
+            string,
+            add(string, (side - p.wind.clamp(-2, 2), 7)),
+            1,
+            ramp,
+        );
+    }
+    c.stamp(
+        (x - 5, y - 5),
+        &[
+            "3.........3",
+            "33.22222.13",
+            ".3222222113",
+            "..32222211.",
+            "..30020011.",
+            "..34024011.",
+            "..22202211.",
+            "...222211..",
+            "...20201...",
+            "...20201...",
+        ],
+        &[INK, BONE[0], BONE[1], BONE[2], VIOLET[2]],
+    );
+}
+
+fn scarf(c: &mut Canvas, p: &Pose) {
+    let (x, y) = p.neck;
+    let side = if p.d == 0 { 1 } else { -1 };
+    let running = (6..14).contains(&p.f);
+    let length = if running {
+        23
+    } else if p.f >= 42 {
+        9
+    } else {
+        16
+    };
+    let height = if running { 1 } else { 6 };
+    let mut last = (x, y);
+    for j in 1..=length {
+        let t = j as f32 / length as f32;
+        let wave = (t * 7. + p.f as f32 * 0.8).sin() * 2.2;
+        let end = if p.f >= 42 {
+            (x + side * j, y + j + 2)
+        } else {
+            (
+                x + side * j,
+                y + ((height as f32 + wave - p.wind as f32) * t).round() as i32,
+            )
+        };
+        let w = if j < length - 3 { 4 } else { length - j + 1 };
+        c.line(add(last, (0, 3)), add(end, (0, w - 1)), RED[0]);
+        c.rect(end, 1, w, RED[0]);
+        c.rect(
+            end,
+            1,
+            (w - 1).max(1),
+            if j + 2 == length { RED[2] } else { RED[1] },
+        );
+        last = end;
+    }
+}
+
+#[rustfmt::skip]
+fn hair(c:&mut Canvas,p:&Pose) {
+    let (x,y)=p.neck;
+    let colors=&[INK,HAIR[0],HAIR[1],HAIR[2],SKIN[0],SKIN[1],SKIN[2]];
+    let rows:&[&str]=match p.d {
+        0=>&[
+            ".....22222.......",
+            "...233332222221..",
+            "..233222233221...",
+            ".232222222222221.",
+            "2233222222222211.",
+            ".2221222212222111",
+            "22111221111222111",
+            ".114121444411211.",
+            ".114416666641111.",
+            ".155666666665511.",
+            "45150066666005454",
+            "45150066666005454",
+            ".415566666655514.",
+            "...45555555554...",
+            ".....4444444.....",
+        ],
+        1=>&[
+            ".....222222......",
+            "...2333322222221.",
+            "..2332222332221..",
+            ".2322222222222221",
+            "2233222222222221.",
+            ".2222221222212221",
+            "22221111222111221",
+            ".111211112144411.",
+            "1111111414666651.",
+            ".1145515566666651",
+            ".1145515006666005",
+            "..114415006666005",
+            "...1114556666655.",
+            ".....1455555554..",
+            ".......444444....",
+        ],
+        2=>&[
+            ".....22222.......",
+            "...233332222221..",
+            "..233222233221...",
+            ".232222222222222.",
+            "2233222222222221.",
+            ".2222222212222221",
+            "2222111221112221.",
+            ".111221111111211.",
+            "111111114511144..",
+            ".111111455515665.",
+            ".111111455510065.",
+            "..11111144150066.",
+            "...1111111455665.",
+            ".....1111145555..",
+            ".........44444...",
+        ],
+        _=>&[
+            ".....222222......",
+            "...233332222221..",
+            "..233222233221...",
+            ".232222222222222.",
+            "2233222222222221.",
+            ".2222221222222211",
+            "2222111222221221.",
+            ".1122212222111211",
+            "1112211221112211.",
+            ".1111111111122111",
+            ".111211112111111.",
+            "..11211112111111.",
+            "...111111111111..",
+            "....11.11111.1...",
+        ],
+    };
+    c.stamp((x-8,y-15),rows,colors);
+    if p.d==3 { c.stamp((x+4,y-6),&[".45","455","44."],colors); }
+    c.stamp((x-8,y-18+p.hair),&[
+        "....222..........",
+        ".....2332..2222..",
+        "..332223322221...",
+        "...233332222221..",
+        "..233222222......",
+    ],colors);
+    if p.d<3 {
+        c.stamp((x-10,y-10),&["..22","1221",".11."],colors);
+    }
+    if p.d<=2 && (p.f==4 || p.f>=40) {
+        let eyes:&[i32]=match p.d {0=>&[-4,3],1=>&[0,6],_=>&[4]};
+        for a in eyes { c.rect((x+a,y-5),2,1,SKIN[2]); }
+    }
+}
+
+/// Trail of a swing that ends at the given angle.
+fn smear(c: &mut Canvas, p: &Pose, (x, y): Point, angle: i32, reach: i32, ramp: Ramp) {
+    let (s, k) = (angle as f32).to_radians().sin_cos();
+    let turn = if p.d == 0 { 1. } else { -1. };
+    for (width, shade) in [(9, 1), (3, 2)] {
+        let arc = |j: i32, inner: bool| {
+            let a = j as f32 * 0.18;
+            let r = (reach + 3) as f32
+                - 0.6 * j as f32
+                - if inner {
+                    width as f32 * (6 - j) as f32 / 6.
+                } else {
+                    0.
+                };
+            (
+                x + (r * (k * a.cos() - s * turn * a.sin())).round() as i32,
+                y + (r * (s * a.cos() + k * turn * a.sin())).round() as i32,
+            )
+        };
+        let sweep: Vec<_> = (0..=6)
+            .map(|j| arc(j, false))
+            .chain((0..6).rev().map(|j| arc(j, true)))
+            .collect();
+        c.poly(&sweep, ramp[shade]);
+    }
+}
+
+fn bow_angle(p: &Pose) -> i32 {
+    if (27..33).contains(&p.f) {
+        [80, 28, 0, -28, -52][p.d]
+    } else {
+        [-199, -213, -19, -22, -25][p.d]
+    }
+}
+
+fn bow(c: &mut Canvas, p: &Pose, angle: i32, [wood, grip]: [Ramp; 2]) {
+    let shooting = (27..33).contains(&p.f);
+    let point = turned(p.hands[0], angle);
+    let mut panel = |points: &[Point], color| {
+        c.poly(
+            &points.iter().map(|&(u, v)| point(u, v)).collect::<Vec<_>>(),
+            color,
+        )
+    };
+    for side in [-1, 1] {
+        panel(
+            &[
+                (0, 0),
+                (-1, side * 5),
+                (-5, side * 9),
+                (-5, side * 12),
+                (-3, side * 9),
+                (1, side * 6),
+                (1, 0),
+            ],
+            wood[1],
+        );
+        panel(
+            &[(1, 0), (1, side * 6), (-3, side * 9), (0, side * 5)],
+            if wood == LEATHER { GOLD[1] } else { wood[2] },
+        );
+    }
+    let draw = if shooting && p.f < 31 {
+        p.hands[1]
+    } else {
+        point(-5, 0)
+    };
+    for side in [-1, 1] {
+        c.line(point(-5, side * 11), draw, BONE[1]);
+        c.oval(point(-5, side * 11), 1, 1, GOLD[2]);
+        c.oval(point(0, side * 4), 1, 1, grip[2]);
+    }
+    if shooting && p.f < 31 {
+        let n = 13 - (p.f as i32 - 27) * 2;
+        let tip = point(n, 0);
+        c.line(draw, tip, BONE[2]);
+        c.poly(&[tip, point(n - 4, -2), point(n - 4, 2)], STEEL[2]);
+    }
+}
+
+fn equip(c: &mut Canvas, p: &Pose, kind: usize) {
+    let (x, y) = p.hands[0];
+    let shooting = (27..33).contains(&p.f);
+    let angle = match kind {
+        1 => bow_angle(p),
+        _ if shooting => [14, 17, 6, -34, -58][p.d],
+        3 if p.f == 21 => [48, -4, -27, -50, -65][p.d],
+        2 if p.f < 14 || (33..40).contains(&p.f) => [-105, -112, -74, -74, -81][p.d] + p.wind,
+        _ => p.blade,
+    };
+    let (s, k) = (angle as f32).to_radians().sin_cos();
+    let point = |u: i32, v: i32| {
+        (
+            x + (u as f32 * k - v as f32 * s).round() as i32,
+            y + (u as f32 * s + v as f32 * k).round() as i32,
+        )
+    };
+    if p.f == 17 && kind != 1 {
+        smear(
+            c,
+            p,
+            (x, y),
+            angle,
+            [22, 0, 20, 30][kind],
+            if kind == 3 { FIRE } else { STEEL },
+        );
+    }
+    if p.f == 24 && matches!(kind, 0 | 3) {
+        let reach = if kind == 3 { 35 } else { 26 };
+        c.poly(
+            &[point(1, -2), point(reach, 0), point(1, 2)],
+            if kind == 3 { FIRE[2] } else { STEEL[2] },
+        );
+    }
+    let mut panel = |points: &[Point], color| {
+        c.poly(
+            &points.iter().map(|&(u, v)| point(u, v)).collect::<Vec<_>>(),
+            color,
+        )
+    };
+    match kind {
+        0 => {
+            panel(&[(-4, -1), (5, -1), (5, 1), (-4, 1)], LEATHER[1]);
+            panel(&[(4, -2), (17, -2), (21, 0), (17, 2), (4, 2)], STEEL[0]);
+            panel(&[(5, -2), (17, -2), (21, 0), (6, 0)], STEEL[2]);
+            panel(&[(5, 0), (18, 0), (16, 1), (5, 1)], STEEL[1]);
+            panel(
+                &[
+                    (5, -5),
+                    (4, -4),
+                    (2, 0),
+                    (4, 4),
+                    (5, 5),
+                    (5, 3),
+                    (4, 0),
+                    (5, -3),
+                ],
+                GOLD[0],
+            );
+            panel(&[(5, -5), (3, 0), (5, 5), (4, 0)], GOLD[1]);
+            c.oval(point(4, 0), 1, 1, GOLD[2]);
+            c.oval(point(-4, 0), 1, 1, GOLD[1]);
+        }
+        1 => bow(c, p, angle, [LEATHER, TEAL]),
+        2 | 3 => {
+            let pole = kind == 3;
+            let end = if pole { 21 } else { 13 };
+            panel(
+                &[(-9, -1), (end, -1), (end, 1), (-9, 1)],
+                if pole { NIGHT[1] } else { LEATHER[0] },
+            );
+            panel(
+                &[(-8, -1), (end, -1), (end, 0), (-8, 0)],
+                if pole { SCALE[1] } else { GOLD[1] },
+            );
+            if pole {
+                panel(&[(18, -2), (24, -3), (31, 0), (24, 3), (18, 2)], SCALE[0]);
+                panel(&[(21, 0), (24, -3), (31, 0), (25, 1)], FIRE[1]);
+                panel(&[(20, 0), (24, -1), (31, 0), (24, 1)], FIRE[2]);
+                for side in [-1, 1] {
+                    panel(
+                        &[(20, 0), (19, side * 4), (15, side * 6), (17, side * 3)],
+                        FIRE[1],
+                    );
+                }
+                c.oval(point(18, 0), 2, 2, GOLD[1]);
+                c.oval(point(18, 0), 1, 1, RED[1]);
+            } else {
+                for side in [-1, 1] {
+                    panel(
+                        &[
+                            (11, 0),
+                            (13, side * 4),
+                            (18, side * 6),
+                            (16, side * 3),
+                            (15, 0),
+                        ],
+                        GOLD[0],
+                    );
+                    panel(
+                        &[(12, 0), (14, side * 4), (18, side * 6), (16, side * 3)],
+                        GOLD[1],
+                    );
+                    panel(&[(14, side * 3), (18, side * 6), (17, side * 4)], GOLD[2]);
+                }
+                panel(&[(12, 0), (17, -3), (21, 0), (17, 3)], GOLD[1]);
+                panel(&[(14, 0), (17, -2), (20, 0), (17, 2)], HOLY[2]);
+                c.oval(point(9, 0), 1, 1, TEAL[2]);
+            }
+            c.oval(point(-9, 0), 1, 1, GOLD[1]);
+            c.oval(point(3, 0), 1, 1, GOLD[2]);
+        }
+        _ => unreachable!(),
+    }
+    c.outline(INK);
+    let mut mask = Canvas::new((112, 112), c.anchor);
+    if p.behind {
+        figure(&mut mask, p, 0);
+    } else {
+        fist(&mut mask, (x, y), 0);
+    }
+    for (px, cover) in c.image.pixels_mut().zip(mask.image.pixels()) {
+        if cover[3] > 0 {
+            *px = image::Rgba([0; 4]);
+        }
+    }
+}

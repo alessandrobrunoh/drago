@@ -22,7 +22,9 @@ pub fn replacement(
     let Ok(entries) = std::fs::read_dir(folder) else {
         return Ok(None);
     };
-    for entry in entries.flatten() {
+    let mut entries: Vec<_> = entries.flatten().collect();
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
         let name = entry.file_name().to_string_lossy().into_owned();
         let Some(grid) = name
             .strip_prefix(&prefix)

@@ -1,776 +1,689 @@
-//! Sparks, shadows and icons.
+//! Combat flourishes. Angles on the ground are measured from +X, before projection.
+use crate::{Point, paint::Canvas, palette::*};
 
-use std::f32::consts::TAU;
+const LOOKS: [Ramp; 8] = [STEEL, BONE, HOLY, FIRE, FROST, VIOLET, ROCK, RED];
 
-use image::{Rgba, RgbaImage};
-
-use crate::{
-    paint::{Canvas, Paint, Point, View, at, flat, glowing, rough},
-    palette::{
-        BONE, CRYSTAL, DARK, FIRE, FROST, GOBLIN, GOLD, HAIR, HOLY, LEAF, LEATHER, NIGHT, PETAL,
-        RED, ROCK, Ramp, SCALE, SKIN, STEEL, TEAL, VIOLET,
-    },
-};
-
-/// Particles of each look, same order as `Look` in the game. Four frames, from
-/// the brightest to the last trace.
-pub const SPARKS: [Ramp; 8] = [STEEL, BONE, HOLY, FIRE, FROST, DARK, ROCK, RED];
-pub const SPARK_SIZE: i32 = 16;
-
-pub fn spark(look: usize, frame: usize) -> RgbaImage {
-    let ramp = SPARKS[look];
-    let mut c = flat_canvas(SPARK_SIZE);
-    let size = [5.6, 4.6, 3.2, 1.8][frame];
-    let glow = [0.5, 0.25, 0.0, -0.2][frame];
-    match look {
-        // Flames and dust are round, the rest are four-pointed glints.
-        3 | 6 => {
-            disc(&mut c, 8.0, 9.0, size, 0.0, glowing(ramp, glow - 0.1));
-            disc(
-                &mut c,
-                8.0 + frame as f32 * 0.6,
-                5.0,
-                size * 0.55,
-                1.0,
-                glowing(ramp, glow),
-            );
-        }
-        _ => {
-            let reach = size * 1.3;
-            line(
-                &mut c,
-                (8.0 - reach, 8.0),
-                (8.0 + reach, 8.0),
-                0.8,
-                0.0,
-                glowing(ramp, glow),
-            );
-            line(
-                &mut c,
-                (8.0, 8.0 - reach),
-                (8.0, 8.0 + reach),
-                0.8,
-                0.0,
-                glowing(ramp, glow),
-            );
-            disc(&mut c, 8.0, 8.0, size * 0.5, 1.0, glowing(ramp, glow + 0.2));
-        }
-    }
-    c.finish_soft()
+fn rotate((x, y): Point, angle: f32, along: f32, across: f32) -> Point {
+    let (s, c) = angle.to_radians().sin_cos();
+    (
+        x + (along * c - across * s).round() as i32,
+        y + (along * s + across * c).round() as i32,
+    )
 }
 
-pub const ARROW_ANGLES: usize = 16;
+fn ground(angle: f32, tiles: f32, height: i32) -> Point {
+    let (dy, dx) = angle.to_radians().sin_cos();
+    (
+        ((dx - dy) * tiles * 24.).round() as i32,
+        ((dx + dy) * tiles * 12.).round() as i32 - height,
+    )
+}
 
-/// An arrow in flight, pointing at one of sixteen angles on the screen.
-pub fn arrow(angle: usize) -> RgbaImage {
-    let mut c = flat_canvas(32);
-    let (sin, cos) = (angle as f32 * TAU / ARROW_ANGLES as f32).sin_cos();
-    let point = |along: f32, aside: f32| {
-        (
-            16.0 + cos * along - sin * aside,
-            16.0 + sin * along + cos * aside,
-        )
-    };
-    line(
-        &mut c,
-        point(-11.0, 0.0),
-        point(9.0, 0.0),
-        0.9,
-        0.0,
-        flat(LEATHER),
+fn fade(c: &mut Canvas, alpha: u8) {
+    for pixel in c.image.pixels_mut() {
+        pixel[3] = (u16::from(pixel[3]) * u16::from(alpha) / 255) as u8;
+    }
+}
+
+fn flash(c: &mut Canvas, (x, y): Point, w: i32, h: i32, color: Color) {
+    let k = (h.min(w) / 3).max(1);
+    c.poly(
+        &[
+            (x, y - h),
+            (x + k, y - k),
+            (x + w, y),
+            (x + k, y + k),
+            (x, y + h),
+            (x - k, y + k),
+            (x - w, y),
+            (x - k, y - k),
+        ],
+        color,
     );
-    line(
-        &mut c,
-        point(9.0, 0.0),
-        point(13.0, 0.0),
-        1.8,
-        1.0,
-        glowing(STEEL, 0.3),
-    );
-    for side in [1.0, -1.0] {
-        line(
-            &mut c,
-            point(-8.0, 0.0),
-            point(-12.0, 2.6 * side),
-            1.0,
-            1.0,
-            flat(RED),
-        );
-    }
-    c.finish()
 }
 
-/// Falling rock on fire.
-pub fn meteor() -> RgbaImage {
-    let mut c = Canvas::new(48, 64, View::Front, (24.0, 32.0));
-    let place = |x: f32, y: f32, layer: f32| screen((24.0, 32.0), x, y, layer);
-    for step in 0..12 {
-        let t = step as f32 / 12.0;
-        let sway = if step % 2 == 0 { 2.0 } else { -2.0 };
-        c.ball(
-            place(24.0 + sway * t * 2.0, 44.0 - t * 38.0, 0.0),
-            10.0 * (1.0 - t) + 1.5,
-            glowing(FIRE, 0.45 - t * 0.6),
-        );
-    }
-    c.ball(
-        place(24.0, 48.0, 8.0),
-        10.0,
-        rough(crate::palette::CINDER, 0.4, 3.0),
-    );
-    c.ball(place(21.0, 45.0, 13.0), 3.0, glowing(FIRE, 0.3));
-    c.finish_soft()
-}
-
-pub const SHADOWS: [(i32, i32); 4] = [(26, 12), (44, 20), (70, 32), (150, 66)];
-
-/// Transparent ellipse under characters and scenery.
-pub fn shadow(size: usize) -> RgbaImage {
-    let (width, height) = SHADOWS[size];
-    RgbaImage::from_fn(width as u32, height as u32, |x, y| {
-        let nx = (x as f32 + 0.5) / width as f32 * 2.0 - 1.0;
-        let ny = (y as f32 + 0.5) / height as f32 * 2.0 - 1.0;
-        if nx * nx + ny * ny <= 1.0 {
-            Rgba([20, 14, 36, 96])
-        } else {
-            Rgba([0; 4])
-        }
-    })
-}
-
-/// Stars that turn over a stunned head.
-pub fn stars(frame: usize) -> RgbaImage {
-    let mut c = Canvas::new(32, 16, View::Front, (16.0, 8.0));
-    for star in 0..3 {
-        let angle = (star as f32 / 3.0 + frame as f32 / 12.0) * TAU;
-        let (x, y) = (16.0 + angle.cos() * 11.0, 8.0 + angle.sin() * 4.0);
-        let spot = |dx: f32, dy: f32| screen((16.0, 8.0), x + dx, y + dy, 0.0);
-        c.limb(
-            spot(-2.2, 0.0),
-            spot(2.2, 0.0),
-            0.7,
-            0.7,
-            glowing(GOLD, 0.4),
-        );
-        c.limb(
-            spot(0.0, -2.2),
-            spot(0.0, 2.2),
-            0.7,
-            0.7,
-            glowing(GOLD, 0.4),
-        );
-        c.ball(spot(0.0, 0.0), 1.4, glowing(HOLY, 0.4));
-    }
-    c.finish()
-}
-
-// Icons.
-
-pub const ICON: i32 = 24;
-
-fn flat_canvas(size: i32) -> Canvas {
-    let middle = size as f32 / 2.0;
-    Canvas::new(size, size, View::Front, (middle, middle))
-}
-
-/// Point that appears at the given pixel; higher layers cover lower ones.
-fn screen(origin: (f32, f32), x: f32, y: f32, layer: f32) -> Point {
-    const SIDE: f32 = std::f32::consts::FRAC_1_SQRT_2;
-    const UP: f32 = 0.866;
-    let across = (x - origin.0) / SIDE / 2.0;
-    let up = (origin.1 - y) / UP;
-    // The depth of flat drawings must not depend on their height.
-    let push = layer - up * 0.5 / (SIDE * UP * 2.0 + SIDE / UP * 0.5);
-    at(across + push, push - across, up + push * SIDE / UP)
-}
-
-fn icon_point(c: &Canvas, x: f32, y: f32, layer: f32) -> Point {
-    let origin = (c.width as f32 / 2.0, c.height as f32 / 2.0);
-    screen(origin, x, y, layer)
-}
-
-fn disc(c: &mut Canvas, x: f32, y: f32, radius: f32, layer: f32, paint: Paint) {
-    let point = icon_point(c, x, y, layer * 8.0);
-    c.ball(point, radius, paint);
-}
-
-fn line(c: &mut Canvas, from: (f32, f32), to: (f32, f32), radius: f32, layer: f32, paint: Paint) {
-    let a = icon_point(c, from.0, from.1, layer * 8.0);
-    let b = icon_point(c, to.0, to.1, layer * 8.0);
-    c.limb(a, b, radius, radius, paint);
-}
-
-fn taper(
+/// A circular brush stroke with a thin tail and a heavy cutting edge.
+/// Width is measured in tiles, inward from the rim.
+fn crescent(
     c: &mut Canvas,
-    from: (f32, f32),
-    to: (f32, f32),
-    radii: (f32, f32),
-    layer: f32,
-    paint: Paint,
-) {
-    let a = icon_point(c, from.0, from.1, layer * 8.0);
-    let b = icon_point(c, to.0, to.1, layer * 8.0);
-    c.limb(a, b, radii.0, radii.1, paint);
-}
-
-/// Arc between two angles, in turns; 0 is right, 0.25 is down.
-fn arc(
-    c: &mut Canvas,
-    center: (f32, f32),
+    angle: f32,
+    span: f32,
     radius: f32,
-    turns: (f32, f32),
     width: f32,
-    layer: f32,
-    paint: Paint,
+    height: i32,
+    color: Color,
 ) {
-    let steps = 24;
-    for step in 0..=steps {
-        let t = step as f32 / steps as f32;
-        let angle = (turns.0 + (turns.1 - turns.0) * t) * TAU;
-        // Thin at both ends, like the trail of a blade.
-        let size = width * (0.35 + 0.65 * (t * TAU / 2.0).sin());
-        disc(
-            c,
-            center.0 + angle.cos() * radius,
-            center.1 + angle.sin() * radius,
-            size,
-            layer,
-            paint,
-        );
+    // Sample all layers on the same angular grid so their outer edges coincide.
+    let start = (angle * 2.).round() as i32;
+    let steps = (span * 2.).round() as i32;
+    let mut points = Vec::new();
+    for i in 0..=steps {
+        points.push(ground((start + i) as f32 * 0.5, radius, height));
     }
+    for i in (1..steps).rev() {
+        let t = i as f32 / steps as f32;
+        let pressure = 6.75 * t * t * (1. - t);
+        points.push(ground(
+            (start + i) as f32 * 0.5,
+            radius - pressure * width,
+            height,
+        ));
+    }
+    points.dedup();
+    c.poly(&points, color);
 }
 
-/// Background color of each spell, by look.
-fn backdrop(spell: usize) -> Ramp {
-    match spell {
-        0..=2 | 9 => NIGHT,
-        3..=5 => TEAL,
-        6..=8 | 12 | 15 => LEATHER,
-        10 | 14 | 19 => HAIR,
-        11 | 20 => SCALE,
-        13 | 16 | 21 => RED,
-        17 => NIGHT,
-        _ => VIOLET,
-    }
-}
-
-/// Icon of a spell, same order as `SpellId` in the game.
-pub fn spell_icon(spell: usize) -> RgbaImage {
-    let mut c = flat_canvas(ICON);
-    let blade = glowing(STEEL, 0.3);
-    let holy = glowing(HOLY, 0.2);
-    let fire = glowing(FIRE, 0.2);
-    match spell {
-        0 => {
-            arc(
-                &mut c,
-                (6.0, 18.0),
-                13.0,
-                (-0.24, 0.0),
-                2.0,
-                0.0,
-                glowing(FROST, 0.4),
+pub fn swing(c: &mut Canvas, row: usize, index: usize) {
+    let (turn, f) = (index / 6, index % 6);
+    let claw = row == 1;
+    let (angle, reach, [shade, mid, light]) = if claw {
+        (60., 3., FIRE)
+    } else {
+        (90., 2.5, STEEL)
+    };
+    let start = turn as f32 * 22.5 - angle / 2.;
+    for finger in 0..if claw { 3 } else { 1 } {
+        let r = reach - finger as f32 * 0.39;
+        let a = start + finger as f32 * 1.5;
+        let length = angle - finger as f32 * 3.;
+        let stroke = |c: &mut Canvas, t: f32, end: f32, inset: f32, width: f32, color| {
+            crescent(
+                c,
+                a + t * length,
+                (end - t) * length,
+                r - inset,
+                width,
+                9,
+                color,
             );
-            sword(&mut c, (5.0, 19.0), (16.0, 8.0), 1.0);
-        }
-        1 => {
-            sword(&mut c, (6.0, 5.0), (14.0, 15.0), 1.0);
-            for turn in 0..6 {
-                let angle = turn as f32 / 6.0 * TAU;
-                line(
-                    &mut c,
-                    (15.0, 17.0),
-                    (15.0 + angle.cos() * 5.0, 17.0 + angle.sin() * 5.0),
-                    0.8,
-                    2.0,
-                    glowing(GOLD, 0.4),
-                );
+        };
+        match f {
+            0 => {
+                stroke(c, 0., 0.38, 0., 0.12, mid);
+                stroke(c, 0.12, 0.39, 0., 0.05, light);
             }
-        }
-        2 => {
-            for turn in 0..3 {
-                let start = turn as f32 / 3.0;
-                arc(
-                    &mut c,
-                    (12.0, 12.0),
-                    8.0 - turn as f32,
-                    (start, start + 0.3),
-                    1.9,
-                    turn as f32 * 0.2,
-                    glowing(FROST, 0.35),
-                );
-            }
-            disc(&mut c, 12.0, 12.0, 2.4, 1.0, blade);
-        }
-        3 => icon_arrow(&mut c, (5.0, 19.0), (18.0, 6.0), 1.0),
-        4 => {
-            for (x, y) in [(6.0, 2.0), (12.0, 5.0), (18.0, 1.0)] {
-                icon_arrow(&mut c, (x, y), (x - 1.0, y + 15.0), 1.0);
-            }
-        }
-        5 => {
-            arc(
-                &mut c,
-                (12.0, 12.0),
-                7.0,
-                (0.3, 0.7),
-                1.2,
-                0.0,
-                glowing(GOLD, 0.2),
-            );
-            arc(
-                &mut c,
-                (12.0, 12.0),
-                7.0,
-                (0.8, 1.2),
-                1.2,
-                0.0,
-                glowing(GOLD, 0.2),
-            );
-            icon_arrow(&mut c, (3.0, 12.0), (20.0, 12.0), 1.0);
-        }
-        6 => {
-            for ray in 0..8 {
-                let angle = ray as f32 / 8.0 * TAU;
-                line(
-                    &mut c,
-                    (12.0, 12.0),
-                    (12.0 + angle.cos() * 8.5, 12.0 + angle.sin() * 8.5),
-                    0.8,
-                    0.0,
-                    flat(GOLD),
-                );
-            }
-            disc(&mut c, 12.0, 12.0, 4.6, 1.0, holy);
-        }
-        7 => cross(&mut c, 12.0, 12.0, 7.5, 2.4, glowing(LEAF, 0.35)),
-        8 => {
-            arc(&mut c, (12.0, 12.0), 8.5, (0.0, 1.0), 1.9, 0.0, holy);
-            cross(&mut c, 12.0, 12.0, 4.6, 1.5, holy);
-        }
-        9 => {
-            for mark in 0..3 {
-                let x = 6.0 + mark as f32 * 5.0;
-                taper(
-                    &mut c,
-                    (x + 3.0, 3.5),
-                    (x - 1.0, 20.0),
-                    (0.6, 1.9),
-                    0.0,
-                    glowing(FIRE, 0.1),
-                );
-            }
-        }
-        10 => {
-            for row in 0..3 {
-                for column in 0..3 {
-                    let x = 6.0 + column as f32 * 6.0 + if row % 2 == 1 { 3.0 } else { 0.0 };
-                    disc(
-                        &mut c,
-                        x,
-                        17.0 - row as f32 * 5.0,
-                        3.9,
-                        2.0 - row as f32,
-                        flat(SCALE),
+            1 | 2 => {
+                let (t, end) = if f == 1 { (0., 0.76) } else { (0.12, 1.) };
+                let w = if claw { 0.24 } else { [0., 0.6, 0.75][f] };
+                stroke(c, t, end, 0., w, shade);
+                stroke(c, t + 0.07, end, 0., w * 0.77, mid);
+                stroke(c, t, end - 0.01, 0., w * 0.44, light);
+                stroke(c, 0.48, end, 0., w * 0.63, light);
+                if !claw {
+                    // A thin echo follows well apart, to keep the blade clean.
+                    stroke(c, t + 0.04, end - 0.2, w + 0.2, 0.08, mid);
+                }
+                if finger == 0 {
+                    flash(
+                        c,
+                        ground(a + length * (end - 0.09), r - 0.05, 9),
+                        5,
+                        7,
+                        light,
                     );
                 }
             }
-        }
-        11 => {
-            for step in 0..9 {
-                let t = step as f32 / 8.0;
-                disc(
-                    &mut c,
-                    4.0 + t * 14.0,
-                    19.0 - t * 12.0,
-                    1.4 + t * 4.2,
-                    0.0,
-                    glowing(FIRE, 0.4 - t * 0.35),
-                );
+            3 => {
+                let w = if claw { 0.14 } else { 0.33 };
+                stroke(c, 0.38, 1., 0., w, mid);
+                stroke(c, 0.56, 1., 0., w * 0.6, light);
+                stroke(c, 0.14, 0.33, 0., 0.06, light);
+                stroke(c, 0.42, 0.79, w + 0.06, 0.07, mid);
             }
-            disc(&mut c, 13.0, 11.0, 2.2, 1.0, glowing(HOLY, 0.3));
-        }
-        12 => {
-            taper(
-                &mut c,
-                (12.0, 4.0),
-                (12.0, 14.0),
-                (0.7, 5.2),
-                0.0,
-                glowing(FROST, 0.15),
-            );
-            disc(&mut c, 12.0, 14.5, 5.4, 0.0, glowing(FROST, 0.15));
-            glint(&mut c, 19.0, 6.0);
-            glint(&mut c, 5.0, 9.0);
-        }
-        13 => {
-            taper(
-                &mut c,
-                (4.5, 17.0),
-                (15.0, 9.0),
-                (1.2, 4.6),
-                0.0,
-                flat(BONE),
-            );
-            disc(&mut c, 15.5, 8.8, 3.0, 1.0, flat(HAIR));
-            for wave in 0..2 {
-                arc(
-                    &mut c,
-                    (14.0, 10.0),
-                    7.0 + wave as f32 * 3.0,
-                    (-0.18, 0.05),
-                    0.9,
-                    1.0,
-                    glowing(GOLD, 0.3),
-                );
+            4 => {
+                stroke(c, 0.73, 1., 0., 0.08, light);
+                stroke(c, 0.45, 0.62, 0.08, 0.05, mid);
+                stroke(c, 0.69, 0.88, 0.22, 0.03, mid);
             }
-        }
-        14 => {
-            shield(&mut c, rough(ROCK, 0.25, 3.0));
-            line(
-                &mut c,
-                (9.0, 7.0),
-                (12.0, 12.0),
-                0.5,
-                2.0,
-                glowing(ROCK, -0.5),
-            );
-            line(
-                &mut c,
-                (12.0, 12.0),
-                (10.0, 17.0),
-                0.5,
-                2.0,
-                glowing(ROCK, -0.5),
-            );
-        }
-        15 => {
-            let heart = glowing(PETAL, 0.0);
-            disc(&mut c, 8.5, 9.5, 4.2, 0.0, heart);
-            disc(&mut c, 15.5, 9.5, 4.2, 0.0, heart);
-            taper(&mut c, (12.0, 11.5), (12.0, 19.0), (6.2, 0.8), 0.0, heart);
-            cross(&mut c, 12.0, 11.5, 3.0, 1.0, holy);
-        }
-        16 => {
-            boot(&mut c, flat(LEATHER));
-            for row in 0..3 {
-                line(
-                    &mut c,
-                    (2.0, 8.0 + row as f32 * 4.0),
-                    (6.0, 8.0 + row as f32 * 4.0),
-                    0.7,
-                    0.0,
-                    glowing(GOLD, 0.4),
-                );
+            _ => {
+                stroke(c, 0.88, 1., 0., 0.03, light);
+                if finger == 0 {
+                    stroke(c, 0.59, 0.68, 0.09, 0.02, mid);
+                }
             }
-        }
-        17 => {
-            for ray in 0..6 {
-                let angle = ray as f32 / 6.0 * TAU + 0.26;
-                let tip = |length: f32, turn: f32| {
-                    (
-                        12.0 + (angle + turn).cos() * length,
-                        12.0 + (angle + turn).sin() * length,
-                    )
-                };
-                line(
-                    &mut c,
-                    (12.0, 12.0),
-                    tip(9.0, 0.0),
-                    0.9,
-                    0.0,
-                    glowing(FROST, 0.3),
-                );
-                line(
-                    &mut c,
-                    tip(5.0, 0.0),
-                    tip(7.5, 0.35),
-                    0.7,
-                    0.0,
-                    glowing(FROST, 0.3),
-                );
-                line(
-                    &mut c,
-                    tip(5.0, 0.0),
-                    tip(7.5, -0.35),
-                    0.7,
-                    0.0,
-                    glowing(FROST, 0.3),
-                );
-            }
-        }
-        18 => {
-            disc(&mut c, 12.0, 10.5, 6.4, 0.0, flat(BONE));
-            line(&mut c, (9.5, 17.0), (14.5, 17.0), 2.2, 0.0, flat(BONE));
-            for x in [9.5, 14.5] {
-                disc(&mut c, x, 11.0, 1.9, 1.0, glowing(DARK, 0.2));
-            }
-            line(
-                &mut c,
-                (12.0, 15.0),
-                (12.0, 18.5),
-                0.4,
-                1.0,
-                glowing(BONE, -0.6),
-            );
-        }
-        19 => {
-            for step in 0..18 {
-                let t = step as f32 / 17.0;
-                let angle = 2.6 + t * 4.0;
-                disc(
-                    &mut c,
-                    12.0 + angle.cos() * 7.0,
-                    12.5 + angle.sin() * 6.5,
-                    4.0 - t * 3.0,
-                    t,
-                    flat(SCALE),
-                );
-            }
-            glint(&mut c, 18.0, 5.0);
-        }
-        20 => {
-            for (x, y, size) in [(7.0, 16.0, 3.4), (16.0, 18.0, 2.6), (16.5, 9.0, 2.2)] {
-                taper(&mut c, (x + 5.0, y - 9.0), (x, y), (0.5, size), 0.0, fire);
-                disc(&mut c, x, y, size, 1.0, rough(HAIR, 0.3, 2.0));
-            }
-        }
-        _ => {
-            for ring in 0..3 {
-                arc(
-                    &mut c,
-                    (3.0, 12.0),
-                    7.0 + ring as f32 * 5.0,
-                    (-0.14, 0.14),
-                    1.5,
-                    0.0,
-                    glowing(FIRE, 0.3 - ring as f32 * 0.15),
-                );
-            }
-            disc(&mut c, 3.5, 12.0, 3.4, 1.0, flat(SCALE));
         }
     }
-    framed(c.finish(), backdrop(spell))
 }
 
-/// Puts a drawing on a shaded square.
-fn framed(drawing: RgbaImage, ramp: Ramp) -> RgbaImage {
-    let mut image = RgbaImage::from_fn(ICON as u32, ICON as u32, |x, y| {
-        let light = (x + y) as f32 / (ICON * 2) as f32;
-        let [r, g, b] = ramp[if light < 0.36 {
-            2
-        } else if light < 0.72 {
-            1
+pub fn whirl(c: &mut Canvas, _: usize, f: usize) {
+    let phase = f as f32 * 60.;
+    // The tight foot of the funnel opens into a pair of opposed blades.
+    for (a, span, r, w, h) in [
+        (phase + 45., 250., 1.15, 0.28, 3),
+        (phase - 40., 215., 1.85, 0.47, 11),
+        (phase + 165., 145., 2.45, 0.35, 20),
+        (phase + 20., 154., 3., 0.65, 33),
+        (phase + 210., 125., 3., 0.42, 33),
+    ] {
+        crescent(c, a, span, r, w, h, STEEL[0]);
+        crescent(c, a + 8., span - 8., r, w * 0.83, h, STEEL[1]);
+        crescent(c, a + 24., span - 24., r, w * 0.48, h, STEEL[2]);
+        crescent(c, a + 31., span * 0.45, r - w - 0.1, 0.08, h, STEEL[2]);
+        flash(c, ground(a + span - 10., r - 0.06, h), 5, 7, STEEL[2]);
+    }
+}
+
+fn chip(c: &mut Canvas, (x, y): Point, r: i32, [dark, mid, light]: Ramp) {
+    c.poly(
+        &[
+            (x - r, y),
+            (x, y - r),
+            (x + r, y - r / 2),
+            (x + r, y + r / 2),
+            (x, y + r),
+            (x - r, y + r / 2),
+        ],
+        dark,
+    );
+    c.poly(
+        &[(x - r, y), (x, y - r), (x + r, y - r / 2), (x, y + r / 2)],
+        mid,
+    );
+    c.line((x - r, y), (x, y - r), light);
+}
+
+pub fn shockwave(c: &mut Canvas, row: usize, f: usize) {
+    let colors @ [dark, mid, light] = [ROCK, RED, FROST, HOLY][row];
+    let r = [0.55, 1.52, 2.52, 3.28, 3.83, 4.][f];
+    let w = [0.24, 0.46, 0.4, 0.29, 0.2, 0.09][f];
+    let step = if f == 0 { 90. } else { 30. };
+    for i in 0..(360. / step) as i32 {
+        let a = i as f32 * step;
+        let span = step * [1.32, 1.32, 1.26, 1.12, 0.9, 0.56][f];
+        crescent(c, a, span, r, w, 0, dark);
+        crescent(c, a, span, r, w * 0.72, 0, mid);
+        crescent(c, a + span * 0.13, span * 0.82, r, w * 0.31, 0, light);
+        if (1..=4).contains(&f) {
+            crescent(c, a - 9., 23., r - w - 0.25, 0.07, 0, mid);
+        }
+        let size = [2, 4, 6, 5, 3, 2][f] + i % 2;
+        let (x, y) = ground(a + 13., r - 0.09, 0);
+        let lift = [0, 2, 5, 8, 7, 4][f];
+        match row {
+            0 => {
+                chip(c, (x, y - lift), size, colors);
+                chip(c, ground(a + 5., r - 0.35, lift * 2), size / 2, colors);
+            }
+            1 | 2 => {
+                let dx = x * size / 80;
+                let tip = (x + dx, y - size * 3);
+                let shoulder = (x + size, y - size);
+                let root = (x, y + 1);
+                c.poly(&[(x - size, y - size), tip, shoulder, root], dark);
+                c.poly(&[(x - size, y - size), tip, root], mid);
+                c.line((x - size, y - size), tip, light);
+                if row == 1 {
+                    c.poly(&[root, shoulder, (x + size * 2, y - size * 2)], mid);
+                } else {
+                    c.poly(&[(x - size, y - size), tip, (x, y - size)], light);
+                }
+            }
+            _ => flash(c, (x, y - lift), size, size * 2, light),
+        }
+    }
+    if f == 5 {
+        fade(c, 150);
+    }
+}
+
+pub fn spark(c: &mut Canvas, row: usize, f: usize) {
+    let colors @ [dark, mid, light] = LOOKS[row];
+    match f {
+        0 => {
+            flash(c, (0, 0), 4, 5, dark);
+            flash(c, (0, 0), 4, 4, mid);
+            flash(c, (0, 0), 2, 3, light);
+        }
+        1 => c.stamp(
+            (-2, -3),
+            &["..1..", ".121.", "12221", ".121.", "..0.."],
+            &colors,
+        ),
+        2 => c.stamp((-1, -1), &[".2.", "221", ".1."], &colors),
+        _ => c.rect((-1, -1), 2, 1, light),
+    }
+}
+
+pub fn arrow(c: &mut Canvas, _: usize, f: usize) {
+    let p = |x, y| rotate((0, 0), f as f32 * 22.5, x, y);
+    c.poly(
+        &[
+            p(-10., -2.),
+            p(-6., -2.),
+            p(-4., 0.),
+            p(-6., 2.),
+            p(-10., 2.),
+            p(-8., 0.),
+        ],
+        RED[1],
+    );
+    c.line(p(-10., -2.), p(-6., -2.), RED[2]);
+    c.line(p(-8., 1.), p(5., 1.), LEATHER[0]);
+    c.line(p(-9., 0.), p(5., 0.), BONE[1]);
+    c.line(p(3., -1.), p(3., 1.), GOLD[1]);
+    c.poly(&[p(4., -3.), p(10., 0.), p(4., 3.), p(5., 0.)], STEEL[1]);
+    c.line(p(4., -3.), p(10., 0.), STEEL[2]);
+    c.line(p(4., 3.), p(8., 1.), STEEL[0]);
+    c.outline(INK);
+}
+
+pub fn orb(c: &mut Canvas, row: usize, f: usize) {
+    let [dark, mid, light] = [HOLY, VIOLET][row];
+    c.oval((0, 0), 7, 7, mid);
+    fade(c, 65);
+    let r = [4, 5, 4, 4][f];
+    c.oval((0, 0), r + 1, r + 1, dark);
+    c.oval((0, -1), r, r, mid);
+    for angle in [0., 180.] {
+        let p = |t, r| rotate((0, 0), angle + f as f32 * 45. + t, r, 0.);
+        c.poly(
+            &[p(-54., 4.), p(-24., 6.), p(0., 7.), p(25., 6.), p(0., 5.)],
+            light,
+        );
+    }
+    if row == 0 {
+        flash(c, (0, 0), r, r + 1, light);
+    } else {
+        c.oval((0, 0), 3, 3, INK);
+        c.stamp((-2, -2), &[".11.", "11.."], &[mid, light]);
+    }
+}
+
+pub fn meteor(c: &mut Canvas, _: usize, f: usize) {
+    let [red, orange, yellow] = FIRE;
+    for (i, x) in [-12, 11, 0].into_iter().enumerate() {
+        let phase = (f + i) % 4;
+        let flick = [2, 5, -2, -4][phase];
+        let h = [42, 51, 46, 38][phase] + if i == 2 { 10 } else { 0 };
+        let w = if i == 2 { 11 } else { 7 };
+        let m = h * 2 / 3;
+        c.poly(
+            &[
+                (x - w, -14),
+                (x - w - 1, -m + 7),
+                (x - 4, -m + 11),
+                (x + flick, -h),
+                (x + 4, -m),
+                (x + w, -m - 5),
+                (x + w, -20),
+                (x + 4, -8),
+            ],
+            red,
+        );
+        c.poly(
+            &[
+                (x - w + 2, -12),
+                (x - w + 1, -m + 12),
+                (x - 2, -m + 16),
+                (x + flick, -h + 9),
+                (x + 3, -m + 7),
+                (x + w - 1, -m + 4),
+                (x + w - 1, -16),
+                (x, -7),
+            ],
+            orange,
+        );
+        c.poly(
+            &[
+                (x - w + 3, -13),
+                (x - 2, -m + 9),
+                (x + 2, -24),
+                (x + w - 3, -m + 7),
+                (x + 4, -10),
+            ],
+            yellow,
+        );
+        c.poly(&[(x - 5, -h - 1), (x - 7, -h + 6), (x - 4, -h + 4)], orange);
+    }
+    c.oval((0, -16), 17, 15, orange);
+    c.oval((0, -15), 15, 14, yellow);
+    // Chunks of basalt separated by the molten seams of the core.
+    c.oval((0, -16), 13, 12, red);
+    c.poly(
+        &[
+            (-13, -16),
+            (-10, -24),
+            (-4, -27),
+            (3, -26),
+            (6, -21),
+            (0, -16),
+            (-5, -16),
+            (-9, -12),
+        ],
+        CINDER[0],
+    );
+    c.poly(
+        &[
+            (-12, -17),
+            (-10, -23),
+            (-5, -26),
+            (2, -25),
+            (-3, -21),
+            (-8, -21),
+        ],
+        CINDER[1],
+    );
+    c.line((-10, -23), (-5, -26), CINDER[2]);
+    c.poly(
+        &[(8, -23), (12, -19), (12, -13), (7, -7), (4, -12), (3, -17)],
+        CINDER[0],
+    );
+    c.poly(
+        &[(-10, -10), (-5, -14), (1, -14), (4, -6), (-5, -6)],
+        CINDER[0],
+    );
+    c.poly(
+        &[
+            (-11, -9),
+            (-5, -16),
+            (0, -16),
+            (6, -21),
+            (2, -14),
+            (-5, -14),
+        ],
+        orange,
+    );
+    c.line((-4, -15), (0, -15), yellow);
+}
+
+pub fn stars(c: &mut Canvas, _: usize, f: usize) {
+    for i in 0..3 {
+        let angle = (i * 120 + f * 30) as f32;
+        let (x, y) = rotate((0, 0), angle, 8., 0.);
+        let y = y / 3;
+        flash(c, (x, y), 3, 3, GOLD[1]);
+        flash(c, (x, y), 2, 2, HOLY[2]);
+    }
+}
+
+pub fn click(c: &mut Canvas, _: usize, f: usize) {
+    let r = [11, 9, 7, 5, 3][f];
+    for side in [-1, 1] {
+        let x = r * side;
+        let u = (r - 3) * side;
+        c.poly(&[(x, -2), (u, 0), (x, 2)], HOLY[2]);
+        c.line((-4, side * (r / 2 - 1)), (0, side * (r / 2)), HOLY[1]);
+        c.line((0, side * (r / 2)), (4, side * (r / 2 - 1)), HOLY[1]);
+    }
+    if f >= 2 {
+        flash(c, (0, 0), 3, 3, HOLY[2]);
+    }
+    fade(c, [220, 255, 255, 170, 75][f]);
+}
+
+pub fn impact(c: &mut Canvas, row: usize, f: usize) {
+    let colors @ [dark, mid, light] = LOOKS[row];
+    let angles: &[f32] = match row {
+        0 => &[10., 48., 124., 192., 302.],
+        1 => &[-20., 20., 142., 200., 232., 275.],
+        2 => &[0., 45., 90., 135., 180., 225., 270., 315.],
+        3 => &[15., 62., 130., 190., 210., 246., 276., 320.],
+        4 => &[-30., 30., 90., 150., 210., 270.],
+        5 => &[12., 84., 156., 228., 300.],
+        6 => &[4., 65., 146., 183., 216., 265., 313.],
+        _ => &[18., 54., 123., 201., 252., 293., 318.],
+    };
+    if f < 3 {
+        let r = [4, 8, 6][f];
+        c.oval((0, 0), r, r, dark);
+        c.oval((-1, -1), r - 1, r - 1, mid);
+    }
+    for (i, &a) in angles.iter().enumerate() {
+        let tip = [7., 13., 14., 14., 14.][f] - if i % 2 == 0 { 0. } else { 3. };
+        let base = [0., 0., 3., 7., 10.][f];
+        let shoulder = tip * [0.47, 0.5, 0.66, 0.82, 0.91][f];
+        let width = [1., 3., 2., 1., 1.][f];
+        let bend = if row == 5 { width * 2. } else { 0. };
+        let p = |d, w| rotate((0, 0), a, d, w);
+        if row == 6 || (row == 1 && f > 1) {
+            chip(c, p(shoulder, 0.), [2, 4, 3, 2, 1][f], colors);
+        } else if f == 4 {
+            c.line(p(tip - 2., 0.), p(tip, 0.), light);
         } else {
-            0
-        }];
-        Rgba([r, g, b, 255])
-    });
-    image::imageops::overlay(&mut image, &drawing, 0, 0);
-    image
+            c.poly(
+                &[
+                    p(base, 0.),
+                    p(shoulder, bend - width),
+                    p(tip, 0.),
+                    p(shoulder, bend + width),
+                ],
+                mid,
+            );
+            c.poly(
+                &[
+                    p(base, 0.),
+                    p(shoulder, bend - width),
+                    p(tip, 0.),
+                    p(shoulder, bend),
+                ],
+                light,
+            );
+        }
+    }
+    if f < 3 {
+        let r = [4, 7, 3][f];
+        flash(c, (0, 0), r, r + 1, light);
+        if row == 5 {
+            c.oval((0, 0), r / 2, r / 2, INK);
+        }
+    }
 }
 
-fn sword(c: &mut Canvas, hilt: (f32, f32), tip: (f32, f32), layer: f32) {
-    let (dx, dy) = (tip.0 - hilt.0, tip.1 - hilt.1);
-    let length = (dx * dx + dy * dy).sqrt();
-    let (ux, uy) = (dx / length, dy / length);
-    let guard = (hilt.0 + ux * 3.5, hilt.1 + uy * 3.5);
-    taper(
-        c,
-        guard,
-        (tip.0 + ux * 3.0, tip.1 + uy * 3.0),
-        (2.0, 0.6),
-        layer,
-        glowing(STEEL, 0.25),
-    );
-    line(c, hilt, guard, 1.1, layer, flat(LEATHER));
-    let half = 3.2;
-    line(
-        c,
-        (guard.0 - uy * half, guard.1 + ux * half),
-        (guard.0 + uy * half, guard.1 - ux * half),
-        1.1,
-        layer + 0.5,
-        flat(GOLD),
-    );
+/// Offset scallops give each puff a sunlit lip and a curled underside.
+fn puff(c: &mut Canvas, (x, y): Point, r: i32, [dark, mid, light]: Ramp) {
+    c.oval((x, y), r, r * 4 / 5, dark);
+    c.oval((x - r / 4, y - r / 4), r * 3 / 4, r * 2 / 3, mid);
+    c.oval((x + r / 3, y - r / 2), r / 2, r / 2, mid);
+    c.oval((x - r / 3, y - r / 2), r / 2, r / 3, light);
+    if r > 5 {
+        c.oval((x + r / 5, y - r * 4 / 5), r / 4, r / 5, light);
+        c.oval((x + r / 2, y + r / 4), r / 3, r / 3, dark);
+        c.oval((x - r * 3 / 4, y + r / 4), r / 2, r / 2, mid);
+        c.oval((x - r * 4 / 5, y + r / 6), r / 3, r / 4, light);
+        c.oval((x, y + r / 2), r / 2, r / 2, mid);
+        c.oval((x + r / 6, y + r * 2 / 3), r / 3, r / 3, dark);
+    }
 }
 
-fn icon_arrow(c: &mut Canvas, tail: (f32, f32), tip: (f32, f32), layer: f32) {
-    let (dx, dy) = (tip.0 - tail.0, tip.1 - tail.1);
-    let length = (dx * dx + dy * dy).sqrt();
-    let (ux, uy) = (dx / length, dy / length);
-    line(c, tail, tip, 0.8, layer, flat(LEATHER));
-    for side in [1.0, -1.0] {
-        let wing = |back: f32, out: f32, from: (f32, f32)| {
-            (
-                from.0 - ux * back - uy * out * side,
-                from.1 - uy * back + ux * out * side,
-            )
+pub fn explosion(c: &mut Canvas, _: usize, f: usize) {
+    let [red, orange, yellow] = FIRE;
+    if f == 0 {
+        flash(c, (0, -15), 37, 16, orange);
+        flash(c, (0, -15), 27, 32, yellow);
+        flash(c, (0, -15), 23, 14, HOLY[2]);
+        return;
+    }
+    if f < 6 {
+        let radius = [0., 0.9, 1.52, 1.91, 2., 2.][f];
+        for i in 0..8 {
+            let a = i as f32 * 45.;
+            let length = [0., 62., 60., 50., 35., 18.][f];
+            crescent(c, a, length, radius, 0.23, 0, orange);
+            crescent(c, a, length, radius, 0.1, 0, yellow);
+        }
+    }
+    let size = [0, 18, 28, 32, 28, 21, 15, 7][f];
+    let top = [0, 24, 37, 48, 55, 62, 68, 73][f];
+    if f < 5 {
+        for (x, y) in [
+            (-63, -34),
+            (-42, -64),
+            (-12, -92),
+            (34, -85),
+            (61, -51),
+            (53, 6),
+            (-49, 8),
+        ] {
+            let tip = (x * size / 32, y * size / 32);
+            c.poly(&[(-7, -12), tip, (9, -27)], orange);
+            c.poly(&[(0, -18), tip, (6, -26)], yellow);
+        }
+    }
+    // The smoke lifts clear of the ground, leaving a hollow behind the last embers.
+    let drift = (f as i32 - 3).max(0);
+    for (x, y, r) in [
+        (-22, 2, 20),
+        (16, -3, 24),
+        (-6, -19, 18),
+        (-33, 23, 15),
+        (35, 22, 17),
+        (0, 21, 25),
+    ] {
+        let center = (x * f.min(3) as i32 / 3, y - top + drift * y / 5);
+        let colors = match f {
+            1 => [orange, yellow, HOLY[2]],
+            2 | 3 => FIRE,
+            4 if y > 10 => FIRE,
+            4 | 5 => [CINDER[0], CINDER[1], red],
+            _ => CINDER,
         };
-        line(
-            c,
-            tip,
-            wing(4.0, 2.8, tip),
-            0.9,
-            layer + 0.3,
-            glowing(STEEL, 0.35),
-        );
-        line(c, tail, wing(-1.0, 2.2, tail), 0.8, layer, flat(RED));
+        puff(c, center, (r * size / 32).max(3), colors);
     }
-}
-
-fn cross(c: &mut Canvas, x: f32, y: f32, reach: f32, width: f32, paint: Paint) {
-    line(
-        c,
-        (x - reach + width, y),
-        (x + reach - width, y),
-        width,
-        1.0,
-        paint,
-    );
-    line(
-        c,
-        (x, y - reach + width),
-        (x, y + reach - width),
-        width,
-        1.0,
-        paint,
-    );
-}
-
-fn glint(c: &mut Canvas, x: f32, y: f32) {
-    line(c, (x - 2.0, y), (x + 2.0, y), 0.6, 2.0, glowing(HOLY, 0.5));
-    line(c, (x, y - 2.0), (x, y + 2.0), 0.6, 2.0, glowing(HOLY, 0.5));
-}
-
-fn shield(c: &mut Canvas, paint: Paint) {
-    for row in 0..16 {
-        let t = row as f32 / 15.0;
-        let half = 7.0 * (1.0 - (t * 1.1 - 0.35).max(0.0).powi(2) * 1.6).max(0.05);
-        line(
+    if f < 5 {
+        let r = [0, 16, 19, 11, 6][f];
+        flash(c, (0, -top + 13), r * 2, r * 2, yellow);
+        flash(c, (0, -top + 13), r + 4, r + 9, HOLY[2]);
+    }
+    if f > 4 {
+        fade(c, [230, 168, 77][f - 5]);
+    }
+    for (x, y) in [
+        (-51, -28),
+        (-35, -60),
+        (21, -74),
+        (49, -47),
+        (39, -6),
+        (-24, 4),
+    ] {
+        let x = x * (f as i32 + 3) / 8;
+        let y = y - 4 * (f as i32 - 3);
+        flash(
             c,
-            (12.0 - half, 5.0 + t * 14.0),
-            (12.0 + half, 5.0 + t * 14.0),
-            1.2,
-            0.0,
-            paint,
+            (x, y),
+            2,
+            if f < 6 { 4 } else { 2 },
+            if f < 5 { yellow } else { orange },
         );
     }
 }
 
-fn boot(c: &mut Canvas, paint: Paint) {
-    line(c, (11.0, 6.0), (11.0, 15.0), 3.4, 0.0, paint);
-    taper(c, (11.0, 17.0), (17.5, 18.0), (3.4, 2.5), 0.0, paint);
-    line(c, (8.5, 20.5), (19.0, 20.5), 0.9, 1.0, flat(HAIR));
-    line(
-        c,
-        (8.0, 5.0),
-        (14.0, 5.0),
-        1.5,
-        1.0,
-        glowing(paint.ramp, 0.2),
+pub fn flame(c: &mut Canvas, _: usize, f: usize) {
+    if f >= 5 {
+        let k = f as i32 - 5;
+        puff(c, (-2 + k, 2 - k * 4), 5 - k, CINDER);
+        puff(c, (4 - k, 5 - k * 4), 3 - k, CINDER);
+        fade(c, [200, 140, 68][f - 5]);
+        if f == 5 {
+            flash(c, (-2, 6), 3, 4, FIRE[1]);
+        }
+        return;
+    }
+    let [red, orange, yellow] = FIRE;
+    let (x, y) = [(-1, 1), (3, -6), (-2, -11), (2, -9), (-3, -7)][f];
+    let r = [4, 6, 8, 7, 6][f];
+    c.oval((0, 5), r, r * 2 / 3, red);
+    c.poly(
+        &[
+            (-r, 5),
+            (-r - 1, y / 2),
+            (-4, 1),
+            (-2, y + 5),
+            (x, y),
+            (4, 0),
+            (r, y / 2 - 1),
+            (r, 5),
+        ],
+        red,
     );
+    c.oval((0, 5), r - 1, r / 2, orange);
+    c.poly(
+        &[
+            (-r + 1, 5),
+            (-r + 1, y / 2 + 4),
+            (-2, 3),
+            (x, y + 3),
+            (3, 3),
+            (r - 1, 0),
+            (r - 1, 5),
+        ],
+        orange,
+    );
+    c.oval((0, 6), r / 2, r / 3, yellow);
+    c.poly(
+        &[(-r / 2, 6), (x / 2, y / 2 + 2), (1, 5), (3, 2), (r / 2, 6)],
+        yellow,
+    );
+    if f > 0 {
+        c.rect((-x * 2 - 1, y), 2, 3, orange);
+    }
 }
 
-/// Icon of an item, same order as `ItemId` in the game. Transparent background.
-pub fn item_icon(item: usize) -> RgbaImage {
-    let mut c = flat_canvas(ICON);
-    let metal = glowing(STEEL, 0.05);
-    let leather = rough(LEATHER, 0.15, 2.0);
-    match item {
-        0 => sword(&mut c, (4.0, 20.0), (17.0, 7.0), 1.0),
-        1 => {
-            arc(
-                &mut c,
-                (6.0, 18.0),
-                13.0,
-                (-0.27, 0.02),
-                1.7,
-                0.0,
-                flat(LEATHER),
-            );
-            line(&mut c, (4.5, 5.0), (19.0, 19.5), 0.4, 0.0, flat(BONE));
-            icon_arrow(&mut c, (6.0, 18.0), (18.0, 6.0), 1.0);
-        }
-        2 => {
-            line(&mut c, (5.0, 21.0), (15.0, 8.0), 1.1, 0.0, flat(BONE));
-            arc(&mut c, (17.0, 6.0), 4.2, (0.4, 1.1), 1.2, 0.0, flat(GOLD));
-            disc(&mut c, 17.0, 6.0, 2.6, 1.0, glowing(HOLY, 0.3));
-        }
-        3 => {
-            line(
-                &mut c,
-                (3.0, 21.0),
-                (13.0, 11.0),
-                1.1,
-                0.0,
-                flat(crate::palette::CINDER),
-            );
-            taper(
-                &mut c,
-                (13.5, 10.5),
-                (21.0, 3.0),
-                (2.8, 0.5),
-                1.0,
-                glowing(FIRE, 0.2),
-            );
-            line(&mut c, (10.0, 9.0), (15.0, 14.0), 1.1, 1.5, flat(SCALE));
-        }
-        4 | 5 => {
-            let paint = if item == 4 { leather } else { metal };
-            disc(&mut c, 12.0, 11.0, 7.6, 0.0, paint);
-            line(&mut c, (6.0, 15.0), (18.0, 15.0), 2.2, 0.5, paint);
-            if item == 5 {
-                line(&mut c, (12.0, 4.0), (12.0, 18.0), 0.9, 1.5, flat(GOLD));
-                line(
-                    &mut c,
-                    (7.5, 14.0),
-                    (16.5, 14.0),
-                    0.9,
-                    2.0,
-                    glowing(NIGHT, -0.4),
-                );
-                taper(&mut c, (12.0, 4.0), (17.0, 2.0), (1.6, 0.7), 1.0, flat(RED));
-            } else {
-                line(&mut c, (7.0, 13.0), (17.0, 13.0), 0.8, 1.5, flat(GOLD));
-            }
-        }
-        6 | 7 => {
-            let paint = if item == 6 { leather } else { metal };
-            line(&mut c, (9.0, 8.0), (9.0, 18.0), 3.6, 0.0, paint);
-            line(&mut c, (15.0, 8.0), (15.0, 18.0), 3.6, 0.0, paint);
-            for x in [5.0, 19.0] {
-                disc(&mut c, x, 8.0, 3.2, 0.5, paint);
-            }
-            let trim = if item == 6 { flat(TEAL) } else { flat(GOLD) };
-            line(&mut c, (12.0, 7.0), (12.0, 19.0), 0.8, 1.5, trim);
-            line(&mut c, (7.0, 16.0), (17.0, 16.0), 0.9, 1.6, trim);
-            disc(&mut c, 12.0, 4.5, 2.2, 1.0, glowing(SKIN, -0.5));
-        }
-        _ => {
-            boot(&mut c, if item == 8 { leather } else { metal });
-            let trim = if item == 8 { flat(GOBLIN) } else { flat(GOLD) };
-            line(&mut c, (8.5, 10.0), (13.5, 10.0), 0.8, 1.5, trim);
-        }
+pub fn dust(c: &mut Canvas, _: usize, f: usize) {
+    let x = 2 - f as i32;
+    let y = -1 - f as i32;
+    let r = [2, 3, 4, 3, 2][f];
+    puff(c, (x, y), r, BONE);
+    if f > 0 {
+        puff(c, (x - 4, y + 1), r - 1, BONE);
     }
-    c.finish()
+    if f > 1 {
+        puff(c, (x + 5, y + 2), 2, BONE);
+    }
+    fade(c, [215, 195, 152, 105, 58][f]);
 }
 
-/// Small flag over the ground where the player clicked, in four frames.
-pub fn click_mark(frame: usize) -> RgbaImage {
-    let mut c = Canvas::new(32, 16, View::Front, (16.0, 8.0));
-    let reach = [13.0, 10.0, 7.0, 4.0][frame];
-    for step in 0..40 {
-        let angle = step as f32 / 40.0 * TAU;
-        if step % 10 < 6 {
-            let spot = screen(
-                (16.0, 8.0),
-                16.0 + angle.cos() * reach,
-                8.0 + angle.sin() * reach / 2.0,
-                0.0,
-            );
-            c.ball(spot, 0.9, glowing(CRYSTAL, 0.5));
+pub fn pillar(c: &mut Canvas, _: usize, f: usize) {
+    let [orange, gold, white] = HOLY;
+    let y = [-73, -32, 0, 0, 0, 0][f];
+    let r = [3, 6, 12, 10, 6, 2][f];
+    let top = [-103, -103, -103, -91, -57, -22][f];
+    c.rect((-r, top), 2 * r + 1, y - top, gold);
+    c.oval((0, y), r, r / 2, orange);
+    fade(c, [105, 128, 172, 137, 88, 46][f]);
+    for (x, w) in [(-r, 1), (-r / 2, 2), (r - 1, 2), (0, r / 2)] {
+        c.rect((x - w / 2, top), w, y - top, white);
+    }
+    if f >= 2 {
+        for i in 0..4 {
+            crescent(c, 90. * i as f32, 96., 0.44, 0.11, 0, gold);
+        }
+        flash(c, (-9, -16 - (f as i32 - 2) * 7), 3, 6, white);
+        flash(c, (10, -38 - (f as i32 - 2) * 9), 4, 7, white);
+    }
+    let height = if f == 2 { 23 } else { 10 };
+    flash(c, (0, y + 4 - height), r + 3, height, white);
+    if f >= 3 {
+        fade(c, [205, 135, 58][f - 3]);
+    }
+}
+
+pub fn aura(c: &mut Canvas, row: usize, f: usize) {
+    let colors @ [dark, mid, light] = [HOLY, ROCK, RED, FROST, VIOLET][row];
+    c.oval((0, 0), 18, 9, mid);
+    fade(c, [50, 68, 82, 92, 82, 68][f]);
+    for i in 0..3 {
+        let angle = (i * 120 + f * 20) as f32;
+        crescent(c, angle, 111., 0.54, 0.10, 0, dark);
+        crescent(c, angle + 10., 94., 0.54, 0.07, 0, mid);
+        crescent(c, angle + 43., 47., 0.54, 0.03, 0, light);
+        let (x, y) = ground(angle + 90., 0.44, 0);
+        match row {
+            1 => chip(c, (x, y), 3, colors),
+            2 => c.poly(
+                &[
+                    (x - 3, y + 1),
+                    (x + 2, y - 4),
+                    (x + 1, y),
+                    (x + 3, y),
+                    (x - 2, y + 3),
+                ],
+                light,
+            ),
+            4 => {
+                c.oval((x, y), 3, 3, mid);
+                c.oval((x, y), 2, 2, dark);
+            }
+            _ => flash(c, (x, y), 3, 4, light),
         }
     }
-    c.finish_soft()
 }
