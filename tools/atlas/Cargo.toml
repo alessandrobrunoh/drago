@@ -1,0 +1,14 @@
+[package]
+name = "atlas"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Kept out of the game's project, so its libraries never slow down the game's build.
+[workspace]
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+
+[profile.dev]
+opt-level = 2
