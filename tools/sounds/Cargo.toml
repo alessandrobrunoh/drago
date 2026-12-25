@@ -1,0 +1,11 @@
+[package]
+name = "sounds"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Kept out of the game's project, like the tool that draws.
+[workspace]
+
+[profile.dev]
+opt-level = 2

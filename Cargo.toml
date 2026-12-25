@@ -6,10 +6,10 @@ rust-version = "1.98"
 publish = false
 
 [workspace]
-exclude = ["tools/atlas"]
+exclude = ["tools/atlas", "tools/sounds"]
 
 [dependencies]
-# Only 2D, UI, windowing and UI picking: no 3D, audio, gamepad, Linux or web support.
+# Only 2D, UI, windowing, UI picking and WAV sounds: no 3D, gamepad, Linux or web support.
 bevy = { version = "=0.20.1", default-features = false, features = [
     "std",
     "default_app",
@@ -20,6 +20,8 @@ bevy = { version = "=0.20.1", default-features = false, features = [
     "ui_bevy_render",
     "bevy_picking",
     "ui_picking",
+    "bevy_audio",
+    "wav",
 ] }
 
 [features]
