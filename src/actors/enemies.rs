@@ -1,0 +1,237 @@
+//! Small enemies: camps, chase, choice of the spell and return.
+
+use bevy::{platform::collections::HashMap, prelude::*};
+
+use super::{
+    Actor, ActorKind, Body, Faction, Mover, Player, Position,
+    ai::{Seen, choose_spell, fighting_distance},
+};
+use crate::{
+    combat::{
+        cast::{CastRequest, Casting, Cooldowns},
+        damage::{Dead, Died, Health},
+        status::Statuses,
+    },
+    config::{CAMP_RESPAWN, DROP_CHANCE},
+    items::{catalog::ItemId, drops::GroundItem, inventory::Item},
+    state::AppState,
+    world::{
+        chunks::{ActiveChunks, ChunkChanged},
+        grid::{Map, chunk_of},
+        random::Rng,
+    },
+};
+
+/// Distance at which an enemy notices the player.
+const SIGHT: f32 = 7.5;
+/// Distance from home at which an enemy gives up.
+const LEASH: f32 = 15.0;
+/// Seconds between two changes of path.
+const REPATH: f32 = 0.35;
+/// Pause after each spell.
+const PAUSE: f32 = 0.6;
+/// Seconds the body stays on the ground.
+const BODY_TIME: f32 = 0.9;
+
+/// Member of a camp.
+#[derive(Component, Debug)]
+pub struct Minion {
+    pub camp: usize,
+    pub home: Vec2,
+    pub is_returning: bool,
+    repath: f32,
+    pause: f32,
+}
+
+/// Time since death, to remove the body after its animation.
+#[derive(Component, Debug, Default)]
+pub struct Corpse(f32);
+
+/// Enemies still alive in the camps the player has met, and camps left empty.
+#[derive(Resource, Debug, Default)]
+pub struct CampStates {
+    alive: HashMap<usize, usize>,
+    /// Game time at which a defeated camp fills up again.
+    empty_until: HashMap<usize, f64>,
+}
+
+pub(super) fn update_camps(
+    mut commands: Commands,
+    time: Res<Time>,
+    map: Res<Map>,
+    mut changes: MessageReader<ChunkChanged>,
+    active: Res<ActiveChunks>,
+    mut camps: ResMut<CampStates>,
+    minions: Query<(Entity, &Minion)>,
+) {
+    let now = time.elapsed_secs_f64();
+    for change in changes.read() {
+        let here = map
+            .camps
+            .iter()
+            .enumerate()
+            .filter(|(_, camp)| chunk_of(camp.position) == change.chunk);
+        for (index, camp) in here {
+            if !change.active {
+                camps.alive.remove(&index);
+                for (entity, _) in minions.iter().filter(|(_, minion)| minion.camp == index) {
+                    commands.entity(entity).despawn();
+                }
+                continue;
+            }
+            let is_empty = camps.empty_until.get(&index).is_some_and(|end| *end > now);
+            // A chunk can change twice between two readings.
+            if is_empty || !active.contains(camp.position) || camps.alive.contains_key(&index) {
+                continue;
+            }
+            camps.empty_until.remove(&index);
+            camps.alive.insert(index, camp.members.len());
+            for (slot, &kind) in camp.members.iter().enumerate() {
+                let home = home(&map, camp.position, slot);
+                commands.spawn((
+                    Actor::new(kind, home),
+                    Minion {
+                        camp: index,
+                        home,
+                        is_returning: false,
+                        repath: 0.0,
+                        pause: 0.0,
+                    },
+                    DespawnOnExit(AppState::Playing),
+                ));
+            }
+        }
+    }
+}
+
+/// Members stand in a circle around the camp, on free tiles.
+fn home(map: &Map, camp: Vec2, slot: usize) -> Vec2 {
+    let spot = camp + Vec2::from_angle(slot as f32 * 2.1) * 1.4;
+    if slot > 0 && map.is_walkable(crate::world::grid::tile_of(spot)) {
+        spot.floor() + 0.5
+    } else {
+        camp
+    }
+}
+
+type Thinking<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static ActorKind,
+        &'static Position,
+        &'static mut Mover,
+        &'static mut Health,
+        &'static mut Minion,
+        &'static Cooldowns,
+        &'static Statuses,
+        Has<Casting>,
+    ),
+    (Without<Dead>, Without<Player>),
+>;
+
+pub(super) fn think(
+    time: Res<Time>,
+    map: Res<Map>,
+    player: Single<(Entity, &Position, &Body, &Health, Has<Dead>), With<Player>>,
+    mut minions: Thinking,
+    mut requests: MessageWriter<CastRequest>,
+) {
+    let (player, player_position, body, player_health, player_dead) = *player;
+    let foe = Seen::new(player, player_position, body.0, player_health);
+    let allies: Vec<Seen> = minions
+        .iter()
+        .map(|(entity, kind, position, _, health, ..)| {
+            Seen::new(entity, position, kind.def().radius, health)
+        })
+        .collect();
+
+    for (entity, kind, position, mut mover, mut health, mut minion, cooldowns, statuses, casting) in
+        &mut minions
+    {
+        minion.repath -= time.delta_secs();
+        minion.pause -= time.delta_secs();
+        if casting || statuses.is_stunned() {
+            continue;
+        }
+        let from_home = position.0.distance(minion.home);
+        if minion.is_returning {
+            health.current = health.max;
+            if from_home < 0.5 {
+                minion.is_returning = false;
+                mover.stop();
+            } else if !mover.is_moving() {
+                mover.go_to(&map, position.0, minion.home);
+            }
+            continue;
+        }
+        let gap = position.0.distance(foe.position);
+        let was_hit = health.current < health.max;
+        let wants_fight = !player_dead && (gap < SIGHT || (was_hit && gap < LEASH));
+        if !wants_fight || from_home > LEASH {
+            if from_home > 0.5 {
+                minion.is_returning = true;
+                mover.go_to(&map, position.0, minion.home);
+            }
+            continue;
+        }
+        let spells = kind.def().spells;
+        if minion.pause <= 0.0
+            && let Some((spell, aim)) = choose_spell(spells, position.0, cooldowns, foe, &allies)
+        {
+            requests.write(CastRequest {
+                caster: entity,
+                spell,
+                aim,
+            });
+            minion.pause = spell.def().cast_time + PAUSE;
+            continue;
+        }
+        let wanted = fighting_distance(spells) * 0.8;
+        if gap <= wanted + foe.radius {
+            mover.stop();
+        } else if minion.repath <= 0.0 {
+            minion.repath = REPATH;
+            mover.go_to(&map, position.0, foe.position);
+        }
+    }
+}
+
+pub(super) fn remove_dead(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut deaths: MessageReader<Died>,
+    fallen: Query<(&Position, &Minion, &Faction)>,
+    mut bodies: Query<(Entity, &mut Corpse)>,
+    mut camps: ResMut<CampStates>,
+    mut rng: ResMut<Rng>,
+) {
+    for death in deaths.read() {
+        let Ok((position, minion, _)) = fallen.get(death.0) else {
+            continue;
+        };
+        commands.entity(death.0).insert(Corpse::default());
+        if let Some(alive) = camps.alive.get_mut(&minion.camp) {
+            *alive = alive.saturating_sub(1);
+            if *alive == 0 {
+                let end = time.elapsed_secs_f64() + f64::from(CAMP_RESPAWN);
+                camps.empty_until.insert(minion.camp, end);
+            }
+        }
+        if rng.unit() < DROP_CHANCE {
+            let id = rng.pick(&ItemId::PLATE);
+            commands.spawn((
+                GroundItem(Item::new(id)),
+                Position(position.0),
+                DespawnOnExit(AppState::Playing),
+            ));
+        }
+    }
+    for (entity, mut corpse) in &mut bodies {
+        corpse.0 += time.delta_secs();
+        if corpse.0 > BODY_TIME {
+            commands.entity(entity).despawn();
+        }
+    }
+}

@@ -1,0 +1,272 @@
+//! The whole map as compact data: two bytes per tile, about 1 MB in total.
+
+use bevy::prelude::*;
+
+use crate::{
+    actors::ActorKind,
+    config::{CHUNK_SIZE, MAP_SIZE},
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Zone {
+    Meadow,
+    Forest,
+    Rocks,
+    Ash,
+}
+
+impl Zone {
+    const ALL: [Self; 4] = [Self::Meadow, Self::Forest, Self::Rocks, Self::Ash];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Meadow => "Prati di Brina",
+            Self::Forest => "Bosco Antico",
+            Self::Rocks => "Alture Spezzate",
+            Self::Ash => "Terra Bruciata",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Ground {
+    Wild,
+    Path,
+    Arena,
+}
+
+impl Ground {
+    const ALL: [Self; 3] = [Self::Wild, Self::Path, Self::Arena];
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Prop {
+    Oak,
+    Birch,
+    Pine,
+    DeadTree,
+    Boulder,
+    Crystal,
+    Pillar,
+    Stump,
+    Bush,
+    Fern,
+    Flowers,
+    Grass,
+    Mushrooms,
+    Pebbles,
+    Bones,
+}
+
+impl Prop {
+    pub const ALL: [Self; 15] = [
+        Self::Oak,
+        Self::Birch,
+        Self::Pine,
+        Self::DeadTree,
+        Self::Boulder,
+        Self::Crystal,
+        Self::Pillar,
+        Self::Stump,
+        Self::Bush,
+        Self::Fern,
+        Self::Flowers,
+        Self::Grass,
+        Self::Mushrooms,
+        Self::Pebbles,
+        Self::Bones,
+    ];
+
+    /// Whether characters have to walk around it.
+    pub fn blocks(self) -> bool {
+        matches!(
+            self,
+            Self::Oak
+                | Self::Birch
+                | Self::Pine
+                | Self::DeadTree
+                | Self::Boulder
+                | Self::Crystal
+                | Self::Pillar
+                | Self::Stump
+        )
+    }
+
+    /// Whether it can hide a character standing behind it.
+    pub fn is_tall(self) -> bool {
+        self.blocks() && self != Self::Stump
+    }
+}
+
+/// Bits 0-1 zone, 2-3 ground, 4-7 prop (0 = none), 8-9 variant, 10 blocked.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tile(u16);
+
+const BLOCKED: u16 = 1 << 10;
+
+impl Tile {
+    pub fn zone(self) -> Zone {
+        Zone::ALL[(self.0 & 0b11) as usize]
+    }
+
+    pub fn ground(self) -> Ground {
+        Ground::ALL[((self.0 >> 2) & 0b11) as usize]
+    }
+
+    pub fn prop(self) -> Option<Prop> {
+        match (self.0 >> 4) & 0b1111 {
+            0 => None,
+            index => Some(Prop::ALL[index as usize - 1]),
+        }
+    }
+
+    /// Value in `0..4` that varies the look of the tile and its prop.
+    pub fn variant(self) -> usize {
+        ((self.0 >> 8) & 0b11) as usize
+    }
+
+    pub fn is_blocked(self) -> bool {
+        self.0 & BLOCKED != 0
+    }
+
+    pub fn set_zone(&mut self, zone: Zone) {
+        self.0 = (self.0 & !0b11) | zone as u16;
+    }
+
+    pub fn set_ground(&mut self, ground: Ground) {
+        self.0 = (self.0 & !(0b11 << 2)) | ((ground as u16) << 2);
+    }
+
+    pub fn set_variant(&mut self, variant: usize) {
+        self.0 = (self.0 & !(0b11 << 8)) | (((variant & 0b11) as u16) << 8);
+    }
+
+    pub fn set_prop(&mut self, prop: Option<Prop>) {
+        self.0 &= !((0b1111 << 4) | BLOCKED);
+        if let Some(prop) = prop {
+            self.0 |= (prop as u16 + 1) << 4;
+            if prop.blocks() {
+                self.0 |= BLOCKED;
+            }
+        }
+    }
+
+    /// Blocks the tile without a prop, as under the chest.
+    pub fn block(&mut self) {
+        self.0 |= BLOCKED;
+    }
+}
+
+/// A group of small enemies that belongs to one place.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Camp {
+    pub position: Vec2,
+    pub members: Vec<ActorKind>,
+}
+
+/// The dragon's clearing, closed by rocks except for two exits.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Arena {
+    pub center: Vec2,
+    pub radius: f32,
+    pub chest: Vec2,
+    pub exits: [Vec2; 2],
+}
+
+impl Arena {
+    pub fn contains(&self, position: Vec2) -> bool {
+        position.distance(self.center) <= self.radius
+    }
+}
+
+#[derive(Resource, Clone, Debug, PartialEq)]
+pub struct Map {
+    tiles: Vec<Tile>,
+    pub start: Vec2,
+    pub arena: Arena,
+    pub camps: Vec<Camp>,
+}
+
+impl Map {
+    pub(super) fn new(start: Vec2, arena: Arena) -> Self {
+        Self {
+            tiles: vec![Tile::default(); MAP_SIZE * MAP_SIZE],
+            start,
+            arena,
+            camps: Vec::new(),
+        }
+    }
+
+    /// An open map without scenery or enemies, for tests.
+    pub fn open(start: Vec2, arena: Arena) -> Self {
+        Self::new(start, arena)
+    }
+
+    pub fn tile(&self, at: IVec2) -> Option<Tile> {
+        index(at).map(|index| self.tiles[index])
+    }
+
+    pub fn tile_mut(&mut self, at: IVec2) -> Option<&mut Tile> {
+        index(at).map(|index| &mut self.tiles[index])
+    }
+
+    pub fn tile_at(&self, position: Vec2) -> Option<Tile> {
+        self.tile(tile_of(position))
+    }
+
+    /// Tiles outside the map are never walkable.
+    pub fn is_walkable(&self, at: IVec2) -> bool {
+        self.tile(at).is_some_and(|tile| !tile.is_blocked())
+    }
+
+    pub fn memory(&self) -> usize {
+        self.tiles.len() * size_of::<Tile>()
+    }
+}
+
+fn index(at: IVec2) -> Option<usize> {
+    let range = 0..MAP_SIZE as i32;
+    (range.contains(&at.x) && range.contains(&at.y))
+        .then(|| at.y as usize * MAP_SIZE + at.x as usize)
+}
+
+/// Tile under a ground position.
+pub fn tile_of(position: Vec2) -> IVec2 {
+    position.floor().as_ivec2()
+}
+
+pub fn tile_center(tile: IVec2) -> Vec2 {
+    tile.as_vec2() + 0.5
+}
+
+/// Chunk under a ground position.
+pub fn chunk_of(position: Vec2) -> IVec2 {
+    (position / CHUNK_SIZE as f32).floor().as_ivec2()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tile_fields_do_not_overlap() {
+        let mut tile = Tile::default();
+        tile.set_zone(Zone::Ash);
+        tile.set_ground(Ground::Arena);
+        tile.set_variant(3);
+        for prop in Prop::ALL {
+            tile.set_prop(Some(prop));
+            assert_eq!(tile.prop(), Some(prop));
+            assert_eq!(tile.is_blocked(), prop.blocks());
+            assert_eq!(tile.zone(), Zone::Ash);
+            assert_eq!(tile.ground(), Ground::Arena);
+            assert_eq!(tile.variant(), 3);
+        }
+        tile.set_prop(None);
+        assert_eq!(tile.prop(), None);
+        assert!(!tile.is_blocked());
+    }
+}

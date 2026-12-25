@@ -1,0 +1,25 @@
+//! The generated map, the isometric conversions and the active chunks.
+
+use bevy::prelude::*;
+
+pub mod chunks;
+pub mod generate;
+pub mod grid;
+pub mod iso;
+pub mod pathfinding;
+pub mod random;
+
+use crate::GameSet;
+
+pub struct WorldPlugin;
+
+impl Plugin for WorldPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<chunks::ActiveChunks>()
+            .add_message::<chunks::ChunkChanged>()
+            .add_systems(
+                FixedUpdate,
+                chunks::update_active_chunks.in_set(GameSet::World),
+            );
+    }
+}

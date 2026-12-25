@@ -1,0 +1,95 @@
+//! How enemies and dragon choose a spell from their list.
+
+use bevy::prelude::*;
+
+use super::Position;
+use crate::combat::{
+    cast::{Aim, Cooldowns},
+    damage::Health,
+    definition::{EffectKind, Side, Targeting},
+    spells::SpellId,
+};
+
+/// Allies below this share of health deserve a healing spell.
+const WOUNDED: f32 = 0.7;
+/// Direction spells start only when the target is well inside the area.
+const SAFE_REACH: f32 = 0.9;
+
+/// A character seen by the AI.
+#[derive(Clone, Copy)]
+pub struct Seen {
+    pub entity: Entity,
+    pub position: Vec2,
+    pub radius: f32,
+    pub health: f32,
+}
+
+impl Seen {
+    pub fn new(entity: Entity, position: &Position, radius: f32, health: &Health) -> Self {
+        Self {
+            entity,
+            position: position.0,
+            radius,
+            health: health.fraction(),
+        }
+    }
+}
+
+/// First spell of the list that is ready and useful right now.
+pub fn choose_spell(
+    spells: &[SpellId],
+    from: Vec2,
+    cooldowns: &Cooldowns,
+    foe: Seen,
+    allies: &[Seen],
+) -> Option<(SpellId, Aim)> {
+    spells
+        .iter()
+        .filter(|spell| cooldowns.is_ready(**spell))
+        .find_map(|&spell| Some((spell, aim(spell, from, foe, allies)?)))
+}
+
+fn aim(spell: SpellId, from: Vec2, foe: Seen, allies: &[Seen]) -> Option<Aim> {
+    let def = spell.def();
+    let gap = from.distance(foe.position) - foe.radius;
+    let at_foe = Aim {
+        point: foe.position,
+        unit: Some(foe.entity),
+    };
+    match def.targeting {
+        Targeting::Unit(Side::Allied) => {
+            let heals = def
+                .effects()
+                .any(|effect| matches!(effect.kind, EffectKind::Heal(_)));
+            allies
+                .iter()
+                .filter(|ally| from.distance(ally.position) <= def.range)
+                .filter(|ally| !heals || ally.health < WOUNDED)
+                .min_by(|a, b| a.health.total_cmp(&b.health))
+                .map(|ally| Aim {
+                    point: ally.position,
+                    unit: Some(ally.entity),
+                })
+        }
+        Targeting::Unit(Side::Hostile) | Targeting::Ground => (gap <= def.range).then_some(at_foe),
+        Targeting::Direction => (gap <= def.reach() * SAFE_REACH).then_some(at_foe),
+        Targeting::Caster => {
+            let reach = if def.affects(Side::Hostile) {
+                def.reach() * SAFE_REACH
+            } else {
+                8.0
+            };
+            (gap <= reach).then_some(at_foe)
+        }
+    }
+}
+
+/// Distance from which at least one hostile spell of the list can be cast.
+pub fn fighting_distance(spells: &[SpellId]) -> f32 {
+    spells
+        .iter()
+        .map(|spell| spell.def())
+        .filter(|def| def.affects(Side::Hostile))
+        .map(|def| def.reach() * SAFE_REACH)
+        .fold(1.5, f32::max)
+}

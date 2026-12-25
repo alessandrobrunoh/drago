@@ -1,0 +1,102 @@
+//! Walking along a path, the same for every character.
+
+use bevy::prelude::*;
+
+use super::{Body, Facing, Faction, Position, Speed};
+use crate::{
+    combat::{cast::Casting, damage::Dead, status::Statuses},
+    world::{
+        grid::Map,
+        pathfinding::{find_path, is_line_clear},
+    },
+};
+
+/// Points still to walk through, the nearest last.
+#[derive(Component, Clone, Debug, Default)]
+pub struct Mover {
+    path: Vec<Vec2>,
+}
+
+impl Mover {
+    pub fn go_to(&mut self, map: &Map, from: Vec2, to: Vec2) {
+        self.path = find_path(map, from, to);
+        self.path.reverse();
+    }
+
+    pub fn stop(&mut self) {
+        self.path.clear();
+    }
+
+    pub fn is_moving(&self) -> bool {
+        !self.path.is_empty()
+    }
+
+    /// Where the character will stop.
+    pub fn destination(&self) -> Option<Vec2> {
+        self.path.first().copied()
+    }
+}
+
+type Walkers<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static mut Position,
+        &'static mut Facing,
+        &'static mut Mover,
+        &'static Speed,
+        &'static Statuses,
+    ),
+    (Without<Casting>, Without<Dead>),
+>;
+
+pub(super) fn walk(time: Res<Time>, mut walkers: Walkers) {
+    for (mut position, mut facing, mut mover, speed, statuses) in &mut walkers {
+        if !mover.is_moving() || statuses.is_stunned() {
+            continue;
+        }
+        let mut left = speed.0 * statuses.speed_multiplier() * time.delta_secs();
+        while let Some(&target) = mover.path.last() {
+            let offset = target - position.0;
+            let distance = offset.length();
+            if let Some(direction) = offset.try_normalize() {
+                facing.0 = direction;
+            }
+            if distance > left {
+                position.0 += facing.0 * left;
+                break;
+            }
+            position.0 = target;
+            left -= distance;
+            mover.path.pop();
+        }
+    }
+}
+
+/// Pushes overlapping enemies apart, so that a group does not look like one.
+pub(super) fn separate(
+    time: Res<Time>,
+    map: Res<Map>,
+    mut characters: Query<(&mut Position, &Body, &Faction), Without<Dead>>,
+) {
+    const PUSH: f32 = 2.0;
+    let mut pairs = characters.iter_combinations_mut();
+    while let Some([(mut a, body_a, faction_a), (mut b, body_b, faction_b)]) = pairs.fetch_next() {
+        if *faction_a != Faction::Enemies || *faction_b != Faction::Enemies {
+            continue;
+        }
+        let offset = b.0 - a.0;
+        let overlap = body_a.0 + body_b.0 - offset.length();
+        if overlap <= 0.0 {
+            continue;
+        }
+        let step = (PUSH * time.delta_secs()).min(overlap / 2.0);
+        let push = offset.try_normalize().unwrap_or(Vec2::X) * step;
+        for (position, push) in [(&mut a, -push), (&mut b, push)] {
+            let target = position.0 + push;
+            if is_line_clear(&map, position.0, target) {
+                position.0 = target;
+            }
+        }
+    }
+}

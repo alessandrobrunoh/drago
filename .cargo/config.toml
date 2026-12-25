@@ -1,0 +1,3 @@
+# Caps the memory used by a clean build (about 3 GB peak on an M1).
+[build]
+jobs = 4
