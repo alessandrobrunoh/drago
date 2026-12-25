@@ -29,8 +29,8 @@ pub const ENRAGED_SPELLS: &[SpellId] = &[
 
 /// The dragon walks only in the middle of its arena.
 const ROAM: f32 = 7.0;
-/// Distance from the player at which it stops walking.
-const CLOSE: f32 = 3.2;
+/// Distance from the player at which it stops walking: within reach of its claw.
+const CLOSE: f32 = 2.8;
 const REPATH: f32 = 0.4;
 
 #[derive(Component, Debug, Default)]
