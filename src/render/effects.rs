@@ -16,7 +16,7 @@ use super::{
     sprites::height,
 };
 use crate::{
-    actors::{ActorKind, Faction, Player},
+    actors::{ActorKind, Faction},
     combat::{
         cast::{ActiveSpell, Casting, CombatEvent, step_area},
         definition::{Look, Shape, Targeting},
@@ -25,6 +25,7 @@ use crate::{
     },
     input::Clicked,
     items::chest::Chest,
+    online::LocalPlayer,
     state::AppState,
     world::{
         grid::{Map, Zone},
@@ -403,13 +404,9 @@ fn show_numbers(
             CombatEvent::Healed { target, amount } => {
                 (target, format!("+{amount:.0}"), HEALED, 10.0)
             }
-            CombatEvent::StatusApplied {
-                target,
-                name,
-                is_debuff,
-            } => {
-                let color = if is_debuff { DEBUFF } else { BUFF };
-                (target, name.to_owned(), color, 9.0)
+            CombatEvent::StatusApplied { target, status } => {
+                let color = if status.is_debuff { DEBUFF } else { BUFF };
+                (target, status.name.to_owned(), color, 9.0)
             }
             CombatEvent::Cleansed { target } => (target, "Purificato".to_owned(), BUFF, 9.0),
             CombatEvent::Released { .. } | CombatEvent::Step { .. } => continue,
@@ -467,7 +464,7 @@ fn ambient(
     time: Res<Time>,
     map: Res<Map>,
     chest: Res<Chest>,
-    player: Single<&Drawn, With<Player>>,
+    player: Single<&Drawn, With<LocalPlayer>>,
     mut sparks: Sparks,
     mut wait: Local<f32>,
 ) {

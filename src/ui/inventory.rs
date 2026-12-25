@@ -3,11 +3,11 @@
 //! The windows are built again whenever their content changes. It happens a few
 //! times per minute, and it keeps every slot equal to what the rules say.
 
-use bevy::{prelude::*, window::PrimaryWindow};
+use bevy::{ecs::system::SystemParam, prelude::*, window::PrimaryWindow};
 
 use super::{EDGE, GOLD, ICON, INK, MUTED, SLOT, TEXT, label, panel};
 use crate::{
-    actors::{Player, Speed},
+    actors::{Speed, player::PlayerCommand},
     combat::{
         damage::{Health, Power},
         spells::SpellId,
@@ -15,9 +15,10 @@ use crate::{
     config::{BAG_SLOTS, CHEST_SLOTS},
     items::{
         catalog::{ItemDef, ItemSpells, Slot},
-        chest::Chest,
+        chest::{AtChest, Chest},
         inventory::{Inventory, Item, Place},
     },
+    online::LocalPlayer,
     render::{
         DrawSet,
         atlas::{Atlas, Sheet, item_icon, spell_icon},
@@ -66,45 +67,61 @@ impl Plugin for InventoryPlugin {
 fn use_keys(
     keys: Res<ButtonInput<KeyCode>>,
     mut window: ResMut<InventoryWindow>,
-    mut chest: ResMut<Chest>,
+    at_chest: Query<(), (With<LocalPlayer>, With<AtChest>)>,
+    mut orders: MessageWriter<PlayerCommand>,
 ) {
-    let is_open = window.is_open || chest.is_window_open;
+    let is_open = window.is_open || !at_chest.is_empty();
     let closes = keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::KeyI);
     if is_open && closes {
-        close(&mut window, &mut chest);
+        close(&mut window, &mut orders);
     } else if keys.just_pressed(KeyCode::KeyI) {
         window.is_open = true;
     }
 }
 
-fn close(window: &mut InventoryWindow, chest: &mut Chest) {
+fn close(window: &mut InventoryWindow, orders: &mut MessageWriter<PlayerCommand>) {
     window.is_open = false;
     window.selected = None;
-    chest.close_window();
+    orders.write(PlayerCommand::CloseChest);
 }
 
-type Wearer<'w, 's> =
-    Single<'w, 's, (&'static Health, &'static Power, &'static Speed), With<Player>>;
+type Wearer<'w, 's> = Single<
+    'w,
+    's,
+    (
+        Ref<'static, Inventory>,
+        &'static Health,
+        Ref<'static, Power>,
+        Ref<'static, Speed>,
+        Has<AtChest>,
+    ),
+    With<LocalPlayer>,
+>;
 
 fn rebuild(
     mut commands: Commands,
     atlas: Res<Atlas>,
     window: Res<InventoryWindow>,
-    inventory: Res<Inventory>,
     chest: Res<Chest>,
     player: Wearer,
-    changed: Query<(), (With<Player>, Or<(Changed<Power>, Changed<Speed>)>)>,
+    mut was_at_chest: Local<bool>,
     drawn: Query<Entity, With<Windows>>,
 ) {
-    let is_stale =
-        window.is_changed() || inventory.is_changed() || chest.is_changed() || !changed.is_empty();
+    let (inventory, health, power, speed, is_at_chest) = player.into_inner();
+    let is_stale = window.is_changed()
+        || inventory.is_changed()
+        || chest.is_changed()
+        || power.is_changed()
+        || speed.is_changed()
+        || *was_at_chest != is_at_chest;
     if !is_stale {
         return;
     }
+    *was_at_chest = is_at_chest;
     for entity in &drawn {
         commands.entity(entity).despawn();
     }
-    if !window.is_open && !chest.is_window_open {
+    if !window.is_open && !is_at_chest {
         return;
     }
     let view = View {
@@ -129,11 +146,11 @@ fn rebuild(
             DespawnOnExit(AppState::Playing),
         ))
         .with_children(|windows| {
-            if chest.is_window_open {
+            if is_at_chest {
                 view.chest(windows);
             }
             view.details(windows);
-            view.inventory(windows, &player);
+            view.inventory(windows, (health, &power, &speed));
         });
 }
 
@@ -178,7 +195,7 @@ impl View<'_> {
     fn inventory(
         &self,
         parent: &mut ChildSpawnerCommands,
-        (health, power, speed): &(&Health, &Power, &Speed),
+        (health, power, speed): (&Health, &Power, &Speed),
     ) {
         parent.spawn(panel(Node::default())).with_children(|panel| {
             self.header(panel, "Inventario");
@@ -273,8 +290,8 @@ impl View<'_> {
                     .observe(
                         |_: On<PointerClick>,
                          mut window: ResMut<InventoryWindow>,
-                         mut chest: ResMut<Chest>| {
-                            close(&mut window, &mut chest)
+                         mut orders: MessageWriter<PlayerCommand>| {
+                            close(&mut window, &mut orders)
                         },
                     );
             });
@@ -408,8 +425,11 @@ impl View<'_> {
         });
         if let Some(Choice { place, index, .. }) = choice {
             card.observe(
-                move |_: On<PointerClick>, mut inventory: ResMut<Inventory>| {
-                    inventory.choose_spell(place, index);
+                move |_: On<PointerClick>, mut orders: MessageWriter<PlayerCommand>| {
+                    orders.write(PlayerCommand::ChooseSpell {
+                        place,
+                        choice: index,
+                    });
                 },
             );
         } else {
@@ -460,31 +480,44 @@ fn paint_on_out(out: On<PointerOut>, mut slots: Query<&mut BackgroundColor>) {
     }
 }
 
+/// Asks to move items. Whoever runs the rules has the last word.
+#[derive(SystemParam)]
+struct Hands<'w, 's> {
+    player: Single<'w, 's, (&'static Inventory, Has<AtChest>), With<LocalPlayer>>,
+    chest: Res<'w, Chest>,
+    window: ResMut<'w, InventoryWindow>,
+    orders: MessageWriter<'w, PlayerCommand>,
+}
+
+impl Hands<'_, '_> {
+    /// Where it is not allowed, the item simply stays in its place.
+    fn move_item(&mut self, from: Place, to: Place) {
+        let (inventory, is_at_chest) = *self.player;
+        if inventory.can_swap(from, to, is_at_chest.then_some(&*self.chest)) {
+            self.orders.write(PlayerCommand::MoveItem { from, to });
+            self.window.selected = Some(to);
+        }
+    }
+}
+
 /// Left click selects an item, right click moves it where it is most useful.
-fn click_slot(
-    click: On<PointerClick>,
-    slots: Query<&ItemSlot>,
-    mut window: ResMut<InventoryWindow>,
-    mut inventory: ResMut<Inventory>,
-    mut chest: ResMut<Chest>,
-) {
+fn click_slot(click: On<PointerClick>, slots: Query<&ItemSlot>, mut hands: Hands) {
     let Ok(&ItemSlot(place)) = slots.get(click.event_target()) else {
         return;
     };
-    let Some(item) = inventory.get(place, &chest) else {
+    let (inventory, _) = *hands.player;
+    let Some(item) = inventory.get(place, &hands.chest) else {
         return;
     };
     match click.button {
-        PointerButton::Primary => window.selected = Some(place),
+        PointerButton::Primary => hands.window.selected = Some(place),
         PointerButton::Secondary => {
             let target = match place {
                 Place::Bag(_) => Some(Place::Equipped(item.def().slot)),
                 Place::Equipped(_) | Place::Chest(_) => inventory.first_free(),
             };
-            if let Some(target) = target
-                && inventory.swap(place, target, &mut chest)
-            {
-                window.selected = Some(target);
+            if let Some(target) = target {
+                hands.move_item(place, target);
             }
         }
         PointerButton::Middle => {}
@@ -496,7 +529,7 @@ fn start_drag(
     mut commands: Commands,
     atlas: Res<Atlas>,
     slots: Query<&ItemSlot>,
-    inventory: Res<Inventory>,
+    inventory: Single<&Inventory, With<LocalPlayer>>,
     chest: Res<Chest>,
 ) {
     let Ok(slot) = slots.get(drag.event_target()) else {
@@ -521,19 +554,12 @@ fn start_drag(
     }
 }
 
-/// Moves the item. Where it is not allowed, it simply stays in its place.
-fn drop_on_slot(
-    drop: On<PointerDragDrop>,
-    slots: Query<&ItemSlot>,
-    mut window: ResMut<InventoryWindow>,
-    mut inventory: ResMut<Inventory>,
-    mut chest: ResMut<Chest>,
-) {
+fn drop_on_slot(drop: On<PointerDragDrop>, slots: Query<&ItemSlot>, mut hands: Hands) {
     let (Ok(from), Ok(to)) = (slots.get(drop.dropped), slots.get(drop.event_target())) else {
         return;
     };
-    if drop.button == PointerButton::Primary && inventory.swap(from.0, to.0, &mut chest) {
-        window.selected = Some(to.0);
+    if drop.button == PointerButton::Primary {
+        hands.move_item(from.0, to.0);
     }
 }
 

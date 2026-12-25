@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 
-use super::{GOLD, MUTED, RED, TEXT, label};
+use super::{GOLD, MUTED, RED, TEXT, label, login::LoginForm};
 use crate::{
     render::{
         atlas::{Atlas, Frame, Sheet},
@@ -76,27 +76,46 @@ fn spawn_menu(mut commands: Commands, atlas: Res<Atlas>) {
                     bottom
                         .spawn((
                             Node {
-                                width: px(230),
-                                height: px(66),
-                                border: px(4).all(),
-                                align_items: AlignItems::Center,
-                                justify_content: JustifyContent::Center,
+                                column_gap: px(18),
                                 ..default()
                             },
-                            BackgroundColor(RED),
-                            BorderColor::all(GOLD),
+                            Pickable::IGNORE,
                         ))
-                        .with_child(label(&atlas, "Play", 44.0, TEXT))
-                        .observe(
-                            |_: On<PointerClick>, mut next: ResMut<NextState<AppState>>| {
-                                next.set(AppState::Playing);
-                            },
-                        )
-                        .observe(paint_on_over)
-                        .observe(paint_on_out);
+                        .with_children(|row| {
+                            row.spawn(button(&atlas, "Play"))
+                                .observe(
+                                    |_: On<PointerClick>, mut next: ResMut<NextState<AppState>>| {
+                                        next.set(AppState::Playing);
+                                    },
+                                )
+                                .observe(paint_on_over)
+                                .observe(paint_on_out);
+                            row.spawn(button(&atlas, "Online"))
+                                .observe(|_: On<PointerClick>, mut form: ResMut<LoginForm>| {
+                                    form.is_open = true;
+                                })
+                                .observe(paint_on_over)
+                                .observe(paint_on_out);
+                        });
                     bottom.spawn(label(&atlas, CONTROLS, 22.0, MUTED));
                 });
         });
+}
+
+fn button(atlas: &Atlas, text: &str) -> impl Bundle {
+    (
+        Node {
+            width: px(230),
+            height: px(66),
+            border: px(4).all(),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        BackgroundColor(RED),
+        BorderColor::all(GOLD),
+        children![label(atlas, text, 44.0, TEXT)],
+    )
 }
 
 fn paint_on_over(over: On<PointerOver>, mut buttons: Query<&mut BackgroundColor>) {
@@ -208,8 +227,12 @@ fn breathe(time: Res<Time>, dragon: Single<(&mut Node, &mut ImageNode), With<Idl
     }
 }
 
-fn start_with_enter(keys: Res<ButtonInput<KeyCode>>, mut next: ResMut<NextState<AppState>>) {
-    if keys.just_pressed(KeyCode::Enter) {
+fn start_with_enter(
+    keys: Res<ButtonInput<KeyCode>>,
+    form: Res<LoginForm>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    if keys.just_pressed(KeyCode::Enter) && !form.is_open {
         next.set(AppState::Playing);
     }
 }

@@ -12,7 +12,7 @@ use bevy::{
 use super::{DrawSet, Drawn};
 use crate::{
     actors::{
-        Faction, Player,
+        Faction,
         dragon::{DragonPhase, DragonState},
     },
     combat::{
@@ -23,6 +23,7 @@ use crate::{
     },
     config::{DRAGON_RESPAWN, DRAGON_WARNING},
     input::{Aiming, Pointer},
+    online::LocalPlayer,
     state::AppState,
     world::{
         grid::Map,
@@ -131,7 +132,7 @@ fn draw_signals(
     flashes: Res<Flashes>,
     aiming: Res<Aiming>,
     pointer: Res<Pointer>,
-    player: Single<&Drawn, With<Player>>,
+    player: Single<&Drawn, With<LocalPlayer>>,
     casters: Casters,
     spells: Query<&ActiveSpell>,
     characters: Query<(&Drawn, &Faction)>,

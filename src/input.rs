@@ -3,7 +3,7 @@
 use bevy::{ecs::system::SystemParam, picking::hover::HoverMap, prelude::*, window::PrimaryWindow};
 
 use crate::{
-    actors::{ActorKind, Faction, Player, player::PlayerCommand},
+    actors::{ActorKind, Faction, player::PlayerCommand},
     combat::{
         cast::{Aim, Cooldowns},
         damage::Dead,
@@ -11,10 +11,11 @@ use crate::{
         spells::SpellId,
     },
     items::{
-        chest::Chest,
+        chest::{AtChest, Chest},
         drops::GroundItem,
         inventory::{Inventory, SpellKey},
     },
+    online::LocalPlayer,
     render::{DrawSet, Drawn, atlas::Frame, frames, snapped, sprites::height},
     state::AppState,
     world::{grid::Map, iso::to_ground},
@@ -88,7 +89,7 @@ struct Targets<'w, 's> {
         Without<Dead>,
     >,
     items: Query<'w, 's, (Entity, &'static Transform), With<GroundItem>>,
-    player: Query<'w, 's, Entity, With<Player>>,
+    player: Query<'w, 's, Entity, With<LocalPlayer>>,
 }
 
 impl Targets<'_, '_> {
@@ -176,14 +177,13 @@ fn read_pointer(
 
 fn use_spells(
     keys: Res<ButtonInput<KeyCode>>,
-    inventory: Res<Inventory>,
-    player: Single<(&Cooldowns, Has<Dead>), With<Player>>,
+    player: Single<(&Inventory, &Cooldowns, Has<Dead>), With<LocalPlayer>>,
     pointer: Res<Pointer>,
     mut aiming: ResMut<Aiming>,
     mut commands: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
 ) {
-    let (cooldowns, is_dead) = *player;
+    let (inventory, cooldowns, is_dead) = *player;
     if is_dead || keys.just_pressed(KeyCode::Escape) {
         aiming.0 = None;
         return;
@@ -212,11 +212,7 @@ fn use_spells(
         }
     }
     // The equipment can change while a spell is being aimed.
-    if let Some(spell) = aiming.0
-        && !SpellKey::ALL
-            .iter()
-            .any(|key| inventory.spell(*key) == Some(spell))
-    {
+    if aiming.0.is_some_and(|spell| !inventory.knows(spell)) {
         aiming.0 = None;
     }
 }
@@ -233,14 +229,15 @@ fn use_mouse(
     buttons: Res<ButtonInput<MouseButton>>,
     pointer: Res<Pointer>,
     chest: Res<Chest>,
-    player: Single<Has<Dead>, With<Player>>,
+    player: Single<(Has<Dead>, Has<AtChest>), With<LocalPlayer>>,
     mut aiming: ResMut<Aiming>,
     mut held: Local<Held>,
     mut commands: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
     mut clicks: MessageWriter<Clicked>,
 ) {
-    if *player {
+    let (is_dead, is_at_chest) = *player;
+    if is_dead {
         return;
     }
     let Some(ground) = pointer.ground else {
@@ -280,7 +277,7 @@ fn use_mouse(
             return;
         }
         if pointer.is_on_chest {
-            if chest.is_unlocked || chest.is_window_open {
+            if chest.is_unlocked || is_at_chest {
                 commands.write(PlayerCommand::OpenChest);
             } else {
                 notices.write(Notice("La cassa si apre solo quando il drago è sconfitto"));

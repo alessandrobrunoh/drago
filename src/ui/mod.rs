@@ -5,6 +5,7 @@ use bevy::prelude::*;
 
 pub mod hud;
 pub mod inventory;
+pub mod login;
 pub mod menu;
 
 use crate::render::atlas::Atlas;
@@ -28,7 +29,12 @@ pub struct InterfacePlugin;
 
 impl Plugin for InterfacePlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((menu::MenuPlugin, hud::HudPlugin, inventory::InventoryPlugin));
+        app.add_plugins((
+            menu::MenuPlugin,
+            login::LoginPlugin,
+            hud::HudPlugin,
+            inventory::InventoryPlugin,
+        ));
     }
 }
 

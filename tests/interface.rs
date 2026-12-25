@@ -1,6 +1,7 @@
 //! The whole game, drawing included, played with mouse and keyboard. Only the
 //! window is missing: its events are written by hand.
 
+#[path = "../crates/rules/tests/common/mod.rs"]
 mod common;
 
 use std::time::Duration;
@@ -29,9 +30,10 @@ use drago::{
     input::Aiming,
     items::{
         catalog::{ItemId, Slot},
-        chest::Chest,
+        chest::{AtChest, Chest},
         inventory::{Inventory, Place},
     },
+    online::ServerAddress,
     state::AppState,
     ui::inventory::{InventoryWindow, ItemSlot},
     world::{grid::Map, iso::to_screen},
@@ -88,6 +90,8 @@ trait Hands {
     fn click(&mut self, at: Vec2, button: MouseButton);
     fn drag(&mut self, from: Vec2, to: Vec2);
     fn press(&mut self, key: KeyCode);
+    fn write(&mut self, text: &str);
+    fn shows(&mut self, text: &str) -> bool;
     fn click_text(&mut self, text: &str);
     fn slot(&mut self, place: Place) -> Vec2;
     fn on_screen(&mut self, ground: Vec2) -> Vec2;
@@ -149,12 +153,43 @@ impl Hands for Game {
         self.button(MouseButton::Left, ButtonState::Released);
     }
 
+    fn shows(&mut self, text: &str) -> bool {
+        let world = self.app.world_mut();
+        world
+            .query::<&Text>()
+            .iter(world)
+            .any(|shown| shown.contains(text))
+    }
+
+    fn write(&mut self, text: &str) {
+        let window = self.window();
+        for letter in text.chars() {
+            let text: String = letter.into();
+            self.send(KeyboardInput {
+                key_code: KeyCode::KeyA,
+                logical_key: Key::Character(text.as_str().into()),
+                state: ButtonState::Pressed,
+                text: Some(text.as_str().into()),
+                repeat: false,
+                window,
+            });
+            self.steps(1);
+        }
+    }
+
     fn press(&mut self, key: KeyCode) {
         let window = self.window();
+        let logical_key = match key {
+            KeyCode::Backspace => Key::Backspace,
+            KeyCode::Enter => Key::Enter,
+            KeyCode::Escape => Key::Escape,
+            KeyCode::Tab => Key::Tab,
+            _ => Key::Dead(None),
+        };
         for state in [ButtonState::Pressed, ButtonState::Released] {
             self.send(KeyboardInput {
                 key_code: key,
-                logical_key: Key::Dead(None),
+                logical_key: logical_key.clone(),
                 state,
                 text: None,
                 repeat: false,
@@ -199,8 +234,9 @@ impl Hands for Game {
     }
 }
 
-fn item(game: &Game, place: Place) -> Option<ItemId> {
-    game.resource::<Inventory>()
+fn item(game: &mut Game, place: Place) -> Option<ItemId> {
+    let player = game.player();
+    game.get::<Inventory>(player)
         .get(place, game.resource::<Chest>())
         .map(|item| item.id)
 }
@@ -239,6 +275,43 @@ fn play_walk_and_aim_a_spell() {
 }
 
 #[test]
+fn write_name_and_password() {
+    let mut game = start();
+    // Nobody answers on this port.
+    game.app
+        .world_mut()
+        .insert_resource(ServerAddress("http://127.0.0.1:9".to_owned()));
+    game.click_text("Online");
+    game.write("Annna");
+    game.press(KeyCode::Backspace);
+    game.press(KeyCode::Backspace);
+    game.write("a");
+    game.press(KeyCode::Tab);
+    game.write("segreta");
+    assert!(game.shows("Anna") && game.shows("*******_"));
+    assert!(!game.shows("Annn") && !game.shows("segreta"));
+
+    // The key that would start the game now belongs to the form.
+    game.press(KeyCode::Enter);
+    for _ in 0..200 {
+        if game.shows("Il server non risponde") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+        game.steps(1);
+    }
+    assert!(game.shows("Il server non risponde"));
+    assert_eq!(*game.resource::<State<AppState>>().get(), AppState::Menu);
+
+    game.click_text("Indietro");
+    game.steps(2);
+    assert!(!game.shows("Password"));
+    game.click_text("Play");
+    game.steps(5);
+    assert_eq!(*game.resource::<State<AppState>>().get(), AppState::Playing);
+}
+
+#[test]
 fn equip_by_dragging_and_choose_a_spell() {
     let mut game = start_playing();
     game.press(KeyCode::KeyI);
@@ -247,31 +320,31 @@ fn equip_by_dragging_and_choose_a_spell() {
     let (bag, hand) = (Place::Bag(0), Place::Equipped(Slot::Weapon));
     let (from, to) = (game.slot(bag), game.slot(hand));
     game.drag(from, to);
-    assert_eq!(item(&game, hand), Some(ItemId::Bow));
-    assert_eq!(item(&game, bag), Some(ItemId::Sword));
+    assert_eq!(item(&mut game, hand), Some(ItemId::Bow));
+    assert_eq!(item(&mut game, bag), Some(ItemId::Sword));
 
     // A bow is not a helmet: it stays where it was.
     let head = Place::Equipped(Slot::Helmet);
     let (from, to) = (game.slot(hand), game.slot(head));
     game.drag(from, to);
-    assert_eq!(item(&game, hand), Some(ItemId::Bow));
-    assert_eq!(item(&game, head), Some(ItemId::LeatherHelmet));
+    assert_eq!(item(&mut game, hand), Some(ItemId::Bow));
+    assert_eq!(item(&mut game, head), Some(ItemId::LeatherHelmet));
 
     // The right button is the short way.
     let from = game.slot(bag);
     game.click(from, MouseButton::Right);
-    assert_eq!(item(&game, hand), Some(ItemId::Sword));
+    assert_eq!(item(&mut game, hand), Some(ItemId::Sword));
 
     let helmet = game.slot(head);
     game.click(helmet, MouseButton::Left);
     game.steps(3);
     game.click_text("Grido di guerra");
-    let spells = game.resource::<Inventory>();
-    let chosen = spells.get(head, &Chest::default()).unwrap().choice();
+    let player = game.player();
+    let inventory = game.get::<Inventory>(player);
+    let chosen = inventory.get(head, &Chest::default()).unwrap().choice();
     assert_eq!(chosen, 1);
 
     // Clicks on the windows never reach the world behind them.
-    let player = game.player();
     assert!(game.get::<Position>(player).0.distance(START) < 0.01);
 
     game.press(KeyCode::Escape);
@@ -288,19 +361,19 @@ fn take_the_spear_from_the_chest() {
 
     game.click(chest, MouseButton::Left);
     game.seconds(1.0);
-    assert!(!game.resource::<Chest>().is_window_open, "still locked");
+    assert!(!game.has::<AtChest>(player), "still locked");
 
     game.set_health(dragon, 0.0);
     game.seconds(2.0);
     let chest = game.on_screen(ARENA.chest) - Vec2::new(0.0, 14.0);
     game.click(chest, MouseButton::Left);
     game.seconds(1.5);
-    assert!(game.resource::<Chest>().is_window_open);
+    assert!(game.has::<AtChest>(player));
 
     let (from, to) = (game.slot(Place::Chest(0)), game.slot(Place::Bag(4)));
     game.drag(from, to);
-    assert_eq!(item(&game, Place::Bag(4)), Some(ItemId::DragonSpear));
-    assert_eq!(item(&game, Place::Chest(0)), None);
+    assert_eq!(item(&mut game, Place::Bag(4)), Some(ItemId::DragonSpear));
+    assert_eq!(item(&mut game, Place::Chest(0)), None);
 
     let (from, to) = (
         game.slot(Place::Bag(4)),

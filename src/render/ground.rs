@@ -14,12 +14,13 @@ use super::{
     frames, snapped,
 };
 use crate::{
-    actors::Player,
+    actors::Position,
     config::{CHUNK_SIZE, MAP_SEED},
+    online::LocalPlayer,
     state::AppState,
     world::{
-        chunks::ActiveChunks,
-        grid::{Ground, Map, Prop, Tile, tile_center},
+        chunks::chunks_around,
+        grid::{Ground, Map, Prop, Tile, chunk_of, tile_center},
         iso::{LAYER_GROUND, TILE_WIDTH, depth, to_screen},
         random::{cell, layered_noise},
     },
@@ -119,23 +120,27 @@ fn update_chunks(
     mut commands: Commands,
     map: Res<Map>,
     atlas: Res<Atlas>,
-    active: Res<ActiveChunks>,
+    player: Single<&Position, With<LocalPlayer>>,
     material: Res<GroundMaterial>,
     mut meshes: ResMut<Assets<Mesh>>,
     drawn: Query<(Entity, &InChunk)>,
+    mut last: Local<Option<IVec2>>,
 ) {
-    if !active.is_changed() {
+    let center = chunk_of(player.0);
+    if *last == Some(center) && !drawn.is_empty() {
         return;
     }
+    *last = Some(center);
+    let wanted: HashSet<IVec2> = chunks_around(center).collect();
     let mut present = HashSet::new();
     for (entity, chunk) in &drawn {
-        if active.contains_chunk(chunk.0) {
+        if wanted.contains(&chunk.0) {
             present.insert(chunk.0);
         } else {
             commands.entity(entity).despawn();
         }
     }
-    for chunk in active.iter().filter(|chunk| !present.contains(chunk)) {
+    for &chunk in wanted.difference(&present) {
         let quads = draw_chunk(&mut commands, &map, &atlas, chunk);
         if quads.positions.is_empty() {
             continue;
@@ -283,7 +288,7 @@ fn shadow(prop: Prop) -> Option<&'static Frame> {
 /// Trees and rocks in front of the player become transparent.
 fn reveal_player(
     time: Res<Time>,
-    player: Single<&Drawn, With<Player>>,
+    player: Single<&Drawn, With<LocalPlayer>>,
     mut scenery: Query<(&Tall, &Transform, &mut Sprite)>,
 ) {
     let feet = snapped(player.0);

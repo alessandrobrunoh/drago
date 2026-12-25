@@ -114,7 +114,8 @@ const SCENES: &[Scene] = &[
     Scene {
         name: "inventory",
         prepare: |world| {
-            let mut inventory = world.resource_mut::<Inventory>();
+            let player = player(world);
+            let mut inventory = world.get_mut::<Inventory>(player).unwrap();
             for id in ItemId::PLATE {
                 inventory.add(Item::new(id));
             }
@@ -180,7 +181,7 @@ const SCENES: &[Scene] = &[
     Scene {
         name: "warning",
         prepare: |world| {
-            world.resource_mut::<Chest>().close_window();
+            world.write_message(PlayerCommand::CloseChest);
             world.resource_mut::<DragonState>().since_death = 55.0;
             let center = world.resource::<Map>().arena.center;
             place_player(world, center + Vec2::new(5.0, 1.0));
@@ -375,8 +376,8 @@ fn go_to_camp(world: &mut World, kind: ActorKind, distance: f32) {
 }
 
 fn equip(world: &mut World, id: ItemId) {
-    let mut inventory = world.resource_mut::<Inventory>();
-    let mut chest = Chest::default();
+    let player = player(world);
+    let mut inventory = world.get_mut::<Inventory>(player).unwrap();
     if inventory.weapon() == Some(id) {
         return;
     }
@@ -391,7 +392,7 @@ fn equip(world: &mut World, id: ItemId) {
         inventory.add(Item::new(id));
     }
     let place = find(&inventory).expect("there is room in the bag");
-    inventory.swap(place, Place::Equipped(Slot::Weapon), &mut chest);
+    inventory.swap(place, Place::Equipped(Slot::Weapon), None);
 }
 
 fn cast(world: &mut World, spell: SpellId, toward: Vec2) {

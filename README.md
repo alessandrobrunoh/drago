@@ -13,6 +13,23 @@ cargo run --release            # versione finale
 La prima compilazione di ciascuna versione dura 15-20 minuti su un Mac M1 e usa
 circa 3 GB di RAM. Le successive ricompilano solo il gioco.
 
+"Play" avvia una partita in solitaria, che non si salva.
+
+## Giocare in più persone
+
+Per ora solo sullo stesso computer. Serve PostgreSQL (`brew install postgresql`).
+
+```sh
+eval "$(tools/database.sh start)"      # database di prova, nella cartella .postgres
+cargo run -p drago-server              # server: resta acceso, Ctrl+C lo chiude
+```
+
+Poi, in un altro terminale, avvia il gioco una volta per ogni giocatore e scegli
+"Online". La prima volta usa "Crea personaggio". `tools/database.sh stop` ferma
+il database senza cancellare i personaggi.
+
+Come funziona è descritto in [docs/designs/multiplayer.md](docs/designs/multiplayer.md).
+
 ## Comandi
 
 | Comando | Azione |
@@ -32,19 +49,21 @@ scarpe.
 
 | File | Contenuto |
 |---|---|
-| `src/combat/spells.rs` | Tutte le spell |
-| `src/items/catalog.rs` | Tutti gli oggetti |
-| `src/actors/mod.rs` | Vita, potenza, velocità e spell di nemici e drago |
-| `src/config.rs` | Mappa, tempi della ricomparsa, probabilità, limiti |
+| `crates/rules/src/combat/spells.rs` | Tutte le spell |
+| `crates/rules/src/items/catalog.rs` | Tutti gli oggetti |
+| `crates/rules/src/actors/mod.rs` | Vita, potenza, velocità e spell di nemici e drago |
+| `crates/rules/src/config.rs` | Mappa, tempi della ricomparsa, probabilità, limiti |
 
 ## Controlli
 
 ```sh
-cargo test --features dev
-cargo clippy --all-targets --features dev -- -D warnings
-cargo fmt --check
+cargo test --workspace --features dev
+cargo clippy --workspace --all-targets --features dev -- -D warnings
+cargo fmt --all --check
 cargo run --features dev --example snapshot    # foto delle scene in target/snapshots
 ```
+
+I test usano un PostgreSQL temporaneo, creato e cancellato da loro.
 
 ## Grafica
 

@@ -1,0 +1,284 @@
+//! What travels between server and clients, and who can see it.
+//!
+//! The server sends the state of the world and clients send [`PlayerCommand`]s.
+//! Client and server must register the same things in the same order, so all the
+//! registrations are here.
+//!
+//! Clocks such as cooldowns are sent only when they start: each computer lets
+//! them run on its own.
+
+use bevy::prelude::*;
+use bevy_replicon::{prelude::*, server::increment_tick};
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    actors::{
+        ActorKind, Facing, Faction, Player, Position, Speed,
+        dragon::{Dragon, DragonState},
+        player::{PlayerCommand, Respawning},
+    },
+    combat::{
+        cast::{self, ActiveSpell, Casting, CombatEvent, Cooldowns},
+        damage::{Dead, Health, Power, Shielded},
+        status::{self, Statuses},
+    },
+    config::STEPS_PER_UPDATE,
+    items::{
+        chest::{AtChest, Chest},
+        drops::GroundItem,
+        inventory::{Held, Inventory},
+    },
+    state::AppState,
+    world::grid::chunk_of,
+};
+
+/// Tells this game from any other program that knocks on the same port. What is
+/// sent is compared separately, and refused if client and server differ.
+pub const PROTOCOL: u64 = 0x0D2A_6001;
+
+/// Chunks around a player whose content is sent to them. One more than those
+/// that are drawn, so that things exist before they enter the screen.
+const VIEW_RADIUS: i32 = 2;
+
+/// Present on a client while the world it shows belongs to a server.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct Online;
+
+/// Who gives orders to this player. Nobody after a lost connection.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[component(immutable)]
+pub struct Controller(pub Option<ClientId>);
+
+/// Bag, equipment and cooldowns of a player are nobody else's business.
+impl VisibilityFilter for Controller {
+    type ClientComponent = AuthorizedClient;
+    type Scope = (Inventory, Cooldowns, Power, Speed);
+
+    fn is_visible(&self, client: Entity, _: Option<&Self::ClientComponent>) -> bool {
+        self.0 == Some(ClientId::Client(client))
+    }
+}
+
+/// Chunk of something that is sent to the clients.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[component(immutable)]
+struct Spot {
+    chunk: IVec2,
+    /// Client that sees it wherever it is, because it is their player.
+    owner: Option<Entity>,
+}
+
+/// Chunk from which a client looks at the world.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[component(immutable)]
+struct View(IVec2);
+
+impl View {
+    fn sees(self, chunk: IVec2) -> bool {
+        (self.0 - chunk).abs().max_element() <= VIEW_RADIUS
+    }
+}
+
+impl VisibilityFilter for Spot {
+    type ClientComponent = View;
+    type Scope = Entity;
+
+    fn is_visible(&self, client: Entity, view: Option<&View>) -> bool {
+        self.owner == Some(client) || view.is_some_and(|view| view.sees(self.chunk))
+    }
+}
+
+/// State of dragon and chest, sent to everybody when it changes.
+#[derive(Message, Clone, Debug, Serialize, Deserialize)]
+struct ArenaNews {
+    dragon: DragonState,
+    chest: Chest,
+}
+
+pub(crate) struct NetPlugin;
+
+impl Plugin for NetPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_plugins(RepliconPlugins.set(ServerPlugin {
+            tick_schedule: None,
+            ..default()
+        }))
+        .replicate_once::<ActorKind>()
+        .replicate_once::<Faction>()
+        .replicate_once::<Player>()
+        .replicate_once::<Dragon>()
+        .replicate::<Position>()
+        .replicate::<Facing>()
+        .replicate::<Health>()
+        .replicate::<Statuses>()
+        .replicate::<Casting>()
+        .replicate::<Dead>()
+        .replicate::<Shielded>()
+        .replicate::<Respawning>()
+        .replicate::<AtChest>()
+        .replicate::<Held>()
+        .replicate::<Inventory>()
+        .replicate_filtered::<Cooldowns, With<Player>>()
+        .replicate_filtered::<Power, With<Player>>()
+        .replicate_filtered::<Speed, With<Player>>()
+        .replicate_once::<GroundItem>()
+        .replicate_once::<ActiveSpell>()
+        .add_visibility_filter::<Controller>()
+        .add_visibility_filter::<Spot>()
+        .add_mapped_client_message::<PlayerCommand>(Channel::Ordered)
+        .add_mapped_server_message::<CombatEvent>(Channel::Ordered)
+        .add_server_message::<ArenaNews>(Channel::Ordered)
+        .add_systems(
+            FixedPostUpdate,
+            increment_tick
+                .in_set(ServerSystems::IncrementTick)
+                .run_if(is_update_step),
+        )
+        .add_systems(
+            PostUpdate,
+            (place_things, tell_events, tell_arena)
+                .chain()
+                .before(ServerSystems::Send)
+                .run_if(in_state(ServerState::Running)),
+        )
+        .add_systems(
+            FixedUpdate,
+            (
+                hear_arena,
+                status::tick_statuses,
+                cast::tick_cooldowns,
+                cast::follow_casts,
+                cast::follow_spells,
+                follow_clocks,
+            )
+                .chain()
+                .run_if(in_state(AppState::Playing))
+                .run_if(resource_exists::<Online>),
+        );
+    }
+}
+
+fn is_update_step(mut step: Local<u32>) -> bool {
+    *step = (*step + 1) % STEPS_PER_UPDATE;
+    *step == 0
+}
+
+/// Decides which clients receive which things.
+fn place_things(
+    mut commands: Commands,
+    moved: Query<
+        (Entity, &Position, Option<&Controller>, Option<&Spot>),
+        (
+            With<Replicated>,
+            Or<(Changed<Position>, Changed<Controller>)>,
+        ),
+    >,
+    spells: Query<(Entity, &ActiveSpell), Without<Spot>>,
+    views: Query<&View>,
+) {
+    for (entity, position, controller, spot) in &moved {
+        let chunk = chunk_of(position.0);
+        let owner = controller
+            .and_then(|controller| controller.0)
+            .and_then(ClientId::entity);
+        let next = Spot { chunk, owner };
+        if spot != Some(&next) {
+            commands.entity(entity).insert(next);
+        }
+        if let Some(client) = owner
+            && views.get(client).ok() != Some(&View(chunk))
+        {
+            // The client may have left in the meantime.
+            commands.entity(client).try_insert(View(chunk));
+        }
+    }
+    for (entity, spell) in &spells {
+        commands.entity(entity).insert(Spot {
+            chunk: chunk_of(spell.aim.origin),
+            owner: None,
+        });
+    }
+}
+
+fn tell_events(
+    mut events: MessageReader<CombatEvent>,
+    positions: Query<&Position>,
+    clients: Query<(Entity, &View), With<AuthorizedClient>>,
+    mut outbox: MessageWriter<ToClients<CombatEvent>>,
+) {
+    for event in events.read() {
+        let place = match *event {
+            CombatEvent::Step { at, .. } => Some(at),
+            CombatEvent::Released { caster: unit, .. }
+            | CombatEvent::Damaged { target: unit, .. }
+            | CombatEvent::Healed { target: unit, .. }
+            | CombatEvent::StatusApplied { target: unit, .. }
+            | CombatEvent::Cleansed { target: unit } => {
+                positions.get(unit).ok().map(|position| position.0)
+            }
+        };
+        let Some(chunk) = place.map(chunk_of) else {
+            continue;
+        };
+        for (client, view) in &clients {
+            if view.sees(chunk) {
+                outbox.write(ToClients {
+                    targets: SendTargets::Single(client.into()),
+                    message: *event,
+                });
+            }
+        }
+    }
+}
+
+fn tell_arena(
+    dragon: Res<DragonState>,
+    chest: Res<Chest>,
+    newcomers: Query<Entity, Added<AuthorizedClient>>,
+    mut last: Local<Option<(crate::actors::dragon::DragonPhase, Chest)>>,
+    mut outbox: MessageWriter<ToClients<ArenaNews>>,
+) {
+    let news = || ArenaNews {
+        dragon: *dragon,
+        chest: chest.clone(),
+    };
+    let is_old = last
+        .as_ref()
+        .is_some_and(|(phase, items)| *phase == dragon.phase && *items == *chest);
+    if !is_old {
+        *last = Some((dragon.phase, chest.clone()));
+        outbox.write(ToClients {
+            targets: SendTargets::CLIENTS_ONLY,
+            message: news(),
+        });
+        return;
+    }
+    for client in &newcomers {
+        outbox.write(ToClients {
+            targets: SendTargets::Single(client.into()),
+            message: news(),
+        });
+    }
+}
+
+fn hear_arena(
+    mut inbox: MessageReader<ArenaNews>,
+    mut dragon: ResMut<DragonState>,
+    mut chest: ResMut<Chest>,
+) {
+    if let Some(news) = inbox.read().last() {
+        *dragon = news.dragon;
+        *chest = news.chest.clone();
+    }
+}
+
+fn follow_clocks(
+    time: Res<Time>,
+    mut dragon: ResMut<DragonState>,
+    mut respawning: Query<&mut Respawning>,
+) {
+    dragon.since_death += time.delta_secs();
+    for mut waiting in &mut respawning {
+        waiting.0 = (waiting.0 - time.delta_secs()).max(0.0);
+    }
+}

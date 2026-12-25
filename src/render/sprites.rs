@@ -5,12 +5,12 @@ use std::ops::Range;
 use bevy::{prelude::*, sprite::Anchor};
 
 use super::{
-    DrawSet, Drawn, LastPosition,
+    DrawSet, Drawn, Glide,
     atlas::{Atlas, Frame, Sheet, item_icon, set_frame},
     frames, snapped,
 };
 use crate::{
-    actors::{ActorKind, Facing, Player, Position},
+    actors::{ActorKind, Facing, Position},
     combat::{
         cast::{Casting, CombatEvent},
         damage::{Dead, Health, Shielded},
@@ -18,7 +18,11 @@ use crate::{
         spells::SpellId,
         status::Statuses,
     },
-    items::{chest::Chest, drops::GroundItem, inventory::Inventory},
+    items::{
+        chest::{AtChest, Chest},
+        drops::GroundItem,
+        inventory::Held,
+    },
     state::AppState,
     world::{
         grid::Map,
@@ -173,7 +177,7 @@ fn dress_characters(
                     last: position.0,
                     ..default()
                 },
-                LastPosition(position.0),
+                Glide::still(position.0),
                 Drawn(position.0),
                 atlas.sprite(sheet, frame_of(kind, false, 0)),
                 Transform::from_translation(snapped(position.0).extend(depth(position.0))),
@@ -387,19 +391,18 @@ fn place_shadows(
 
 /// The weapon is a second sprite with the same frames as the body.
 fn show_weapon(
-    inventory: Res<Inventory>,
-    player: Single<(&Visual, &Sprite), (With<Player>, Without<WeaponSprite>)>,
-    weapon: Single<(&mut Sprite, &mut Anchor, &mut Visibility), With<WeaponSprite>>,
+    owners: Query<(&Visual, &Sprite, &Held), Without<WeaponSprite>>,
+    mut weapons: Query<(&ChildOf, &mut Sprite, &mut Anchor, &mut Visibility), With<WeaponSprite>>,
 ) {
-    let (visual, body) = *player;
-    let (mut sprite, mut anchor, mut visibility) = weapon.into_inner();
-    if let Some(item) = inventory.weapon() {
+    for (owner, mut sprite, mut anchor, mut visibility) in &mut weapons {
+        let Ok((visual, body, &Held(Some(item)))) = owners.get(owner.parent()) else {
+            visibility.set_if_neq(Visibility::Hidden);
+            continue;
+        };
         visibility.set_if_neq(Visibility::Inherited);
         let frame = &frames::WEAPONS[item as usize][visual.frame];
         set_frame(&mut sprite, &mut anchor, frame, visual.flip_x);
         sprite.color = body.color;
-    } else {
-        visibility.set_if_neq(Visibility::Hidden);
     }
 }
 
@@ -463,9 +466,13 @@ fn spawn_chest(mut commands: Commands, atlas: Res<Atlas>, map: Res<Map>) {
         ));
 }
 
-fn update_chest(chest: Res<Chest>, sprite: Single<(&mut Sprite, &mut Anchor), With<ChestSprite>>) {
+fn update_chest(
+    chest: Res<Chest>,
+    looters: Query<(), With<AtChest>>,
+    sprite: Single<(&mut Sprite, &mut Anchor), With<ChestSprite>>,
+) {
     let (mut sprite, mut anchor) = sprite.into_inner();
-    let is_open = chest.is_unlocked || chest.is_window_open;
+    let is_open = chest.is_unlocked || !looters.is_empty();
     let frame = &frames::CHEST[0][usize::from(is_open)];
     set_frame(&mut sprite, &mut anchor, frame, false);
 }

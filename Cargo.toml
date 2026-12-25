@@ -1,16 +1,33 @@
+[workspace]
+members = ["crates/rules", "crates/server"]
+exclude = ["tools/atlas"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.98"
+
+[workspace.dependencies]
+bevy = { version = "=0.20.1", default-features = false }
+bevy_replicon = { version = "0.45.11", default-features = false, features = ["server"] }
+bevy_replicon_renet = { version = "0.21.1", default-features = false, features = ["renet_netcode"] }
+drago-rules = { path = "crates/rules" }
+serde = { version = "1", features = ["derive"] }
+
+[workspace.lints.clippy]
+# The parameters of a system are its dependencies: Bevy provides them.
+too_many_arguments = "allow"
+type_complexity = "allow"
+
 [package]
 name = "drago"
 version = "0.1.0"
-edition = "2024"
-rust-version = "1.98"
+edition.workspace = true
+rust-version.workspace = true
 publish = false
-
-[workspace]
-exclude = ["tools/atlas"]
 
 [dependencies]
 # Only 2D, UI, windowing and UI picking: no 3D, audio, gamepad, Linux or web support.
-bevy = { version = "=0.20.1", default-features = false, features = [
+bevy = { workspace = true, features = [
     "std",
     "default_app",
     "multi_threaded",
@@ -21,15 +38,22 @@ bevy = { version = "=0.20.1", default-features = false, features = [
     "bevy_picking",
     "ui_picking",
 ] }
+# Single player runs the rules here: the client also needs the server's features.
+bevy_replicon = { workspace = true, features = ["client"] }
+bevy_replicon_renet = { workspace = true, features = ["client"] }
+drago-rules.workspace = true
+# Only for the login, still without encryption: see the server's `accounts.rs`.
+ureq = { version = "3.6.0", default-features = false }
+
+[dev-dependencies]
+drago-server = { path = "crates/server" }
 
 [features]
 # Faster rebuilds during development. Never enable it for a release build.
 dev = ["bevy/dynamic_linking"]
 
-[lints.clippy]
-# The parameters of a system are its dependencies: Bevy provides them.
-too_many_arguments = "allow"
-type_complexity = "allow"
+[lints]
+workspace = true
 
 [profile.dev]
 opt-level = 1
