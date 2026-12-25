@@ -328,12 +328,7 @@ fn start_battle(world: &mut World) {
             health: Some(1000.0 - index as f32 * 90.0),
             inventory: Inventory::default(),
         };
-        world.spawn((
-            player.into_bundle(),
-            team,
-            Shielded,
-            DespawnOnExit(AppState::Playing),
-        ));
+        world.spawn((player.into_bundle(), team, Shielded));
         lines.push(Standing {
             name: name.to_owned(),
             team,
