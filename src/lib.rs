@@ -1,11 +1,13 @@
 //! An isometric action game in pixel art.
 //!
 //! [`RulesPlugin`] holds the whole game without images or windows, so tests can
-//! run it on its own. [`ClientPlugin`] adds input, drawing and interface.
+//! run it on its own. [`ClientPlugin`] adds input, drawing and interface, and
+//! [`audio::SoundPlugin`] the sounds.
 
 use bevy::prelude::*;
 
 pub mod actors;
+pub mod audio;
 pub mod combat;
 pub mod config;
 pub mod input;

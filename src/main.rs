@@ -3,6 +3,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use bevy::{prelude::*, window::WindowResolution};
 use drago::{
     ClientPlugin, RulesPlugin,
+    audio::SoundPlugin,
     config::MAP_SEED,
     settings::{Settings, SettingsFile},
     world::generate::generate,
@@ -42,6 +43,7 @@ fn main() -> AppExit {
             luck,
         },
         ClientPlugin,
+        SoundPlugin,
     ))
     .run()
 }
