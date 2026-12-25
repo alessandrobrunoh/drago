@@ -8,8 +8,12 @@ use bevy::{
 };
 
 use super::{
-    EDGE, GOLD, INK, MUTED, RED, SLOT, TEXT, button, chat::is_not_writing,
-    inventory::InventoryWindow, label, panel,
+    EDGE, GOLD, INK, MUTED, RED, SLOT, TEXT, button,
+    chat::is_not_writing,
+    inventory::InventoryWindow,
+    label,
+    login::{self, LoginForm},
+    panel,
 };
 use crate::{
     input::Aiming,
@@ -76,7 +80,10 @@ impl Plugin for SettingsWindowPlugin {
             Update,
             (
                 // Before the others close what they have open with the same key.
-                use_escape.run_if(is_not_writing).before(DrawSet::Input),
+                use_escape
+                    .run_if(is_not_writing)
+                    .before(DrawSet::Input)
+                    .before(login::type_text),
                 (pause, rebuild).after(DrawSet::Input),
                 fill_screen,
             ),
@@ -90,17 +97,18 @@ fn use_escape(
     aiming: Res<Aiming>,
     inventory: Res<InventoryWindow>,
     looting: Query<(), (With<LocalPlayer>, With<AtChest>)>,
+    form: Res<LoginForm>,
     mut window: ResMut<SettingsWindow>,
 ) {
     if !keys.just_pressed(KeyCode::Escape) {
         return;
     }
-    let is_busy = aiming.0.is_some() || inventory.is_open || !looting.is_empty();
-    if window.is_open {
-        window.is_open = false;
-    } else if *state.get() == AppState::Playing && !is_busy {
-        window.is_open = true;
-    }
+    // What the same key closes or cancels first.
+    let is_busy = match state.get() {
+        AppState::Menu => form.is_open,
+        AppState::Playing => aiming.0.is_some() || inventory.is_open || !looting.is_empty(),
+    };
+    window.is_open = !window.is_open && !is_busy;
 }
 
 fn pause(

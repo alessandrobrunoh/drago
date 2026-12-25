@@ -425,6 +425,11 @@ fn settings_change_with_the_mouse_and_stop_the_game() {
     game.press(KeyCode::Escape);
     game.steps(3);
     assert!(!game.resource::<SettingsWindow>().is_open);
+    // The same key opens them on the starting screen too.
+    game.press(KeyCode::Escape);
+    assert!(game.resource::<SettingsWindow>().is_open);
+    game.press(KeyCode::Escape);
+    assert!(!game.resource::<SettingsWindow>().is_open);
 
     game.click_text("Play");
     game.steps(5);
@@ -501,6 +506,16 @@ fn write_name_and_password() {
     assert!(game.shows("Il server non risponde"));
     assert_eq!(*game.resource::<State<AppState>>().get(), AppState::Menu);
 
+    // Esc closes the form, and only then opens the settings.
+    game.press(KeyCode::Escape);
+    assert!(!game.shows("Password"));
+    assert!(!game.resource::<SettingsWindow>().is_open);
+    game.press(KeyCode::Escape);
+    assert!(game.resource::<SettingsWindow>().is_open);
+    game.press(KeyCode::Escape);
+
+    game.click_text("Online");
+    game.steps(2);
     game.click_text("Indietro");
     game.steps(2);
     assert!(!game.shows("Password"));

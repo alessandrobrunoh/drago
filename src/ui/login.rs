@@ -82,7 +82,7 @@ fn is_busy(waiting: Option<Res<Waiting>>, online: Option<Res<Online>>) -> bool {
     waiting.is_some() || online.is_some()
 }
 
-fn type_text(
+pub(super) fn type_text(
     mut commands: Commands,
     mut keys: MessageReader<KeyboardInput>,
     held: Res<ButtonInput<KeyCode>>,
