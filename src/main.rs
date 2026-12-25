@@ -1,3 +1,6 @@
+// The copy for the players opens no console window on Windows.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use bevy::{prelude::*, window::WindowResolution};
