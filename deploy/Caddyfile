@@ -1,0 +1,3 @@
+{$DRAGO_DOMAIN} {
+	reverse_proxy server:4700
+}

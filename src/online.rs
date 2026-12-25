@@ -63,13 +63,25 @@ impl Plugin for OnlinePlugin {
 pub struct ServerAddress(pub String);
 
 impl Default for ServerAddress {
-    /// This same computer, unless `DRAGO_SERVER` says otherwise.
+    /// `DRAGO_SERVER` when the game starts, or else when it was built: that is
+    /// how the copies for the players know the server. Otherwise this computer.
     fn default() -> Self {
         Self(
             std::env::var("DRAGO_SERVER")
-                .unwrap_or_else(|_| format!("http://127.0.0.1:{SERVER_PORT}")),
+                .ok()
+                .or(option_env!("DRAGO_SERVER").map(str::to_owned))
+                .unwrap_or_else(|| format!("http://127.0.0.1:{SERVER_PORT}")),
         )
     }
+}
+
+/// Whether a password can travel to this address without being read by others.
+fn is_private(server: &str) -> bool {
+    let Ok(address) = server.parse::<ureq::http::Uri>() else {
+        return false;
+    };
+    address.scheme_str() == Some("https")
+        || matches!(address.host(), Some("127.0.0.1" | "localhost" | "[::1]"))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,17 +120,27 @@ fn ask_ticket(server: &str, entrance: Entrance, name: &str, password: &str) -> L
         Entrance::Login => "login",
         Entrance::Register => "register",
     };
-    let unreachable = |_| "Il server non risponde".to_owned();
+    if !is_private(server) {
+        return Err("L'indirizzo del server deve iniziare con https://".to_owned());
+    }
+    let silence = || "Il server non risponde".to_owned();
+    let unreachable = |_| silence();
     let mut answer = ureq::post(format!("{server}/{page}"))
         .config()
         // The text of a refusal explains it.
         .http_status_as_error(false)
+        // Following one could take the password somewhere else.
+        .max_redirects(0)
         .timeout_global(Some(Duration::from_secs(20)))
         .build()
         .send_form([("name", name), ("password", password)])
         .map_err(unreachable)?;
     if !answer.status().is_success() {
-        return Err(answer.body_mut().read_to_string().map_err(unreachable)?);
+        let reason = answer.body_mut().read_to_string().map_err(unreachable)?;
+        // Caddy answers without words when the game server is off, and an address
+        // that is not ours with a whole page.
+        let is_ours = (1..200).contains(&reason.len()) && !reason.starts_with('<');
+        return Err(if is_ours { reason } else { silence() });
     }
     let bytes = answer.body_mut().read_to_vec().map_err(unreachable)?;
     ConnectToken::read(&mut bytes.as_slice())
@@ -231,4 +253,30 @@ fn find_own_player(
 
 fn explain_mismatch(_: On<ProtocolMismatch>, mut problem: ResMut<ConnectionProblem>) {
     problem.0 = Some("Il server usa un'altra versione del gioco".to_owned());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn passwords_never_travel_in_clear() {
+        for server in [
+            "https://gioco.example.it",
+            "http://127.0.0.1:4700",
+            "http://localhost:4700",
+            "http://[::1]:4700",
+        ] {
+            assert!(is_private(server), "{server}");
+        }
+        for server in [
+            "http://gioco.example.it",
+            "http://127.0.0.1.example.it",
+            "http://localhost@example.it",
+            "gioco.example.it",
+            "",
+        ] {
+            assert!(!is_private(server), "{server}");
+        }
+    }
 }

@@ -182,6 +182,21 @@ fn who_does_not_know_the_password_stays_out() {
 }
 
 #[test]
+fn guessing_a_password_stops_soon() {
+    let database = Database::new();
+    let mut net = serve(&database);
+    enter(&mut net, Entrance::Register, "Anna");
+    let mut last = String::new();
+    for _ in 0..11 {
+        let person = ask(&mut net, Entrance::Login, "Anna", "tutt'altra password");
+        net.until("a refusal arrives", |net| problem(net, person).is_some());
+        last = problem(&net, person).unwrap();
+        net.people.pop();
+    }
+    assert!(last.contains("Troppi tentativi"), "{last}");
+}
+
+#[test]
 fn the_world_goes_on_while_the_database_is_down() {
     let database = Database::new();
     let mut net = serve(&database);

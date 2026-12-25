@@ -1,0 +1,61 @@
+# Everything a public server needs. How to use it: README.md, "Server pubblico".
+name: drago
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  # Answers logins in HTTPS and renews its own certificate.
+  caddy:
+    <<: *common
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DRAGO_DOMAIN: ${DRAGO_DOMAIN:?scrivilo nel file .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+
+  server:
+    <<: *common
+    build: .
+    depends_on:
+      database:
+        condition: service_healthy
+    # Only the game, which has its own encryption. The login service is on the
+    # same number in TCP and must stay closed: only Caddy can reach it.
+    ports:
+      - "4700:4700/udp"
+    environment:
+      DRAGO_DOMAIN: ${DRAGO_DOMAIN}
+      DRAGO_LOGINS: 0.0.0.0:4700
+      DATABASE_URL: postgres://drago:${DATABASE_PASSWORD:?scrivila nel file .env}@database/drago
+    # Like Ctrl+C: everybody is saved before closing.
+    stop_signal: SIGINT
+    stop_grace_period: 30s
+
+  # Without ports: nobody outside can reach it.
+  database:
+    <<: *common
+    image: postgres:18
+    environment:
+      POSTGRES_USER: drago
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
+    volumes:
+      - characters:/var/lib/postgresql
+    healthcheck:
+      # By address: while it is being created it answers only on its socket.
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=drago"]
+      interval: 3s
+      retries: 20
+
+volumes:
+  certificates:
+  characters:

@@ -1,4 +1,6 @@
 /target/
 /tools/atlas/target/
 /.postgres/
+/dist/
+.env
 .DS_Store

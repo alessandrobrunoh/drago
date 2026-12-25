@@ -9,7 +9,7 @@ punto con gli stessi oggetti.
 
 ## Fuori da questa parte
 
-*   Login con Discord, server online, prova con 200 giocatori finti, più zone.
+*   Login con Discord, prova con 200 giocatori finti, più zone.
 *   Eventi di gioco in Parquet su S3, analizzati con DuckDB.
 *   Gruppi e gilde.
 
@@ -59,8 +59,28 @@ ogni valore, perché un programma modificato può inviare qualsiasi cosa.
 *   Un secondo accesso chiude il primo e riprende il personaggio com'era.
 *   Chi si scollega entro 10 secondi da un colpo dato o ricevuto resta nel mondo
     per 20 secondi.
-*   **Il login non è cifrato.** Il server accetta solo collegamenti dallo stesso
-    computer. Prima di aprirlo ad altri servono HTTPS e un limite ai tentativi.
+*   Da uno stesso indirizzo si accettano 10 accessi al minuto e 10 account nuovi
+    all'ora.
+
+## Server pubblico
+
+Da solo il server accetta solo collegamenti dallo stesso computer. Per aprirlo a
+tutti si usa la cartella `deploy`, con tre programmi sulla stessa VPS:
+
+| Programma | Raggiungibile da fuori | Compito |
+|---|---|---|
+| Caddy | 80 e 443, TCP | Risponde al login in HTTPS e passa la richiesta al server |
+| Server | 4700, UDP | Mondo di gioco. Il suo traffico è già cifrato |
+| PostgreSQL | No | Account, personaggi, oggetti |
+
+*   Il servizio di login non cifra: solo Caddy deve poterlo raggiungere. Caddy
+    comunica l'indirizzo di chi si collega, usato per contare i tentativi.
+*   Il gioco rifiuta di inviare la password a un indirizzo senza HTTPS, tranne
+    allo stesso computer.
+*   L'indirizzo del server viene scritto nel gioco quando lo si prepara
+    (`DRAGO_SERVER`), così i giocatori non configurano nulla.
+*   Manca ancora il recupero della password: chi la dimentica perde il
+    personaggio, perché non viene chiesta un'email.
 
 ## Dati salvati
 
