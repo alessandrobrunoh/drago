@@ -8,11 +8,26 @@ fn stamp(canvas: &mut Canvas, [a, b, c]: [Ramp; 3], rows: [&str; 16]) {
     canvas.stamp((1, 1), &rows, &colors);
 }
 
-/// SpellId order. Ink between the effects doubles as a keyline against the HUD.
-pub fn spell(c: &mut Canvas, _: usize, id: usize) {
-    let (materials, rows) = match id {
-        // Slash
-        0 => (
+/// Name of the spell or item in the game, materials and dots.
+type Icon = (&'static str, ([Ramp; 3], [&'static str; 16]));
+
+pub fn spell(c: &mut Canvas, _: usize, index: usize) {
+    let (_, (materials, rows)) = SPELLS[index];
+    c.rect((0, 0), 18, 18, INK);
+    stamp(c, materials, rows);
+}
+
+pub fn item(c: &mut Canvas, _: usize, index: usize) {
+    let (_, (materials, rows)) = ITEMS[index];
+    stamp(c, materials, rows);
+    c.outline(INK);
+}
+
+/// Ink between the effects doubles as a keyline against the HUD.
+pub const SPELLS: &[Icon] = &[
+    (
+        "Slash",
+        (
             [BLUE, FROST, GOLD],
             [
                 "........11112255",
@@ -33,8 +48,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 "..............88",
             ],
         ),
-        // Stunning blow
-        1 => (
+    ),
+    (
+        "StunningBlow",
+        (
             [RED, HOLY, STEEL],
             [
                 ".........22.....",
@@ -55,8 +72,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 "9887............",
             ],
         ),
-        // Whirlwind
-        2 => (
+    ),
+    (
+        "Whirlwind",
+        (
             [BLUE, FROST, STEEL],
             [
                 ".....2222222....",
@@ -77,8 +96,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 "....555555......",
             ],
         ),
-        // Arrow
-        3 => (
+    ),
+    (
+        "Arrow",
+        (
             [TEAL, STEEL, GOLD],
             [
                 "................",
@@ -99,8 +120,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 "................",
             ],
         ),
-        // Arrow rain
-        4 => (
+    ),
+    (
+        "ArrowRain",
+        (
             [TEAL, STEEL, GOLD],
             [
                 "..5....12...5...",
@@ -121,8 +144,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 ".......5........",
             ],
         ),
-        // Piercing arrow
-        5 => (
+    ),
+    (
+        "PiercingArrow",
+        (
             [TEAL, HOLY, FROST],
             [
                 ".....1221.......",
@@ -143,8 +168,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 ".....1221.......",
             ],
         ),
-        // Light
-        6 => (
+    ),
+    (
+        "Light",
+        (
             [VIOLET, HOLY, GOLD],
             [
                 ".......55.......",
@@ -165,8 +192,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 ".......55.......",
             ],
         ),
-        // Heal
-        7 => (
+    ),
+    (
+        "Heal",
+        (
             [TEAL, PETAL, HOLY],
             [
                 ".......33.......",
@@ -187,8 +216,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 ".....22..22.....",
             ],
         ),
-        // Holy circle
-        8 => (
+    ),
+    (
+        "HolyCircle",
+        (
             [VIOLET, HOLY, PETAL],
             [
                 "..1.2..11..2.1..",
@@ -209,8 +240,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 "....44555544....",
             ],
         ),
-        // Claw
-        9 => (
+    ),
+    (
+        "Claw",
+        (
             [MEMBRANE, FIRE, BONE],
             [
                 "......55...55...",
@@ -231,8 +264,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 "....1...1.......",
             ],
         ),
-        // Scales
-        10 => (
+    ),
+    (
+        "Scales",
+        (
             [MEMBRANE, SCALE, GOLD],
             [
                 ".......88.......",
@@ -253,8 +288,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 ".......77.......",
             ],
         ),
-        // Fire breath
-        11 => (
+    ),
+    (
+        "FireBreath",
+        (
             [MEMBRANE, FIRE, HOLY],
             [
                 "............11..",
@@ -275,8 +312,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 ".......11.......",
             ],
         ),
-        // Purify
-        12 => (
+    ),
+    (
+        "Purify",
+        (
             [BLUE, FROST, HOLY],
             [
                 ".......66.......",
@@ -297,8 +336,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 "......2222......",
             ],
         ),
-        // War cry
-        13 => (
+    ),
+    (
+        "WarCry",
+        (
             [RED, GOLD, HOLY],
             [
                 "..............88",
@@ -319,8 +360,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 "11..............",
             ],
         ),
-        // Stone skin
-        14 => (
+    ),
+    (
+        "StoneSkin",
+        (
             [TEAL, ROCK, STEEL],
             [
                 ".....99..99.....",
@@ -341,8 +384,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 "...155554441....",
             ],
         ),
-        // Regeneration
-        15 => (
+    ),
+    (
+        "Regeneration",
+        (
             [TEAL, GOBLIN, PETAL],
             [
                 "...........6666.",
@@ -363,8 +408,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 ".......77.......",
             ],
         ),
-        // Sprint
-        16 => (
+    ),
+    (
+        "Sprint",
+        (
             [TEAL, GOLD, STEEL],
             [
                 "................",
@@ -385,8 +432,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 "................",
             ],
         ),
-        // Frost field
-        17 => (
+    ),
+    (
+        "FrostField",
+        (
             [BLUE, FROST, CRYSTAL],
             [
                 ".......66.......",
@@ -407,8 +456,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 ".......66.......",
             ],
         ),
-        // Curse
-        18 => (
+    ),
+    (
+        "Curse",
+        (
             [VIOLET, BONE, PETAL],
             [
                 ".......22.......",
@@ -429,8 +480,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 "................",
             ],
         ),
-        // Tail sweep
-        19 => (
+    ),
+    (
+        "TailSweep",
+        (
             [STEEL, SCALE, GOLD],
             [
                 "6666.....66.....",
@@ -451,8 +504,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 ".......2222.....",
             ],
         ),
-        // Meteor rain
-        20 => (
+    ),
+    (
+        "MeteorRain",
+        (
             [VIOLET, FIRE, ROCK],
             [
                 "...55....44...45",
@@ -473,8 +528,10 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 "................",
             ],
         ),
-        // Roar
-        21 => (
+    ),
+    (
+        "Roar",
+        (
             [RED, BONE, FIRE],
             [
                 "33............33",
@@ -495,17 +552,14 @@ pub fn spell(c: &mut Canvas, _: usize, id: usize) {
                 "....11111111....",
             ],
         ),
-        _ => unreachable!(),
-    };
-    c.rect((0, 0), 18, 18, INK);
-    stamp(c, materials, rows);
-}
+    ),
+];
 
-/// ItemId order. The weapon fittings match the full-size hand sprites.
-pub fn item(c: &mut Canvas, _: usize, id: usize) {
-    let (materials, rows) = match id {
-        // Sword
-        0 => (
+/// The weapon fittings match the full-size hand sprites.
+pub const ITEMS: &[Icon] = &[
+    (
+        "Sword",
+        (
             [STEEL, GOLD, LEATHER],
             [
                 ".............333",
@@ -526,8 +580,10 @@ pub fn item(c: &mut Canvas, _: usize, id: usize) {
                 "555.............",
             ],
         ),
-        // Bow
-        1 => (
+    ),
+    (
+        "Bow",
+        (
             [LEATHER, GOLD, TEAL],
             [
                 ".66.............",
@@ -548,8 +604,10 @@ pub fn item(c: &mut Canvas, _: usize, id: usize) {
                 ".............65.",
             ],
         ),
-        // Holy staff
-        2 => (
+    ),
+    (
+        "HolyStaff",
+        (
             [TEAL, GOLD, HOLY],
             [
                 ".......66.......",
@@ -570,8 +628,10 @@ pub fn item(c: &mut Canvas, _: usize, id: usize) {
                 "555.............",
             ],
         ),
-        // Dragon spear
-        3 => (
+    ),
+    (
+        "DragonSpear",
+        (
             [SCALE, GOLD, FIRE],
             [
                 "..............88",
@@ -592,8 +652,10 @@ pub fn item(c: &mut Canvas, _: usize, id: usize) {
                 "555.............",
             ],
         ),
-        // Leather helmet
-        4 => (
+    ),
+    (
+        "LeatherHelmet",
+        (
             [LEATHER, GOLD, TEAL],
             [
                 "..........9999..",
@@ -614,8 +676,10 @@ pub fn item(c: &mut Canvas, _: usize, id: usize) {
                 "................",
             ],
         ),
-        // Plate helmet
-        5 => (
+    ),
+    (
+        "PlateHelmet",
+        (
             [STEEL, GOLD, RED],
             [
                 ".......9999888..",
@@ -636,8 +700,10 @@ pub fn item(c: &mut Canvas, _: usize, id: usize) {
                 "........1111....",
             ],
         ),
-        // Leather jacket
-        6 => (
+    ),
+    (
+        "LeatherJacket",
+        (
             [LEATHER, GOLD, TEAL],
             [
                 "...33......33...",
@@ -658,8 +724,10 @@ pub fn item(c: &mut Canvas, _: usize, id: usize) {
                 "................",
             ],
         ),
-        // Plate armor
-        7 => (
+    ),
+    (
+        "PlateArmor",
+        (
             [STEEL, GOLD, RED],
             [
                 "....66....66....",
@@ -680,8 +748,10 @@ pub fn item(c: &mut Canvas, _: usize, id: usize) {
                 "..1177....7711..",
             ],
         ),
-        // Leather boots
-        8 => (
+    ),
+    (
+        "LeatherBoots",
+        (
             [LEATHER, GOLD, TEAL],
             [
                 "................",
@@ -702,8 +772,10 @@ pub fn item(c: &mut Canvas, _: usize, id: usize) {
                 "................",
             ],
         ),
-        // Plate boots
-        9 => (
+    ),
+    (
+        "PlateBoots",
+        (
             [STEEL, GOLD, RED],
             [
                 ".......3333.....",
@@ -724,8 +796,5 @@ pub fn item(c: &mut Canvas, _: usize, id: usize) {
                 "................",
             ],
         ),
-        _ => unreachable!(),
-    };
-    stamp(c, materials, rows);
-    c.outline(INK);
-}
+    ),
+];

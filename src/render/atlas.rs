@@ -3,7 +3,8 @@
 use bevy::{asset::RenderAssetUsages, image::ImageLoaderSettings, prelude::*, sprite::Anchor};
 
 use super::frames;
-use crate::{combat::spells::SpellId, items::catalog::ItemId};
+pub use super::frames::{item_icon, spell_icon};
+use crate::items::catalog::{ItemId, Slot};
 
 /// A picture inside one of the images. The anchor is the pixel, counted from
 /// the top left corner of the picture, that goes on the drawn position.
@@ -126,13 +127,18 @@ impl Atlas {
     }
 }
 
-pub fn spell_icon(spell: SpellId) -> &'static Frame {
-    &frames::SPELL_ICONS[0][spell as usize]
-}
-
-pub fn item_icon(item: ItemId) -> &'static Frame {
-    &frames::ITEM_ICONS[0][item as usize]
-}
+/// Stops the build if a weapon has no picture in the hand of who holds it.
+const _: () = {
+    let mut index = 0;
+    while index < ItemId::ALL.len() {
+        let item = ItemId::ALL[index];
+        assert!(
+            !matches!(item.def().slot, Slot::Weapon) || frames::weapon(item).is_some(),
+            "a weapon is missing from `WEAPONS` in tools/atlas"
+        );
+        index += 1;
+    }
+};
 
 /// Shows another frame on an existing sprite. A sprite marked as changed gets a
 /// new material, so it must happen only when it is true.
@@ -179,11 +185,5 @@ mod tests {
         let bounds = FRAME.bounds(Vec2::new(100.0, 100.0));
         assert_eq!(bounds.min, Vec2::new(95.0, 98.0));
         assert_eq!(bounds.max, Vec2::new(115.0, 138.0));
-    }
-
-    #[test]
-    fn every_spell_and_item_has_its_icon() {
-        assert_eq!(frames::SPELL_ICONS[0].len(), SpellId::ALL.len());
-        assert_eq!(frames::ITEM_ICONS[0].len(), ItemId::ALL.len());
     }
 }

@@ -105,8 +105,8 @@ pietra, furia. Ancoraggio al centro salvo indicazioni diverse.
 | `DUST` | 16×16 | 1×5, polvere, base (8, 12) |
 | `PILLAR` | 32×112 | 1×6, luce sacra discendente, base (16, 104) |
 | `AURAS` | 40×24 | 5×6, luce, pietra, furia, gelo e oscurità |
-| `SPELL_ICONS` | 18×18 | 1×22, sfondo pieno, ordine di `SpellId` in `src/combat/spells.rs` |
-| `ITEM_ICONS` | 18×18 | 1×10, sfondo trasparente, ordine di `ItemId` in `src/items/catalog.rs` |
+| `SPELL_ICONS` | 18×18 | 1×22, sfondo pieno, ordine e nomi in `SPELLS` di `tools/atlas/src/icons.rs` |
+| `ITEM_ICONS` | 18×18 | 1×10, sfondo trasparente, ordine e nomi in `ITEMS` dello stesso file |
 
 In `SWINGS` l'indice è `direzione * 6 + fotogramma`: sedici direzioni a passi
 di 22,5° sul terreno, partendo da +X, prima della proiezione. Scia a 9 px dal

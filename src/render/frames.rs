@@ -1,6 +1,7 @@
 //! Position of every frame. Written by `tools/atlas`: do not edit.
 
 use super::atlas::Frame;
+use crate::{actors::ActorKind, combat::spells::SpellId, items::catalog::ItemId};
 
 const fn f(x: u16, y: u16, w: u16, h: u16, ax: i16, ay: i16) -> Frame {
     Frame { x, y, w, h, ax, ay }
@@ -3150,6 +3151,72 @@ pub static ITEM_ICONS: [[Frame; 10]; 1] = [
         f(715, 634, 18, 18, 0, 0),
     ],
 ];
+
+#[rustfmt::skip]
+pub fn spell_icon(id: SpellId) -> &'static Frame {
+    match id {
+        SpellId::Slash => &SPELL_ICONS[0][0],
+        SpellId::StunningBlow => &SPELL_ICONS[0][1],
+        SpellId::Whirlwind => &SPELL_ICONS[0][2],
+        SpellId::Arrow => &SPELL_ICONS[0][3],
+        SpellId::ArrowRain => &SPELL_ICONS[0][4],
+        SpellId::PiercingArrow => &SPELL_ICONS[0][5],
+        SpellId::Light => &SPELL_ICONS[0][6],
+        SpellId::Heal => &SPELL_ICONS[0][7],
+        SpellId::HolyCircle => &SPELL_ICONS[0][8],
+        SpellId::Claw => &SPELL_ICONS[0][9],
+        SpellId::Scales => &SPELL_ICONS[0][10],
+        SpellId::FireBreath => &SPELL_ICONS[0][11],
+        SpellId::Purify => &SPELL_ICONS[0][12],
+        SpellId::WarCry => &SPELL_ICONS[0][13],
+        SpellId::StoneSkin => &SPELL_ICONS[0][14],
+        SpellId::Regeneration => &SPELL_ICONS[0][15],
+        SpellId::Sprint => &SPELL_ICONS[0][16],
+        SpellId::FrostField => &SPELL_ICONS[0][17],
+        SpellId::Curse => &SPELL_ICONS[0][18],
+        SpellId::TailSweep => &SPELL_ICONS[0][19],
+        SpellId::MeteorRain => &SPELL_ICONS[0][20],
+        SpellId::Roar => &SPELL_ICONS[0][21],
+    }
+}
+
+#[rustfmt::skip]
+pub fn item_icon(id: ItemId) -> &'static Frame {
+    match id {
+        ItemId::Sword => &ITEM_ICONS[0][0],
+        ItemId::Bow => &ITEM_ICONS[0][1],
+        ItemId::HolyStaff => &ITEM_ICONS[0][2],
+        ItemId::DragonSpear => &ITEM_ICONS[0][3],
+        ItemId::LeatherHelmet => &ITEM_ICONS[0][4],
+        ItemId::PlateHelmet => &ITEM_ICONS[0][5],
+        ItemId::LeatherJacket => &ITEM_ICONS[0][6],
+        ItemId::PlateArmor => &ITEM_ICONS[0][7],
+        ItemId::LeatherBoots => &ITEM_ICONS[0][8],
+        ItemId::PlateBoots => &ITEM_ICONS[0][9],
+    }
+}
+
+#[rustfmt::skip]
+pub const fn body(id: ActorKind) -> Option<&'static [Frame; 245]> {
+    match id {
+        ActorKind::Player => Some(&BODIES[0]),
+        ActorKind::Goblin => Some(&BODIES[1]),
+        ActorKind::Archer => Some(&BODIES[2]),
+        ActorKind::Shaman => Some(&BODIES[3]),
+        ActorKind::Dragon => None,
+    }
+}
+
+#[rustfmt::skip]
+pub const fn weapon(id: ItemId) -> Option<&'static [Frame; 245]> {
+    match id {
+        ItemId::Sword => Some(&WEAPONS[0]),
+        ItemId::Bow => Some(&WEAPONS[1]),
+        ItemId::HolyStaff => Some(&WEAPONS[2]),
+        ItemId::DragonSpear => Some(&WEAPONS[3]),
+        _ => None,
+    }
+}
 
 /// Open jaws relative to the ground anchor, positive Y up.
 #[rustfmt::skip]

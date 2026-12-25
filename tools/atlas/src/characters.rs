@@ -326,6 +326,11 @@ impl Pose {
     }
 }
 
+/// Names in the game of who [`body`] draws. The dragon has its own image.
+pub const BODIES: [&str; 4] = ["Player", "Goblin", "Archer", "Shaman"];
+/// Names in the game of what [`weapon`] draws.
+pub const WEAPONS: [&str; 4] = ["Sword", "Bow", "HolyStaff", "DragonSpear"];
+
 pub fn body(c: &mut Canvas, who: usize, index: usize) {
     let mut p = Pose::new(index);
     p.adapt(who);

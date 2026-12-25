@@ -227,9 +227,9 @@ fn view(sector: usize) -> (usize, bool) {
 }
 
 fn frame_of(kind: ActorKind, view: usize, index: usize) -> &'static Frame {
-    match kind {
-        ActorKind::Dragon => &frames::DRAGON[view][index],
-        _ => &frames::BODIES[kind as usize][view * VIEW + index],
+    match frames::body(kind) {
+        Some(strip) => &strip[view * VIEW + index],
+        None => &frames::DRAGON[view][index],
     }
 }
 
@@ -613,13 +613,17 @@ fn show_weapon(
     mut weapons: Query<(&ChildOf, &mut Sprite, &mut Anchor, &mut Visibility), With<WeaponSprite>>,
 ) {
     for (owner, mut sprite, mut anchor, mut visibility) in &mut weapons {
-        let Ok((visual, body, &Held(Some(item)))) = owners.get(owner.parent()) else {
+        let owner = owners.get(owner.parent()).ok();
+        let Some((visual, body, strip)) = owner.and_then(|(visual, body, held)| {
+            let strip = held.0.and_then(frames::weapon)?;
+            Some((visual, body, strip))
+        }) else {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
         visibility.set_if_neq(Visibility::Inherited);
         let (view, flip_x) = view(visual.sector);
-        let frame = &frames::WEAPONS[item as usize][view * VIEW + visual.frame];
+        let frame = &strip[view * VIEW + visual.frame];
         set_frame(&mut sprite, &mut anchor, frame, flip_x);
         set_color(&mut sprite, body.color);
     }

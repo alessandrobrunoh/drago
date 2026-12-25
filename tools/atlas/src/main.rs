@@ -69,7 +69,8 @@ fn group(
 }
 
 fn sheets() -> [(&'static str, Vec<Group>); 4] {
-    let actor = |name, draw: Painter| group(name, 4, 245, (112, 112), (56, 68), draw);
+    let actor = |name, rows, draw: Painter| group(name, rows, 245, (112, 112), (56, 68), draw);
+    let icons = |name, count, draw: Painter| group(name, 1, count, (18, 18), (0, 0), draw);
     let tile = |name, draw: Painter| group(name, 10, 4, (48, 24), (0, 0), draw);
     let mut environment = vec![
         tile("TILES", scenery::tile),
@@ -98,8 +99,8 @@ fn sheets() -> [(&'static str, Vec<Group>); 4] {
         (
             "characters.png",
             vec![
-                actor("BODIES", characters::body),
-                actor("WEAPONS", characters::weapon),
+                actor("BODIES", characters::BODIES.len(), characters::body),
+                actor("WEAPONS", characters::WEAPONS.len(), characters::weapon),
             ],
         ),
         (
@@ -132,11 +133,48 @@ fn sheets() -> [(&'static str, Vec<Group>); 4] {
                 group("DUST", 1, 5, (16, 16), (8, 12), effects::dust),
                 group("PILLAR", 1, 6, (32, 112), (16, 104), effects::pillar),
                 effect("AURAS", 5, 6, 40, 24, effects::aura),
-                group("SPELL_ICONS", 1, 22, (18, 18), (0, 0), icons::spell),
-                group("ITEM_ICONS", 1, 10, (18, 18), (0, 0), icons::item),
+                icons("SPELL_ICONS", icons::SPELLS.len(), icons::spell),
+                icons("ITEM_ICONS", icons::ITEMS.len(), icons::item),
             ],
         ),
     ]
+}
+
+/// Functions that find a picture from the name of what it shows. A spell, an
+/// item or a character without a picture does not compile.
+fn lookups() -> String {
+    let mut text = String::new();
+    for (function, group, id, icons) in [
+        ("spell_icon", "SPELL_ICONS", "SpellId", icons::SPELLS),
+        ("item_icon", "ITEM_ICONS", "ItemId", icons::ITEMS),
+    ] {
+        text += &format!(
+            "\n#[rustfmt::skip]\npub fn {function}(id: {id}) -> &'static Frame {{\n    match id {{\n"
+        );
+        for (index, (name, _)) in icons.iter().enumerate() {
+            text += &format!("        {id}::{name} => &{group}[0][{index}],\n");
+        }
+        text += "    }\n}\n";
+    }
+    for (function, group, id, names, others) in [
+        (
+            "body",
+            "BODIES",
+            "ActorKind",
+            characters::BODIES,
+            "ActorKind::Dragon",
+        ),
+        ("weapon", "WEAPONS", "ItemId", characters::WEAPONS, "_"),
+    ] {
+        text += &format!(
+            "\n#[rustfmt::skip]\npub const fn {function}(id: {id}) -> Option<&'static [Frame; 245]> {{\n    match id {{\n"
+        );
+        for (index, name) in names.iter().enumerate() {
+            text += &format!("        {id}::{name} => Some(&{group}[{index}]),\n");
+        }
+        text += &format!("        {others} => None,\n    }}\n}}\n");
+    }
+    text
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -147,7 +185,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     fs::create_dir_all(output)?;
     let mut table = String::from(
         "//! Position of every frame. Written by `tools/atlas`: do not edit.\n\n\
-         use super::atlas::Frame;\n\n\
+         use super::atlas::Frame;\n\
+         use crate::{actors::ActorKind, combat::spells::SpellId, items::catalog::ItemId};\n\n\
          const fn f(x: u16, y: u16, w: u16, h: u16, ax: i16, ay: i16) -> Frame {\n    \
          Frame { x, y, w, h, ax, ay }\n}\n",
     );
@@ -176,6 +215,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         println!("{name}: {}x{}", image.width(), image.height());
         sizes.push(image.dimensions());
     }
+    table += &lookups();
     writeln!(
         table,
         "\n/// Open jaws relative to the ground anchor, positive Y up.\n#[rustfmt::skip]\npub const DRAGON_MOUTH: [(i16, i16); 5] = {:?};",
