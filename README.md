@@ -44,7 +44,11 @@ cargo test --features dev
 cargo clippy --all-targets --features dev -- -D warnings
 cargo fmt --check
 cargo run --features dev --example snapshot    # foto delle scene in target/snapshots
+cargo run --features dev --example trailer     # video del gioco in target/trailer.mp4
 ```
+
+Il video richiede `ffmpeg`. Per rifarne solo una parte:
+`cargo run --features dev --example trailer -- target/drago.mp4 dragon`.
 
 ## Grafica
 
