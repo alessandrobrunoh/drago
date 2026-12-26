@@ -25,10 +25,10 @@ si crea la versione di tier 3 dello stesso oggetto: stesse spell, valori più al
 aspetto diverso.
 
 Un secondo progetto, il **documento del combattimento**, decide quali armi e vestiti
-esistono e quanto valgono a ogni tier. È ancora una bozza
-(`design_draft_combattimento.md`) e non si trova in questa cartella: quando ci sarà, qui
-va messo il link. Tutto ciò che questo documento prende da lì è scritto in
-[Che cosa arriva dal combattimento](#che-cosa-arriva-dal-combattimento).
+esistono e quanto valgono a ogni tier. È approvato e si sta realizzando per primo. Per ora
+sta solo sul ramo `feat/combat-roles`, in `docs/designs/combattimento.md`: quando i due
+lavori si uniranno, qui va messo il link. Ciò che questo documento prende da lì è scritto
+in [Che cosa arriva dal combattimento](#che-cosa-arriva-dal-combattimento).
 
 Due parole usate in tutto il documento:
 
@@ -150,12 +150,10 @@ artigiani sono due.
 
 ## Open Questions
 
-Le ha aperte il controllo di questo documento. Le decide l'autore, prima della fase
+L'ha aperta il controllo di questo documento. La decide l'autore, prima della fase
 indicata.
 
-1.  **I tier di armi e vestiti escono prima di questo lavoro?** (fase 1) Se escono dopo,
-    i materiali di tier 2 e 3 servono per un po' solo agli attrezzi.
-2.  **Gli oggetti gratuiti si devono riconoscere?** (fase 1) Un segno va scritto dal primo
+1.  **Gli oggetti gratuiti si devono riconoscere?** (fase 1) Un segno va scritto dal primo
     giorno, perché dopo non si ricostruisce. Le alternative: cancellare tutti gli oggetti
     prima di aprire a giocatori veri, oppure lasciarli.
 
@@ -221,8 +219,7 @@ indicata.
 *   **When**: dall'artigiano normale sceglie "Lancia del drago" e confronta i tier.
 *   **Then**: al tier 2 il pulsante è acceso, al tier 1 e al 3 è spento perché mancano
     metallo e legno. Premendo "Crea" spariscono le scaglie e i materiali, e compare la
-    Lancia di tier 2. Finché il combattimento non aggiunge i tier delle armi, il CUJ si
-    prova con il solo tier 1.
+    Lancia di tier 2.
 
 ### CUJ 9: Svuotare la borsa
 
@@ -267,8 +264,9 @@ flowchart LR
 *   **Le spell scelte.** Alcuni oggetti offrono più spell e il giocatore ne sceglie una. La
     scelta resta nell'oggetto e passa di mano con lui.
 
-Questo lavoro ha bisogno solo dei primi due punti, e può scriverli da sé. Senza gli altri
-funziona tutto, ma la scelta del tier vale solo per gli attrezzi.
+Tutto questo c'è già quando questo lavoro comincia (vedi Ordine di lavoro). Restano da
+fare qui: oggetti che non si indossano o non hanno spell, quantità, firma, ricette e il
+comando per distruggere un oggetto.
 
 ### Definizioni: materiali, attrezzi e ricette
 
@@ -462,7 +460,7 @@ possono sceglierlo né ferirlo. Il limite: non cammina e non combatte.
 L'artigiano gratuito esiste anche sul server pubblico. Finché c'è, chiunque può avere
 subito ogni oggetto della lista, quindi raccolta, scaglie e drago non servono più per
 ottenerli. Per toglierlo si cancella una riga nella mappa e si cambia `PROTOCOL`, ma gli
-oggetti già creati gratis restano a chi li ha (vedi la domanda 2 in Open Questions).
+oggetti già creati gratis restano a chi li ha (vedi Open Questions).
 
 ### Menu dell'artigiano
 
@@ -699,7 +697,9 @@ motivo riportato è lo svantaggio dell'opzione scartata.
 
 Ricette, distanze nella città, pezzi per punto e tempi sono valori di partenza, da
 regolare giocando. Gli altri numeri sono fissi, compresi i limiti del Verification Plan.
-"Il codice di partenza" è il commit `cc64fbd`.
+"Il codice di partenza" è il ramo `feat/combat-roles`, quando compila e supera i test.
+L'elenco dei file qui sotto è stato controllato sul commit `cc64fbd`, che è più vecchio:
+prima della fase 1 va confrontato di nuovo con il codice di partenza.
 
 ### Contenuti della prima versione
 
@@ -729,17 +729,21 @@ Ricette, uguali nei tre tier:
 | Elmo di cuoio | 2 | 5 | | |
 | Giacca di cuoio | 3 | 8 | | |
 | Stivali di cuoio | 2 | 4 | | |
+| Bastone di fuoco | 4 | 7 | | |
+| Mazza | 9 | 3 | | |
+| Stoffa, testa | | 6 | 1 | |
+| Stoffa, corpo | | 10 | 2 | |
+| Stoffa, piedi | | 5 | 1 | |
 | Ascia | | 3 | 3 | |
 | Mazzuolo | | 4 | 2 | |
 | Piccone | | 3 | 4 | |
 
-*   **Limite noto:** il cuoio si crea con legno e metallo, perché la raccolta di pelli
-    è tra i Non-Goals.
+*   **Limite noto:** cuoio e stoffa si creano con legno, metallo e pietra, perché la
+    raccolta di pelli e piante è tra i Non-Goals.
 *   Gli attrezzi non chiedono metallo: è il materiale più raro, e chi inizia non deve
     cercarlo a mani nude per fare il primo piccone.
-*   Bastone di fuoco, Mazza e i tre pezzi di stoffa nascono nel documento del
-    combattimento. Chi li definisce aggiunge anche la ricetta. Senza, l'oggetto
-    funziona ma non compare dagli artigiani.
+*   Bastone di fuoco, Mazza e i tre pezzi di stoffa nascono nel lavoro sul combattimento,
+    senza ricetta. Le ricette della tabella si aggiungono qui.
 
 ### Forma della città
 
@@ -761,37 +765,35 @@ scritto "Gratis", sopra l'altro "Con materiali".
 
 ### Ordine di lavoro
 
-Ogni fase si chiude quando il criterio indicato è soddisfatto.
+L'autore vuole prima i motori di base e poi il resto. Si comincia quindi quando le
+fondamenta e il motore del combattimento compilano e superano i test. Ogni fase si chiude
+quando il criterio indicato è soddisfatto.
 
-1.  **Oggetti e quantità.** Materiali, attrezzi, ricette, mucchi, firma, database, e il
-    comando per distruggere un oggetto. Servono
-    subito anche le 19 icone e le tre figure in mano, in forma semplice: il codice del
-    client le nomina e senza non si compila.
+1.  **Motore degli oggetti.** Materiali, attrezzi, ricette, mucchi, firma, database, e il
+    comando per distruggere un oggetto con la sua domanda. Servono subito anche le 19
+    icone e le tre figure in mano, in forma semplice: il codice del client le nomina e
+    senza non si compila.
     *Criterio:* un personaggio salvato con il codice di partenza rientra con tutti i suoi
     oggetti. Riesce il CUJ 9.
-2.  **Città e zona sicura.** *Criterio:* fuori dal cerchio l'impronta della mappa è
-    quella calcolata prima di cominciare. Riescono i CUJ 6 e 7.
-3.  **Artigiani.** Menu, scheda e creazione, gratuita e no. *Criterio:* CUJ 1, e le parti
-    sulla creazione dei CUJ 3, 5 e 8, con i materiali messi nella borsa dal test.
-4.  **Raccolta e attrezzi.** *Criterio:* CUJ 2, 3, 4, 5 e 8 completi, in solitaria e
-    online.
-5.  **Aspetto e suoni definitivi.** Nelle fasi precedenti bastano figure semplici.
-    *Criterio:* l'autore approva le foto delle scene nuove.
+2.  **Motore del mondo.** Le regole di città, zona sicura, creazione e raccolta, provate
+    dai test sulla mappa piccola con la città. Ancora niente menu.
+    *Criterio:* i test di `crafting.rs`, `gathering.rs` e `city.rs`.
+3.  **Città e interfaccia.** La città nella mappa vera, il menu degli artigiani, i clic, la
+    barra dei pezzi. Bastano figure semplici.
+    *Criterio:* fuori dal cerchio l'impronta della mappa è quella calcolata prima di
+    cominciare. Riescono tutti i CUJ, in solitaria e online.
+4.  **Aspetto e suoni definitivi.** *Criterio:* l'autore approva le foto delle scene nuove.
 
-**Da coordinare con gli altri lavori:**
+**Da coordinare con il combattimento:**
 
-*   `tier`, `like` e le cifre nelle chiavi servono anche al combattimento. Li scrive chi
-    comincia per primo. Se si parte da qui, le armi e i vestiti hanno solo il tier 1, e
-    i materiali di tier 2 e 3 servono solo agli attrezzi (vedi la domanda 1 in Open
-    Questions).
-*   `docs/designs/drago.md` e `crates/client/tests/online/crowd.rs` hanno già modifiche di
-    un altro lavoro, non ancora salvate in Git. Non vanno perse.
-*   Il ramo `feat/party-window-and-selection` cambia clic e informazioni a schermo. Va
-    unito prima della fase 3, che tocca gli stessi file.
-*   Anche il combattimento aggiunge una migrazione del database. Chi arriva secondo
-    prende il numero successivo.
-*   Tutti e due i lavori cambiano `Item`, `storage.rs` e la scheda dell'oggetto: qui
-    quantità e firma, là le spell scelte. Chi arriva secondo parte dal codice del primo.
+*   `tier`, `like`, le cifre nelle chiavi e le spell scelte arrivano da lì. Oggi il suo
+    controllo chiede un tier e delle spell a ogni oggetto: la fase 1 lo allenta per
+    materiali e attrezzi, e rende facoltativo il posto dove si indossa.
+*   La sua migrazione del database viene prima. Quella di questo lavoro prende il numero
+    libero successivo.
+*   Tutti e due i lavori cambiano `Item`, `storage.rs` e la scheda dell'oggetto. Questo
+    arriva secondo, quindi parte dal codice dell'altro.
+*   Fino alla fase 1 la cassa del drago resta com'è. Poi dà le scaglie.
 
 ### Target Files to Create/Modify
 
@@ -799,18 +801,18 @@ Ogni fase si chiude quando il criterio indicato è soddisfatto.
 
 | File | Azione | Che cosa e perché |
 |---|---|---|
-| `crates/macros/src/lib.rs` | Modificare | Aggiunge `#[material]`, `#[tool]` e `#[npc]`, il campo `recipe` e, se mancano ancora, `like` e le cifre nelle chiavi. In `recipe` i nomi `Wood`, `Stone` e `Ore` sono origini, ogni altro nome è un oggetto. L'attributo scrive il nome completo (`Source::Stone`), come già fa per `spells`: `Stone` da solo è già un aspetto delle spell. |
+| `crates/macros/src/lib.rs` | Modificare | Aggiunge `#[material]`, `#[tool]` e `#[npc]`, e il campo `recipe`. In `recipe` i nomi `Wood`, `Stone` e `Ore` sono origini, ogni altro nome è un oggetto. L'attributo scrive il nome completo (`Source::Stone`), come già fa per `spells`: `Stone` da solo è già un aspetto delle spell. |
 | `crates/content/build.rs` | Modificare | La famiglia `items` accetta anche `material` e `tool`. Una famiglia nuova, `npcs`, genera `NpcId`. |
-| `crates/content/src/definition/item.rs` | Modificare | `Slot::Tool`, con chiave `tool`. In `ItemDef` il posto dove si indossa diventa facoltativo e le spell possono mancare. L'elenco `Source`: `Wood`, `Stone`, `Ore`. Campi nuovi: `source`, `gathers`, `recipe`, e `tier` e `like` se mancano. Controlla qui ogni singola definizione. |
+| `crates/content/src/definition/item.rs` | Modificare | `Slot::Tool`, con chiave `tool`. In `ItemDef` il posto dove si indossa diventa facoltativo e le spell possono mancare. L'elenco `Source`: `Wood`, `Stone`, `Ore`. Campi nuovi: `source`, `gathers`, `recipe`. Il tier diventa facoltativo per la scaglia. Controlla qui ogni singola definizione. |
 | `crates/content/src/definition/npc.rs` | Creare | `NpcDef`: nome, mestiere e se chiede i materiali. |
 | `crates/content/src/definition/mod.rs` | Modificare | Espone le definizioni nuove. |
 | `crates/content/src/items/materials/` | Creare | `mod.rs` e dieci file: nove materiali e la scaglia. |
 | `crates/content/src/items/tools/` | Creare | `mod.rs` e tre file, uno per attrezzo con i suoi tre tier. |
 | `crates/content/src/items/mod.rs` | Modificare | Le due cartelle nuove. Una funzione trova il materiale di un'origine e di un tier, un'altra l'elenco creabile. Controlli su tutto l'elenco: tutte e nove le coppie di origine e tier, nessun oggetto che chiede se stesso. Il commento che parla della Lancia nella cassa va aggiornato. |
-| `crates/content/src/items/weapons/`, `helmets/`, `armors/`, `shoes/` | Modificare | `recipe` e `tier = 1` nei dieci file di oggi. In `dragon_spear.rs` cambia anche il commento "Found only in the dragon's chest". |
+| `crates/content/src/items/weapons/`, `helmets/`, `armors/`, `shoes/` | Modificare | `recipe` nella definizione di tier 1 dei 15 oggetti. I tier 2 e 3 la copiano con `like`. In `dragon_spear.rs` cambia anche il commento "Found only in the dragon's chest". |
 | `crates/content/src/npcs/` | Creare | `mod.rs`, `free_crafter.rs` e `crafter.rs`. |
 | `crates/content/src/lib.rs` | Modificare | Il modulo `npcs`, e gli NPC nell'impronta dei contenuti. |
-| `crates/content/tests/published.rs` | Modificare | Aggiunge in fondo 19 oggetti e il posto indossabile `tool`. Accetta oggetti che non si indossano. I dieci di oggi non cambiano. |
+| `crates/content/tests/published.rs` | Modificare | Aggiunge in fondo 19 oggetti e il posto indossabile `tool`. Accetta oggetti che non si indossano. Quelli già presenti non cambiano. |
 
 `crates/content/src/prelude.rs` non cambia: i nomi delle origini non si esportano.
 
@@ -844,7 +846,7 @@ Ogni fase si chiude quando il criterio indicato è soddisfatto.
 
 | File | Azione | Che cosa e perché |
 |---|---|---|
-| `crates/server/migrations/0002_crafted_items.sql` | Creare | Colonna `quantity`, da 1 a 99, con valore 1 per le righe esistenti. Colonna `created_by`, facoltativa, vuota per le righe esistenti. |
+| `crates/server/migrations/`, un file `crafted_items.sql` con il primo numero libero | Creare | Colonna `quantity`, da 1 a 99, con valore 1 per le righe esistenti. Colonna `created_by`, facoltativa, vuota per le righe esistenti. |
 | `crates/server/src/storage.rs` | Modificare | Scrive e legge quantità e firma. La firma non è tra le colonne aggiornate quando la riga esiste già. Una quantità o una firma non valida ferma l'accesso, come un oggetto sconosciuto. |
 | `crates/server/src/people.rs` | Modificare | Chi perde la connessione smette di raccogliere e chiude il menu. |
 
