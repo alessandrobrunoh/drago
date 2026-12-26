@@ -1,6 +1,6 @@
 //! Swords and axes.
 use super::{Grip, Group, Weapon};
-use crate::{characters::Pose, paint::Canvas, palette::*};
+use crate::{Point, characters::Pose, paint::Canvas, palette::*};
 
 pub const GROUP: Group = Group {
     weapons: &[
@@ -122,22 +122,22 @@ pub const GROUP: Group = Group {
                 (
                     [BONE, GOLD, BARK],
                     [
-                        "....3.....3..33.",
-                        "....32...32.32..",
-                        ".33.32..32232...",
-                        "..3322.32.32..33",
-                        "...33223232.332.",
-                        ".....32265232...",
-                        ".......65422....",
-                        "......9854222...",
-                        ".....987.54222..",
-                        "....987...54223.",
-                        "...987....65423.",
-                        "..987....65543..",
-                        ".987...66554....",
-                        ".65.............",
-                        ".54.............",
-                        "................",
+                        ".......3........",
+                        ".......32.3.....",
+                        ".....3.3.32.....",
+                        "......33332.....",
+                        "........332.....",
+                        ".........3322.3.",
+                        "........9832332.",
+                        ".......987..332.",
+                        "......98755...33",
+                        ".....987.5556...",
+                        "....987...5556..",
+                        "...987....4556..",
+                        "..987....44556..",
+                        ".987...445566...",
+                        "65.....66666....",
+                        "54..............",
                     ],
                 ),
             ),
@@ -248,7 +248,21 @@ fn lava(g: &mut Grip, _: &Pose, metal: Ramp) {
     g.dot((6, 0), 1, FIRE[2]);
 }
 
-fn log(g: &mut Grip, _: &Pose, metal: Ramp) {
+/// Side of what sticks out of a shaft: 1 as drawn, -1 mirrored. A weapon raised
+/// to the left of the head turns it away from the face. From the other views
+/// this happens only in a blow, and never when it is about to come down forward.
+pub(super) fn outward(p: &Pose, angle: i32) -> i32 {
+    let is_turned = match p.f {
+        50..=52 => p.d == 0,
+        14..=20 | 53..=54 => angle < -90,
+        _ => p.d <= 1 && angle < -90,
+    };
+    if is_turned { -1 } else { 1 }
+}
+
+fn log(g: &mut Grip, p: &Pose, metal: Ramp) {
+    let side = outward(p, g.angle);
+    let at = |(u, v): Point| (u, v * side);
     handle(g, 26, BARK, metal);
     g.panel(
         &[
@@ -260,22 +274,26 @@ fn log(g: &mut Grip, _: &Pose, metal: Ramp) {
             (15, 12),
             (11, 8),
             (18, 5),
-        ],
+        ]
+        .map(at),
         STEEL[0],
     );
     g.panel(
-        &[(18, 2), (23, 2), (29, 9), (22, 11), (11, 8), (18, 5)],
+        &[(18, 2), (23, 2), (29, 9), (22, 11), (11, 8), (18, 5)].map(at),
         STEEL[1],
     );
-    g.panel(&[(11, 8), (22, 10), (29, 9), (24, 12), (15, 12)], STEEL[2]);
-    g.line((17, -5), (25, -5), STEEL[2]);
-    g.panel(&[(18, -3), (24, -3), (24, 2), (18, 4)], metal[1]);
-    g.line((18, -3), (24, -3), metal[2]);
+    g.panel(
+        &[(11, 8), (22, 10), (29, 9), (24, 12), (15, 12)].map(at),
+        STEEL[2],
+    );
+    g.line(at((17, -5)), at((25, -5)), STEEL[2]);
+    g.panel(&[(18, -3), (24, -3), (24, 2), (18, 4)].map(at), metal[1]);
+    g.line(at((18, -3)), at((24, -3)), metal[2]);
     g.dot((21, 0), 1, metal[0]);
 }
 
 fn wheel(g: &mut Grip, _: &Pose, metal: Ramp) {
-    handle(g, 21, BARK, metal);
+    handle(g, 12, BARK, metal);
     // Leave daylight between the spokes.
     for i in 0..16 {
         let rim = |step: i32, radius: f32| {
@@ -287,52 +305,59 @@ fn wheel(g: &mut Grip, _: &Pose, metal: Ramp) {
         };
         let a = rim(i, 10.0);
         let b = rim(i + 1, 10.0);
-        g.panel(&[a, b, rim(i + 1, 7.0), rim(i, 7.0)], STEEL[1]);
+        g.panel(&[a, b, rim(i + 1, 8.0), rim(i, 8.0)], STEEL[1]);
         g.line(a, b, if i < 8 { STEEL[0] } else { STEEL[2] });
         if i % 4 == 0 {
             g.line((21, 0), rim(i, 8.0), metal[1]);
         }
     }
-    g.dot((21, 0), 3, metal[0]);
-    g.dot((21, -1), 2, metal[1]);
-    g.dot((20, -1), 1, metal[2]);
+    g.dot((21, 0), 2, metal[1]);
+    g.dot((21, 0), 1, metal[2]);
 }
 
-fn stag(g: &mut Grip, _: &Pose, metal: Ramp) {
-    handle(g, 23, BARK, metal);
+fn stag(g: &mut Grip, p: &Pose, metal: Ramp) {
+    let side = outward(p, g.angle);
+    let at = |(u, v): Point| (u, v * side);
+    handle(g, 21, BARK, metal);
     g.panel(
         &[
+            (13, 0),
             (19, 0),
-            (24, 0),
-            (28, 8),
-            (23, 12),
-            (12, 11),
-            (19, 8),
-            (21, 5),
-        ],
+            (22, 8),
+            (17, 12),
+            (7, 11),
+            (13, 8),
+            (15, 5),
+        ]
+        .map(at),
         metal[0],
     );
-    g.panel(&[(22, 1), (28, 8), (22, 11), (12, 11), (22, 7)], metal[1]);
-    g.line((12, 11), (22, 10), metal[2]);
-    g.line((22, 10), (28, 8), metal[2]);
+    g.panel(
+        &[(17, 1), (22, 8), (17, 11), (7, 11), (16, 7)].map(at),
+        metal[1],
+    );
+    g.line(at((7, 11)), at((17, 11)), metal[2]);
+    g.line(at((17, 11)), at((22, 8)), metal[2]);
+    // The antlers open past the tip, clear of the head of who holds them.
     for sign in [-1, 1] {
-        let x = 22 + sign * 6;
         g.panel(
             &[
-                (21, 0),
-                (x, -7),
-                (x + sign, -13),
-                (x - sign * 3, -7),
-                (23, -2),
+                (20, 0),
+                (24, 5 * sign),
+                (27, 7 * sign),
+                (32, 7 * sign),
+                (28, 5 * sign),
+                (23, 0),
             ],
             BONE[1],
         );
-        g.line((22, -1), (x, -8), BONE[2]);
-        g.line((x, -7), (x + sign * 2, -8), BONE[2]);
-        g.line((x - sign * 3, -5), (x - sign * 3, -10), BONE[2]);
+        g.line((22, sign), (27, 6 * sign), BONE[2]);
+        g.line((27, 6 * sign), (32, 7 * sign), BONE[2]);
+        g.line((25, 5 * sign), (26, 10 * sign), BONE[2]);
+        g.line((26, 4 * sign), (30, 3 * sign), BONE[2]);
     }
-    g.dot((22, 0), 3, metal[1]);
-    g.dot((21, -1), 1, BONE[2]);
+    g.dot((21, 0), 2, metal[1]);
+    g.dot((21, 0), 1, metal[2]);
 }
 
 fn moon_tide(c: &mut Canvas) {

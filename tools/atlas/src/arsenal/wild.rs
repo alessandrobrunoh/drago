@@ -57,7 +57,7 @@ pub const GROUP: Group = Group {
                     ],
                 ),
             ),
-            angle: |p| p.blade,
+            angle: aside,
             draw: book,
         },
         Weapon {
@@ -141,7 +141,7 @@ pub const GROUP: Group = Group {
                     ],
                 ),
             ),
-            angle: |p| p.blade,
+            angle: aside,
             draw: hive,
         },
         Weapon {
@@ -199,6 +199,15 @@ fn staff(p: &Pose) -> i32 {
     }
 }
 
+/// Wide things held by an edge lean away from the face.
+fn aside(p: &Pose) -> i32 {
+    if p.f < 14 || (33..40).contains(&p.f) {
+        [-128, -134, -38, -56, -64][p.d] + p.wind
+    } else {
+        p.blade
+    }
+}
+
 fn shaft(g: &mut Grip, wood: Ramp, metal: Ramp) {
     g.panel(&[(-10, -1), (20, -1), (20, 1), (-10, 1)], wood[1]);
     g.line((-9, -1), (18, -1), wood[2]);
@@ -232,7 +241,12 @@ fn book(g: &mut Grip, p: &Pose, m: Ramp) {
     }
     g.panel(&[(4, 0), (9, -4), (14, 0), (9, 4)], m[2]);
     g.dot((9, 0), 2, INK);
-    let ribbon = if (71..74).contains(&p.f) { 7 } else { 2 };
+    // Shaken, it flies on the side away from the face.
+    let ribbon = match (p.f, p.d) {
+        (71..74, 0 | 1) => -7,
+        (71..74, _) => 7,
+        _ => 2,
+    };
     g.panel(&[(4, 3), (-5, ribbon), (3, 0)], PETAL[1]);
 }
 
@@ -330,12 +344,29 @@ fn eye(c: &mut Canvas) {
 }
 
 fn hollow(c: &mut Canvas) {
-    for r in [7, 4] {
-        c.oval((8, 8), r, r - 2, VIOLET[1]);
-        c.oval((8, 9), r - 1, r - 3, INK);
-    }
-    c.line((2, 6), (6, 8), VIOLET[2]);
-    c.line((10, 9), (15, 11), VIOLET[2]);
+    // Four points driven into a hole.
+    c.stamp(
+        (1, 1),
+        &[
+            "....33333332....",
+            ".....333332.....",
+            "......3332......",
+            ".......32.......",
+            "3.....2222.....3",
+            "33...220022...33",
+            "333.22000022.333",
+            "3333200000023333",
+            "3322200000022222",
+            "222.22000022.222",
+            "22...220022...22",
+            "2.....2222.....2",
+            ".......32.......",
+            "......3322......",
+            ".....333222.....",
+            "....33332222....",
+        ],
+        &[INK, VIOLET[0], VIOLET[1], VIOLET[2]],
+    );
 }
 
 fn eclipse(c: &mut Canvas) {
@@ -357,13 +388,28 @@ fn page(c: &mut Canvas) {
 }
 
 fn flock(c: &mut Canvas) {
-    for (x, y) in [(5, 5), (12, 7), (7, 13)] {
-        c.poly(
-            &[(x - 4, y - 3), (x, y - 1), (x + 4, y - 3), (x, y + 2)],
-            VIOLET[1],
-        );
-        c.line((x - 4, y - 3), (x, y - 1), VIOLET[2]);
-    }
+    // One raven in front, two behind it.
+    c.stamp(
+        (1, 1),
+        &[
+            "2.....2.........",
+            "32...22..2.....2",
+            ".322222..32...22",
+            "...22.....322222",
+            "............22..",
+            "................",
+            "33............33",
+            "333....44....333",
+            "2333..3443..3332",
+            ".23333322333332.",
+            "..222333333222..",
+            "....22233222....",
+            "......2332......",
+            ".....223322.....",
+            "....22.22.22....",
+        ],
+        &[INK, VIOLET[0], VIOLET[1], VIOLET[2], GOLD[2]],
+    );
 }
 
 fn sprout(c: &mut Canvas) {
@@ -423,11 +469,14 @@ fn swarm(c: &mut Canvas) {
 }
 
 fn ring(c: &mut Canvas) {
-    c.oval((8, 10), 7, 4, LEAF[1]);
-    c.oval((8, 10), 5, 3, INK);
-    for (x, y) in [(8, 4), (4, 9), (13, 9), (8, 13)] {
-        c.rect((x - 1, y), 2, 4, BONE[1]);
-        c.oval((x, y), 3, 2, PETAL[1]);
-        c.line((x - 2, y - 1), (x, y - 1), PETAL[2]);
+    // Five caps around open ground, joined by a line of grass.
+    c.oval((8, 9), 7, 5, LEAF[1]);
+    c.oval((8, 9), 6, 4, INK);
+    for (x, y) in [(7, 1), (1, 5), (13, 5), (3, 11), (11, 11)] {
+        c.stamp(
+            (x, y),
+            &[".32.", "3222", ".54.", ".54."],
+            &[INK, PETAL[0], PETAL[1], PETAL[2], BONE[1], BONE[2]],
+        );
     }
 }

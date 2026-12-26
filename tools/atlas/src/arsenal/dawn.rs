@@ -57,7 +57,7 @@ pub const GROUP: Group = Group {
                     ],
                 ),
             ),
-            angle: upright,
+            angle: aside,
             draw: icicle,
         },
         Weapon {
@@ -85,7 +85,7 @@ pub const GROUP: Group = Group {
                     ],
                 ),
             ),
-            angle: upright,
+            angle: aside,
             draw: mirror,
         },
         Weapon {
@@ -113,7 +113,7 @@ pub const GROUP: Group = Group {
                     ],
                 ),
             ),
-            angle: upright,
+            angle: aside,
             draw: chime,
         },
         Weapon {
@@ -141,7 +141,7 @@ pub const GROUP: Group = Group {
                     ],
                 ),
             ),
-            angle: upright,
+            angle: aside,
             draw: reliquary,
         },
     ],
@@ -161,6 +161,15 @@ pub const GROUP: Group = Group {
 fn upright(p: &Pose) -> i32 {
     if p.f < 14 || (33..40).contains(&p.f) {
         [-105, -112, -74, -74, -81][p.d] + p.wind
+    } else {
+        p.blade
+    }
+}
+
+/// Wide things on a short handle lean away from the face.
+fn aside(p: &Pose) -> i32 {
+    if p.f < 14 || (33..40).contains(&p.f) {
+        [-118, -124, -50, -62, -68][p.d] + p.wind
     } else {
         p.blade
     }
@@ -215,36 +224,36 @@ fn mirror(g: &mut Grip, _: &Pose, metal: Ramp) {
 }
 
 fn chime(g: &mut Grip, p: &Pose, metal: Ramp) {
-    handle(g, -3, 7, PETAL, metal);
+    // The bell hangs from the top of the rod, with its mouth towards the hand.
+    handle(g, -4, 26, WHITE_BARK, metal);
     let swing = if (68..75).contains(&p.f) {
-        [0, -1, -3, -4, 4, 2, 0][p.f - 68]
+        [0, -2, -4, -5, 5, 3, 0][p.f - 68]
     } else {
         0
     };
-    g.line((16, 0), (23, swing), metal[0]);
-    g.dot((23, swing), 2, PETAL[1]);
-    g.dot((24, swing - 1), 1, PETAL[2]);
+    g.dot((8, swing), 2, PETAL[1]);
+    g.dot((8, swing - 1), 1, PETAL[2]);
     g.panel(
         &[
-            (7, 0),
-            (10, -5),
+            (24, 0),
+            (22, -5),
             (16, -6),
-            (20, -9),
-            (20, 9),
+            (11, -9),
+            (11, 9),
             (16, 6),
-            (10, 5),
+            (22, 5),
         ],
         HOLY[0],
     );
     g.panel(
-        &[(8, 0), (11, -5), (16, -6), (19, -8), (19, 3), (11, 3)],
+        &[(23, 0), (21, -5), (16, -6), (12, -8), (12, 3), (21, 3)],
         HOLY[1],
     );
-    g.line((11, -4), (18, -5), HOLY[2]);
-    g.line((19, -9), (19, 9), metal[2]);
-    g.line((20, -9), (20, 9), metal[0]);
+    g.line((21, -4), (14, -5), HOLY[2]);
+    g.line((12, -9), (12, 9), metal[2]);
+    g.line((11, -9), (11, 9), metal[0]);
     for side in [-1, 1] {
-        g.panel(&[(6, 0), (8, side * 7), (4, side * 5)], PETAL[1]);
+        g.panel(&[(23, 0), (26, side * 6), (21, side * 6)], PETAL[1]);
     }
 }
 
@@ -339,15 +348,28 @@ fn reflection(c: &mut Canvas) {
 }
 
 fn first_song(c: &mut Canvas) {
-    c.oval((8, 13), 7, 3, HOLY[0]);
-    c.oval((8, 13), 5, 2, NIGHT[0]);
-    c.poly(&[(6, 3), (14, 1), (14, 5), (6, 7)], HOLY[1]);
-    c.line((6, 3), (14, 1), HOLY[2]);
-    for (x, y) in [(5, 11), (12, 9)] {
-        c.rect((x + 1, y - 7), 2, 7, HOLY[1]);
-        c.oval((x, y), 3, 2, HOLY[0]);
-        c.oval((x, y - 1), 2, 1, HOLY[2]);
-    }
+    // Two notes under one beam.
+    c.stamp(
+        (1, 1),
+        &[
+            "............333.",
+            "........3333222.",
+            ".....3332222222.",
+            ".....2222222122.",
+            ".....2222111.22.",
+            ".....2211....22.",
+            ".....22......22.",
+            ".....22......22.",
+            ".....22......22.",
+            ".....22...33222.",
+            ".....22..332222.",
+            "..33222..322221.",
+            ".332222...2211..",
+            ".322221.........",
+            "..2211..........",
+        ],
+        &[INK, HOLY[0], HOLY[1], HOLY[2]],
+    );
 }
 
 fn vow(c: &mut Canvas) {

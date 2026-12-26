@@ -61,7 +61,8 @@ pub(super) fn circle(
             let at = map.to_screen(active.aim.point + Vec2::from_angle(angle) * radius);
             let growth = (t * 4.0 - i as f32 * 0.18).clamp(0.15, 1.0);
             pictures.push(Picture::new(
-                &frames::PILLAR[0][1],
+                // Short and down to the ground. The first two hang in the air.
+                &frames::PILLAR[0][4],
                 at,
                 LAYER_EFFECT,
                 growth * 0.2,
@@ -83,7 +84,24 @@ pub(super) fn show(
 ) -> bool {
     let chest = target + Vec2::Y * FLIGHT_HEIGHT;
     match (spell, area.shape) {
-        (SpellId::Eclipse | SpellId::Hollow, Shape::Circle { radius }) => {
+        (SpellId::Eclipse, Shape::Circle { radius }) => {
+            // The rim shrinks to the next beat with a golden crescent on one side.
+            // Only the last beat closes on the center.
+            let steps = spell.def().steps;
+            let is_last = steps.last().is_some_and(|step| step.shape == area.shape);
+            let stop = if is_last { 0.0 } else { 0.65 };
+            for i in 0..32 {
+                let edge = Vec2::from_angle(TAU * i as f32 / 32.0) * radius;
+                let start = stage.map.to_screen(area.origin + edge);
+                let look = if i < 10 { Look::Light } else { Look::Dark };
+                let velocity = (target - start) * (1.0 - stop) / 0.6;
+                stage.emit(look, start, velocity, 0.0, 0.6);
+            }
+            if is_last {
+                stage.hit(Look::Dark, target, 0.5);
+            }
+        }
+        (SpellId::Hollow, Shape::Circle { radius }) => {
             for i in 0..32 {
                 let edge = Vec2::from_angle(TAU * i as f32 / 32.0) * radius;
                 let start = stage.map.to_screen(area.origin + edge);
