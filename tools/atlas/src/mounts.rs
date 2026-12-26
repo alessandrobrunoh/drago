@@ -6,9 +6,10 @@ use crate::{
     palette::*,
 };
 
-pub const NAMES: &[&str] = &["Horse"];
+pub const NAMES: &[&str] = &["Horse", "FrostWolf"];
 
 struct Pose {
+    kind: usize,
     d: usize,
     f: usize,
     rise: i32,
@@ -17,6 +18,16 @@ struct Pose {
 }
 
 impl Pose {
+    fn coat(&self) -> Ramp {
+        [CHESTNUT, ICE_FUR][self.kind]
+    }
+    fn length(&self) -> i32 {
+        [11, 14][self.kind]
+    }
+    fn back(&self) -> i32 {
+        [26, 22][self.kind] + self.rise
+    }
+
     fn at(&self, a: i32, s: i32, h: i32) -> Point {
         let (x, y) = [(0, 10), (8, 6), (10, 0), (8, -6), (0, -10)][self.d];
         ((a * x - s * y) / 10, (a * y + s * x) / 20 - h)
@@ -57,15 +68,16 @@ impl Pose {
         } else {
             (side * 2, 0)
         };
-        let a = end * 11;
-        let hip = self.at(a, side * 5, 19 + self.rise);
+        let lift = if self.kind == 1 { lift * 2 / 3 } else { lift };
+        let a = end * self.length();
+        let hip = self.at(a, side * 5, self.back() - 7);
         let knee = self.at(
             a + stride / 2 + end * (2 + lift / 3),
             side * 5,
-            10 + lift / 2 + self.rise,
+            if self.kind == 0 { 10 } else { 8 } + lift / 2 + self.rise,
         );
         let foot = self.at(a + stride, side * 5, lift + 2);
-        let [dark, mid, light] = CHESTNUT;
+        let [dark, mid, light] = self.coat();
         let tone = if side < 0 { dark } else { mid };
         link(c, hip, knee, 3, dark);
         link(c, hip, (knee.0 - 1, knee.1 - 1), 2, tone);
@@ -75,12 +87,47 @@ impl Pose {
             c.line((hip.0 - 2, hip.1), (knee.0 - 2, knee.1 - 1), light);
         }
         let (x, y) = foot;
+        if self.kind == 1 {
+            c.oval((x, y), 3, 2, dark);
+            c.oval((x, y - 1), 3, 1, if side > 0 { light } else { mid });
+            c.rect((x - 2, y), 2, 1, mid);
+            return;
+        }
         c.rect((x - 1, y - 2), 3, 2, BONE[1]);
         c.rect((x - 2, y), 5, 2, NIGHT[1]);
         c.rect((x - 2, y), 2, 1, NIGHT[2]);
     }
 
     fn tail(&self, c: &mut Canvas) {
+        if self.kind == 1 {
+            let [dark, mid, light] = ICE_FUR;
+            let root = self.at(-16, 0, self.back() - 2);
+            let bend = self.at(-27, 2, self.back() - 5);
+            let tip = if self.d == 4 {
+                self.at(-34, self.wave + 10, self.back() + 3)
+            } else {
+                self.at(-40, self.wave + 4, self.back() + self.wave - 1)
+            };
+            link(c, root, bend, 5, dark);
+            link(c, root, (bend.0, bend.1 - 1), 4, mid);
+            let (x, y) = bend;
+            c.poly(
+                &[(x, y + 5), (x + 3, y - 4), tip, (tip.0 + 1, tip.1 + 6)],
+                mid,
+            );
+            c.poly(
+                &[
+                    tip,
+                    (x, y - 3),
+                    (x - 4, y),
+                    (x, y + 1),
+                    (tip.0 + 3, tip.1 + 5),
+                ],
+                light,
+            );
+            c.line((x, y - 3), (root.0, root.1 - 3), light);
+            return;
+        }
         let root = self.at(-15, 0, 23 + self.rise);
         let bend = self.at(-21, 0, 19 + self.rise);
         let tip = self.at(
@@ -104,6 +151,9 @@ impl Pose {
     }
 
     fn head(&self, c: &mut Canvas) {
+        if self.kind == 1 {
+            return self.wolf(c);
+        }
         let a = 20 + self.reach;
         let h = 34 + self.rise - if self.running() { 3 } else { 0 };
         let (x, y) = self.at(a, 0, h);
@@ -168,6 +218,59 @@ impl Pose {
         );
         c.line((x - 4, y - 5), (x, y - 6), NIGHT[2]);
     }
+
+    fn wolf(&self, c: &mut Canvas) {
+        let [dark, mid, light] = ICE_FUR;
+        let a = 23 + self.reach;
+        let h = self.back() + 3 - if self.running() { 3 } else { 0 };
+        let (x, y) = self.at(a, 0, h);
+        let base = self.at(14, 0, self.back() - 5);
+        link(c, base, (x, y), 8, dark);
+        link(c, (base.0 - 1, base.1 - 2), (x, y), 7, mid);
+        for s in [-1, 1] {
+            let p = |i, j| (x + s * i, y + j);
+            c.poly(&[p(2, -5), p(8, -13), p(8, -1)], light);
+            c.poly(&[p(4, -5), p(7, -10), p(7, -3)], dark);
+            for j in [0, 5] {
+                c.poly(
+                    &[
+                        p(6, j - 5),
+                        p(12, j + 2),
+                        p(9, j + 1),
+                        p(10, j + 5),
+                        p(3, j + 3),
+                    ],
+                    mid,
+                );
+                c.poly(&[p(6, j - 5), p(11, j + 1), p(5, j - 1)], light);
+            }
+        }
+        c.oval((x, y), 8, 7, mid);
+        c.oval((x - 1, y - 2), 7, 5, light);
+        if self.d == 4 {
+            return;
+        }
+        let (u, v) = self.at(a + 9, 0, h - 4);
+        link(c, (x, y + 3), (u, v), 4, light);
+        c.oval((u, v + 2), 3, 1, dark);
+        c.oval((u, v - 1), 2, 1, INK);
+        c.dot((u - 1, v - 2), NIGHT[2]);
+        for s in [-1, 1] {
+            if self.d != 0 && s == 1 {
+                continue;
+            }
+            let i = x + if self.d == 0 { s * 4 } else { 4 };
+            c.poly(
+                &[(i + s * 5, y - 4), (i - s * 2, y), (i + s * 4, y + 3)],
+                dark,
+            );
+            c.rect((i - 2, y - 1), 5, 3, INK);
+            c.rect((i - 1, y), 3, 2, FROST[1]);
+            c.rect((i, y - 1), 2, 1, FROST[1]);
+            c.dot((i - 1, y), FROST[2]);
+            c.line((i - s * 2, y - 1), (i + s * 3, y - 3), INK);
+        }
+    }
 }
 
 fn layer(c: &mut Canvas, draw: impl FnOnce(&mut Canvas)) {
@@ -177,7 +280,7 @@ fn layer(c: &mut Canvas, draw: impl FnOnce(&mut Canvas)) {
     image::imageops::overlay(&mut c.image, &part.image, 0, 0);
 }
 
-pub fn frame(c: &mut Canvas, _: usize, index: usize) {
+pub fn frame(c: &mut Canvas, kind: usize, index: usize) {
     let d = index / 45;
     let f = match index % 45 {
         22.. => 6,
@@ -206,6 +309,7 @@ pub fn frame(c: &mut Canvas, _: usize, index: usize) {
         ][f % 6],
     };
     let p = Pose {
+        kind,
         d,
         f,
         rise,
@@ -221,11 +325,11 @@ pub fn frame(c: &mut Canvas, _: usize, index: usize) {
     if d >= 3 {
         layer(c, |c| p.head(c))
     }
-    let back = 26 + rise;
+    let back = p.back();
     let (x, y) = p.at(0, 0, back);
-    let [dark, mid, light] = CHESTNUT;
-    let rump = p.at(-10, 0, back - 6);
-    let chest = p.at(10, 0, back - 6);
+    let [dark, mid, light] = p.coat();
+    let rump = p.at(-p.length() + 1, 0, back - 6);
+    let chest = p.at(p.length() - 1, 0, back - 6);
     link(c, rump, chest, 7, dark);
     link(
         c,
@@ -236,7 +340,7 @@ pub fn frame(c: &mut Canvas, _: usize, index: usize) {
     );
     for end in [-1, 1] {
         p.leg(c, end, 1);
-        let (u, v) = p.at(end * 11, 0, back - 6);
+        let (u, v) = p.at(end * p.length(), 0, back - 6);
         c.oval((u, v), 7, 7, mid);
         c.oval((u - 2, v - 4), 4, 2, light);
         c.line((u - 5, v - 2), (u - 6, v + 1), light);
@@ -245,9 +349,10 @@ pub fn frame(c: &mut Canvas, _: usize, index: usize) {
     if d >= 3 {
         p.tail(c)
     }
-    c.oval((x, y + 3), 9, 7, INK);
-    c.oval((x, y + 3), 8, 6, GOLD[1]);
-    c.oval((x, y + 2), 8, 6, LEATHER[0]);
+    let width = if kind == 1 { 7 } else { 8 };
+    c.oval((x, y + 3), width + 1, width - 1, INK);
+    c.oval((x, y + 3), width, width - 2, GOLD[1]);
+    c.oval((x, y + 2), width, width - 2, LEATHER[0]);
     c.oval((x - 1, y), 7, 3, LEATHER[1]);
     c.rect((x - 6, y - 2), 8, 1, LEATHER[2]);
     c.rect((x - 1, y + 4), 3, 3, GOLD[1]);
@@ -274,7 +379,11 @@ pub fn frame(c: &mut Canvas, _: usize, index: usize) {
     }
     if d == 1 || d == 2 {
         let start = p.at(if p.running() { 12 } else { 9 }, 5, back + 5);
-        let end = p.at(29 + reach, 4, 27 + rise - if p.running() { 3 } else { 0 });
+        let end = if kind == 1 {
+            p.at(19 + reach, 5, back - 3)
+        } else {
+            p.at(29 + reach, 4, 27 + rise - if p.running() { 3 } else { 0 })
+        };
         let sag = ((start.0 + end.0) / 2, end.1 + 3);
         c.line(start, sag, INK);
         c.line(sag, end, INK);
