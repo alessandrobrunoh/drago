@@ -267,8 +267,38 @@ pub fn arrow(c: &mut Canvas, _: usize, f: usize) {
     c.outline(INK);
 }
 
+pub fn link(c: &mut Canvas, _: usize, _: usize) {
+    c.stamp(
+        (-5, -2),
+        &["..00000...", ".0222220..", "110...0111", ".0111110..", "..00000..."],
+        &STEEL,
+    );
+}
+
+/// Three tiles across the radius, before scaling to the area of the spell.
+pub fn circle(c: &mut Canvas, row: usize, f: usize) {
+    let [dark, mid, light] = [FIRE, HOLY, STEEL][row];
+    c.oval((0, 0), 101, 50, dark);
+    fade(c, if row == 0 { 125 } else { 58 });
+    for i in 0..16 {
+        let a = i as f32 * 22.5;
+        crescent(c, a, 22.5, 3., 0.1, 0, mid);
+        crescent(c, a + f as f32 * 5.625, 7., 2.85, 0.06, 0, light);
+        let (x, y) = ground(a, 2.61, 0);
+        if row == 0 {
+            let r = 2 + (i + f as i32) % 4;
+            c.oval((x, y), r, r / 2, mid);
+            c.poly(&[(x - r, y), (x + 2, y - 2 * r), (x + r, y)], light);
+        } else if row == 1 {
+            flash(c, (x, y), 3, 5, light);
+        } else {
+            c.poly(&[(x - 3, y - 2), (x + 3, y - 2), (x, y + 4)], light);
+        }
+    }
+}
+
 pub fn orb(c: &mut Canvas, row: usize, f: usize) {
-    let [dark, mid, light] = [HOLY, VIOLET][row];
+    let [dark, mid, light] = [HOLY, VIOLET, FIRE][row];
     c.oval((0, 0), 7, 7, mid);
     fade(c, 65);
     let r = [4, 5, 4, 4][f];
@@ -281,7 +311,7 @@ pub fn orb(c: &mut Canvas, row: usize, f: usize) {
             light,
         );
     }
-    if row == 0 {
+    if row != 1 {
         flash(c, (0, 0), r, r + 1, light);
     } else {
         c.oval((0, 0), 3, 3, INK);
@@ -384,6 +414,26 @@ pub fn meteor(c: &mut Canvas, _: usize, f: usize) {
         orange,
     );
     c.line((-4, -15), (0, -15), yellow);
+}
+
+/// Roots, muted speaker and taunt.
+pub fn control_sign(c: &mut Canvas, row: usize, _: usize) {
+    let rows = [
+        [
+            "..2...2..", "...2.2...", "....2....", "..22222..", ".2..2..2.", "2..2.2..2",
+            "2.2...2.2",
+        ],
+        [
+            "....2....", "...22....", "22222.2.2", "22222..2.", "22222.2.2", "...22....",
+            "....2....",
+        ],
+        [
+            "...222...", "...222...", "...222...", "...222...", "....2....", ".........",
+            "....2....",
+        ],
+    ];
+    c.rect((-5, -4), 11, 9, INK);
+    c.stamp((-4, -3), &rows[row], &[LEAF, VIOLET, RED][row]);
 }
 
 pub fn stars(c: &mut Canvas, _: usize, f: usize) {

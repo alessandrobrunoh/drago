@@ -124,9 +124,12 @@ fn sheets() -> [(&'static str, Vec<Group>); 4] {
             vec![
                 effect("SPARKS", 8, 4, 12, 12, effects::spark),
                 effect("ARROWS", 1, 16, 24, 24, effects::arrow),
-                effect("ORBS", 2, 4, 16, 16, effects::orb),
+                effect("ORBS", 3, 4, 16, 16, effects::orb),
+                effect("LINK", 1, 1, 12, 8, effects::link),
+                effect("CIRCLES", 3, 4, 212, 112, effects::circle),
                 group("METEOR", 1, 4, (48, 64), (24, 64), effects::meteor),
                 effect("STARS", 1, 4, 24, 12, effects::stars),
+                effect("CONTROL_SIGNS", 3, 1, 12, 10, effects::control_sign),
                 effect("CLICK", 1, 5, 24, 12, effects::click),
                 group("SWINGS", 2, 96, (224, 136), (112, 80), effects::swing),
                 group("WHIRL", 1, 6, (224, 160), (112, 100), effects::whirl),
