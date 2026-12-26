@@ -3,14 +3,15 @@
 use bevy::prelude::*;
 
 pub mod chest;
+pub mod crafting;
 pub mod drops;
 pub mod inventory;
 
-/// Every item, written in `drago-content`.
+/// Every item and who crafts them, written in `drago-content`.
 pub mod catalog {
     pub use drago_content::{
-        ItemId,
-        definition::{ItemDef, MOST_GROUPS, MountDef, Slot},
+        ItemId, NpcId,
+        definition::{ItemDef, MOST_GROUPS, MountDef, NpcDef, Slot, Source},
     };
 }
 

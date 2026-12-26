@@ -12,15 +12,18 @@ pub enum Slot {
     Shoes,
     /// The animal to ride: see [`MountDef`].
     Mount,
+    /// What makes gathering faster. The weapon stays in hand.
+    Tool,
 }
 
 impl Slot {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Weapon,
         Self::Helmet,
         Self::Armor,
         Self::Shoes,
         Self::Mount,
+        Self::Tool,
     ];
 
     pub fn name(self) -> &'static str {
@@ -30,6 +33,7 @@ impl Slot {
             Self::Armor => "Armatura",
             Self::Shoes => "Scarpe",
             Self::Mount => "Cavalcatura",
+            Self::Tool => "Attrezzo",
         }
     }
 
@@ -41,6 +45,7 @@ impl Slot {
             Self::Armor => "armor",
             Self::Shoes => "shoes",
             Self::Mount => "mount",
+            Self::Tool => "tool",
         }
     }
 
@@ -56,9 +61,50 @@ impl Slot {
             Self::Weapon => groups == MOST_GROUPS,
             Self::Helmet | Self::Armor | Self::Shoes => groups == 1,
             Self::Mount => groups == MOST_GROUPS || groups == 0,
+            Self::Tool => groups == 0,
         }
     }
 }
+
+/// Where a material comes from. Each one has a material for each tier.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum Source {
+    Wood,
+    Stone,
+    Ore,
+}
+
+impl Source {
+    pub const ALL: [Self; 3] = [Self::Wood, Self::Stone, Self::Ore];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Wood => "Legno",
+            Self::Stone => "Pietra",
+            Self::Ore => "Metallo",
+        }
+    }
+}
+
+/// What a recipe asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Need {
+    /// The material of this source, of the same tier as what is crafted.
+    Raw(Source),
+    /// This item, whatever the tier.
+    Exact(ItemId),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ingredient {
+    pub need: Need,
+    pub count: u8,
+}
+
+/// Ingredients of a recipe, at most: the window of the crafters has no room for
+/// more.
+const MOST_INGREDIENTS: usize = 4;
 
 /// How an animal is, when somebody rides it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -81,9 +127,10 @@ pub type SpellGroups = &'static [&'static [SpellId]];
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ItemDef {
     pub name: &'static str,
-    pub slot: Slot,
+    /// Where it is worn. Materials are not.
+    pub slot: Option<Slot>,
     /// From 1 to 3. The three tiers of an item are three items. Animals have
-    /// none.
+    /// none, and neither do the materials that are not gathered.
     pub tier: Option<u8>,
     /// Item of the first tier from which this one copies what it does not write.
     pub like: Option<ItemId>,
@@ -94,40 +141,70 @@ pub struct ItemDef {
     /// Only for the slot of the mounts.
     pub mount: Option<MountDef>,
     pub spells: SpellGroups,
+    /// For the materials that are gathered, where they come from.
+    pub source: Option<Source>,
+    /// Only for tools: the material that they gather faster.
+    pub gathers: Option<Source>,
+    /// What the crafters ask for it. Without a recipe nobody crafts it.
+    pub recipe: &'static [Ingredient],
 }
 
 impl ItemDef {
     /// Without bonuses. Name, slot and spells are always written.
     pub(crate) const PLAIN: Self = Self {
         name: "",
-        slot: Slot::Weapon,
+        slot: None,
         tier: None,
         like: None,
         stats: Stats::ZERO,
         attack: None,
         mount: None,
         spells: &[],
+        source: None,
+        gathers: None,
+        recipe: &[],
+    };
+
+    pub(crate) const MATERIAL: Self = Self::PLAIN;
+
+    pub(crate) const TOOL: Self = Self {
+        slot: Some(Slot::Tool),
+        ..Self::PLAIN
     };
 
     pub(crate) const fn check(&self) {
         assert!(!self.name.is_empty(), "the name is empty");
-        let is_mount = matches!(self.slot, Slot::Mount);
         assert!(
-            is_mount == self.mount.is_some(),
+            matches!(self.slot, Some(Slot::Mount)) == self.mount.is_some(),
             "`mount` goes with `slot = Mount`, and only with it"
         );
         assert!(
-            if is_mount {
-                self.tier.is_none()
-            } else {
-                matches!(self.tier, Some(1..=3))
-            },
-            "weapons and clothes have a `tier` from 1 to 3, animals none"
+            matches!(self.slot, Some(Slot::Tool)) == self.gathers.is_some(),
+            "only tools have `gathers`"
         );
         assert!(
-            self.slot.suits(self.spells.len()),
-            "a weapon needs three groups of spells, helmet, armor and shoes one, a mount three or none"
+            match self.slot {
+                Some(Slot::Mount) => self.tier.is_none(),
+                Some(_) => matches!(self.tier, Some(1..=3)),
+                None => matches!(
+                    (self.source, self.tier),
+                    (Some(_), Some(1..=3)) | (None, None)
+                ),
+            },
+            "weapons, clothes, tools and gathered materials have a `tier` from 1 to 3, the rest none"
         );
+        assert!(
+            self.slot.is_none() || self.source.is_none(),
+            "only materials have a `source`"
+        );
+        assert!(
+            match self.slot {
+                Some(slot) => slot.suits(self.spells.len()),
+                None => self.spells.is_empty(),
+            },
+            "a weapon needs three groups of spells, helmet, armor and shoes one, a mount three or none, the rest none"
+        );
+        self.check_recipe();
         let mut index = 0;
         while index < self.spells.len() {
             assert!(!self.spells[index].is_empty(), "an empty group of spells");
@@ -140,6 +217,42 @@ impl ItemDef {
         if let Some(attack) = &self.attack {
             attack.check();
         }
+    }
+
+    const fn check_recipe(&self) {
+        assert!(
+            self.recipe.is_empty() || self.slot.is_some(),
+            "a material cannot be crafted"
+        );
+        assert!(
+            self.recipe.len() <= MOST_INGREDIENTS,
+            "too many ingredients"
+        );
+        let mut index = 0;
+        while index < self.recipe.len() {
+            let ingredient = self.recipe[index];
+            assert!(ingredient.count > 0, "an ingredient with a count of zero");
+            assert!(
+                self.tier.is_some() || matches!(ingredient.need, Need::Exact(_)),
+                "`Wood`, `Stone` and `Ore` need the `tier` of what is crafted"
+            );
+            let mut other = 0;
+            while other < index {
+                let is_same = match (ingredient.need, self.recipe[other].need) {
+                    (Need::Raw(a), Need::Raw(b)) => a as u8 == b as u8,
+                    (Need::Exact(a), Need::Exact(b)) => a as u8 == b as u8,
+                    _ => false,
+                };
+                assert!(!is_same, "the same ingredient twice");
+                other += 1;
+            }
+            index += 1;
+        }
+    }
+
+    /// Whether many pieces share one place of the bag. Only materials do.
+    pub const fn stacks(&self) -> bool {
+        self.slot.is_none()
     }
 
     /// Every spell it can give.

@@ -10,7 +10,9 @@
 //! * `spells` holds names of structs, or groups of them;
 //! * lists do not need a `&`, and optional values do not need a `Some`;
 //! * the values of a character, such as `health`, are collected in `stats`;
-//! * `like` takes from another item everything that is not written.
+//! * `like` takes from another item everything that is not written;
+//! * `source`, `gathers` and `recipe` know `Wood`, `Stone` and `Ore` as sources
+//!   of materials. Any other name in a recipe is an item.
 
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;
@@ -46,9 +48,14 @@ const OPTIONS: &[&str] = &[
     "motion",
     "note",
     "attack",
+    "slot",
     "tier",
     "arrow_burst",
 ];
+
+/// Fields that hold a source of materials. Its names stay out of the prelude:
+/// `Stone` is already the look of a spell.
+const SOURCES: &[&str] = &["source", "gathers"];
 
 struct Family {
     /// Type of the definition.
@@ -68,6 +75,42 @@ pub fn item(fields: TokenStream, body: TokenStream) -> TokenStream {
         base: "PLAIN",
         required: &["name", "slot", "spells"],
         has_stats: true,
+    };
+    entry(&family, fields, body)
+}
+
+/// Something that only serves to craft: see `ItemDef`.
+#[proc_macro_attribute]
+pub fn material(fields: TokenStream, body: TokenStream) -> TokenStream {
+    let family = Family {
+        def: "ItemDef",
+        base: "MATERIAL",
+        required: &["name"],
+        has_stats: false,
+    };
+    entry(&family, fields, body)
+}
+
+/// Something to wear that gathers a material faster: see `ItemDef`.
+#[proc_macro_attribute]
+pub fn tool(fields: TokenStream, body: TokenStream) -> TokenStream {
+    let family = Family {
+        def: "ItemDef",
+        base: "TOOL",
+        required: &["name", "tier", "gathers"],
+        has_stats: false,
+    };
+    entry(&family, fields, body)
+}
+
+/// Somebody friendly who lives in the city: see `NpcDef`.
+#[proc_macro_attribute]
+pub fn npc(fields: TokenStream, body: TokenStream) -> TokenStream {
+    let family = Family {
+        def: "NpcDef",
+        base: "PLAIN",
+        required: &["name", "trade", "is_free"],
+        has_stats: false,
     };
     entry(&family, fields, body)
 }
@@ -253,8 +296,14 @@ fn value(field: &MetaNameValue, fields: &Fields) -> Result<Tokens> {
     if is_one_of(OPTIONS) {
         return Ok(quote!(Some(#value)));
     }
+    if is_one_of(SOURCES) {
+        return Ok(quote!(Some(crate::definition::Source::#value)));
+    }
     if field.path.is_ident("like") {
         return Ok(quote!(Some(crate::ItemId::#value)));
+    }
+    if field.path.is_ident("recipe") {
+        return recipe(value);
     }
     if !field.path.is_ident("spells") {
         return Ok(quote!(#value));
@@ -283,6 +332,43 @@ fn value(field: &MetaNameValue, fields: &Fields) -> Result<Tokens> {
             quote!(&[#group])
         }
     })
+}
+
+/// `[(Ore, 8), (DragonScale, 5)]` as a list of `Ingredient`.
+fn recipe(value: &Expr) -> Result<Tokens> {
+    let wrong = |at: &Expr| Error::new_spanned(at, "expected a list like `[(Ore, 8), (Wood, 2)]`");
+    let Expr::Array(list) = value else {
+        return Err(wrong(value));
+    };
+    let ingredients = list
+        .elems
+        .iter()
+        .map(|ingredient| {
+            let Expr::Tuple(pair) = ingredient else {
+                return Err(wrong(ingredient));
+            };
+            let (Some(Expr::Path(what)), Some(count), 2) =
+                (pair.elems.first(), pair.elems.last(), pair.elems.len())
+            else {
+                return Err(wrong(ingredient));
+            };
+            let is_source = ["Wood", "Stone", "Ore"]
+                .iter()
+                .any(|name| what.path.is_ident(name));
+            let need = if is_source {
+                quote!(Raw(crate::definition::Source::#what))
+            } else {
+                quote!(Exact(crate::ItemId::#what))
+            };
+            Ok(quote! {
+                crate::definition::Ingredient {
+                    need: crate::definition::Need::#need,
+                    count: #count,
+                }
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok(quote!(&[#(#ingredients),*]))
 }
 
 /// Names of structs as entries of `SpellId`.

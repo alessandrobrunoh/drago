@@ -17,15 +17,51 @@ use crate::{
         spells::SpellId,
         stats::{Sheet, Stats},
     },
-    config::{BAG_SLOTS, CHEST_SLOTS},
+    config::{BAG_SLOTS, CHEST_SLOTS, STACK},
     mounts::Riding,
 };
 
+/// Name of who crafted an item. Empty in single player, where nobody has a name.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Signature([u8; Self::LONGEST]);
+
+impl Signature {
+    /// Letters in the longest name of a character.
+    pub const LONGEST: usize = 16;
+
+    /// Nothing for a name that no character can have.
+    pub fn new(name: &str) -> Option<Self> {
+        let is_plain = name.bytes().all(|letter| letter.is_ascii_graphic());
+        if name.len() > Self::LONGEST || !is_plain {
+            return None;
+        }
+        let mut letters = [0; Self::LONGEST];
+        letters[..name.len()].copy_from_slice(name.as_bytes());
+        Some(Self(letters))
+    }
+
+    pub fn name(&self) -> &str {
+        let end = self.0.iter().position(|letter| *letter == 0);
+        let letters = &self.0[..end.unwrap_or(Self::LONGEST)];
+        std::str::from_utf8(letters).unwrap_or_default()
+    }
+}
+
+impl std::fmt::Debug for Signature {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "Signature({:?})", self.name())
+    }
+}
+
 /// An item owned by someone, with the spells chosen by its owners: they go with
-/// it when it changes hands.
+/// it when it changes hands. Materials are many pieces in one place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Item {
     pub id: ItemId,
+    /// From 1 to [`STACK`]. Always 1 for what does not stack.
+    pub count: u8,
+    /// Who crafted it, if somebody did. Materials have none.
+    pub created_by: Option<Signature>,
     /// Place of the chosen spell in each group.
     chosen: [u8; MOST_GROUPS],
     /// Number that no other item has, given by the server when the item is
@@ -38,8 +74,19 @@ impl Item {
     pub fn new(id: ItemId) -> Self {
         Self {
             id,
+            count: 1,
+            created_by: None,
             chosen: [0; MOST_GROUPS],
             serial: None,
+        }
+    }
+
+    /// Many pieces of a material.
+    pub fn stack(id: ItemId, count: u8) -> Self {
+        debug_assert!(id.def().stacks() && (1..=STACK).contains(&count));
+        Self {
+            count,
+            ..Self::new(id)
         }
     }
 
@@ -146,26 +193,121 @@ impl Default for Inventory {
             ItemId::LeatherJacket,
             ItemId::LeatherBoots,
             ItemId::Horse,
-        ]
-        .map(|id| Some(Item::new(id)));
-        Self { bag, equipped }
+        ];
+        let mut worn = [None; WORN];
+        for (slot, id) in worn.iter_mut().zip(equipped) {
+            *slot = Some(Item::new(id));
+        }
+        Self {
+            bag,
+            equipped: worn,
+        }
     }
 }
 
 impl Inventory {
-    /// Puts an item in the first free slot. Returns false when the bag is full.
-    pub fn add(&mut self, item: Item) -> bool {
-        match self.bag.iter_mut().find(|slot| slot.is_none()) {
-            Some(slot) => {
-                *slot = Some(item);
+    /// Puts an item in the bag: first on the pieces of the same material, then
+    /// in the first free slot. When it does not fit whole it returns false, and
+    /// nothing changes.
+    pub fn add(&mut self, mut item: Item) -> bool {
+        if !self.has_room(item) {
+            return false;
+        }
+        if item.def().stacks() {
+            let same = self.bag.iter_mut().flatten();
+            for pile in same.filter(|pile| pile.id == item.id) {
+                let moved = item.count.min(STACK.saturating_sub(pile.count));
+                pile.count += moved;
+                item.count -= moved;
+                if item.count == 0 {
+                    return true;
+                }
+            }
+        }
+        if let Some(slot) = self.bag.iter_mut().find(|slot| slot.is_none()) {
+            *slot = Some(item);
+        }
+        true
+    }
+
+    /// Whether [`Self::add`] would take this item.
+    pub fn has_room(&self, item: Item) -> bool {
+        let room = |pile: &Item| u32::from(STACK.saturating_sub(pile.count));
+        self.first_free().is_some()
+            || item.def().stacks()
+                && self
+                    .piles(item.id)
+                    .map(|(_, pile)| room(&pile))
+                    .sum::<u32>()
+                    >= u32::from(item.count)
+    }
+
+    /// Where a dragged item would go without a choice: on the pieces of the same
+    /// material that have room, or in the first free slot.
+    pub fn place_for(&self, item: Item) -> Option<Place> {
+        let pile = self
+            .piles(item.id)
+            .find(|(_, pile)| item.def().stacks() && pile.count < STACK);
+        pile.map(|(place, _)| place).or_else(|| self.first_free())
+    }
+
+    /// Everything in the bag that is this item.
+    fn piles(&self, id: ItemId) -> impl Iterator<Item = (Place, Item)> {
+        let bag = (0..).map(Place::Bag).zip(self.bag);
+        bag.filter_map(move |(place, item)| Some((place, item.filter(|item| item.id == id)?)))
+    }
+
+    /// Pieces in the bag. What is worn does not count.
+    pub fn count(&self, id: ItemId) -> u32 {
+        self.piles(id).map(|(_, pile)| u32::from(pile.count)).sum()
+    }
+
+    /// Removes pieces from the bag. If there are not enough it returns false, and
+    /// nothing changes.
+    pub fn take(&mut self, id: ItemId, count: u32) -> bool {
+        if self.count(id) < count {
+            return false;
+        }
+        let mut left = count;
+        // The last ones first: the piles at the start stay full.
+        for slot in self.bag.iter_mut().rev() {
+            let Some(pile) = slot.as_mut().filter(|pile| pile.id == id) else {
+                continue;
+            };
+            let taken = left.min(pile.count.into());
+            pile.count -= taken as u8;
+            left -= taken;
+            if pile.count == 0 {
+                *slot = None;
+            }
+        }
+        true
+    }
+
+    /// Destroys what is in a place of the bag or worn, if it is still the item
+    /// that the player saw there.
+    pub fn discard(&mut self, place: Place, id: ItemId) -> bool {
+        let slot = match place {
+            Place::Bag(index) => self.bag.get_mut(index),
+            Place::Equipped(slot) => self.equipped.get_mut(slot as usize),
+            Place::Chest(_) => None,
+        };
+        match slot {
+            Some(slot) if slot.is_some_and(|item| item.id == id) => {
+                *slot = None;
                 true
             }
-            None => false,
+            _ => false,
         }
     }
 
     pub fn first_free(&self) -> Option<Place> {
         self.bag.iter().position(Option::is_none).map(Place::Bag)
+    }
+
+    /// What makes gathering faster, if it is worn.
+    pub fn tool(&self) -> Option<ItemId> {
+        self.equipped(Slot::Tool).map(|item| item.id)
     }
 
     pub fn equipped(&self, slot: Slot) -> Option<Item> {
@@ -270,12 +412,28 @@ impl Inventory {
         self.find_swap(from, to, chest).is_some()
     }
 
-    /// Moves an item, swapping it with the one already there. Nothing changes
-    /// and false is returned when [`Self::can_swap`] says no.
+    /// Moves an item, swapping it with the one already there. Pieces of the same
+    /// material join instead, and those that do not fit stay behind. Nothing
+    /// changes and false is returned when [`Self::can_swap`] says no.
     pub fn swap(&mut self, from: Place, to: Place, mut chest: Option<&mut Chest>) -> bool {
-        let Some((item, other)) = self.find_swap(from, to, chest.as_deref()) else {
+        let Some((mut item, mut other)) = self.find_swap(from, to, chest.as_deref()) else {
             return false;
         };
+        if let Some(pile) = other
+            && pile.id == item.id
+            && item.def().stacks()
+        {
+            let moved = item.count.min(STACK.saturating_sub(pile.count));
+            let left = item.count - moved;
+            other = (left > 0).then_some(Item {
+                count: left,
+                ..item
+            });
+            item = Item {
+                count: pile.count + moved,
+                ..pile
+            };
+        }
         for (place, item) in [(from, other), (to, Some(item))] {
             match (place, chest.as_deref_mut()) {
                 (Place::Bag(index), _) => self.bag[index] = item,
@@ -325,7 +483,7 @@ fn fits(item: Option<Item>, place: Place) -> bool {
         Place::Equipped(_) => true,
     };
     let suits = match (item, place) {
-        (Some(item), Place::Equipped(slot)) => item.def().slot == slot,
+        (Some(item), Place::Equipped(slot)) => item.def().slot == Some(slot),
         _ => true,
     };
     is_real && suits

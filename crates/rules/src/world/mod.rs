@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 
 pub mod chunks;
+pub mod city;
 mod edges;
 pub mod generate;
 pub mod grid;
@@ -13,6 +14,7 @@ pub mod iso;
 mod mountains;
 pub mod pathfinding;
 pub mod random;
+pub mod sources;
 
 use crate::GameSet;
 

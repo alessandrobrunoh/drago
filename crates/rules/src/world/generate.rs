@@ -1,11 +1,12 @@
 //! Builds the map from a seed: zones, trail, dragon arena, scenery, mountains
-//! and camps of the open world, then the island of the battles.
+//! and camps of the open world, then the city and the island of the battles.
 
 use std::f32::consts::PI;
 
 use bevy::prelude::*;
 
 use super::{
+    city,
     grid::{Arena, Camp, Ground, Map, Prop, Zone, tile_center},
     island, mountains,
     random::{Rng, cell, layered_noise, noise},
@@ -43,6 +44,7 @@ pub fn generate(seed: u64) -> Map {
     scatter_scenery(&mut map, seed);
     mountains::raise(&mut map, seed);
     place_camps(&mut map, seed);
+    city::build(&mut map);
     island::build(&mut map, seed);
     map.round_edges();
     map

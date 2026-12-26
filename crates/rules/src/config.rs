@@ -110,7 +110,30 @@ pub const BASE_RADIUS: f32 = 7.0;
 
 /// Slots in the bag, equipped items excluded.
 pub const BAG_SLOTS: usize = 24;
+/// Pieces of a material in one slot, at most.
+pub const STACK: u8 = 99;
 /// Slots in the dragon's chest.
 pub const CHEST_SLOTS: usize = 6;
-/// Distance at which the player can use the chest or pick up an item.
+/// Dragon scales in the chest after each victory: enough for one spear.
+pub const SCALES: u8 = 5;
+/// Distance at which the player can use the chest, talk, gather or pick up an
+/// item.
 pub const REACH: f32 = 1.8;
+/// Walking farther than this from the chest or from a crafter closes the window.
+pub const WALK_AWAY: f32 = 4.0;
+
+/// Radius of the city around the starting point. Inside nobody can be hurt.
+pub const CITY_RADIUS: f32 = 20.0;
+
+/// Pieces in a tree or in a rock.
+pub const PIECES: u8 = 5;
+/// Seconds after the last piece taken when a tree or a rock is full again: near
+/// the start and in the rest of the world.
+pub const REGROWTH_NEAR: f32 = 45.0;
+pub const REGROWTH: f32 = 120.0;
+/// Distance from the start within which trees and rocks fill up sooner.
+pub const NEAR_CITY: f32 = 40.0;
+/// Seconds to gather one piece with bare hands, by tier of the material.
+pub const GATHER_TIMES: [f32; 3] = [2.0, 4.0, 6.0];
+/// Share of that time that the right tool leaves, by tier of the tool.
+pub const TOOL_FACTORS: [f32; 3] = [0.6, 0.4, 0.25];

@@ -23,7 +23,10 @@ use crate::{
         spells::SpellId,
     },
     config::MAP_SIZE,
-    items::inventory::{Held, Inventory, Place},
+    items::{
+        catalog::{ItemId, NpcId},
+        inventory::{Held, Inventory, Place},
+    },
     mounts::Wounds,
     net::Controller,
     state::AppState,
@@ -69,6 +72,18 @@ pub enum PlayerCommand {
     /// Gets off the animal, or calls it, or stops calling it: see
     /// [`crate::mounts`].
     Mount,
+    /// Walks to somebody of the city and opens their window.
+    Talk(NpcId),
+    CloseCrafter,
+    /// Asks the crafter of the open window for an item, of this very tier.
+    Craft(ItemId),
+    /// Walks to a tree or a rock and gathers from it.
+    Gather(IVec2),
+    /// Destroys the item in a place, if it is still this one.
+    Discard {
+        place: Place,
+        item: ItemId,
+    },
 }
 
 impl PlayerCommand {
@@ -79,6 +94,7 @@ impl PlayerCommand {
             Self::MoveItem { from, to } => [from, to]
                 .iter()
                 .any(|place| matches!(place, Place::Equipped(_))),
+            Self::Discard { place, .. } => matches!(place, Place::Equipped(_)),
             _ => false,
         }
     }
@@ -101,6 +117,9 @@ pub enum Order {
     Attack(#[entities] Entity),
     OpenChest,
     PickUp(#[entities] Entity),
+    Talk(NpcId),
+    /// The tile of a tree or of a rock.
+    Gather(IVec2),
 }
 
 /// Commands given a little too early. They run as soon as they can, instead of

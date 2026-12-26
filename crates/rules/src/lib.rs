@@ -10,6 +10,7 @@ pub mod actors;
 pub mod battle;
 pub mod combat;
 pub mod config;
+pub mod gathering;
 pub mod items;
 pub mod mounts;
 pub mod net;

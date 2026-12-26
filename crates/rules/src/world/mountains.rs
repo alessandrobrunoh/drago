@@ -8,7 +8,7 @@ use super::{
     heights::{FLOOR, HIGHEST, square},
     random::{Rng, noise},
 };
-use crate::config::WORLD_SIZE;
+use crate::config::{CITY_RADIUS, WORLD_SIZE};
 
 /// Each square of the world this large may have one mountain.
 const SPACING: i32 = 44;
@@ -20,8 +20,9 @@ const MARGIN: f32 = 4.0;
 const TERRACE: i32 = 4;
 /// Stairs are this many tiles wide on each side of their middle.
 const HALF_STAIRS: i32 = 1;
-/// The hill that new players see from the start, whatever the seed.
-const FIRST_HILL: (Vec2, f32) = (Vec2::new(7.0, -15.0), 7.5);
+/// The hill that new players see from the north gate of the city, whatever the
+/// seed.
+const FIRST_HILL: (Vec2, f32) = (Vec2::new(6.0, -32.0), 7.5);
 
 pub(super) fn raise(map: &mut Map, seed: u64) {
     let mut rng = Rng::new(seed ^ 0x71);
@@ -81,7 +82,7 @@ impl Site {
         self.floors > 0
             && world.contains(&center.x)
             && world.contains(&center.y)
-            && center.distance(map.start) > reach + 4.0
+            && center.distance(map.start) > reach + CITY_RADIUS
             && center.distance(map.arena.center) > reach + map.arena.radius + 8.0
             && square(reach as i32)
                 .filter(|offset| offset.as_vec2().length() <= reach)

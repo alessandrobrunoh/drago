@@ -2,7 +2,10 @@
 
 use bevy::prelude::*;
 
-use super::island;
+use super::{
+    city::{self, City},
+    island,
+};
 use crate::{
     actors::ActorKind,
     config::{CHUNK_SIZE, MAP_SIZE},
@@ -263,6 +266,8 @@ pub struct Map {
     pub start: Vec2,
     pub arena: Arena,
     pub camps: Vec<Camp>,
+    /// Around the start. Missing in most tests, where people fight right there.
+    pub city: Option<City>,
 }
 
 impl Map {
@@ -273,15 +278,36 @@ impl Map {
             start,
             arena,
             camps: Vec::new(),
+            city: None,
         }
     }
 
-    /// An open world without scenery or enemies, for tests. The island is there.
+    /// An open world without scenery, enemies or city, for tests. The island is
+    /// there.
     pub fn open(start: Vec2, arena: Arena) -> Self {
         let mut map = Self::new(start, arena);
         island::build(&mut map, 0);
         map.round_edges();
         map
+    }
+
+    /// The same with the city around the start.
+    pub fn open_with_city(start: Vec2, arena: Arena) -> Self {
+        let mut map = Self::new(start, arena);
+        city::build(&mut map);
+        island::build(&mut map, 0);
+        map.round_edges();
+        map
+    }
+
+    /// Whether nobody can be hurt in this place of the open world.
+    pub fn is_safe(&self, position: Vec2) -> bool {
+        self.city.is_some_and(|city| city.contains(position))
+    }
+
+    /// Whether the ground of a tile is the paving of the city.
+    pub fn is_paved(&self, at: IVec2) -> bool {
+        self.city.is_some_and(|city| city.is_paved(at))
     }
 
     pub fn tile(&self, at: IVec2) -> Option<Tile> {

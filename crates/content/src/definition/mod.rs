@@ -5,6 +5,7 @@ mod actor;
 mod attack;
 mod describe;
 mod item;
+mod npc;
 mod spell;
 mod stats;
 mod status;
@@ -13,7 +14,8 @@ pub use action::{Action, Cast};
 pub use actor::{ActorDef, Faction};
 pub use attack::AttackDef;
 pub use describe::number;
-pub use item::{ItemDef, MOST_GROUPS, MountDef, Slot, SpellGroups};
+pub use item::{Ingredient, ItemDef, MOST_GROUPS, MountDef, Need, Slot, Source, SpellGroups};
+pub use npc::NpcDef;
 pub use spell::{
     Delivery, Effect, EffectKind, Look, Motion, School, Shape, Side, SpellDef, Step, Targeting,
     Walk,
