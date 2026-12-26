@@ -4,14 +4,14 @@ use drago_macros::enemy;
 #[enemy(
     key = "shaman",
     name = "Sciamano",
-    health = 300.0,
+    health = 550.0,
     mana = 100.0,
     mana_regen = 3.0,
-    damage = 0.6,
+    damage = 0.75,
     healing = 0.6,
     magic_defence = 25.0,
     speed = 2.8,
-    attack = bolts(14.0, 1.3, 6.0, Dark),
+    attack = bolts(35.0, 1.3, 6.0, Dark),
     spells = [Heal, HolyShield, Curse],
 )]
 pub struct Shaman {}

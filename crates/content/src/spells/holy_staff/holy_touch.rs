@@ -11,6 +11,6 @@ use drago_macros::spell;
     targeting = Unit(Allied),
     range = 8.0,
     look = Light,
-    steps = [hit(Shape::Unit, &[heal(32.0)])],
+    steps = [hit(Shape::Unit, &[heal(24.0)])],
 )]
 pub struct HolyTouch {}

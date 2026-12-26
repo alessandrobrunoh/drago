@@ -11,7 +11,7 @@ use drago_macros::spell;
     steps = [hit(
         Shape::Unit,
         &[
-            grant(Warded.shielding(120.0).lasting(4.0)),
+            grant(Warded.shielding(90.0).lasting(4.0)),
             restore_mana(40.0),
         ],
     )],

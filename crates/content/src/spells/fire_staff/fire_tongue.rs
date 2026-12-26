@@ -11,6 +11,6 @@ use drago_macros::spell;
     school = Magic,
     targeting = Direction,
     look = Fire,
-    steps = repeat::<10>(0.25, cone(5.0, 50.0), &[damage(23.0), inflict(Burning)]),
+    steps = repeat::<10>(0.25, cone(5.0, 50.0), &[damage(30.0), inflict(Burning)]),
 )]
 pub struct FireTongue {}

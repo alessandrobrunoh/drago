@@ -5,7 +5,7 @@ use drago_macros::item;
     name = "Arco",
     tier = 1,
     slot = Weapon,
-    attack = arrows(24.0, 1.0, 8.0),
+    attack = arrows(34.0, 1.0, 8.0),
     spells = [
         [PiercingArrow, TripleArrow],
         [SkyArrow, ExplosiveArrows, QuickHand],
@@ -19,7 +19,7 @@ pub struct Bow {}
     key = "bow_2",
     tier = 2,
     like = Bow,
-    attack = arrows(29.0, 1.0, 8.0),
+    attack = arrows(41.0, 1.0, 8.0),
     damage = 0.08
 )]
 pub struct Bow2 {}
@@ -28,7 +28,7 @@ pub struct Bow2 {}
     key = "bow_3",
     tier = 3,
     like = Bow,
-    attack = arrows(35.0, 1.0, 8.0),
+    attack = arrows(49.0, 1.0, 8.0),
     damage = 0.17
 )]
 pub struct Bow3 {}

@@ -11,6 +11,6 @@ use drago_macros::spell;
     targeting = Ground,
     range = 8.0,
     look = Arrow,
-    steps = [hit(circle(1.5), &[damage(110.0), inflict(Stunned.lasting(1.2))]).after(0.6)],
+    steps = [hit(circle(1.5), &[damage(200.0), inflict(Stunned.lasting(1.2))]).after(0.6)],
 )]
 pub struct SkyArrow {}

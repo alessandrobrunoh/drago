@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Unit(Hostile),
     range = 6.0,
     look = Dark,
-    steps = [hit(Shape::Unit, &[damage(40.0), inflict(Cursed)])],
+    steps = [hit(Shape::Unit, &[damage(100.0), inflict(Cursed)])],
 )]
 pub struct Curse {}

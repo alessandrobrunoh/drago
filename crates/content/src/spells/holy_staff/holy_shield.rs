@@ -9,6 +9,6 @@ use drago_macros::spell;
     targeting = Unit(Allied),
     range = 8.0,
     look = Light,
-    steps = [hit(Shape::Unit, &[grant(Warded.shielding(180.0).lasting(6.0))])],
+    steps = [hit(Shape::Unit, &[grant(Warded.shielding(130.0).lasting(6.0))])],
 )]
 pub struct HolyShield {}

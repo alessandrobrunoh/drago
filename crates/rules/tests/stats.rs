@@ -23,13 +23,13 @@ fn defence_depends_on_the_school_and_applies_to_ticks() {
     let player = game.player();
     let target = game.dummy(ActorKind::Goblin, START + Vec2::X);
     game.hit(player, SpellId::Slash, &[target], 130.0);
-    close(game.health(target), 320.0 - 115.0);
+    close(game.health(target), 600.0 - 115.0);
     game.hit(player, SpellId::Fireball, &[target], 110.0);
-    close(game.health(target), 90.0);
+    close(game.health(target), 370.0);
     let burn = Dose::new(StatusId::Burning.def()).dealing(11.0);
     game.give(target, player, burn, 1);
     game.seconds(1.0);
-    close(game.health(target), 80.0);
+    close(game.health(target), 360.0);
 }
 
 #[test]
@@ -125,7 +125,7 @@ fn changes_add_up_before_the_limits_apply() {
     game.apply(player, StatusId::Weakened.def());
     let sheet = game.get::<Sheet>(player);
     let statuses = game.get::<Statuses>(player);
-    close(Stat::Damage.now(&sheet, &statuses), 1.15 * 1.2);
+    close(Stat::Damage.now(&sheet, &statuses), 1.15 * 1.35);
     game.apply(player, &EXTREME);
     let statuses = game.get::<Statuses>(player);
     close(statuses.multiplier(Stat::Damage), 3.0);
