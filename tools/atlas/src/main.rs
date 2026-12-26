@@ -7,13 +7,16 @@ use image::{
 use std::{error::Error, fmt::Write as _, fs, path::Path};
 
 mod characters;
+mod city;
 mod convert;
 mod dragon;
 mod effects;
+mod giants;
 mod icons;
 mod mounts;
 mod paint;
 mod palette;
+mod raw;
 mod rock;
 mod scenery;
 
@@ -45,17 +48,22 @@ fn group(
                     if matches!(
                         name,
                         "PROPS"
+                            | "RAW"
+                            | "GIANTS"
+                            | "PALISADE"
+                            | "BUILDINGS"
                             | "CHEST"
                             | "TOWER"
                             | "FLAGS"
                             | "BODIES"
+                            | "CRAFTERS"
                             | "WEAPONS"
                             | "DRAGON"
                             | "MOUNTS"
                     ) {
                         c.join_clusters();
                     }
-                    if matches!(name, "BODIES" | "DRAGON" | "MOUNTS") {
+                    if matches!(name, "BODIES" | "CRAFTERS" | "DRAGON" | "MOUNTS") {
                         c.close_pinholes(palette::INK);
                     }
                     c.image
@@ -73,10 +81,14 @@ fn group(
 fn sheets() -> [(&'static str, Vec<Group>); 5] {
     let actor = |name, rows, draw: Painter| group(name, rows, 245, (112, 112), (56, 68), draw);
     let icons = |name, count, draw: Painter| group(name, 1, count, (18, 18), (0, 0), draw);
-    let tile = |name, draw: Painter| group(name, 10, 4, (48, 24), (0, 0), draw);
+    let tile = |name, draw: Painter| group(name, 11, 4, (48, 24), (0, 0), draw);
     let mut environment = vec![
         tile("TILES", scenery::tile),
         group("PROPS", 15, 4, (96, 108), (48, 93), scenery::prop),
+        group("RAW", 8, 4, (96, 108), (48, 93), raw::raw),
+        group("GIANTS", 4, 4, (176, 240), (88, 222), giants::giant),
+        group("PALISADE", 1, 4, (64, 60), (32, 48), city::palisade),
+        group("BUILDINGS", 3, 1, (176, 160), (88, 116), city::building),
         group("CHEST", 1, 5, (48, 48), (24, 35), scenery::chest),
         // Island in the sky. Towers: of nobody, then of each team.
         group("TOWER", 1, 3, (88, 152), (44, 132), scenery::tower),
@@ -110,8 +122,16 @@ fn sheets() -> [(&'static str, Vec<Group>); 5] {
                 actor("BODIES", characters::BODIES.len(), characters::body),
                 actor(
                     "WEAPONS",
-                    characters::WEAPONS.len() * icons::TIERS.len(),
+                    characters::WEAPONS.len() * icons::TIERS.len() + characters::TOOLS.len(),
                     characters::weapon,
+                ),
+                group(
+                    "CRAFTERS",
+                    characters::CRAFTERS.len(),
+                    6,
+                    (112, 112),
+                    (56, 68),
+                    characters::crafter,
                 ),
             ],
         ),
@@ -198,46 +218,50 @@ fn lookups() -> String {
         }
         text += "    }\n}\n";
     }
-    for (function, group, id, names, others, count, tiers) in [
+    // Each name with its row. The tiers of a weapon have a row each, those of a
+    // tool share one.
+    let rows = |names: &[&str]| -> Vec<(String, usize)> {
+        let names = names.iter().enumerate();
+        names.map(|(row, name)| (name.to_string(), row)).collect()
+    };
+    let (weapons, tools) = (characters::WEAPONS, characters::TOOLS);
+    let mut held = Vec::new();
+    for (tier, suffix) in icons::TIERS.iter().enumerate() {
+        for (base, name) in weapons.iter().enumerate() {
+            held.push((format!("{name}{suffix}"), tier * weapons.len() + base));
+        }
+    }
+    for (base, name) in tools.iter().enumerate() {
+        for suffix in icons::TIERS {
+            let row = icons::TIERS.len() * weapons.len() + base;
+            held.push((format!("{name}{suffix}"), row));
+        }
+    }
+    for (function, group, id, names, others, count) in [
         (
             "body",
             "BODIES",
             "ActorKind",
-            &characters::BODIES[..],
+            rows(&characters::BODIES),
             "ActorKind::Dragon",
             245,
-            &[""][..],
         ),
-        (
-            "weapon",
-            "WEAPONS",
-            "ItemId",
-            &characters::WEAPONS[..],
-            "_",
-            245,
-            &icons::TIERS[..],
-        ),
-        (
-            "mount",
-            "MOUNTS",
-            "ItemId",
-            mounts::NAMES,
-            "_",
-            225,
-            &[""][..],
-        ),
+        ("weapon", "WEAPONS", "ItemId", held, "_", 245),
+        ("mount", "MOUNTS", "ItemId", rows(mounts::NAMES), "_", 225),
     ] {
         text += &format!(
             "\n#[rustfmt::skip]\npub const fn {function}(id: {id}) -> Option<&'static [Frame; {count}]> {{\n    match id {{\n"
         );
-        for (tier, suffix) in tiers.iter().enumerate() {
-            for (base, name) in names.iter().enumerate() {
-                let index = tier * names.len() + base;
-                text += &format!("        {id}::{name}{suffix} => Some(&{group}[{index}]),\n");
-            }
+        for (name, row) in names {
+            text += &format!("        {id}::{name} => Some(&{group}[{row}]),\n");
         }
         text += &format!("        {others} => None,\n    }}\n}}\n");
     }
+    text += "\n#[rustfmt::skip]\npub const fn crafter(id: NpcId) -> &'static [Frame; 6] {\n    match id {\n";
+    for (row, name) in characters::CRAFTERS.iter().enumerate() {
+        text += &format!("        NpcId::{name} => &CRAFTERS[{row}],\n");
+    }
+    text += "    }\n}\n";
     text
 }
 
@@ -250,7 +274,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut table = String::from(
         "//! Position of every frame. Written by `tools/atlas`: do not edit.\n\n\
          use super::atlas::Frame;\n\
-         use crate::{actors::ActorKind, combat::spells::{SpellId, StatusId}, items::catalog::ItemId};\n\n\
+         use crate::{\n    \
+             actors::ActorKind,\n    \
+             combat::spells::{SpellId, StatusId},\n    \
+             items::catalog::{ItemId, NpcId},\n\
+         };\n\n\
          const fn f(x: u16, y: u16, w: u16, h: u16, ax: i16, ay: i16) -> Frame {\n    \
          Frame { x, y, w, h, ax, ay }\n}\n",
     );
@@ -410,7 +438,7 @@ mod tests {
 
     #[test]
     fn diamonds_tile_exactly_once() {
-        for material in 0..10 {
+        for material in 0..11 {
             let mut covered = [[0u8; 48]; 24];
             for variant in 0..4 {
                 let mut tile = Canvas::new((48, 24), (0, 0));
@@ -451,8 +479,13 @@ mod tests {
                         "DRAGON"
                             | "MOUNTS"
                             | "BODIES"
+                            | "CRAFTERS"
                             | "WEAPONS"
                             | "PROPS"
+                            | "RAW"
+                            | "GIANTS"
+                            | "PALISADE"
+                            | "BUILDINGS"
                             | "CHEST"
                             | "TOWER"
                             | "FLAGS"

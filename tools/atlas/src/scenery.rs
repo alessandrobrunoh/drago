@@ -1,7 +1,7 @@
 //! Ground, plants, ruins and treasure. Prop coordinates start at the foot.
 use crate::{Point, paint::Canvas, palette::*};
 
-const GROUND: [Ramp; 10] = [
+const GROUND: [Ramp; 11] = [
     GRASS_MEADOW,
     GRASS_FOREST,
     GROUND_ROCKS,
@@ -12,6 +12,34 @@ const GROUND: [Ramp; 10] = [
     TRAIL_ASH,
     ARENA,
     GRASS_SKY,
+    PAVING,
+];
+
+/// Slabs of the paving of the city for each variant: from, to and tone, in the
+/// units of [`diamond`].
+const SLABS: [&[(Point, Point, usize)]; 4] = [
+    &[
+        ((0, 0), (28, 22), 1),
+        ((28, 0), (48, 22), 2),
+        ((0, 22), (18, 48), 1),
+        ((18, 22), (48, 48), 1),
+    ],
+    &[
+        ((0, 0), (20, 26), 1),
+        ((20, 0), (48, 16), 1),
+        ((0, 26), (20, 48), 2),
+        ((20, 16), (48, 48), 1),
+    ],
+    &[
+        ((0, 0), (48, 20), 1),
+        ((0, 20), (24, 48), 1),
+        ((24, 20), (48, 48), 2),
+    ],
+    &[
+        ((0, 0), (30, 30), 1),
+        ((30, 0), (48, 30), 1),
+        ((0, 30), (48, 48), 1),
+    ],
 ];
 
 // Two screen pixels per step. The half-open intervals on both ground axes
@@ -28,7 +56,9 @@ fn diamond(mut paint: impl FnMut(Point, i32, i32)) {
 pub fn tile(c: &mut Canvas, row: usize, v: usize) {
     let ramp = GROUND[row];
     diamond(|p, u, w| {
-        let tone = if row != 8 {
+        let tone = if row == 10 {
+            slab(u, w, v)
+        } else if row != 8 {
             1
         } else if u >= 46 || w >= 46 || u.min(47 - u) + w.min(47 - w) < 5 {
             0
@@ -68,6 +98,12 @@ pub fn tile(c: &mut Canvas, row: usize, v: usize) {
                 c.stamp(b, &["..22222", "222"], &ramp);
             }
         }
+        // Worn corners, and grass between two slabs.
+        10 => match v {
+            1 => c.stamp((27, 13), &["..00", "000"], &ramp),
+            2 => c.stamp((18, 10), &[".11.", "1001", "00.."], &GRASS_MEADOW),
+            _ => {}
+        },
         _ => match v {
             0 => c.stamp(a, &["..2222", "22....22", "00....00", "..0000"], &ramp),
             1 => c.stamp(a, &["..00", "00", ".00", "..0000"], &ramp),
@@ -77,13 +113,27 @@ pub fn tile(c: &mut Canvas, row: usize, v: usize) {
     }
 }
 
+/// Tone of the paving: the joints are only a little darker than the slabs.
+fn slab(u: i32, w: i32, v: usize) -> usize {
+    let (from, to, tone) = SLABS[v]
+        .iter()
+        .find(|(from, to, _)| (from.0..to.0).contains(&u) && (from.1..to.1).contains(&w))
+        .expect("the slabs cover the tile");
+    let is_joint = u >= to.0 - 2 || w >= to.1 - 2;
+    let is_corner = (u - from.0).min(to.0 - 3 - u) + (w - from.1).min(to.1 - 3 - w) < 3;
+    if is_joint || is_corner { 0 } else { *tone }
+}
+
 pub fn prop(c: &mut Canvas, row: usize, v: usize) {
     match row {
-        0 => oak(c, v),
-        1 => birch(c, v),
+        0 => oak(c, v, BARK, LEAF),
+        1 => birch(c, v, WHITE_BARK, if v < 2 { GOLD_LEAF } else { LEAF }),
         2 => pine(c, v),
         3 => snag(c, v),
-        4 => boulder(c, v),
+        4 => {
+            boulder(c, v, if v == 3 { CINDER } else { ROCK });
+            moss(c, v);
+        }
         5 => crystal(c, v),
         6 => pillar(c, v),
         7 => stump(c, v),
@@ -102,7 +152,7 @@ pub fn prop(c: &mut Canvas, row: usize, v: usize) {
 }
 
 // From roots to tip. Each joint gives the center and half-width of the wood.
-fn limb(c: &mut Canvas, bark: Ramp, joints: &[(i32, i32, i32)]) {
+pub fn limb(c: &mut Canvas, bark: Ramp, joints: &[(i32, i32, i32)]) {
     for pair in joints.windows(2) {
         let (x, y, r) = pair[0];
         let (u, w, s) = pair[1];
@@ -183,9 +233,9 @@ fn crown(c: &mut Canvas, leaves: Ramp, bunches: &[(i32, i32, usize)]) {
     }
 }
 
-fn bunch(c: &mut Canvas, [dark, mid, light]: Ramp, (x, y): Point, size: usize, shaded: bool) {
-    let (w, h) = [(6, 5), (9, 7), (13, 9)][size];
-    let leaves = [9, 11, 14][size];
+pub fn bunch(c: &mut Canvas, [dark, mid, light]: Ramp, (x, y): Point, size: usize, shaded: bool) {
+    let (w, h) = [(6, 5), (9, 7), (13, 9), (19, 13)][size];
+    let leaves = [9, 11, 14, 19][size];
     foliage(c, (x, y), (w, h), leaves, dark);
     foliage(c, (x - 1, y - 2), (w - 2, h - 2), leaves - 1, mid);
     if shaded {
@@ -228,7 +278,7 @@ fn foliage(c: &mut Canvas, (x, y): Point, (w, h): Point, leaves: usize, color: C
 }
 
 #[rustfmt::skip]
-fn oak(c: &mut Canvas, v: usize) {
+pub fn oak(c: &mut Canvas, v: usize, bark: Ramp, leaves: Ramp) {
     let (trunk, fork, sprays): (&[_], &[_], &[_]) = match v {
         0 => (
             &[ (0,-3,6),(-2,-13,5),(2,-24,5),(0,-37,4) ],
@@ -255,19 +305,19 @@ fn oak(c: &mut Canvas, v: usize) {
               (-4,-41,2),(17,-50,1),(-15,-54,1),(5,-56,2),(-5,-67,2),(8,-62,0)],
         ),
     };
-    limb(c,BARK,fork);
-    limb(c,BARK,trunk);
-    roots(c,BARK,true);
+    limb(c,bark,fork);
+    limb(c,bark,trunk);
+    roots(c,bark,true);
     let x = trunk[1].0;
-    c.stamp((x-3,-15), &["..22.",".2100","21000","21000","11000",".1101","..11"], &BARK);
-    crown(c,LEAF,sprays);
+    c.stamp((x-3,-15), &["..22.",".2100","21000","21000","11000",".1101","..11"], &bark);
+    crown(c,leaves,sprays);
     let fruit = [(-17,-27),(-10,-19),(21,-25),(15,-23)][v];
     c.stamp(fruit,&["..11.1","..1.11","00001","1111000","1221111","1110121",".00.111",".....00"],&GOLD_LEAF);
     c.stamp((x-2,-12),&[".00","000","000",".00"],&[INK]);
 }
 
 #[rustfmt::skip]
-fn birch(c: &mut Canvas, v: usize) {
+pub fn birch(c: &mut Canvas, v: usize, bark: Ramp, leaves: Ramp) {
     let (bend,arm,sprays): (i32,i32,&[_]) = match v {
         0 => (-3,1,&[(0,-35,2),(14,-25,1),(-13,-33,1),(-5,-30,1),
                       (8,-40,1),(-4,-51,2),(5,-45,0)]),
@@ -278,13 +328,13 @@ fn birch(c: &mut Canvas, v: usize) {
         _ => (-2,-1,&[(7,-32,2),(-14,-24,0),(-12,-32,1),(13,-35,1),
                        (-2,-41,2),(6,-51,1),(-10,-46,0)]),
     };
-    limb(c,WHITE_BARK,&[(bend,-10,2),(arm*10,-15,1),(arm*13,-23,1)]);
-    limb(c,WHITE_BARK,&[(0,0,3),(bend,-11,3),(bend,-20,2),(-bend,-30,2)]);
-    roots(c,WHITE_BARK,false);
+    limb(c,bark,&[(bend,-10,2),(arm*10,-15,1),(arm*13,-23,1)]);
+    limb(c,bark,&[(0,0,3),(bend,-11,3),(bend,-20,2),(-bend,-30,2)]);
+    roots(c,bark,false);
     for (x,y) in [(bend-3,-13),(bend,-9),(-3,-5),(bend,-17)] {
-        c.rect((x,y),3,1,WHITE_BARK[0]);
+        c.rect((x,y),3,1,bark[0]);
     }
-    crown(c,if v<2 { GOLD_LEAF } else { LEAF },sprays);
+    crown(c,leaves,sprays);
 }
 
 #[rustfmt::skip]
@@ -342,8 +392,7 @@ fn snag(c: &mut Canvas, v: usize) {
     roots(c,CINDER,false);
 }
 
-fn boulder(c: &mut Canvas, v: usize) {
-    let stone = if v == 3 { CINDER } else { ROCK };
+pub fn boulder(c: &mut Canvas, v: usize, stone: Ramp) {
     let rocks: &[_] = match v {
         0 => &[(-1, 6, 16, 22), (10, 8, 6, 9)],
         1 => &[(5, 5, 11, 28), (-8, 8, 10, 19)],
@@ -391,6 +440,10 @@ fn boulder(c: &mut Canvas, v: usize) {
         );
         c.line((x + 3, t + 8), (b - 3, t + 5), stone[1]);
     }
+}
+
+/// Moss on top of some variants of a [`boulder`].
+pub fn moss(c: &mut Canvas, v: usize) {
     if v == 0 || v == 2 {
         c.stamp(
             (-11, if v == 0 { -15 } else { -23 }),

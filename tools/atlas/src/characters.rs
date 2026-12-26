@@ -337,6 +337,11 @@ pub const WEAPONS: [&str; 6] = [
     "FireStaff",
     "Mace",
 ];
+/// What [`weapon`] draws after all the tiers of [`WEAPONS`]. In the hand the
+/// three tiers of a tool look the same: only the icon tells them apart.
+pub const TOOLS: [&str; 3] = ["Axe", "Mallet", "Pickaxe"];
+/// Names in the game of who [`crafter`] draws.
+pub const CRAFTERS: [&str; 2] = ["Crafter", "FreeCrafter"];
 
 pub fn body(c: &mut Canvas, who: usize, index: usize) {
     let mut p = Pose::new(index);
@@ -349,10 +354,32 @@ pub fn body(c: &mut Canvas, who: usize, index: usize) {
     }
     p.fall(c);
 }
-pub fn weapon(c: &mut Canvas, kind: usize, index: usize) {
+pub fn weapon(c: &mut Canvas, row: usize, index: usize) {
     let p = Pose::new(index);
-    equip(c, &p, kind % WEAPONS.len(), kind / WEAPONS.len());
+    let (kind, tier) = match row.checked_sub(WEAPONS.len() * FITTINGS.len()) {
+        Some(tool) => (WEAPONS.len() + tool, 1),
+        None => (row % WEAPONS.len(), row / WEAPONS.len()),
+    };
+    equip(c, &p, kind, tier);
     p.fall(c);
+}
+
+/// Somebody who lives in the city, breathing. Each one looks at whoever comes to
+/// the front of their shop: the first to the bottom left, the other to the
+/// bottom right.
+pub fn crafter(c: &mut Canvas, who: usize, index: usize) {
+    let p = Pose::new(49 + index);
+    if who == 1 {
+        return oreste(c, &p);
+    }
+    bruna(c, &p);
+    let (source, axis) = (c.image.clone(), 2 * c.anchor.0);
+    for (x, y, pixel) in c.image.enumerate_pixels_mut() {
+        *pixel = source
+            .get_pixel_checked((axis - x as i32) as u32, y)
+            .copied()
+            .unwrap_or(image::Rgba([0; 4]));
+    }
 }
 
 fn figure(c: &mut Canvas, p: &Pose, who: usize) {
@@ -475,7 +502,7 @@ fn arm(c: &mut Canvas, p: &Pose, i: usize) {
 }
 
 fn fist(c: &mut Canvas, (x, y): Point, who: usize) {
-    let [dark, mid, light] = [LEATHER, GOBLIN, BONE, BARK][who];
+    let [dark, mid, light] = [LEATHER, GOBLIN, BONE, BARK, SKIN][who];
     c.stamp(
         (x - 2, y - 2),
         &[".111.", "13321", "13221", "12221", ".1100"],
@@ -1465,6 +1492,206 @@ fn hair(c:&mut Canvas,p:&Pose) {
     }
 }
 
+/// Sleeve up to the elbow, then the bare arm.
+fn rolled_sleeve(c: &mut Canvas, p: &Pose, i: usize, cloth: Ramp) {
+    let from = shoulder(p, i);
+    let hand = p.hands[i];
+    let elbow = ((from.0 + hand.0) / 2, (from.1 + hand.1) / 2);
+    link(c, from, hand, 2, SKIN[0]);
+    link(c, add(from, (-1, 0)), add(hand, (-1, 0)), 1, SKIN[1]);
+    link(c, from, elbow, 3, cloth[0]);
+    link(c, add(from, (-1, -1)), add(elbow, (-1, -1)), 2, cloth[1]);
+    c.oval(add(from, (-1, -2)), 1, 1, cloth[2]);
+    fist(c, hand, 4);
+}
+
+/// Shirt down to the belt, as wide as asked at the bottom, and an apron over it.
+fn work_clothes(c: &mut Canvas, p: &Pose, width: i32, shirt: Ramp, apron: Ramp) {
+    let (x, y) = p.hip;
+    let (u, v) = p.neck;
+    let outline = |right: i32| {
+        [
+            (u - 5, v),
+            (u + right - 1, v),
+            (x + right * width / 5, y),
+            (x + right * width / 5 - 1, y + 3),
+            (x - width + 1, y + 3),
+            (x - width, y),
+        ]
+    };
+    c.poly(&outline(5), shirt[0]);
+    c.poly(&outline(2), shirt[1]);
+    c.line((u - 4, v + 2), (x - width + 1, y), shirt[2]);
+    // The apron is turned to the right, with the body.
+    c.poly(
+        &[
+            (u - 1, v + 3),
+            (u + 5, v + 3),
+            (x + width, y),
+            (x + width - 1, y + 6),
+            (x - 2, y + 6),
+            (x - 3, y),
+        ],
+        apron[0],
+    );
+    c.poly(
+        &[
+            (u - 1, v + 3),
+            (u + 3, v + 3),
+            (x + width - 3, y),
+            (x + width - 4, y + 5),
+            (x - 2, y + 5),
+            (x - 3, y),
+        ],
+        apron[1],
+    );
+    c.line((u - 1, v + 3), (u + 3, v + 3), apron[2]);
+    c.line((x - width, y - 1), (x + width, y - 1), LEATHER[0]);
+    c.rect((x, y + 1), width - 2, 1, apron[0]);
+}
+
+/// Asks for materials: a smith with a hammer on her shoulder, dark hair tied up
+/// and a leather apron.
+fn bruna(c: &mut Canvas, p: &Pose) {
+    rolled_sleeve(c, p, 1, BONE);
+    legs(c, p, NIGHT[1], 2, LEATHER);
+    work_clothes(c, p, 5, BONE, BRONZE);
+    let (x, y) = p.neck;
+    let colors = &[
+        INK, NIGHT[1], NIGHT[2], STEEL[0], SKIN[0], SKIN[1], SKIN[2], RED[0], RED[1], RED[2],
+    ];
+    layer(c, |c| {
+        c.stamp(
+            (x - 8, y - 19),
+            &[
+                "..12221..........",
+                ".1233221.........",
+                ".1222211.........",
+                "..111118.........",
+                "....888122211....",
+                "...1122322221....",
+                "..112332211221...",
+                ".11223211122211..",
+                ".122111122111111.",
+                ".888899988888888.",
+                "788888888888888877",
+                ".1221111211121111",
+                ".112111416611665.",
+                ".112445666666665.",
+                ".1122455006660055",
+                "..111445006660055",
+                "...1114556666655.",
+                ".....1455558855..",
+                ".......4455544...",
+            ],
+            colors,
+        );
+        // The knot of the band flies behind.
+        c.stamp((x - 12, y - 10), &["..88", "9887", ".77.", "87.."], colors);
+        if p.blinking() {
+            c.rect((x, y - 5), 2, 1, SKIN[2]);
+            c.rect((x + 5, y - 5), 2, 1, SKIN[2]);
+        }
+    });
+    let hand = p.hands[0];
+    layer(c, |c| {
+        let at = turned(hand, -118 + p.wind);
+        let mut panel = |points: &[Point], color| {
+            c.poly(
+                &points.iter().map(|&(u, v)| at(u, v)).collect::<Vec<_>>(),
+                color,
+            );
+        };
+        panel(&[(-5, -1), (12, -1), (12, 1), (-5, 1)], BARK[1]);
+        panel(&[(-5, -1), (12, -1)], BARK[2]);
+        panel(&[(11, -6), (18, -6), (18, 6), (11, 6)], STEEL[0]);
+        panel(&[(12, -6), (18, -6), (18, 5), (13, 5)], STEEL[1]);
+        panel(&[(16, -6), (18, -6), (18, 5), (17, 5)], STEEL[2]);
+    });
+    layer(c, |c| rolled_sleeve(c, p, 0, BONE));
+    c.outline(INK);
+}
+
+/// Asks for nothing: an old man with a white beard, dressed in the blue of his
+/// roof, who holds out a gift.
+fn oreste(c: &mut Canvas, p: &Pose) {
+    legs(c, p, BARK[0], 2, LEATHER);
+    work_clothes(c, p, 7, BLUE, BONE);
+    let (x, y) = p.neck;
+    let beard = WHITE_BARK;
+    let colors = &[
+        INK, beard[0], beard[1], beard[2], SKIN[0], SKIN[1], SKIN[2], BLUE[0], BLUE[1], BLUE[2],
+    ];
+    layer(c, |c| {
+        c.stamp(
+            (x - 8, y - 16),
+            &[
+                "....8899888......",
+                "..889998888888...",
+                ".88999888888888..",
+                ".899888888888887.",
+                "8898888888888877.",
+                "8888888888888777.",
+                "77777777777777777",
+                ".332211466666665.",
+                ".332214633666336.",
+                ".2322455666666655",
+                ".2222455006660055",
+                ".2322145006660055",
+                ".23321336556655633",
+                "..3333333333333332",
+                "..2333323333323332",
+                "...233333333333321",
+                "...223333333333221",
+                "....22333333332211",
+                ".....2223333322211",
+                "......12222222111.",
+                "........122221....",
+            ],
+            colors,
+        );
+        // The soft point of the cap hangs behind.
+        c.stamp(
+            (x - 13, y - 14),
+            &[
+                "...99888", "..998887", ".998877.", ".3387...", "3332....", ".22.....",
+            ],
+            colors,
+        );
+        if p.blinking() {
+            c.rect((x, y - 6), 2, 1, SKIN[2]);
+            c.rect((x + 5, y - 6), 2, 1, SKIN[2]);
+        }
+    });
+    let rise = p.wind.max(0) / 2;
+    let gift = (x + 5, y + 8 - rise);
+    let arms = Pose {
+        hands: [add(gift, (-8, 4)), add(gift, (5, 3))],
+        ..Pose::new(49 + p.f)
+    };
+    layer(c, |c| rolled_sleeve(c, &arms, 1, BLUE));
+    layer(c, |c| {
+        c.stamp(
+            add(gift, (-6, -7)),
+            &[
+                "..33...33..",
+                ".3..3.3..3.",
+                "..33333.3..",
+                "55555444555",
+                "22222333111",
+                "00000333000",
+                "22221333111",
+                "22221333111",
+                "22221333111",
+                "11111333000",
+            ],
+            &[RED[0], RED[1], RED[1], GOLD[1], GOLD[2], RED[2]],
+        );
+    });
+    layer(c, |c| rolled_sleeve(c, &arms, 0, BLUE));
+    c.outline(INK);
+}
+
 /// Trail of a swing that ends at the given angle.
 fn smear(c: &mut Canvas, p: &Pose, (x, y): Point, angle: i32, reach: i32, ramp: Ramp) {
     let (s, k) = (angle as f32).to_radians().sin_cos();
@@ -1569,7 +1796,7 @@ fn equip(c: &mut Canvas, p: &Pose, kind: usize, tier: usize) {
             p,
             (x, y),
             angle,
-            [22, 0, 20, 30, 22, 18][kind],
+            [22, 0, 20, 30, 22, 18, 20, 19, 20][kind],
             if matches!(kind, 3 | 4) { FIRE } else { STEEL },
         );
     }
@@ -1674,6 +1901,76 @@ fn equip(c: &mut Canvas, p: &Pose, kind: usize, tier: usize) {
             panel(&[(9, -3), (11, -3), (11, 3), (9, 3)], metal[1]);
             c.oval(point(18, 0), 1, 1, metal[2]);
             c.oval(point(-5, 0), 1, 1, metal[1]);
+        }
+        6..=8 => {
+            // The side of the edge goes first in a swing.
+            let side = if p.d == 0 { -1 } else { 1 };
+            let end = if kind == 7 { 12 } else { 18 };
+            panel(&[(-6, -1), (end, -1), (end, 1), (-6, 1)], BARK[1]);
+            panel(&[(-6, -1), (end, -1)], BARK[2]);
+            match kind {
+                6 => {
+                    panel(
+                        &[
+                            (11, -2 * side),
+                            (17, -2 * side),
+                            (17, 3 * side),
+                            (21, 8 * side),
+                            (15, 10 * side),
+                            (8, 8 * side),
+                            (11, 3 * side),
+                        ],
+                        metal[1],
+                    );
+                    panel(
+                        &[
+                            (11, -2 * side),
+                            (13, -2 * side),
+                            (13, 3 * side),
+                            (9, 7 * side),
+                        ],
+                        metal[0],
+                    );
+                    panel(
+                        &[
+                            (21, 8 * side),
+                            (15, 10 * side),
+                            (8, 8 * side),
+                            (15, 8 * side),
+                        ],
+                        metal[2],
+                    );
+                }
+                7 => {
+                    panel(&[(9, -7), (18, -7), (18, 7), (9, 7)], metal[0]);
+                    panel(&[(11, -7), (18, -7), (18, 6), (11, 6)], metal[1]);
+                    panel(&[(16, -7), (18, -7), (18, 6), (16, 6)], metal[2]);
+                    for edge in [-5, 4] {
+                        panel(&[(9, edge), (18, edge)], LEATHER[1]);
+                    }
+                }
+                _ => {
+                    for (way, tone) in [(-side, 1), (side, 2)] {
+                        panel(
+                            &[
+                                (19, 0),
+                                (18, 5 * way),
+                                (12, 11 * way),
+                                (14, 5 * way),
+                                (14, 0),
+                            ],
+                            metal[0],
+                        );
+                        panel(
+                            &[(19, 0), (18, 5 * way), (12, 11 * way), (17, 4 * way)],
+                            metal[tone],
+                        );
+                    }
+                    panel(&[(13, -2), (20, -2), (20, 2), (13, 2)], LEATHER[1]);
+                    panel(&[(18, -2), (20, -2), (20, 1)], LEATHER[2]);
+                }
+            }
+            c.oval(point(-6, 0), 1, 1, LEATHER[1]);
         }
         _ => unreachable!(),
     }

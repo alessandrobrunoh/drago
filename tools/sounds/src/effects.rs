@@ -498,6 +498,45 @@ pub fn equip() -> Clip {
     clip.faded()
 }
 
+/// An axe that bites into a trunk: dull wood, then a splinter.
+pub fn chop() -> Clip {
+    let mut clip = thud(330.0, 125.0, 0.032);
+    clip.add(&crack(601, 1300.0, 0.35, 0.012), 0.0, 1.1);
+    clip.add(&crack(602, 520.0, 0.65, 0.028), 0.003, 0.9);
+    clip.add(&crack(603, 2100.0, 0.5, 0.006), 0.055, 0.35);
+    clip.drive(1.3).faded()
+}
+
+/// Metal against rock, and the chips that fall.
+pub fn mine() -> Clip {
+    let mut clip = thud(240.0, 110.0, 0.02);
+    clip.add(&crack(611, 2500.0, 0.3, 0.009), 0.0, 1.1);
+    let metal = ring(&[(1560.0, 0.5), (2390.0, 0.35), (3710.0, 0.2)], 0.035);
+    clip.add(&metal, 0.001, 0.7);
+    clip.add(&rubble(612, 0.16, 5), 0.05, 0.35);
+    clip.faded()
+}
+
+/// Two taps of a hammer on the anvil, then the item is ready.
+pub fn craft() -> Clip {
+    let mut clip = Clip::silence(0.1);
+    for (at, pitch, gain) in [(0.0, 1.0, 0.8), (0.13, 1.12, 1.0)] {
+        let anvil = ring(
+            &[
+                (1050.0 * pitch, 0.5),
+                (1710.0 * pitch, 0.35),
+                (2930.0 * pitch, 0.2),
+            ],
+            0.045,
+        );
+        clip.add(&anvil, at, gain);
+        clip.add(&thud(220.0, 120.0, 0.018), at, 0.7 * gain);
+        clip.add(&crack(621, 1900.0, 0.3, 0.007), at, 0.6 * gain);
+    }
+    clip.add(&bell(86.0, 0.07), 0.27, 0.45);
+    clip.faded()
+}
+
 pub fn window() -> Clip {
     let mut clip = whoosh(301, 0.13, 900.0, 3200.0, 0.3);
     clip.add(&thud(240.0, 150.0, 0.015), 0.05, 0.5);

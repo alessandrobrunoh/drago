@@ -38,7 +38,12 @@ l'indice è `direzione * 49 + fotogramma`, a partire da zero.
 * `WEAPONS`: 0 spada, 1 arco, 2 bastone sacro, 3 lancia del drago color brace,
   4 bastone di fuoco con fiamma fra due punte, 5 mazza a coste d'acciaio.
   Ripetere le sei strisce per tier: finiture in bronzo, acciaio, oro.
+  Poi 18 ascia, 19 mazzuolo, 20 piccone, una sola striscia per i tre tier.
   Stessa posa del giocatore, senza le parti nascoste dal corpo.
+* `CRAFTERS`: 6 fotogrammi di respiro lento, una sola direzione. 0 Bruna, fabbra
+  con crocchia scura, fascia rossa, grembiule di cuoio e martello in spalla,
+  guarda in basso a sinistra; 1 Oreste, vecchio con barba bianca, berretto e
+  camicia blu, che porge un regalo, guarda in basso a destra.
 
 | Intervallo | Movimento |
 |---|---|
@@ -76,11 +81,26 @@ Un rombo misura 48×24 px. Uno spostamento di `(x, y)` caselle corrisponde a
 `((x-y)*24, (x+y)*12)` px, con asse verticale verso il basso.
 
 * `TILES`: quattro varianti per prato, foresta, rocce, cenere, poi i quattro
-  sentieri nello stesso ordine, infine l'arena. `EDGES`: stessi materiali,
+  sentieri nello stesso ordine, l'arena, l'isola e il lastricato della città,
+  a lastre chiare con fughe poco più scure. `EDGES`: stessi materiali,
   lati −X, +X, −Y, +Y. Ancoraggio in alto a sinistra per entrambi.
 * `PROPS`: celle 96×108, base (48, 93), quattro varianti per quercia, betulla,
   pino, albero secco, masso, cristallo, pilastro, ceppo, cespuglio, felce,
   fiori, erba, funghi, ciottoli, ossa. Chiome a gruppi di foglie ben distinti.
+* `RAW`: celle e base di `PROPS`, quattro varianti. 0 quercia e 1 betulla di
+  tier 2, scure; 2 masso di granito, 3 schegge di ossidiana con crepe di brace;
+  4 masso con vena di rame, 5 di ferro, 6 di brace; 7 mucchio di pietre.
+  Tier 1 chiaro, tier 2 scuro, tier 3 nero e brace.
+* `GIANTS`: celle 176×240, base (88, 222), quattro varianti per quercia,
+  betulla, pino, albero secco. Alti circa 215 px, tronco largo quanto una
+  persona: non si tagliano e si devono riconoscere da lontano.
+* `PALISADE`: celle 64×60, base (32, 48), quattro varianti di cinque pali
+  appuntiti. Un pezzo per casella, uguale da ogni lato e largo quanto la casella,
+  così l'anello si chiude anche in diagonale.
+* `BUILDINGS`: celle 176×160, base (88, 116) al centro di 3×3 caselle. 0 bottega
+  gratuita, tetto blu, tenda a righe e insegna con un regalo, fronte in basso a
+  destra; 1 bottega con materiali, tetto rosso, forgia, tronchi e insegna con
+  incudine, fronte in basso a sinistra; 2 casa con tetto di paglia.
 * `CHEST`: 48×48, base (24, 35). Chiuso, tre fasi di apertura, aperto con luce dorata.
 * `SHADOW_SMALL`, `SHADOW_MEDIUM`, `SHADOW_LARGE`, `SHADOW_DRAGON`: ombre
   centrate di 20×9, 33×15, 53×24 e 113×50 px.
@@ -111,7 +131,7 @@ pietra, furia. Ancoraggio al centro salvo indicazioni diverse.
 | `STATUS_ICONS` | 18×18 | 1×31, simboli senza cornice, da `STATUSES` |
 | `FOCUS_ICON` | 18×18 | 1×1, quattro punte convergono sul metallo |
 | `RESIST_ICON` | 18×18 | 1×4, stella, radici, bocca cucita e spinta, barrate in oro |
-| `ITEM_ICONS` | 18×18 | 1×48, sfondo trasparente, `ITEMS` ripetuto per i tre tier, poi `ANIMALS` |
+| `ITEM_ICONS` | 18×18 | 1×67, sfondo trasparente, `ITEMS` ripetuto per i tre tier, poi `ANIMALS` e `MATERIALS` |
 
 Per le spell distinguere prima le sagome: per esempio sfera, pozza, muro,
 cono e masso per il fuoco. Per gli stati usare segni compatti a blocchi di
