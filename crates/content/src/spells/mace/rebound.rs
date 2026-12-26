@@ -13,6 +13,7 @@ use crate::definition::{Action, Cast, Side};
     targeting = Unit(Hostile),
     range = 2.5,
     look = Stone,
+    threat = 200.0,
     steps = [hit(Shape::Unit, &[damage(55.0)])],
     note = "Il colpo salta sui due nemici più vicini entro 4 caselle, con metà danno",
 )]

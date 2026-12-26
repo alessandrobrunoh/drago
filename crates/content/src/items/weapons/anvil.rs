@@ -7,6 +7,7 @@ use drago_macros::item;
     slot = Weapon,
     attack = melee(Physical, 27.0, 1.4),
     physical_defence = 10.0,
+    threat = 0.2,
     spells = [
         [HeavyBlow, Shockwave, Dent],
         [Chain, Stomp, BrokenGround, IronVoice, Rebound],

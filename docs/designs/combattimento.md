@@ -696,8 +696,8 @@ attaccano chi ha più minaccia. Le regole sono in
 |---|---|
 | Danno | 1 per punto vita tolto davvero: niente scudi, niente danno oltre la morte |
 | Cura | 0,5 per punto vita ridato davvero, a ogni nemico che ha già in lista chi cura o chi è curato |
-| Moltiplicatore, su danni e cure | Base 1; Mazza +0,2; Corazza di piastre +0,15; Elmo +0,1; Stivali +0,05: insieme 1,5 |
-| Bonus fisso, per ogni nemico colpito | Colpo pesante +100, Onda d'urto +250, Catena e Pestone +200 |
+| Moltiplicatore, su danni e cure | Base 1; Mazza, Campana di guerra e Incudine +0,2; Corazza di piastre +0,15; Elmo +0,1; Stivali +0,05: insieme 1,5 |
+| Bonus fisso, per ogni nemico colpito | Colpo pesante e Ammaccatura +100, Onda d'urto +250, Catena, Pestone e Rimbalzo (solo il primo colpito) +200, Terra rotta +40 a battito |
 
 *   Il bersaglio cambia solo se qualcuno lo supera del 20%.
 *   Il moltiplicatore è una statistica degli oggetti, `threat`, come le altre. Il
