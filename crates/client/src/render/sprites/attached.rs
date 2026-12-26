@@ -6,6 +6,7 @@ use super::{
     Aura, BAR_WIDTH, Bar, BarFill, Shadow, Stars, WeaponSprite, animate::Visual, clips::VIEW, view,
 };
 use crate::{
+    actors::Position,
     combat::{
         damage::{Dead, Health},
         status::Statuses,
@@ -15,17 +16,24 @@ use crate::{
         atlas::{set_color, set_frame},
         frames,
     },
-    world::iso::LAYER_SHADOW,
+    world::{grid::Map, iso::LAYER_SHADOW},
 };
 
-/// Shadows lie under everything, whatever the depth of their owner.
+/// Shadows lie under everything, whatever the depth of their owner. On high
+/// ground they stay close to it, or the edge would cover them.
 pub(super) fn place_shadows(
-    owners: Query<&Transform, Without<Shadow>>,
+    map: Res<Map>,
+    owners: Query<(&Transform, Option<&Position>), Without<Shadow>>,
     mut shadows: Query<(&ChildOf, &mut Transform), With<Shadow>>,
 ) {
     for (owner, mut transform) in &mut shadows {
-        if let Ok(parent) = owners.get(owner.parent()) {
-            transform.translation.z = LAYER_SHADOW - parent.translation.z;
+        if let Ok((parent, position)) = owners.get(owner.parent()) {
+            let is_high = position.is_some_and(|at| map.height(at.0) > 0.0);
+            transform.translation.z = if is_high {
+                -0.03
+            } else {
+                LAYER_SHADOW - parent.translation.z
+            };
         }
     }
 }

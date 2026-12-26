@@ -16,10 +16,7 @@ use crate::{
     online::LocalPlayer,
     render::{effects::flight_time, sprites::Footstep},
     ui::{Pressed, inventory::InventoryWindow, settings::SettingsWindow},
-    world::{
-        grid::{Ground, Map, Zone},
-        iso::to_screen,
-    },
+    world::grid::{Ground, Map, Zone},
 };
 
 /// Tiles at which a sound can no longer be heard.
@@ -72,6 +69,7 @@ fn hit_sound(look: Look) -> (Sound, f32) {
 }
 
 pub(super) fn hear_combat(
+    map: Res<Map>,
     mut speaker: ResMut<Speaker>,
     mut events: MessageReader<CombatEvent>,
     player: Single<(Entity, &Position), With<LocalPlayer>>,
@@ -104,7 +102,7 @@ pub(super) fn hear_combat(
                     continue;
                 };
                 let from = characters.get(source).unwrap_or(to);
-                let delay = flight_time(spell, to_screen(from.0), to_screen(to.0));
+                let delay = flight_time(spell, map.to_screen(from.0), map.to_screen(to.0));
                 let (sound, volume) = hit_sound(spell.def().look);
                 speaker.cue(sound, volume * loudness(ear.0, to.0), 1.0, delay);
                 if target == player {

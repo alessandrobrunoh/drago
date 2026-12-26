@@ -2,7 +2,10 @@
 
 use bevy::prelude::*;
 
-use super::{ActiveSpell, CombatEvent, start::step_area};
+use super::{
+    ActiveSpell, CombatEvent,
+    start::{is_walled, step_area},
+};
 use crate::{
     actors::{Allegiance, Body, Position, Stance, side_of},
     combat::{
@@ -12,6 +15,7 @@ use crate::{
         spells::SpellId,
         status::Statuses,
     },
+    world::grid::Map,
 };
 
 type Character<'w, 's> = Query<
@@ -32,6 +36,7 @@ type Character<'w, 's> = Query<
 pub(in crate::combat) fn run_spells(
     mut commands: Commands,
     time: Res<Time>,
+    map: Res<Map>,
     mut spells: Query<(Entity, &mut ActiveSpell)>,
     mut characters: Character,
     mut events: MessageWriter<CombatEvent>,
@@ -75,7 +80,9 @@ pub(in crate::combat) fn run_spells(
                     Shape::Unit => Some(*target) == single,
                     _ => area.touches(position.0, body.0),
                 })
-                .map(|(other, ..)| (other.0, side_of(own, other.into())))
+                .map(|(other, position, ..)| (other.0, position.0, side_of(own, other.into())))
+                .filter(|&(_, at, side)| side == Side::Allied || !is_walled(&map, def, from, at))
+                .map(|(target, _, side)| (target, side))
                 .collect();
             events.write(CombatEvent::Step {
                 caster: active.caster,

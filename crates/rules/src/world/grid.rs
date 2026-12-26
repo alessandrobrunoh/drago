@@ -1,4 +1,4 @@
-//! The whole map as compact data: two bytes per tile, about 1.5 MB in total.
+//! The whole map as compact data: three bytes per tile, about 2.3 MB in total.
 
 use bevy::prelude::*;
 
@@ -104,13 +104,27 @@ impl Prop {
     }
 }
 
+/// Axis along which stairs go down. Those that go down the other way would be
+/// hidden behind the high ground they lead to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Slope {
+    /// Down to the right of the screen.
+    X,
+    /// Down to the left of the screen.
+    Y,
+}
+
 /// Bits 0-1 zone, 2-3 ground, 4-7 prop (0 = none), 8-9 variant, 10 blocked,
-/// 11 void.
+/// 11 void, 12-14 height, 15 stairs, or a wall when the tile is also blocked.
+/// Stairs keep their slope in the variant.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tile(u16);
 
 const BLOCKED: u16 = 1 << 10;
 const VOID: u16 = 1 << 11;
+const HEIGHT: u16 = 0b111 << 12;
+const STAIRS: u16 = 1 << 15;
 
 impl Tile {
     /// Nothing at all: neither walkable nor drawn.
@@ -170,6 +184,53 @@ impl Tile {
     pub fn block(&mut self) {
         self.0 |= BLOCKED;
     }
+
+    /// Masonry that joins the walls of the tiles next to it.
+    pub fn is_wall(self) -> bool {
+        self.0 & (STAIRS | BLOCKED) == STAIRS | BLOCKED
+    }
+
+    pub fn build_wall(&mut self) {
+        self.set_height(self.height());
+        self.set_prop(None);
+        self.0 |= STAIRS | BLOCKED;
+    }
+
+    /// Height of the ground, in steps. For stairs, of their lower side.
+    pub fn height(self) -> u8 {
+        ((self.0 & HEIGHT) >> 12) as u8
+    }
+
+    pub fn stairs(self) -> Option<Slope> {
+        (self.0 & (STAIRS | BLOCKED) == STAIRS).then(|| {
+            if self.variant() == 0 {
+                Slope::X
+            } else {
+                Slope::Y
+            }
+        })
+    }
+
+    /// Whether it is higher than the plain, stairs included.
+    pub fn is_uneven(self) -> bool {
+        self.height() > 0 || self.stairs().is_some()
+    }
+
+    /// Whatever was built on the tile goes away.
+    pub fn set_height(&mut self, height: u8) {
+        if self.is_wall() {
+            self.0 &= !BLOCKED;
+        }
+        self.0 = (self.0 & !(HEIGHT | STAIRS)) | (u16::from(height & 0b111) << 12);
+    }
+
+    /// Turns the tile into a step that goes from `height` to one more.
+    pub fn set_stairs(&mut self, slope: Slope, height: u8) {
+        self.set_prop(None);
+        self.set_height(height);
+        self.set_variant(slope as usize);
+        self.0 |= STAIRS;
+    }
 }
 
 /// A group of small enemies that belongs to one place.
@@ -197,6 +258,8 @@ impl Arena {
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct Map {
     tiles: Vec<Tile>,
+    /// See [`Map::round_edges`].
+    bends: Vec<i8>,
     pub start: Vec2,
     pub arena: Arena,
     pub camps: Vec<Camp>,
@@ -206,6 +269,7 @@ impl Map {
     pub(super) fn new(start: Vec2, arena: Arena) -> Self {
         Self {
             tiles: vec![Tile::default(); MAP_SIZE * MAP_SIZE],
+            bends: vec![0; MAP_SIZE * MAP_SIZE],
             start,
             arena,
             camps: Vec::new(),
@@ -216,6 +280,7 @@ impl Map {
     pub fn open(start: Vec2, arena: Arena) -> Self {
         let mut map = Self::new(start, arena);
         island::build(&mut map, 0);
+        map.round_edges();
         map
     }
 
@@ -237,7 +302,21 @@ impl Map {
     }
 
     pub fn memory(&self) -> usize {
-        self.tiles.len() * size_of::<Tile>()
+        self.tiles.len() * size_of::<Tile>() + self.bends.len()
+    }
+
+    pub(super) fn bend(&self, at: IVec2) -> i8 {
+        index(at).map_or(0, |index| self.bends[index])
+    }
+
+    pub(super) fn set_bend(&mut self, at: IVec2, bend: i8) {
+        if let Some(index) = index(at) {
+            self.bends[index] = bend;
+        }
+    }
+
+    pub(super) fn clear_bends(&mut self) {
+        self.bends.fill(0);
     }
 }
 
@@ -288,5 +367,40 @@ mod tests {
             assert!(!tile.is_blocked() && !tile.is_void());
         }
         assert!(Tile::VOID.is_blocked() && Tile::VOID.is_void());
+    }
+
+    #[test]
+    fn heights_leave_the_rest_of_the_tile_alone() {
+        let mut tile = Tile::default();
+        tile.set_zone(Zone::Rocks);
+        tile.set_prop(Some(Prop::Bones));
+        for height in 0..=super::super::heights::HIGHEST {
+            tile.set_height(height);
+            assert_eq!((tile.height(), tile.stairs()), (height, None));
+            assert_eq!((tile.zone(), tile.prop()), (Zone::Rocks, Some(Prop::Bones)));
+            assert!(!tile.is_blocked() && !tile.is_void());
+        }
+        for slope in [Slope::X, Slope::Y] {
+            tile.set_stairs(slope, 3);
+            assert_eq!((tile.height(), tile.stairs()), (3, Some(slope)));
+            assert_eq!((tile.zone(), tile.prop()), (Zone::Rocks, None));
+        }
+        tile.set_height(0);
+        assert!(!tile.is_uneven());
+    }
+
+    #[test]
+    fn walls_are_not_stairs() {
+        let mut tile = Tile::default();
+        tile.set_variant(1);
+        tile.set_height(2);
+        tile.build_wall();
+        assert!(tile.is_wall() && tile.is_blocked() && !tile.is_void());
+        assert_eq!((tile.stairs(), tile.height()), (None, 2));
+        assert_eq!((tile.prop(), tile.variant()), (None, 1));
+        tile.set_height(0);
+        assert!(!tile.is_wall() && !tile.is_blocked() && !tile.is_uneven());
+        tile.block();
+        assert!(!tile.is_wall());
     }
 }

@@ -4,8 +4,9 @@ use bevy::{prelude::*, sprite::Anchor};
 
 use super::{
     DrawSet,
-    atlas::{Atlas, Sheet, set_frame},
-    frames, snapped,
+    atlas::{Atlas, Frame, Sheet, set_frame},
+    cover::Cover,
+    frames, snapped, standing,
 };
 use crate::{
     battle::{Battle, Team},
@@ -13,8 +14,9 @@ use crate::{
     online::LocalPlayer,
     state::AppState,
     world::{
+        grid::Map,
         island::{ISLAND, is_in_the_sky},
-        iso::{LAYER_GROUND, depth},
+        iso::LAYER_GROUND,
         random::cell,
     },
 };
@@ -54,29 +56,27 @@ pub fn team_light(team: Team) -> LinearRgba {
     }
 }
 
-fn spawn(mut commands: Commands, atlas: Res<Atlas>) {
-    for (index, spot) in ISLAND.towers.into_iter().enumerate() {
-        let (sprite, anchor) = atlas.sprite(Sheet::Environment, &frames::TOWER[0][0]);
-        commands.spawn((
-            TowerSprite(index),
-            sprite,
-            anchor,
-            Transform::from_translation(snapped(spot).extend(depth(spot))),
+fn spawn(mut commands: Commands, atlas: Res<Atlas>, map: Res<Map>) {
+    let building = |frame: &Frame, spot: Vec2| {
+        let place = standing(&map, spot);
+        let bounds = frame.bounds(place.translation.truncate());
+        (
+            atlas.sprite(Sheet::Environment, frame),
+            place,
+            Cover { bounds },
             DespawnOnExit(AppState::Playing),
-        ));
+        )
+    };
+    for (index, spot) in ISLAND.towers.into_iter().enumerate() {
+        let tower = building(&frames::TOWER[0][0], spot);
+        commands.spawn((TowerSprite(index), tower));
     }
     for team in Team::ALL {
         // The flag is behind the middle, where people appear.
         let spot = team.base() - Vec2::splat(TOWER_RADIUS / 2.0);
-        let (sprite, anchor) = atlas.sprite(Sheet::Environment, &frames::FLAGS[0][team as usize]);
-        commands.spawn((
-            sprite,
-            anchor,
-            Transform::from_translation(snapped(spot).extend(depth(spot))),
-            DespawnOnExit(AppState::Playing),
-        ));
+        commands.spawn(building(&frames::FLAGS[0][team as usize], spot));
     }
-    let middle = snapped(ISLAND.center);
+    let middle = snapped(&map, ISLAND.center);
     for index in 0..CLOUDS {
         let random = |salt: u64| cell(MAP_SEED ^ 0x90 ^ salt, index, salt as i32);
         let place = Vec2::new(random(1) - 0.5, random(2) - 0.5) * CLOUD_AREA;
@@ -120,13 +120,14 @@ fn paint_towers(battle: Res<Battle>, mut towers: Query<(&TowerSprite, &mut Sprit
 
 fn move_clouds(
     time: Res<Time>,
+    map: Res<Map>,
     player: Single<&super::Drawn, With<LocalPlayer>>,
     mut clouds: Query<(&Cloud, &mut Transform)>,
 ) {
     if !is_in_the_sky(player.0) {
         return;
     }
-    let end = snapped(ISLAND.center).x + CLOUD_AREA.x / 2.0;
+    let end = snapped(&map, ISLAND.center).x + CLOUD_AREA.x / 2.0;
     for (cloud, mut transform) in &mut clouds {
         transform.translation.x += cloud.speed * time.delta_secs();
         if transform.translation.x > end {

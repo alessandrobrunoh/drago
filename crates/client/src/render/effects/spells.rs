@@ -23,7 +23,7 @@ use crate::{
         sprites::Visual,
     },
     state::AppState,
-    world::iso::{LAYER_EFFECT, depth, to_screen},
+    world::iso::{LAYER_EFFECT, to_screen},
 };
 
 pub(super) fn show_steps(
@@ -44,8 +44,8 @@ pub(super) fn show_steps(
             continue;
         };
         let look = spell.def().look;
-        let source = to_screen(from);
-        let target = to_screen(at);
+        let source = stage.map.to_screen(from);
+        let target = stage.map.to_screen(at);
         let chest = Vec2::new(0.0, FLIGHT_HEIGHT);
         match (area.shape, look) {
             (Shape::Unit, Look::Arrow) => stage.fly(look, source, target),
@@ -58,7 +58,7 @@ pub(super) fn show_steps(
             }
             (Shape::Unit, _) => {
                 if matches!(spell, SpellId::Heal | SpellId::Purify) {
-                    let layer = depth(at) + 0.05;
+                    let layer = stage.map.depth(at) + 0.05;
                     stage.play(&frames::PILLAR[0], target, layer, 0.5, 0.0);
                 } else if spell != SpellId::Regeneration {
                     stage.wave(look, target, 1.6);
@@ -77,7 +77,8 @@ pub(super) fn show_steps(
                 for _ in 0..7 {
                     let turn = (stage.rng.0.unit() - 0.5) * angle.to_radians();
                     let way = Vec2::from_angle(turn).rotate(area.direction);
-                    let place = to_screen(area.origin + way * length * 0.85) + chest * 0.6;
+                    let end = area.origin + way * length * 0.85;
+                    let place = stage.map.to_screen(end) + chest * 0.6;
                     let life = stage.between(0.16, 0.32);
                     stage.emit(look, place, to_screen(way * 1.8), 0.0, life);
                 }
@@ -90,7 +91,7 @@ pub(super) fn show_steps(
                 let count = (radius * 6.0) as usize;
                 for step in 0..count {
                     let way = Vec2::from_angle(step as f32 / count as f32 * TAU);
-                    let place = to_screen(area.origin + way * radius * 0.25);
+                    let place = stage.map.to_screen(area.origin + way * radius * 0.25);
                     let speed = to_screen(way * radius * 1.5);
                     let life = stage.between(0.25, 0.45);
                     let pull = if look == Look::Stone { -45.0 } else { 0.0 };
@@ -107,17 +108,20 @@ pub(super) fn show_steps(
                     stage.wave(look, target, radius);
                 }
                 for _ in 0..(radius * 6.0) as usize {
-                    let place = to_screen(stage.point_in(&area));
+                    let point = stage.point_in(&area);
+                    let place = stage.map.to_screen(point);
                     let speed = Vec2::new(0.0, stage.between(8.0, 32.0));
                     let life = stage.between(0.4, 0.8);
                     stage.emit(look, place, speed, 0.0, life);
                 }
             }
             (Shape::Line { length, .. }, _) => {
-                let end = to_screen(area.origin + area.direction * length);
+                let end = area.origin + area.direction * length;
+                let end = stage.map.to_screen(end);
                 stage.fly(look, source, end);
                 for _ in 0..24 {
-                    let place = to_screen(stage.point_in(&area)) + chest * 0.7;
+                    let point = stage.point_in(&area);
+                    let place = stage.map.to_screen(point) + chest * 0.7;
                     let speed = to_screen(area.direction) * 1.5;
                     stage.emit(Look::Light, place, speed, 0.0, 0.35);
                 }
@@ -139,7 +143,8 @@ fn breathe_fire(stage: &mut Stage, area: &Area, mouth: Vec2, length: f32, angle:
         let turn = (stage.rng.0.unit() - 0.5) * angle.to_radians();
         let way = Vec2::from_angle(turn).rotate(area.direction);
         let life = stage.between(0.35, 0.6);
-        let end = to_screen(area.origin + way * length * stage.between(0.7, 1.05));
+        let end = area.origin + way * length * stage.between(0.7, 1.05);
+        let end = stage.map.to_screen(end);
         let wait = stage.between(0.0, 0.4);
         // Big flames in the middle of a cloud of sparks.
         let frames: &[Frame] = if index % 3 == 0 {
@@ -185,9 +190,10 @@ pub(super) fn prepare_falls(
                     0.0
                 };
                 let sprite = stage.atlas.sprite(Sheet::Effects, frame);
+                let to = stage.map.to_screen(to);
                 stage.commands.spawn((
                     Falling {
-                        to: to_screen(to),
+                        to,
                         delay: def.cast_time + step.at - FALL_TIME - early,
                         age: 0.0,
                         caster,

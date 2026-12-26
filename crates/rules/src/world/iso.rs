@@ -1,10 +1,15 @@
 //! Conversions between the flat ground, where all rules are computed, and the
 //! isometric view, where one ground tile is a diamond of 48x24 pixels.
+//!
+//! They know nothing of high ground: positions go through [`super::grid::Map`],
+//! which has functions with the same names. Directions and sizes use these.
 
 use bevy::prelude::*;
 
 pub const TILE_WIDTH: f32 = 48.0;
 pub const TILE_HEIGHT: f32 = 24.0;
+/// Pixels between two heights of the ground. See [`super::heights`].
+pub const STEP_HEIGHT: f32 = 12.0;
 
 /// Drawing layers, from back to front. Actors and scenery use [`depth`].
 pub const LAYER_GROUND: f32 = -20.0;

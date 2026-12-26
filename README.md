@@ -108,6 +108,9 @@ gruppo mostra le persone e la loro vita: si trascina dove si vuole e il gioco
 ricorda il posto. Il pulsante "Battaglia", in alto a destra, mette in coda per
 "Cattura i punti": servono almeno due persone collegate.
 
+Sulle alture si sale dalle scale. Le pareti fermano chi cammina e i colpi
+ravvicinati, non frecce e magie.
+
 Le spell costano mana, tranne la Q. La mana torna da sola, più in fretta fuori dal
 combattimento. In combattimento non si cambiano spell ed equipaggiamento. Dopo 10
 secondi senza colpi torna da sola anche la vita.
@@ -137,7 +140,12 @@ scarpe.
 | `crates/content/src/items` | Gli oggetti, un file ciascuno |
 | `crates/content/src/actors` | Vita, potenza, velocità e spell di giocatore, nemici e drago |
 | `crates/rules/src/config.rs` | Mappa, tempi della ricomparsa, probabilità, limiti, valori delle battaglie |
-| `crates/rules/src/world/island.rs` | Forma dell'isola, posizione di basi e torri |
+| `crates/rules/src/world/island.rs` | Forma dell'isola, posizione di basi, torri, bastione e muri |
+| `crates/rules/src/world/mountains.rs` | Quante montagne ci sono, dove, quanto larghe e alte |
+| `crates/client/src/render/cover.rs` | Quanto diventa trasparente ciò che copre qualcuno |
+
+Altezze, scale e trasparenza sono descritte in
+[docs/designs/heights.md](docs/designs/heights.md).
 
 ### Aggiungere un oggetto, una spell o un nemico
 

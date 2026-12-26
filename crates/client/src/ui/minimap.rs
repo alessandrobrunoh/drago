@@ -18,7 +18,7 @@ use crate::{
     social::Companions,
     state::AppState,
     world::{
-        grid::{Ground, Map, Tile, Zone},
+        grid::{Ground, Map, Zone, tile_of},
         island::{ISLAND, is_in_the_sky},
     },
 };
@@ -105,7 +105,7 @@ fn paint(map: &Map, area: Area) -> Image {
     for y in 0..height {
         for x in 0..width {
             let ground = area.ground(Vec2::new(x as f32, y as f32) + 0.5);
-            let color = map.tile_at(ground).and_then(color);
+            let color = color(map, tile_of(ground));
             let [r, g, b] = color.unwrap_or_default();
             pixels.extend([r, g, b, if color.is_some() { 255 } else { 0 }]);
         }
@@ -125,9 +125,13 @@ fn paint(map: &Map, area: Area) -> Image {
 }
 
 /// `None` where there is nothing to stand on.
-fn color(tile: Tile) -> Option<[u8; 3]> {
-    if tile.is_void() {
-        return None;
+fn color(map: &Map, at: IVec2) -> Option<[u8; 3]> {
+    let tile = map.tile(at).filter(|tile| !tile.is_void())?;
+    if tile.stairs().is_some() {
+        return Some([206, 200, 184]);
+    }
+    if tile.is_wall() {
+        return Some([74, 66, 96]);
     }
     if tile.ground() == Ground::Path {
         return Some([196, 164, 116]);
@@ -142,8 +146,19 @@ fn color(tile: Tile) -> Option<[u8; 3]> {
         (_, Zone::Rocks) => [112, 121, 122],
         (_, Zone::Ash) => [96, 74, 84],
     };
-    // Trees and rocks are darker.
-    let keep = if tile.is_blocked() { 0.7 } else { 1.0 };
+    // Trees and rocks are darker, and so is the foot of high ground, which is
+    // lighter the more it rises.
+    let is_foot = [IVec2::NEG_X, IVec2::NEG_Y, IVec2::X, IVec2::Y]
+        .into_iter()
+        .filter_map(|side| map.tile(at + side))
+        .any(|next| next.stairs().is_none() && next.height() > tile.height());
+    let keep = if is_foot {
+        0.45
+    } else if tile.is_blocked() {
+        0.7
+    } else {
+        1.0 + 0.09 * f32::from(tile.height())
+    };
     Some([r, g, b].map(|tone: u8| (f32::from(tone) * keep) as u8))
 }
 

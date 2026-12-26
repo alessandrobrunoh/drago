@@ -12,14 +12,15 @@ use crate::{
     render::{Drawn, Shake, frames, snapped, sprites::Footstep},
     world::{
         grid::{Map, Zone},
-        iso::{LAYER_GROUND_SIGNAL, depth, to_screen},
+        iso::LAYER_GROUND_SIGNAL,
     },
 };
 
 pub(super) fn mark_clicks(mut stage: Stage, mut clicks: MessageReader<Clicked>) {
     for click in clicks.read() {
         let layer = LAYER_GROUND_SIGNAL + 1.0;
-        stage.play(&frames::CLICK[0], snapped(click.0), layer, 0.3, 0.0);
+        let place = snapped(&stage.map, click.0);
+        stage.play(&frames::CLICK[0], place, layer, 0.3, 0.0);
     }
 }
 
@@ -29,8 +30,8 @@ pub(super) fn raise_dust(
     mut shake: ResMut<Shake>,
 ) {
     for step in footsteps.read() {
-        let layer = depth(step.at) - 0.02;
-        let place = to_screen(step.at);
+        let layer = stage.map.depth(step.at) - 0.02;
+        let place = stage.map.to_screen(step.at);
         if step.kind == ActorKind::Dragon {
             shake.add(0.22);
             for side in [-20.0, 0.0, 20.0] {
@@ -58,7 +59,7 @@ pub(super) fn ambient(
         return;
     }
     *wait = 0.14;
-    let middle = to_screen(player.0);
+    let middle = map.to_screen(player.0);
     let place = middle + Vec2::new(stage.between(-255.0, 255.0), stage.between(-145.0, 145.0));
     let drift = Vec2::new(stage.between(-7.0, 7.0), stage.between(-2.0, 8.0));
     let zone = map
@@ -80,6 +81,6 @@ pub(super) fn ambient(
         frames: &frames::SPARKS[look as usize][2..],
     });
     if chest.is_unlocked {
-        stage.rise(Look::Light, to_screen(map.arena.chest), 1);
+        stage.rise(Look::Light, map.to_screen(map.arena.chest), 1);
     }
 }
