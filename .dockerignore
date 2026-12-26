@@ -1,0 +1,9 @@
+# What the image does not need: deploy/Dockerfile builds the server only.
+/target/
+/tools/atlas/target/
+/tools/sounds/target/
+/.postgres/
+/dist/
+/.git/
+.env
+.DS_Store

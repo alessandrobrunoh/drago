@@ -143,11 +143,11 @@ tutti si usa la cartella `deploy`, con tre programmi sulla stessa VPS:
 
 | Programma | Raggiungibile da fuori | Compito |
 |---|---|---|
-| Caddy | 80 e 443, TCP | Risponde al login in HTTPS e passa la richiesta al server |
+| Traefik | 80 e 443, TCP | Risponde al login in HTTPS e passa la richiesta al server |
 | Server | 4700, UDP | Mondo di gioco. Il suo traffico è già cifrato |
 | PostgreSQL | No | Account, personaggi, oggetti |
 
-*   Il servizio di login non cifra: solo Caddy deve poterlo raggiungere. Caddy
+*   Il servizio di login non cifra: solo Traefik deve poterlo raggiungerlo. Traefik
     comunica l'indirizzo di chi si collega, usato per contare i tentativi.
 *   Il gioco rifiuta di inviare la password a un indirizzo senza HTTPS, tranne
     allo stesso computer.
