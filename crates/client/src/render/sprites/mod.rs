@@ -10,6 +10,7 @@ mod mounts;
 mod tests;
 
 pub use animate::Visual;
+pub use mounts::OwnAnimal;
 
 use std::f32::consts::FRAC_PI_4;
 
@@ -33,7 +34,7 @@ use attached::{add_details, place_shadows, show_weapon, update_auras, update_bar
 use clips::VIEW;
 use dress::dress_characters;
 use items::{dress_items, float_items, spawn_chest, update_chest};
-use mounts::{animate_animals, dress_animals};
+use mounts::{animate_animals, dress_animals, show_sign};
 
 const BAR_WIDTH: f32 = 20.0;
 
@@ -118,6 +119,7 @@ impl Plugin for SpritesPlugin {
                         .chain()
                         .in_set(DrawSet::Place)
                         .after(super::follow_player),
+                    show_sign.in_set(DrawSet::Effects),
                 ),
             );
     }

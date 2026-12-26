@@ -7188,6 +7188,15 @@ pub static CLICK: [[Frame; 5]; 1] = [
 ];
 
 #[rustfmt::skip]
+pub static MOUNT_SIGN: [[Frame; 3]; 1] = [
+    [
+        f(1, 836, 31, 26, 15, 23),
+        f(33, 836, 31, 26, 15, 23),
+        f(65, 836, 31, 26, 15, 23),
+    ],
+];
+
+#[rustfmt::skip]
 pub static SWINGS: [[Frame; 96]; 2] = [
     [
         f(889, 696, 17, 26, -69, 9),
@@ -8717,4 +8726,4 @@ pub const CUB_MOUTH: [(i16, i16); 5] = [(0, 8), (31, 15), (40, 25), (31, 36), (0
 
 /// Width and height of each image, in the order of `Sheet`.
 #[rustfmt::skip]
-pub const SHEET_SIZES: [(u16, u16); 5] = [(2048, 1772), (2048, 1768), (2048, 552), (2048, 836), (2048, 852)];
+pub const SHEET_SIZES: [(u16, u16); 5] = [(2048, 1772), (2048, 1768), (2048, 552), (2048, 864), (2048, 852)];

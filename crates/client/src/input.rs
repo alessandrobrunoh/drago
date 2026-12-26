@@ -31,7 +31,12 @@ use crate::{
     },
     mounts::{Calling, Riding},
     online::LocalPlayer,
-    render::{Closeness, DrawSet, Drawn, atlas::Frame, frames, snapped, sprites::height},
+    render::{
+        Closeness, DrawSet, Drawn,
+        atlas::Frame,
+        frames, snapped,
+        sprites::{OwnAnimal, height},
+    },
     selection::Selection,
     settings::{CastMode, Settings},
     state::AppState,
@@ -113,6 +118,8 @@ pub struct Pointer {
     pub is_on_chest: bool,
     pub is_on_vault: bool,
     pub crafter: Option<NpcId>,
+    /// The animal that the player left nearby.
+    pub is_on_animal: bool,
     pub harvest: Option<Harvest>,
 }
 
@@ -230,6 +237,7 @@ struct Targets<'w, 's> {
     characters: Query<'w, 's, Clickable, Without<Dead>>,
     items: Query<'w, 's, (Entity, &'static Transform), With<GroundItem>>,
     deposits: Query<'w, 's, &'static Deposit>,
+    animal: OwnAnimal<'w, 's>,
     player: Query<'w, 's, Allegiance, With<LocalPlayer>>,
 }
 
@@ -419,6 +427,8 @@ fn read_pointer(
         .contains(mouse);
     pointer.is_on_vault = targets.is_on_vault(mouse);
     pointer.crafter = targets.crafter(mouse);
+    // Who stands before the animal is clicked first.
+    pointer.is_on_animal = pointer.character.is_none() && targets.animal.is_under(mouse);
     pointer.harvest = targets.harvest(mouse);
 }
 
@@ -548,7 +558,23 @@ type MountOwner<'w, 's> = Single<
     (With<LocalPlayer>, Without<Dead>),
 >;
 
-/// The rules decide what the key does: here they only find an explanation.
+/// Why the animal cannot come now. The rules decide what happens: here they only
+/// find an explanation.
+fn why_on_foot(owner: &MountOwner) -> Option<Notice> {
+    let (inventory, statuses, _, _, is_fighting, is_casting, is_channeling) = **owner;
+    if inventory.mount().is_none() {
+        Some(Notice("Nessuna cavalcatura equipaggiata"))
+    } else if is_fighting {
+        Some(Notice("Non puoi salire in combattimento"))
+    } else if statuses.is_stunned() {
+        Some(Notice("Sei stordito"))
+    } else if is_casting || is_channeling {
+        Some(Notice("Stai lanciando una spell"))
+    } else {
+        None
+    }
+}
+
 fn use_mount(
     keys: Res<ButtonInput<KeyCode>>,
     player: MountOwner,
@@ -559,24 +585,13 @@ fn use_mount(
     if !keys.just_pressed(KeyCode::KeyA) {
         return;
     }
-    let (inventory, statuses, is_riding, is_calling, is_fighting, is_casting, is_channeling) =
-        *player;
-    if !is_riding && !is_calling {
-        let problem = if inventory.mount().is_none() {
-            Some("Nessuna cavalcatura equipaggiata")
-        } else if is_fighting {
-            Some("Non puoi salire in combattimento")
-        } else if statuses.is_stunned() {
-            Some("Sei stordito")
-        } else if is_casting || is_channeling {
-            Some("Stai lanciando una spell")
-        } else {
-            None
-        };
-        if let Some(problem) = problem {
-            notices.write(Notice(problem));
-            return;
-        }
+    let (_, _, is_riding, is_calling, ..) = *player;
+    if !is_riding
+        && !is_calling
+        && let Some(problem) = why_on_foot(&player)
+    {
+        notices.write(problem);
+        return;
     }
     aiming.0 = None;
     commands.write(PlayerCommand::Mount);
@@ -646,6 +661,7 @@ fn use_mouse(
     pointer: Res<Pointer>,
     chest: Res<Chest>,
     player: Single<(&Inventory, Has<Dead>, Has<AtChest>), With<LocalPlayer>>,
+    owner: Option<MountOwner>,
     mut aiming: ResMut<Aiming>,
     mut selection: ResMut<Selection>,
     mut held: Local<Held>,
@@ -698,6 +714,19 @@ fn use_mouse(
             commands.write(PlayerCommand::OpenVault);
         } else if let Some(npc) = pointer.crafter.filter(|_| pointer.enemy.is_none()) {
             commands.write(PlayerCommand::Talk(npc));
+        } else if let Some(owner) = owner.filter(|_| left && pointer.is_on_animal) {
+            let (_, _, _, is_calling, ..) = *owner;
+            // One more click must not send back an animal on its way.
+            if !is_calling {
+                match why_on_foot(&owner) {
+                    Some(problem) => {
+                        notices.write(problem);
+                    }
+                    None => {
+                        commands.write(PlayerCommand::Mount);
+                    }
+                }
+            }
         } else if left {
             // On the empty ground nobody is selected any more.
             selection.0 = pointer.character;

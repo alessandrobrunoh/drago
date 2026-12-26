@@ -195,6 +195,7 @@ fn a_higher_tier_is_the_same_item_but_better() {
             (a.magic_defence, b.magic_defence),
             (a.speed, b.speed),
             (a.attack_speed, b.attack_speed),
+            (a.threat, b.threat),
         ] {
             assert!(value >= old, "{}: {value} after {old}", item.key());
         }

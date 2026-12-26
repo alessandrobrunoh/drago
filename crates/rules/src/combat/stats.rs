@@ -27,10 +27,11 @@ pub enum Stat {
     MagicDefence,
     Speed,
     AttackSpeed,
+    Threat,
 }
 
 impl Stat {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Health,
         Self::HealthRegen,
         Self::Mana,
@@ -41,6 +42,7 @@ impl Stat {
         Self::MagicDefence,
         Self::Speed,
         Self::AttackSpeed,
+        Self::Threat,
     ];
 
     pub fn name(self) -> &'static str {
@@ -55,6 +57,7 @@ impl Stat {
             Self::MagicDefence => "Difesa magica",
             Self::Speed => "Movimento",
             Self::AttackSpeed => "Velocità di attacco",
+            Self::Threat => "Minaccia",
         }
     }
 
@@ -70,6 +73,7 @@ impl Stat {
             Self::MagicDefence => stats.magic_defence,
             Self::Speed => stats.speed,
             Self::AttackSpeed => stats.attack_speed,
+            Self::Threat => stats.threat,
         }
     }
 
@@ -82,7 +86,7 @@ impl Stat {
             Self::MagicDefence => status.magic_defence,
             Self::Speed => status.speed,
             Self::AttackSpeed => status.attack_speed,
-            Self::Health | Self::HealthRegen | Self::Mana | Self::ManaRegen => 0.0,
+            Self::Health | Self::HealthRegen | Self::Mana | Self::ManaRegen | Self::Threat => 0.0,
         }
     }
 
@@ -94,7 +98,9 @@ impl Stat {
     /// A value of a character, as the player reads it.
     pub fn show(self, value: f32) -> String {
         match self {
-            Self::Damage | Self::Healing | Self::AttackSpeed => format!("{:.0}%", value * 100.0),
+            Self::Damage | Self::Healing | Self::AttackSpeed | Self::Threat => {
+                format!("{:.0}%", value * 100.0)
+            }
             Self::HealthRegen => format!("{}% al secondo", number(value * 100.0)),
             Self::ManaRegen => format!("{} al secondo", number(value)),
             Self::PhysicalDefence | Self::MagicDefence => {
@@ -109,9 +115,12 @@ impl Stat {
     /// What an item adds, as the player reads it.
     pub fn show_bonus(self, value: f32) -> String {
         match self {
-            Self::Damage | Self::Healing | Self::AttackSpeed | Self::Speed | Self::HealthRegen => {
-                format!("{:+.0}%", value * 100.0)
-            }
+            Self::Damage
+            | Self::Healing
+            | Self::AttackSpeed
+            | Self::Threat
+            | Self::Speed
+            | Self::HealthRegen => format!("{:+.0}%", value * 100.0),
             Self::ManaRegen => format!("+{} al secondo", number(value)),
             _ => format!("{value:+.0}"),
         }

@@ -130,6 +130,7 @@ Windows: "Ulteriori informazioni", poi "Esegui comunque".
 | Q, W, E | Spell dell'arma |
 | R, D, F | Spell di elmo, armatura e scarpe |
 | A | Chiama la cavalcatura e sale in sella. Premuto di nuovo, scende |
+| Clic sinistro sulla propria cavalcatura a terra | Risale in sella in un secondo, finché si è nel suo cerchio. Un'icona sopra l'animale lo ricorda; è grigia quando non si può salire |
 | Clic sinistro | Apre la cassa, raccoglie un oggetto, lancia la spell in mira |
 | Clic sinistro su un artigiano o sul Deposito | Si avvicina e apre la sua finestra. Vale anche il destro |
 | Clic sinistro su un albero o un masso | Si avvicina e raccoglie, finché ci sono pezzi. Camminare o lanciare una spell interrompe |
@@ -175,6 +176,10 @@ Le spell costano mana, tranne quasi tutte le Q. Il mana torna da solo, più in
 fretta fuori dal combattimento. L'attacco automatico non ne costa. In
 combattimento non si cambiano spell ed equipaggiamento. Dopo 10 secondi senza
 colpi torna da sola anche la vita.
+
+I nemici attaccano chi li minaccia di più, con danni e cure. Mazza, piastre e le Q
+della mazza aumentano la minaccia, così un tank li tiene su di sé. Un "!" rosso sta
+sopra i nemici che attaccano te.
 
 In sella si corre e i colpi li prende l'animale, che ha una vita sua. Le spell
 dell'equipaggiamento non ci sono: solo il cucciolo di Vharok ha le proprie. Chi

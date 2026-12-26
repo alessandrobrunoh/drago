@@ -36,6 +36,7 @@ const STATS: &[&str] = &[
     "magic_defence",
     "speed",
     "attack_speed",
+    "threat",
 ];
 
 /// Fields that hold a list.

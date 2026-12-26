@@ -68,11 +68,14 @@ impl Strike {
     }
 }
 
-/// Health taken away and given back.
+/// Health taken away and given back, and the threat of the spell.
 #[derive(Clone, Copy, Debug, Default)]
 struct Toll {
     lost: f32,
     restored: f32,
+    /// Only for the enemies hit by a step: what comes after it, such as a burst
+    /// or a status, has none.
+    threat: f32,
 }
 
 #[derive(QueryData)]
@@ -284,6 +287,11 @@ impl Field<'_, '_> {
         };
         for (who, side) in &reached {
             let mut toll = Toll::default();
+            if *side == Side::Hostile
+                && let Cause::Spell(spell) = strike.cause
+            {
+                toll.threat = spell.def().threat;
+            }
             for effect in effects {
                 if effect.side == *side && !effect.on_caster {
                     let part = self.apply(&strike, *who, effect.kind, Some(area));
@@ -418,6 +426,7 @@ impl Field<'_, '_> {
             side,
             lost: toll.lost,
             restored: toll.restored,
+            threat: toll.threat,
         });
     }
 
@@ -521,6 +530,7 @@ impl Field<'_, '_> {
             side: Side::Hostile,
             lost: lost.health,
             restored: 0.0,
+            threat: 0.0,
         });
     }
 
