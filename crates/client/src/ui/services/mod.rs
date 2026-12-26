@@ -2,6 +2,7 @@
 
 mod hold;
 mod plugin;
+mod reforge;
 mod repairer;
 mod rune_keeper;
 mod rune_merchant;

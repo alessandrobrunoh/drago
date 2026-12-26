@@ -8,7 +8,7 @@ use crate::{
     combat::fight::InCombat,
     input::Notice,
     items::{
-        catalog::{ItemId, NpcId, Rune, Slot},
+        catalog::{ItemId, NpcId, NpcService, Rune, Slot},
         chest::Chest,
         crafting::AtCrafter,
         durability::RUNE_BREAKS,
@@ -112,6 +112,12 @@ pub(super) fn update_dialog(
         return;
     };
     let Some(mode) = socket_mode(item.id, item.rune, rune_item.id, at_oreste, in_combat) else {
+        let is_at_keeper =
+            at_crafter.is_some_and(|at| at.0.def().service == Some(NpcService::ChangesRunes));
+        if item.id.is_runic() && item.rune.is_some() && !is_at_keeper {
+            notices.write(Notice("L'arma ha già una runa: per cambiarla serve Selce"));
+            dialog.dismissed = Some((rune_place, rune_item.id));
+        }
         return;
     };
     // The rules refuse it: say why instead of asking to confirm.

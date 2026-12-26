@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-use super::{hold, repairer, rune_keeper, rune_merchant};
+use super::{hold, reforge, repairer, rune_keeper, rune_merchant};
 use crate::{render::DrawSet, state::AppState, ui::inventory};
 
 /// They take the place of the window of the crafters: `inventory::use_keys`
@@ -20,6 +20,7 @@ impl Plugin for ServicesPlugin {
                     rune_keeper::draw,
                     repairer::draw,
                     hold::advance,
+                    (reforge::watch, reforge::advance).chain(),
                 )
                     .after(DrawSet::Input)
                     .after(inventory::use_keys)
