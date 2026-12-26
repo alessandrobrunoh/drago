@@ -6,7 +6,11 @@ use drago_macros::item;
     tier = 1,
     slot = Weapon,
     attack = melee(Physical, 36.0, 1.3),
-    spells = [[Thrust, Slash], [Cleave, Whirlwind], [LavaFlow]],
+    spells = [
+        [Thrust, Slash, Riposte],
+        [Cleave, Whirlwind, Onslaught, CrossedGuard, ThrownBlade],
+        [LavaFlow],
+    ],
     recipe = [(Ore, 10), (Wood, 2)],
 )]
 pub struct LavaBlade {}

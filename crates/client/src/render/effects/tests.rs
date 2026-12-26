@@ -117,6 +117,8 @@ fn every_spell_has_art_and_persistent_spells_have_live_pictures() {
                     | SpellId::Glade
                     | SpellId::Swarm
                     | SpellId::FairyRing
+                    // Weight.
+                    | SpellId::BrokenGround
             )
         {
             let mut pictures = Vec::new();

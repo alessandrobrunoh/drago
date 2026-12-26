@@ -6,7 +6,11 @@ use drago_macros::item;
     tier = 1,
     slot = Weapon,
     attack = melee(Physical, 28.0, 1.0),
-    spells = [[Splinter, Notch], [RollingLog, Sap], [Millstone]],
+    spells = [
+        [Splinter, Notch, Stump],
+        [RollingLog, Sap, Bark, LowCut, WoodFever],
+        [Millstone],
+    ],
     recipe = [(Ore, 8), (Wood, 4)],
 )]
 pub struct WheelAxe {}

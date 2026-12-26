@@ -262,7 +262,11 @@ fn aura(statuses: &Statuses) -> Option<usize> {
     const DARK: usize = 4;
     statuses.iter().find_map(|status| {
         let def = status.def;
-        if def.taken < 0.0 || def.physical_defence > 0.0 || def.magic_defence > 0.0 {
+        if def.taken < 0.0
+            || def.physical_defence > 0.0
+            || def.magic_defence > 0.0
+            || def.reflect > 0.0
+        {
             Some(STONE)
         } else if def.dealt > 0.0 || def.speed > 0.0 || def.attack_speed > 0.0 {
             Some(RAGE)

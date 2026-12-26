@@ -193,6 +193,24 @@ const CHOSEN: [&str; 111] = [
     "great_oak",
     "swarm",
     "fairy_ring",
+    // Steel.
+    "riposte",
+    "onslaught",
+    "crossed_guard",
+    "thrown_blade",
+    "stump",
+    "bark",
+    "low_cut",
+    "wood_fever",
+    // Weight.
+    "dent",
+    "broken_ground",
+    "iron_voice",
+    "rebound",
+    "double_tip",
+    "javelin",
+    "spear_ring",
+    "skewer",
 ];
 
 #[test]

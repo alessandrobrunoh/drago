@@ -114,6 +114,11 @@ pub(super) fn strike(body: Body, spell: SpellId) -> Strike {
         (_, SpellId::Vault) => Strike::new(21..27, 3, 2),
         (_, SpellId::Picket | SpellId::Standard) => Strike::new(33..40, 4, 1),
         (_, SpellId::ShaftSweep) => Strike::new(14..21, 3, 1),
+        (_, SpellId::Dent | SpellId::Rebound) => Strike::new(14..21, 3, 1),
+        (_, SpellId::BrokenGround | SpellId::Javelin) => Strike::new(49..56, 4, 1),
+        (_, SpellId::DoubleTip) => Strike::new(56..62, 2, 1),
+        (_, SpellId::SpearRing) => Strike::new(14..21, 3, 4),
+        (_, SpellId::Skewer) => Strike::new(21..27, 3, 1),
         // Dawn.
         (_, SpellId::Reflection | SpellId::FirstSong) => Strike::new(68..75, 4, 1),
         (_, SpellId::WinterBreath) => Strike::new(21..27, 3, 2),
@@ -150,8 +155,8 @@ pub(super) fn strike(body: Body, spell: SpellId) -> Strike {
             | SpellId::Sap
             | SpellId::Fell,
         ) => Strike::new(49..56, 4, 1),
-        (_, SpellId::MoonTide | SpellId::Millstone) => Strike::new(14..21, 3, 4),
-        (_, SpellId::StagRush) => Strike::new(21..27, 3, 1),
+        (_, SpellId::MoonTide | SpellId::Millstone | SpellId::Stump) => Strike::new(14..21, 3, 4),
+        (_, SpellId::StagRush | SpellId::Onslaught) => Strike::new(21..27, 3, 1),
         // Wild.
         (Body::OnFoot, SpellId::TornPage | SpellId::Swarm) => Strike::new(68..75, 4, 1),
         _ => attack(body, spell.def().look),

@@ -137,7 +137,7 @@ pub(super) fn show_steps(
         let target = stage.map.to_screen(at);
         let chest = Vec2::new(0.0, FLIGHT_HEIGHT);
         // Each branch of weapons draws its own spells, and so does the armor.
-        if super::weight::show(&mut stage, spell, area.shape, source, target)
+        if super::weight::show(&mut stage, spell, &area, source, target)
             || super::tailor::show(&mut stage, spell, &area, source, target)
             || super::armorer::show(&mut stage, spell, &area, source, target)
             || super::forge::show(&mut stage, spell, &area, source, target)
