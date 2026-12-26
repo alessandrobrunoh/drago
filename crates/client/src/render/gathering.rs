@@ -61,7 +61,7 @@ fn show_meters(
         }
     }
     for (entity, meter, parts) in &meters {
-        let is_right = !zoom.is_changed() && meter.left == pieces_left(meter.at, &deposits);
+        let is_right = !zoom.is_changed() && meter.left == pieces_left(meter.at, deposits);
         let Some(progress) = wanted.get(&meter.at).copied().filter(|_| is_right) else {
             commands.entity(entity).despawn();
             continue;
@@ -77,7 +77,7 @@ fn show_meters(
         }
     }
     for (at, progress) in wanted {
-        let left = pieces_left(at, &deposits);
+        let left = pieces_left(at, deposits);
         let place = snapped(&map, tile_center(at)) + Vec2::new(0.0, RISE);
         commands
             .spawn((

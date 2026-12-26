@@ -306,7 +306,7 @@ impl Targets<'_, '_> {
             return Some(Harvest::Giant);
         }
         self.map.vein(at)?;
-        Some(if pieces_left(at, &self.deposits) > 0 {
+        Some(if pieces_left(at, self.deposits) > 0 {
             Harvest::Vein(at)
         } else {
             Harvest::Nothing

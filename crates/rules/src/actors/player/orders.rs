@@ -107,7 +107,7 @@ pub(crate) fn follow_orders(
                 .map(|place| (place, REACH)),
             Order::Gather(at) => map
                 .vein(at)
-                .filter(|_| pieces_left(at, &deposits) > 0)
+                .filter(|_| pieces_left(at, deposits) > 0)
                 .map(|_| (tile_center(at), REACH)),
         };
         // The target died, or was taken, or the spell was used in the meantime.
