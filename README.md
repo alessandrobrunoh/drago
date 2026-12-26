@@ -102,17 +102,20 @@ il repository, se è privato.
 
 Se il package su GitHub Packages è privato, lo stesso accesso a `ghcr.io` serve
 anche al server Komodo per scaricarlo.
+
 ## Mandare il gioco agli altri
 
 Il gioco preparato così conosce già l'indirizzo del server. Chi lo riceve apre lo
 zip, avvia il programma, preme "Online" e crea il personaggio.
 
 *   **Mac con Apple Silicon:** su un Mac, `tools/package.sh game
-    https://gioco.example.it` crea `dist/drago-mac.zip`.
+    https://gioco.example.it` crea `dist/drago-mac.zip`. Sui Mac con processore
+    Intel non si apre.
 *   **Windows:** con Rust installato, in Git Bash, `tools/package.sh game
-    https://gioco.example.it` crea `dist/drago-windows.zip`. Oppure su GitHub,
-    in "Actions", avvia "Gioco per i giocatori" e scrivi l'indirizzo: alla fine
-    scarica `drago-windows`. Il file deve prima essere nel ramo principale.
+    https://gioco.example.it` crea `dist/drago-windows.zip`.
+*   **Tutti e due, da GitHub:** in "Actions" avvia "Gioco per i giocatori" e
+    scrivi l'indirizzo: alla fine scarica `drago-mac` e `drago-windows`. Il file
+    deve prima essere nel ramo principale.
 
 Il programma non è firmato, quindi la prima volta il sistema avvisa. Su Mac: prova
 ad aprirlo, poi Impostazioni di Sistema, Privacy e sicurezza, "Apri comunque". Su
