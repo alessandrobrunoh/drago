@@ -329,7 +329,7 @@ impl Pose {
 /// Names in the game of who [`body`] draws. The dragon has its own image.
 pub const BODIES: [&str; 4] = ["Player", "Goblin", "Archer", "Shaman"];
 /// Names in the game of what [`weapon`] draws.
-pub const WEAPONS: [&str; 4] = ["Sword", "Bow", "HolyStaff", "DragonSpear"];
+pub const WEAPONS: [&str; 6] = ["Sword", "Bow", "HolyStaff", "DragonSpear", "FireStaff", "Mace"];
 
 pub fn body(c: &mut Canvas, who: usize, index: usize) {
     let mut p = Pose::new(index);
@@ -344,7 +344,7 @@ pub fn body(c: &mut Canvas, who: usize, index: usize) {
 }
 pub fn weapon(c: &mut Canvas, kind: usize, index: usize) {
     let p = Pose::new(index);
-    equip(c, &p, kind);
+    equip(c, &p, kind % WEAPONS.len(), kind / WEAPONS.len());
     p.fall(c);
 }
 
@@ -805,7 +805,7 @@ fn goblin_head(c:&mut Canvas,p:&Pose) {
 fn archer(c: &mut Canvas, p: &Pose) {
     let bow = |c: &mut Canvas| {
         layer(c, |c| {
-            bow(c, p, bow_angle(p), [BARK, BLUE]);
+            bow(c, p, bow_angle(p), [BARK, BLUE, GOLD]);
         })
     };
     if p.d < 3 {
@@ -1471,7 +1471,7 @@ fn bow_angle(p: &Pose) -> i32 {
     }
 }
 
-fn bow(c: &mut Canvas, p: &Pose, angle: i32, [wood, grip]: [Ramp; 2]) {
+fn bow(c: &mut Canvas, p: &Pose, angle: i32, [wood, grip, metal]: [Ramp; 3]) {
     let shooting = (27..33).contains(&p.f);
     let point = turned(p.hands[0], angle);
     let mut panel = |points: &[Point], color| {
@@ -1495,7 +1495,7 @@ fn bow(c: &mut Canvas, p: &Pose, angle: i32, [wood, grip]: [Ramp; 2]) {
         );
         panel(
             &[(1, 0), (1, side * 6), (-3, side * 9), (0, side * 5)],
-            if wood == LEATHER { GOLD[1] } else { wood[2] },
+            if wood == LEATHER { metal[1] } else { wood[2] },
         );
     }
     let draw = if shooting && p.f < 31 {
@@ -1505,7 +1505,7 @@ fn bow(c: &mut Canvas, p: &Pose, angle: i32, [wood, grip]: [Ramp; 2]) {
     };
     for side in [-1, 1] {
         c.line(point(-5, side * 11), draw, BONE[1]);
-        c.oval(point(-5, side * 11), 1, 1, GOLD[2]);
+        c.oval(point(-5, side * 11), 1, 1, metal[2]);
         c.oval(point(0, side * 4), 1, 1, grip[2]);
     }
     if shooting && p.f < 31 {
@@ -1516,14 +1516,15 @@ fn bow(c: &mut Canvas, p: &Pose, angle: i32, [wood, grip]: [Ramp; 2]) {
     }
 }
 
-fn equip(c: &mut Canvas, p: &Pose, kind: usize) {
+fn equip(c: &mut Canvas, p: &Pose, kind: usize, tier: usize) {
+    let metal = FITTINGS[tier];
     let (x, y) = p.hands[0];
     let shooting = (27..33).contains(&p.f);
     let angle = match kind {
         1 => bow_angle(p),
         _ if shooting => [14, 17, 6, -34, -58][p.d],
         3 if p.f == 21 => [48, -4, -27, -50, -65][p.d],
-        2 if p.f < 14 || (33..40).contains(&p.f) => [-105, -112, -74, -74, -81][p.d] + p.wind,
+        2 | 4 if p.f < 14 || (33..40).contains(&p.f) => [-105, -112, -74, -74, -81][p.d] + p.wind,
         _ => p.blade,
     };
     let (s, k) = (angle as f32).to_radians().sin_cos();
@@ -1539,8 +1540,8 @@ fn equip(c: &mut Canvas, p: &Pose, kind: usize) {
             p,
             (x, y),
             angle,
-            [22, 0, 20, 30][kind],
-            if kind == 3 { FIRE } else { STEEL },
+            [22, 0, 20, 30, 22, 18][kind],
+            if matches!(kind, 3 | 4) { FIRE } else { STEEL },
         );
     }
     if p.f == 24 && matches!(kind, 0 | 3) {
@@ -1573,14 +1574,14 @@ fn equip(c: &mut Canvas, p: &Pose, kind: usize) {
                     (4, 0),
                     (5, -3),
                 ],
-                GOLD[0],
+                metal[0],
             );
-            panel(&[(5, -5), (3, 0), (5, 5), (4, 0)], GOLD[1]);
-            c.oval(point(4, 0), 1, 1, GOLD[2]);
-            c.oval(point(-4, 0), 1, 1, GOLD[1]);
+            panel(&[(5, -5), (3, 0), (5, 5), (4, 0)], metal[1]);
+            c.oval(point(4, 0), 1, 1, metal[2]);
+            c.oval(point(-4, 0), 1, 1, metal[1]);
         }
-        1 => bow(c, p, angle, [LEATHER, TEAL]),
-        2 | 3 => {
+        1 => bow(c, p, angle, [LEATHER, TEAL, metal]),
+        2..=4 => {
             let pole = kind == 3;
             let end = if pole { 21 } else { 13 };
             panel(
@@ -1589,7 +1590,7 @@ fn equip(c: &mut Canvas, p: &Pose, kind: usize) {
             );
             panel(
                 &[(-8, -1), (end, -1), (end, 0), (-8, 0)],
-                if pole { SCALE[1] } else { GOLD[1] },
+                if pole { SCALE[1] } else { metal[1] },
             );
             if pole {
                 panel(&[(18, -2), (24, -3), (31, 0), (24, 3), (18, 2)], SCALE[0]);
@@ -1601,8 +1602,16 @@ fn equip(c: &mut Canvas, p: &Pose, kind: usize) {
                         FIRE[1],
                     );
                 }
-                c.oval(point(18, 0), 2, 2, GOLD[1]);
+                c.oval(point(18, 0), 2, 2, metal[1]);
                 c.oval(point(18, 0), 1, 1, RED[1]);
+            } else if kind == 4 {
+                panel(&[(11, 0), (16, -5), (15, 0), (16, 5)], metal[2]);
+                panel(
+                    &[(13, 0), (18, -4), (17, -2), (23, 0), (18, 1), (19, 4)],
+                    FIRE[0],
+                );
+                panel(&[(14, 0), (17, -2), (21, 0), (17, 2)], FIRE[1]);
+                panel(&[(14, 0), (16, -1), (19, 0), (16, 1)], FIRE[2]);
             } else {
                 for side in [-1, 1] {
                     panel(
@@ -1613,20 +1622,29 @@ fn equip(c: &mut Canvas, p: &Pose, kind: usize) {
                             (16, side * 3),
                             (15, 0),
                         ],
-                        GOLD[0],
+                        metal[0],
                     );
                     panel(
                         &[(12, 0), (14, side * 4), (18, side * 6), (16, side * 3)],
-                        GOLD[1],
+                        metal[1],
                     );
-                    panel(&[(14, side * 3), (18, side * 6), (17, side * 4)], GOLD[2]);
+                    panel(&[(14, side * 3), (18, side * 6), (17, side * 4)], metal[2]);
                 }
-                panel(&[(12, 0), (17, -3), (21, 0), (17, 3)], GOLD[1]);
+                panel(&[(12, 0), (17, -3), (21, 0), (17, 3)], metal[1]);
                 panel(&[(14, 0), (17, -2), (20, 0), (17, 2)], HOLY[2]);
                 c.oval(point(9, 0), 1, 1, TEAL[2]);
             }
-            c.oval(point(-9, 0), 1, 1, GOLD[1]);
-            c.oval(point(3, 0), 1, 1, GOLD[2]);
+            c.oval(point(-9, 0), 1, 1, metal[1]);
+            c.oval(point(3, 0), 1, 1, metal[2]);
+        }
+        5 => {
+            panel(&[(-5, -1), (11, -1), (11, 1), (-5, 1)], LEATHER[1]);
+            panel(&[(9, -3), (16, -5), (19, 0), (16, 5), (9, 3)], STEEL[0]);
+            panel(&[(9, -3), (15, -5), (18, -2), (10, -1)], STEEL[2]);
+            panel(&[(10, 0), (18, -1), (17, 2), (10, 2)], STEEL[1]);
+            panel(&[(9, -3), (11, -3), (11, 3), (9, 3)], metal[1]);
+            c.oval(point(18, 0), 1, 1, metal[2]);
+            c.oval(point(-5, 0), 1, 1, metal[1]);
         }
         _ => unreachable!(),
     }

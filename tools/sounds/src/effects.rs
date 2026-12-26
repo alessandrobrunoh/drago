@@ -295,6 +295,52 @@ pub fn fire() -> Clip {
     clip.drive(1.7).faded()
 }
 
+/// A short hiss between ticks, with embers popping through it.
+pub fn burn() -> Clip {
+    let mut clip = whoosh(501, 0.26, 650.0, 2100.0, 0.4);
+    for (seed, at) in [(502, 0.02), (503, 0.065), (504, 0.17)] {
+        clip.add(&crack(seed, 3300.0, 0.55, 0.009), at, 0.7);
+    }
+    clip.drive(1.3).faded()
+}
+
+pub fn shield() -> Clip {
+    let mut clip = thud(220.0, 105.0, 0.055);
+    clip.add(&bell(74.0, 0.14), 0.01, 0.65);
+    clip.add(&bell(81.0, 0.18), 0.07, 0.45);
+    clip.echo(0.35, 0.28).faded()
+}
+
+pub fn chain() -> Clip {
+    let mut clip = whoosh(511, 0.32, 500.0, 1800.0, 0.5);
+    for (at, pitch) in [(0.0, 960.0), (0.07, 1120.0), (0.13, 1350.0), (0.18, 1550.0)] {
+        let link = ring(&[(pitch, 0.7), (pitch * 2.43, 0.45)], 0.027);
+        clip.add(&link, at, 0.65);
+    }
+    clip.add(&crack(512, 2400.0, 0.65, 0.035), 0.22, 0.9);
+    clip.add(&thud(185.0, 72.0, 0.06), 0.22, 0.85);
+    clip.faded()
+}
+
+pub fn quake() -> Clip {
+    let mut clip = rubble(521, 1.05, 38);
+    for (at, gain) in [(0.0, 1.0), (0.19, 0.85), (0.47, 0.65)] {
+        clip.add(&thud(115.0, 39.0, 0.16), at, gain);
+    }
+    clip.add(&blast(561, 1.1, 960.0, 90.0), 0.03, 0.85);
+    clip.drive(1.8).echo(0.5, 0.3).faded()
+}
+
+/// Close the sound quickly; no echo after the cut.
+pub fn silence() -> Clip {
+    let mut wave = Wave::default();
+    let mut clip = Clip::new(0.34, |t| {
+        wave.sine(glide(830.0, 105.0, t / 0.34)) * swell(t, 0.34, 0.82)
+    });
+    clip.add(&whoosh(571, 0.32, 850.0, 3500.0, 0.5), 0.0, 0.6);
+    clip.faded()
+}
+
 /// Noise that closes, from a bright flash to a far rumble.
 fn blast(seed: u32, seconds: f32, high: f32, low: f32) -> Clip {
     let mut rng = Rng::new(seed);

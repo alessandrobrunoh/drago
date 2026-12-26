@@ -100,7 +100,11 @@ fn sheets() -> [(&'static str, Vec<Group>); 4] {
             "characters.png",
             vec![
                 actor("BODIES", characters::BODIES.len(), characters::body),
-                actor("WEAPONS", characters::WEAPONS.len(), characters::weapon),
+                actor(
+                    "WEAPONS",
+                    characters::WEAPONS.len() * icons::TIERS.len(),
+                    characters::weapon,
+                ),
             ],
         ),
         (
@@ -133,8 +137,15 @@ fn sheets() -> [(&'static str, Vec<Group>); 4] {
                 group("DUST", 1, 5, (16, 16), (8, 12), effects::dust),
                 group("PILLAR", 1, 6, (32, 112), (16, 104), effects::pillar),
                 effect("AURAS", 5, 6, 40, 24, effects::aura),
-                icons("SPELL_ICONS", icons::SPELLS.len(), icons::spell),
-                icons("ITEM_ICONS", icons::ITEMS.len(), icons::item),
+                icons("SPELL_ICONS", icons::spell_names().count(), icons::spell),
+                icons("STATUS_ICONS", icons::STATUSES.len(), icons::status),
+                icons("FOCUS_ICON", 1, icons::focus),
+                icons("RESIST_ICON", 4, icons::resist),
+                icons(
+                    "ITEM_ICONS",
+                    icons::ITEMS.len() * icons::TIERS.len(),
+                    icons::item,
+                ),
             ],
         ),
     ]
@@ -144,33 +155,51 @@ fn sheets() -> [(&'static str, Vec<Group>); 4] {
 /// item or a character without a picture does not compile.
 fn lookups() -> String {
     let mut text = String::new();
-    for (function, group, id, icons) in [
-        ("spell_icon", "SPELL_ICONS", "SpellId", icons::SPELLS),
-        ("item_icon", "ITEM_ICONS", "ItemId", icons::ITEMS),
+    let spells: Vec<_> = icons::spell_names().collect();
+    let statuses: Vec<_> = icons::STATUSES.iter().map(|glyph| glyph.0).collect();
+    let items: Vec<_> = icons::ITEMS.iter().map(|icon| icon.0).collect();
+    for (function, group, id, names, tiers) in [
+        ("spell_icon", "SPELL_ICONS", "SpellId", spells, &[""][..]),
+        ("status_icon", "STATUS_ICONS", "StatusId", statuses, &[""][..]),
+        ("item_icon", "ITEM_ICONS", "ItemId", items, &icons::TIERS[..]),
     ] {
         text += &format!(
             "\n#[rustfmt::skip]\npub fn {function}(id: {id}) -> &'static Frame {{\n    match id {{\n"
         );
-        for (index, (name, _)) in icons.iter().enumerate() {
-            text += &format!("        {id}::{name} => &{group}[0][{index}],\n");
+        for (tier, suffix) in tiers.iter().enumerate() {
+            for (base, name) in names.iter().enumerate() {
+                let index = tier * names.len() + base;
+                text += &format!("        {id}::{name}{suffix} => &{group}[0][{index}],\n");
+            }
         }
         text += "    }\n}\n";
     }
-    for (function, group, id, names, others) in [
+    for (function, group, id, names, others, tiers) in [
         (
             "body",
             "BODIES",
             "ActorKind",
-            characters::BODIES,
+            &characters::BODIES[..],
             "ActorKind::Dragon",
+            &[""][..],
         ),
-        ("weapon", "WEAPONS", "ItemId", characters::WEAPONS, "_"),
+        (
+            "weapon",
+            "WEAPONS",
+            "ItemId",
+            &characters::WEAPONS[..],
+            "_",
+            &icons::TIERS[..],
+        ),
     ] {
         text += &format!(
             "\n#[rustfmt::skip]\npub const fn {function}(id: {id}) -> Option<&'static [Frame; 245]> {{\n    match id {{\n"
         );
-        for (index, name) in names.iter().enumerate() {
-            text += &format!("        {id}::{name} => Some(&{group}[{index}]),\n");
+        for (tier, suffix) in tiers.iter().enumerate() {
+            for (base, name) in names.iter().enumerate() {
+                let index = tier * names.len() + base;
+                text += &format!("        {id}::{name}{suffix} => Some(&{group}[{index}]),\n");
+            }
         }
         text += &format!("        {others} => None,\n    }}\n}}\n");
     }
@@ -186,7 +215,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut table = String::from(
         "//! Position of every frame. Written by `tools/atlas`: do not edit.\n\n\
          use super::atlas::Frame;\n\
-         use crate::{actors::ActorKind, combat::spells::SpellId, items::catalog::ItemId};\n\n\
+         use crate::{actors::ActorKind, combat::spells::{SpellId, StatusId}, items::catalog::ItemId};\n\n\
          const fn f(x: u16, y: u16, w: u16, h: u16, ax: i16, ay: i16) -> Frame {\n    \
          Frame { x, y, w, h, ax, ay }\n}\n",
     );
@@ -256,7 +285,7 @@ fn pack(groups: &[Group], table: &mut String) -> Result<RgbaImage, Box<dyn Error
     let mut order = Vec::new();
     for group in groups {
         for frame in group.frames.iter().flatten() {
-            let rect = if group.name.ends_with("ICONS") {
+            let rect = if group.name.ends_with("ICONS") || group.name.ends_with("_ICON") {
                 (0, 0, frame.width(), frame.height())
             } else {
                 trim(frame)
