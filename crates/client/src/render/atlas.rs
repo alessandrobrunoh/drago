@@ -58,7 +58,7 @@ pub enum Sheet {
 /// Handles of the images and of the only font.
 #[derive(Resource)]
 pub struct Atlas {
-    sheets: [Handle<Image>; 6],
+    sheets: [Handle<Image>; 7],
     font: Handle<Font>,
 }
 
