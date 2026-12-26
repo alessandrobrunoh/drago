@@ -5,6 +5,7 @@ mod orders;
 mod queue;
 mod respawn;
 mod runic;
+mod services;
 
 pub(crate) use commands::handle_commands;
 pub(crate) use orders::follow_orders;
@@ -27,7 +28,7 @@ use crate::{
     dungeons::DungeonId,
     gold::Gold,
     items::{
-        catalog::{ItemId, NpcId},
+        catalog::{ItemId, NpcId, Rune},
         inventory::{Held, Inventory, Place, Worn},
         sack::Taking,
     },
@@ -106,10 +107,19 @@ pub enum PlayerCommand {
         weapon: Place,
         rune: Place,
     },
-    /// Replaces and destroys the current rune, only while at Oreste.
+    /// Replaces and destroys the current rune: paid to who changes runes, or
+    /// free at Oreste in the builds for trying.
     ReplaceRune {
         weapon: Place,
         rune: Place,
+    },
+    /// Asks who sells runes, in the open window, for one of them.
+    BuyRune(Rune),
+    /// Asks who repairs, in the open window, to bring back to 100% the item in
+    /// a place, if it is still this one.
+    Repair {
+        place: Place,
+        item: ItemId,
     },
     /// The key of a spell that lasts while held was let go.
     ReleaseSpell {

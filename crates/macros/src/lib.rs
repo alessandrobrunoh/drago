@@ -72,6 +72,7 @@ const OPTIONS: &[&str] = &[
     "tier",
     "needs_tool",
     "arrow_burst",
+    "service",
 ];
 
 /// Fields that hold a source of materials. Its names stay out of the prelude:

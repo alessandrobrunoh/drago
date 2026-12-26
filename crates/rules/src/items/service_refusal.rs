@@ -14,4 +14,29 @@ pub enum ServiceRefusal {
     TooWorn,
     /// There is nothing to repair.
     NotWorn,
+    /// The new rune is the one already on the weapon, and it works.
+    SameRune,
+    /// Who offers the service is not close enough.
+    TooFar,
+    Fighting,
+    /// In the saddle.
+    Mounted,
+}
+
+impl ServiceRefusal {
+    /// As the player reads it.
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::NoGold => "Non hai abbastanza Gold",
+            Self::FullBag => "La borsa è piena",
+            Self::NoItem => "Quello che hai scelto non è più lì",
+            Self::WrongWeapon => "Serve un'arma runica che ha già una runa",
+            Self::TooWorn => "Arma sotto il 15%: falla riparare prima da Martino",
+            Self::NotWorn => "Non c'è niente da riparare",
+            Self::SameRune => "L'arma ha già questa runa",
+            Self::TooFar => "Sei troppo lontano",
+            Self::Fighting => "Non puoi mentre combatti",
+            Self::Mounted => "Scendi dalla sella",
+        }
+    }
 }

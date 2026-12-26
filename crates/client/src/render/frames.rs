@@ -53418,6 +53418,10 @@ pub const fn crafter(id: NpcId) -> &'static [Frame; 6] {
         NpcId::GateMerchant => &CRAFTERS[4],
         NpcId::Smuggler => &CRAFTERS[5],
         NpcId::Stableman => &CRAFTERS[6],
+        // Borrowed until the atlas is drawn again.
+        NpcId::RuneMerchant => &CRAFTERS[4],
+        NpcId::RuneKeeper => &CRAFTERS[2],
+        NpcId::Repairer => &CRAFTERS[3],
     }
 }
 

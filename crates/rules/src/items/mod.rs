@@ -24,7 +24,7 @@ pub mod worn_piece;
 pub mod catalog {
     pub use drago_content::{
         ItemId, MarketId, NpcId, Rune,
-        definition::{ItemDef, MOST_GROUPS, MarketDef, MountDef, NpcDef, Slot, Source},
+        definition::{ItemDef, MOST_GROUPS, MarketDef, MountDef, NpcDef, NpcService, Slot, Source},
     };
 }
 

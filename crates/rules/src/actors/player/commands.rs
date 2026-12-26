@@ -6,7 +6,9 @@ use bevy::{
 };
 use bevy_replicon::prelude::*;
 
-use super::{Order, Player, PlayerCommand, Queue, on_map, orders::HERE, queue::COMMITTED};
+use super::{
+    Order, Player, PlayerCommand, Queue, on_map, orders::HERE, queue::COMMITTED, services,
+};
 use crate::{
     actors::{Mover, Position},
     battle::Queued,
@@ -183,6 +185,27 @@ pub(crate) fn handle_commands(
                 inventory.swap(from, to, Some(chest));
             }
             PlayerCommand::ChooseSpell { place, spell } => inventory.choose_spell(place, spell),
+            message if !is_dead && services::is_for_service(message, at_crafter) => {
+                let customer = services::Customer {
+                    at_crafter,
+                    position: position.0,
+                    is_fighting,
+                    is_riding,
+                };
+                let answer = services::serve(
+                    message,
+                    &customer,
+                    &map,
+                    &mut inventory,
+                    &mut gold,
+                    &mut ledger,
+                );
+                if let Err(refusal) = answer {
+                    commands.queue(move |world: &mut World| {
+                        tell(world, entity, refusal.message());
+                    });
+                }
+            }
             message @ (PlayerCommand::SocketRune { .. } | PlayerCommand::ReplaceRune { .. }) => {
                 super::runic::handle_command(&mut inventory, message, at_crafter);
             }
@@ -364,6 +387,8 @@ pub(crate) fn handle_commands(
             }
             // The mounts read it on their own.
             PlayerCommand::Mount => {}
+            // Served above: here only for the dead, who were skipped already.
+            PlayerCommand::BuyRune(_) | PlayerCommand::Repair { .. } => {}
         }
     }
 }

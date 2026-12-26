@@ -11,6 +11,7 @@ mod item;
 mod loot;
 mod market;
 mod npc;
+mod npc_service;
 mod rune;
 mod spell;
 mod stats;
@@ -27,6 +28,7 @@ pub use item::{Ingredient, ItemDef, MOST_GROUPS, MountDef, Need, Slot, Source, S
 pub use loot::{GoldRange, Loot};
 pub use market::MarketDef;
 pub use npc::NpcDef;
+pub use npc_service::NpcService;
 pub use rune::RuneDef;
 pub use spell::{
     Delivery, DodgeDirection, Effect, EffectKind, Escalation, Look, Motion, Recast, School, Shape,

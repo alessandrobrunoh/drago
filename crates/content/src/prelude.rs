@@ -9,9 +9,9 @@ use crate::{
 pub use crate::{
     Rune,
     definition::{
-        ArrowBurst, Control, Delivery, DodgeDirection, Escalation, Look::*, Motion, Recast,
-        School::*, Shape, Side::*, Slot::*, Targeting::*, Toggle, Trail, TrailOrigin, Trigger,
-        Walk::*,
+        ArrowBurst, Control, Delivery, DodgeDirection, Escalation, Look::*, Motion, NpcService::*,
+        Recast, School::*, Shape, Side::*, Slot::*, Targeting::*, Toggle, Trail, TrailOrigin,
+        Trigger, Walk::*,
     },
     doses::*,
 };

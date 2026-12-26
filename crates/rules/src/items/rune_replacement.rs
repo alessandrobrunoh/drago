@@ -1,6 +1,7 @@
 //! Changing the rune of a weapon, which destroys the old one.
 
 use super::{
+    catalog::Rune,
     durability::RUNE_BREAKS,
     inventory::{Inventory, Place},
     service_refusal::ServiceRefusal,
@@ -31,6 +32,14 @@ pub fn replace_rune(
     }
     if item.durability < RUNE_BREAKS {
         return Err(ServiceRefusal::TooWorn);
+    }
+    let offered = inventory
+        .carried(rune)
+        .and_then(|offered| Rune::from_item(offered.id))
+        .ok_or(ServiceRefusal::NoItem)?;
+    // Nothing would change, and a command sent twice would be paid twice.
+    if item.rune == Some(offered) && !item.rune_broken {
+        return Err(ServiceRefusal::SameRune);
     }
     let price = rune_change_price(item.def().tier.unwrap_or(1));
     if gold.0 < price {
