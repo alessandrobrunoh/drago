@@ -11,6 +11,7 @@ mod convert;
 mod dragon;
 mod effects;
 mod icons;
+mod mounts;
 mod paint;
 mod palette;
 mod scenery;
@@ -50,10 +51,11 @@ fn group(
                             | "BODIES"
                             | "WEAPONS"
                             | "DRAGON"
+                            | "MOUNTS"
                     ) {
                         c.join_clusters();
                     }
-                    if matches!(name, "BODIES" | "DRAGON") {
+                    if matches!(name, "BODIES" | "DRAGON" | "MOUNTS") {
                         c.close_pinholes(palette::INK);
                     }
                     c.image
@@ -68,7 +70,7 @@ fn group(
     }
 }
 
-fn sheets() -> [(&'static str, Vec<Group>); 4] {
+fn sheets() -> [(&'static str, Vec<Group>); 5] {
     let actor = |name, rows, draw: Painter| group(name, rows, 245, (112, 112), (56, 68), draw);
     let icons = |name, count, draw: Painter| group(name, 1, count, (18, 18), (0, 0), draw);
     let tile = |name, draw: Painter| group(name, 10, 4, (48, 24), (0, 0), draw);
@@ -137,6 +139,17 @@ fn sheets() -> [(&'static str, Vec<Group>); 4] {
                 icons("ITEM_ICONS", icons::ITEMS.len(), icons::item),
             ],
         ),
+        (
+            "mounts.png",
+            vec![group(
+                "MOUNTS",
+                mounts::NAMES.len(),
+                225,
+                (176, 144),
+                (88, 100),
+                mounts::frame,
+            )],
+        ),
     ]
 }
 
@@ -156,18 +169,27 @@ fn lookups() -> String {
         }
         text += "    }\n}\n";
     }
-    for (function, group, id, names, others) in [
+    for (function, group, id, names, others, count) in [
         (
             "body",
             "BODIES",
             "ActorKind",
-            characters::BODIES,
+            characters::BODIES.as_slice(),
             "ActorKind::Dragon",
+            245,
         ),
-        ("weapon", "WEAPONS", "ItemId", characters::WEAPONS, "_"),
+        (
+            "weapon",
+            "WEAPONS",
+            "ItemId",
+            characters::WEAPONS.as_slice(),
+            "_",
+            245,
+        ),
+        ("mount", "MOUNTS", "ItemId", mounts::NAMES, "_", 225),
     ] {
         text += &format!(
-            "\n#[rustfmt::skip]\npub const fn {function}(id: {id}) -> Option<&'static [Frame; 245]> {{\n    match id {{\n"
+            "\n#[rustfmt::skip]\npub const fn {function}(id: {id}) -> Option<&'static [Frame; {count}]> {{\n    match id {{\n"
         );
         for (index, name) in names.iter().enumerate() {
             text += &format!("        {id}::{name} => Some(&{group}[{index}]),\n");
@@ -223,7 +245,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     )?;
     writeln!(
         table,
-        "\n/// Width and height of each image, in the order of `Sheet`.\n#[rustfmt::skip]\npub const SHEET_SIZES: [(u16, u16); 4] = {sizes:?};"
+        "\n/// Width and height of each image, in the order of `Sheet`.\n#[rustfmt::skip]\npub const SHEET_SIZES: [(u16, u16); 5] = {sizes:?};"
     )?;
     fs::write("crates/client/src/render/frames.rs", table)?;
     RgbaImage::from_fn(48, palette::ALL.len() as u32 * 16, |x, y| {
@@ -377,6 +399,7 @@ mod tests {
                     if matches!(
                         group.name,
                         "DRAGON"
+                            | "MOUNTS"
                             | "BODIES"
                             | "WEAPONS"
                             | "PROPS"

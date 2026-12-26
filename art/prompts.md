@@ -2,7 +2,7 @@
 
 Dalla radice del progetto eseguire `cargo run --manifest-path tools/atlas/Cargo.toml`.
 Il codice disegna i fotogrammi, salva la tavolozza in `art/palette.png`, compone
-i quattro fogli in `apps/client/assets/atlas` e scrive le coordinate in `crates/client/src/render/frames.rs`.
+i cinque fogli in `apps/client/assets/atlas` e scrive le coordinate in `crates/client/src/render/frames.rs`.
 I fogli sono larghi 2048 px. Le dimensioni qui sotto sono quelle delle **celle
 prima del ritaglio**: lo strumento elimina i margini vuoti e corregge il punto
 di ancoraggio, tranne per le icone che restano intere.
@@ -106,11 +106,25 @@ pietra, furia. Ancoraggio al centro salvo indicazioni diverse.
 | `PILLAR` | 32×112 | 1×6, luce sacra discendente, base (16, 104) |
 | `AURAS` | 40×24 | 5×6, luce, pietra, furia, gelo e oscurità |
 | `SPELL_ICONS` | 18×18 | 1×22, sfondo pieno, ordine e nomi in `SPELLS` di `tools/atlas/src/icons.rs` |
-| `ITEM_ICONS` | 18×18 | 1×10, sfondo trasparente, ordine e nomi in `ITEMS` dello stesso file |
+| `ITEM_ICONS` | 18×18 | 1×11, sfondo trasparente, ordine e nomi in `ITEMS` dello stesso file |
 
 In `SWINGS` l'indice è `direzione * 6 + fotogramma`: sedici direzioni a passi
 di 22,5° sul terreno, partendo da +X, prima della proiezione. Scia a 9 px dal
 suolo. Lama: arco di 90° e raggio 2,5 caselle. Artigli: 60° e raggio 3.
+
+## `mounts.png`
+
+`MOUNTS`: 0 cavallo sauro. Celle 176×144, punto a terra (88, 100).
+Stesse direzioni dei personaggi, indice `direzione * 45 + fotogramma`.
+Il cavaliere è l'avventuriero senza arma, disegnato insieme alla cavalcatura.
+
+| Intervallo | Movimento |
+|---|---|
+| 0–5 | Respiro, solo animale con sella |
+| 6–11 | Respiro con cavaliere |
+| 12–19 | Galoppo, appoggi a 12 e 16 |
+| 20–21 | Contraccolpo |
+| 22–44 | Senza abilità: ripetere il fotogramma 6 |
 
 ## Sostituire una striscia
 

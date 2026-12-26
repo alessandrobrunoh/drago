@@ -50,5 +50,6 @@ ramps! {
     ARENA = [0x503955,0x745266,0x916372];
     GRASS_SKY = [0x4a9a98,0x62b5a5,0x93d6b2];
     CLOUD = [0xa3c4e6,0xd6e8f7,0xffffff];
+    CHESTNUT = [0x742f3c,0xc45c32,0xffa354];
 }
 pub const INK: Color = NIGHT[0];

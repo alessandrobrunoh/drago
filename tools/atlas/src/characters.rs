@@ -428,7 +428,29 @@ fn figure(c: &mut Canvas, p: &Pose, who: usize) {
     c.outline(INK);
 }
 
-fn link(c: &mut Canvas, (x, y): Point, (u, v): Point, r: i32, color: Color) {
+/// Hip at the saddle; the far boot is hidden by the barrel in profile.
+pub fn seated(c: &mut Canvas, d: usize, f: usize, seat: Point, lean: i32) {
+    let mut p = Pose::new(d * 49 + f);
+    let forward = [0, 8, 10, 8, 0][d];
+    let side = [10, 6, 0, -6, -10][d];
+    let at = |s: i32, a: i32, h: i32| {
+        add(
+            seat,
+            (
+                (side * s + forward * a) / 10,
+                (side * a - forward * s) / 20 - h,
+            ),
+        )
+    };
+    p.hip = at(0, 0, 3);
+    p.neck = at(0, lean, 10);
+    p.hands = [-1, 1].map(|s| at(s * 5, 9 + lean, 5));
+    p.feet = [at(-9, 2, -8), if d == 2 { p.hip } else { at(9, 2, -8) }];
+    p.behind = d >= 3;
+    figure(c, &p, 0);
+}
+
+pub(crate) fn link(c: &mut Canvas, (x, y): Point, (u, v): Point, r: i32, color: Color) {
     let n = (x - u).abs().max((y - v).abs()).max(1);
     for t in 0..=n {
         c.oval((x + (u - x) * t / n, y + (v - y) * t / n), r, r, color);

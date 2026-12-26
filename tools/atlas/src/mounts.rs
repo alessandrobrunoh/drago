@@ -1,0 +1,284 @@
+//! Project the stride on the ground, then add height in screen pixels.
+use crate::{
+    Point,
+    characters::{link, seated},
+    paint::Canvas,
+    palette::*,
+};
+
+pub const NAMES: &[&str] = &["Horse"];
+
+struct Pose {
+    d: usize,
+    f: usize,
+    rise: i32,
+    reach: i32,
+    wave: i32,
+}
+
+impl Pose {
+    fn at(&self, a: i32, s: i32, h: i32) -> Point {
+        let (x, y) = [(0, 10), (8, 6), (10, 0), (8, -6), (0, -10)][self.d];
+        ((a * x - s * y) / 10, (a * y + s * x) / 20 - h)
+    }
+
+    fn running(&self) -> bool {
+        (12..20).contains(&self.f)
+    }
+
+    fn leg(&self, c: &mut Canvas, end: i32, side: i32) {
+        // Forefeet reach while the hind pair pushes off, then fold under
+        // the chest as the hind pair overtakes. Offset the far pair a beat.
+        let (stride, lift) = if self.running() {
+            let i = (self.f - 12 + usize::from(side < 0)) % 8;
+            if end > 0 {
+                [
+                    (4, 0),
+                    (-2, 0),
+                    (-8, 2),
+                    (-10, 6),
+                    (-6, 9),
+                    (1, 10),
+                    (9, 7),
+                    (11, 4),
+                ][i]
+            } else {
+                [
+                    (-6, 7),
+                    (-1, 10),
+                    (6, 8),
+                    (10, 4),
+                    (5, 0),
+                    (-1, 0),
+                    (-8, 3),
+                    (-11, 6),
+                ][i]
+            }
+        } else {
+            (side * 2, 0)
+        };
+        let a = end * 11;
+        let hip = self.at(a, side * 5, 19 + self.rise);
+        let knee = self.at(
+            a + stride / 2 + end * (2 + lift / 3),
+            side * 5,
+            10 + lift / 2 + self.rise,
+        );
+        let foot = self.at(a + stride, side * 5, lift + 2);
+        let [dark, mid, light] = CHESTNUT;
+        let tone = if side < 0 { dark } else { mid };
+        link(c, hip, knee, 3, dark);
+        link(c, hip, (knee.0 - 1, knee.1 - 1), 2, tone);
+        link(c, knee, foot, 1, dark);
+        c.line((knee.0 - 1, knee.1), (foot.0 - 1, foot.1), tone);
+        if side > 0 {
+            c.line((hip.0 - 2, hip.1), (knee.0 - 2, knee.1 - 1), light);
+        }
+        let (x, y) = foot;
+        c.rect((x - 1, y - 2), 3, 2, BONE[1]);
+        c.rect((x - 2, y), 5, 2, NIGHT[1]);
+        c.rect((x - 2, y), 2, 1, NIGHT[2]);
+    }
+
+    fn tail(&self, c: &mut Canvas) {
+        let root = self.at(-15, 0, 23 + self.rise);
+        let bend = self.at(-21, 0, 19 + self.rise);
+        let tip = self.at(
+            if self.running() { -34 } else { -25 },
+            self.wave,
+            if self.running() {
+                17 + self.wave
+            } else {
+                8 + self.d as i32
+            },
+        );
+        link(c, root, bend, 3, INK);
+        link(c, bend, tip, 3, INK);
+        link(c, root, bend, 2, NIGHT[1]);
+        link(c, bend, tip, 2, NIGHT[1]);
+        c.line((bend.0 - 2, bend.1), (tip.0 - 1, tip.1), NIGHT[2]);
+        c.poly(
+            &[tip, (tip.0 + 3, tip.1 - 3), (tip.0 + 1, tip.1 + 5)],
+            NIGHT[1],
+        );
+    }
+
+    fn head(&self, c: &mut Canvas) {
+        let a = 20 + self.reach;
+        let h = 34 + self.rise - if self.running() { 3 } else { 0 };
+        let (x, y) = self.at(a, 0, h);
+        let base = self.at(11, 0, 21 + self.rise);
+        let [dark, mid, light] = CHESTNUT;
+        link(c, base, (x, y), 6, dark);
+        link(c, (base.0 - 1, base.1 - 1), (x - 1, y), 5, mid);
+        link(c, (base.0 - 3, base.1 - 2), (x - 4, y), 2, light);
+        for i in 0..4 {
+            let (u, v) = self.at(a - 3 - i * 2, 0, h - i * 3);
+            let back = if self.d == 0 || self.d == 4 { 2 } else { 4 };
+            c.poly(
+                &[
+                    (u, v - 4),
+                    (u + 3, v + 2),
+                    (u - back - 2, v + 5),
+                    (u - back, v),
+                ],
+                NIGHT[1],
+            );
+            c.line((u - 1, v - 3), (u - back, v + 1), NIGHT[2]);
+        }
+        for s in [-1, 1] {
+            let u = x + s * 4;
+            c.poly(&[(u - 2, y - 3), (u + s, y - 10), (u + 2, y - 3)], mid);
+            c.line((u, y - 5), (u + s, y - 8), dark);
+        }
+        if self.d == 4 {
+            return;
+        }
+        let (u, v) = self.at(a + 9, 0, h - 6);
+        c.oval((x, y), 7, 6, dark);
+        c.oval((x - 1, y - 1), 6, 5, mid);
+        link(c, (x, y - 1), (u, v), 4, mid);
+        link(c, (x - 1, y - 3), (u - 1, v - 2), 1, BONE[2]);
+        c.oval((u, v), 4, 3, LEATHER[0]);
+        c.oval((u - 1, v - 1), 3, 2, LEATHER[2]);
+        for s in [-1, 1] {
+            if self.d == 0 || s == 1 {
+                c.rect((u + s * 2 - 1, v - 1), 2, 2, INK);
+            }
+            if s == 1 && self.d != 0 {
+                continue;
+            }
+            let eye = x + if self.d == 0 { s * 4 } else { 1 };
+            c.rect((eye - 1, y - 2), 3, 3, INK);
+            c.dot((eye - 1, y - 2), BONE[2]);
+            c.line((eye - 2, y - 4), (eye + 1, y - 4), light);
+            let ring = (u + s * 4, v + 1);
+            c.line((eye + s * 3, y - 3), ring, LEATHER[0]);
+            c.oval(ring, 1, 1, GOLD[1]);
+            c.dot(ring, GOLD[2]);
+        }
+        c.poly(
+            &[
+                (x - 5, y - 5),
+                (x + 3, y - 7),
+                (x - 2, y - 2),
+                (x - 6, y - 1),
+            ],
+            NIGHT[1],
+        );
+        c.line((x - 4, y - 5), (x, y - 6), NIGHT[2]);
+    }
+}
+
+fn layer(c: &mut Canvas, draw: impl FnOnce(&mut Canvas)) {
+    let mut part = Canvas::new((176, 144), c.anchor);
+    draw(&mut part);
+    part.outline(INK);
+    image::imageops::overlay(&mut c.image, &part.image, 0, 0);
+}
+
+pub fn frame(c: &mut Canvas, _: usize, index: usize) {
+    let d = index / 45;
+    let f = match index % 45 {
+        22.. => 6,
+        f => f,
+    };
+    let (rise, reach, wave) = match f {
+        12..=19 => [
+            (-1, 1, 0),
+            (0, 0, 2),
+            (2, 0, 3),
+            (1, 1, 2),
+            (-1, 2, 0),
+            (0, 3, -2),
+            (3, 4, -3),
+            (2, 3, -2),
+        ][f - 12],
+        20 => (-3, -4, 4),
+        21 => (-1, -2, 2),
+        _ => [
+            (0, 0, 0),
+            (0, 0, 2),
+            (1, 0, 3),
+            (1, 1, 1),
+            (1, 1, -2),
+            (0, 1, -3),
+        ][f % 6],
+    };
+    let p = Pose {
+        d,
+        f,
+        rise,
+        reach,
+        wave,
+    };
+    if d < 3 {
+        p.tail(c)
+    }
+    for end in [-1, 1] {
+        p.leg(c, end, -1)
+    }
+    if d >= 3 {
+        layer(c, |c| p.head(c))
+    }
+    let back = 26 + rise;
+    let (x, y) = p.at(0, 0, back);
+    let [dark, mid, light] = CHESTNUT;
+    let rump = p.at(-10, 0, back - 6);
+    let chest = p.at(10, 0, back - 6);
+    link(c, rump, chest, 7, dark);
+    link(
+        c,
+        (rump.0 - 1, rump.1 - 1),
+        (chest.0 - 1, chest.1 - 1),
+        6,
+        mid,
+    );
+    for end in [-1, 1] {
+        p.leg(c, end, 1);
+        let (u, v) = p.at(end * 11, 0, back - 6);
+        c.oval((u, v), 7, 7, mid);
+        c.oval((u - 2, v - 4), 4, 2, light);
+        c.line((u - 5, v - 2), (u - 6, v + 1), light);
+        c.line((u + 5, v + 2), (u + 3, v + 5), dark);
+    }
+    if d >= 3 {
+        p.tail(c)
+    }
+    c.oval((x, y + 3), 9, 7, INK);
+    c.oval((x, y + 3), 8, 6, GOLD[1]);
+    c.oval((x, y + 2), 8, 6, LEATHER[0]);
+    c.oval((x - 1, y), 7, 3, LEATHER[1]);
+    c.rect((x - 6, y - 2), 8, 1, LEATHER[2]);
+    c.rect((x - 1, y + 4), 3, 3, GOLD[1]);
+    c.rect((x - 1, y + 4), 2, 1, GOLD[2]);
+    c.outline(INK);
+    if d == 2 {
+        layer(c, |c| p.head(c))
+    }
+    if f >= 6 {
+        let lean = if p.running() {
+            3
+        } else if f >= 20 {
+            -2
+        } else {
+            0
+        };
+        let motion = if p.running() { f - 6 } else { f % 6 };
+        let mut rider = Canvas::new((176, 144), c.anchor);
+        seated(&mut rider, d, motion, (x, y), lean);
+        image::imageops::overlay(&mut c.image, &rider.image, 0, 0);
+    }
+    if d < 2 {
+        layer(c, |c| p.head(c))
+    }
+    if d == 1 || d == 2 {
+        let start = p.at(if p.running() { 12 } else { 9 }, 5, back + 5);
+        let end = p.at(29 + reach, 4, 27 + rise - if p.running() { 3 } else { 0 });
+        let sag = ((start.0 + end.0) / 2, end.1 + 3);
+        c.line(start, sag, INK);
+        c.line(sag, end, INK);
+        c.line((start.0, start.1 - 1), (sag.0, sag.1 - 1), LEATHER[2]);
+        c.oval(end, 1, 1, GOLD[1]);
+    }
+}

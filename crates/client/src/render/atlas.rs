@@ -50,12 +50,13 @@ pub enum Sheet {
     Dragon,
     Environment,
     Effects,
+    Mounts,
 }
 
 /// Handles of the images and of the only font.
 #[derive(Resource)]
 pub struct Atlas {
-    sheets: [Handle<Image>; 4],
+    sheets: [Handle<Image>; 5],
     font: Handle<Font>,
 }
 
@@ -77,6 +78,7 @@ impl FromWorld for Atlas {
                 load("dragon"),
                 load("environment"),
                 load("effects"),
+                load("mounts"),
             ],
             font: assets.load("fonts/Jersey10-Regular.ttf"),
         }
