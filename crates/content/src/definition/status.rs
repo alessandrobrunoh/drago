@@ -102,6 +102,14 @@ pub struct StatusDef {
     pub reflect: f32,
     pub immune_to: &'static [Control],
     pub arrow_burst: Option<ArrowBurst>,
+    /// Enemy projectiles go no further than who carries it.
+    pub stops_projectiles: bool,
+    /// Share cut from all the damage of the first enemy cast that touches the
+    /// bearer, which ends the status. Zero for none.
+    pub parries: f32,
+    /// Longest time in a row, renewals included, after which `immunity` starts.
+    /// Zero for no limit: then `immunity` starts however it ends.
+    pub longest: f32,
 }
 
 impl StatusDef {
@@ -140,6 +148,9 @@ impl StatusDef {
         reflect: 0.0,
         immune_to: &[],
         arrow_burst: None,
+        stops_projectiles: false,
+        parries: 0.0,
+        longest: 0.0,
     };
 
     pub(crate) const DEBUFF: Self = Self {
@@ -216,7 +227,13 @@ impl StatusDef {
             || self.lifesteal > 0.0
             || self.reflect > 0.0
             || !self.immune_to.is_empty()
-            || self.arrow_burst.is_some();
+            || self.arrow_burst.is_some()
+            || self.stops_projectiles
+            || self.parries > 0.0;
+        assert!(
+            self.parries >= 0.0 && self.parries <= 1.0,
+            "`parries` is a share of the damage"
+        );
         assert!(
             self.is_control() || changes || acts,
             "a status must change something"

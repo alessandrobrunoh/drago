@@ -3,7 +3,7 @@ use drago_macros::spell;
 #[spell(
     key = "lowered_visor",
     name = "Visiera calata",
-    cooldown = 24.0,
+    cooldown = 30.0,
     cast_time = INSTANT,
     mana = 20.0,
     targeting = Caster,

@@ -52,6 +52,7 @@ const LISTS: &[&str] = &[
     "tick",
     "aura_tick",
     "immune_to",
+    "even_while",
     "rows",
     "aliases",
 ];

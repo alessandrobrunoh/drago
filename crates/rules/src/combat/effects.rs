@@ -360,6 +360,7 @@ impl Field<'_, '_> {
             if *side == Side::Hostile
                 && let Cause::Spell(spell) = target_strike.cause
             {
+                self.meet(&target_strike, *who);
                 toll.threat = spell.runic_def(target_strike.rune).threat;
             }
             for effect in effects {
@@ -429,8 +430,43 @@ impl Field<'_, '_> {
         if !self.reaches(strike, who, side) {
             return;
         }
+        if side == Side::Hostile && matches!(strike.cause, Cause::Spell(_)) {
+            self.meet(strike, who);
+        }
         let toll = self.apply(strike, who, effect, None);
         self.blow(strike, who, side, toll);
+    }
+
+    /// An enemy cast arrives on a character, who may be waiting to parry it.
+    fn meet(&mut self, strike: &Strike, who: Entity) {
+        // What does not come from a cast cannot be told apart from the next.
+        if strike.cast == 0 {
+            return;
+        }
+        let Ok(mut target) = self.characters.get_mut(who) else {
+            return;
+        };
+        let parried = target
+            .statuses
+            .bypass_change_detection()
+            .meet(strike.author, strike.cast);
+        if !parried {
+            return;
+        }
+        target.statuses.set_changed();
+        let tailwind = Dose::new(StatusId::Tailwind.def()).lasting(2.0);
+        let own = Giver {
+            author: who,
+            cast: 0,
+            damage: 1.0,
+            healing: 1.0,
+        };
+        if target.statuses.apply(tailwind, own) == Given::Added {
+            self.events.write(CombatEvent::StatusApplied {
+                target: who,
+                status: tailwind.def,
+            });
+        }
     }
 
     /// Arrows that burst on each enemy they hit. Whoever is near several of them
@@ -534,7 +570,7 @@ impl Field<'_, '_> {
         let strike = Strike {
             author: tick.author,
             cause: Cause::Status(id),
-            cast: 0,
+            cast: tick.cast,
             recast: 0,
             rune: None,
             from: Vec2::ZERO,
@@ -609,9 +645,13 @@ impl Field<'_, '_> {
                 continue;
             }
             already_hit.insert(target);
-            let Some(mut strike) =
-                self.strike(tick.author, Cause::Status(id), tick.def.school, false, 0)
-            else {
+            let Some(mut strike) = self.strike(
+                tick.author,
+                Cause::Status(id),
+                tick.def.school,
+                false,
+                tick.cast,
+            ) else {
                 continue;
             };
             strike.damage = tick.damage_multiplier;
@@ -742,8 +782,10 @@ impl Field<'_, '_> {
         let defence = defence
             * target.statuses.defence_multiplier(strike.school)
             * (1.0 - strike.penetration);
-        let blow =
-            (amount - shield) * target.statuses.taken_multiplier() * defence_multiplier(defence);
+        let blow = (amount - shield)
+            * (1.0 - target.statuses.parried(strike.author, strike.cast))
+            * target.statuses.taken_multiplier()
+            * defence_multiplier(defence);
         let lost = wound(&mut target, shield, blow);
         let reflected = if is_direct {
             target.statuses.reflect() * lost.health

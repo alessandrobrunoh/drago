@@ -99,6 +99,14 @@ impl SpellDef {
         }
         lines.extend(self.note.map(str::to_owned));
         lines.extend(self.describe_channel());
+        if !self.even_while.is_empty() {
+            let names: Vec<_> = self
+                .even_while
+                .iter()
+                .map(|control| control.name())
+                .collect();
+            lines.push(format!("Si lancia anche sotto {}", names.join(" e ")));
+        }
         if self.mana > 0.0 {
             lines.push(format!("Costa {} mana", number(self.mana)));
         }
@@ -165,7 +173,12 @@ impl SpellDef {
     /// How long it must be held, what ends it, and how one can move meanwhile.
     fn describe_channel(&self) -> Option<String> {
         let mut parts = Vec::new();
-        if self.is_channelled() {
+        if self.held {
+            parts.push(format!(
+                "Finché tieni premuto, al massimo {} s",
+                number(self.channel)
+            ));
+        } else if self.is_channelled() {
             parts.push(format!("Canalizzata per {} s", number(self.channel)));
         }
         if !self.interruptible {
@@ -338,6 +351,22 @@ impl StatusDef {
                 burst.bonus * 100.0,
                 number(burst.radius),
                 burst.share * 100.0
+            ));
+        }
+        if self.stops_projectiles {
+            parts.push("ferma i proiettili nemici".to_owned());
+        }
+        if self.parries > 0.0 {
+            parts.push(format!(
+                "-{:.0}% ai danni della prima spell nemica che tocca, poi In scia",
+                self.parries * 100.0
+            ));
+        }
+        if self.longest > 0.0 {
+            parts.push(format!(
+                "al massimo {} s di fila, poi non torna per {} s",
+                number(self.longest),
+                number(self.immunity)
             ));
         }
         if self.max_stacks > 1 {

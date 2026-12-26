@@ -14,8 +14,35 @@ pub const GROUP: Group = Group {
         ("QuakeLeap", quake_leap),
         ("Furrow", furrow),
         ("Planted", planted),
+        ("WindWall", wind_wall),
+        ("CounterBeat", counter_beat),
+        ("ShieldWall", shield_wall),
     ],
 };
+
+/// Three gusts that move forward side by side.
+fn wind_wall(c: &mut Canvas) {
+    for (x, y) in [(2, 4), (5, 9), (3, 14)] {
+        c.line((x, y), (x + 8, y), FROST[2]);
+        c.line((x + 8, y), (x + 10, y - 2), FROST[2]);
+        c.line((x + 1, y + 1), (x + 7, y + 1), FROST[0]);
+    }
+}
+
+/// A shield and the blade that glances off it.
+fn counter_beat(c: &mut Canvas) {
+    shield(c, (6, 3), 5, 12, STEEL, GOLD);
+    c.line((16, 2), (10, 8), STEEL[2]);
+    c.line((10, 8), (15, 13), STEEL[1]);
+    c.dot((10, 8), FIRE[2]);
+}
+
+/// Two shields side by side behind a taller one.
+fn shield_wall(c: &mut Canvas) {
+    shield(c, (4, 5), 3, 10, STEEL, ROCK);
+    shield(c, (13, 5), 3, 10, STEEL, ROCK);
+    shield(c, (9, 2), 4, 14, STEEL, GOLD);
+}
 
 /// A shield with a pointed base, lit from the left. `x` is its middle.
 fn shield(c: &mut Canvas, (x, y): Point, w: i32, h: i32, field: Ramp, rim: Ramp) {

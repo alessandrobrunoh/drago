@@ -263,6 +263,9 @@ fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
         SpellId::QuakeLeap => (Sound::Dash, 0.9, 0.65),
         SpellId::Furrow => (Sound::Quake, 0.7, 1.45),
         SpellId::Planted => (Sound::Stone, 0.6, 0.75),
+        SpellId::WindWall => (Sound::Whirl, 0.85, 0.75),
+        SpellId::CounterBeat => (Sound::Shield, 0.7, 1.6),
+        SpellId::ShieldWall => (Sound::Shield, 0.95, 0.7),
     }
 }
 

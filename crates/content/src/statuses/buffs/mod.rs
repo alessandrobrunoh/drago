@@ -1,6 +1,8 @@
 pub mod blessed;
 pub mod bloodthirsty;
 pub mod called;
+pub mod circle_ward;
+pub mod countering;
 pub mod enclosed;
 pub mod enraged;
 pub mod explosive;
@@ -17,6 +19,7 @@ pub mod parrying;
 pub mod regenerating;
 pub mod runic;
 pub mod scaled;
+pub mod shield_raised;
 pub mod tailwind;
 pub mod thorny;
 pub mod thrilled;

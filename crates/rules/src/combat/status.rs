@@ -134,6 +134,9 @@ pub struct ActiveStatus {
     wait: f32,
     #[serde(skip)]
     aura_wait: f32,
+    /// Seconds it has been there in a row, renewals included.
+    #[serde(skip)]
+    age: f32,
 }
 
 impl ActiveStatus {
@@ -182,10 +185,28 @@ pub struct Tick {
     pub aura: bool,
     pub damage_multiplier: f32,
     pub healing_multiplier: f32,
+    /// Cast that gave the status, to reduce what comes from a parried one.
+    pub cast: u32,
+}
+
+/// Seconds for which an enemy cast that has touched a character is remembered:
+/// longer than the parts of a spell go on.
+const CAST_MEMORY: f32 = 12.0;
+
+/// An enemy cast that has already touched the character.
+#[derive(Clone, Copy, Debug)]
+struct Met {
+    author: Entity,
+    cast: u32,
+    left: f32,
+    /// Share cut from its damage.
+    parried: f32,
 }
 
 #[derive(Component, Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Statuses {
+    #[serde(skip)]
+    met: Vec<Met>,
     active: Vec<ActiveStatus>,
     /// Statuses that cannot come back yet, with the seconds left.
     #[serde(skip)]
@@ -314,6 +335,7 @@ impl Statuses {
                 shield: dose.shield * giver.healing,
                 wait: def.every,
                 aura_wait: def.aura_every,
+                age: 0.0,
             });
             return Given::Added;
         };
@@ -344,6 +366,43 @@ impl Statuses {
             *weakest = new;
         }
         Given::Renewed
+    }
+
+    /// An enemy cast touches the character. The first one that arrives while
+    /// it waits for a blow is parried, and so is all the rest of that cast.
+    /// Returns whether it was parried just now.
+    pub(super) fn meet(&mut self, author: Entity, cast: u32) -> bool {
+        if self
+            .met
+            .iter()
+            .any(|met| met.author == author && met.cast == cast)
+        {
+            return false;
+        }
+        let parried = self
+            .active
+            .iter()
+            .map(|status| status.def.parries)
+            .fold(0.0, f32::max);
+        self.met.push(Met {
+            author,
+            cast,
+            left: CAST_MEMORY,
+            parried,
+        });
+        if parried <= 0.0 {
+            return false;
+        }
+        self.remove(|status| status.def.parries > 0.0);
+        true
+    }
+
+    /// Share cut from the damage of a cast.
+    pub(super) fn parried(&self, author: Entity, cast: u32) -> f32 {
+        self.met
+            .iter()
+            .find(|met| met.author == author && met.cast == cast)
+            .map_or(0.0, |met| met.parried)
     }
 
     pub(super) fn record_hit(&mut self, dose: Dose, hits: u8, within: f32) -> bool {
@@ -417,10 +476,18 @@ impl Statuses {
             pending.left -= seconds;
             pending.left > ALMOST
         });
+        self.met.retain_mut(|met| {
+            met.left -= seconds;
+            met.left > ALMOST
+        });
         let mut ticks = Vec::new();
         for status in &mut self.active {
             let elapsed = seconds.min(status.remaining);
             status.remaining -= seconds;
+            status.age += elapsed;
+            if status.def.longest > 0.0 && status.age >= status.def.longest - ALMOST {
+                status.remaining = 0.0;
+            }
             if !status.def.tick.is_empty() {
                 status.wait -= elapsed;
                 while status.wait <= ALMOST {
@@ -434,6 +501,7 @@ impl Statuses {
                             aura: false,
                             damage_multiplier: level.damage_multiplier,
                             healing_multiplier: level.healing_multiplier,
+                            cast: level.cast,
                         })
                     }));
                 }
@@ -451,6 +519,7 @@ impl Statuses {
                             aura: true,
                             damage_multiplier: level.damage_multiplier,
                             healing_multiplier: level.healing_multiplier,
+                            cast: level.cast,
                         })
                     }));
                 }
@@ -466,7 +535,9 @@ impl Statuses {
         let refused = &mut self.refused;
         self.active.retain(|status| {
             let goes = should_go(status);
-            if goes && status.def.immunity > 0.0 {
+            // With a longest time, only who has had all of it must rest.
+            let is_due = status.def.longest <= 0.0 || status.age >= status.def.longest - ALMOST;
+            if goes && is_due && status.def.immunity > 0.0 {
                 refused.push((status.def, status.def.immunity));
             }
             !goes
@@ -480,6 +551,7 @@ impl Statuses {
             && self.resistance.is_empty()
             && self.pending_hits.is_empty()
             && self.slow_uses.is_empty()
+            && self.met.is_empty()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &ActiveStatus> {

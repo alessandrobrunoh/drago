@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     control::Freedom,
-    definition::{School, StatusDef, Walk},
+    definition::{Control, School, StatusDef, Walk},
     effects::Cause,
     mana::Mana,
     shapes::Area,
@@ -294,11 +294,12 @@ pub fn check(
     let freedom = Freedom::of(statuses, shove);
     let def = spell.runic_def(rune);
     let leaps = def.motion.is_some();
-    if statuses.is_stunned() {
+    let despite = |control| def.even_while.contains(&control);
+    if statuses.is_stunned() && !despite(Control::Stun) {
         Err(Refusal::Stunned)
     } else if statuses.is_silenced() {
         Err(Refusal::Silenced)
-    } else if !freedom.cast {
+    } else if shove.is_some_and(Shove::is_forced) && !despite(Control::Shove) {
         Err(Refusal::Shoved)
     } else if leaps && !freedom.leap {
         Err(if statuses.is_rooted() {

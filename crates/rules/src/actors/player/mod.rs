@@ -111,6 +111,10 @@ pub enum PlayerCommand {
         weapon: Place,
         rune: Place,
     },
+    /// The key of a spell that lasts while held was let go.
+    ReleaseSpell {
+        spell: SpellId,
+    },
 }
 
 impl PlayerCommand {

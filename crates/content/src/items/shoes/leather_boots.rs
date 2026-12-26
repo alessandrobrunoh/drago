@@ -10,7 +10,7 @@ use drago_macros::item;
     magic_defence = 3.0,
     speed = 0.1,
     attack_speed = 0.05,
-    spells = [Sprint, Dodge, FrostField, Trip, OnTheTrail],
+    spells = [Dodge, Sprint, FrostField],
     recipe = [(Ore, 2), (Wood, 4)],
 )]
 pub struct LeatherBoots {}

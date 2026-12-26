@@ -156,8 +156,22 @@ pub(super) fn fly(
                         }
                         Some((who, field.position(who)?, field.radius(who)?))
                     });
-            let hits = sweep(from, to, width, pierces, candidates);
-            if (!pierces && !hits.is_empty()) || active.elapsed * speed >= def.range {
+            let mut hits = sweep(from, to, width, pierces, candidates);
+            // A raised shield takes the blow, and nobody behind it is reached.
+            let wall = hits.iter().position(|(_, who, _)| {
+                def.affects(Side::Hostile)
+                    && field.side(own, *who) == Some(Side::Hostile)
+                    && field.statuses(*who).is_some_and(|statuses| {
+                        statuses.iter().any(|status| status.def.stops_projectiles)
+                    })
+            });
+            if let Some(wall) = wall {
+                hits.truncate(wall + 1);
+            }
+            if wall.is_some()
+                || (!pierces && !hits.is_empty())
+                || active.elapsed * speed >= def.range
+            {
                 field.commands().entity(*entity).despawn();
             }
             for (distance, who, at) in hits {

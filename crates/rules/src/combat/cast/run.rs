@@ -158,7 +158,7 @@ pub(in crate::combat) fn run_spells(
             }
             let mut touched = field.touched(own, &area, single);
             // Who the step does nothing to must not take a place under the limit.
-            if spell.is_runic() {
+            if spell.is_runic() || def.max_targets > 0 {
                 touched.retain(|&(_, side)| step.effects.iter().any(|effect| effect.side == side));
             }
             touched.retain(|&(who, side)| {

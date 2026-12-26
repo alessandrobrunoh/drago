@@ -256,6 +256,18 @@ pub(crate) fn handle_commands(
                     queue.cast = Some((spell, Aim { point, ..aim }, CAST_BUFFER));
                 }
             }
+            PlayerCommand::ReleaseSpell { spell } => {
+                // A tap can come before the spell starts: then it never does.
+                if queue.cast.is_some_and(|(queued, ..)| queued == spell) {
+                    queue.cast = None;
+                }
+                let held = channel
+                    .filter(|channel| channel.spell == spell && spell.runic_def(channel.rune).held);
+                if let Some(held) = held {
+                    cancel_channel(&mut commands, entity, held, shove, &spells);
+                    cancelled.insert(entity);
+                }
+            }
             PlayerCommand::Attack(unit) => {
                 if unit != entity {
                     queue.walk = None;

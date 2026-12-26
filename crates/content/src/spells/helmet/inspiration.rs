@@ -8,6 +8,7 @@ use drago_macros::spell;
     mana = 0.0,
     targeting = Caster,
     look = Frost,
+    max_targets = 10,
     steps = [hit(circle(6.0), &[restore_mana(50.0)])],
 )]
 pub struct Inspiration {}

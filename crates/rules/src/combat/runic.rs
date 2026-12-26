@@ -181,11 +181,12 @@ pub(super) fn cap_targets(
     position: impl Fn(Entity) -> Option<Vec2>,
     health: impl Fn(Entity) -> Option<f32>,
 ) -> Vec<(Entity, Side)> {
-    if !spell.is_runic() {
+    // A runic spell and one with `max_targets` take only that many.
+    let cap = spell.def().max_targets;
+    if cap == 0 && !spell.is_runic() {
         return targets;
     }
 
-    let cap = spell.runic_cap();
     let origin = match shape {
         Shape::Cone { .. } | Shape::Line { .. } | Shape::Path { .. } => caster,
         Shape::Unit | Shape::Contact | Shape::Circle { .. } | Shape::Wall { .. } => center,

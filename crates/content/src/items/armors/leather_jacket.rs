@@ -9,7 +9,7 @@ use drago_macros::item;
     damage = 0.1,
     physical_defence = 6.0,
     magic_defence = 6.0,
-    spells = [Bloodthirst, Adrenaline, PatchUp, Caltrops, SmokeScreen],
+    spells = [CounterBeat, PatchUp, SmokeScreen],
     recipe = [(Ore, 3), (Wood, 8)],
 )]
 pub struct LeatherJacket {}

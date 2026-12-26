@@ -8,6 +8,7 @@ use drago_macros::spell;
     mana = 25.0,
     targeting = Caster,
     look = Rage,
+    max_targets = 10,
     steps = [hit(circle(4.0), &[purge(), inflict(Silenced)])],
 )]
 pub struct BattleRoar {}

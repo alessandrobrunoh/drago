@@ -716,7 +716,9 @@ fn use_spells(
             let targeting = def.targeting;
             let two_points = targeting == Targeting::TwoPoints;
             // Aimed with two points, casting at once takes a second press.
+            // What lasts while the key is down starts as it goes down.
             let starts_now = on_me.is_some()
+                || def.held
                 || targeting == Targeting::Caster
                 || settings.cast_mode == CastMode::Click
                     && (!two_points || aiming.0 == Some(spell) && anchor.0.is_some());
@@ -752,6 +754,12 @@ fn use_spells(
             let def = spell.runic_def(rune);
             let aim = anchored(def, pointer.aim(def), anchor.0);
             cast(spell, aim, &mut commands, &mut notices);
+        }
+        if keys.just_released(code)
+            && let Some(spell) = spell
+            && spell.def().held
+        {
+            commands.write(PlayerCommand::ReleaseSpell { spell });
         }
     }
     // The equipment, or the saddle, can change while a spell is being aimed.

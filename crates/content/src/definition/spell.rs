@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Dose, attack::ARMS, status::deals_damage};
+use super::{Control, Dose, attack::ARMS, status::deals_damage};
 
 /// What the caster aims at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -365,6 +365,10 @@ pub struct SpellDef {
     pub area_duration: f32,
     /// Optional lingering trail left behind a moving or expanding area.
     pub trail: Option<Trail>,
+    /// Channelled only as long as the key is held down.
+    pub held: bool,
+    /// Controls that do not keep from casting it: stun and shove only.
+    pub even_while: &'static [Control],
 }
 
 impl SpellDef {
@@ -423,9 +427,15 @@ impl SpellDef {
         trigger: Trigger::Timed,
         area_duration: 0.0,
         trail: None,
+        held: false,
+        even_while: &[],
     };
 
     pub(crate) const fn check(&self) {
+        assert!(
+            !self.held || self.channel > 0.0,
+            "a `held` spell needs the longest time of its `channel`"
+        );
         assert!(self.mana >= 0.0, "a spell cannot cost less than nothing");
         assert!(self.threat >= 0.0, "a spell cannot take threat away");
         assert!(

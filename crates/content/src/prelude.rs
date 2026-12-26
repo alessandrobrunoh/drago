@@ -239,6 +239,16 @@ pub const fn repeat<const COUNT: usize>(
     steps
 }
 
+/// All the steps moved ahead, towards where the spell is aimed.
+pub const fn ahead<const COUNT: usize>(mut steps: [Step; COUNT], tiles: f32) -> [Step; COUNT] {
+    let mut index = 0;
+    while index < COUNT {
+        steps[index] = steps[index].forward(tiles);
+        index += 1;
+    }
+    steps
+}
+
 /// One thing that flies up to the first character it touches.
 pub const fn projectile(speed: f32, width: f32) -> Delivery {
     fan(1, 0.0, speed, width)
