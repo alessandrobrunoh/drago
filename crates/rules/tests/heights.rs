@@ -33,6 +33,7 @@ fn terrace() -> Map {
             tile.set_stairs(Slope::X, FLOOR - 1 - step);
         }
     }
+    map.round_edges();
     map
 }
 

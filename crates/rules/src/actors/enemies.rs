@@ -113,7 +113,7 @@ pub(super) fn update_camps(
 /// Members stand in a circle around the camp, on free tiles of the same floor.
 fn home(map: &Map, camp: Vec2, slot: usize) -> Vec2 {
     let spot = tile_center(tile_of(camp + Vec2::from_angle(slot as f32 * 2.1) * 1.4));
-    if slot > 0 && map.is_walkable(tile_of(spot)) && !map.has_cliff(camp, spot) {
+    if slot > 0 && map.is_walkable(tile_of(spot)) && !map.has_barrier(camp, spot) {
         spot
     } else {
         camp

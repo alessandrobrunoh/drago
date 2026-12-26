@@ -12,7 +12,7 @@ const SIDE: usize = (PATH_RADIUS * 2 + 1) as usize;
 const STRAIGHT: u32 = 10;
 const DIAGONAL: u32 = 14;
 /// Room a walking character needs around its center.
-const CLEARANCE: f32 = 0.24;
+pub(super) const CLEARANCE: f32 = 0.24;
 
 const NEIGHBORS: [IVec2; 8] = [
     IVec2::new(1, 0),
@@ -49,15 +49,10 @@ pub fn find_path(map: &Map, from: Vec2, to: Vec2) -> Vec<Vec2> {
 fn has_room(map: &Map, at: Vec2) -> bool {
     let from = tile_of(at - CLEARANCE);
     let to = tile_of(at + CLEARANCE);
-    let is_whole = |a: IVec2, b: IVec2| a == b || map.is_joined(a, b);
-    let (right, left) = (IVec2::new(to.x, from.y), IVec2::new(from.x, to.y));
-    [from, right, left, to]
+    [from, IVec2::new(to.x, from.y), IVec2::new(from.x, to.y), to]
         .into_iter()
         .all(|tile| map.is_walkable(tile))
-        && is_whole(from, right)
-        && is_whole(from, left)
-        && is_whole(right, to)
-        && is_whole(left, to)
+        && map.is_whole(at, CLEARANCE)
 }
 
 /// Whether a character can step from a tile to one of its eight neighbors.

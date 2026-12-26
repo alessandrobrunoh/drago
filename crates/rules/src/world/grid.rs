@@ -1,4 +1,4 @@
-//! The whole map as compact data: two bytes per tile, about 1.5 MB in total.
+//! The whole map as compact data: three bytes per tile, about 2.3 MB in total.
 
 use bevy::prelude::*;
 
@@ -116,7 +116,8 @@ pub enum Slope {
 }
 
 /// Bits 0-1 zone, 2-3 ground, 4-7 prop (0 = none), 8-9 variant, 10 blocked,
-/// 11 void, 12-14 height, 15 stairs. Stairs keep their slope in the variant.
+/// 11 void, 12-14 height, 15 stairs, or a wall when the tile is also blocked.
+/// Stairs keep their slope in the variant.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tile(u16);
 
@@ -184,13 +185,24 @@ impl Tile {
         self.0 |= BLOCKED;
     }
 
+    /// Masonry that joins the walls of the tiles next to it.
+    pub fn is_wall(self) -> bool {
+        self.0 & (STAIRS | BLOCKED) == STAIRS | BLOCKED
+    }
+
+    pub fn build_wall(&mut self) {
+        self.set_height(self.height());
+        self.set_prop(None);
+        self.0 |= STAIRS | BLOCKED;
+    }
+
     /// Height of the ground, in steps. For stairs, of their lower side.
     pub fn height(self) -> u8 {
         ((self.0 & HEIGHT) >> 12) as u8
     }
 
     pub fn stairs(self) -> Option<Slope> {
-        (self.0 & STAIRS != 0).then(|| {
+        (self.0 & (STAIRS | BLOCKED) == STAIRS).then(|| {
             if self.variant() == 0 {
                 Slope::X
             } else {
@@ -201,10 +213,14 @@ impl Tile {
 
     /// Whether it is higher than the plain, stairs included.
     pub fn is_uneven(self) -> bool {
-        self.0 & (HEIGHT | STAIRS) != 0
+        self.height() > 0 || self.stairs().is_some()
     }
 
+    /// Whatever was built on the tile goes away.
     pub fn set_height(&mut self, height: u8) {
+        if self.is_wall() {
+            self.0 &= !BLOCKED;
+        }
         self.0 = (self.0 & !(HEIGHT | STAIRS)) | (u16::from(height & 0b111) << 12);
     }
 
@@ -242,6 +258,8 @@ impl Arena {
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct Map {
     tiles: Vec<Tile>,
+    /// See [`Map::round_edges`].
+    bends: Vec<i8>,
     pub start: Vec2,
     pub arena: Arena,
     pub camps: Vec<Camp>,
@@ -251,6 +269,7 @@ impl Map {
     pub(super) fn new(start: Vec2, arena: Arena) -> Self {
         Self {
             tiles: vec![Tile::default(); MAP_SIZE * MAP_SIZE],
+            bends: vec![0; MAP_SIZE * MAP_SIZE],
             start,
             arena,
             camps: Vec::new(),
@@ -261,6 +280,7 @@ impl Map {
     pub fn open(start: Vec2, arena: Arena) -> Self {
         let mut map = Self::new(start, arena);
         island::build(&mut map, 0);
+        map.round_edges();
         map
     }
 
@@ -282,7 +302,21 @@ impl Map {
     }
 
     pub fn memory(&self) -> usize {
-        self.tiles.len() * size_of::<Tile>()
+        self.tiles.len() * size_of::<Tile>() + self.bends.len()
+    }
+
+    pub(super) fn bend(&self, at: IVec2) -> i8 {
+        index(at).map_or(0, |index| self.bends[index])
+    }
+
+    pub(super) fn set_bend(&mut self, at: IVec2, bend: i8) {
+        if let Some(index) = index(at) {
+            self.bends[index] = bend;
+        }
+    }
+
+    pub(super) fn clear_bends(&mut self) {
+        self.bends.fill(0);
     }
 }
 
@@ -353,5 +387,20 @@ mod tests {
         }
         tile.set_height(0);
         assert!(!tile.is_uneven());
+    }
+
+    #[test]
+    fn walls_are_not_stairs() {
+        let mut tile = Tile::default();
+        tile.set_variant(1);
+        tile.set_height(2);
+        tile.build_wall();
+        assert!(tile.is_wall() && tile.is_blocked() && !tile.is_void());
+        assert_eq!((tile.stairs(), tile.height()), (None, 2));
+        assert_eq!((tile.prop(), tile.variant()), (None, 1));
+        tile.set_height(0);
+        assert!(!tile.is_wall() && !tile.is_blocked() && !tile.is_uneven());
+        tile.block();
+        assert!(!tile.is_wall());
     }
 }

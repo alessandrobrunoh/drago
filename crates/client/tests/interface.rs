@@ -376,6 +376,7 @@ fn a_click_on_high_ground_leads_up_the_stairs() {
             tile.set_stairs(Slope::X, low);
         }
     }
+    map.round_edges();
     game.click_text("Play");
     game.steps(5);
 

@@ -97,7 +97,7 @@ pub(in crate::actors) fn follow_orders(
         let is_out_of_reach = position.0.distance(target) > reach
             || match attack {
                 Some((spell, _)) => is_walled(&map, spell.def(), position.0, target),
-                None => map.has_cliff(position.0, target),
+                None => map.has_barrier(position.0, target),
             };
         if is_out_of_reach {
             let is_going = mover

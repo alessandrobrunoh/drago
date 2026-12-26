@@ -44,9 +44,10 @@ pub fn lock_aim(def: &SpellDef, from: Vec2, facing: Vec2, aim: Aim) -> LockedAim
     }
 }
 
-/// Whether a cliff keeps the spell away from who stands on the other side.
+/// Whether a cliff or a wall keeps the spell away from who stands on the other
+/// side.
 pub fn is_walled(map: &Map, def: &SpellDef, from: Vec2, to: Vec2) -> bool {
-    def.is_close() && map.has_cliff(from, to)
+    def.is_close() && map.has_barrier(from, to)
 }
 
 type Caster<'w, 's> = Query<

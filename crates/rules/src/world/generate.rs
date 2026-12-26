@@ -44,6 +44,7 @@ pub fn generate(seed: u64) -> Map {
     mountains::raise(&mut map, seed);
     place_camps(&mut map, seed);
     island::build(&mut map, seed);
+    map.round_edges();
     map
 }
 

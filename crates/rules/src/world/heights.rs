@@ -7,7 +7,8 @@
 use bevy::prelude::*;
 
 use super::{
-    grid::{Map, Slope, Tile, tile_of},
+    edges::BENDS_PER_FLOOR,
+    grid::{Map, Slope, Tile, tile_center, tile_of},
     iso::{self, STEP_HEIGHT},
 };
 
@@ -68,17 +69,60 @@ impl Tile {
 }
 
 impl Map {
-    /// Height of the ground at a position, in steps.
+    /// Height of the ground at a position, in steps. The edge of a floor is a
+    /// curve that goes among the middles of high and low tiles, not a line
+    /// along their sides.
     pub fn height(&self, at: Vec2) -> f32 {
-        self.tile_at(at)
-            .map_or(0.0, |tile| tile.height_at(at - at.floor()))
+        let Some(tile) = self.tile_at(at) else {
+            return 0.0;
+        };
+        if tile.stairs().is_some() {
+            return tile.height_at(at - at.floor());
+        }
+        let middle = tile_of(at);
+        if self.is_flat(middle) {
+            return tile.height().into();
+        }
+        f32::from(floor_of(self.floors(middle).at(at - at.floor())) * FLOOR)
+    }
+
+    /// Whether all the tiles of a rectangle are at one height, without stairs.
+    fn is_same(&self, from: IVec2, to: IVec2, height: u8) -> bool {
+        (from.y..=to.y).all(|y| {
+            (from.x..=to.x).all(|x| {
+                self.tile(IVec2::new(x, y))
+                    .is_none_or(|tile| tile.height() == height && tile.stairs().is_none())
+            })
+        })
+    }
+
+    /// Floors under a tile. Stairs count as the floor at their foot.
+    pub(super) fn floor(&self, at: IVec2) -> f32 {
+        self.tile(at)
+            .map_or(0.0, |tile| f32::from(tile.height() / FLOOR))
+    }
+
+    /// Floors under a tile, bent by [`Map::round_edges`].
+    fn bent(&self, at: IVec2) -> f32 {
+        self.floor(at) + f32::from(self.bend(at)) / BENDS_PER_FLOOR
+    }
+
+    /// Whether the ground is at a single height in the whole tile and right
+    /// around it.
+    pub fn is_flat(&self, at: IVec2) -> bool {
+        self.tile(at)
+            .is_none_or(|tile| self.is_same(at - 1, at + 1, tile.height()))
     }
 
     /// Whether higher ground stands between a position and who looks.
     pub fn is_covered(&self, at: Vec2) -> bool {
         // Two steps are as tall on the screen as a tile seen from corner to
         // corner.
-        self.height(at + 1.0) - self.height(at) >= f32::from(FLOOR) - 0.01
+        let height = self.height(at);
+        [0.25, 0.5, 0.75, 1.0].into_iter().any(|near| {
+            let rise = self.height(at + near) - height;
+            rise >= f32::from(FLOOR) * near - 0.01
+        })
     }
 
     /// Whether the ground goes on without a jump between two tiles that share a
@@ -100,17 +144,38 @@ impl Map {
         }
     }
 
-    /// Whether there is a jump in height on the straight line between two
-    /// points. Blows from close by do not cross it, arrows and magic do.
-    pub fn has_cliff(&self, from: Vec2, to: Vec2) -> bool {
+    /// Whether there is a wall or a jump in height on the straight line between
+    /// two points. Blows from close by do not cross it, arrows and magic do.
+    pub fn has_barrier(&self, from: Vec2, to: Vec2) -> bool {
         let steps = (from.distance(to) / 0.2).ceil().max(1.0) as i32;
         let mut last = self.height(from);
         (1..=steps).any(|step| {
-            let next = self.height(from.lerp(to, step as f32 / steps as f32));
+            let at = from.lerp(to, step as f32 / steps as f32);
+            let next = self.height(at);
             let jump = (next - last).abs();
             last = next;
-            jump > CLIFF
+            jump > CLIFF || self.tile_at(at).is_some_and(Tile::is_wall)
         })
+    }
+
+    /// Whether a character as wide as twice `reach` stands on one piece of
+    /// ground: a floor, or the slope of the stairs.
+    pub fn is_whole(&self, at: Vec2, reach: f32) -> bool {
+        let tile = tile_of(at);
+        if self.is_flat(tile) {
+            return true;
+        }
+        let [a, b, c, d] = [
+            Vec2::new(-1.0, -1.0),
+            Vec2::new(1.0, -1.0),
+            Vec2::new(-1.0, 1.0),
+            Vec2::new(1.0, 1.0),
+        ]
+        .map(|corner| self.height(at + corner * reach));
+        // Beside the stairs the corners are not on the same plane.
+        let is_plane = (a + d - b - c).abs() < 0.1;
+        let slope = a.max(b).max(c).max(d) - a.min(b).min(c).min(d);
+        is_plane && slope < CLIFF
     }
 
     /// Where a position on the ground is drawn.
@@ -140,32 +205,84 @@ impl Map {
     /// Drawing order of the ground of a tile when it stands in front of who
     /// walks behind it, at the bottom.
     pub fn depth_of_tile(&self, at: IVec2) -> f32 {
-        let height = self.tile(at).map_or(0, Tile::height);
+        let height = match self.tile(at) {
+            Some(tile) if tile.stairs().is_some() || self.is_flat(at) => tile.height().into(),
+            _ => inside(at).map(|spot| self.height(spot)).fold(0.0, f32::max),
+        };
         // A little before its back corner: whoever stands on it comes after.
-        iso::depth(at.as_vec2() - 0.2) + f32::from(height) * DEPTH_PER_STEP
+        iso::depth(at.as_vec2() - 0.2) + height * DEPTH_PER_STEP
     }
 
     /// Whether the picture of this tile covers lower ground behind it.
     pub fn is_rim(&self, at: IVec2) -> bool {
-        let Some(tile) = self.tile(at).filter(|tile| tile.is_uneven()) else {
-            return false;
-        };
-        let height = tile.corners().back;
-        [IVec2::NEG_X, IVec2::NEG_Y, IVec2::NEG_ONE]
-            .into_iter()
-            .filter_map(|offset| self.tile(at + offset))
-            .any(|other| other.corners().front < height)
+        !self.is_flat(at)
+            && inside(at).any(|spot| {
+                let height = self.height(spot);
+                [0.25, 0.5, 1.0]
+                    .into_iter()
+                    .any(|far| self.height(spot - far) < height - CLIFF)
+            })
     }
 
     /// Whether everything around a position is at its same height.
     pub fn is_level(&self, at: Vec2, reach: i32) -> bool {
         let middle = tile_of(at);
         let height = self.tile(middle).map_or(0, Tile::height);
-        square(reach).all(|offset| {
-            self.tile(middle + offset)
-                .is_none_or(|tile| tile.height() == height && tile.stairs().is_none())
-        })
+        self.is_same(middle - reach, middle + reach, height)
     }
+}
+
+/// A quantity known for a tile and its eight neighbors, that changes from one to
+/// the other without corners. Points are measured from the back corner of the
+/// tile.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Blend(pub [[f32; 3]; 3]);
+
+impl Blend {
+    /// How much each neighbor counts along one side of the tile.
+    fn parts(at: f32) -> [f32; 3] {
+        let (left, right) = ((1.0 - at).powi(2) / 2.0, at.powi(2) / 2.0);
+        [left, 1.0 - left - right, right]
+    }
+
+    /// How fast [`Blend::parts`] change.
+    fn changes(at: f32) -> [f32; 3] {
+        [at - 1.0, 1.0 - 2.0 * at, at]
+    }
+
+    fn sum(&self, across: [f32; 3], down: [f32; 3]) -> f32 {
+        let row = |row: &[f32; 3]| -> f32 { row.iter().zip(across).map(|(a, b)| a * b).sum() };
+        self.0.iter().zip(down).map(|(a, b)| row(a) * b).sum()
+    }
+
+    pub fn at(&self, inside: Vec2) -> f32 {
+        self.sum(Self::parts(inside.x), Self::parts(inside.y))
+    }
+
+    /// Direction in which it grows, longer where it grows faster.
+    pub fn slope(&self, inside: Vec2) -> Vec2 {
+        Vec2::new(
+            self.sum(Self::changes(inside.x), Self::parts(inside.y)),
+            self.sum(Self::parts(inside.x), Self::changes(inside.y)),
+        )
+    }
+}
+
+impl Map {
+    /// The floors on a tile and right around it, to ask for many points at once.
+    pub fn floors(&self, at: IVec2) -> Blend {
+        Blend([0, 1, 2].map(|y| [0, 1, 2].map(|x| self.bent(at + IVec2::new(x, y) - 1))))
+    }
+}
+
+/// Floor at a point, given what [`Map::floors`] tells there.
+pub fn floor_of(blend: f32) -> u8 {
+    (blend - 0.5).ceil().max(0.0) as u8
+}
+
+/// Points spread over a tile.
+fn inside(at: IVec2) -> impl Iterator<Item = Vec2> {
+    square(2).map(move |spot| tile_center(at) + spot.as_vec2() * 0.24)
 }
 
 /// Offsets of the tiles up to a distance, on each axis.
@@ -200,6 +317,7 @@ mod tests {
                     .set_stairs(Slope::X, FLOOR - 1 - step as u8);
             }
         }
+        map.round_edges();
         map
     }
 
@@ -227,8 +345,44 @@ mod tests {
         assert_eq!(map.height(Vec2::new(20.5, 11.5)), 1.5);
         assert_eq!(map.height(Vec2::new(21.5, 11.5)), 0.5);
         assert_eq!(map.height(Vec2::new(22.5, 11.5)), 0.0);
-        assert!(!map.has_cliff(Vec2::new(18.5, 11.5), Vec2::new(23.5, 11.5)));
-        assert!(map.has_cliff(Vec2::new(18.5, 15.5), Vec2::new(20.5, 15.5)));
+        assert!(!map.has_barrier(Vec2::new(18.5, 11.5), Vec2::new(23.5, 11.5)));
+        assert!(map.has_barrier(Vec2::new(18.5, 15.5), Vec2::new(20.5, 15.5)));
+    }
+
+    #[test]
+    fn the_edge_is_round_and_keeps_the_middle_of_each_tile() {
+        let map = terrace();
+        for y in 3..24 {
+            for x in 3..24 {
+                let at = IVec2::new(x, y);
+                let tile = map.tile(at).unwrap();
+                if tile.stairs().is_none() {
+                    let height = map.height(tile_center(at));
+                    assert_eq!(height, f32::from(tile.height()), "{at}");
+                    assert!(map.is_whole(tile_center(at), 0.24), "{at}");
+                }
+            }
+        }
+        // Straight along the sides, but the corners are cut.
+        assert_eq!(map.height(Vec2::new(5.05, 8.5)), 2.0);
+        assert_eq!(map.height(Vec2::new(4.95, 8.5)), 0.0);
+        assert_eq!(map.height(Vec2::new(5.05, 5.05)), 0.0);
+        assert_eq!(map.height(Vec2::new(19.95, 19.95)), 0.0);
+        // Nobody walks over the edge, nor off the side of the stairs.
+        assert!(!map.is_whole(Vec2::new(5.1, 8.5), 0.24));
+        assert!(!map.is_whole(Vec2::new(20.5, 13.0), 0.24));
+        assert!(map.is_whole(Vec2::new(20.5, 11.5), 0.24));
+        assert!(map.is_whole(Vec2::new(20.0, 11.5), 0.24));
+    }
+
+    #[test]
+    fn close_blows_do_not_cross_a_wall() {
+        let mut map = terrace();
+        let wall = IVec2::new(30, 30);
+        map.tile_mut(wall).unwrap().build_wall();
+        let middle = tile_center(wall);
+        assert!(map.has_barrier(middle - Vec2::X, middle + Vec2::X));
+        assert!(!map.has_barrier(middle + Vec2::X, middle + Vec2::X * 2.0));
     }
 
     #[test]

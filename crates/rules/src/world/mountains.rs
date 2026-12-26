@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use super::{
     grid::{Ground, Map, Slope, Zone, tile_center, tile_of},
     heights::{FLOOR, HIGHEST, square},
-    random::{Rng, layered_noise},
+    random::{Rng, noise},
 };
 use crate::config::WORLD_SIZE;
 
@@ -18,8 +18,6 @@ const TRIES: usize = 6;
 const MARGIN: f32 = 4.0;
 /// Narrowest strip between the edges of two floors: stairs and their landing.
 const TERRACE: i32 = 4;
-/// The floors are made of squares this wide.
-const BLOCK: i32 = 3;
 /// Stairs are this many tiles wide on each side of their middle.
 const HALF_STAIRS: i32 = 1;
 /// The hill that new players see from the start, whatever the seed.
@@ -136,23 +134,26 @@ impl Shape {
         Self::new(site.middle, site.radius as i32 + 2 * TERRACE, |_| true)
     }
 
-    /// A round shape with an irregular border, in one piece. It is made of
-    /// blocks, so that its walls go straight for a while.
+    /// A round shape with a few wide bumps, in one piece.
     fn blob(site: &Site, floor: u8, seed: u64, allowed: &Self) -> Self {
         let radius = site.radius * (1.0 - 0.25 * f32::from(floor));
-        // The blocks of each floor are one tile off those of the floor below,
-        // because two of them would leave more room than the stairs need.
-        let origin = site.middle - i32::from(floor);
         Self::new(site.middle, allowed.reach, |at| {
-            let block = (at - origin + BLOCK / 2).div_euclid(IVec2::splat(BLOCK));
-            let center = origin + block * BLOCK;
-            let bumps = layered_noise(seed, center.x as f32 / 7.0, center.y as f32 / 7.0);
-            let far = (block * BLOCK).as_vec2().length();
-            far + 1.0 < radius * (0.45 + bumps).min(1.0)
-                && square(BLOCK / 2).all(|offset| allowed.contains(center + offset))
+            let bumps = noise(seed, at.x as f32 / 8.0, at.y as f32 / 8.0);
+            let far = (at - site.middle).as_vec2().length();
+            allowed.contains(at) && far < radius * (0.65 + 0.7 * bumps).min(1.0)
         })
+        .smoothed()
+        .smoothed()
         .piece_around(site.middle)
         .without_holes()
+    }
+
+    /// Each tile does what most of those around it do: no thorns, no cracks.
+    fn smoothed(&self) -> Self {
+        Self::new(self.middle, self.reach, |at| {
+            let around = square(1).filter(|offset| self.contains(at + *offset));
+            around.count() >= 5
+        })
     }
 
     fn contains(&self, at: IVec2) -> bool {
@@ -170,7 +171,9 @@ impl Shape {
 
     fn shrunk(&self, by: i32) -> Self {
         Self::new(self.middle, self.reach, |at| {
-            square(by).all(|offset| self.contains(at + offset))
+            square(by)
+                .filter(|offset| offset.length_squared() <= by * (by + 1))
+                .all(|offset| self.contains(at + offset))
         })
     }
 
@@ -231,10 +234,12 @@ impl Flight {
     }
 
     fn fits(&self, shape: &Shape) -> bool {
-        let wide = -HALF_STAIRS..=HALF_STAIRS;
-        // One more tile on each side, or the mountain would cover the stairs.
+        // One more tile on each side: below, or the mountain would cover the
+        // stairs, and above, or its round edge would cut their corners.
         let with_sides = -HALF_STAIRS - 1..=HALF_STAIRS + 1;
-        wide.clone().all(|side| shape.contains(self.tile(0, side)))
+        with_sides
+            .clone()
+            .all(|side| shape.contains(self.tile(0, side)))
             && (1..=i32::from(FLOOR) + 1).all(|down| {
                 with_sides
                     .clone()

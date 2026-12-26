@@ -81,20 +81,28 @@ fn the_open_world_never_changes() {
             });
         }
     }
-    assert_eq!(print, 0x62A0_0C23_AEB3_9840);
+    assert_eq!(print, 0xF7A8_F2CF_5CAA_7F34);
 }
 
 #[test]
-fn the_map_takes_about_one_megabyte_and_a_half() {
-    assert!(MAP.memory() < 1_600_000);
+fn the_map_takes_little_more_than_two_megabytes() {
+    let memory = MAP.memory();
+    assert!(memory < 2_400_000, "{memory}");
 }
 
 #[test]
 fn the_island_is_the_same_for_both_teams() {
-    let opposite = |at: IVec2| (ISLAND.center * 2.0).as_ivec2() - IVec2::ONE - at;
+    // Each team sees the island of the other in a mirror.
     let mut land = 0;
     for at in square(MAP_SIZE).filter(|at| is_in_the_sky(tile_center(*at))) {
-        let (one, other) = (MAP.tile(at).unwrap(), MAP.tile(opposite(at)).unwrap());
+        let (one, other) = (MAP.tile(at).unwrap(), MAP.tile(at.yx()).unwrap());
+        assert_eq!(one.height(), other.height(), "{at}");
+        assert_eq!(one.is_wall(), other.is_wall(), "{at}");
+        let turned = other.stairs().map(|slope| match slope {
+            Slope::X => Slope::Y,
+            Slope::Y => Slope::X,
+        });
+        assert_eq!(one.stairs(), turned, "{at}");
         assert_eq!(one.is_void(), other.is_void(), "{at}");
         assert_eq!(one.ground(), other.ground(), "{at}");
         assert_eq!(one.prop(), other.prop(), "{at}");
@@ -120,6 +128,49 @@ fn each_tower_can_be_reached_from_both_bases() {
             }
         }
     }
+}
+
+#[test]
+fn the_tower_in_the_middle_is_captured_only_from_above() {
+    let middle = ISLAND.towers[1];
+    for angle in 0..32 {
+        let way = Vec2::from_angle(angle as f32 * std::f32::consts::TAU / 32.0);
+        let edge = MAP.height(middle + way * TOWER_RADIUS);
+        assert_eq!(edge, f32::from(FLOOR), "{way}");
+    }
+    for tower in [ISLAND.towers[0], ISLAND.towers[2]] {
+        assert_eq!(MAP.height(tower), 0.0);
+    }
+    // Each team climbs its own stairs, both in the same time.
+    let length = |base: Vec2| {
+        let mut from = base;
+        let mut length = 0.0;
+        while from.distance(middle) > TOWER_RADIUS {
+            let path = find_path(&MAP, from, middle + (base - middle).normalize() * 3.0);
+            assert!(!path.is_empty(), "stuck at {from}");
+            for to in path {
+                length += from.distance(to);
+                from = to;
+            }
+        }
+        length
+    };
+    let [blue, red] = ISLAND.bases.map(length);
+    assert!((blue - red).abs() < 1.5, "{blue} {red}");
+}
+
+#[test]
+fn ruins_leave_the_whole_island_open() {
+    let is_sky = |at: &IVec2| is_in_the_sky(tile_center(*at));
+    let tiles = reachable(ISLAND.bases[0], |_| true);
+    let walls = square(MAP_SIZE).filter(|at| MAP.tile(*at).unwrap().is_wall());
+    assert!((40..120).contains(&walls.count()));
+    let closed = square(MAP_SIZE)
+        .filter(is_sky)
+        .filter(|at| MAP.is_walkable(*at) && !tiles.contains(at));
+    // A tile or two may be behind trees, on the shore.
+    let closed: Vec<IVec2> = closed.collect();
+    assert!(closed.len() < 6, "{closed:?}");
 }
 
 #[test]
@@ -264,6 +315,17 @@ fn mountains_rise_in_the_open_world() {
 }
 
 #[test]
+fn round_edges_leave_the_middle_of_each_tile_where_it_was() {
+    let moved = square(MAP_SIZE).filter(|at| {
+        let tile = MAP.tile(*at).unwrap();
+        let height = f32::from(tile.height());
+        let middle = tile_center(*at);
+        tile.stairs().is_none() && (MAP.height(middle) != height || !MAP.is_whole(middle, 0.24))
+    });
+    assert_eq!(moved.collect::<Vec<_>>(), []);
+}
+
+#[test]
 fn all_the_high_ground_can_be_reached() {
     let tiles = reachable(MAP.start, |_| true);
     for at in all_tiles() {
@@ -289,7 +351,7 @@ fn characters_climb_the_stairs_and_go_around_the_cliffs() {
         // Beside the stairs there is a wall: the way up is still the stairs.
         let mut last = from;
         for to in path {
-            assert!(!MAP.has_cliff(last, to), "{last} {to}");
+            assert!(!MAP.has_barrier(last, to), "{last} {to}");
             last = to;
         }
         climbed += 1;

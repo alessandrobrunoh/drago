@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 
 pub mod chunks;
+mod edges;
 pub mod generate;
 pub mod grid;
 pub mod heights;
