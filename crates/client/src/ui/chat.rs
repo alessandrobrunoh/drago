@@ -129,10 +129,10 @@ fn understand(text: &str, channel: Channel) -> Option<SocialCommand> {
     let (first, rest) = text.split_once(' ').unwrap_or((text, ""));
     match first {
         "" => None,
-        "/invita" => Some(SocialCommand::Invite {
+        "/invite" | "/invita" => Some(SocialCommand::Invite {
             name: rest.trim().to_owned(),
         }),
-        "/esci" => Some(SocialCommand::LeaveParty),
+        "/leave" | "/esci" => Some(SocialCommand::LeaveParty),
         _ => Some(SocialCommand::Say {
             channel,
             text: text.to_owned(),
@@ -232,7 +232,7 @@ fn spawn_field(chat_box: &mut ChildSpawnerCommands, atlas: &Atlas, chat: &Chat) 
         ));
     chat_box.spawn(label(
         atlas,
-        "Tab: canale    Invio: manda    /invita Nome",
+        "Tab: canale    Invio: manda    /invite Nome",
         17.0,
         MUTED,
     ));
@@ -246,13 +246,15 @@ mod tests {
     fn some_words_are_orders() {
         let world = |text| understand(text, Channel::World);
         assert_eq!(world("   "), None);
-        assert_eq!(
-            world("/invita  Anna "),
-            Some(SocialCommand::Invite {
-                name: "Anna".to_owned()
-            })
-        );
-        assert_eq!(world("/esci"), Some(SocialCommand::LeaveParty));
+        for text in ["/invite Anna", "/invita  Anna "] {
+            let invite = SocialCommand::Invite {
+                name: "Anna".to_owned(),
+            };
+            assert_eq!(world(text), Some(invite));
+        }
+        for text in ["/leave", "/esci"] {
+            assert_eq!(world(text), Some(SocialCommand::LeaveParty));
+        }
         assert_eq!(
             understand(" ciao a tutti ", Channel::Party),
             Some(SocialCommand::Say {

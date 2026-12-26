@@ -12,7 +12,11 @@ pub use animate::Visual;
 
 use bevy::prelude::*;
 
-use super::{DrawSet, atlas::Frame, frames};
+use super::{
+    DrawSet,
+    atlas::{Frame, Sheet},
+    frames,
+};
 use crate::{actors::ActorKind, state::AppState};
 use animate::{animate, read_events};
 use attached::{place_shadows, show_weapon, update_auras, update_bars, update_stars};
@@ -77,6 +81,33 @@ pub fn height(kind: ActorKind) -> f32 {
     match kind {
         ActorKind::Dragon => 72.0,
         _ => 34.0,
+    }
+}
+
+/// How to show the face of a character inside a small square.
+pub struct Portrait {
+    pub sheet: Sheet,
+    pub frame: &'static Frame,
+    /// Pixels of the interface for each pixel of the picture.
+    pub zoom: f32,
+    /// Pixel of the frame that goes in the middle of the square.
+    pub middle: Vec2,
+}
+
+pub fn portrait(kind: ActorKind) -> Portrait {
+    let (sheet, zoom, face) = match kind {
+        ActorKind::Dragon => (Sheet::Dragon, 1.5, 30.0),
+        ActorKind::Player => (Sheet::Characters, 3.0, 24.0),
+        ActorKind::Goblin => (Sheet::Characters, 3.0, 20.0),
+        ActorKind::Archer | ActorKind::Shaman => (Sheet::Characters, 3.0, 22.0),
+    };
+    // Standing, seen from the front.
+    let frame = frame_of(kind, 0, 0);
+    Portrait {
+        sheet,
+        frame,
+        zoom,
+        middle: Vec2::new(frame.ax.into(), f32::from(frame.ay) - face),
     }
 }
 

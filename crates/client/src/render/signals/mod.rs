@@ -11,7 +11,7 @@ use bevy::{camera::visibility::NoFrustumCulling, prelude::*, sprite_render::Alph
 use super::{DrawSet, Drawn};
 use crate::{
     actors::{
-        Allegiance,
+        ActorKind, Allegiance,
         dragon::{DragonPhase, DragonState},
         player::Order,
         side_of,
@@ -26,11 +26,12 @@ use crate::{
     config::{DRAGON_RESPAWN, DRAGON_WARNING},
     input::{Aiming, Pointer},
     online::LocalPlayer,
+    selection::Selection,
     state::AppState,
     world::{grid::Map, island::is_in_the_sky, iso::LAYER_GROUND_SIGNAL},
 };
 use rows::Rows;
-use warnings::{Coming, DANGER, RING, TARGET, add_battlefield, add_preview, circle};
+use warnings::{Coming, DANGER, RING, SELECTED, TARGET, add_battlefield, add_preview, circle};
 
 /// Seconds of light left on an area after a hit.
 const FLASH: f32 = 0.22;
@@ -125,12 +126,12 @@ type Casters<'w, 's> = Query<'w, 's, (Entity, &'static Casting, &'static Drawn),
 fn draw_signals(
     (map, dragon, battle): (Res<Map>, Res<DragonState>, Res<Battle>),
     flashes: Res<Flashes>,
-    aiming: Res<Aiming>,
-    pointer: Res<Pointer>,
+    (aiming, pointer, selection): (Res<Aiming>, Res<Pointer>, Res<Selection>),
     player: Single<(Allegiance, &Drawn, Option<&Order>), With<LocalPlayer>>,
     casters: Casters,
     spells: Query<&ActiveSpell>,
     characters: Query<&Drawn>,
+    bodies: Query<(&Drawn, &ActorKind)>,
     stances: Query<Allegiance>,
     mesh: Single<&Mesh2d, With<SignalMesh>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -161,17 +162,23 @@ fn draw_signals(
             progress: 1.0 - left / (DRAGON_RESPAWN - DRAGON_WARNING),
         });
     }
-    if let Some(&Order::Attack(enemy)) = order
-        && let Ok(drawn) = characters.get(enemy)
-    {
-        signals.push(Signal {
-            area: circle(drawn.0, RING),
-            color: TARGET,
-            fill: 0.0,
-            border: 0.8,
-            progress: 0.0,
-        });
-    }
+    let mut add_ring = |around: Option<Entity>, color: LinearRgba, border: f32| {
+        if let Some((drawn, kind)) = around.and_then(|entity| bodies.get(entity).ok()) {
+            signals.push(Signal {
+                area: circle(drawn.0, RING.max(kind.def().radius)),
+                color,
+                fill: 0.0,
+                border,
+                progress: 0.0,
+            });
+        }
+    };
+    let target = match order {
+        Some(&Order::Attack(enemy)) => Some(enemy),
+        _ => None,
+    };
+    add_ring(target, TARGET, 0.8);
+    add_ring(selection.0.filter(|_| selection.0 != target), SELECTED, 0.7);
     for (caster, casting, drawn) in &casters {
         let def = casting.spell.def();
         let coming = Coming {

@@ -1,14 +1,21 @@
 //! Mouse and keyboard. The rest of the game receives only [`PlayerCommand`]s.
 
-use bevy::{ecs::system::SystemParam, picking::hover::HoverMap, prelude::*, window::PrimaryWindow};
+use bevy::{
+    ecs::system::SystemParam,
+    input::mouse::{AccumulatedMouseScroll, MouseScrollUnit},
+    picking::hover::HoverMap,
+    prelude::*,
+    window::PrimaryWindow,
+};
 
 use crate::{
-    actors::{ActorKind, Allegiance, player::PlayerCommand, side_of},
+    actors::{ActorKind, Allegiance, Stance, player::PlayerCommand, side_of},
     battle::Team,
     combat::{
         cast::{Aim, Cooldowns},
         damage::{Dead, Shielded},
         definition::{Side, Targeting},
+        mana::Mana,
         spells::SpellId,
     },
     config::CAST_BUFFER,
@@ -18,7 +25,8 @@ use crate::{
         inventory::{Inventory, SpellKey},
     },
     online::LocalPlayer,
-    render::{DrawSet, Drawn, atlas::Frame, frames, snapped, sprites::height},
+    render::{Closeness, DrawSet, Drawn, atlas::Frame, frames, snapped, sprites::height},
+    selection::Selection,
     settings::{CastMode, Settings},
     state::AppState,
     ui::{chat::is_not_writing, settings::SettingsWindow},
@@ -31,6 +39,8 @@ const REPEAT: f32 = 0.05;
 const TOLERANCE: f32 = 5.0;
 /// Pixels within which an aimed spell finds a target on its own.
 const ASSISTANCE: f32 = TILE_WIDTH * 2.0;
+/// Screen pixels on a touchpad that are worth one notch of the wheel.
+const SWIPE: f32 = 80.0;
 
 const KEYS: [(KeyCode, SpellKey); 6] = [
     (KeyCode::KeyQ, SpellKey::Q),
@@ -53,6 +63,8 @@ pub struct Pointer {
     pub is_on_interface: bool,
     /// Enemy right under the mouse.
     pub enemy: Option<Entity>,
+    /// Whoever is right under the mouse, friend or enemy, but not oneself.
+    pub character: Option<Entity>,
     /// Characters that a spell cast now would take.
     hostile: Option<Entity>,
     allied: Option<Entity>,
@@ -103,7 +115,7 @@ impl Plugin for InputPlugin {
                 Update,
                 (
                     read_pointer,
-                    (use_spells.run_if(is_not_writing), use_mouse)
+                    (use_spells.run_if(is_not_writing), use_mouse, use_wheel)
                         .chain()
                         .run_if(|window: Res<SettingsWindow>| !window.is_open),
                 )
@@ -131,9 +143,18 @@ impl Targets<'_, '_> {
     /// Character of the wanted side nearest to the mouse, with its distance.
     fn nearest(&self, mouse: Vec2, side: Side) -> Option<(Entity, f32)> {
         let me = self.player.single().ok()?;
+        self.nearest_of(mouse, |other| side_of(me.into(), other) == side)
+    }
+
+    fn nearest_other(&self, mouse: Vec2) -> Option<(Entity, f32)> {
+        let me = Stance::from(self.player.single().ok()?);
+        self.nearest_of(mouse, |other| other.entity() != me.entity())
+    }
+
+    fn nearest_of(&self, mouse: Vec2, is_wanted: impl Fn(Stance) -> bool) -> Option<(Entity, f32)> {
         self.characters
             .iter()
-            .filter(|(other, ..)| side_of(me.into(), (*other).into()) == side)
+            .filter(|(other, ..)| is_wanted((*other).into()))
             .map(|((entity, ..), kind, drawn)| {
                 let half = if *kind == ActorKind::Dragon {
                     39.0
@@ -206,6 +227,7 @@ fn read_pointer(
         return;
     }
     pointer.enemy = within(enemy, TOLERANCE);
+    pointer.character = within(targets.nearest_other(mouse), TOLERANCE);
     pointer.item = targets.item(mouse);
     let chest: &Frame = &frames::CHEST[0][0];
     pointer.is_on_chest = chest
@@ -220,6 +242,7 @@ type SpellOwner<'w, 's> = Single<
     (
         &'static Inventory,
         &'static Cooldowns,
+        &'static Mana,
         Has<Dead>,
         Has<Shielded>,
         Has<Team>,
@@ -236,7 +259,7 @@ fn use_spells(
     mut commands: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
 ) {
-    let (inventory, cooldowns, is_dead, is_shielded, is_in_battle) = *player;
+    let (inventory, cooldowns, mana, is_dead, is_shielded, is_in_battle) = *player;
     if is_dead || keys.just_pressed(KeyCode::Escape) {
         aiming.0 = None;
         return;
@@ -258,6 +281,8 @@ fn use_spells(
                 notices.write(Notice("Esci dalla base per lanciare le spell"));
             } else if cooldowns.remaining(spell) > CAST_BUFFER {
                 notices.write(Notice("Spell in ricarica"));
+            } else if !mana.affords(spell) {
+                notices.write(Notice("Mana insufficiente"));
             } else if starts_now {
                 aiming.0 = None;
                 cast(spell, &pointer, &mut commands, &mut notices);
@@ -297,6 +322,24 @@ fn cast(
     }
 }
 
+/// Up is closer, down is farther.
+fn use_wheel(
+    scroll: Res<AccumulatedMouseScroll>,
+    pointer: Res<Pointer>,
+    mut closeness: ResMut<Closeness>,
+) {
+    let turned = scroll.delta.y;
+    if turned == 0.0 || pointer.is_on_interface {
+        return;
+    }
+    closeness.add(match scroll.unit {
+        // A slow notch is worth only a tenth of a line on macOS, a fast one many.
+        MouseScrollUnit::Line if cfg!(target_os = "macos") => turned.signum(),
+        MouseScrollUnit::Line => turned.clamp(-1.0, 1.0),
+        MouseScrollUnit::Pixel => turned / SWIPE,
+    });
+}
+
 #[derive(Default)]
 struct Held {
     since: f32,
@@ -311,6 +354,7 @@ fn use_mouse(
     chest: Res<Chest>,
     player: Single<(Has<Dead>, Has<AtChest>), With<LocalPlayer>>,
     mut aiming: ResMut<Aiming>,
+    mut selection: ResMut<Selection>,
     mut held: Local<Held>,
     mut commands: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
@@ -352,9 +396,13 @@ fn use_mouse(
             } else {
                 notices.write(Notice("La cassa si apre solo quando il drago è sconfitto"));
             }
+        } else if left {
+            // On the empty ground nobody is selected any more.
+            selection.0 = pointer.character;
         } else if let Some(enemy) = pointer.enemy {
+            selection.0 = Some(enemy);
             commands.write(PlayerCommand::Attack(enemy));
-        } else if right {
+        } else {
             held.is_walking = true;
             held.since = 0.0;
             clicks.write(Clicked(ground));

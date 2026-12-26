@@ -5,6 +5,7 @@ use drago_macros::spell;
     name = "Grido di guerra",
     cooldown = 25.0,
     cast_time = INSTANT,
+    mana = 20.0,
     targeting = Caster,
     look = Rage,
     steps = [hit(Shape::Unit, &[grant(Enraged)])],

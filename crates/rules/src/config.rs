@@ -50,6 +50,9 @@ pub const STUN_IMMUNITY: f32 = 3.0;
 pub const COMBAT_TIME: f32 = 10.0;
 /// Share of the maximum health that a player recovers each second in peace.
 pub const HEALTH_PER_SECOND: f32 = 0.03;
+/// Mana that comes back each second, while fighting and in peace.
+pub const MANA_IN_COMBAT: f32 = 3.5;
+pub const MANA_IN_PEACE: f32 = 12.0;
 
 /// Letters in a message.
 pub const LONGEST_MESSAGE: usize = 120;

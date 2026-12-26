@@ -5,6 +5,7 @@ use drago_macros::player;
     key = "player",
     name = "Avventuriero",
     health = 1000.0,
+    mana = 200.0,
     power = 1.0,
     speed = 4.0
 )]

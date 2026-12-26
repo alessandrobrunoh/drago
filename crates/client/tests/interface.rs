@@ -12,7 +12,8 @@ use bevy::{
     input::{
         ButtonState,
         keyboard::{Key, KeyboardInput},
-        mouse::MouseButtonInput,
+        mouse::{MouseButtonInput, MouseScrollUnit, MouseWheel},
+        touch::TouchPhase,
     },
     log::LogPlugin,
     prelude::*,
@@ -26,9 +27,9 @@ use bevy_replicon::prelude::FromClient;
 use common::{ARENA, Game, START};
 use drago_client::{
     ClientPlugin, RulesPlugin,
-    actors::{ActorKind, Facing, Player, Position},
+    actors::{ActorKind, Facing, Player, Position, player::Order},
     battle::{Battle, Phase, Score, Standing, Standings, Team},
-    combat::{cast::Cooldowns, spells::SpellId},
+    combat::{cast::Cooldowns, mana::Mana, spells::SpellId},
     config::TICKS_PER_SECOND,
     input::Aiming,
     items::{
@@ -38,12 +39,15 @@ use drago_client::{
     },
     net::Online,
     online::ServerAddress,
+    render::Zoom,
+    selection::Selection,
     settings::{CastMode, Settings},
-    social::{Channel, Roster, SocialCommand},
+    social::{Channel, Companion, Companions, Party, Roster, SocialCommand},
     state::AppState,
     ui::{
         inventory::{InventoryWindow, ItemSlot},
         minimap::Minimap,
+        party::PartyWindow,
         settings::SettingsWindow,
     },
     world::grid::{Map, Prop, Slope, tile_center, tile_of},
@@ -138,6 +142,7 @@ trait Hands {
     fn button(&mut self, button: MouseButton, state: ButtonState);
     fn click(&mut self, at: Vec2, button: MouseButton);
     fn drag(&mut self, from: Vec2, to: Vec2);
+    fn wheel(&mut self, notches: i32);
     fn key(&mut self, key: KeyCode, state: ButtonState);
     fn press(&mut self, key: KeyCode);
     fn write(&mut self, text: &str);
@@ -201,6 +206,22 @@ impl Hands for Game {
             self.point(from.lerp(to, part));
         }
         self.button(MouseButton::Left, ButtonState::Released);
+    }
+
+    /// Up when positive. Then the camera has the time to stop.
+    fn wheel(&mut self, notches: i32) {
+        let window = self.window();
+        for _ in 0..notches.abs() {
+            self.send(MouseWheel {
+                unit: MouseScrollUnit::Line,
+                x: 0.0,
+                y: notches.signum() as f32,
+                window,
+                phase: TouchPhase::Moved,
+            });
+            self.steps(2);
+        }
+        self.seconds(0.6);
     }
 
     fn shows(&mut self, text: &str) -> bool {
@@ -473,6 +494,48 @@ fn a_held_button_walks_while_a_spell_is_aimed_and_after_it() {
 }
 
 #[test]
+fn the_wheel_moves_the_camera_and_clicks_still_land_where_they_should() {
+    let mut game = start_playing();
+    let player = game.player();
+    let interface = game.resource::<UiScale>().0;
+    let goal = START + Vec2::new(3.0, -1.0);
+    let middle = game.on_screen(START);
+    game.point(middle);
+    let usual = game.on_screen(goal).distance(middle);
+
+    game.wheel(20);
+    let near = game.on_screen(goal).distance(game.on_screen(START));
+    assert!((near / usual - 2.0).abs() < 0.02, "{near} and {usual}");
+    game.wheel(-20);
+    let far = game.on_screen(goal).distance(game.on_screen(START));
+    assert!((far / usual - 2.0 / 3.0).abs() < 0.02, "{far} and {usual}");
+    assert_eq!(game.resource::<UiScale>().0, interface);
+
+    let spot = game.on_screen(goal);
+    game.click(spot, MouseButton::Right);
+    game.seconds(1.5);
+    let position = game.get::<Position>(player).0;
+    assert!(position.distance(goal) < 0.3, "{position} is not {goal}");
+
+    // Over a window, or behind the settings, the wheel is not for the world.
+    let zoom = *game.resource::<Zoom>();
+    game.press(KeyCode::KeyI);
+    let slot = game.slot(Place::Bag(0));
+    game.point(slot);
+    game.wheel(1);
+    assert_eq!(*game.resource::<Zoom>(), zoom);
+    game.press(KeyCode::KeyI);
+    game.point(middle);
+    game.press(KeyCode::Escape);
+    assert!(game.resource::<SettingsWindow>().is_open);
+    game.wheel(1);
+    assert_eq!(*game.resource::<Zoom>(), zoom);
+    game.press(KeyCode::Escape);
+    game.wheel(1);
+    assert_ne!(*game.resource::<Zoom>(), zoom);
+}
+
+#[test]
 fn a_click_on_an_enemy_attacks_it_until_it_falls() {
     let mut game = start_playing();
     let enemy = game.dummy(ActorKind::Goblin, START + Vec2::new(4.0, 0.0));
@@ -481,6 +544,123 @@ fn a_click_on_an_enemy_attacks_it_until_it_falls() {
     game.click(spot, MouseButton::Right);
     game.seconds(4.0);
     assert!(game.health(enemy) < 180.0, "{}", game.health(enemy));
+}
+
+#[test]
+fn a_left_click_selects_without_attacking() {
+    let mut game = start_playing();
+    let me = game.player();
+    let place = START + Vec2::new(4.0, 0.0);
+    let enemy = game.dummy(ActorKind::Goblin, place);
+    let other = game.guest(7, START + Vec2::new(0.0, 4.0));
+    game.steps(3);
+    assert!(game.shows("Avventuriero") && game.shows("200 / 200"));
+
+    let body = Vec2::new(0.0, 30.0);
+    let spot = game.on_screen(place) - body;
+    game.click(spot, MouseButton::Left);
+    assert_eq!(game.resource::<Selection>().0, Some(enemy));
+    assert!(game.shows("Goblin") && game.shows("250 / 250"));
+    game.seconds(1.0);
+    assert_eq!(game.get::<Order>(me), Order::None);
+    assert_eq!(game.get::<Position>(me).0, START);
+
+    // Another person too, without starting a fight.
+    let spot = game.on_screen(START + Vec2::new(0.0, 4.0)) - body;
+    game.click(spot, MouseButton::Left);
+    assert_eq!(game.resource::<Selection>().0, Some(other));
+    assert!(game.shows("Ospite 7"));
+    assert_eq!(game.get::<Order>(me), Order::None);
+
+    // Oneself is like the empty ground: nobody is selected any more.
+    let spot = game.on_screen(START) - body;
+    game.click(spot, MouseButton::Left);
+    assert_eq!(game.resource::<Selection>().0, None);
+
+    // The right button selects too, until the enemy falls.
+    let spot = game.on_screen(place) - body;
+    game.click(spot, MouseButton::Right);
+    assert_eq!(game.resource::<Selection>().0, Some(enemy));
+    assert_eq!(game.get::<Order>(me), Order::Attack(enemy));
+    game.set_health(enemy, 0.0);
+    game.steps(5);
+    assert_eq!(game.resource::<Selection>().0, None);
+}
+
+#[test]
+fn without_mana_the_key_says_so() {
+    let mut game = start_playing();
+    let me = game.player();
+    game.set(
+        me,
+        Mana {
+            current: 1.0,
+            ..default()
+        },
+    );
+    game.press(KeyCode::KeyE);
+    assert!(game.shows("Mana insufficiente"));
+    assert_eq!(game.resource::<Aiming>().0, None);
+    game.seconds(0.5);
+    assert!(game.get::<Cooldowns>(me).is_ready(SpellId::Whirlwind));
+}
+
+#[test]
+fn the_party_window_goes_where_it_is_dragged() {
+    let mut game = start_online();
+    let me = game.player();
+    let world = game.app.world_mut();
+    let window = world
+        .query_filtered::<Entity, With<PartyWindow>>()
+        .single(world)
+        .unwrap();
+    let is_shown = |game: &Game| game.get::<InheritedVisibility>(window).get();
+    assert!(!is_shown(&game), "nobody else is there");
+
+    game.set(me, Party(1));
+    let companion = |name: &str, health| Companion {
+        name: name.to_owned(),
+        health,
+        position: START,
+    };
+    game.resource_mut::<Companions>().0 = vec![companion("Anna", 1.0), companion("Bruno", 0.5)];
+    game.steps(3);
+    assert!(is_shown(&game));
+    for text in ["Gruppo (3/5)", "Anna", "Bruno"] {
+        assert!(game.shows(text), "{text} is on the screen");
+    }
+
+    let before = area(&game, window);
+    let way = Vec2::new(300.0, 200.0);
+    let hold = before.min + Vec2::new(20.0, 60.0);
+    game.drag(hold, hold + way);
+    game.steps(2);
+    let after = area(&game, window);
+    assert!(after.min.distance(before.min + way) < 2.0, "{after:?}");
+    let kept = game.resource::<Settings>().party_window.as_vec2();
+    assert!(kept.distance(after.min) < 2.0, "{kept}");
+
+    // It never leaves the screen, not even in part.
+    let hold = after.min + Vec2::new(20.0, 60.0);
+    game.drag(hold, Vec2::new(1275.0, 715.0));
+    game.steps(2);
+    let corner = area(&game, window);
+    assert!(
+        corner.max.cmple(Vec2::new(1280.5, 720.5)).all(),
+        "{corner:?}"
+    );
+    // From there it comes back at once.
+    let hold = corner.min + Vec2::new(20.0, 60.0);
+    game.drag(hold, hold - way);
+    game.steps(2);
+    let back = area(&game, window);
+    assert!(back.min.distance(corner.min - way) < 2.0, "{back:?}");
+
+    game.click_text("Esci");
+    assert_eq!(game.resource::<Asked>().0, [SocialCommand::LeaveParty]);
+    game.app.world_mut().entity_mut(me).remove::<Party>();
+    game.steps(3);
+    assert!(!is_shown(&game));
 }
 
 #[test]

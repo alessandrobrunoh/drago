@@ -1,6 +1,6 @@
 //! How much work a full battle is for the server.
 //!
-//! `cargo test --release --test online -- --ignored --nocapture full_battle`
+//! `cargo test --release -p drago-client --test online -- --ignored --nocapture full_battle`
 
 use std::time::{Duration, Instant};
 
@@ -11,6 +11,7 @@ use drago_client::{
     combat::{
         cast::{Aim, Cooldowns},
         damage::Health,
+        mana::Mana,
         spells::SpellId,
     },
     world::island::ISLAND,
@@ -60,6 +61,7 @@ fn full_battle() {
                 let player = find(&mut net.server, id).expect("in the battle");
                 let world = net.server.world_mut();
                 world.get_mut::<Cooldowns>(player).unwrap().clear();
+                world.entity_mut(player).insert(Mana::default());
                 let mut health = world.get_mut::<Health>(player).unwrap();
                 health.current = health.max;
             }

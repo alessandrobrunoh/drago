@@ -5,6 +5,7 @@ use drago_macros::spell;
     name = "Pioggia di frecce",
     cooldown = 9.0,
     cast_time = NORMAL,
+    mana = 15.0,
     targeting = Ground,
     range = 8.0,
     look = Arrow,

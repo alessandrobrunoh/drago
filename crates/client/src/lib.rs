@@ -15,6 +15,7 @@ pub mod audio;
 pub mod input;
 pub mod online;
 pub mod render;
+pub mod selection;
 pub mod settings;
 pub mod ui;
 
@@ -29,6 +30,7 @@ impl Plugin for ClientPlugin {
             online::OnlinePlugin,
             render::RenderPlugin,
             input::InputPlugin,
+            selection::SelectionPlugin,
             ui::InterfacePlugin,
         ));
     }
