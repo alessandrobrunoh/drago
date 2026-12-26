@@ -4,6 +4,7 @@ use drago_macros::material;
     key = "iron",
     name = "Ferro",
     tier = 2,
-    source = Ore
+    source = Ore,
+    needs_tool = 1
 )]
 pub struct Iron {}

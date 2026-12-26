@@ -15,6 +15,7 @@ use drago_client::{
         Mover, Position,
         dragon::{Dragon, DragonPhase, DragonState},
         player::{Order, PlayerCommand},
+        threat::Prey,
     },
     battle::{Battle, Phase, Standings, Team},
     combat::{
@@ -31,7 +32,7 @@ use drago_client::{
     },
     mounts::{Calling, Near, Parked, Riding},
     net::{Controller, Online},
-    online::ConnectionProblem,
+    online::{ConnectionProblem, LeaveGame},
     social::{Channel, Companions, Party, Roster, SocialCommand},
     state::AppState,
     world::island::{ISLAND, is_in_the_sky},
@@ -285,6 +286,22 @@ fn two_people_fight_the_same_dragon() {
             net.people.iter_mut().all(|person| health(person) < before)
         });
     }
+    // Each screen knows the target by its own entity for that player.
+    net.until("both see whom the dragon attacks", |net| {
+        let dragon = only::<Dragon>(&mut net.server).unwrap();
+        let target = net.server.world().get::<Prey>(dragon).unwrap().0;
+        let Some(id) = [1, 2]
+            .into_iter()
+            .find(|&id| target.is_some() && find(&mut net.server, id) == target)
+        else {
+            return false;
+        };
+        net.people.iter_mut().all(|person| {
+            let dragon = person.only::<Dragon>().unwrap();
+            let target = person.player(id);
+            target.is_some() && person.get::<Prey>(dragon) == Some(&Prey(target))
+        })
+    });
 
     // Anna closes the game in the middle of the fight: Bruno goes on.
     net.people.remove(anna);
@@ -650,6 +667,37 @@ fn who_is_not_fighting_leaves_at_once() {
     net.until("Anna is gone", |net| find(&mut net.server, 1).is_none());
     net.until("Bruno is alone", |net| {
         net.people[bruno - 1].player(1).is_none()
+    });
+}
+
+#[test]
+fn who_goes_back_to_the_menu_says_goodbye() {
+    let mut net = Network::new();
+    let anna = net.join(1, START);
+    net.join(2, START + Vec2::X);
+    net.people[anna].0.world_mut().write_message(LeaveGame);
+    let wait = net.until("Anna is gone", |net| find(&mut net.server, 1).is_none());
+    // Without a goodbye the server waits much longer before giving up.
+    assert!(wait < Duration::from_secs(3), "{wait:?}");
+    net.until("back to the menu", |net| state(net, anna) == AppState::Menu);
+    let person = &mut net.people[anna];
+    // It was not a problem.
+    let problem = person.0.world().resource::<ConnectionProblem>();
+    assert_eq!(problem.0, None);
+    assert!(person.player(1).is_none() && person.player(2).is_none());
+
+    // And the way is free, alone or with others again.
+    person
+        .0
+        .world_mut()
+        .resource_mut::<NextState<AppState>>()
+        .set(AppState::Playing);
+    net.seconds(0.2);
+    assert!(net.people[anna].me().is_some());
+    assert!(net.people[anna].only::<Dragon>().is_some());
+    net.people[anna].0.world_mut().write_message(LeaveGame);
+    net.until("alone it is at once", |net| {
+        state(net, anna) == AppState::Menu
     });
 }
 

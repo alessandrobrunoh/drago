@@ -8,6 +8,7 @@ use drago_macros::item;
     health = 230.0,
     physical_defence = 24.0,
     magic_defence = 16.0,
+    threat = 0.15,
     spells = [StoneSkin, Spikes, Lodestone, PlateBurst, Bulwark],
     recipe = [(Ore, 12), (Stone, 4)],
 )]

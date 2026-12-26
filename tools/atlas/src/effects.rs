@@ -458,6 +458,58 @@ pub fn control_sign(c: &mut Canvas, row: usize, _: usize) {
     c.stamp((-4, -3), &rows[row], &[LEAF, VIOLET, RED][row]);
 }
 
+/// Balloon over the animal of the player, the same for all of them: a horseshoe
+/// and a mouse with its left button lit. Ready, under the mouse, and when nobody
+/// can get on.
+pub fn mount_sign(c: &mut Canvas, _: usize, state: usize) {
+    const SHOE: [&str; 13] = [
+        "....66666....",
+        "..665555566..",
+        ".66550505566.",
+        ".6550...0554.",
+        "6555.....5554",
+        "6505.....5054",
+        "6555.....5554",
+        "6505.....5054",
+        "6555.....5554",
+        ".6555...5554.",
+        ".6505...5054.",
+        ".6555...5554.",
+        ".4444...4444.",
+    ];
+    const MOUSE: [&str; 11] = [
+        "..000..", ".77033.", "7780333", "7770333", "7770333", "0000000", "3333332", "3333332",
+        "3333322", ".33322.", "..222..",
+    ];
+    let [field, edge] = [
+        [NIGHT[1], STEEL[1]],
+        [NIGHT[2], GOLD[1]],
+        [NIGHT[1], ROCK[0]],
+    ][state];
+    // Ink, edge and field, each with its tail pointing at the animal.
+    for (grow, color) in [(2, INK), (1, edge), (0, field)] {
+        let (left, top, w, h) = (-13 - grow, -21 - grow, 27 + 2 * grow, 17 + 2 * grow);
+        c.rect((left + 1, top), w - 2, h, color);
+        c.rect((left, top + 1), w, h - 2, color);
+        for step in 0..3 + grow {
+            let half = 2 + grow - step;
+            if half >= 0 {
+                c.rect((-half, -4 + grow + step), 2 * half + 1, 1, color);
+            }
+        }
+    }
+    let [body, metal, button] = if state == 2 {
+        [ROCK, ROCK, ROCK]
+    } else {
+        [BONE, STEEL, GOLD]
+    };
+    let colors = [
+        INK, INK, body[0], body[1], metal[0], metal[1], metal[2], button[1], button[2],
+    ];
+    c.stamp((-11, -19), &SHOE, &colors);
+    c.stamp((5, -18), &MOUSE, &colors);
+}
+
 pub fn stars(c: &mut Canvas, _: usize, f: usize) {
     for i in 0..3 {
         let angle = (i * 120 + f * 30) as f32;

@@ -14,6 +14,7 @@ use crate::{
     },
     world::{
         grid::Map,
+        iso::haste,
         pathfinding::{find_path, is_line_clear, walk_straight},
     },
 };
@@ -96,12 +97,13 @@ pub(super) fn walk(time: Res<Time>, mut walkers: Walkers) {
             if casting.is_none() && channel.is_none() && direction != Vec2::ZERO {
                 facing.0 = direction;
             }
-            if distance > left {
-                position.0 += direction * left;
+            let haste = haste(direction);
+            if distance > left * haste {
+                position.0 += direction * left * haste;
                 break;
             }
             position.0 = target;
-            left -= distance;
+            left -= distance / haste;
             mover.path.pop();
         }
     }

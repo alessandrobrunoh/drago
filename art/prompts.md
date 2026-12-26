@@ -136,6 +136,7 @@ pietra, furia, foglia. Ancoraggio al centro salvo indicazioni diverse.
 | `METEOR` | 48×64 | 1×4, caduta verticale, base (24, 64) |
 | `STARS` | 24×12 | 1×4, stelle rotanti |
 | `CLICK` | 24×12 | 1×5, bersaglio che si chiude e svanisce |
+| `MOUNT_SIGN` | 33×28 | 1×3, fumetto con ferro di cavallo e mouse, uguale per tutte le cavalcature, punta in basso (16, 24): pronto, puntato con bordo dorato, grigio |
 | `SWINGS` | 224×136 | 2×96, lama e tre artigli, piedi (112, 80) |
 | `WHIRL` | 224×160 | 1×6, vortice di raggio 3 caselle, base (112, 100) |
 | `IMPACTS` | 32×32 | 9×5, esplosioni d'impatto |

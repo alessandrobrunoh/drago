@@ -18,6 +18,7 @@ use crate::{
         ActorKind, Facing, Faction, Player, Position,
         dragon::{Dragon, DragonState},
         player::{Order, PlayerCommand, Respawning},
+        threat::Prey,
     },
     battle::{self, Battle, Lobby, Queued, Standings, Team},
     combat::{
@@ -140,6 +141,7 @@ impl Plugin for NetPlugin {
             .replicate::<Focused>()
             .replicate::<Dead>()
             .replicate::<Shielded>()
+            .replicate::<Prey>()
             .replicate::<Respawning>()
             .replicate::<AtChest>()
             .replicate::<AtCrafter>()

@@ -7,7 +7,7 @@ use crate::{
     combat::{spells::SpellId, stats::Stat},
     config::TOOL_FACTORS,
     items::{
-        catalog::{ItemDef, Slot, Source},
+        catalog::{ItemDef, ItemId, Slot, Source},
         inventory::{Item, SpellKey},
     },
     render::atlas::{Atlas, Sheet, spell_icon},
@@ -57,6 +57,9 @@ pub fn draw(
                 card.spawn(label(atlas, kind, 20.0, TEXT));
             }
             if let Some(line) = tool_line(def).or_else(|| origin_line(def)) {
+                card.spawn(label(atlas, line, 18.0, TEXT));
+            }
+            if let Some(line) = needed_tool(def) {
                 card.spawn(label(atlas, line, 18.0, TEXT));
             }
             if let Some(attack) = def.attack {
@@ -137,18 +140,40 @@ pub fn draw(
         });
 }
 
-/// What a tool gathers, and how much sooner.
+/// What a tool gathers, up to which tier, and how much sooner.
 fn tool_line(def: &ItemDef) -> Option<String> {
-    let material = match def.gathers? {
+    let (source, tier) = (def.gathers?, def.tier?);
+    let material = match source {
         Source::Wood => "legno",
         Source::Stone => "pietra",
         Source::Ore => "metallo",
     };
-    let factor = TOOL_FACTORS[usize::from(def.tier?) - 1];
+    let best = ItemId::ALL
+        .into_iter()
+        .map(ItemId::def)
+        .filter(|other| other.source == Some(source))
+        .filter(|other| other.needs_tool.is_none_or(|needed| needed <= tier))
+        .filter_map(|other| other.tier)
+        .max()?;
+    let factor = TOOL_FACTORS[usize::from(tier) - 1];
     let saved = (1.0 - factor) * 100.0;
     Some(format!(
-        "Raccoglie {material}: {saved:.0}% di tempo in meno"
+        "Raccoglie {material} fino al tier {best}: {saved:.0}% di tempo in meno"
     ))
+}
+
+/// Which tool a material asks for, if bare hands are not enough.
+pub fn needed_tool(def: &ItemDef) -> Option<&'static str> {
+    // The build accepts only a tier below the one of the material: 1 or 2.
+    let is_first = def.needs_tool? == 1;
+    Some(match (def.source?, is_first) {
+        (Source::Wood, true) => "Serve un'ascia di tier 1 o superiore",
+        (Source::Wood, false) => "Serve un'ascia di tier 2 o superiore",
+        (Source::Stone, true) => "Serve un mazzuolo di tier 1 o superiore",
+        (Source::Stone, false) => "Serve un mazzuolo di tier 2 o superiore",
+        (Source::Ore, true) => "Serve un piccone di tier 1 o superiore",
+        (Source::Ore, false) => "Serve un piccone di tier 2 o superiore",
+    })
 }
 
 /// Where a material is found.

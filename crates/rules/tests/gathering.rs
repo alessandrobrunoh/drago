@@ -19,7 +19,7 @@ use drago_rules::{
     gathering::{Deposit, Gathering, piece_time, pieces_left},
     items::{
         catalog::{ItemId, Slot, Source},
-        inventory::{Item, Place, SpellKey},
+        inventory::{Inventory, Item, Place, SpellKey},
     },
     mounts::{Parked, Riding},
     social::SocialCommand,
@@ -128,6 +128,108 @@ fn the_right_tool_is_faster() {
         assert_eq!(left(&mut game, at), PIECES);
         game.seconds(0.2);
         assert_eq!(left(&mut game, at), PIECES - 1);
+    }
+}
+
+fn tool_for(source: Source, tier: u8) -> ItemId {
+    ItemId::ALL
+        .into_iter()
+        .find(|item| item.def().gathers == Some(source) && item.def().tier == Some(tier))
+        .expect("one for each source and tier")
+}
+
+#[test]
+fn better_materials_need_the_right_tool() {
+    for source in Source::ALL {
+        let other = if source == Source::Wood {
+            Source::Ore
+        } else {
+            Source::Wood
+        };
+        for tier in 2..=3 {
+            let (mut game, player, at) = field(source, tier, 3);
+            let mut refused = vec![
+                (TOOL, None),
+                (TOOL, Some(tool_for(other, 3))),
+                // Good, but in the bag.
+                (Place::Bag(9), Some(tool_for(source, 3))),
+            ];
+            if tier == 3 {
+                refused.push((TOOL, Some(tool_for(source, 1))));
+            }
+            for (place, tool) in refused {
+                let mut inventory = Inventory::default();
+                if let Some(tool) = tool {
+                    assert!(inventory.put(place, Item::new(tool)));
+                }
+                game.set(player, inventory);
+                game.command(PlayerCommand::Gather(at));
+                game.steps(3);
+                assert_eq!(game.get::<Order>(player), Order::None, "{at} {tool:?}");
+                assert!(!game.has::<Gathering>(player), "{source:?} {tier} {tool:?}");
+            }
+            for tool in (tier - 1)..=3 {
+                let mut inventory = Inventory::default();
+                assert!(inventory.put(TOOL, Item::new(tool_for(source, tool))));
+                game.set(player, inventory);
+                begin(&mut game, player, at);
+                game.command(PlayerCommand::Stop);
+                game.steps(2);
+            }
+        }
+    }
+}
+
+#[test]
+fn who_has_no_tool_does_not_even_leave() {
+    let (mut game, player, at) = field(Source::Wood, 2, 12);
+    game.place(player, START);
+    game.command(PlayerCommand::Mount);
+    game.seconds(3.2);
+    assert!(game.has::<Riding>(player));
+    game.command(PlayerCommand::Gather(at));
+    game.seconds(1.0);
+    assert!(game.has::<Riding>(player));
+    assert_eq!(game.get::<Position>(player).0, START);
+
+    // Without the tool on the way, one stops there.
+    let axe = Item::new(ItemId::Axe);
+    assert!(game.inventory(player).put(TOOL, axe));
+    game.command(PlayerCommand::Gather(at));
+    game.seconds(0.5);
+    let is_leaving = game.get::<Position>(player).0 != START;
+    assert!(is_leaving && !game.has::<Gathering>(player));
+    game.set(player, Inventory::default());
+    game.steps(2);
+    assert_eq!(game.get::<Order>(player), Order::None);
+}
+
+#[test]
+fn without_the_tool_the_gathering_stops() {
+    // What is worn at the start, what later, and whether it is enough.
+    for (before, after, is_enough) in [
+        (ItemId::Axe2, None, false),
+        (ItemId::Axe2, Some(ItemId::Axe), false),
+        (ItemId::Axe2, Some(ItemId::Pickaxe3), false),
+        (ItemId::Axe2, Some(ItemId::Axe3), true),
+    ] {
+        let (mut game, player, at) = field(Source::Wood, 3, 3);
+        assert!(game.inventory(player).put(TOOL, Item::new(before)));
+        begin(&mut game, player, at);
+        // A piece takes 2.4 seconds with the first tool, 1.5 with the best one.
+        game.seconds(2.2);
+        let mut inventory = Inventory::default();
+        if let Some(after) = after {
+            assert!(inventory.put(TOOL, Item::new(after)));
+        }
+        game.set(player, inventory);
+        game.steps(2);
+        assert_eq!(game.has::<Gathering>(player), is_enough, "{after:?}");
+        game.seconds(1.0);
+        assert_eq!(left(&mut game, at), PIECES, "{after:?}");
+        game.seconds(0.7);
+        let taken = u8::from(is_enough);
+        assert_eq!(left(&mut game, at), PIECES - taken, "{after:?}");
     }
 }
 
