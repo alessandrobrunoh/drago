@@ -17,10 +17,11 @@ use drago_rules::{
         mana::Mana,
         spells::{SpellId, StatusId},
     },
+    config::SCALES,
     items::{
-        catalog::{ItemId, Slot},
+        catalog::ItemId,
         chest::{AtChest, Chest},
-        inventory::{Place, SpellKey},
+        inventory::{Item, Place, SpellKey},
     },
 };
 
@@ -59,7 +60,7 @@ fn the_chest_opens_only_after_the_death_animation() {
     let chest = game.resource::<Chest>();
     assert!(chest.is_unlocked);
     let items: Vec<ItemId> = chest.items.iter().flatten().map(|item| item.id).collect();
-    assert_eq!(items[0], ItemId::DragonSpear);
+    assert_eq!(items[0], ItemId::DragonScale);
     // After the two pieces, a cub is there only sometimes.
     let is_right = matches!(items[3..], [] | [ItemId::VharokCub]);
     assert!(is_right, "{items:?}");
@@ -108,7 +109,8 @@ fn every_victory_fills_the_chest_again() {
         kill_dragon(&mut game);
         game.seconds(2.0);
         let mut chest = game.resource_mut::<Chest>();
-        assert_eq!(chest.items[0].unwrap().id, ItemId::DragonSpear);
+        let scales = Item::stack(ItemId::DragonScale, SCALES);
+        assert_eq!(chest.items[0], Some(scales));
         chest.items = default();
         game.seconds(59.0);
     }
@@ -122,18 +124,13 @@ fn the_spear_breathes_the_dragons_fire() {
     let known = drago_rules::actors::dragon::spells(&game.get::<Health>(dragon));
     assert!(known.contains(&spear[2][0]) && known.contains(&spear[0][0]));
 
-    // From the chest to the hand, then the ultimate.
+    // In the hand of the player, without the dragon around.
     kill_dragon(&mut game);
     game.seconds(2.0);
     let player = game.player();
-    game.place(player, ARENA.chest - Vec2::X * 1.2);
-    game.command(PlayerCommand::OpenChest);
-    game.steps(3);
-    game.command(PlayerCommand::MoveItem {
-        from: Place::Chest(0),
-        to: Place::Equipped(Slot::Weapon),
-    });
-    game.steps(3);
+    let spear = Item::new(ItemId::DragonSpear);
+    assert!(game.inventory(player).add(spear));
+    game.wield(player, 2);
     let ultimate = game.inventory(player).spell(SpellKey::E, false).unwrap();
     assert_eq!(ultimate, SpellId::FireBreath);
     game.cast(player, ultimate, ARENA.center, None);

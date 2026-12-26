@@ -6,8 +6,8 @@ use bevy::prelude::*;
 use common::{Game, START};
 use drago_rules::{
     actors::{Position, player::PlayerCommand},
-    combat::{cast::Cooldowns, damage::Health, spells::SpellId, stats::Sheet},
-    config::BAG_SLOTS,
+    combat::{cast::Cooldowns, damage::Health, fight::InCombat, spells::SpellId, stats::Sheet},
+    config::{BAG_SLOTS, STACK},
     items::{
         catalog::{ItemId, Slot},
         chest::Chest,
@@ -107,6 +107,109 @@ fn a_full_bag_refuses_items() {
     }
     assert!(!inventory.add(Item::new(ItemId::PlateBoots)));
     assert_eq!(count(&inventory, &Chest::default()), BAG_SLOTS + 5);
+}
+
+/// Pieces in each pile of wood of the bag.
+fn piles(inventory: &Inventory) -> Vec<u8> {
+    inventory
+        .items()
+        .filter(|(_, item)| item.id == ItemId::LightWood)
+        .map(|(_, item)| item.count)
+        .collect()
+}
+
+#[test]
+fn pieces_of_a_material_share_a_place() {
+    let wood = |count| Item::stack(ItemId::LightWood, count);
+    let mut inventory = Inventory::default();
+    assert!(inventory.add(wood(60)));
+    assert!(inventory.add(wood(60)));
+    assert_eq!(piles(&inventory), [STACK, 21]);
+    assert_eq!(inventory.count(ItemId::LightWood), 120);
+    // Another tier is another material.
+    assert!(inventory.add(Item::new(ItemId::DarkWood)));
+    assert_eq!(inventory.count(ItemId::LightWood), 120);
+
+    assert!(!inventory.take(ItemId::LightWood, 121));
+    assert_eq!(piles(&inventory), [STACK, 21]);
+    assert!(inventory.take(ItemId::LightWood, 40));
+    assert_eq!(piles(&inventory), [80]);
+
+    // Without a free place there is room only on the pile.
+    while inventory.add(Item::new(ItemId::PlateBoots)) {}
+    assert!(!inventory.add(wood(20)));
+    assert_eq!(piles(&inventory), [80]);
+    assert!(inventory.add(wood(19)));
+    assert_eq!(piles(&inventory), [STACK]);
+}
+
+#[test]
+fn a_pile_dragged_on_another_joins_it() {
+    let pile = |count, serial| {
+        let mut pile = Item::stack(ItemId::LightWood, count);
+        pile.serial = Some(serial);
+        Some(pile)
+    };
+    let mut chest = Chest::default();
+    chest.items[0] = pile(50, 1);
+    let mut inventory = Inventory::empty();
+    assert!(inventory.put(Place::Bag(3), pile(60, 2).unwrap()));
+
+    // What is too much stays where it was. The number of each pile does too.
+    assert!(inventory.swap(Place::Chest(0), Place::Bag(3), Some(&mut chest)));
+    assert_eq!(inventory.get(Place::Bag(3), &chest), pile(STACK, 2));
+    assert_eq!(chest.items[0], pile(11, 1));
+    // On a full one nothing moves.
+    assert!(inventory.swap(Place::Chest(0), Place::Bag(3), Some(&mut chest)));
+    assert_eq!(chest.items[0], pile(11, 1));
+
+    assert!(inventory.take(ItemId::LightWood, 20));
+    assert!(inventory.swap(Place::Chest(0), Place::Bag(3), Some(&mut chest)));
+    assert_eq!(inventory.get(Place::Bag(3), &chest), pile(90, 2));
+    assert_eq!(chest.items[0], None);
+}
+
+#[test]
+fn an_item_is_destroyed_only_where_its_owner_saw_it() {
+    let mut game = Game::new();
+    let player = game.player();
+    game.resource_mut::<Chest>().items = open_chest().items;
+    let before = game.get::<Inventory>(player);
+    let bow = PlayerCommand::Discard {
+        place: Place::Bag(0),
+        item: ItemId::Bow,
+    };
+    let sword = PlayerCommand::Discard {
+        place: WEAPON,
+        item: ItemId::Sword,
+    };
+
+    // Another item took its place, or it belongs to everybody.
+    for (place, item) in [
+        (Place::Bag(1), ItemId::Bow),
+        (Place::Bag(9), ItemId::Bow),
+        (Place::Chest(0), ItemId::DragonSpear),
+    ] {
+        game.command(PlayerCommand::Discard { place, item });
+    }
+    game.steps(2);
+    assert_eq!(game.get::<Inventory>(player), before);
+    assert_eq!(game.resource::<Chest>().items, open_chest().items);
+
+    // During a fight only the bag can be emptied.
+    game.set(player, InCombat::default());
+    game.steps(1);
+    game.command(bow);
+    game.command(sword);
+    game.steps(2);
+    let chest = Chest::default();
+    assert_eq!(game.inventory(player).get(Place::Bag(0), &chest), None);
+    assert_eq!(game.weapon(player), Some(ItemId::Sword));
+
+    game.app.world_mut().entity_mut(player).remove::<InCombat>();
+    game.command(sword);
+    game.steps(2);
+    assert_eq!(game.weapon(player), None);
 }
 
 #[test]

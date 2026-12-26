@@ -16,12 +16,12 @@ use drago_rules::{
         fight::InCombat,
         spells::{SpellId, StatusId},
     },
-    config::{INVITATION_TIME, PARTY_SIZE},
+    config::{INVITATION_TIME, PARTY_SIZE, SCALES},
     items::{
-        catalog::{ItemId, Slot},
+        catalog::{ItemId, NpcId, Slot},
         chest::{AtChest, Chest},
         drops::GroundItem,
-        inventory::{Held, Item, Place},
+        inventory::{Held, Inventory, Item, Place},
     },
     social::{Party, SocialCommand},
     world::{
@@ -155,7 +155,9 @@ fn the_same_chest_item_is_taken_once() {
     let chest = game.resource::<Chest>().clone();
     let mut owned = |player| game.inventory(player).get(Place::Bag(9), &chest);
     assert_eq!(owned(late), None);
-    assert_eq!(owned(guest).unwrap().id, ItemId::DragonSpear);
+    // The whole pile: a victory is one spear, for one person.
+    let scales = Item::stack(ItemId::DragonScale, SCALES);
+    assert_eq!(owned(guest), Some(scales));
     assert_eq!(owned(host), None);
     assert_eq!(chest.items[0], None);
 }
@@ -421,6 +423,20 @@ fn impossible_orders_are_ignored() {
     });
     game.command(PlayerCommand::PickUp(player));
     game.seconds(0.5);
+
+    // There is no city here, nor anything to gather.
+    let before = game.get::<Inventory>(player);
+    game.command(PlayerCommand::Talk(NpcId::FreeCrafter));
+    game.command(PlayerCommand::Craft(ItemId::Axe));
+    game.command(PlayerCommand::Discard {
+        place: Place::Bag(usize::MAX),
+        item: ItemId::Bow,
+    });
+    for at in [IVec2::MAX, IVec2::MIN, IVec2::NEG_ONE, IVec2::splat(100)] {
+        game.command(PlayerCommand::Gather(at));
+    }
+    game.seconds(0.5);
+    assert_eq!(game.get::<Inventory>(player), before);
     assert_eq!(game.get::<Position>(player).0, START);
     assert_eq!(game.get::<Order>(player), Order::None);
     assert!(!game.has::<Casting>(player));

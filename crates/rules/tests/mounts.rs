@@ -18,7 +18,7 @@ use drago_rules::{
     },
     config::{COMBAT_TIME, MOUNT_RANGE, REMOUNT_TIME},
     items::{
-        catalog::{ItemId, Slot},
+        catalog::{ItemId, NpcId, Slot},
         chest::Chest,
         drops::loot,
         inventory::{Item, Place},
@@ -104,6 +104,8 @@ fn doing_something_else_stops_the_call() {
         PlayerCommand::MoveTo(far),
         PlayerCommand::Cast { spell: slash, aim },
         PlayerCommand::Stop,
+        PlayerCommand::Talk(NpcId::Crafter),
+        PlayerCommand::Gather(IVec2::splat(100)),
         PlayerCommand::Mount,
     ] {
         let mut game = Game::new();

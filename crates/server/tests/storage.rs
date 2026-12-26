@@ -9,7 +9,7 @@ use drago_rules::{
     items::{
         catalog::{ItemId, Slot},
         chest::Chest,
-        inventory::{Inventory, Item, Place},
+        inventory::{Inventory, Item, Place, Signature},
     },
 };
 use drago_server::storage::{create_account, find_account, load, number_items, open, save};
@@ -177,6 +177,110 @@ fn an_item_never_has_two_owners() {
             assert_eq!(load(&pool, taker.id).await.unwrap(), taker);
         }
         assert_eq!(count(&pool, "SELECT count(*) FROM items").await, 28);
+    });
+}
+
+fn signed(id: ItemId, name: &str) -> Item {
+    let mut item = Item::new(id);
+    item.created_by = Signature::new(name);
+    item
+}
+
+#[test]
+fn piles_and_signatures_are_kept_from_owner_to_owner() {
+    with_database(|pool| async move {
+        let anna = create_account(&pool, "Anna", "impronta").await.unwrap();
+        let bruno = create_account(&pool, "Bruno", "impronta").await.unwrap();
+        let mut anna = load(&pool, anna).await.unwrap();
+        let mut bruno = load(&pool, bruno).await.unwrap();
+        // An empty signature is not a missing one: the weapons at the start have none.
+        for item in [
+            signed(ItemId::Axe, "Anna"),
+            signed(ItemId::PlateHelmet, ""),
+            Item::stack(ItemId::LightWood, 40),
+        ] {
+            assert!(anna.inventory.add(item));
+        }
+        assert!(number_items(&mut anna.inventory));
+        save(&pool, &anna).await.unwrap();
+        assert_eq!(load(&pool, anna.id).await.unwrap(), anna);
+
+        // A pile that grows is still the same pile.
+        const LOGGED: &str = "SELECT count(*) FROM item_log";
+        let logged = count(&pool, LOGGED).await;
+        assert!(anna.inventory.add(Item::stack(ItemId::LightWood, 5)));
+        assert!(!number_items(&mut anna.inventory));
+        save(&pool, &anna).await.unwrap();
+        assert_eq!(load(&pool, anna.id).await.unwrap(), anna);
+        assert_eq!(count(&pool, LOGGED).await, logged);
+
+        let mut chest = Chest::default();
+        for index in 2..5 {
+            let (from, inside, to) = (Place::Bag(index), Place::Chest(0), Place::Bag(index + 5));
+            assert!(anna.inventory.swap(from, inside, Some(&mut chest)));
+            assert!(bruno.inventory.swap(inside, to, Some(&mut chest)));
+        }
+        for character in [&anna, &bruno] {
+            save(&pool, character).await.unwrap();
+            assert_eq!(&load(&pool, character.id).await.unwrap(), character);
+        }
+
+        // Nobody can sign what another person crafted.
+        for item in bruno.inventory.items_mut() {
+            item.created_by = Signature::new("Bruno");
+        }
+        save(&pool, &bruno).await.unwrap();
+        let saved = load(&pool, bruno.id).await.unwrap().inventory;
+        let axe = saved.items().find(|(_, item)| item.id == ItemId::Axe);
+        let (_, axe) = axe.expect("the axe is there");
+        assert_eq!(axe.created_by, Signature::new("Anna"));
+    });
+}
+
+#[test]
+fn what_was_saved_before_the_piles_is_one_of_each() {
+    with_database(|pool| async move {
+        let id = create_account(&pool, "Anna", "impronta").await.unwrap();
+        let before = load(&pool, id).await.unwrap();
+        sqlx::raw_sql("ALTER TABLE items DROP COLUMN quantity, DROP COLUMN created_by")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::raw_sql(include_str!("../migrations/0004_crafted_items.sql"))
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(load(&pool, id).await.unwrap(), before);
+    });
+}
+
+#[test]
+fn an_impossible_pile_or_signature_stops_the_login() {
+    with_database(|pool| async move {
+        let id = create_account(&pool, "Anna", "impronta").await.unwrap();
+        for (change, back) in [
+            // Bows do not stack.
+            (
+                "UPDATE items SET quantity = 2 WHERE kind = 'bow'",
+                "UPDATE items SET quantity = 1",
+            ),
+            (
+                "UPDATE items SET created_by = 'due parole' WHERE kind = 'bow'",
+                "UPDATE items SET created_by = NULL",
+            ),
+        ] {
+            sqlx::query(change).execute(&pool).await.unwrap();
+            assert!(load(&pool, id).await.is_err(), "{change}");
+            sqlx::query(back).execute(&pool).await.unwrap();
+            assert!(load(&pool, id).await.is_ok(), "{back}");
+        }
+        // The table refuses the others on its own.
+        for change in [
+            "UPDATE items SET quantity = 0",
+            "UPDATE items SET quantity = 100",
+        ] {
+            assert!(sqlx::query(change).execute(&pool).await.is_err());
+        }
     });
 }
 
