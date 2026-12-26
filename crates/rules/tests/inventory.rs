@@ -243,7 +243,7 @@ fn equipment_changes_health_damage_and_speed() {
     inventory.add(Item::new(ItemId::PlateArmor));
     assert!(inventory.swap(Place::Bag(2), Place::Equipped(Slot::Armor), None));
     game.steps(2);
-    close(game.get::<Health>(player).max, 1380.0);
+    close(game.get::<Health>(player).max, 1310.0);
     close(game.get::<Sheet>(player).0.damage, 1.05);
     assert_eq!(game.health(player), 1180.0, "a new piece does not heal");
 }

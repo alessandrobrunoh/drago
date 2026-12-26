@@ -12,7 +12,7 @@ use drago_macros::spell;
     targeting = Direction,
     look = Slash,
     steps = [first_touched(&[
-        damage(30.0),
+        damage(45.0),
         inflict(Rooted.lasting(1.0)),
         to_caster(Hardened.lasting(2.0)),
     ])],

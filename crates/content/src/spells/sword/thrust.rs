@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Unit(Hostile),
     range = 2.5,
     look = Slash,
-    steps = [hit(Shape::Unit, &[damage(42.0), inflict(Wounded)])],
+    steps = [hit(Shape::Unit, &[damage(55.0), inflict(Wounded)])],
 )]
 pub struct Thrust {}

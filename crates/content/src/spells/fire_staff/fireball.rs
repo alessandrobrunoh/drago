@@ -11,6 +11,6 @@ use drago_macros::spell;
     targeting = Direction,
     range = 9.0,
     look = Fire,
-    steps = [hit(Shape::Unit, &[damage(18.0), inflict(Burning)])],
+    steps = [hit(Shape::Unit, &[damage(26.0), inflict(Burning)])],
 )]
 pub struct Fireball {}

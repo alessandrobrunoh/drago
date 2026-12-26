@@ -732,7 +732,7 @@ Costo in mana:
 | Goblin (prato) | 250 | 0,6 | 3,2 | Fendente, Colpo stordente |
 | Arciere scheletro (bosco) | 220 | 0,6 | 3 | Freccia |
 | Sciamano (rocce) | 300 | 0,6 | 2,8 | Maledizione, Cura |
-| Drago | 8000 | 1,2 | 2,5 | elenchi qui sotto |
+| Drago | 10000 | 1,2 | 2,5 | elenchi qui sotto |
 
 Nella terra bruciata compaiono tutti e tre i nemici piccoli insieme.
 

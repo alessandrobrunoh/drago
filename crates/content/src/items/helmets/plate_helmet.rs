@@ -5,7 +5,7 @@ use drago_macros::item;
     name = "Elmo di piastre",
     tier = 1,
     slot = Helmet,
-    health = 150.0,
+    health = 115.0,
     physical_defence = 12.0,
     magic_defence = 8.0,
     spells = [Taunt, BattleRoar, ArcaneShield],
@@ -17,7 +17,7 @@ pub struct PlateHelmet {}
     key = "plate_helmet_2",
     tier = 2,
     like = PlateHelmet,
-    health = 210.0,
+    health = 160.0,
     physical_defence = 18.0,
     magic_defence = 12.0
 )]
@@ -27,7 +27,7 @@ pub struct PlateHelmet2 {}
     key = "plate_helmet_3",
     tier = 3,
     like = PlateHelmet,
-    health = 280.0,
+    health = 215.0,
     physical_defence = 26.0,
     magic_defence = 17.0
 )]

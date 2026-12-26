@@ -13,7 +13,7 @@ use crate::definition::{Action, Cast};
     targeting = Unit(Hostile),
     range = 7.0,
     look = Light,
-    steps = [hit(Shape::Unit, &[damage(40.0)])],
+    steps = [hit(Shape::Unit, &[damage(52.0)])],
     note = "Cura di 15 l'alleato ferito più vicino al nemico, entro 5 caselle",
 )]
 pub struct Light {}

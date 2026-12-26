@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Caster,
     look = Stone,
-    steps = [hit(circle(5.0), &[damage(100.0), inflict(Stunned.lasting(1.8))])],
+    steps = [hit(circle(5.0), &[damage(160.0), inflict(Stunned.lasting(1.8))])],
 )]
 pub struct Earthquake {}

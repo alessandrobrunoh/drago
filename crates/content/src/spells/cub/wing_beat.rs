@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Stone,
-    steps = [hit(cone(4.0, 100.0), &[damage(25.0), inflict(Staggered)])],
+    steps = [hit(cone(4.0, 100.0), &[damage(40.0), inflict(Staggered)])],
 )]
 pub struct WingBeat {}

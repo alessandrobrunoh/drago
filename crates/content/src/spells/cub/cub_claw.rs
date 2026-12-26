@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Slash,
-    steps = [hit(cone(2.6, 70.0), &[damage(40.0)])],
+    steps = [hit(cone(2.6, 70.0), &[damage(52.0)])],
 )]
 pub struct CubClaw {}

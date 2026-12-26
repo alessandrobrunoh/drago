@@ -50,7 +50,7 @@ fn the_whole_fan_hits_a_close_target_once() {
     let full = game.health(target);
     shoot(&mut game, SpellId::TripleArrow);
     game.seconds(0.8);
-    assert!((full - game.health(target) - 28.0 / 1.3).abs() < 0.01);
+    assert!((full - game.health(target) - 36.0 / 1.3).abs() < 0.01);
     assert!(game.has_status(target, StatusId::Hampered.def()));
 }
 
@@ -109,7 +109,7 @@ fn overlapping_bursts_hit_each_victim_once() {
     let full = game.health(nearby);
     game.seconds(1.0);
     for target in targets {
-        assert!((full - game.health(target) - 28.0 * 1.8 / 1.3).abs() < 0.01);
+        assert!((full - game.health(target) - 36.0 * 1.8 / 1.3).abs() < 0.01);
     }
-    assert!((full - game.health(nearby) - 28.0 * 0.6 / 1.3).abs() < 0.01);
+    assert!((full - game.health(nearby) - 36.0 * 0.6 / 1.3).abs() < 0.01);
 }

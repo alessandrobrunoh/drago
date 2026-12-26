@@ -8,7 +8,7 @@ use drago_macros::item;
     tier = 1,
     slot = Weapon,
     attack = melee(Physical, 30.0, 1.1).reaching(3.0),
-    damage = 0.25,
+    damage = 0.45,
     spells = [[Claw], [Scales], [FireBreath]],
     recipe = [(DragonScale, 5), (Ore, 8), (Wood, 4)],
 )]
@@ -19,7 +19,7 @@ pub struct DragonSpear {}
     tier = 2,
     like = DragonSpear,
     attack = melee(Physical, 36.0, 1.1).reaching(3.0),
-    damage = 0.33
+    damage = 0.55
 )]
 pub struct DragonSpear2 {}
 
@@ -28,6 +28,6 @@ pub struct DragonSpear2 {}
     tier = 3,
     like = DragonSpear,
     attack = melee(Physical, 43.0, 1.1).reaching(3.0),
-    damage = 0.42
+    damage = 0.65
 )]
 pub struct DragonSpear3 {}

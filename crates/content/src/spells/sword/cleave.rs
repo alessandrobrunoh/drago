@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Slash,
-    steps = [hit(line(4.0, 1.2), &[damage(80.0), inflict(Stunned)])],
+    steps = [hit(line(4.0, 1.2), &[damage(130.0), inflict(Stunned)])],
 )]
 pub struct Cleave {}

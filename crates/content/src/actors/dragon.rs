@@ -4,7 +4,7 @@ use drago_macros::enemy;
 #[enemy(
     key = "dragon",
     name = "Vharok, il Drago di Cenere",
-    health = 8000.0,
+    health = 10_000.0,
     mana = 1000.0,
     mana_regen = 20.0,
     damage = 1.2,

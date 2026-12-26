@@ -969,6 +969,14 @@ secondo, cioè 140 secondi per 8000 di vita. L'attacco automatico ne aggiunge ci
 risultato stimato è di circa 58 danni al secondo e 138 secondi, dentro i 2-4 minuti
 richiesti.
 
+Dopo le prime partite nell'arena gli scontri duravano troppo. Le spell che
+feriscono fanno circa il 30% in più, quelle con una ricarica lunga fino al 75%, e
+le piastre danno circa un quarto di vita in meno. A parità di tier, chi colpisce
+sempre abbatte il cuoio in circa 10 secondi con la spada e le piastre in 20: prima
+erano 13 e 26-28. La vita del drago cresce da 8000 a 10000, così il suo scontro
+dura quanto prima. Cure, scudi e attacchi automatici non cambiano. Le tabelle qui
+sotto hanno già i valori nuovi.
+
 **Personaggi**
 
 | | Vita | Danni | Difesa fisica / magica | Velocità | Mana / rigenerazione | Attacco automatico | Spell |
@@ -977,7 +985,7 @@ richiesti.
 | Goblin | 320 | 0,6 | 30 / 10 | 3,2 | 60 / 2 | 20 ogni 1,2 s, a 2 | Colpo stordente, Colpo pesante, Fendente |
 | Arciere | 220 | 0,6 | 10 / 10 | 3,0 | 80 / 2 | 18 ogni 1,2 s, a 8 | Mano veloce, Tripla freccia, Freccia |
 | Sciamano | 300 | 0,6 | 10 / 25 | 2,8 | 100 / 3 | 14 ogni 1,3 s, a 6 | Cura, Scudo sacro, Maledizione |
-| Drago | 8000 | 1,2 | 30 / 30 | 2,5 | 1000 / 20 | 30 ogni 1,5 s, a 3 | Quelle attuali |
+| Drago | 10000 | 1,2 | 30 / 30 | 2,5 | 1000 / 20 | 30 ogni 1,5 s, a 3 | Quelle attuali |
 
 *   Le cure dei nemici valgono quanto i loro danni. Per il giocatore partono da 1,0.
 *   La vita del giocatore torna come oggi: 3% al secondo, solo fuori dal
@@ -994,7 +1002,7 @@ richiesti.
 | Bastone di fuoco | 22 / 27 / 33 magico | 1,1 s, 7 | Danni 0 / 8% / 17% |
 | Bastone sacro | 18 / 22 / 27 magico | 1,1 s, 7 | Cure 0 / 10% / 22% |
 | Mazza | 22 / 27 / 33 fisico | 1,2 s, 2 | Vita 60 / 90 / 130, difesa fisica 6 / 9 / 13 |
-| Lancia del drago | 30 / 36 / 43 fisico | 1,1 s, 3 | Danni 25% / 33% / 42% |
+| Lancia del drago | 30 / 36 / 43 fisico | 1,1 s, 3 | Danni 45% / 55% / 65% |
 
 **Vestiti** (tier 1 / 2 / 3)
 
@@ -1003,9 +1011,9 @@ richiesti.
 | Elmo di cuoio | 50 / 70 / 95 | 3 / 5 / 8 | 3 / 5 / 8 | Danni 5% / 8% / 12% |
 | Giacca di cuoio | 100 / 140 / 190 | 6 / 9 / 13 | 6 / 9 / 13 | Danni 10% / 15% / 21% |
 | Stivali di cuoio | 30 / 45 / 60 | 3 / 5 / 8 | 3 / 5 / 8 | Velocità 10% / 11% / 12%, attacco 5% / 8% / 12% |
-| Elmo di piastre | 150 / 210 / 280 | 12 / 18 / 26 | 8 / 12 / 17 | |
-| Corazza di piastre | 300 / 420 / 560 | 24 / 36 / 50 | 16 / 24 / 34 | |
-| Stivali di piastre | 100 / 140 / 190 | 12 / 18 / 26 | 8 / 12 / 17 | |
+| Elmo di piastre | 115 / 160 / 215 | 12 / 18 / 26 | 8 / 12 / 17 | |
+| Corazza di piastre | 230 / 320 / 430 | 24 / 36 / 50 | 16 / 24 / 34 | |
+| Stivali di piastre | 75 / 110 / 145 | 12 / 18 / 26 | 8 / 12 / 17 | |
 | Cappuccio di stoffa | 40 / 55 / 75 | 2 / 3 / 4 | 6 / 9 / 13 | Cure 6% / 9% / 13%, mana 40 / 60 / 85, rigenerazione 0,4 / 0,6 / 0,9 |
 | Tunica di stoffa | 80 / 110 / 150 | 4 / 6 / 9 | 12 / 18 / 26 | Cure 12% / 18% / 25%, mana 80 / 120 / 170, rigenerazione 0,8 / 1,2 / 1,7 |
 | Sandali di stoffa | 25 / 35 / 50 | 2 / 3 / 4 | 6 / 9 / 13 | Cure 4% / 6% / 9%, mana 30 / 45 / 65, velocità 5% / 6% / 7% |
@@ -1015,32 +1023,32 @@ richiesti.
 
 | Spell e `key` | Lancio e mira | Mana | Ricarica | Effetto |
 |---|---|---|---|---|
-| Affondo `thrust` | Rapido, un nemico a 2,5 | 0 | 1,2 | 42 fisici, Ferita aperta |
-| Fendente `slash` | Rapido, cono 2,5 di 90° | 0 | 1,2 | 37 fisici |
-| Fendente verticale `cleave` | Normale, linea 4 x 1,2 | 15 | 10 | 80 fisici, stun 1,5 s |
-| Turbine `whirlwind` | Istantanea, canalizzata 1,5 s, non interrompibile, avanza di 5 | 30 | 14 | 3 colpi da 60 fisici, cerchio 2,5 |
+| Affondo `thrust` | Rapido, un nemico a 2,5 | 0 | 1,2 | 55 fisici, Ferita aperta |
+| Fendente `slash` | Rapido, cono 2,5 di 90° | 0 | 1,2 | 48 fisici |
+| Fendente verticale `cleave` | Normale, linea 4 x 1,2 | 15 | 10 | 130 fisici, stun 1,5 s |
+| Turbine `whirlwind` | Istantanea, canalizzata 1,5 s, non interrompibile, avanza di 5 | 30 | 14 | 3 colpi da 85 fisici, cerchio 2,5 |
 | Lama furiosa `furious_blade` | Istantanea, su di sé | 35 | 25 | Danni +35%, attacco +50% per 8 s |
-| Freccia perforante `piercing_arrow` | Rapido, proiettile a 8,5 | 0 | 1,2 | 30 fisici, difese -25% per 5 s |
-| Tripla freccia `triple_arrow` | Rapido, 3 proiettili a 7, ventaglio di 40° | 0 | 1,2 | 28 fisici, velocità -30% per 2 s |
-| Freccia del cielo `sky_arrow` | Normale, a terra entro 8, cade dopo 0,6 s | 20 | 12 | 70 fisici, stun 1,2 s, cerchio 1,5 |
+| Freccia perforante `piercing_arrow` | Rapido, proiettile a 8,5 | 0 | 1,2 | 40 fisici, difese -25% per 5 s |
+| Tripla freccia `triple_arrow` | Rapido, 3 proiettili a 7, ventaglio di 40° | 0 | 1,2 | 36 fisici, velocità -30% per 2 s |
+| Freccia del cielo `sky_arrow` | Normale, a terra entro 8, cade dopo 0,6 s | 20 | 12 | 110 fisici, stun 1,2 s, cerchio 1,5 |
 | Frecce esplosive `explosive_arrows` | Istantanea, su di sé | 25 | 20 | 6 s: frecce +20%, esplosione del 60% entro 3 |
 | Mano veloce `quick_hand` | Istantanea, su di sé | 20 | 18 | Velocità di attacco +100% per 5 s |
-| Pioggia di frecce `arrow_rain` | Normale, a terra entro 8 | 40 | 25 | 6 colpi da 50 fisici ogni 0,4 s, cerchio 3 |
-| Palla di fuoco `fireball` | Rapido, proiettile a 9 | 0 | 1,2 | 18 magici, Bruciatura |
-| Pozza di fuoco `fire_pool` | Rapido, a terra entro 8 | 0 | 4 | 4 colpi da 14 magici ogni 0,7 s, Bruciatura, cerchio 1,8 |
+| Pioggia di frecce `arrow_rain` | Normale, a terra entro 8 | 40 | 25 | 6 colpi da 70 fisici ogni 0,4 s, cerchio 3 |
+| Palla di fuoco `fireball` | Rapido, proiettile a 9 | 0 | 1,2 | 26 magici, Bruciatura |
+| Pozza di fuoco `fire_pool` | Rapido, a terra entro 8 | 0 | 4 | 4 colpi da 20 magici ogni 0,7 s, Bruciatura, cerchio 1,8 |
 | Muro di fuoco `fire_wall` | Normale, a terra entro 7 | 35 | 18 | 5 s, largo 5: respinge di 1, Bruciatura |
-| Lingua di fuoco `fire_tongue` | Istantanea, canalizzata 2,5 s, passo -40%, cono 5 di 50° | 30 | 12 | 10 colpi da 16 magici, Bruciatura |
-| Meteorite `meteor` | Lento, a terra entro 10, cade dopo 0,8 s | 45 | 28 | 260 magici, Bruciatura da 15 al secondo, cerchio 3 |
+| Lingua di fuoco `fire_tongue` | Istantanea, canalizzata 2,5 s, passo -40%, cono 5 di 50° | 30 | 12 | 10 colpi da 23 magici, Bruciatura |
+| Meteorite `meteor` | Lento, a terra entro 10, cade dopo 0,8 s | 45 | 28 | 360 magici, Bruciatura da 15 al secondo, cerchio 3 |
 | Tocco di luce `holy_touch` | Rapido, un alleato a 8 | 4 | 1,2 | Cura 32 |
-| Luce `light` | Rapido, un nemico a 7 | 0 | 1,2 | 40 magici, cura 15 all'alleato ferito più vicino entro 5 |
+| Luce `light` | Rapido, un nemico a 7 | 0 | 1,2 | 52 magici, cura 15 all'alleato ferito più vicino entro 5 |
 | Cerchio sacro `holy_circle` | Normale, a terra entro 7 | 35 | 14 | 6 cure da 40 ogni secondo, cure ricevute +20%, cerchio 3 |
 | Scudo sacro `holy_shield` | Rapido, un alleato a 8 | 25 | 10 | Scudo da 180 per 6 s |
 | Miracolo `miracle` | Lento, attorno a sé entro 7 | 60 | 35 | Cura 300 e toglie i debuff |
-| Colpo pesante `heavy_blow` | Rapido, un nemico a 2,5 | 0 | 1,2 | 26 fisici, danni -15% e velocità -25% per 2,5 s |
-| Onda d'urto `shockwave` | Rapido, cono 3,5 di 80° | 0 | 4 | 24 fisici, spinge di 2 |
-| Catena `chain` | Normale, proiettile a 8 | 25 | 14 | 40 fisici, tira fino davanti a te |
-| Pestone `stomp` | Normale, attorno a sé entro 3,5 | 25 | 14 | 40 fisici, root 2 s |
-| Terremoto `earthquake` | Pesante, attorno a sé entro 5 | 50 | 35 | 100 fisici, stun 1,8 s |
+| Colpo pesante `heavy_blow` | Rapido, un nemico a 2,5 | 0 | 1,2 | 36 fisici, danni -15% e velocità -25% per 2,5 s |
+| Onda d'urto `shockwave` | Rapido, cono 3,5 di 80° | 0 | 4 | 36 fisici, spinge di 2 |
+| Catena `chain` | Normale, proiettile a 8 | 25 | 14 | 65 fisici, tira fino davanti a te |
+| Pestone `stomp` | Normale, attorno a sé entro 3,5 | 25 | 14 | 70 fisici, root 2 s |
+| Terremoto `earthquake` | Pesante, attorno a sé entro 5 | 50 | 35 | 160 fisici, stun 1,8 s |
 
 *   Tocco di luce è l'unica Q che costa mana. Gratis, un guaritore annullerebbe da
     solo e per sempre i danni di un avversario.
@@ -1070,7 +1078,7 @@ richiesti.
 | Rigenerazione `regeneration` | 25 | 25 | 5 cure da 35 a te e agli alleati entro 5 |
 | Barriera `barrier` | 30 | 28 | Scudo da 100 per 5 s a te e agli alleati entro 5 |
 | Scatto `sprint` | 10 | 15 | Velocità +60% per 3 s |
-| Carica `charge` | 20 | 14 | Corri di 5: 30 fisici e root 1 s al primo nemico, Pietra per 2 s a te |
+| Carica `charge` | 20 | 14 | Corri di 5: 45 fisici e root 1 s al primo nemico, Pietra per 2 s a te |
 | Passo pesante `heavy_step` | 15 | 20 | Immune a rallentamenti e spinte per 5 s |
 | Capriola `dodge` | 10 | 10 | Scatto di 3,5 in una direzione |
 | Campo di gelo `frost_field` | 20 | 18 | Velocità -40% per 3 s entro 3 |

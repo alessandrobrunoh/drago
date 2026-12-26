@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Caster,
     look = Stone,
-    steps = [hit(circle(3.5), &[damage(40.0), inflict(Rooted)])],
+    steps = [hit(circle(3.5), &[damage(70.0), inflict(Rooted)])],
 )]
 pub struct Stomp {}

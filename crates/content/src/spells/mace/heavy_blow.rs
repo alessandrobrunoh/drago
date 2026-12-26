@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Unit(Hostile),
     range = 2.5,
     look = Stone,
-    steps = [hit(Shape::Unit, &[damage(26.0), inflict(Weakened)])],
+    steps = [hit(Shape::Unit, &[damage(36.0), inflict(Weakened)])],
 )]
 pub struct HeavyBlow {}

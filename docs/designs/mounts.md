@@ -468,9 +468,9 @@ separato dall'animale.
 
 | Struct e `key` | Nome | Ricarica | Lancio | Mana | Area | Effetto |
 |---|---|---|---|---|---|---|
-| `CubClaw`, `cub_claw` | Artigliata del cucciolo | 1,6 s | 0,2 s | 0 | Cono 2,6 caselle, 70° | 40 danni |
-| `WingBeat`, `wing_beat` | Colpo d'ala | 10 s | 0,35 s | 15 | Cono 4 caselle, 100° | 25 danni e `Staggered` |
-| `Flame`, `flame` | Fiammata | 20 s | 1 s | 25 | Cono 6 caselle, 55° | 4 ondate da 45 danni, una ogni 0,4 s |
+| `CubClaw`, `cub_claw` | Artigliata del cucciolo | 1,6 s | 0,2 s | 0 | Cono 2,6 caselle, 70° | 52 danni |
+| `WingBeat`, `wing_beat` | Colpo d'ala | 10 s | 0,35 s | 15 | Cono 4 caselle, 100° | 40 danni e `Staggered` |
+| `Flame`, `flame` | Fiammata | 20 s | 1 s | 25 | Cono 6 caselle, 55° | 4 ondate da 60 danni, una ogni 0,4 s |
 
 *   `Staggered`, `staggered`, "Sbilanciato": velocità -35% per 2,5 secondi.
 *   Per confronto, il Soffio di fuoco fa 4 ondate da 90 danni, arriva a 8 caselle

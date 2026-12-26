@@ -5,7 +5,7 @@ use drago_macros::item;
     name = "Stivali di piastre",
     tier = 1,
     slot = Shoes,
-    health = 100.0,
+    health = 75.0,
     physical_defence = 12.0,
     magic_defence = 8.0,
     spells = [Sprint, Charge, HeavyStep],
@@ -17,7 +17,7 @@ pub struct PlateBoots {}
     key = "plate_boots_2",
     tier = 2,
     like = PlateBoots,
-    health = 140.0,
+    health = 110.0,
     physical_defence = 18.0,
     magic_defence = 12.0
 )]
@@ -27,7 +27,7 @@ pub struct PlateBoots2 {}
     key = "plate_boots_3",
     tier = 3,
     like = PlateBoots,
-    health = 190.0,
+    health = 145.0,
     physical_defence = 26.0,
     magic_defence = 17.0
 )]

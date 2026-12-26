@@ -368,9 +368,9 @@ fn the_cub_fights_with_its_own_spells() {
     }
     let goblin = game.dummy(ActorKind::Goblin, START + Vec2::X * 2.0);
     for (spell, damage) in [
-        (SpellId::CubClaw, 40.0),
-        (SpellId::WingBeat, 25.0),
-        (SpellId::Flame, 180.0),
+        (SpellId::CubClaw, 52.0),
+        (SpellId::WingBeat, 40.0),
+        (SpellId::Flame, 240.0),
     ] {
         game.set_health(goblin, 1e6);
         game.command(PlayerCommand::Cast { spell, aim });
