@@ -65,6 +65,12 @@ impl Minion {
     }
 }
 
+/// Senses of its own, instead of the eyes of the others: an enemy that has them
+/// knows only these players, each one for some more seconds. Its dungeon writes
+/// them.
+#[derive(Component, Clone, Debug, Default)]
+pub struct Noticed(pub HashMap<Entity, f32>);
+
 /// Time since death, to remove the body after its animation.
 #[derive(Component, Debug, Default)]
 pub struct Corpse(f32);
@@ -151,7 +157,11 @@ type Thinking<'w, 's> = Query<
         &'static Cooldowns,
         &'static mut Statuses,
         &'static mut Mana,
-        (&'static Arms, &'static mut AutoAttack),
+        (
+            &'static Arms,
+            &'static mut AutoAttack,
+            Option<&'static Noticed>,
+        ),
         Option<&'static Shove>,
         (Has<Casting>, Has<Channeling>),
     ),
@@ -183,7 +193,7 @@ pub(super) fn think(
         cooldowns,
         mut statuses,
         mut mana,
-        (arms, mut auto),
+        (arms, mut auto, noticed),
         shove,
         (casting, channeling),
     ) in &mut minions
@@ -203,7 +213,10 @@ pub(super) fn think(
             .taunted_by()
             .and_then(|who| players.iter().find(|p| p.entity == who).copied())
             .or_else(|| {
-                nearest(position.0, &players).filter(|p| position.0.distance(p.position) < sight)
+                let known = players
+                    .iter()
+                    .filter(|p| noticed.is_none_or(|known| known.0.contains_key(&p.entity)));
+                nearest(position.0, known).filter(|p| position.0.distance(p.position) < sight)
             })
             // Enemies do not enter the city, not even after someone who is out.
             .filter(|_| !minion.is_returning && from_home <= LEASH && !map.is_safe(position.0));

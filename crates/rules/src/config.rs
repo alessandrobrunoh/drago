@@ -160,3 +160,7 @@ pub const DUNGEON_ABANDONED: f32 = 30.0 * 60.0;
 pub const DUNGEON_PIECES: u8 = 10;
 /// Chance that the chest of a dungeon also holds a frost wolf.
 pub const DUNGEON_WOLF: f32 = 0.1;
+
+/// Seconds to stand still at a brazier to light it, and to put it out.
+pub const LIGHT_TIME: f32 = 1.5;
+pub const SNUFF_TIME: f32 = 0.5;

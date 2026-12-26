@@ -9,7 +9,10 @@
 //! them run on its own. Mana, which comes back all the time, does the same.
 
 use bevy::{prelude::*, time::common_conditions::on_timer};
-use bevy_replicon::{prelude::*, server::increment_tick};
+use bevy_replicon::{
+    prelude::*,
+    server::{increment_tick, server_tick::ServerTick},
+};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -31,7 +34,10 @@ use crate::{
         status::{self, Statuses},
     },
     config::STEPS_PER_UPDATE,
-    dungeons::{Arriving, Boss, Closing, Dungeon, Fixture, Using, copies, doors},
+    dungeons::{
+        Arriving, Boss, Closing, Dungeon, Fixture, Using, copies, doors,
+        lighthouse::{Shade, light::Glowing},
+    },
     gathering::{self, Deposit, Gathering},
     items::{
         chest::{AtChest, Chest, DungeonChest},
@@ -106,6 +112,22 @@ impl VisibilityFilter for Spot {
     }
 }
 
+/// Clients that receive a character of the lighthouse: those whose player sees
+/// it. The others are not told that it exists, so there is nothing to find in
+/// what they receive. Without this a character is seen by distance only.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+#[component(immutable)]
+struct Veil(Vec<Entity>);
+
+impl VisibilityFilter for Veil {
+    type ClientComponent = AuthorizedClient;
+    type Scope = Entity;
+
+    fn is_visible(&self, client: Entity, _: Option<&Self::ClientComponent>) -> bool {
+        self.0.contains(&client)
+    }
+}
+
 /// State of dragon and chest, sent to everybody when it changes.
 #[derive(Message, Clone, Debug, Serialize, Deserialize)]
 struct ArenaNews {
@@ -162,15 +184,18 @@ impl Plugin for NetPlugin {
             .replicate::<Queued>()
             .replicate_once::<GroundItem>()
             .replicate_once::<ActiveSpell>()
-            .replicate_once::<Fixture>()
+            // The braziers change.
+            .replicate::<Fixture>()
             .replicate_once::<Boss>()
             .replicate::<Using>()
             .replicate::<Arriving>()
             .replicate::<Dungeon>()
             .replicate::<Closing>()
             .replicate::<DungeonChest>()
+            .replicate::<Glowing>()
             .add_visibility_filter::<Controller>()
             .add_visibility_filter::<Spot>()
+            .add_visibility_filter::<Veil>()
             .add_mapped_client_message::<PlayerCommand>(Channel::Ordered)
             .add_mapped_server_message::<CombatEvent>(Channel::Ordered)
             .add_server_message::<ArenaNews>(Channel::Ordered)
@@ -192,6 +217,7 @@ impl Plugin for NetPlugin {
                 PostUpdate,
                 (
                     place_things,
+                    veil_characters.run_if(resource_changed::<ServerTick>),
                     tell_events,
                     tell_arena,
                     social::tell_roster,
@@ -271,12 +297,79 @@ fn place_things(
     }
 }
 
+/// Tells the clients only the characters that their player can see. It runs when
+/// the state of the world is about to leave: in between nobody appears and
+/// nobody disappears, so a veil always says what the clients know.
+fn veil_characters(
+    mut commands: Commands,
+    shaded: Query<(Entity, &Shade, Option<&Veil>)>,
+    bare: Query<Entity, (With<Veil>, Without<Shade>)>,
+    players: Query<(Entity, &Controller)>,
+) {
+    for entity in &bare {
+        commands.entity(entity).remove::<Veil>();
+    }
+    for (entity, shade, veil) in &shaded {
+        let next = Veil(
+            players
+                .iter()
+                .filter(|(player, _)| shade.is_seen_by(*player))
+                .filter_map(|(_, controller)| controller.0.and_then(ClientId::entity))
+                .collect(),
+        );
+        if veil != Some(&next) {
+            commands.entity(entity).insert(next);
+        }
+    }
+}
+
+/// Characters that an event is about.
+fn people_of(event: &CombatEvent) -> [Option<Entity>; 2] {
+    match *event {
+        CombatEvent::Attacked { source, target } => [Some(source), Some(target)],
+        CombatEvent::Damaged { source, target, .. } => [source, Some(target)],
+        CombatEvent::Released { caster: unit, .. }
+        | CombatEvent::Step { caster: unit, .. }
+        | CombatEvent::Interrupted { caster: unit, .. }
+        | CombatEvent::Burst { caster: unit, .. }
+        | CombatEvent::Absorbed { target: unit, .. }
+        | CombatEvent::Healed { target: unit, .. }
+        | CombatEvent::Restored { target: unit, .. }
+        | CombatEvent::Shoved { target: unit }
+        | CombatEvent::StatusApplied { target: unit, .. }
+        | CombatEvent::Cleansed { target: unit }
+        | CombatEvent::Purged { target: unit } => [Some(unit), None],
+    }
+}
+
 fn tell_events(
     mut events: MessageReader<CombatEvent>,
+    tick: Res<ServerTick>,
     positions: Query<&Position>,
+    veils: Query<&Veil>,
     clients: Query<(Entity, &View), With<AuthorizedClient>>,
+    mut late: Local<Vec<(Entity, CombatEvent)>>,
     mut outbox: MessageWriter<ToClients<CombatEvent>>,
 ) {
+    let is_veiled = |client: Entity, event: &CombatEvent| {
+        people_of(event).into_iter().flatten().any(|unit| {
+            veils
+                .get(unit)
+                .is_ok_and(|veil| !veil.is_visible(client, None))
+        })
+    };
+    // Who strikes from the dark appears together with its first blow, but only
+    // the next time that the state of the world leaves.
+    if tick.is_changed() {
+        for (client, event) in late.drain(..) {
+            if clients.contains(client) && !is_veiled(client, &event) {
+                outbox.write(ToClients {
+                    targets: SendTargets::Single(client.into()),
+                    message: event,
+                });
+            }
+        }
+    }
     let chunk_of_unit = |unit| positions.get(unit).ok().map(|place| chunk_of(place.0));
     for event in events.read() {
         // A client refuses events about characters it does not know, so it must
@@ -309,6 +402,10 @@ fn tell_events(
         };
         for (client, view) in &clients {
             if view.sees(first) && view.sees(second) {
+                if is_veiled(client, event) {
+                    late.push((client, *event));
+                    continue;
+                }
                 outbox.write(ToClients {
                     targets: SendTargets::Single(client.into()),
                     message: *event,
