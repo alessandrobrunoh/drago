@@ -35,7 +35,7 @@ use crate::{
     selection::Selection,
     settings::{CastMode, Settings},
     state::AppState,
-    ui::{chat::is_not_writing, lobby::is_waiting, settings::SettingsWindow},
+    ui::{chat::is_not_writing, lobby::is_waiting, settings::SettingsWindow, world_map::WorldMap},
     world::{
         grid::{Map, tile_center, tile_of},
         iso::TILE_WIDTH,
@@ -421,6 +421,7 @@ fn use_spells(
     player: SpellOwner,
     pointer: Res<Pointer>,
     targets: Targets,
+    world_map: Res<WorldMap>,
     mut selection: ResMut<Selection>,
     mut aiming: ResMut<Aiming>,
     mut commands: MessageWriter<PlayerCommand>,
@@ -444,7 +445,13 @@ fn use_spells(
     if keys.just_pressed(KeyCode::KeyS) {
         aiming.0 = None;
         commands.write(PlayerCommand::Stop);
-    } else if keys.just_pressed(KeyCode::Space) {
+    }
+    if world_map.is_open {
+        // The map covers what one would be aiming at.
+        aiming.0 = None;
+        return;
+    }
+    if keys.just_pressed(KeyCode::Space) {
         let selected = selection.0.filter(|&unit| {
             let Ok((other, kind, .., is_shielded)) = targets.characters.get(unit) else {
                 return false;
@@ -574,22 +581,29 @@ fn cast(
     }
 }
 
-/// Up is closer, down is farther.
+/// Notches of the wheel in this frame. Up is closer, down is farther.
+pub fn notches(scroll: &AccumulatedMouseScroll) -> f32 {
+    let turned = scroll.delta.y;
+    if turned == 0.0 {
+        return 0.0;
+    }
+    match scroll.unit {
+        // A slow notch is worth only a tenth of a line on macOS, a fast one many.
+        MouseScrollUnit::Line if cfg!(target_os = "macos") => turned.signum(),
+        MouseScrollUnit::Line => turned.clamp(-1.0, 1.0),
+        MouseScrollUnit::Pixel => turned / SWIPE,
+    }
+}
+
 fn use_wheel(
     scroll: Res<AccumulatedMouseScroll>,
     pointer: Res<Pointer>,
     mut closeness: ResMut<Closeness>,
 ) {
-    let turned = scroll.delta.y;
-    if turned == 0.0 || pointer.is_on_interface {
-        return;
+    let turned = notches(&scroll);
+    if turned != 0.0 && !pointer.is_on_interface {
+        closeness.add(turned);
     }
-    closeness.add(match scroll.unit {
-        // A slow notch is worth only a tenth of a line on macOS, a fast one many.
-        MouseScrollUnit::Line if cfg!(target_os = "macos") => turned.signum(),
-        MouseScrollUnit::Line => turned.clamp(-1.0, 1.0),
-        MouseScrollUnit::Pixel => turned / SWIPE,
-    });
 }
 
 #[derive(Default)]

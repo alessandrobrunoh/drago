@@ -60,7 +60,7 @@ fn forget(mut window: ResMut<StatsWindow>) {
     window.is_open = false;
 }
 
-fn close(mut keys: ResMut<ButtonInput<KeyCode>>, mut window: ResMut<StatsWindow>) {
+pub(super) fn close(mut keys: ResMut<ButtonInput<KeyCode>>, mut window: ResMut<StatsWindow>) {
     // The same press must not close the inventory or open settings.
     if window.is_open && keys.clear_just_pressed(KeyCode::Escape) {
         window.is_open = false;

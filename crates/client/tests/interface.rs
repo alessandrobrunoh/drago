@@ -52,6 +52,7 @@ use drago_client::{
         minimap::Minimap,
         party::PartyWindow,
         settings::SettingsWindow,
+        world_map::WorldMap,
     },
     world::grid::{Map, Prop, Slope, Zone, tile_center, tile_of},
 };
@@ -253,6 +254,7 @@ impl Hands for Game {
                 'q' => KeyCode::KeyQ,
                 'w' => KeyCode::KeyW,
                 'e' => KeyCode::KeyE,
+                'n' => KeyCode::KeyN,
                 _ => KeyCode::KeyA,
             };
             let text: String = letter.into();
@@ -784,6 +786,156 @@ fn settings_change_with_the_mouse_and_stop_the_game() {
     game.seconds(0.5);
     assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Thrust));
     assert!(game.get::<Position>(player).0.distance(stopped) > 1.0);
+}
+
+fn is_on_the_map(game: &Game) -> bool {
+    game.resource::<WorldMap>().is_open
+}
+
+#[test]
+fn the_large_map_is_looked_at_with_the_mouse() {
+    let mut game = start_playing();
+    let camera = *game.resource::<Zoom>();
+    game.press(KeyCode::KeyN);
+    game.steps(3);
+    assert!(is_on_the_map(&game));
+    assert!(game.shows("Vharok, il Drago di Cenere"));
+    let whole = game.resource::<WorldMap>().view;
+    assert_eq!(whole.zoom, 1.0);
+
+    game.point(Vec2::new(900.0, 300.0));
+    game.wheel(5);
+    let near = game.resource::<WorldMap>().view;
+    assert!(near.zoom > 2.5, "{near:?}");
+    // Towards the mouse, up and to the right.
+    assert!(near.middle.x > 0.5 && near.middle.y < 0.5, "{near:?}");
+
+    game.drag(Vec2::new(600.0, 360.0), Vec2::new(700.0, 340.0));
+    let moved = game.resource::<WorldMap>().view;
+    assert_eq!(moved.zoom, near.zoom);
+    assert!(moved.middle.x < near.middle.x && moved.middle.y > near.middle.y);
+
+    game.click_text("Su di me");
+    game.steps(3);
+    let on_me = game.resource::<WorldMap>().view;
+    assert!(on_me.zoom >= 4.0 && on_me.middle != moved.middle);
+
+    game.wheel(-20);
+    assert_eq!(game.resource::<WorldMap>().view, whole);
+    assert_eq!(*game.resource::<Zoom>(), camera);
+    game.click_text("X");
+    game.steps(3);
+    assert!(!is_on_the_map(&game) && !game.shows("Su di me"));
+}
+
+#[test]
+fn behind_the_large_map_one_only_walks() {
+    let mut game = start_playing();
+    let player = game.player();
+    game.dummy(ActorKind::Goblin, START + Vec2::new(3.0, -3.0));
+    let goal = game.on_screen(START + Vec2::new(4.0, 4.0));
+    game.click(goal, MouseButton::Right);
+    // The key goes up when the map already covers the world.
+    game.key(KeyCode::KeyQ, ButtonState::Pressed);
+    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::Thrust));
+    game.press(KeyCode::KeyN);
+    game.key(KeyCode::KeyQ, ButtonState::Released);
+    assert_eq!(game.resource::<Aiming>().0, None);
+    let before = game.get::<Position>(player).0;
+    game.seconds(0.3);
+    assert!(game.get::<Position>(player).0.distance(before) > 0.5);
+
+    game.press(KeyCode::KeyQ);
+    game.press(KeyCode::Space);
+    assert_eq!(game.get::<Order>(player), Order::None);
+    game.press(KeyCode::KeyS);
+    let stopped = game.get::<Position>(player).0;
+    assert!(stopped.distance(START + 4.0) > 0.5, "still on its way");
+    for button in [MouseButton::Left, MouseButton::Right] {
+        game.click(Vec2::new(700.0, 300.0), button);
+        // Outside the frame too.
+        game.click(Vec2::new(5.0, 5.0), button);
+    }
+    game.seconds(0.2);
+    assert_eq!(game.get::<Order>(player), Order::None);
+    assert_eq!(game.get::<Position>(player).0, stopped);
+    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Thrust));
+
+    game.press(KeyCode::KeyN);
+    game.press(KeyCode::Space);
+    assert!(matches!(game.get::<Order>(player), Order::Attack(_)));
+}
+
+#[test]
+fn the_large_map_leaves_its_place_and_opens_only_in_the_game() {
+    let mut game = start_online();
+    game.press(KeyCode::KeyN);
+    assert!(is_on_the_map(&game));
+    // Esc closes one thing at a time.
+    game.press(KeyCode::Escape);
+    assert!(!is_on_the_map(&game) && !game.resource::<SettingsWindow>().is_open);
+    game.press(KeyCode::Escape);
+    assert!(game.resource::<SettingsWindow>().is_open);
+    game.press(KeyCode::KeyN);
+    assert!(!is_on_the_map(&game));
+    game.press(KeyCode::Escape);
+
+    game.press(KeyCode::Enter);
+    game.write("n");
+    assert!(game.shows("Globale: n_") && !is_on_the_map(&game));
+    game.press(KeyCode::Escape);
+
+    // The bag takes its place, but it can be opened over the bag.
+    game.press(KeyCode::KeyN);
+    game.press(KeyCode::KeyI);
+    game.steps(2);
+    assert!(!is_on_the_map(&game) && game.resource::<InventoryWindow>().is_open);
+    game.press(KeyCode::KeyN);
+    game.steps(2);
+    assert!(is_on_the_map(&game));
+    game.press(KeyCode::Escape);
+    assert!(!is_on_the_map(&game) && game.resource::<InventoryWindow>().is_open);
+    game.press(KeyCode::Escape);
+
+    game.press(KeyCode::KeyN);
+    let me = game.player();
+    game.set(
+        me,
+        Queued {
+            ticket: 1,
+            team: Team::Blue,
+            is_ready: false,
+        },
+    );
+    game.steps(3);
+    assert!(!is_on_the_map(&game));
+    game.press(KeyCode::KeyN);
+    assert!(!is_on_the_map(&game));
+}
+
+/// These texts are whole on the screen.
+fn check_whole(game: &mut Game, texts: &[&str], size: UVec2) {
+    let screen = Rect::from_corners(Vec2::ZERO, size.as_vec2());
+    for text in texts {
+        let entity = text_entity(game, text);
+        let place = area(game, entity);
+        assert!(
+            screen.contains(place.min) && screen.contains(place.max),
+            "{text} at {place:?} is not in {screen:?}"
+        );
+    }
+}
+
+#[test]
+fn the_large_map_fits_in_every_window() {
+    for (x, y) in [(1280, 720), (640, 360), (1440, 900), (3440, 1440)] {
+        let size = UVec2::new(x, y);
+        let mut game = start_in_city(size);
+        game.press(KeyCode::KeyN);
+        game.steps(3);
+        let help = "Rotella: ingrandisce     Trascina: sposta     N o Esc: chiude";
+        check_whole(&mut game, &["Mappa", "X", help, "Città"], size);
+    }
 }
 
 #[test]
