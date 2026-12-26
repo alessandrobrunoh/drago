@@ -34,6 +34,14 @@ pub const GROUP: Group = Group {
         ("Picket", picket),
         ("Standard", standard),
         ("BigCatch", big_catch),
+        ("Dent", dent),
+        ("BrokenGround", broken_ground),
+        ("IronVoice", iron_voice),
+        ("Rebound", rebound),
+        ("DoubleTip", double_tip),
+        ("Javelin", javelin),
+        ("SpearRing", spear_ring),
+        ("Skewer", skewer),
     ],
 };
 
@@ -363,6 +371,136 @@ fn standard(c: &mut Canvas) {
     c.line((7, 3), (10, 2), RED[2]);
     c.line((8, 5), (10, 7), GOLD[2]);
     c.line((10, 7), (12, 4), GOLD[2]);
+}
+
+/// A breastplate with the mark of the mace in it.
+fn dent(c: &mut Canvas) {
+    c.rect((2, 2), 14, 14, STEEL[1]);
+    c.line((2, 2), (15, 2), STEEL[2]);
+    c.line((2, 2), (2, 15), STEEL[2]);
+    c.line((3, 15), (15, 15), STEEL[0]);
+    c.line((15, 3), (15, 15), STEEL[0]);
+    for at in [(4, 4), (13, 4), (4, 13), (13, 13)] {
+        c.dot(at, GOLD[1]);
+    }
+    // A hollow is dark above and catches the light below.
+    c.oval((8, 9), 4, 4, STEEL[2]);
+    c.oval((8, 8), 4, 4, STEEL[0]);
+    c.oval((8, 9), 2, 2, NIGHT[1]);
+    for (from, to) in [((5, 6), (2, 3)), ((11, 7), (15, 5)), ((9, 12), (11, 16))] {
+        c.line(from, to, INK);
+    }
+}
+
+fn broken_ground(c: &mut Canvas) {
+    c.rect((1, 9), 16, 7, ROCK[1]);
+    c.rect((1, 9), 16, 2, ROCK[2]);
+    c.rect((1, 14), 16, 2, ROCK[0]);
+    // One crack that splits, with the heat of the blow at the top.
+    for (from, to) in [((8, 8), (6, 12)), ((6, 12), (8, 16)), ((7, 11), (12, 15))] {
+        c.line(from, to, INK);
+        c.line((from.0 + 1, from.1), (to.0 + 1, to.1), INK);
+    }
+    c.poly(&[(6, 8), (11, 8), (8, 12)], GOLD[1]);
+    c.line((7, 8), (10, 8), GOLD[2]);
+    for (x, y) in [(2, 4), (7, 1), (12, 3)] {
+        c.rect((x, y), 3, 3, ROCK[1]);
+        c.line((x, y), (x + 2, y), ROCK[2]);
+        c.dot((x + 2, y + 2), ROCK[0]);
+    }
+}
+
+/// A closed helmet that shouts.
+fn iron_voice(c: &mut Canvas) {
+    c.poly(
+        &[(1, 6), (3, 2), (8, 2), (10, 6), (9, 14), (5, 16), (1, 13)],
+        STEEL[1],
+    );
+    c.line((1, 6), (3, 2), STEEL[2]);
+    c.line((2, 6), (4, 2), STEEL[2]);
+    c.line((3, 2), (8, 2), STEEL[2]);
+    c.line((1, 13), (5, 16), STEEL[0]);
+    c.rect((4, 6), 6, 2, INK);
+    c.poly(&[(6, 10), (10, 9), (10, 13), (6, 12)], INK);
+    c.line((5, 1), (5, 5), RED[1]);
+    for (x, half, color) in [(12, 2, GOLD[2]), (15, 4, GOLD[1])] {
+        c.line((x, 11 - half), (x + 1, 11), color);
+        c.line((x + 1, 11), (x, 11 + half), color);
+    }
+}
+
+/// The head of a mace, and the way of the blow from one enemy to the next.
+fn rebound(c: &mut Canvas) {
+    for (from, to) in [((4, 6), (8, 14)), ((8, 14), (12, 5)), ((12, 5), (15, 12))] {
+        c.line(from, to, GOLD[1]);
+        c.line((from.0 + 1, from.1), (to.0 + 1, to.1), GOLD[2]);
+    }
+    c.oval((4, 4), 3, 3, STEEL[0]);
+    c.oval((4, 4), 2, 2, STEEL[1]);
+    c.line((2, 3), (4, 2), STEEL[2]);
+    for (at, color) in [((8, 14), RED[1]), ((12, 4), RED[1]), ((15, 13), RED[2])] {
+        c.oval(at, 1, 1, color);
+    }
+}
+
+/// Two points one after the other, the second longer.
+fn double_tip(c: &mut Canvas) {
+    for (y, x, wood) in [(5, 9, BARK[1]), (12, 15, BARK[2])] {
+        c.rect((1, y), x - 5, 2, wood);
+        c.line((1, y + 1), (x - 5, y + 1), BARK[0]);
+        c.poly(
+            &[(x - 5, y - 2), (x + 1, y), (x + 1, y + 1), (x - 5, y + 3)],
+            STEEL[1],
+        );
+        c.line((x - 5, y - 2), (x + 1, y), STEEL[2]);
+        c.line((x - 5, y + 3), (x + 1, y + 1), STEEL[0]);
+    }
+    c.line((12, 5), (13, 5), TEAL[2]);
+    c.line((15, 5), (16, 5), TEAL[1]);
+}
+
+/// A light spear on its way down, far from the hand.
+fn javelin(c: &mut Canvas) {
+    c.line((1, 9), (4, 4), TEAL[1]);
+    c.line((4, 4), (9, 2), TEAL[2]);
+    c.line((3, 4), (11, 12), BARK[2]);
+    c.line((3, 5), (10, 12), BARK[1]);
+    c.poly(&[(1, 2), (3, 1), (6, 4), (4, 7)], RED[1]);
+    c.line((3, 1), (6, 4), RED[2]);
+    c.poly(&[(13, 8), (16, 16), (8, 13), (11, 11)], STEEL[1]);
+    c.line((13, 8), (16, 16), STEEL[2]);
+    c.line((8, 13), (16, 16), STEEL[0]);
+}
+
+fn spear_ring(c: &mut Canvas) {
+    c.oval((8, 8), 4, 4, GOLD[1]);
+    c.oval((8, 8), 3, 3, INK);
+    // Straight points, then the slanted ones.
+    for (x, y) in [(0, -1), (1, 0), (0, 1), (-1, 0)] {
+        let at = |along: i32, aside: i32| (8 + x * along - y * aside, 8 + y * along + x * aside);
+        c.poly(&[at(4, -2), at(8, 0), at(4, 2)], STEEL[1]);
+        c.line(at(4, 0), at(8, 0), STEEL[2]);
+    }
+    for (x, y) in [(-1, -1), (1, -1), (1, 1), (-1, 1)] {
+        c.line((8 + x * 3, 8 + y * 3), (8 + x * 6, 8 + y * 6), STEEL[1]);
+        c.line((8 + x * 4, 8 + y * 3), (8 + x * 6, 8 + y * 5), STEEL[0]);
+        c.dot((8 + x * 6, 8 + y * 6), STEEL[2]);
+    }
+    c.oval((8, 8), 1, 1, TEAL[2]);
+}
+
+/// A spear through and through, and the way back.
+fn skewer(c: &mut Canvas) {
+    c.oval((9, 7), 4, 5, RED[0]);
+    c.oval((8, 6), 3, 4, RED[1]);
+    c.line((6, 4), (8, 2), RED[2]);
+    c.rect((1, 6), 6, 2, BARK[2]);
+    c.line((1, 7), (6, 7), BARK[0]);
+    c.poly(&[(11, 4), (16, 7), (11, 10)], STEEL[1]);
+    c.line((11, 4), (16, 7), STEEL[2]);
+    c.line((11, 10), (16, 7), STEEL[0]);
+    c.rect((5, 14), 10, 1, GOLD[1]);
+    c.poly(&[(6, 12), (2, 14), (6, 16)], GOLD[2]);
 }
 
 fn big_catch(c: &mut Canvas) {

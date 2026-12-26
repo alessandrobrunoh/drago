@@ -65,9 +65,20 @@ pub(super) fn missile(map: &Map, active: &ActiveSpell) -> Option<Picture> {
     let frame = match def.look {
         Look::Arrow => &frames::ARROWS[0][arrow_frame(to_screen(active.aim.direction))],
         Look::Stone => &frames::IMPACTS[Look::Stone as usize][1],
+        // Steel. A small whirl: a blade that spins as it goes.
+        Look::Slash if active.spell == SpellId::ThrownBlade => {
+            &frames::WHIRL[0][(active.elapsed * 18.0) as usize % 6]
+        }
         look => &orb(look)[(active.elapsed * 16.0) as usize % 4],
     };
-    Some(Picture::new(frame, at, LAYER_EFFECT + 1.0, 1.0))
+    let scale = match active.spell {
+        // Steel.
+        SpellId::ThrownBlade => 0.25,
+        // Weight. Longer than an arrow.
+        SpellId::Javelin => 2.0,
+        _ => 1.0,
+    };
+    Some(Picture::new(frame, at, LAYER_EFFECT + 1.0, scale))
 }
 
 fn links(pictures: &mut Vec<Picture>, from: Vec2, to: Vec2) {
@@ -160,6 +171,10 @@ pub(super) fn ground(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpel
         // Wild.
         (SpellId::Swarm | SpellId::FairyRing, Shape::Circle { radius }) => {
             super::wild::circle(map, pictures, active, caster, radius);
+        }
+        // Weight.
+        (SpellId::BrokenGround, Shape::Circle { radius }) => {
+            super::weight::slabs(map, pictures, active, layer, radius);
         }
         (SpellId::Whirlwind, _) => {
             let frame = &frames::WHIRL[0][(time * 12.0) as usize % 6];

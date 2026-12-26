@@ -7,7 +7,11 @@ use drago_macros::item;
     slot = Weapon,
     attack = melee(Physical, 27.0, 1.4),
     physical_defence = 10.0,
-    spells = [[HeavyBlow, Shockwave], [Chain, Stomp], [Forging]],
+    spells = [
+        [HeavyBlow, Shockwave, Dent],
+        [Chain, Stomp, BrokenGround, IronVoice, Rebound],
+        [Forging],
+    ],
     recipe = [(Ore, 12), (Wood, 3)],
 )]
 pub struct Anvil {}

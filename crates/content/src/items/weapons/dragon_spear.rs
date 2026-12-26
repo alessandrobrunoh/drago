@@ -1,7 +1,7 @@
 use drago_macros::item;
 
-/// With the spells of the dragon, which leave no choice. The dragon's chest
-/// gives only the scales to craft it.
+/// The spells of the dragon come first, then those of the other spears. The
+/// dragon's chest gives only the scales to craft it.
 #[item(
     key = "dragon_spear",
     name = "Lancia del drago",
@@ -9,7 +9,11 @@ use drago_macros::item;
     slot = Weapon,
     attack = melee(Physical, 30.0, 1.1).reaching(3.0),
     damage = 0.45,
-    spells = [[Claw], [Scales], [FireBreath]],
+    spells = [
+        [Claw, SpearTip, DoubleTip],
+        [Scales, Vault, Javelin, SpearRing, Skewer],
+        [FireBreath],
+    ],
     recipe = [(DragonScale, 5), (Ore, 8), (Wood, 4)],
 )]
 pub struct DragonSpear {}

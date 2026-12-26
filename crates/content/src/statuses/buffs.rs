@@ -96,3 +96,36 @@ pub struct Unstoppable {}
 
 #[buff(key = "scaled", name = "Scaglie", duration = 5.0, taken = -0.3)]
 pub struct Scaled {}
+
+// Steel.
+
+/// Shorter than [`Thorny`] and stronger, for who can tell when the blow comes.
+#[buff(
+    key = "parrying",
+    name = "Guardia",
+    duration = 2.5,
+    reflect = 0.5,
+    immune_to = [Control::Shove],
+)]
+pub struct Parrying {}
+
+#[buff(
+    key = "feverish",
+    name = "Febbre",
+    duration = 6.0,
+    dealt = 0.3,
+    taken = 0.15
+)]
+pub struct Feverish {}
+
+// Weight.
+
+/// Weaker than [`Guarded`], but it goes wherever the allies go.
+#[buff(
+    key = "ironclad",
+    name = "Voce di ferro",
+    duration = 5.0,
+    physical_defence = 0.3,
+    magic_defence = 0.3
+)]
+pub struct Ironclad {}

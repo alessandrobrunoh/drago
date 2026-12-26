@@ -9,7 +9,11 @@ use drago_macros::item;
     attack = melee(Physical, 22.0, 1.2),
     health = 60.0,
     physical_defence = 6.0,
-    spells = [[HeavyBlow, Shockwave], [Chain, Stomp], [Earthquake]],
+    spells = [
+        [HeavyBlow, Shockwave, Dent],
+        [Chain, Stomp, BrokenGround, IronVoice, Rebound],
+        [Earthquake],
+    ],
     recipe = [(Ore, 9), (Wood, 3)],
 )]
 pub struct Mace {}

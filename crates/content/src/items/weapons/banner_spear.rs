@@ -7,7 +7,11 @@ use drago_macros::item;
     slot = Weapon,
     attack = melee(Physical, 23.0, 1.1).reaching(3.0),
     health = 50.0,
-    spells = [[SpearTip, ShaftSweep], [Vault, Picket], [Standard]],
+    spells = [
+        [SpearTip, ShaftSweep, DoubleTip],
+        [Vault, Picket, Javelin, SpearRing, Skewer],
+        [Standard],
+    ],
     recipe = [(Wood, 8), (Ore, 4)],
 )]
 pub struct BannerSpear {}

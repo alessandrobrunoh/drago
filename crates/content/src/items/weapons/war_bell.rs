@@ -8,7 +8,11 @@ use drago_macros::item;
     attack = melee(Physical, 20.0, 1.1),
     health = 60.0,
     magic_defence = 6.0,
-    spells = [[HeavyBlow, Shockwave], [Chain, Stomp], [Toll]],
+    spells = [
+        [HeavyBlow, Shockwave, Dent],
+        [Chain, Stomp, BrokenGround, IronVoice, Rebound],
+        [Toll],
+    ],
     recipe = [(Ore, 10), (Wood, 2)],
 )]
 pub struct WarBell {}

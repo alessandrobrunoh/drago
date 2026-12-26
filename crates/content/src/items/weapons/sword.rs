@@ -6,7 +6,11 @@ use drago_macros::item;
     tier = 1,
     slot = Weapon,
     attack = melee(Physical, 28.0, 1.0),
-    spells = [[Thrust, Slash], [Cleave, Whirlwind], [FuriousBlade]],
+    spells = [
+        [Thrust, Slash, Riposte],
+        [Cleave, Whirlwind, Onslaught, CrossedGuard, ThrownBlade],
+        [FuriousBlade],
+    ],
     recipe = [(Ore, 8), (Wood, 2)],
 )]
 pub struct Sword {}
