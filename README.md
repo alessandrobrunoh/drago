@@ -32,20 +32,31 @@ Come funziona è descritto in [docs/designs/multiplayer.md](docs/designs/multipl
 
 ## Server pubblico
 
-Servono una VPS Linux a 64 bit Intel o AMD, con Docker installato, e un nome di
- dominio (va bene anche il suo indirizzo IP, vedi sotto). Il server arriva già
-compilato, come immagine su GitHub Packages
-(<https://github.com/alessandrobrunoh?tab=packages>): la compila Komodo con
-`deploy/Dockerfile`, vedi "Con Komodo". Sulla VPS non si compila niente.
+Servono una VPS Linux a 64 bit Intel o AMD, con Docker, e un nome di dominio:
+l'IP non basta, perché il certificato HTTPS lo chiede Traefik, e Let's Encrypt
+non gliene dà per gli indirizzi. Il server arriva già compilato, come immagine
+su GitHub Packages (<https://github.com/alessandrobrunoh?tab=packages>): la
+compila Komodo con `deploy/Dockerfile`, vedi "Con Komodo". Sulla VPS non si
+compila niente.
+
+Davanti al gioco c'è [Traefik](https://traefik.io), già acceso sulla VPS, che
+risponde in HTTPS sul nome del gioco e passa il login al server: la compose lo
+trova sulla rete `proxy` e usa il resolver `le`. Se il tuo si chiama diverso,
+cambia `TRAEFIK_NETWORK`, `TRAEFIK_ENTRYPOINT` e `TRAEFIK_RESOLVER` nelle
+variabili dello Stack.
+
+| Programma | Raggiungibile da fuori | Compito |
+|---|---|---|
+| Traefik | 80 e 443, TCP | Risponde al login in HTTPS, con il certificato del nome |
+| Server | 4700, UDP | Mondo di gioco. Il suo traffico è già cifrato |
+| PostgreSQL | No | Account, personaggi, oggetti |
 
 1.  Fai puntare il nome alla VPS con un record DNS di tipo A. Se il gestore offre
     un proxy, come la nuvola arancione di Cloudflare, lascialo spento: il gioco
-    non ci passa. Senza un nome si può usare l'indirizzo IP della VPS: Let's
-    Encrypt dà certificati anche per gli indirizzi, ma durano sei giorni e Caddy
-    li rinnova ogni due.
-2.  Apri sulla VPS le porte 80 e 443 in TCP e la 4700 in UDP. Nient'altro.
-3.  Sulla VPS prendi la cartella `deploy`, scrivi il nome (o l'IP) e una password
-    per il database, poi avvia tutto:
+    non ci passa.
+2.  Apri sulla VPS la porta 4700 in UDP. Le porte 80 e 443 sono già di Traefik.
+3.  Sulla VPS prendi la cartella `deploy`, scrivi il nome e una password per il
+    database, poi avvia tutto:
 
     ```sh
     git clone https://github.com/alessandrobrunoh/drago
@@ -56,7 +67,7 @@ compilato, come immagine su GitHub Packages
     docker compose logs -f server      # "i giocatori possono entrare da ..."
     ```
 
-Il certificato HTTPS si crea e si rinnova da solo. Dopo un riavvio della VPS il
+Il certificato HTTPS lo chiede e rinnova Traefik. Dopo un riavvio della VPS il
 server riparte da sé.
 
 *   **Aggiornare:** `docker compose pull`, poi `docker compose up -d`, scarica
@@ -70,22 +81,22 @@ server riparte da sé.
 ### Con Komodo
 
 Stessa cosa, gestita da [Komodo](https://komo.do): è lui che compila l'immagine,
-la pubblica e tiene acceso il server. Sul server Komodo serve anche un accesso a
-`ghcr.io` con un token di GitHub che possa scrivere i package (`write:packages`)
-e leggere il repository, se è privato.
+la pubblica e tiene acceso il server. Su Komodo serve un accesso a `ghcr.io`
+con un token di GitHub che possa scrivere i package (`write:packages`) e leggere
+il repository, se è privato.
 
 1.  **Build**: il repository, ramo `main`, cartella `.` e `deploy/Dockerfile`.
-    Come nome dell'immagine `drago-server`, e come registry `ghcr.io` con l'account
-    `alessandrobrunoh`. Compila una quindicina di minuti e usa circa 3 GB di RAM.
-    Il risultato è `ghcr.io/alessandrobrunoh/drago-server`, con i tag `latest` e il
-    numero di versione: è quello che la compose scarica.
+    Come nome dell'immagine `drago-server`, e come registry `ghcr.io` con
+    l'account `alessandrobrunoh`. Compila circa quattro minuti. Il risultato è
+    `ghcr.io/alessandrobrunoh/drago-server`, con i tag `latest` e il numero di
+    versione: è quello che la compose scarica.
 2.  **Stack**: lo stesso repository, cartella `deploy`, file `compose.yml`. Nelle
-    variabili dello Stack scrivi `DRAGO_DOMAIN` e `DATABASE_PASSWORD`, come nel
-    file `.env`. A ogni *Deploy* Komodo scarica l'immagine e riavvia il server.
+    variabili dello Stack scrivi `DRAGO_DOMAIN` (il nome, senza `https://`) e
+    `DATABASE_PASSWORD`, come nel file `.env`. A ogni *Deploy* Komodo scarica
+    l'immagine e riavvia il server.
 
 Se il package su GitHub Packages è privato, lo stesso accesso a `ghcr.io` serve
 anche al server Komodo per scaricarlo.
-
 ## Mandare il gioco agli altri
 
 Il gioco preparato così conosce già l'indirizzo del server. Chi lo riceve apre lo

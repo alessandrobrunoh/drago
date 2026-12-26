@@ -1,8 +1,8 @@
 //! Registration and login over HTTP. The answer is a ticket for the door.
 //!
 //! This service does not encrypt: only programs on the same computer can reach
-//! it. On a public server one of them is Caddy, which answers in HTTPS and says
-//! where each request comes from. See `deploy`.
+//! it. On a public server one of them is Traefik, which answers in HTTPS and
+//! says where each request comes from. See `deploy`.
 
 use std::{
     net::{IpAddr, Ipv4Addr},
@@ -107,7 +107,7 @@ pub fn router(pool: PgPool, news: UnboundedSender<News>) -> Router {
         })
 }
 
-/// Where a request comes from. The last address is the one written by Caddy:
+/// Where a request comes from. The last address is the one written by Traefik:
 /// the others could be invented. Without any, it comes from this computer.
 fn origin(headers: &HeaderMap) -> IpAddr {
     headers

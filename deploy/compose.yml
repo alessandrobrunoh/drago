@@ -1,6 +1,6 @@
-# Everything a public server needs. How to use it: README.md, "Server pubblico".
-# The image is ready on GitHub Packages, built by GitHub Actions: nothing is
-# compiled on the VPS.
+# Everything a public server needs, behind the Traefik that already answers on
+# ports 80 and 443. How to use it: README.md, "Server pubblico".
+# The image is published on GitHub Packages by Komodo: deploy/Dockerfile.
 name: drago
 
 x-common: &common
@@ -12,37 +12,36 @@ x-common: &common
       max-file: "3"
 
 services:
-  # Answers logins in HTTPS and renews its own certificate.
-  caddy:
-    <<: *common
-    image: caddy:2
-    ports:
-      - "80:80"
-      - "443:443"
-    environment:
-      DRAGO_DOMAIN: ${DRAGO_DOMAIN:?scrivilo nel file .env}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - certificates:/data
-
   server:
     <<: *common
-    # The image Komodo publishes: see README.md, "Con Komodo".
     image: ${DRAGO_IMAGE:-ghcr.io/alessandrobrunoh/drago-server:latest}
     depends_on:
       database:
         condition: service_healthy
     # Only the game, which has its own encryption. The login service is on the
-    # same number in TCP and must stay closed: only Caddy can reach it.
+    # same number in TCP and stays closed: only Traefik can reach it, in HTTPS.
     ports:
       - "4700:4700/udp"
     environment:
-      DRAGO_DOMAIN: ${DRAGO_DOMAIN}
+      DRAGO_DOMAIN: ${DRAGO_DOMAIN:?scrivilo nelle variabili dello Stack}
       DRAGO_LOGINS: 0.0.0.0:4700
-      DATABASE_URL: postgres://drago:${DATABASE_PASSWORD:?scrivila nel file .env}@database/drago
+      DATABASE_URL: postgres://drago:${DATABASE_PASSWORD:?scrivilo nelle variabili dello Stack}@database/drago
     # Like Ctrl+C: everybody is saved before closing.
     stop_signal: SIGINT
     stop_grace_period: 30s
+    networks:
+      default:
+      # On the shared proxy network a bare `server` could be another stack's.
+      ${TRAEFIK_NETWORK:-proxy}:
+        aliases: [drago-server]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK:-proxy}
+      - traefik.http.routers.drago.rule=Host(`${DRAGO_DOMAIN}`)
+      - traefik.http.routers.drago.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.drago.tls=true
+      - traefik.http.routers.drago.tls.certresolver=${TRAEFIK_RESOLVER:-le}
+      - traefik.http.services.drago.loadbalancer.server.port=4700
 
   # Without ports: nobody outside can reach it.
   database:
@@ -60,5 +59,9 @@ services:
       retries: 20
 
 volumes:
-  certificates:
   characters:
+
+networks:
+  # The one Traefik is on. Komodo must find it already there.
+  ${TRAEFIK_NETWORK:-proxy}:
+    external: true
