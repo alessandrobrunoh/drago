@@ -106,6 +106,13 @@ pub(super) fn strike(body: Body, spell: SpellId) -> Strike {
         (_, SpellId::Charge | SpellId::Thrust) => Strike::new(21..27, 3, 1),
         (_, SpellId::Dodge) => Strike::new(6..14, 1, 7),
         (_, SpellId::HeavyBlow | SpellId::Stomp) => Strike::new(14..21, 3, 1),
+        // Weight.
+        (_, SpellId::Toll) => Strike::new(68..75, 4, 1),
+        (_, SpellId::Forging) => Strike::new(49..56, 4, 1),
+        (_, SpellId::BigCatch | SpellId::SpearTip) => Strike::new(21..27, 3, 1),
+        (_, SpellId::Vault) => Strike::new(21..27, 3, 2),
+        (_, SpellId::Picket | SpellId::Standard) => Strike::new(33..40, 4, 1),
+        (_, SpellId::ShaftSweep) => Strike::new(14..21, 3, 1),
         _ => attack(body, spell.def().look),
     }
 }

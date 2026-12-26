@@ -136,6 +136,10 @@ pub(super) fn show_steps(
         let source = stage.map.to_screen(from);
         let target = stage.map.to_screen(at);
         let chest = Vec2::new(0.0, FLIGHT_HEIGHT);
+        // Weight.
+        if super::weight::show(&mut stage, spell, area.shape, source, target) {
+            continue;
+        }
         if projectile::flight(def).is_some() {
             stage.hit(look, target + chest, 0.0);
             stage.burst(look, target + chest, 5, 65.0);

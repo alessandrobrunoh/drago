@@ -77,6 +77,11 @@ fn each_weapon_reaches_the_edge_of_the_body() {
         (ItemId::HolyStaff, 7.0),
         (ItemId::Mace, 2.0),
         (ItemId::DragonSpear, 3.0),
+        // Weight.
+        (ItemId::WarBell, 2.0),
+        (ItemId::Anvil, 2.0),
+        (ItemId::BannerSpear, 3.0),
+        (ItemId::Harpoon, 3.0),
     ] {
         let mut game = Game::new();
         let source = game.dummy(ActorKind::Player, START);

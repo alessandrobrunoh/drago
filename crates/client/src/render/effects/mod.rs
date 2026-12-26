@@ -7,6 +7,8 @@ mod motion;
 mod numbers;
 mod spells;
 mod stage;
+// Weight.
+mod weight;
 #[cfg(test)]
 mod tests;
 

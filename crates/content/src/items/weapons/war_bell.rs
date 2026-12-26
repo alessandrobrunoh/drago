@@ -1,0 +1,34 @@
+use drago_macros::item;
+
+#[item(
+    key = "war_bell",
+    name = "Campana di guerra",
+    tier = 1,
+    slot = Weapon,
+    attack = melee(Physical, 20.0, 1.1),
+    health = 60.0,
+    magic_defence = 6.0,
+    spells = [[HeavyBlow, Shockwave], [Chain, Stomp], [Toll]],
+    recipe = [(Ore, 10), (Wood, 2)],
+)]
+pub struct WarBell {}
+
+#[item(
+    key = "war_bell_2",
+    tier = 2,
+    like = WarBell,
+    attack = melee(Physical, 24.0, 1.1),
+    health = 90.0,
+    magic_defence = 9.0
+)]
+pub struct WarBell2 {}
+
+#[item(
+    key = "war_bell_3",
+    tier = 3,
+    like = WarBell,
+    attack = melee(Physical, 29.0, 1.1),
+    health = 130.0,
+    magic_defence = 13.0
+)]
+pub struct WarBell3 {}

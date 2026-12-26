@@ -1,0 +1,15 @@
+use drago_macros::spell;
+
+#[spell(
+    key = "vault",
+    name = "Salto con l'asta",
+    cooldown = 12.0,
+    cast_time = INSTANT,
+    motion = dash(5.0, 0.3),
+    mana = 25.0,
+    school = Physical,
+    targeting = Direction,
+    look = Stone,
+    steps = [hit(circle(2.0), &[damage(40.0)])],
+)]
+pub struct Vault {}
