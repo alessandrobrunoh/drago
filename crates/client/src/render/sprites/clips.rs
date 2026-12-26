@@ -7,6 +7,7 @@ use drago_rules::gathering::Gathering;
 use crate::{
     actors::ActorKind,
     combat::{definition::Look, spells::SpellId},
+    items::catalog::ItemId,
 };
 
 /// Seconds for each frame after the spell has been released.
@@ -113,7 +114,58 @@ pub(super) fn strike(body: Body, spell: SpellId) -> Strike {
         (_, SpellId::Vault) => Strike::new(21..27, 3, 2),
         (_, SpellId::Picket | SpellId::Standard) => Strike::new(33..40, 4, 1),
         (_, SpellId::ShaftSweep) => Strike::new(14..21, 3, 1),
+        // Dawn.
+        (_, SpellId::Reflection | SpellId::FirstSong) => Strike::new(68..75, 4, 1),
+        (_, SpellId::WinterBreath) => Strike::new(21..27, 3, 2),
+        // Forge.
+        (_, SpellId::NailStorm) => Strike::new(62..68, 3, 3),
+        (
+            _,
+            SpellId::Quarrel
+            | SpellId::BarbedQuarrel
+            | SpellId::Recoil
+            | SpellId::Snare
+            | SpellId::SiegeQuarrel
+            | SpellId::ForgeGust,
+        ) => crossbow(),
+        (_, SpellId::EmberShower | SpellId::BrokenLantern) => Strike::new(68..75, 4, 1),
+        // Ambush.
+        (
+            Body::OnFoot,
+            SpellId::Prick
+            | SpellId::TwinCut
+            | SpellId::SmokeStep
+            | SpellId::DustThrow
+            | SpellId::DoubleBite
+            | SpellId::SideThorn
+            | SpellId::CleanCut,
+        ) => Strike::new(56..62, 2, 1),
+        // Steel.
+        (
+            _,
+            SpellId::LavaFlow
+            | SpellId::Splinter
+            | SpellId::Notch
+            | SpellId::RollingLog
+            | SpellId::Sap
+            | SpellId::Fell,
+        ) => Strike::new(49..56, 4, 1),
+        (_, SpellId::MoonTide | SpellId::Millstone) => Strike::new(14..21, 3, 4),
+        (_, SpellId::StagRush) => Strike::new(21..27, 3, 1),
+        // Wild.
+        (Body::OnFoot, SpellId::TornPage | SpellId::Swarm) => Strike::new(68..75, 4, 1),
         _ => attack(body, spell.def().look),
+    }
+}
+
+fn crossbow() -> Strike {
+    Strike::new(62..68, 3, 1)
+}
+
+pub(super) fn weapon_attack(body: Body, look: Look, weapon: Option<ItemId>) -> Strike {
+    match (body, weapon.map(ItemId::first_tier)) {
+        (Body::OnFoot, Some(ItemId::Crossbow | ItemId::Nailer | ItemId::Bellows)) => crossbow(),
+        _ => attack(body, look),
     }
 }
 

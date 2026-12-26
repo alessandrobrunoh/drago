@@ -115,7 +115,7 @@ pub(super) fn ambient(
         age: 0.0,
         life,
         // The last frames are the smallest.
-        frames: &frames::SPARKS[look as usize][2..],
+        frames: &frames::SPARKS[super::stage::effect_row(look)][2..],
     });
     if chest.is_unlocked {
         stage.rise(Look::Light, map.to_screen(map.arena.chest), 1);

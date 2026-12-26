@@ -136,13 +136,22 @@ pub(super) fn show_steps(
         let source = stage.map.to_screen(from);
         let target = stage.map.to_screen(at);
         let chest = Vec2::new(0.0, FLIGHT_HEIGHT);
-        // Weight.
-        if super::weight::show(&mut stage, spell, area.shape, source, target) {
+        // Each branch of weapons draws its own spells.
+        if super::weight::show(&mut stage, spell, area.shape, source, target)
+            || super::forge::show(&mut stage, spell, &area, source, target)
+            || super::ambush::show(&mut stage, spell, &area, source + chest, target + chest)
+            || super::wild::show(&mut stage, spell, &area, source, target)
+        {
             continue;
         }
         if projectile::flight(def).is_some() {
             stage.hit(look, target + chest, 0.0);
             stage.burst(look, target + chest, 5, 65.0);
+            continue;
+        }
+        if super::dawn::step(&mut stage, spell, &area, target)
+            || super::steel::show(&mut stage, spell, &area)
+        {
             continue;
         }
         // The persistent picture already covers each tick, including empty ones.
@@ -163,7 +172,10 @@ pub(super) fn show_steps(
                 stage.burst(look, target + chest, 12, 80.0);
             }
             (Shape::Unit, _) => {
-                if matches!(spell, SpellId::Heal | SpellId::HolyTouch | SpellId::Purify) {
+                if matches!(
+                    spell,
+                    SpellId::Heal | SpellId::HolyTouch | SpellId::Purify | SpellId::Sprout
+                ) {
                     let layer = stage.map.depth(at) + 0.05;
                     stage.play(&frames::PILLAR[0], target, layer, 0.5, 0.0);
                 } else {
