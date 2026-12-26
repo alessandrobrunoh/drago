@@ -50,6 +50,11 @@ impl Game {
         Self::on(Map::open(START, ARENA))
     }
 
+    /// The same field with the city around the start.
+    pub fn with_city() -> Self {
+        Self::on(Map::open_with_city(START, ARENA))
+    }
+
     pub fn on(map: Map) -> Self {
         let mut app = App::new();
         app.add_plugins((

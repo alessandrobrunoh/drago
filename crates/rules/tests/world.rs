@@ -5,8 +5,13 @@ use std::{collections::VecDeque, sync::LazyLock};
 use bevy::{platform::collections::HashSet, prelude::*};
 use drago_rules::{
     actors::{ActorKind, Faction},
-    config::{BASE_RADIUS, CHUNK_SIZE, MAP_SEED, MAP_SIZE, PATH_RADIUS, TOWER_RADIUS, WORLD_SIZE},
+    config::{
+        BASE_RADIUS, CHUNK_SIZE, CITY_RADIUS, MAP_SEED, MAP_SIZE, PATH_RADIUS, REACH, TOWER_RADIUS,
+        WORLD_SIZE,
+    },
+    items::catalog::Source,
     world::{
+        city::City,
         generate::generate,
         grid::{Ground, Map, Slope, Zone, tile_center, tile_of},
         heights::{FLOOR, HIGHEST},
@@ -50,30 +55,63 @@ fn the_same_seed_gives_the_same_map() {
     assert_ne!(*MAP, generate(MAP_SEED + 1));
 }
 
+/// Prints of the open world, on the two sides of the border of the city.
+const OUTSIDE: u64 = 0;
+const INSIDE: u64 = 0;
+
+/// Changes completely with any of the values added to it.
+struct Print(u64);
+
+impl Print {
+    fn new() -> Self {
+        Self(0xCBF2_9CE4_8422_2325)
+    }
+
+    fn add(&mut self, value: u64) {
+        self.0 = (self.0 ^ value).wrapping_mul(0x0100_0000_01B3);
+    }
+
+    fn add_position(&mut self, at: Vec2) {
+        self.add(at.x.to_bits().into());
+        self.add(at.y.to_bits().into());
+    }
+}
+
+fn city() -> City {
+    MAP.city.expect("the open world has a city")
+}
+
 /// Client and server build this map on their own, and must get the same one.
-/// Whoever changes it on purpose changes this number and `net::PROTOCOL`.
+/// The same goes for what is gathered from each tile, and for who lives in the
+/// city.
 #[test]
 fn the_open_world_never_changes() {
-    let mut print: u64 = 0xCBF2_9CE4_8422_2325;
-    let mut add = |value: u64| {
-        print = (print ^ value).wrapping_mul(0x0100_0000_01B3);
-    };
+    let (mut outside, mut inside) = (Print::new(), Print::new());
     for at in all_tiles() {
+        let print = if MAP.is_safe(tile_center(at)) {
+            &mut inside
+        } else {
+            &mut outside
+        };
         let tile = MAP.tile(at).unwrap();
-        add(tile.zone() as u64);
-        add(tile.ground() as u64);
-        add(tile.variant() as u64);
-        add(tile.prop().map_or(99, |prop| prop as u64));
-        add(u64::from(tile.is_blocked()));
-        add(tile.height().into());
-        add(tile.stairs().map_or(99, |slope| slope as u64));
+        print.add(tile.zone() as u64);
+        print.add(tile.ground() as u64);
+        print.add(tile.variant() as u64);
+        print.add(tile.prop().map_or(99, |prop| prop as u64));
+        print.add(u64::from(tile.is_blocked()));
+        print.add(tile.height().into());
+        print.add(tile.stairs().map_or(99, |slope| slope as u64));
+        print.add(u64::from(MAP.is_giant(at)));
+        if let Some(vein) = MAP.vein(at) {
+            print.add(vein.source as u64);
+            print.add(vein.tier.into());
+        }
     }
     for camp in &MAP.camps {
-        add(camp.position.x.to_bits().into());
-        add(camp.position.y.to_bits().into());
+        outside.add_position(camp.position);
         for kind in &camp.members {
             // Their numbers when the map was published.
-            add(match kind {
+            outside.add(match kind {
                 ActorKind::Goblin => 1,
                 ActorKind::Archer => 2,
                 ActorKind::Shaman => 3,
@@ -81,7 +119,21 @@ fn the_open_world_never_changes() {
             });
         }
     }
-    assert_eq!(print, 0xF7A8_F2CF_5CAA_7F34);
+    for building in city().buildings() {
+        inside.add(building.kind as u64);
+        inside.add_position(building.center);
+    }
+    for (npc, place) in city().npcs() {
+        inside.add(npc as u64);
+        inside.add_position(place);
+    }
+    for (side, print, published) in [("outside", outside, OUTSIDE), ("inside", inside, INSIDE)] {
+        assert!(
+            print.0 == published,
+            "the map changed {side} the city: raise `net::PROTOCOL`, then write {:#018X} here",
+            print.0
+        );
+    }
 }
 
 #[test]
@@ -217,14 +269,89 @@ fn the_chest_blocks_its_tile_but_can_be_reached() {
 fn the_trail_is_free_and_leads_to_the_arena() {
     for at in all_tiles() {
         let tile = MAP.tile(at).unwrap();
-        if tile.ground() == Ground::Path {
+        if tile.ground() == Ground::Path && !MAP.is_paved(at) {
             assert!(!tile.is_blocked(), "{at}");
         }
     }
     let trail = reachable(MAP.start, |at| {
-        MAP.tile(at).unwrap().ground() != Ground::Wild || tile_center(at).distance(MAP.start) < 8.0
+        MAP.tile(at).unwrap().ground() != Ground::Wild
     });
     assert!(trail.contains(&tile_of(MAP.arena.center)));
+    // It passes through its own gate, the first one.
+    assert!(trail.contains(&tile_of(city().gates()[0])));
+}
+
+/// Tiles of the open world inside the city.
+fn city_tiles() -> impl Iterator<Item = IVec2> {
+    all_tiles().filter(|at| MAP.is_safe(tile_center(*at)))
+}
+
+#[test]
+fn the_whole_city_is_flat_and_can_be_reached() {
+    let tiles = reachable(MAP.start, |_| true);
+    for at in city_tiles() {
+        assert!(!MAP.tile(at).unwrap().is_uneven(), "{at}");
+        let is_open = MAP.is_walkable(at);
+        assert!(!is_open || tiles.contains(&at), "{at} is closed");
+    }
+}
+
+#[test]
+fn only_the_three_gates_open_the_palisade() {
+    for gate in city().gates() {
+        assert!(MAP.is_walkable(tile_of(gate)), "{gate}");
+        // Each one leads out without the others.
+        let others = city().gates();
+        let is_far = |at: IVec2| {
+            let far = |other: &Vec2| *other == gate || tile_center(at).distance(*other) > 4.0;
+            others.iter().all(far)
+        };
+        let tiles = reachable(MAP.start, is_far);
+        assert!(tiles.contains(&tile_of(MAP.arena.center)), "{gate}");
+    }
+    let closed = reachable(MAP.start, |at| {
+        let is_away = |gate: &Vec2| tile_center(at).distance(*gate) > 4.0;
+        city().gates().iter().all(is_away)
+    });
+    assert!(closed.iter().all(|at| MAP.is_paved(*at)));
+    for at in city_tiles().filter(|at| city().has_palisade(*at)) {
+        assert!(!MAP.is_walkable(at), "{at}");
+    }
+}
+
+#[test]
+fn everybody_in_the_city_can_be_talked_to() {
+    let tiles = reachable(MAP.start, |_| true);
+    for (npc, place) in city().npcs() {
+        assert!(!MAP.is_walkable(tile_of(place)), "{npc:?}");
+        let is_near = |at: &IVec2| {
+            let spot = tile_center(*at);
+            spot.distance(place) <= REACH && !MAP.has_barrier(spot, place)
+        };
+        assert!(tiles.iter().any(is_near), "{npc:?}");
+    }
+}
+
+#[test]
+fn every_material_is_near_the_start_and_all_over_the_map() {
+    // How many trees and rocks there are for each source and tier.
+    let count = |radius: f32| {
+        let mut count = [[0usize; 3]; 3];
+        for at in all_tiles().filter(|at| tile_center(*at).distance(MAP.start) <= radius) {
+            if let Some(vein) = MAP.vein(at) {
+                count[vein.source as usize][usize::from(vein.tier) - 1] += 1;
+            }
+        }
+        count
+    };
+    let (near, all) = (count(40.0), count(f32::INFINITY));
+    for source in Source::ALL {
+        let near = near[source as usize][0];
+        assert!(near >= 3, "{source:?}: {near} near the start");
+        for (index, count) in all[source as usize].into_iter().enumerate() {
+            assert!(count >= 50, "{source:?} of tier {}: {count}", index + 1);
+        }
+    }
 }
 
 #[test]
@@ -255,7 +382,7 @@ fn camps_are_reachable_and_away_from_the_start() {
     assert!(MAP.camps.len() > 30, "{} camps", MAP.camps.len());
     for camp in &MAP.camps {
         assert!(tiles.contains(&tile_of(camp.position)), "{}", camp.position);
-        assert!(camp.position.distance(MAP.start) > 15.0);
+        assert!(!MAP.is_safe(camp.position));
         assert!(!MAP.arena.contains(camp.position));
         assert!(!camp.members.contains(&ActorKind::Dragon));
         for kind in &camp.members {
@@ -320,8 +447,8 @@ fn mountains_rise_in_the_open_world() {
         let tiles = tiles[usize::from(floor * FLOOR)];
         assert!(tiles > 200, "floor {floor}: {tiles} tiles");
     }
-    let near = |at: &(IVec2, IVec2)| tile_center(at.0).distance(MAP.start) < 25.0;
-    assert!(landings().any(|at| near(&at)), "no hill near the start");
+    let near = |at: &(IVec2, IVec2)| tile_center(at.0).distance(MAP.start) < CITY_RADIUS + 8.0;
+    assert!(landings().any(|at| near(&at)), "no hill near the city");
 }
 
 #[test]
