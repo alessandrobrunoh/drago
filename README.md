@@ -155,8 +155,10 @@ dura al massimo 10 minuti.
 
 La partita comincia in città, dove nessuno può ferire o essere ferito. Ci sono due
 artigiani: Oreste crea gratis qualsiasi oggetto, Bruna chiede i materiali della
-ricetta. Legno, pietra e metallo si raccolgono da alberi e massi, anche a mani
-nude: ascia, mazzuolo e piccone fanno più in fretta, ognuno con il suo materiale.
+ricetta. Legno, pietra e metallo si raccolgono da alberi e massi. Quelli di tier 1
+anche a mani nude: ascia, mazzuolo e piccone fanno più in fretta, ognuno con il suo
+materiale. Per il tier 2 serve l'attrezzo giusto almeno di tier 1, per il tier 3
+almeno di tier 2.
 Gli alberi giganti non si tagliano. Più ci si avvicina al drago, più alto è il tier
 dei materiali e degli oggetti che se ne ricavano. Le scaglie per la Lancia del drago
 stanno solo nella sua cassa.
@@ -276,6 +278,10 @@ massimo quattro. Senza `recipe` l'oggetto non si può creare.
 solo per ogni origine e tier, quindi i nuovi non hanno né `source` né `tier`, come la
 scaglia, e vanno messi dove si trovano, per esempio nella cassa.
 
+`needs_tool` è il tier minimo dell'attrezzo che serve per raccogliere quel materiale;
+se manca, bastano le mani. Deve essere più basso del tier del materiale, altrimenti la
+compilazione si ferma: un attrezzo si crea con materiali del suo stesso tier.
+
 ```rust
 #[tool(
     key = "axe",
@@ -285,6 +291,16 @@ scaglia, e vanno messi dove si trovano, per esempio nella cassa.
     recipe = [(Wood, 3), (Stone, 3)],
 )]
 pub struct Axe {}
+
+// Serve un'ascia di tier 1 o superiore.
+#[material(
+    key = "dark_wood",
+    name = "Legno scuro",
+    tier = 2,
+    source = Wood,
+    needs_tool = 1,
+)]
+pub struct DarkWood {}
 
 #[material(key = "dragon_scale", name = "Scaglia di drago")]
 pub struct DragonScale {}

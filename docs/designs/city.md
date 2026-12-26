@@ -117,8 +117,10 @@ artigiani sono due.
 *   L'attrezzo si indossa in un posto tutto suo, accanto ad arma, elmo, armatura,
     scarpe e cavalcatura. L'arma resta in mano. Se ne indossa uno alla volta, e nella
     borsa non ha effetto.
-*   Senza attrezzo si raccoglie comunque, più lentamente: altrimenti nessuno
-    potrebbe procurarsi i materiali per il primo.
+*   I materiali di tier 1 si raccolgono anche senza attrezzo, più lentamente:
+    altrimenti nessuno potrebbe procurarsi i materiali per il primo.
+*   Quelli di tier 2 chiedono l'attrezzo giusto almeno di tier 1, quelli di tier 3
+    almeno di tier 2. Senza, il personaggio non parte e un avviso dice che cosa serve.
 *   Gli attrezzi si creano dagli artigiani come gli altri oggetti.
 
 ### Online
@@ -274,8 +276,8 @@ l'ha, quindi `ItemDef` distingue tre tipi:
 | Attributo | Che cosa descrive | Campi propri |
 |---|---|---|
 | `#[item]` | Ciò che si indossa, come prima, cavalcature comprese | `slot`, `spells`, bonus |
-| `#[material]` | Ciò che serve solo per creare | `source` (`Wood`, `Stone` o `Ore`) e `tier`, insieme; mancano entrambi se non si raccoglie |
-| `#[tool]` | Ciò che fa raccogliere più in fretta | `gathers` (`Wood`, `Stone` o `Ore`) |
+| `#[material]` | Ciò che serve solo per creare | `source` (`Wood`, `Stone` o `Ore`) e `tier`, insieme; mancano entrambi se non si raccoglie. `needs_tool` è il tier minimo dell'attrezzo; se manca bastano le mani |
+| `#[tool]` | Ciò che fa raccogliere più in fretta, e i materiali migliori | `gathers` (`Wood`, `Stone` o `Ore`) |
 
 I tre attributi finiscono nello stesso elenco `ItemId`, come già fanno `#[buff]` e
 `#[debuff]` con `StatusId`. Borsa, icone e salvataggi continuano a conoscere un solo
@@ -300,6 +302,9 @@ pub struct PlateHelmet {}
 
 *   I materiali che si raccolgono sono nove, uno per ogni coppia di origine e tier. La
     compilazione si ferma se una coppia manca o è ripetuta.
+*   `needs_tool` è sempre più basso del tier del materiale, e la compilazione si ferma
+    se non lo è. Un attrezzo si crea con materiali del suo stesso tier: se il legno di
+    tier 2 chiedesse l'ascia di tier 2, nessuno potrebbe mai fare la prima.
 *   Ogni tier ha la sua definizione, anche per gli attrezzi.
 *   Le definizioni di tier 2 e 3 scrivono `like = PlateHelmet` e copiano da lì ciò che non
     cambia, ricetta compresa. `like` resta leggibile, perché il menu lo usa per riunire i
@@ -529,8 +534,9 @@ Il tier 3 sta tutto accanto al drago, dove passano anche gli altri giocatori. È
 ### Come funziona la raccolta
 
 1.  Con il clic sinistro il client invia `Gather(casella)`. Il server controlla che lì
-    ci sia qualcosa da raccogliere e il personaggio ci cammina, fino a 1,8 caselle come
-    per la cassa. Il clic destro continua
+    ci sia qualcosa da raccogliere e che l'attrezzo indossato basti, poi il personaggio
+    ci cammina, fino a 1,8 caselle come per la cassa. Se l'attrezzo non basta il
+    personaggio resta fermo, e il client mostra che cosa serve. Il clic destro continua
     a far camminare: in un bosco fitto quasi ogni clic cade su un albero, e correre
     diventerebbe raccogliere.
 2.  Arrivato, riceve `Gathering { casella, attrezzo, tempo }`. Ogni volta che il tempo
@@ -572,11 +578,13 @@ dell'attrezzo mostra una percentuale sola. In secondi:
 | Materiale | Mani nude | Attrezzo tier 1 | Attrezzo tier 2 | Attrezzo tier 3 |
 |---|---|---|---|---|
 | Tier 1 | 2 | 1,2 | 0,8 | 0,5 |
-| Tier 2 | 4 | 2,4 | 1,6 | 1 |
-| Tier 3 | 6 | 3,6 | 2,4 | 1,5 |
+| Tier 2 | non si può | 2,4 | 1,6 | 1 |
+| Tier 3 | non si può | non si può | 2,4 | 1,5 |
 
 Gli attrezzi sono tre: ascia per il legno, mazzuolo per la pietra, piccone per il
-metallo. Qualsiasi attrezzo raccoglie qualsiasi tier: cambia solo il tempo.
+metallo. Un attrezzo conta solo per il suo materiale: con il piccone in mano, davanti a
+un albero, è come essere a mani nude. L'attrezzo di tier 3 non apre altri materiali: è
+solo il più veloce.
 
 ### Posto dell'attrezzo
 
@@ -588,7 +596,8 @@ nella definizione.
 *   Si indossa e si toglie con le regole degli altri oggetti, quindi non durante un
     combattimento.
 *   Cambiarlo mentre si raccoglie fa ricominciare il pezzo in corso. Altrimenti
-    basterebbe indossare l'attrezzo migliore un istante prima della fine.
+    basterebbe indossare l'attrezzo migliore un istante prima della fine. Se quello
+    nuovo non basta per il materiale, la raccolta si ferma.
 *   Nel database il posto indossato è già un testo, quindi basta il nuovo nome `tool`.
     Chi ha un personaggio salvato trova il posto vuoto.
 

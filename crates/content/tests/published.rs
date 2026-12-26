@@ -250,6 +250,47 @@ fn every_source_has_a_material_for_each_tier() {
 }
 
 #[test]
+fn whoever_starts_with_bare_hands_can_make_everything() {
+    let can_gather = |material: ItemId, tools: &[ItemId]| {
+        let material = material.def();
+        material.needs_tool.is_none_or(|needed| {
+            tools.iter().any(|tool| {
+                tool.def().gathers == material.source && tool.def().tier >= Some(needed)
+            })
+        })
+    };
+    for item in ItemId::ALL {
+        let def = item.def();
+        // The first tier with bare hands, the others with the tool below.
+        let expected = def.source.and(def.tier).filter(|tier| *tier > 1);
+        assert_eq!(
+            def.needs_tool,
+            expected.map(|tier| tier - 1),
+            "{}",
+            item.key()
+        );
+    }
+
+    let mut tools = Vec::new();
+    loop {
+        let new: Vec<_> = ItemId::ALL
+            .into_iter()
+            .filter(|item| item.def().gathers.is_some() && !tools.contains(item))
+            .filter(|item| item.recipe().all(|(need, _)| can_gather(need, &tools)))
+            .collect();
+        if new.is_empty() {
+            break;
+        }
+        tools.extend(new);
+    }
+    for item in ItemId::ALL {
+        for (material, _) in item.recipe() {
+            assert!(can_gather(material, &tools), "{}", item.key());
+        }
+    }
+}
+
+#[test]
 fn a_spell_is_in_one_group_only() {
     for item in ItemId::ALL {
         let mut spells: Vec<_> = item.def().all_spells().map(SpellId::key).collect();
