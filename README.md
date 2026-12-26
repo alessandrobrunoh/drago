@@ -171,6 +171,10 @@ fretta fuori dal combattimento. L'attacco automatico non ne costa. In
 combattimento non si cambiano spell ed equipaggiamento. Dopo 10 secondi senza
 colpi torna da sola anche la vita.
 
+I nemici attaccano chi li minaccia di più, con danni e cure. Mazza, piastre e le Q
+della mazza aumentano la minaccia, così un tank li tiene su di sé. Un "!" rosso sta
+sopra i nemici che attaccano te.
+
 In sella si corre e i colpi li prende l'animale, che ha una vita sua. Le spell
 dell'equipaggiamento non ci sono: solo il cucciolo di Vharok ha le proprie. Chi
 scende vede un cerchio: finché resta dentro, l'animale lo aspetta e A lo fa

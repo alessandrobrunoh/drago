@@ -24,7 +24,7 @@ pub mod spells {
     pub use drago_content::{SpellId, StatusId};
 }
 
-use crate::GameSet;
+use crate::{GameSet, actors::threat};
 
 pub struct CombatPlugin;
 
@@ -59,6 +59,7 @@ impl Plugin for CombatPlugin {
                     shove::strike_contacts,
                     (
                         fight::remember_blows,
+                        threat::add_threat,
                         damage::mark_dead,
                         fight::recover_health,
                     )

@@ -27,9 +27,9 @@ use bevy_replicon::prelude::FromClient;
 use common::{ARENA, Game, START};
 use drago_client::{
     ClientPlugin, RulesPlugin,
-    actors::{ActorKind, Facing, Player, Position, player::Order},
+    actors::{ActorKind, Facing, Player, Position, player::Order, threat::Prey},
     battle::{Battle, Lobby, Phase, Queued, Score, Seat, Standing, Standings, Team},
-    combat::{cast::Cooldowns, fight::InCombat, mana::Mana, spells::SpellId},
+    combat::{attack::AutoAttack, cast::Cooldowns, fight::InCombat, mana::Mana, spells::SpellId},
     config::{SCALES, TICKS_PER_SECOND},
     input::Aiming,
     items::{
@@ -570,6 +570,45 @@ fn a_click_on_an_enemy_attacks_it_until_it_falls() {
     game.seconds(4.0);
     // At least two blows of the sword, after the walk.
     assert!(game.health(enemy) < 280.0, "{}", game.health(enemy));
+}
+
+#[test]
+fn a_mark_is_only_over_the_enemies_that_attack_the_player() {
+    let mut game = start_playing();
+    let me = game.player();
+    let other = game.guest(7, START + Vec2::new(0.0, 4.0));
+    let mut chasing = |x: f32, target: Entity| {
+        let enemy = game.dummy(ActorKind::Goblin, START + Vec2::new(x, 0.0));
+        let mut attack = AutoAttack::default();
+        attack.target = Some(target);
+        game.set(enemy, attack);
+        game.set(enemy, Prey::default());
+        enemy
+    };
+    let (mine, not_mine) = (chasing(6.0, me), chasing(8.0, other));
+    let is_marked = |game: &mut Game, enemy: Entity| {
+        let world = game.app.world_mut();
+        world
+            .query::<(&Text2d, &ChildOf)>()
+            .iter(world)
+            .any(|(text, owner)| text.0 == "!" && owner.parent() == enemy)
+    };
+    game.steps(3);
+    assert!(is_marked(&mut game, mine));
+    assert!(!is_marked(&mut game, not_mine));
+
+    // It changes its mind.
+    game.app
+        .world_mut()
+        .get_mut::<AutoAttack>(not_mine)
+        .unwrap()
+        .target = Some(me);
+    game.steps(3);
+    assert!(is_marked(&mut game, not_mine));
+
+    game.set_health(mine, 0.0);
+    game.steps(3);
+    assert!(!is_marked(&mut game, mine));
 }
 
 #[test]

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::{
     Actor, ActorKind, Mover, Player, Position,
     ai::{LivingPlayers, Readiness, choose_spell, nearest, see_players},
+    threat::{Prey, Threat},
 };
 use crate::{
     combat::{
@@ -72,6 +73,8 @@ fn spawn(commands: &mut Commands, map: &Map) {
     commands.spawn((
         Actor::new(ActorKind::Dragon, map.arena.center),
         Dragon::default(),
+        Threat::default(),
+        Prey::default(),
         Shielded,
         DespawnOnExit(AppState::Playing),
     ));
@@ -100,6 +103,7 @@ type DragonData<'w, 's> = Single<
         Has<Shielded>,
         &'static mut Mana,
         &'static mut AutoAttack,
+        &'static mut Threat,
         Option<&'static Shove>,
     ),
     (Without<Dead>, Without<Player>),
@@ -125,21 +129,27 @@ pub(super) fn think(
         is_shielded,
         mut mana,
         mut auto,
+        mut threat,
         shove,
     ) = dragon.into_inner();
 
-    // Without opponents in the arena the fight starts over.
     let players = see_players(&players);
+    threat.forget_missing(&players);
     let inside = players
         .iter()
         .filter(|foe| map.arena.contains(foe.position));
-    let Some(foe) = nearest(position.0, inside) else {
+    let foe = threat
+        .choose(auto.target, inside.clone())
+        .or_else(|| nearest(position.0, inside));
+    // Without opponents in the arena the fight starts over.
+    let Some(foe) = foe else {
         if !is_shielded {
             commands
                 .entity(entity)
                 .insert(Shielded)
                 .remove::<(Casting, Channeling)>();
             *auto = AutoAttack::default();
+            threat.clear();
             health.current = health.max;
             mana.current = mana.max;
             statuses.clear();
