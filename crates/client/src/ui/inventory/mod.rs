@@ -10,8 +10,7 @@ use bevy::prelude::*;
 
 use super::{chat::is_not_writing, minimap};
 use crate::{
-    actors::{Speed, player::PlayerCommand},
-    combat::damage::{Health, Power},
+    actors::player::PlayerCommand,
     items::{
         chest::{AtChest, Chest},
         inventory::{Inventory, Place},
@@ -77,34 +76,19 @@ fn close(window: &mut InventoryWindow, orders: &mut MessageWriter<PlayerCommand>
     orders.write(PlayerCommand::CloseChest);
 }
 
-type Wearer<'w, 's> = Single<
-    'w,
-    's,
-    (
-        Ref<'static, Inventory>,
-        &'static Health,
-        Ref<'static, Power>,
-        Ref<'static, Speed>,
-        Has<AtChest>,
-    ),
-    With<LocalPlayer>,
->;
-
 fn rebuild(
     mut commands: Commands,
     atlas: Res<Atlas>,
     window: Res<InventoryWindow>,
     chest: Res<Chest>,
-    player: Wearer,
+    player: Single<(Ref<Inventory>, Has<AtChest>), With<LocalPlayer>>,
     mut was_at_chest: Local<bool>,
     drawn: Query<Entity, With<Windows>>,
 ) {
-    let (inventory, health, power, speed, is_at_chest) = player.into_inner();
+    let (inventory, is_at_chest) = player.into_inner();
     let is_stale = window.is_changed()
         || inventory.is_changed()
         || chest.is_changed()
-        || power.is_changed()
-        || speed.is_changed()
         || *was_at_chest != is_at_chest;
     if !is_stale {
         return;
@@ -142,7 +126,7 @@ fn rebuild(
             if is_at_chest {
                 view.chest(windows);
             }
-            view.details(windows);
-            view.inventory(windows, (health, &power, &speed));
+            view.details(windows, is_at_chest);
+            view.inventory(windows);
         });
 }

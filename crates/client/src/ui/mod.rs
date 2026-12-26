@@ -8,6 +8,7 @@ pub mod battle;
 pub mod chat;
 pub mod hud;
 pub mod inventory;
+pub mod item_card;
 pub mod login;
 pub mod menu;
 pub mod minimap;

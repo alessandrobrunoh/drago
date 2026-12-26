@@ -324,6 +324,12 @@ fn item(game: &mut Game, place: Place) -> Option<ItemId> {
         .map(|item| item.id)
 }
 
+fn choose_slash(game: &mut Game, player: Entity) {
+    game.inventory(player)
+        .choose_spell(Place::Equipped(Slot::Weapon), SpellId::Slash);
+    game.steps(2);
+}
+
 #[test]
 fn play_walk_and_aim_a_spell() {
     let mut game = start();
@@ -341,6 +347,7 @@ fn play_walk_and_aim_a_spell() {
     assert!(position.distance(goal) < 0.3, "{position} is not {goal}");
 
     // The key only shows where the spell will go: the click casts it.
+    choose_slash(&mut game, player);
     game.resource_mut::<Settings>().cast_mode = CastMode::Confirm;
     game.press(KeyCode::KeyQ);
     assert_eq!(game.resource::<Aiming>().0, Some(SpellId::Slash));
@@ -362,6 +369,7 @@ fn play_walk_and_aim_a_spell() {
 fn letting_the_key_go_casts() {
     let mut game = start_playing();
     let player = game.player();
+    choose_slash(&mut game, player);
     assert_eq!(game.resource::<Settings>().cast_mode, CastMode::Release);
     let spot = game.on_screen(START + Vec2::new(2.0, 0.0));
     game.point(spot);
@@ -379,8 +387,7 @@ fn letting_the_key_go_casts() {
     game.key(KeyCode::KeyE, ButtonState::Pressed);
     game.key(KeyCode::KeyE, ButtonState::Released);
     game.seconds(0.5);
-    let whirlwind = SpellId::Whirlwind;
-    assert!(!game.get::<Cooldowns>(player).is_ready(whirlwind));
+    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::FuriousBlade));
     game.seconds(1.5);
     game.key(KeyCode::KeyQ, ButtonState::Pressed);
     game.click(spot, MouseButton::Right);
@@ -398,24 +405,24 @@ fn pressing_the_key_casts_at_once() {
     game.resource_mut::<Settings>().cast_mode = CastMode::Click;
     let spot = game.on_screen(START + Vec2::new(0.0, 2.0));
     game.point(spot);
-    game.key(KeyCode::KeyQ, ButtonState::Pressed);
+    game.key(KeyCode::KeyW, ButtonState::Pressed);
     assert_eq!(game.resource::<Aiming>().0, None);
-    game.seconds(0.4);
-    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
+    game.seconds(0.6);
+    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::Cleave));
     let facing = game.get::<Facing>(player).0;
     assert!(facing.y > 0.95, "towards the mouse: {facing}");
 
     // Without its target a spell says so: it neither starts nor waits for a click.
     game.seconds(1.5);
-    game.press(KeyCode::KeyW);
+    game.press(KeyCode::KeyQ);
     assert!(game.shows("Nessun bersaglio"));
     assert_eq!(game.resource::<Aiming>().0, None);
     game.seconds(0.4);
-    let blow = SpellId::StunningBlow;
+    let blow = SpellId::Thrust;
     assert!(game.get::<Cooldowns>(player).is_ready(blow));
     game.dummy(ActorKind::Goblin, START + Vec2::new(0.0, 2.0));
     game.steps(3);
-    game.press(KeyCode::KeyW);
+    game.press(KeyCode::KeyQ);
     game.seconds(0.6);
     assert!(!game.get::<Cooldowns>(player).is_ready(blow));
 }
@@ -424,6 +431,7 @@ fn pressing_the_key_casts_at_once() {
 fn a_held_button_walks_while_a_spell_is_aimed_and_after_it() {
     let mut game = start_playing();
     let player = game.player();
+    choose_slash(&mut game, player);
     // Straight to the right, above the small map.
     let spot = game.on_screen(START + Vec2::new(4.0, -4.0));
     game.point(spot);
@@ -540,13 +548,9 @@ fn a_left_click_selects_without_attacking() {
 fn without_mana_the_key_says_so() {
     let mut game = start_playing();
     let me = game.player();
-    game.set(
-        me,
-        Mana {
-            current: 1.0,
-            max: 200.0,
-        },
-    );
+    let mut mana = game.get::<Mana>(me);
+    mana.current = 1.0;
+    game.set(me, mana);
     game.press(KeyCode::KeyE);
     assert!(game.shows("Mana insufficiente"));
     assert_eq!(game.resource::<Aiming>().0, None);
@@ -645,7 +649,7 @@ fn settings_change_with_the_mouse_and_stop_the_game() {
     game.press(KeyCode::KeyQ);
     game.press(KeyCode::Escape);
     game.seconds(0.5);
-    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
+    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Thrust));
     assert!(game.get::<Position>(player).0.distance(stopped) > 1.0);
 }
 
@@ -658,8 +662,8 @@ fn aim_at_another_player() {
     game.steps(5);
     let spot = game.on_screen(START + Vec2::X * 2.0);
     let full = game.health(other);
-    game.press(KeyCode::KeyW);
-    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::StunningBlow));
+    game.press(KeyCode::KeyQ);
+    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::Thrust));
     game.click(spot, MouseButton::Left);
     game.seconds(1.0);
     let wounded = game.health(other);
@@ -668,8 +672,8 @@ fn aim_at_another_player() {
     // Healing while pointing at somebody else is still for oneself.
     game.wield(me, 1);
     game.set_health(me, 500.0);
-    game.press(KeyCode::KeyW);
-    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::Heal));
+    game.press(KeyCode::KeyQ);
+    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::HolyTouch));
     game.click(spot, MouseButton::Left);
     game.seconds(1.0);
     assert!(game.health(me) > 500.0);
@@ -772,7 +776,7 @@ fn who_writes_does_not_play() {
 
     // The keys work again.
     game.press(KeyCode::KeyQ);
-    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::Slash));
+    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::Thrust));
 }
 
 #[test]
@@ -913,11 +917,11 @@ fn equip_by_dragging_and_choose_a_spell() {
     let helmet = game.slot(head);
     game.click(helmet, MouseButton::Left);
     game.steps(3);
-    game.click_text("Grido di guerra");
+    game.click_text("Purificazione");
     let player = game.player();
     let inventory = game.get::<Inventory>(player);
-    let chosen = inventory.get(head, &Chest::default()).unwrap().choice();
-    assert_eq!(chosen, 1);
+    let chosen = inventory.get(head, &Chest::default()).unwrap().spell(0);
+    assert_eq!(chosen, Some(SpellId::Purify));
 
     // Clicks on the windows never reach the world behind them.
     assert!(game.get::<Position>(player).0.distance(START) < 0.01);
@@ -1042,4 +1046,145 @@ fn space_reports_an_empty_screen_instead_of_chasing_the_distant_dragon() {
     game.press(KeyCode::Space);
     assert!(game.shows("Nessun nemico da attaccare"));
     assert_eq!(game.resource::<Selection>().0, None);
+}
+
+#[test]
+fn bow_choices_follow_the_item_and_are_locked_in_combat() {
+    use drago_client::{combat::fight::InCombat, items::inventory::SpellKey};
+
+    let mut game = start_playing();
+    let player = game.player();
+    let hand = Place::Equipped(Slot::Weapon);
+    game.press(KeyCode::KeyI);
+    let bow = game.slot(Place::Bag(0));
+    game.click(bow, MouseButton::Right);
+    game.steps(3);
+    game.click_text("Tripla freccia");
+    let inventory = game.get::<Inventory>(player);
+    assert_eq!(inventory.spell(SpellKey::Q), Some(SpellId::TripleArrow));
+    assert_eq!(inventory.spell(SpellKey::W), Some(SpellId::SkyArrow));
+    game.steps(3);
+    game.click_text("Frecce esplosive");
+    let inventory = game.get::<Inventory>(player);
+    assert_eq!(inventory.spell(SpellKey::Q), Some(SpellId::TripleArrow));
+    assert_eq!(inventory.spell(SpellKey::W), Some(SpellId::ExplosiveArrows));
+    assert_eq!(inventory.spell(SpellKey::E), Some(SpellId::ArrowRain));
+    let chosen = inventory.equipped(Slot::Weapon).unwrap();
+
+    let bag = Place::Bag(5);
+    let (from, to) = (game.slot(hand), game.slot(bag));
+    game.drag(from, to);
+    assert_eq!(
+        game.inventory(player).get(bag, &Chest::default()),
+        Some(chosen)
+    );
+    game.place(player, ARENA.chest - Vec2::X * 3.0);
+    game.set(player, AtChest);
+    game.steps(4);
+    let (from, to) = (game.slot(bag), game.slot(Place::Chest(0)));
+    game.drag(from, to);
+    assert_eq!(game.resource::<Chest>().items[0], Some(chosen));
+    game.steps(3);
+    check_tier_mark(&mut game, Place::Chest(0), 1);
+    let world = game.app.world_mut();
+    let at = world
+        .query::<(&Text, &UiGlobalTransform)>()
+        .iter(world)
+        .find(|(text, _)| text.0 == SpellId::SkyArrow.def().name)
+        .unwrap()
+        .1
+        .translation;
+    game.point(at);
+    assert!(game.shows(&SpellId::SkyArrow.def().describe()));
+    game.click_text("Freccia perforante");
+    assert_eq!(game.resource::<Chest>().items[0], Some(chosen));
+
+    let (from, to) = (game.slot(Place::Chest(0)), game.slot(hand));
+    game.drag(from, to);
+    game.set(player, InCombat);
+    game.steps(3);
+    game.click_text("Freccia perforante");
+    assert!(game.shows("In combattimento non puoi cambiare spell"));
+    assert_eq!(game.inventory(player).equipped(Slot::Weapon), Some(chosen));
+}
+
+fn check_tier_mark(game: &mut Game, place: Place, tier: u8) {
+    let world = game.app.world_mut();
+    let mark = world
+        .query::<(Entity, &Text, &ChildOf)>()
+        .iter(world)
+        .find(|(_, text, parent)| {
+            text.0 == tier.to_string()
+                && world
+                    .get::<ChildOf>(parent.parent())
+                    .and_then(|frame| world.get::<ItemSlot>(frame.parent()))
+                    .is_some_and(|slot| slot.0 == place)
+        })
+        .expect("tier on the item icon")
+        .0;
+    assert!(!area(game, mark).is_empty());
+}
+
+#[test]
+fn every_item_has_a_card_and_a_tier_mark() {
+    use drago_client::items::inventory::Item;
+
+    let mut game = start_playing();
+    let player = game.player();
+    game.press(KeyCode::KeyI);
+    check_tier_mark(&mut game, Place::Equipped(Slot::Weapon), 1);
+    let place = Place::Bag(2);
+    game.resource_mut::<InventoryWindow>().selected = Some(place);
+    for id in ItemId::ALL {
+        let mut inventory = Inventory::default();
+        assert!(inventory.put(place, Item::new(id)));
+        game.set(player, inventory);
+        game.steps(3);
+        let def = id.def();
+        let tier = def.tier.unwrap();
+        check_tier_mark(&mut game, place, tier);
+        assert!(game.shows(def.name));
+        assert!(game.shows(&format!("Tier {tier}")));
+        if let Some(attack) = def.attack {
+            assert!(game.shows(&attack.describe()));
+        }
+        for spell in def.all_spells() {
+            assert!(game.shows(spell.def().name));
+        }
+        let world = game.app.world_mut();
+        let card = world
+            .query::<(&Text, &ChildOf)>()
+            .iter(world)
+            .find(|(text, _)| text.starts_with("Tier "))
+            .unwrap()
+            .1
+            .parent();
+        let screen = Rect::new(0.0, 0.0, 1280.0, 720.0);
+        let bounds = area(&game, card);
+        assert!(
+            screen.contains(bounds.min) && screen.contains(bounds.max),
+            "{id:?}"
+        );
+    }
+}
+
+#[test]
+fn inventory_info_button_toggles_stats() {
+    use drago_client::ui::stats::StatsWindow;
+
+    let mut game = start_playing();
+    game.press(KeyCode::KeyI);
+    assert!(!game.resource::<StatsWindow>().is_open);
+    for expected in [true, false] {
+        let world = game.app.world_mut();
+        let at = world
+            .query::<(&Text, &UiGlobalTransform)>()
+            .iter(world)
+            .find(|(text, _)| text.0 == "i")
+            .unwrap()
+            .1
+            .translation;
+        game.click(at, MouseButton::Left);
+        assert_eq!(game.resource::<StatsWindow>().is_open, expected);
+    }
 }

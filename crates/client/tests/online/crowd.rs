@@ -14,6 +14,7 @@ use drago_client::{
         mana::Mana,
         spells::SpellId,
     },
+    items::{catalog::Slot, inventory::Place},
     world::island::ISLAND,
 };
 
@@ -29,7 +30,13 @@ const LONGEST: Duration = Duration::from_millis(8);
 fn full_battle() {
     let mut net = Network::new();
     for id in 1..=PEOPLE {
-        net.join(id, START + Vec2::X * (id as f32 * 1.5));
+        let person = net.join(id, START + Vec2::X * (id as f32 * 1.5));
+        for spell in [SpellId::Slash, SpellId::Whirlwind] {
+            net.people[person].order(PlayerCommand::ChooseSpell {
+                place: Place::Equipped(Slot::Weapon),
+                spell,
+            });
+        }
     }
     net.battle();
     for id in 1..=PEOPLE {
@@ -61,7 +68,8 @@ fn full_battle() {
                 let player = find(&mut net.server, id).expect("in the battle");
                 let world = net.server.world_mut();
                 world.get_mut::<Cooldowns>(player).unwrap().clear();
-                world.entity_mut(player).insert(Mana::default());
+                let mut mana = world.get_mut::<Mana>(player).unwrap();
+                mana.current = mana.max;
                 let mut health = world.get_mut::<Health>(player).unwrap();
                 health.current = health.max;
             }

@@ -9,12 +9,13 @@ use drago_client::{
     combat::{
         damage::{Dead, Health},
         fight::InCombat,
+        spells::SpellId,
     },
     items::{
         catalog::{ItemId, Slot},
         chest::Chest,
         drops::GroundItem,
-        inventory::{Inventory, Item, Place},
+        inventory::{Inventory, Item, Place, SpellKey},
     },
     online::{ConnectionProblem, Entrance, ServerAddress, log_in},
     state::AppState,
@@ -106,14 +107,22 @@ fn everything_is_found_again_after_a_restart() {
         .world_mut()
         .spawn((GroundItem(Item::new(ItemId::PlateHelmet)), Position(spot)));
     net.people[anna].order(take_bow());
-    net.people[anna].order(PlayerCommand::ChooseSpell {
-        place: Place::Equipped(Slot::Helmet),
-        choice: 1,
-    });
-    net.until("weapon and spell have changed", |net| {
+    for (slot, spell) in [
+        (Slot::Helmet, SpellId::Purify),
+        (Slot::Weapon, SpellId::TripleArrow),
+        (Slot::Weapon, SpellId::ExplosiveArrows),
+    ] {
+        net.people[anna].order(PlayerCommand::ChooseSpell {
+            place: Place::Equipped(slot),
+            spell,
+        });
+    }
+    net.until("weapon and spells have changed", |net| {
         let (_, _, inventory) = own(net, anna);
-        let helmet = inventory.get(Place::Equipped(Slot::Helmet), &Chest::default());
-        inventory.weapon() == Some(ItemId::Bow) && helmet.unwrap().choice() == 1
+        inventory.weapon() == Some(ItemId::Bow)
+            && inventory.spell(SpellKey::R) == Some(SpellId::Purify)
+            && inventory.spell(SpellKey::Q) == Some(SpellId::TripleArrow)
+            && inventory.spell(SpellKey::W) == Some(SpellId::ExplosiveArrows)
     });
     wound(&mut net, id, 500.0);
     let world = net.server.world_mut();
@@ -145,6 +154,8 @@ fn everything_is_found_again_after_a_restart() {
     let mut net = serve(&database);
     let anna = enter(&mut net, Entrance::Login, "anna");
     let after = own(&mut net, anna);
+    assert_eq!(after.2.spell(SpellKey::Q), Some(SpellId::TripleArrow));
+    assert_eq!(after.2.spell(SpellKey::W), Some(SpellId::ExplosiveArrows));
     assert_eq!(after, before);
 }
 

@@ -91,7 +91,7 @@ fn two_people_see_each_other() {
         point: goal,
         unit: None,
     };
-    let spell = SpellId::StoneSkin;
+    let spell = SpellId::WarCry;
     net.people[anna].order(PlayerCommand::Cast { spell, aim });
     for is_paid in [true, false] {
         net.until("the mana changes on both screens", |net| {
@@ -143,7 +143,7 @@ fn two_people_fight_the_same_dragon() {
         let before = health(&mut net.people[shooter]);
         let dragon = net.people[shooter].only::<Dragon>().unwrap();
         net.people[shooter].order(PlayerCommand::Cast {
-            spell: SpellId::Arrow,
+            spell: SpellId::PiercingArrow,
             aim: Aim {
                 point: ARENA.center,
                 unit: Some(dragon),
@@ -198,9 +198,9 @@ fn two_people_fight_each_other() {
     });
     let target = net.people[anna].player(2).unwrap();
     net.people[anna].order(PlayerCommand::Cast {
-        spell: SpellId::Arrow,
+        spell: SpellId::PiercingArrow,
         aim: Aim {
-            point: START,
+            point: START + Vec2::X * 5.0,
             unit: Some(target),
         },
     });
@@ -248,6 +248,10 @@ fn the_game_works_with_fifty_milliseconds_of_delay() {
             .is_some_and(|at| at.distance(goal) < 0.3)
     });
 
+    net.people[bruno].order(PlayerCommand::ChooseSpell {
+        place: Place::Equipped(Slot::Weapon),
+        spell: SpellId::Slash,
+    });
     net.people[bruno].order(PlayerCommand::Cast {
         spell: SpellId::Slash,
         aim: Aim {
@@ -451,6 +455,10 @@ fn a_battle_hides_the_far_opponents() {
 fn a_spell_that_hits_nobody_does_not_hold_back() {
     let mut net = Network::new();
     let anna = net.join(1, START);
+    net.people[anna].order(PlayerCommand::ChooseSpell {
+        place: Place::Equipped(Slot::Weapon),
+        spell: SpellId::Slash,
+    });
     net.people[anna].order(PlayerCommand::Cast {
         spell: SpellId::Slash,
         aim: Aim {
