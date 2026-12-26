@@ -148,14 +148,24 @@ fn a_full_bag_loses_nothing() {
 #[test]
 fn only_what_has_a_recipe_is_crafted() {
     let (mut game, anna) = customer(NpcId::FreeCrafter, &[]);
-    for item in [
-        ItemId::Copper,
-        ItemId::DragonScale,
-        ItemId::Horse,
-        ItemId::VharokCub,
-    ] {
+    for item in [ItemId::Copper, ItemId::DragonScale] {
         assert!(!ask(&mut game, anna, item), "{item:?}");
     }
+}
+
+#[test]
+fn only_the_free_crafter_gives_the_animals() {
+    let animals = [ItemId::Horse, ItemId::FrostWolf, ItemId::VharokCub];
+    let (mut game, anna) = customer(NpcId::Crafter, &[]);
+    for animal in animals {
+        assert!(!ask(&mut game, anna, animal), "{animal:?}");
+    }
+    let (mut game, anna) = customer(NpcId::FreeCrafter, &[]);
+    for animal in animals {
+        assert!(ask(&mut game, anna, animal), "{animal:?}");
+    }
+    let cub = owned(&game, anna, ItemId::VharokCub);
+    assert_eq!(cub.created_by, None);
 }
 
 #[test]

@@ -213,7 +213,7 @@ impl View<'_> {
             .observe(scroll)
             .with_children(|list| {
                 for slot in Slot::ALL {
-                    let mut items = ItemId::craftable()
+                    let mut items = ItemId::made_by(self.crafter)
                         .filter(|item| item.def().slot == Some(slot))
                         .peekable();
                     if items.peek().is_none() {
