@@ -9,10 +9,8 @@ pub mod chat;
 mod companions;
 pub mod condition_line;
 pub mod crafting;
-pub mod durability_bar;
-pub mod rarity_color;
-pub mod rarity_frame;
 pub mod dungeon;
+pub mod durability_bar;
 mod gains;
 pub mod hud;
 pub mod inspect;
@@ -24,8 +22,11 @@ pub mod market;
 pub mod menu;
 pub mod minimap;
 pub mod party;
+pub mod rarity_color;
+pub mod rarity_frame;
 pub mod runic;
 pub mod scoreboard;
+pub mod services;
 pub mod settings;
 mod speed;
 pub mod stats;
@@ -73,7 +74,11 @@ impl Plugin for InterfacePlugin {
             statuses::StatusesPlugin,
             inventory::InventoryPlugin,
             runic::RunicUiPlugin,
-            (crafting::CraftingPlugin, market::MarketPlugin),
+            (
+                crafting::CraftingPlugin,
+                market::MarketPlugin,
+                services::ServicesPlugin,
+            ),
             settings::SettingsWindowPlugin,
             chat::ChatPlugin,
             party::PartyPlugin,

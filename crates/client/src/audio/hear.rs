@@ -20,7 +20,7 @@ use crate::{
     gold::Gold,
     input::Notice,
     items::{
-        catalog::{ItemId, Source},
+        catalog::{ItemId, NpcService, Source},
         chest::{AtChest, Chest, DungeonChest},
         crafting::AtCrafter,
         inventory::{Held, Inventory},
@@ -623,6 +623,8 @@ pub(super) fn hear_interface(
         Ok((inventory, gold, at, is_at_chest, is_at_sack)) => {
             let is_at_crafter = at.is_some_and(|at| at.0.def().is_crafter());
             let is_at_market = at.is_some_and(|at| at.0.def().opens.is_some());
+            let is_at_repairer =
+                at.is_some_and(|at| matches!(at.0.def().service, Some(NpcService::Repairs { .. })));
             // Whoever has just entered the world got nothing new.
             let is_new = inventory.is_changed() || gold.is_changed() || owned.is_none();
             let now = (Inventory::clone(&inventory), *gold);
@@ -631,8 +633,12 @@ pub(super) fn hear_interface(
                     speaker.play(Sound::Coins, 0.7);
                 }
                 let by_hand = is_at_chest || is_at_sack || is_at_market;
+                // A repair that was paid sounds like the work of a smith.
+                let is_repaired = is_at_repairer && *gold < coins;
                 if bag != *inventory
-                    && let Some(sound) = bag_sound(&bag, &inventory, is_at_crafter, by_hand)
+                    && let Some(sound) = is_repaired
+                        .then_some(Sound::Craft)
+                        .or_else(|| bag_sound(&bag, &inventory, is_at_crafter, by_hand))
                 {
                     speaker.play(sound, 0.7);
                 }
