@@ -118,8 +118,11 @@ mod tests {
         assert_eq!(resistance.resist(Control::Stun, 1.0), None);
         // Each kind has its own count.
         assert_eq!(resistance.resist(Control::Root, 1.0), Some(1.0));
-        // The attempts that failed do not make the immunity longer.
-        resistance.tick(CONTROL_MEMORY + 0.3);
+        // The memory starts when the longest stun ends, after one second. The
+        // attempts that failed do not make the immunity longer.
+        resistance.tick(CONTROL_MEMORY + 0.9);
+        assert_eq!(resistance.resist(Control::Stun, 1.0), None);
+        resistance.tick(0.1);
         assert_eq!(resistance.resist(Control::Stun, 1.0), Some(1.0));
     }
 

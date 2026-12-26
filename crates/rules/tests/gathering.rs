@@ -191,7 +191,7 @@ fn doing_something_else_stops_the_gathering() {
         let spell = game.inventory(player).spell(SpellKey::Q, false).unwrap();
         let aim = Aim {
             point: START,
-            unit: None,
+            unit: Some(goblin),
         };
         let command = [
             PlayerCommand::MoveTo(START),

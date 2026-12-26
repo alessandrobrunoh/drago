@@ -125,7 +125,7 @@ fn every_spell_has_art_and_persistent_spells_have_live_pictures() {
 #[test]
 fn every_weapon_has_an_attack_picture() {
     for item in ItemId::ALL {
-        if matches!(item.def().slot, Slot::Weapon) {
+        if matches!(item.def().slot, Some(Slot::Weapon)) {
             let attack = item.def().attack.unwrap();
             let frames = attack_picture(attack, Vec2::X);
             assert!(!frames.is_empty(), "{item:?}");

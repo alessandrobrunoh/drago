@@ -181,7 +181,12 @@ fn who_was_here_before_the_horses_gets_one() {
     // As the tables were when nobody could ride.
     database.execute("DELETE FROM items WHERE worn = 'mount'");
     database.execute("DELETE FROM item_log WHERE kind = 'horse'");
-    database.execute("DELETE FROM _sqlx_migrations WHERE version = 2");
+    database.execute(
+        "ALTER TABLE items DROP COLUMN spells, DROP COLUMN quantity, DROP COLUMN created_by,
+         ADD COLUMN choice smallint NOT NULL DEFAULT 0",
+    );
+    database.execute("ALTER TABLE items ALTER COLUMN choice DROP DEFAULT");
+    database.execute("DELETE FROM _sqlx_migrations WHERE version >= 2");
 
     let mut serials = Vec::new();
     for _ in 0..2 {

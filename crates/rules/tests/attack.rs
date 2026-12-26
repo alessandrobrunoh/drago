@@ -17,7 +17,10 @@ use drago_rules::{
         mana::Mana,
         spells::{SpellId, StatusId},
     },
-    items::catalog::ItemId,
+    items::{
+        catalog::{ItemId, Slot},
+        inventory::Place,
+    },
     world::grid::Map,
 };
 
@@ -186,7 +189,11 @@ fn empty_hands_only_walk_close() {
     let player = game.player();
     let foe = game.dummy(ActorKind::Goblin, START + Vec2::X * 5.0);
     let full = game.health(foe);
-    game.set(player, Arms(None));
+    let weapon = game.weapon(player).unwrap();
+    let hand = Place::Equipped(Slot::Weapon);
+    assert!(game.inventory(player).discard(hand, weapon));
+    game.steps(2);
+    assert_eq!(game.get::<Arms>(player), Arms(None));
     game.command(PlayerCommand::Attack(foe));
     game.seconds(2.0);
     assert_ne!(game.get::<Position>(player).0, START);

@@ -14,7 +14,11 @@ use crate::{
     combat::{cast::CombatEvent, damage::Health, definition::Look, shove::Shove, spells::SpellId},
     items::catalog::{ItemId, Source},
     render::{Drawn, Glide, follow_updates},
-    world::{iso::to_screen, sources::Vein},
+    world::{
+        grid::{Arena, Map},
+        iso::to_screen,
+        sources::Vein,
+    },
 };
 
 #[test]
@@ -125,10 +129,17 @@ fn a_shield_fits_even_at_full_health() {
 
 #[test]
 fn short_blinks_snap_but_large_dash_and_push_updates_glide() {
+    let arena = Arena {
+        center: Vec2::splat(100.0),
+        radius: 10.0,
+        chest: Vec2::splat(100.0),
+        exits: [Vec2::ZERO; 2],
+    };
     let mut app = App::new();
     let mut time = Time::<()>::default();
     time.advance_by(std::time::Duration::from_millis(16));
     app.insert_resource(time)
+        .insert_resource(Map::open(Vec2::splat(50.0), arena))
         .add_message::<CombatEvent>()
         .add_systems(Update, (read_events, glide_shoves, follow_updates).chain());
     let mut spawn = |distance: f32| {

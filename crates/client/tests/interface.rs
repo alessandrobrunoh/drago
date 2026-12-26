@@ -1298,7 +1298,9 @@ fn the_left_button_gathers_and_the_right_one_walks() {
         deposit.left = 0;
     }
     game.steps(3);
-    game.click(trunk, MouseButton::Left);
+    // Only the lowest part is still there.
+    let stump = game.on_screen(tile_center(tree));
+    game.click(stump, MouseButton::Left);
     assert!(game.shows("Non è rimasto niente"));
     let trunk = near(&mut game, giant);
     game.click(trunk, MouseButton::Left);
