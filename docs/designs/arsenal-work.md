@@ -47,6 +47,37 @@ Ogni gruppo scrive anche le spell in comune dei suoi rami nuovi e una E per arma
 Nei file condivisi (`clips.rs`, `hear.rs`, `spells.rs` degli effetti, i test, i `mod.rs`) le righe
 di un gruppo stanno insieme, dopo un commento con il suo nome in inglese (`// Steel.`).
 
+## Seconda parte: più spell da scegliere
+
+Le sezioni «Tre Q e cinque W per ramo» e «Cinque spell per ogni pezzo d'armatura» di
+`arsenal.md`. Le armi e i loro disegni non cambiano.
+
+* Le spell nuove vanno nella cartella del ramo, o in `helmet`, `armor`, `shoes`. Nelle armi si
+  aggiungono in fondo al gruppo giusto. Solo il primo tier elenca le spell.
+* Valori: Q con `RHYTHM`, senza mana, 24–36 di danno in tutto. W con 12–18 s, 20–30 mana,
+  40–100 di danno, meno se controlla. `arsenal.md` dice il resto.
+* Danno e cura che dipendono da qualcosa (distanza, vita, stati, altri bersagli) si scrivono
+  con `impl Action` e una `note` in italiano. Guardare che cosa offre `Cast` in
+  `definition/action.rs`. Se manca qualcosa di indispensabile, cambiare l'idea della spell
+  restando nello stesso concetto, e dirlo alla fine: il motore non si tocca.
+* Stati nuovi in fondo a `buffs.rs` o `debuffs.rs`, dopo un commento con il nome del gruppo.
+  Servono anche un segno in `STATUSES` di `tools/atlas/src/icons.rs` e un colore, se
+  l'elenco del client lo chiede. Accecato (`Blinded`) c'è già. Le altre spell usano prima
+  gli stati che esistono.
+* Un colpo all'arrivo di uno scatto si scrive con `.after(durata dello scatto)`, come in
+  `spear/vault.rs`: l'area segue chi lancia.
+* Ogni spell ha la sua icona, il suo suono, il suo movimento se quello di `attack` non basta,
+  e un effetto che si riconosce. Una spell che dura deve vedersi finché dura.
+* Le armature sono di due gruppi: Sarto (stoffa e cuoio, 15 spell) con `arsenal/tailor.rs` e
+  `effects/tailor.rs`, Armaiolo (piastre, 9 spell) con `arsenal/armorer.rs` e
+  `effects/armorer.rs`. I file ci sono già, vuoti e collegati: `show` disegna un colpo,
+  `lasting` quello che resta sullo schermo finché la spell dura. Le spell che durano vanno
+  anche nell'elenco di `effects/tests.rs`.
+* I test che usano una spell tolta da un pezzo si adattano insieme al pezzo.
+* Aggiungere le `key` a `CHOSEN` in `published.rs` senza toccarne la lunghezza: la conta chi
+  unisce. Aggiungere i test di regole per le `Action` nuove in un file
+  `crates/rules/tests/spells_<gruppo>.rs`, un caso per ogni `Action`, come in `spells.rs`.
+
 ## Che cosa non fare
 
 * Non compilare e non lanciare test: il computer è carico e lo spazio è poco. I controlli si

@@ -44,6 +44,53 @@ I rami già presenti tengono le loro. Le Lance nuove non usano le spell del drag
 | Ombra | Tizzone nero (`black_ember`): proiettile. Macchia (`stain`): cerchio a terra, Indebolito | Malocchio (`evil_eye`): un nemico, Maledetto. Vuoto (`hollow`): cerchio che attira |
 | Natura | Germoglio (`sprout`): cura un alleato. Spora (`spore`): proiettile | Radura (`glade`): cerchio che cura a ogni battito. Rovi (`brambles`): muro, Radici |
 
+## Tre Q e cinque W per ramo
+
+Ogni arma fa scegliere fra almeno tre Q e cinque W. Alle spell già scritte si aggiungono
+queste, uguali per le tre armi del ramo, in fondo al loro gruppo. Ognuna è un'idea diversa:
+se due si somigliano nel gioco, si cambia la più nuova.
+
+| Ramo | Q nuova | W nuove |
+|---|---|---|
+| Spade | Rimando (`riposte`): cono 2,5, danno 26; se colpisce dà a te uno Scudo da 25 per 1,5 s | Assalto (`onslaught`): scatto di 4 sul primo nemico, danno 60 e Ferita aperta. Guardia incrociata (`crossed_guard`): 2,5 s in guardia, metà dei danni torna a chi li fa e nessuno ti sposta. Lama lanciata (`thrown_blade`): proiettile lento che attraversa, a 7 |
+| Asce | Ceppo (`stump`): cerchio 2,2 attorno a te, danno 26 | Corteccia (`bark`): Scudo di 60, più 30 per ogni nemico entro 3, fino a 180. Taglio basso (`low_cut`): cono 2,75, danno 45 e Radici per 1,2 s. Febbre del bosco (`wood_fever`): per 6 s fai +30% di danni e ne prendi +15% |
+| Mazze | Ammaccatura (`dent`): un nemico, danno 28 e Indebolito per 1,5 s | Terra rotta (`broken_ground`): cerchio a terra 2,5, cinque battiti che feriscono e rallentano. Voce di ferro (`iron_voice`): gli alleati entro 5 hanno +30% alle difese per 5 s. Rimbalzo (`rebound`): un nemico, danno 55, poi il colpo salta su altri due nemici entro 4 con metà danno |
+| Lance | Doppia punta (`double_tip`): due stoccate in linea, corta e poi lunga, 16 e 18 | Giavellotto (`javelin`): proiettile fino a 10, danno 45 e fino a +45 quanto più è lontano chi colpisce. Cerchio di lance (`spear_ring`): cerchio 2,5 attorno a te che caccia fuori i nemici. Infilzata (`skewer`): linea 4,5, danno 55, tira di 2 e lascia Ferita aperta |
+| Pugnali | Goccia (`drip`): un nemico, danno 14 e Sanguinante, fino a 3 volte | Ventaglio (`knife_fan`): cinque coltelli a 6. Comparsa (`emerge`): sparisci e ricompari 4 caselle più in là, danno 60 nel cerchio 1,8 dove arrivi. Fiala acida (`acid_vial`): cerchio a terra 2, sei battiti e Difesa spezzata |
+| Archi | Freccia pesante (`heavy_arrow`): danno 30 e spinge di 0,8 | Freccia laccio (`tether_arrow`): proiettile, danno 45 e Radici per 1,2 s. Passo del cacciatore (`hunter_step`): scatto di 3,5, poi Rapido per 2 s |
+| Balestre | Doppio scatto (`double_latch`): due dardi con un angolo stretto, 30 ciascuno | Dardo razzo (`flare_bolt`): danno 40 e Scoperto per 5 s. Pavese (`pavise`): muro a terra largo 4, chi ci sta dietro è Protetto per 4 s. Olio bollente (`hot_oil`): cono 4, danno 35, Rallentato e Bruciatura |
+| Fuoco | Favilla (`spark`): un nemico entro 7, danno 24; 14 in più se sta già bruciando | Manto di brace (`ember_mantle`): per 3 s il cerchio 2,2 attorno a te brucia chi si avvicina, anche mentre cammini. Vampata (`flare_up`): entro 7 scoppiano solo i nemici che bruciano, 35 per ogni Bruciatura. Salto di fiamma (`fire_leap`): sparisci di 4,5 e arrivi in un cerchio di fuoco |
+| Gelo | Palla di neve (`snowball`): proiettile, danno 24; 12 in più se è Gelato | Bozzolo (`ice_cocoon`): un alleato entro 7, Scudo da 140. Frantuma (`shatter`): un nemico entro 6, danno 60; se è Gelato lo stordisce per 1 s. Nevicata (`snowfall`): cerchio a terra 3, sei battiti che gelano |
+| Sacro | Raggio (`ray`): linea 7, ferisce i nemici di 24 e cura gli alleati di 18 | Catena di luce (`light_chain`): cura un alleato di 70, poi salta su altri due con metà cura. Abbaglio (`dazzle`): cono 4,5, danno 30 e Accecato per 3 s. Penitenza (`penance`): un nemico, danno 60, e cura di 60 l'alleato ferito più vicino a te |
+| Ombra | Sanguisuga (`leech`): un nemico entro 6, danno 22, ti cura di 14 | Nebbia nera (`black_mist`): cerchio a terra 2,8, sei battiti, chi ci sta dentro è in Silenzio. Furto (`theft`): un nemico, toglie i suoi buff e ti dà uno Scudo da 90. Catena d'ombra (`shade_chain`): un nemico entro 7, Radici per 1,5 s, e il danno continua per 3 s |
+| Natura | Frusta di liana (`vine_whip`): linea 5, danno 30 | Linfa viva (`living_sap`): un alleato entro 8, cura per 6 s e cammina più veloce. Soffione (`dandelion`): attorno a te spinge via i nemici e dà In scia agli alleati. Muschio (`moss`): cerchio a terra 3, purifica gli alleati e li rende Protetti per 3 s |
+
+La Lancia del drago tiene Artiglio e Scaglie come prime. Aggiunge fra le Q `spear_tip` e
+`double_tip`, fra le W `vault`, `javelin`, `spear_ring` e `skewer`.
+
+Stati nuovi: Sanguinante (danno fisico nel tempo, tre volte), Accecato (-40% ai danni
+fatti), Febbre, Guardia, Voce di ferro.
+
+## Cinque spell per ogni pezzo d'armatura
+
+Ogni pezzo ha cinque spell e nessuna compare in un altro pezzo. In corsivo quelle che ci
+sono già. Costano da 10 a 30 mana, con 12–40 secondi di attesa, quasi tutte istantanee.
+
+| Pezzo | Spell |
+|---|---|
+| Cappuccio di stoffa (`cloth_hood`), la mente | *Purezza*. *Ispirazione*. *Scudo arcano*. Mente accesa (`kindled_mind`): per 6 s cure e danni +20%. Filo di vita (`life_thread`): cura di 130 l'alleato più ferito entro 8, senza mirare |
+| Elmo di cuoio (`leather_helmet`), la caccia | *Grido di guerra*. *Purificazione*, ora anche immune al controllo per 1,5 s. Preda (`quarry`): un nemico entro 10 prende +20% di danni per 6 s. Sangue freddo (`cold_blood`): sopra metà vita dà velocità di attacco, sotto metà cura di 140. Fischio (`whistle`): un alleato entro 10 è Rapido per 3 s e perde un rallentamento |
+| Elmo di piastre (`plate_helmet`), il comando | *Provocazione*. *Ruggito*. Testata (`headbutt`): un nemico entro 2, danno 40 e Stordito per 0,8 s. Visiera calata (`lowered_visor`): per 3 s niente ti stordisce o zittisce, ma cammini più piano. Adunata (`rally`): Scudo agli alleati entro 6, da 40 per ogni alleato presente, fino a 160 |
+| Tunica di stoffa (`cloth_robe`), proteggere | *Rigenerazione*. *Barriera*. *Cerchio di protezione*. Crisalide (`chrysalis`): 2,5 s fermo e chiuso, prendi -80% di danni e recuperi vita. Fodera di rune (`rune_lining`): per 4 s difesa magica +80%, e ogni battito ridà mana |
+| Giacca di cuoio (`leather_jacket`), rischiare | *Sete di sangue*. *Adrenalina*. Toppa (`patch_up`): cura 60, fino a 220 quanto più sei ferito. Chiodi sparsi (`caltrops`): cerchio a terra 2,5 per 5 s, ferisce e rallenta chi lo attraversa. Fumogeno (`smoke_screen`): cerchio 3 attorno a te, per 4 s chi ci sta dentro è Accecato |
+| Corazza di piastre (`plate_armor`), prendere colpi | *Pelle di pietra*. *Spine*. Calamita (`lodestone`): tira a te i nemici entro 5. Scoppio di piastre (`plate_burst`): cerchio 3, danno 110, ma per 4 s hai meno difese. Scudo umano (`bulwark`): un alleato entro 7 prende -40% di danni per 4 s |
+| Sandali di stoffa (`cloth_sandals`), leggerezza | *Passo di luce*. *Scia*. Folata (`gust`): spinge via di 3 i nemici entro 3. Rugiada (`dew_trail`): per 4 s cura chi ti sta accanto mentre cammini. Scintille (`static_steps`): per 3 s ogni passo dà scosse ai nemici entro 1,8 |
+| Stivali di cuoio (`leather_boots`), sfuggire | *Scatto*. *Capriola*. *Campo di gelo*. Sgambetto (`trip`): un nemico entro 2,5 resta con le Radici per 1,2 s. Sulle tracce (`on_the_trail`): se entro 12 c'è un nemico sotto metà vita sei Rapido per 6 s, altrimenti per 2 |
+| Stivali di piastre (`plate_boots`), farsi largo | *Carica*. *Passo pesante*. Salto sismico (`quake_leap`): balzo di 4, chi è dove atterri è Sbilanciato e prende 50. Solco (`furrow`): linea 6 che per 3 s rallenta chi la calpesta. Piantato (`planted`): 2 s fermo, uno Scudo che cresce a ogni battito e nessuno ti sposta |
+
+Scudo arcano, Cerchio di protezione e Scatto escono dagli altri pezzi che li avevano. Chi
+li aveva scelti trova la prima spell del pezzo.
+
 ## Spell E
 
 | Arma | Spell | Che cosa fa |

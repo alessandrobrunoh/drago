@@ -2,8 +2,8 @@
 
 Dalla radice del progetto eseguire `cargo run --manifest-path tools/atlas/Cargo.toml`.
 Il codice disegna i fotogrammi, salva la tavolozza in `art/palette.png`, compone
-i cinque fogli in `apps/client/assets/atlas` e scrive le coordinate in `crates/client/src/render/frames.rs`.
-I fogli sono larghi 2048 px. Le dimensioni qui sotto sono quelle delle **celle
+i sei fogli in `apps/client/assets/atlas` e scrive le coordinate in `crates/client/src/render/frames.rs`.
+I fogli sono larghi 2048 px, quello delle armi 4096. Le dimensioni qui sotto sono quelle delle **celle
 prima del ritaglio**: lo strumento elimina i margini vuoti e corregge il punto
 di ancoraggio, tranne per le icone che restano intere.
 
@@ -23,23 +23,22 @@ su un prato e accanto a un albero. Verificare che i piedi restino sul terreno,
 che i volumi siano costanti e che il movimento si legga anche in silhouette.
 Alternare preparazione, scatto con scia allungata, slancio residuo e rientro.
 
+Per guardare un'arma in mano o le icone senza riscrivere i fogli, aggiungere al
+comando `-- preview prova.png weapon LogAxe 0,49-55` oppure
+`-- preview prova.png icons`. Le righe sono le cinque direzioni.
+
 ## `characters.png`
 
 Celle 112×112, piedi in (56, 68), figura alta circa 33 px senza accessori.
 Cinque direzioni sullo schermo: basso, basso-destra, destra, alto-destra, alto.
-Il gioco specchia le tre direzioni intermedie. Ogni striscia ha 245 fotogrammi;
-l'indice è `direzione * 49 + fotogramma`, a partire da zero.
+Il gioco specchia le tre direzioni intermedie. Ogni striscia ha 375 fotogrammi;
+l'indice è `direzione * 75 + fotogramma`, a partire da zero.
 
 * `BODIES`: 0 avventuriero dai capelli castani spettinati, sciarpa rossa,
   tunica verde acqua, mani vuote; 1 goblin verde con lunghe orecchie, bandana
   rossa e clava; 2 arciere scheletro con cappuccio blu, occhi luminosi e arco;
   3 sciamano in veste viola con orlo d'oro, maschera d'osso, piume e bastone
   con teschio.
-* `WEAPONS`: 0 spada, 1 arco, 2 bastone sacro, 3 lancia del drago color brace,
-  4 bastone di fuoco con fiamma fra due punte, 5 mazza a coste d'acciaio.
-  Ripetere le sei strisce per tier: finiture in bronzo, acciaio, oro.
-  Poi 18 ascia, 19 mazzuolo, 20 piccone, una sola striscia per i tre tier.
-  Stessa posa del giocatore, senza le parti nascoste dal corpo.
 * `CRAFTERS`: 6 fotogrammi di respiro lento, una sola direzione. 0 Bruna, fabbra
   con crocchia scura, fascia rossa, grembiule di cuoio e martello in spalla,
   guarda in basso a sinistra; 1 Oreste, vecchio con barba bianca, berretto e
@@ -55,6 +54,25 @@ l'indice è `direzione * 49 + fotogramma`, a partire da zero.
 | 33–39 | Raccolta di energia, lancio a 37 |
 | 40–41 | Contraccolpo |
 | 42–48 | Caduta, ultimo fotogramma a terra |
+| 49–55 | Colpo dall'alto a due mani, impatto a 53 |
+| 56–61 | Due stoccate alternate, impatti a 58 e 60 |
+| 62–67 | Balestra alla spalla, tiro a 65 con rinculo |
+| 68–74 | Oggetto alzato e scosso, impatto a 72 |
+
+Gli ultimi quattro movimenti sono solo del giocatore: i nemici ripetono il
+fotogramma 0 della stessa direzione.
+
+## `weapons.png`
+
+`WEAPONS`: celle, base e strisce di `BODIES`. Stessa posa del giocatore, senza le
+parti nascoste dal corpo.
+
+* 0 spada, 1 arco, 2 bastone sacro, 3 lancia del drago color brace, 4 bastone di
+  fuoco con fiamma fra due punte, 5 mazza a coste d'acciaio.
+* 6–35 le armi di [arsenal.md](../docs/designs/arsenal.md), nell'ordine dei file
+  in `tools/atlas/src/arsenal`. Al massimo 34 px dal pugno alla punta.
+* Le 36 strisce si ripetono per tier: finiture in bronzo, acciaio, oro.
+* 108 ascia, 109 mazzuolo, 110 piccone, una sola striscia per i tre tier.
 
 ## `dragon.png`
 
@@ -107,12 +125,12 @@ Un rombo misura 48×24 px. Uno spostamento di `(x, y)` caselle corrisponde a
 
 ## `effects.png`
 
-L'ordine degli otto aspetti è acciaio, osso, luce sacra, fuoco, gelo, oscurità,
-pietra, furia. Ancoraggio al centro salvo indicazioni diverse.
+L'ordine dei nove aspetti è acciaio, osso, luce sacra, fuoco, gelo, oscurità,
+pietra, furia, foglia. Ancoraggio al centro salvo indicazioni diverse.
 
 | Gruppo | Cella | Strisce × fotogrammi, ordine |
 |---|---|---|
-| `SPARKS` | 12×12 | 8×4, particelle sempre più piccole |
+| `SPARKS` | 12×12 | 9×4, particelle sempre più piccole |
 | `ARROWS` | 24×24 | 1×16, da destra in senso orario sullo schermo |
 | `ORBS` | 16×16 | 2×4, luce e oscurità |
 | `METEOR` | 48×64 | 1×4, caduta verticale, base (24, 64) |
@@ -120,18 +138,18 @@ pietra, furia. Ancoraggio al centro salvo indicazioni diverse.
 | `CLICK` | 24×12 | 1×5, bersaglio che si chiude e svanisce |
 | `SWINGS` | 224×136 | 2×96, lama e tre artigli, piedi (112, 80) |
 | `WHIRL` | 224×160 | 1×6, vortice di raggio 3 caselle, base (112, 100) |
-| `IMPACTS` | 32×32 | 8×5, esplosioni d'impatto |
+| `IMPACTS` | 32×32 | 9×5, esplosioni d'impatto |
 | `EXPLOSION` | 160×160 | 1×8, lampo, fuoco e fumo, raggio 2, base (80, 112) |
 | `SHOCKWAVES` | 288×160 | 4×6, pietra, furia, gelo e luce, raggio massimo 4 |
 | `FLAMES` | 24×24 | 1×8, fiammata e fumo |
 | `DUST` | 16×16 | 1×5, polvere, base (8, 12) |
 | `PILLAR` | 32×112 | 1×6, luce sacra discendente, base (16, 104) |
 | `AURAS` | 40×24 | 5×6, luce, pietra, furia, gelo e oscurità |
-| `SPELL_ICONS` | 18×18 | 1×60, sfondo pieno, `SPELLS` di `tools/atlas/src/icons.rs`, poi `DRAWN` di `tools/atlas/src/spells.rs` |
+| `SPELL_ICONS` | 18×18 | 1×118, sfondo pieno, `SPELLS` di `tools/atlas/src/icons.rs`, `DRAWN` di `tools/atlas/src/spells.rs`, poi `tools/atlas/src/arsenal` |
 | `STATUS_ICONS` | 18×18 | 1×31, simboli senza cornice, da `STATUSES` |
 | `FOCUS_ICON` | 18×18 | 1×1, quattro punte convergono sul metallo |
 | `RESIST_ICON` | 18×18 | 1×4, stella, radici, bocca cucita e spinta, barrate in oro |
-| `ITEM_ICONS` | 18×18 | 1×67, sfondo trasparente, `ITEMS` ripetuto per i tre tier, poi `ANIMALS` e `MATERIALS` |
+| `ITEM_ICONS` | 18×18 | 1×157, sfondo trasparente, `ITEMS` e l'arsenale ripetuti per i tre tier, poi `ANIMALS` e `MATERIALS` |
 
 Per le spell distinguere prima le sagome: per esempio sfera, pozza, muro,
 cono e masso per il fuoco. Per gli stati usare segni compatti a blocchi di
@@ -168,7 +186,7 @@ a terra, come `DRAGON_MOUTH` (ordinata positiva verso l'alto).
 
 È possibile inserire in `art/source` un PNG con celle uguali chiamato
 `<gruppo>_<striscia>@<colonne>x<righe>.png` in minuscolo, ad esempio
-`bodies_0@49x5.png`. Le celle si leggono per righe da sinistra a destra.
+`bodies_0@75x5.png`. Le celle si leggono per righe da sinistra a destra.
 Lo strumento adatta scala e posizione all'insieme dei fotogrammi originali,
 riconduce i colori alla tavolozza e rende la trasparenza binaria. Per ombre
 ed effetti semitrasparenti conviene quindi intervenire direttamente nel codice.
