@@ -182,7 +182,10 @@ pub(super) fn ground(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpel
             let at = map.to_screen(caster);
             pictures.push(Picture::new(frame, at, layer, radius / 4.0));
         }
-        _ => {}
+        _ => {
+            super::tailor::lasting(map, pictures, active, caster);
+            super::armorer::lasting(map, pictures, active, caster);
+        }
     }
 }
 

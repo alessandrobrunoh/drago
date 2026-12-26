@@ -3,6 +3,7 @@
 
 mod ambient;
 mod ambush;
+mod armorer;
 mod dawn;
 mod forge;
 mod live;
@@ -11,6 +12,7 @@ mod numbers;
 mod spells;
 mod stage;
 mod steel;
+mod tailor;
 #[cfg(test)]
 mod tests;
 mod weight;

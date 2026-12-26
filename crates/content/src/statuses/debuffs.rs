@@ -67,3 +67,6 @@ pub struct Staggered {}
 
 #[debuff(key = "terrified", name = "Atterrito", duration = 6.0, taken = 0.25)]
 pub struct Terrified {}
+
+#[debuff(key = "blinded", name = "Accecato", duration = 3.0, dealt = -0.4)]
+pub struct Blinded {}
