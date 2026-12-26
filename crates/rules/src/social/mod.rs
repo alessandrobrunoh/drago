@@ -14,7 +14,7 @@ pub(crate) use talk::tell;
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::{GameSet, actors::Player};
+use crate::{GameSet, actors::Player, battle::Team};
 use party::{LastParty, dissolve_parties, expire_invitations};
 use talk::{Talk, answer_requests};
 
@@ -39,6 +39,8 @@ pub enum SocialCommand {
     LeaveParty,
     JoinBattle,
     LeaveBattle,
+    ChooseTeam(Team),
+    GetReady { is_ready: bool },
 }
 
 /// Who wrote a line.

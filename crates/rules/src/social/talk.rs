@@ -67,6 +67,8 @@ pub(super) fn answer_requests(
             SocialCommand::LeaveParty => leave_party(world, player),
             SocialCommand::JoinBattle => battle::join(world, player),
             SocialCommand::LeaveBattle => battle::leave(world, player),
+            SocialCommand::ChooseTeam(team) => battle::choose_team(world, player, team),
+            SocialCommand::GetReady { is_ready } => battle::get_ready(world, player, is_ready),
         }
     }
 }

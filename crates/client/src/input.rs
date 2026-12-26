@@ -32,7 +32,7 @@ use crate::{
     selection::Selection,
     settings::{CastMode, Settings},
     state::AppState,
-    ui::{chat::is_not_writing, settings::SettingsWindow},
+    ui::{chat::is_not_writing, lobby::is_waiting, settings::SettingsWindow},
     world::{grid::Map, iso::TILE_WIDTH},
 };
 
@@ -124,7 +124,9 @@ impl Plugin for InputPlugin {
                         use_wheel,
                     )
                         .chain()
-                        .run_if(|window: Res<SettingsWindow>| !window.is_open),
+                        .run_if(|window: Res<SettingsWindow>| !window.is_open)
+                        .run_if(not(is_waiting)),
+                    stop_aiming.run_if(is_waiting),
                 )
                     .chain()
                     .in_set(DrawSet::Input),

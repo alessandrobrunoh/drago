@@ -11,8 +11,10 @@ use super::{
     BUFF, EDGE, GOLD, GREEN, INK, MUTED, SLOT, TEXT, inventory, label, settings::SettingsWindow,
 };
 use crate::{
+    battle::Queued,
     config::LONGEST_MESSAGE,
     net::Online,
+    online::LocalPlayer,
     render::{DrawSet, atlas::Atlas},
     social::{Channel, ChatLine, SocialCommand, Voice},
     state::AppState,
@@ -71,11 +73,16 @@ fn write(
     held: Res<ButtonInput<KeyCode>>,
     online: Option<Res<Online>>,
     settings: Res<SettingsWindow>,
+    waiting: Query<(), (With<LocalPlayer>, With<Queued>)>,
     mut chat: ResMut<Chat>,
     mut commands: MessageWriter<SocialCommand>,
 ) {
-    if online.is_none() {
+    if online.is_none() || !waiting.is_empty() {
         keys.clear();
+        // The room of the battles covers what one would be writing.
+        if chat.is_open {
+            chat.is_open = false;
+        }
         return;
     }
     let is_shortcut = held.any_pressed([

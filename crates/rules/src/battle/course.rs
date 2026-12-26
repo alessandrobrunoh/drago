@@ -21,7 +21,7 @@ pub(super) fn advance(
     people: Query<(Entity, &Team), With<Player>>,
 ) {
     match battle.phase {
-        Phase::Empty | Phase::Gathering => {}
+        Phase::Empty | Phase::Starting => {}
         Phase::Fighting => {
             battle.clock -= time.delta_secs();
             let mut count = [0; 2];

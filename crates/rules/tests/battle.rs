@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use common::{Game, START};
 use drago_rules::{
     actors::{ActorKind, Mover, Position, player::PlayerCommand, player::Respawning},
-    battle::{Battle, Phase, Queued, ReturnPoint, Score, Team},
+    battle::{Battle, Lobby, Phase, Queued, ReturnPoint, Score, Team},
     combat::{
         cast::{Casting, Cooldowns},
         damage::{Dead, Health, Shielded},
@@ -14,15 +14,16 @@ use drago_rules::{
         spells::SpellId,
     },
     config::{
-        BASE_RADIUS, BATTLE_POINTS, BATTLE_RESPAWN, DEATH_POINTS, GATHERING_TIME, RESULT_TIME,
+        BASE_RADIUS, BATTLE_POINTS, BATTLE_RESPAWN, COUNTDOWN_TIME, DEATH_POINTS, RESULT_TIME,
+        TEAM_SIZE,
     },
     mounts::Riding,
     social::SocialCommand,
     world::island::{ISLAND, is_in_the_sky},
 };
 
-/// People in the open world, some steps apart, waiting for a battle.
-fn queue(count: u64) -> (Game, Vec<Entity>) {
+/// People in the open world, some steps apart, who enter the room of the battles.
+fn room(count: u64) -> (Game, Vec<Entity>) {
     let mut game = Game::new();
     let people: Vec<Entity> = (1..=count).map(|id| game.guest(id, home(id))).collect();
     game.steps(2);
@@ -33,6 +34,20 @@ fn queue(count: u64) -> (Game, Vec<Entity>) {
     (game, people)
 }
 
+fn say_ready(game: &mut Game, people: &[Entity], is_ready: bool) {
+    for person in people {
+        game.ask(*person, SocialCommand::GetReady { is_ready });
+    }
+    game.steps(2);
+}
+
+/// Everybody is in the room and ready.
+fn queue(count: u64) -> (Game, Vec<Entity>) {
+    let (mut game, people) = room(count);
+    say_ready(&mut game, &people, true);
+    (game, people)
+}
+
 fn home(id: u64) -> Vec2 {
     START + Vec2::new(id as f32 * 8.0, 10.0)
 }
@@ -40,7 +55,7 @@ fn home(id: u64) -> Vec2 {
 /// The battle has just started.
 fn fight(count: u64) -> (Game, Vec<Entity>) {
     let (mut game, people) = queue(count);
-    game.seconds(f64::from(GATHERING_TIME) + 0.1);
+    game.seconds(f64::from(COUNTDOWN_TIME) + 0.1);
     assert_eq!(phase(&game), Phase::Fighting);
     (game, people)
 }
@@ -71,7 +86,7 @@ fn at(game: &Game, player: Entity) -> Vec2 {
 #[test]
 fn two_people_are_taken_to_their_bases() {
     let (mut game, people) = queue(2);
-    assert_eq!(phase(&game), Phase::Gathering);
+    assert_eq!(phase(&game), Phase::Starting);
     game.set_health(people[0], 100.0);
     let cooldowns = |game: &mut Game| {
         let mut entity = game.app.world_mut().entity_mut(people[0]);
@@ -80,7 +95,7 @@ fn two_people_are_taken_to_their_bases() {
     cooldowns(&mut game);
     assert!(at(&game, people[0]) == home(1), "not yet");
 
-    game.seconds(f64::from(GATHERING_TIME) + 0.1);
+    game.seconds(f64::from(COUNTDOWN_TIME) + 0.1);
     let (blue, red) = rivals(&game, &people);
     for (player, team) in [(blue, Team::Blue), (red, Team::Red)] {
         assert!(at(&game, player).distance(team.base()) < BASE_RADIUS);
@@ -92,46 +107,142 @@ fn two_people_are_taken_to_their_bases() {
 }
 
 #[test]
-fn old_orders_do_not_follow_to_the_battle() {
-    let (mut game, people) = queue(2);
-    game.seconds(f64::from(GATHERING_TIME) - 0.1);
-    // The walk waits for the end of the cast, which the battle interrupts.
-    game.cast(people[0], SpellId::Slash, home(1) + Vec2::X, None);
+fn who_waits_does_nothing_and_suffers_nothing() {
+    let mut game = Game::new();
+    let person = game.guest(1, home(1));
+    let foe = game.guest(2, home(1) + Vec2::X);
+    game.steps(2);
+    // The walk waits for the end of the cast, which the room interrupts.
+    game.cast(person, SpellId::Slash, home(1) - Vec2::X, None);
     game.steps(1);
-    assert!(game.has::<Casting>(people[0]));
-    game.command_from(
-        people[0],
-        PlayerCommand::KeepMoving(home(1) + Vec2::Y * 6.0),
+    assert!(game.has::<Casting>(person));
+    let away = home(1) + Vec2::Y * 6.0;
+    game.command_from(person, PlayerCommand::KeepMoving(away));
+    game.ask(person, SocialCommand::JoinBattle);
+    game.seconds(1.0);
+    assert!(!game.has::<Casting>(person));
+    assert!(!game.get::<Mover>(person).is_moving());
+
+    let place = at(&game, person);
+    game.command_from(person, PlayerCommand::MoveTo(away));
+    game.command_from(person, PlayerCommand::Mount);
+    game.cast(foe, SpellId::Slash, place, None);
+    game.seconds(4.0);
+    assert_eq!(at(&game, person), place);
+    assert!(!game.has::<Riding>(person));
+    assert_eq!(game.get::<Health>(person).fraction(), 1.0);
+
+    // Outside everything is as before.
+    game.ask(person, SocialCommand::LeaveBattle);
+    game.steps(2);
+    assert!(!game.has::<Queued>(person) && !game.has::<Shielded>(person));
+    game.command_from(person, PlayerCommand::MoveTo(away));
+    game.seconds(1.0);
+    assert_ne!(at(&game, person), place);
+}
+
+#[test]
+fn the_battle_starts_when_everybody_is_ready() {
+    let wait = f64::from(COUNTDOWN_TIME);
+    let (mut game, people) = room(3);
+    let names = |game: &Game| -> Vec<(String, bool)> {
+        let seats = &game.resource::<Lobby>().0;
+        seats
+            .iter()
+            .map(|seat| (seat.name.clone(), seat.is_ready))
+            .collect()
+    };
+    say_ready(&mut game, &people[..2], true);
+    game.seconds(wait + 1.0);
+    assert_eq!(phase(&game), Phase::Empty);
+    let expected = [("Ospite 1", true), ("Ospite 2", true), ("Ospite 3", false)];
+    assert_eq!(
+        names(&game),
+        expected.map(|(name, ready)| (name.to_owned(), ready))
     );
-    while phase(&game) != Phase::Fighting {
-        assert!(game.has::<Casting>(people[0]), "the cast was too short");
-        game.steps(1);
+
+    say_ready(&mut game, &people[2..], true);
+    assert_eq!(phase(&game), Phase::Starting);
+    game.seconds(wait - 1.0);
+    // Whoever changes their mind stops the count, which then starts again.
+    say_ready(&mut game, &people[..1], false);
+    assert_eq!(phase(&game), Phase::Empty);
+    say_ready(&mut game, &people[..1], true);
+    game.seconds(wait - 1.0);
+    assert_eq!(phase(&game), Phase::Starting);
+
+    // So does whoever arrives, until they are ready too.
+    let late = game.guest(4, home(4));
+    game.steps(1);
+    game.ask(late, SocialCommand::JoinBattle);
+    game.steps(2);
+    assert_eq!(phase(&game), Phase::Empty);
+    say_ready(&mut game, &[late], true);
+    game.seconds(wait + 0.1);
+    assert_eq!(phase(&game), Phase::Fighting);
+    assert!(game.has::<Team>(late));
+    assert!(game.resource::<Lobby>().0.is_empty());
+}
+
+#[test]
+fn everybody_chooses_their_team() {
+    let (mut game, people) = queue(2);
+    let team = |game: &Game, index: usize| game.get::<Queued>(people[index]).team;
+    assert_ne!(team(&game, 0), team(&game, 1));
+
+    // Who changes team must say again that they are ready.
+    let other = team(&game, 1);
+    game.ask(people[0], SocialCommand::ChooseTeam(other));
+    game.steps(2);
+    assert_eq!(team(&game, 0), other);
+    assert!(!game.get::<Queued>(people[0]).is_ready);
+
+    // Without opponents nothing starts.
+    say_ready(&mut game, &people, true);
+    game.seconds(f64::from(COUNTDOWN_TIME) + 1.0);
+    assert_eq!(phase(&game), Phase::Empty);
+
+    game.ask(people[1], SocialCommand::ChooseTeam(other.other()));
+    game.steps(2);
+    say_ready(&mut game, &people, true);
+    game.seconds(f64::from(COUNTDOWN_TIME) + 0.1);
+    assert_eq!(phase(&game), Phase::Fighting);
+    assert_eq!(game.get::<Team>(people[0]), other);
+    assert_eq!(game.get::<Team>(people[1]), other.other());
+}
+
+#[test]
+fn a_full_team_accepts_nobody() {
+    let (mut game, people) = room(12);
+    for person in &people {
+        game.ask(*person, SocialCommand::ChooseTeam(Team::Red));
     }
     game.steps(2);
-    assert!(!game.has::<Casting>(people[0]));
-    assert!(!game.get::<Mover>(people[0]).is_moving());
+    let lobby = game.resource::<Lobby>();
+    assert_eq!(lobby.count(Team::Red), TEAM_SIZE);
+    assert_eq!(lobby.count(Team::Blue), 2);
 }
 
 #[test]
 fn nobody_leaves_alone_or_while_fighting() {
     let (mut game, people) = queue(1);
-    game.seconds(f64::from(GATHERING_TIME) + 1.0);
+    game.seconds(f64::from(COUNTDOWN_TIME) + 1.0);
     assert_eq!(phase(&game), Phase::Empty);
     assert!(game.has::<Queued>(people[0]));
 
     // Who is fighting, or dead, does not run away with a battle.
     let other = game.guest(2, home(2));
     game.steps(1);
-    game.ask(other, SocialCommand::JoinBattle);
     game.set(other, InCombat::default());
+    game.ask(other, SocialCommand::JoinBattle);
     game.steps(3);
-    assert_eq!(phase(&game), Phase::Empty);
+    assert!(!game.has::<Queued>(other));
     game.app.world_mut().entity_mut(other).remove::<InCombat>();
-    game.steps(3);
-    assert_eq!(phase(&game), Phase::Gathering);
     game.set_health(other, 0.0);
+    game.steps(2);
+    game.ask(other, SocialCommand::JoinBattle);
     game.steps(3);
-    assert_eq!(phase(&game), Phase::Empty);
+    assert!(!game.has::<Queued>(other));
 
     // And one can change their mind.
     game.ask(people[0], SocialCommand::LeaveBattle);
@@ -149,8 +260,8 @@ fn twenty_people_make_two_full_teams() {
             .count()
     };
     assert_eq!((count(Team::Blue), count(Team::Red)), (10, 10));
-    // The last one waits for the next battle.
-    assert!(game.has::<Queued>(people[20]) && !game.has::<Team>(people[20]));
+    // There was no place in the room for the last one.
+    assert!(!game.has::<Queued>(people[20]) && !game.has::<Team>(people[20]));
     for person in &people[..20] {
         let team = game.get::<Team>(*person);
         assert!(at(&game, *person).distance(team.base()) < BASE_RADIUS);
@@ -158,7 +269,7 @@ fn twenty_people_make_two_full_teams() {
 }
 
 #[test]
-fn a_party_is_never_divided() {
+fn who_arrives_goes_next_to_their_party() {
     let mut game = Game::new();
     let people: Vec<Entity> = (1..=4).map(|id| game.guest(id, home(id))).collect();
     game.steps(2);
@@ -170,12 +281,11 @@ fn a_party_is_never_divided() {
     for person in &people {
         game.ask(*person, SocialCommand::JoinBattle);
     }
-    game.seconds(f64::from(GATHERING_TIME) + 0.2);
-    assert_eq!(phase(&game), Phase::Fighting);
-    let team = |index: usize| game.get::<Team>(people[index]);
-    assert_eq!(team(0), team(3));
-    assert_eq!(team(1), team(2));
+    game.steps(2);
+    let team = |index: usize| game.get::<Queued>(people[index]).team;
+    // The others go where there are fewer people.
     assert_ne!(team(0), team(1));
+    assert_eq!(team(0), team(3));
 }
 
 #[test]
@@ -399,7 +509,9 @@ fn at_zero_points_everybody_goes_home() {
     for person in &people {
         game.ask(*person, SocialCommand::JoinBattle);
     }
-    game.seconds(f64::from(GATHERING_TIME) + 0.2);
+    game.steps(2);
+    say_ready(&mut game, &people, true);
+    game.seconds(f64::from(COUNTDOWN_TIME) + 0.1);
     assert_eq!(phase(&game), Phase::Fighting);
     assert_eq!(points(&game), [BATTLE_POINTS; 2]);
 }
@@ -432,7 +544,7 @@ fn leaving_a_battle_gives_it_to_the_others() {
 #[test]
 fn spells_of_the_open_world_stay_there() {
     let (mut game, people) = queue(2);
-    game.seconds(f64::from(GATHERING_TIME) - 1.0);
+    game.seconds(f64::from(COUNTDOWN_TIME) - 1.0);
     // This one lasts longer than the wait.
     game.wield(people[0], 1);
     game.cast(people[0], SpellId::HolyCircle, home(1), None);

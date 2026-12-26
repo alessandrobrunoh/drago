@@ -18,6 +18,7 @@ use crate::{
         Facing, Mover, Position,
         player::{self, Order, PlayerCommand, Queue},
     },
+    battle::Queued,
     combat::{
         self,
         cast::Casting,
@@ -163,7 +164,7 @@ type Riders<'w, 's> = Query<
         Has<Casting>,
         Has<InCombat>,
     ),
-    Without<Dead>,
+    (Without<Dead>, Without<Queued>),
 >;
 
 /// The same key gets on, gets off and changes idea.

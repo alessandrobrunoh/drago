@@ -16,7 +16,7 @@ use bevy::{prelude::*, state::app::StatesPlugin};
 use drago_client::{
     RulesPlugin, SoloPlugin,
     actors::{Mover, Player, Position, player::PlayerCommand},
-    battle::{Battle, Phase},
+    battle::{Battle, Lobby, Phase},
     config::TICKS_PER_SECOND,
     items::inventory::Inventory,
     online::{LocalPlayer, OnlinePlugin, connect},
@@ -245,9 +245,16 @@ impl Network {
             person.ask(SocialCommand::JoinBattle);
         }
         let people = self.people.len();
-        self.until("everybody is in the queue", |net| {
-            let battle = net.server.world().resource::<Battle>();
-            battle.phase == Phase::Gathering && usize::from(battle.queued) == people
+        self.until("everybody sees who is in the room", |net| {
+            net.people
+                .iter()
+                .all(|person| person.0.world().resource::<Lobby>().0.len() == people)
+        });
+        for person in &mut self.people {
+            person.ask(SocialCommand::GetReady { is_ready: true });
+        }
+        self.until("everybody is ready", |net| {
+            net.server.world().resource::<Battle>().phase == Phase::Starting
         });
         self.server.world_mut().resource_mut::<Battle>().clock = 0.0;
         self.until("the battle starts on every screen", |net| {

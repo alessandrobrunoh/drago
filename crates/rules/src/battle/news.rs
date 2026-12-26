@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use bevy_replicon::prelude::*;
 
-use super::{Battle, Phase, Score, Standing, Standings, Team};
+use super::{Battle, Lobby, Phase, Queued, Score, Standing, Standings, Team};
 use crate::{actors::Player, net::Controller};
 
 /// Points and towers go to who is fighting, five times per second. The others
@@ -43,6 +43,28 @@ pub(crate) fn tell_battle(
     }
 }
 
+/// Who is in the room hears about the others when something changes, and once
+/// per second for who has just come back from a lost connection.
+pub(crate) fn tell_lobby(
+    time: Res<Time>,
+    lobby: Res<Lobby>,
+    waiting: Query<&Controller, With<Queued>>,
+    mut since: Local<f32>,
+    mut outbox: MessageWriter<ToClients<Lobby>>,
+) {
+    *since += time.delta_secs();
+    if !lobby.is_changed() && *since < 1.0 {
+        return;
+    }
+    *since = 0.0;
+    for client in waiting.iter().filter_map(|controller| controller.0) {
+        outbox.write(ToClients {
+            targets: SendTargets::Single(client),
+            message: lobby.clone(),
+        });
+    }
+}
+
 pub(crate) fn tell_standings(
     scores: Query<(&Player, &Team, &Score, &Controller)>,
     mut outbox: MessageWriter<ToClients<Standings>>,
@@ -77,8 +99,10 @@ pub(crate) fn hear_battle(
     time: Res<Time>,
     mut news: MessageReader<Battle>,
     mut lines: MessageReader<Standings>,
+    mut seats: MessageReader<Lobby>,
     mut battle: ResMut<Battle>,
     mut standings: ResMut<Standings>,
+    mut lobby: ResMut<Lobby>,
 ) {
     if let Some(news) = news.read().last() {
         *battle = news.clone();
@@ -87,5 +111,8 @@ pub(crate) fn hear_battle(
     }
     if let Some(news) = lines.read().last() {
         *standings = news.clone();
+    }
+    if let Some(news) = seats.read().last() {
+        lobby.set_if_neq(news.clone());
     }
 }

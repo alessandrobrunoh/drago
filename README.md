@@ -141,8 +141,12 @@ assistita, volumi, scossa dello schermo, numeri dei danni e schermo intero.
 
 In chat `/invite Nome` invita nel gruppo e `/leave` lo lascia. La finestra del
 gruppo mostra le persone e la loro vita: si trascina dove si vuole e il gioco
-ricorda il posto. Il pulsante "Battaglia", in alto a destra, mette in coda per
-"Cattura i punti": servono almeno due persone collegate.
+ricorda il posto.
+
+Il pulsante "Arena", in alto a destra, mette in coda per "Cattura i punti" e apre la
+sala d'attesa: lì si sceglie la squadra e si dice quando si è pronti. Quando lo sono
+tutti, con almeno una persona per squadra, si parte dopo 10 secondi. Una partita
+dura al massimo 10 minuti.
 
 Sulle alture si sale dalle scale. Le pareti fermano chi cammina e i colpi
 ravvicinati, non frecce e magie.

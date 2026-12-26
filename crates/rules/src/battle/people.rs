@@ -15,34 +15,97 @@ use crate::{
         mana::Mana,
         status::Statuses,
     },
+    config::TEAM_SIZE,
     items::chest::AtChest,
     mounts::{Calling, Riding, Wounds},
-    social::tell,
+    social::{Party, tell},
 };
 
-/// A person asks to play the next battle.
+/// A person asks to play the next battle, and waits in the room: next to their
+/// party, or where there are fewer people.
 pub(crate) fn join(world: &mut World, player: Entity) {
     if world.get::<Team>(player).is_some() || world.get::<Queued>(player).is_some() {
         return;
     }
+    // Nothing can hurt who waits, so the room is not a way out of a fight.
+    if world.get::<InCombat>(player).is_some() || world.get::<Dead>(player).is_some() {
+        tell(
+            world,
+            player,
+            "Finisci il combattimento per entrare in coda",
+        );
+        return;
+    }
+    let party = world.get::<Party>(player).copied();
+    let mut friends = None;
+    for (queued, other) in world.query::<(&Queued, &Party)>().iter(world) {
+        if Some(*other) == party {
+            friends = Some(queued.team);
+        }
+    }
+    let [blue, red] = Team::ALL.map(|team| people_in(world, team));
+    let lighter = if red < blue { Team::Red } else { Team::Blue };
+    let team = [friends, Some(lighter)]
+        .into_iter()
+        .flatten()
+        .find(|team| [blue, red][*team as usize] < TEAM_SIZE);
+    let Some(team) = team else {
+        tell(world, player, "La sala dell'arena è piena");
+        return;
+    };
     let mut last = world.resource_mut::<LastTicket>();
     last.0 = last.0.wrapping_add(1);
-    let ticket = Queued(last.0);
-    world.entity_mut(player).insert(ticket);
-    tell(world, player, "Sei in coda per la battaglia");
+    let ticket = last.0;
+    halt(world, player);
+    world.entity_mut(player).insert((
+        Queued {
+            ticket,
+            team,
+            is_ready: false,
+        },
+        Shielded,
+    ));
+}
+
+/// In the room everybody takes the side they like, while there is a place.
+pub(crate) fn choose_team(world: &mut World, player: Entity, team: Team) {
+    if people_in(world, team) >= TEAM_SIZE {
+        return;
+    }
+    if let Some(mut queued) = world.get_mut::<Queued>(player)
+        && queued.team != team
+    {
+        queued.team = team;
+        // The teams are not those that everybody agreed on.
+        queued.is_ready = false;
+    }
+}
+
+pub(crate) fn get_ready(world: &mut World, player: Entity, is_ready: bool) {
+    if let Some(mut queued) = world.get_mut::<Queued>(player) {
+        queued.is_ready = is_ready;
+    }
+}
+
+fn people_in(world: &mut World, team: Team) -> usize {
+    world
+        .query::<&Queued>()
+        .iter(world)
+        .filter(|queued| queued.team == team)
+        .count()
 }
 
 /// A person gives up, before or during the battle.
 pub(crate) fn leave(world: &mut World, player: Entity) {
-    if world.entity_mut(player).take::<Queued>().is_some() {
-        tell(world, player, "Non sei più in coda");
+    if world.get::<Queued>(player).is_some() {
+        world.entity_mut(player).remove::<(Queued, Shielded)>();
     } else if world.get::<Team>(player).is_some() {
         go_home(world, player);
     }
 }
 
-/// Moves a player and makes them as good as new, without anything pending.
-fn renew(world: &mut World, player: Entity, to: Vec2) {
+/// Stops whatever a player was doing, spells included.
+fn halt(world: &mut World, player: Entity) {
     // Some spells follow who cast them, or who they were aimed at.
     let pending: Vec<Entity> = world
         .query::<(Entity, &ActiveSpell)>()
@@ -53,16 +116,21 @@ fn renew(world: &mut World, player: Entity, to: Vec2) {
     for spell in pending {
         world.despawn(spell);
     }
+    world
+        .entity_mut(player)
+        .remove::<(Casting, AtChest, Calling)>()
+        .insert((Mover::default(), Order::None, Queue::default()));
+}
+
+/// Moves a player and makes them as good as new, without anything pending.
+fn renew(world: &mut World, player: Entity, to: Vec2) {
+    halt(world, player);
     let mut player = world.entity_mut(player);
     player
-        .remove::<(Casting, AtChest, InCombat, Dead, Respawning, Shielded)>()
-        .remove::<(Riding, Calling)>()
+        .remove::<(InCombat, Dead, Respawning, Shielded, Riding)>()
         .insert((
             Wounds::default(),
             Position(to),
-            Mover::default(),
-            Order::None,
-            Queue::default(),
             Fight::default(),
             Mana::default(),
         ));

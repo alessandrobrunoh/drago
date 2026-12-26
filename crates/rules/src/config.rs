@@ -75,10 +75,10 @@ pub const INVITATION_TIME: f32 = 30.0;
 
 /// People in each team of a battle, at most.
 pub const TEAM_SIZE: usize = 10;
-/// Seconds between the first two possible teams and the battle.
-pub const GATHERING_TIME: f32 = 20.0;
+/// Seconds between the last person who gets ready and the battle.
+pub const COUNTDOWN_TIME: f32 = 10.0;
 /// Longest battle, in seconds.
-pub const BATTLE_TIME: f32 = 15.0 * 60.0;
+pub const BATTLE_TIME: f32 = 10.0 * 60.0;
 /// Seconds to look at the result before going home.
 pub const RESULT_TIME: f32 = 10.0;
 /// Points of each team at the start. Without points the battle is lost.

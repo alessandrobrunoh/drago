@@ -28,7 +28,7 @@ use common::{ARENA, Game, START};
 use drago_client::{
     ClientPlugin, RulesPlugin,
     actors::{ActorKind, Facing, Player, Position, player::Order},
-    battle::{Battle, Phase, Score, Standing, Standings, Team},
+    battle::{Battle, Lobby, Phase, Queued, Score, Seat, Standing, Standings, Team},
     combat::{cast::Cooldowns, fight::InCombat, mana::Mana, spells::SpellId},
     config::TICKS_PER_SECOND,
     input::Aiming,
@@ -959,6 +959,67 @@ fn tab_shows_people_and_results() {
     game.resource_mut::<Battle>().phase = Phase::Over(Some(Team::Blue));
     game.steps(2);
     assert!(game.shows("Uccisioni"));
+}
+
+#[test]
+fn the_room_covers_the_game_until_the_battle() {
+    let mut game = start_online();
+    let me = game.player();
+    let own_name = game.get::<Player>(me).name;
+    let seat = |name: &str, team, is_ready| Seat {
+        name: name.to_owned(),
+        team,
+        is_ready,
+    };
+    let own = Queued {
+        ticket: 1,
+        team: Team::Blue,
+        is_ready: false,
+    };
+    game.resource_mut::<Lobby>().0 = vec![
+        seat(&own_name, Team::Blue, false),
+        seat("Avversario", Team::Red, true),
+    ];
+    assert!(!game.shows("Esci dalla coda"));
+    game.set(me, own);
+    game.steps(3);
+    for text in ["Azzurri 1/10", "Rossi 1/10", "Avversario", "Pronti 1 su 2"] {
+        assert!(game.shows(text), "{text} is on the screen");
+    }
+
+    // Neither the keys nor the mouse reach the world.
+    game.press(KeyCode::KeyQ);
+    assert_eq!(game.resource::<Aiming>().0, None);
+    game.press(KeyCode::Enter);
+    assert!(!game.shows("Globale:"));
+
+    game.click_text("Entra qui");
+    game.click_text("Sono pronto");
+    game.set(
+        me,
+        Queued {
+            is_ready: true,
+            ..own
+        },
+    );
+    game.steps(2);
+    game.click_text("Non sono pronto");
+    game.click_text("Esci dalla coda");
+    let expected = [
+        SocialCommand::ChooseTeam(Team::Red),
+        SocialCommand::GetReady { is_ready: true },
+        SocialCommand::GetReady { is_ready: false },
+        SocialCommand::LeaveBattle,
+    ];
+    assert_eq!(game.resource::<Asked>().0, expected);
+
+    game.resource_mut::<Battle>().phase = Phase::Starting;
+    game.resource_mut::<Battle>().clock = 7.4;
+    game.steps(2);
+    assert!(game.shows("si parte tra 8"));
+    game.app.world_mut().entity_mut(me).remove::<Queued>();
+    game.steps(2);
+    assert!(!game.shows("Esci dalla coda"));
 }
 
 /// Where something of the interface is.
