@@ -1,11 +1,15 @@
 //! What saved games depend on. The server refuses characters with items that it
 //! does not know, so what is here can grow but never change.
 
-use drago_content::{ActorKind, ItemId, SpellId, StatusId, definition::Slot};
+use drago_content::{
+    ActorKind, ItemId, SpellId, StatusId,
+    definition::{Slot, Source},
+    items::TIERS,
+};
 
 /// First tier of the items in the saved games, with their place. The other two
 /// tiers have the same key with `_2` and `_3`.
-const PUBLISHED: [(&str, &str); 15] = [
+const PUBLISHED: [(&str, &str); 18] = [
     ("sword", "weapon"),
     ("bow", "weapon"),
     ("holy_staff", "weapon"),
@@ -21,10 +25,28 @@ const PUBLISHED: [(&str, &str); 15] = [
     ("cloth_hood", "helmet"),
     ("cloth_robe", "armor"),
     ("cloth_sandals", "shoes"),
+    ("axe", "tool"),
+    ("mallet", "tool"),
+    ("pickaxe", "tool"),
 ];
 
 /// Animals in the saved games. They have no tiers.
 const ANIMALS: [&str; 3] = ["horse", "frost_wolf", "vharok_cub"];
+
+/// Materials in the saved games. Each one has a key of its own, whatever the
+/// tier.
+const MATERIALS: [&str; 10] = [
+    "light_wood",
+    "dark_wood",
+    "ember_wood",
+    "limestone",
+    "granite",
+    "obsidian",
+    "copper",
+    "iron",
+    "ember_ore",
+    "dragon_scale",
+];
 
 /// Spells that a player can choose: their keys are saved with the items. One
 /// that is gone is replaced by the first of its group, so its key must not come
@@ -95,18 +117,22 @@ fn published_items_never_change() {
         ] {
             let item = ItemId::from_key(&key).unwrap_or_else(|| panic!("{key} is gone"));
             let def = item.def();
-            assert_eq!(def.slot.key(), slot, "{key}");
+            assert_eq!(def.slot.map(Slot::key), Some(slot), "{key}");
             assert_eq!(def.tier, Some(tier), "{key}");
             assert_eq!(item.first_tier().key(), first, "{key}");
         }
     }
     for key in ANIMALS {
         let item = ItemId::from_key(key).unwrap_or_else(|| panic!("{key} is gone"));
-        assert_eq!(item.def().slot, Slot::Mount, "{key}");
+        assert_eq!(item.def().slot, Some(Slot::Mount), "{key}");
+    }
+    for key in MATERIALS {
+        let item = ItemId::from_key(key).unwrap_or_else(|| panic!("{key} is gone"));
+        assert_eq!(item.def().slot, None, "{key}");
     }
     assert_eq!(
         ItemId::ALL.len(),
-        PUBLISHED.len() * 3 + ANIMALS.len(),
+        PUBLISHED.len() * 3 + ANIMALS.len() + MATERIALS.len(),
         "add the new items to the list of what is published"
     );
 }
@@ -130,7 +156,8 @@ fn the_spells_to_choose_never_change() {
 #[test]
 fn a_higher_tier_is_the_same_item_but_better() {
     for item in ItemId::ALL {
-        if item.def().slot == Slot::Mount {
+        // Animals have no tiers, and each tier of a material is on its own.
+        if matches!(item.def().slot, None | Some(Slot::Mount)) {
             continue;
         }
         let Some(first) = item.def().like else {
@@ -149,6 +176,13 @@ fn a_higher_tier_is_the_same_item_but_better() {
         assert_eq!(now.name, before.name, "{}", item.key());
         assert_eq!(now.slot, before.slot, "{}", item.key());
         assert_eq!(now.spells, before.spells, "{}", item.key());
+        assert_eq!(now.gathers, before.gathers, "{}", item.key());
+        assert_eq!(now.recipe, before.recipe, "{}", item.key());
+        // How much faster a tool is depends only on its tier: see
+        // `TOOL_FACTORS` in the rules.
+        if now.slot == Some(Slot::Tool) {
+            continue;
+        }
         let (a, b) = (&now.stats, &before.stats);
         for (value, old) in [
             (a.health, b.health),
@@ -174,6 +208,48 @@ fn a_higher_tier_is_the_same_item_but_better() {
 }
 
 #[test]
+fn every_tier_of_weapons_clothes_and_tools_has_a_recipe() {
+    for item in ItemId::ALL {
+        let is_crafted = !matches!(item.def().slot, None | Some(Slot::Mount));
+        assert_eq!(item.is_craftable(), is_crafted, "{}", item.key());
+        for (material, count) in item.recipe() {
+            assert!(count > 0, "{}", item.key());
+            // The scales have no tier.
+            let tier = material.def().tier;
+            assert!(
+                tier.is_none() || tier == item.def().tier,
+                "{} asks for {}",
+                item.key(),
+                material.key()
+            );
+        }
+    }
+    assert_eq!(ItemId::craftable().count(), PUBLISHED.len());
+    let spear: Vec<_> = ItemId::DragonSpear2.recipe().collect();
+    assert_eq!(
+        spear,
+        [
+            (ItemId::DragonScale, 5),
+            (ItemId::Iron, 8),
+            (ItemId::DarkWood, 4)
+        ]
+    );
+}
+
+#[test]
+fn every_source_has_a_material_for_each_tier() {
+    for source in Source::ALL {
+        for tier in 1..=TIERS {
+            let material = ItemId::material(source, tier)
+                .unwrap_or_else(|| panic!("{source:?} has nothing of tier {tier}"));
+            assert_eq!(material.def().source, Some(source));
+            assert_eq!(material.def().tier, Some(tier));
+        }
+        assert_eq!(ItemId::material(source, TIERS + 1), None);
+    }
+}
+
+#[test]
 fn a_spell_is_in_one_group_only() {
     for item in ItemId::ALL {
         let mut spells: Vec<_> = item.def().all_spells().map(SpellId::key).collect();
@@ -188,7 +264,7 @@ fn a_spell_is_in_one_group_only() {
 fn slots_never_change() {
     assert_eq!(
         Slot::ALL.map(Slot::key),
-        ["weapon", "helmet", "armor", "shoes", "mount"]
+        ["weapon", "helmet", "armor", "shoes", "mount", "tool"]
     );
 }
 
