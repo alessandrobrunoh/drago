@@ -34,6 +34,7 @@ pub use discard::Discarding;
 use hands::follow_mouse;
 pub use sack::{SackSlot, title as sack_title};
 use view::View;
+pub use view::{BAG_COLUMNS, SLOT_SIZE, draw_item, grid};
 
 #[derive(Resource, Default, Debug)]
 pub struct InventoryWindow {

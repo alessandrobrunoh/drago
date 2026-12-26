@@ -3,7 +3,9 @@
 
 use bevy::prelude::*;
 
-use super::{Choice, Field, MarketWindow, RIGHT_WIDTH, Tab, View, line, percent_text, show_card};
+use super::{
+    Choice, Field, MarketWindow, RIGHT_WIDTH, Tab, View, Way, line, percent_text, show_card,
+};
 use crate::{
     config::ORDER_PIECES,
     items::{
@@ -18,7 +20,7 @@ use crate::{
         total_of,
         trade::{Goods, order_fee},
     },
-    ui::{EDGE, GOLD, MUTED, SLOT, TEXT, gold_text, label, scroll, text_button},
+    ui::{EDGE, GOLD, MUTED, RED, SLOT, TEXT, gold_text, label, scroll, text_button},
 };
 
 /// Prices shown on each side. The others are too far from the best one.
@@ -157,7 +159,11 @@ impl View<'_> {
             .observe(scroll)
             .with_children(|column| {
                 let Some(choice) = self.window.choice else {
-                    let text = "Scegli un oggetto dalla lista";
+                    let text = if self.window.tab == Tab::Sell {
+                        "Scegli un oggetto dalla borsa"
+                    } else {
+                        "Scegli un oggetto dalla lista"
+                    };
                     column.spawn(label(self.atlas, text, 20.0, MUTED));
                     return;
                 };
@@ -169,38 +175,48 @@ impl View<'_> {
                 };
                 match self.window.tab {
                     Tab::Sell => self.selling(column, choice, detail),
+                    Tab::Request => self.requesting(column, choice, detail),
                     _ => self.buying(column, choice, detail),
                 }
             });
     }
 
+    /// What somebody sells already.
     fn buying(&self, column: &mut ChildSpawnerCommands, choice: Choice, detail: &Detail) {
+        let kind = choice.kind;
+        self.levels(column, detail);
+        if !kind.def().stacks() {
+            self.singles(column, detail);
+            return;
+        }
+        let count = self.window.count();
+        self.quantity(column, None);
+        let (found, total) = total_of(&detail.asks, count);
+        if found < count {
+            self.sum(column, "In vendita ora", found.to_string());
+        }
+        self.sum(column, "Totale", gold_text(total));
+        let can_buy = found > 0 && self.gold.0 >= total;
+        self.ask(
+            column,
+            "Compra subito",
+            can_buy.then_some(MarketCommand::Buy {
+                kind,
+                count: found,
+                most: total,
+            }),
+        );
+    }
+
+    /// An order for something that nobody sells, or not at this price.
+    fn requesting(&self, column: &mut ChildSpawnerCommands, choice: Choice, detail: &Detail) {
         let kind = choice.kind;
         let stacks = kind.def().stacks();
         let count = if stacks { self.window.count() } else { 1 };
         self.levels(column, detail);
         if stacks {
             self.quantity(column, None);
-            let (found, total) = total_of(&detail.asks, count);
-            if found < count {
-                self.sum(column, "In vendita ora", found.to_string());
-            }
-            self.sum(column, "Totale", gold_text(total));
-            let can_buy = found > 0 && self.gold.0 >= total;
-            self.ask(
-                column,
-                "Compra subito",
-                can_buy.then_some(MarketCommand::Buy {
-                    kind,
-                    count: found,
-                    most: total,
-                }),
-            );
-        } else {
-            self.singles(column, detail);
         }
-
-        self.gap(column);
         self.price_row(column, "Offri a pezzo");
         let price = self.window.price();
         let is_ready = price > 0 && count > 0;
@@ -246,24 +262,61 @@ impl View<'_> {
             column.spawn(label(self.atlas, text, 20.0, MUTED));
             return;
         }
+        self.ways(column);
+        let Some(way) = self.window.way else {
+            return;
+        };
+        self.gap(column);
         self.sum(
             column,
             "Fee del mercato",
             percent_text(Rate::of_sales(self.market)),
         );
         self.sum(column, "Fee del mercante", percent_text(self.merchant_rate));
+        match way {
+            Way::Now => self.sale(column, goods, count, detail),
+            Way::Order => self.sale_order(column, goods, count, detail),
+        }
+    }
 
-        self.gap(column);
-        let rate = self.sale_rate();
-        let sale = Sale::new(&detail.bids, count, rate);
+    /// Selling now, or waiting for a better price: the player decides.
+    fn ways(&self, column: &mut ChildSpawnerCommands) {
+        column
+            .spawn((line(8.0), Pickable::IGNORE))
+            .with_children(|row| {
+                for (way, name) in [
+                    (Way::Now, "Vendi subito"),
+                    (Way::Order, "Ordine di vendita"),
+                ] {
+                    let is_chosen = self.window.way == Some(way);
+                    let color = if is_chosen { RED } else { SLOT };
+                    text_button(row, self.atlas, name, color).observe(
+                        move |_: On<PointerClick>, mut window: ResMut<MarketWindow>| {
+                            window.way = Some(way);
+                        },
+                    );
+                }
+            });
+    }
+
+    /// To who already offers something.
+    fn sale(&self, column: &mut ChildSpawnerCommands, goods: Goods, count: u16, detail: &Detail) {
+        let sale = Sale::new(&detail.bids, count, self.sale_rate());
+        if sale.count == 0 {
+            for text in [
+                "Nessuno lo vuole comprare adesso.",
+                "Puoi mettere un ordine di vendita.",
+            ] {
+                column.spawn(label(self.atlas, text, 20.0, MUTED));
+            }
+            return;
+        }
         if sale.count < count {
             self.sum(column, "Richiesti ora", sale.count.to_string());
         }
-        if sale.count > 0 {
-            self.sum(column, "Fee", gold_text(sale.fee));
-            self.sum(column, "Riceverai", gold_text(sale.received));
-        }
-        let goods_now = match goods {
+        self.sum(column, "Fee", gold_text(sale.fee));
+        self.sum(column, "Riceverai", gold_text(sale.received));
+        let goods = match goods {
             Goods::Pieces { kind, .. } => Goods::Pieces {
                 kind,
                 count: sale.count,
@@ -272,27 +325,35 @@ impl View<'_> {
         };
         self.ask(
             column,
-            "Vendi subito",
-            (sale.count > 0).then_some(MarketCommand::Sell {
-                goods: goods_now,
+            "Conferma la vendita",
+            Some(MarketCommand::Sell {
+                goods,
                 least: sale.least,
             }),
         );
+    }
 
-        self.gap(column);
+    /// At the price of the player, until somebody buys.
+    fn sale_order(
+        &self,
+        column: &mut ChildSpawnerCommands,
+        goods: Goods,
+        count: u16,
+        detail: &Detail,
+    ) {
         self.price_row(column, "Chiedi a pezzo");
         let price = self.window.price();
         let order = SaleOrder::new(
             &detail.bids,
             self.market,
-            rate,
+            self.sale_rate(),
             count,
             price.max(1),
             self.gold.0,
         );
         if price > 0 {
             if order.count > 0 {
-                self.sum(column, "Vendi subito", order.count.to_string());
+                self.sum(column, "Venduti subito", order.count.to_string());
             }
             self.sum(
                 column,

@@ -1,10 +1,15 @@
 //! The window of the markets: the items on the left, the prices of the chosen one
 //! on the right, and what the player has there already.
 //!
+//! Only the players fill a market: who buys sees nothing until somebody sells.
+//! Who sells starts from the own bag. The whole list of the items is only for
+//! who asks for one.
+//!
 //! It is open while the player stands at a merchant, and it is built again
 //! whenever something changes. Each button holds the request with the numbers
 //! that were on the screen: nobody confirms something else.
 
+mod bag;
 mod detail;
 mod list;
 mod orders;
@@ -42,6 +47,7 @@ use crate::{
     state::AppState,
     world::grid::Map,
 };
+pub use bag::BagSlot;
 use detail::DetailList;
 use list::ItemList;
 
@@ -57,11 +63,24 @@ const ASK_AGAIN: f32 = 1.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Tab {
+    /// What the others sell.
     #[default]
     Buy,
+    /// What the player has in the bag.
     Sell,
+    /// Every item, to offer a price for it.
+    Request,
     Orders,
     Collect,
+}
+
+/// The two ways to sell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Way {
+    /// To who already offers a price.
+    Now,
+    /// At a price of one's own, waiting for somebody.
+    Order,
 }
 
 /// Where the keyboard writes.
@@ -125,6 +144,8 @@ pub struct MarketWindow {
     family: Family,
     tier: Option<u8>,
     choice: Option<Choice>,
+    /// How to sell it, once the player decides.
+    way: Option<Way>,
     /// First of the single pieces on the screen.
     from: u32,
     count: String,
@@ -140,6 +161,7 @@ impl Default for MarketWindow {
             family: Family::default(),
             tier: None,
             choice: None,
+            way: None,
             from: 0,
             count: "1".to_owned(),
             price: String::new(),
@@ -160,6 +182,7 @@ impl MarketWindow {
 
     fn choose(&mut self, choice: Option<Choice>) {
         self.choice = choice;
+        self.way = None;
         self.field = None;
         self.from = 0;
         self.count = "1".to_owned();
@@ -517,6 +540,7 @@ impl View<'_> {
         let tabs = [
             (Tab::Buy, "Compra".to_owned()),
             (Tab::Sell, "Vendi".to_owned()),
+            (Tab::Request, "Ordina".to_owned()),
             (Tab::Orders, with_count("I miei ordini", own.orders.len())),
             (Tab::Collect, with_count("Ritiri", own.stored.len())),
         ];
@@ -552,8 +576,12 @@ impl View<'_> {
             ))
             .with_children(|body| {
                 match self.window.tab {
-                    Tab::Buy | Tab::Sell => {
+                    Tab::Buy | Tab::Request => {
                         self.items(body, list_at);
+                        self.detail(body, detail_at);
+                    }
+                    Tab::Sell => {
+                        self.bag(body, list_at);
                         self.detail(body, detail_at);
                     }
                     Tab::Orders => self.own_orders(body, list_at),

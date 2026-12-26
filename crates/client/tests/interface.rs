@@ -60,6 +60,7 @@ use drago_client::{
         gold_text,
         inventory::{InventoryWindow, ItemSlot, SackSlot},
         item_card::SpellButton,
+        market::BagSlot,
         minimap::Minimap,
         party::PartyWindow,
         settings::SettingsWindow,
@@ -1695,6 +1696,24 @@ fn fill(game: &mut Game, title: &str, text: &str) {
     game.write(text);
 }
 
+/// Where an item of the bag is, in the window of the market.
+fn bag_slot(game: &mut Game, kind: ItemId) -> Vec2 {
+    let player = game.player();
+    let inventory = game.get::<Inventory>(player);
+    let holds = |index: usize| {
+        let item = inventory.get(Place::Bag(index), &Chest::default());
+        item.is_some_and(|item| item.id == kind)
+    };
+    let world = game.app.world_mut();
+    world
+        .query::<(&BagSlot, &UiGlobalTransform)>()
+        .iter(world)
+        .find(|(slot, _)| holds(slot.0))
+        .expect("the item is on the screen")
+        .1
+        .translation
+}
+
 /// Moves the prices of the market until this text is whole on the screen, and
 /// returns the texts that can be read there.
 fn reach(game: &mut Game, text: &str) -> Vec<String> {
@@ -1716,14 +1735,24 @@ fn reach(game: &mut Game, text: &str) -> Vec<String> {
 fn what_the_market_shows_is_what_happens() {
     let mut game = start_at_market(UVec2::new(1280, 720));
     let player = game.player();
-    fill_market(&mut game);
     let wood = ItemId::LightWood;
     let had = game.get::<Inventory>(player).count(wood);
+    // Only the players fill the market: there is nothing until somebody sells.
+    assert!(game.shows("Nessun giocatore vende qualcosa adesso"));
+    assert!(!game.shows("Legno chiaro") && !game.shows("Arco 2"));
+    fill_market(&mut game);
+    assert!(game.shows("Legno chiaro") && !game.shows("Arco 2"));
+
+    // Who asks for something can choose among everything.
+    click_word(&mut game, "Ordina");
+    game.steps(3);
     assert!(game.shows("Arco 2"));
     fill(&mut game, "Cerca", "legno chiaro");
     assert!(game.shows("legno chiaro_") && !game.shows("Arco 2"));
 
     // Buying: the button is worth the total that is written.
+    click_word(&mut game, "Compra");
+    game.steps(3);
     click_word(&mut game, "Legno chiaro");
     game.steps(5);
     assert!(game.shows("20 a 5") && game.shows("8 a 4"));
@@ -1739,17 +1768,22 @@ fn what_the_market_shows_is_what_happens() {
     assert_eq!(game.get::<Inventory>(player).count(wood), had + 10);
     assert!(game.shows("Fatto: pezzi: 10"));
 
-    // Selling at once: somebody wants eight, and the fees are taken away.
+    // Selling starts from the bag. Then one decides how.
     click_word(&mut game, "Vendi");
     game.steps(3);
-    let line = format!("Legno chiaro x{}", had + 10);
-    click_word(&mut game, &line);
+    let pile = bag_slot(&mut game, wood);
+    game.click(pile, MouseButton::Left);
     game.seconds(0.7);
     click_word(&mut game, "Tutti");
     game.steps(3);
-    let before = game.get::<Gold>(player).0;
-    let texts = reach(&mut game, "Vendi subito");
+    assert!(!game.shows("Conferma la vendita") && !game.shows("Metti in vendita"));
+
+    // At once: somebody wants eight, and the fees are taken away.
     click_word(&mut game, "Vendi subito");
+    game.steps(3);
+    let before = game.get::<Gold>(player).0;
+    let texts = reach(&mut game, "Conferma la vendita");
+    click_word(&mut game, "Conferma la vendita");
     game.steps(5);
     let received = game.get::<Gold>(player).0 - before;
     // Eight at 4, less a fee between 3% and 5%.
@@ -1759,6 +1793,10 @@ fn what_the_market_shows_is_what_happens() {
 
     // An order takes the wood and its own fee now.
     game.seconds(0.7);
+    assert!(game.shows("Nessuno lo vuole comprare adesso."));
+    reach(&mut game, "Ordine di vendita");
+    click_word(&mut game, "Ordine di vendita");
+    game.steps(3);
     reach(&mut game, "Chiedi a pezzo");
     fill(&mut game, "Chiedi a pezzo", "150");
     game.press(KeyCode::Enter);
@@ -1788,6 +1826,7 @@ fn what_the_market_shows_is_what_happens() {
 fn who_writes_at_the_market_does_not_play() {
     let mut game = start_at_market(UVec2::new(1280, 720));
     let player = game.player();
+    fill_market(&mut game);
     fill(&mut game, "Cerca", "qwei");
     assert!(game.shows("qwei_"));
     assert_eq!(game.resource::<Aiming>().0, None);
@@ -1821,6 +1860,10 @@ fn the_window_of_the_market_fits_in_small_screens_too() {
             let inside = text_entity(&mut game, text);
             check_window(&mut game, inside, size.as_vec2());
         }
+        click_word(&mut game, "Vendi");
+        game.steps(3);
+        let inside = text_entity(&mut game, "Scegli un oggetto dalla borsa");
+        check_window(&mut game, inside, size.as_vec2());
     }
 }
 

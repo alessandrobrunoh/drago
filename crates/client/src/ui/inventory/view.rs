@@ -26,11 +26,11 @@ use crate::{
     },
 };
 
-pub(super) const SLOT_SIZE: f32 = ICON + 6.0;
+pub const SLOT_SIZE: f32 = ICON + 6.0;
 
 pub(super) const GAP: f32 = 5.0;
 
-pub(super) const BAG_COLUMNS: usize = 6;
+pub const BAG_COLUMNS: usize = 6;
 
 const CHEST_COLUMNS: usize = 3;
 
@@ -47,7 +47,7 @@ pub(super) struct View<'a> {
     pub(super) is_at_sack: bool,
 }
 
-pub(super) fn grid(columns: usize) -> Node {
+pub fn grid(columns: usize) -> Node {
     Node {
         display: Display::Grid,
         grid_template_columns: RepeatedGridTrack::px(columns, SLOT_SIZE),
@@ -219,7 +219,7 @@ impl View<'_> {
             BorderColor::all(border),
         ));
         if let Some(item) = item {
-            self.icon(&mut slot, item);
+            draw_item(&mut slot, self.atlas, item);
         }
         slot.observe(paint_on_over)
             .observe(paint_on_out)
@@ -227,22 +227,6 @@ impl View<'_> {
             .observe(start_drag)
             .observe(drop_on_slot)
             .observe(drop_outside);
-    }
-
-    /// What is in a square: the item, its tier and how many pieces they are.
-    pub(super) fn icon(&self, slot: &mut EntityCommands, item: Item) {
-        slot.with_child((
-            icon_node(),
-            self.atlas.picture(Sheet::Effects, item_icon(item.id)),
-            Pickable::IGNORE,
-        ));
-        if let Some(tier) = item.def().tier {
-            let color = item_card::tier_color(tier);
-            slot.with_child(mark(self.atlas, tier, color, px(0), Val::Auto));
-        }
-        if item.count > 1 {
-            slot.with_child(mark(self.atlas, item.count, GOLD, Val::Auto, px(0)));
-        }
     }
 
     pub(super) fn details(&self, parent: &mut ChildSpawnerCommands, is_at_chest: bool) {
@@ -263,6 +247,22 @@ impl View<'_> {
         } else {
             item_card::draw(parent, self.atlas, item, Some(&choose_spell(place)));
         }
+    }
+}
+
+/// What is in a square: the item, its tier and how many pieces they are.
+pub fn draw_item(slot: &mut EntityCommands, atlas: &Atlas, item: Item) {
+    slot.with_child((
+        icon_node(),
+        atlas.picture(Sheet::Effects, item_icon(item.id)),
+        Pickable::IGNORE,
+    ));
+    if let Some(tier) = item.def().tier {
+        let color = item_card::tier_color(tier);
+        slot.with_child(mark(atlas, tier, color, px(0), Val::Auto));
+    }
+    if item.count > 1 {
+        slot.with_child(mark(atlas, item.count, GOLD, Val::Auto, px(0)));
     }
 }
 

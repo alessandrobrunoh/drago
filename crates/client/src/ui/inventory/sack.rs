@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use super::{
     container::{ROWS, SlotList},
     hands::{Hands, drop_outside, paint_on_out, paint_on_over, spawn_ghost},
-    view::{BAG_COLUMNS, GAP, SLOT_SIZE, View, grid},
+    view::{BAG_COLUMNS, GAP, SLOT_SIZE, View, draw_item, grid},
 };
 use crate::{
     actors::player::PlayerCommand,
@@ -159,7 +159,7 @@ impl View<'_> {
             BackgroundColor(SLOT),
             BorderColor::all(EDGE),
         ));
-        self.icon(&mut slot, kept.item);
+        draw_item(&mut slot, self.atlas, kept.item);
         slot.observe(paint_on_over)
             .observe(paint_on_out)
             .observe(take_one)

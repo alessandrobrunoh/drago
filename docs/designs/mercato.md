@@ -339,7 +339,7 @@ rilegge. Lo stesso segno copre anche i pagamenti.
 
 ```
 ┌ Mercato · Mercante del centro ──────────────── 1.240 Gold ─┐
-│ [Compra] [Vendi] [I miei ordini] [Ritiri 2]                │
+│ [Compra] [Vendi] [Ordina] [I miei ordini] [Ritiri 2]       │
 │ Cerca [__________]  Tipo [Tutti ▾]  Tier [Tutti ▾]         │
 ├──────────────────────────────┬─────────────────────────────┤
 │ Oggetto       Da    Offerta  │ Metallo, tier 1             │
@@ -351,15 +351,22 @@ rilegge. Lo stesso segno copre anche i pagamenti.
 │                            █ │ Quantità [ 15 ]             │
 │                            ░ │ Totale             125      │
 │                            ▼ │ [Compra subito]             │
-│                              │                             │
-│                              │ Prezzo a pezzo [  7 ]       │
-│                              │ Fee dell'ordine      2      │
-│                              │ [Metti un ordine]           │
 └──────────────────────────────┴─────────────────────────────┘
 ```
 
-In **Vendi** il riquadro in basso mostra invece prezzo, fee del mercato, fee dell'NPC e
-**Riceverai**.
+Il mercato lo riempiono solo i giocatori, quindi ogni scheda parte da ciò che esiste
+davvero:
+
+*   **Compra** mostra solo gli oggetti che un'altra persona ha messo in vendita. Se nessuno
+    vende niente, è vuota. I propri ordini non ci sono: stanno in **I miei ordini**.
+*   **Vendi** mostra la propria borsa, a caselle come nell'inventario. Si clicca un oggetto
+    e poi si sceglie fra **Vendi subito**, a chi offre già un prezzo, e **Ordine di
+    vendita**, al prezzo che si vuole. Solo dopo la scelta compaiono fee, **Riceverai** e
+    la conferma. Gli oggetti non vendibili sono spenti.
+*   **Ordina** è l'unica con l'elenco completo degli oggetti, e serve solo a mettere un
+    ordine di acquisto. Senza, nessuno potrebbe chiedere ciò che non è ancora in vendita.
+
+Negli elenchi:
 
 *   A sinistra una riga per tipo di oggetto. Il client conosce già tutti gli oggetti e
     chiede al server solo i prezzi, quindi cercare e filtrare è immediato.
@@ -367,7 +374,6 @@ In **Vendi** il riquadro in basso mostra invece prezzo, fee del mercato, fee del
 *   Per armi, vestiti e attrezzi a destra compare la lista degli esemplari, 50 alla volta.
 *   Se gli ordini dell'oggetto aperto cambiano, il server manda i nuovi, al massimo due
     volte al secondo.
-*   In **Vendi** ci sono gli oggetti della borsa. Quelli non vendibili sono spenti.
 
 ### Rete
 
@@ -552,6 +558,7 @@ con migliaia di ordini in pochi istanti.
 |---|---|---|
 | `crates/client/src/ui/market/mod.rs` | Creare | Finestra, schede in alto, apertura e chiusura |
 | `crates/client/src/ui/market/list.rs` | Creare | Elenco degli oggetti con ricerca e filtri |
+| `crates/client/src/ui/market/bag.rs` | Creare | La borsa di chi vende |
 | `crates/client/src/ui/market/detail.rs` | Creare | Prezzi, quantità, conti e pulsanti di acquisto e vendita |
 | `crates/client/src/ui/market/orders.rs` | Creare | I miei ordini e Ritiri |
 | `crates/client/src/ui/settings.rs`, `input.rs` | Modificare | Esc e clic sui mercanti. Avviso quando si vende qualcosa |

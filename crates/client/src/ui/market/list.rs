@@ -1,15 +1,11 @@
-//! What can be bought, or what the player has to sell.
+//! What the others sell, or everything that one can ask for.
 
 use bevy::prelude::*;
 
-use super::{Choice, Field, LEFT_WIDTH, MarketWindow, Tab, View, line, show_card};
+use super::{Choice, Field, LEFT_WIDTH, MarketWindow, Tab, View, line};
 use crate::{
-    config::BAG_SLOTS,
-    items::{
-        catalog::ItemId,
-        chest::Chest,
-        inventory::{Item, Place},
-    },
+    items::catalog::ItemId,
+    market::Quote,
     ui::{
         EDGE, GOLD, MUTED, SLOT, TEXT, button, item_card::tier_color, label, scroll, text_button,
     },
@@ -20,14 +16,6 @@ const PRICE_WIDTH: f32 = 84.0;
 
 #[derive(Component)]
 pub(super) struct ItemList;
-
-/// A line of the list.
-struct Entry {
-    choice: Choice,
-    name: String,
-    /// The real item, for what does not stack.
-    item: Option<Item>,
-}
 
 impl View<'_> {
     pub(super) fn items(&self, parent: &mut ChildSpawnerCommands, at: ScrollPosition) {
@@ -46,13 +34,15 @@ impl View<'_> {
             .with_children(|column| {
                 self.filters(column);
                 self.titles(column);
-                let entries = if self.window.tab == Tab::Sell {
-                    self.owned()
-                } else {
-                    self.on_sale()
-                };
-                if entries.is_empty() {
-                    column.spawn(label(self.atlas, "Niente da mostrare", 20.0, MUTED));
+                let kinds = self.kinds();
+                if kinds.is_empty() {
+                    let is_empty = !self.received.quotes.iter().any(is_on_sale);
+                    let text = if self.window.tab == Tab::Buy && is_empty {
+                        "Nessun giocatore vende qualcosa adesso"
+                    } else {
+                        "Niente da mostrare"
+                    };
+                    column.spawn(label(self.atlas, text, 20.0, MUTED));
                 }
                 column
                     .spawn((
@@ -69,8 +59,8 @@ impl View<'_> {
                     ))
                     .observe(scroll)
                     .with_children(|list| {
-                        for entry in entries {
-                            self.entry(list, entry);
+                        for kind in kinds {
+                            self.entry(list, kind);
                         }
                     });
             });
@@ -135,64 +125,36 @@ impl View<'_> {
     }
 
     /// Whether the player wants to see this item.
-    fn is_wanted(&self, item: ItemId, name: &str) -> bool {
+    fn is_wanted(&self, item: ItemId) -> bool {
         let window = self.window;
         window.family.has(item)
             && window.tier.is_none_or(|tier| item.def().tier == Some(tier))
-            && name
+            && item
+                .def()
+                .full_name()
                 .to_lowercase()
                 .contains(window.search.trim().to_lowercase().as_str())
     }
 
-    /// Everything that the markets accept, also without orders: somebody may want
-    /// to be the first who offers.
-    fn on_sale(&self) -> Vec<Entry> {
+    fn quote(&self, kind: ItemId) -> Option<&Quote> {
+        let quotes = &self.received.quotes;
+        quotes.iter().find(|quote| quote.kind == kind)
+    }
+
+    /// Who buys sees only what another player sells. Who asks for something sees
+    /// everything that the markets accept: nobody may be selling it yet.
+    fn kinds(&self) -> Vec<ItemId> {
+        let is_buying = self.window.tab == Tab::Buy;
         ItemId::ALL
             .into_iter()
-            .filter(|kind| kind.def().tradable)
-            .map(|kind| Entry {
-                choice: Choice { kind, slot: None },
-                name: kind.def().full_name(),
-                item: None,
-            })
-            .filter(|entry| self.is_wanted(entry.choice.kind, &entry.name))
+            .filter(|kind| kind.def().tradable && self.is_wanted(*kind))
+            .filter(|kind| !is_buying || self.quote(*kind).is_some_and(is_on_sale))
             .collect()
     }
 
-    /// What is in the bag: a line for each material, and one for each other item.
-    fn owned(&self) -> Vec<Entry> {
-        let mut entries: Vec<Entry> = Vec::new();
-        for slot in 0..BAG_SLOTS {
-            let Some(item) = self.inventory.get(Place::Bag(slot), &Chest::default()) else {
-                continue;
-            };
-            let (kind, stacks) = (item.id, item.def().stacks());
-            if stacks && entries.iter().any(|entry| entry.choice.kind == kind) {
-                continue;
-            }
-            let name = kind.def().full_name();
-            if !self.is_wanted(kind, &name) {
-                continue;
-            }
-            entries.push(Entry {
-                choice: Choice {
-                    kind,
-                    slot: (!stacks).then_some(slot as u8),
-                },
-                name: if stacks {
-                    format!("{name} x{}", self.inventory.count(kind))
-                } else {
-                    name
-                },
-                item: (!stacks).then_some(item),
-            });
-        }
-        entries
-    }
-
-    fn entry(&self, list: &mut ChildSpawnerCommands, entry: Entry) {
-        let Entry { choice, name, item } = entry;
-        let def = choice.kind.def();
+    fn entry(&self, list: &mut ChildSpawnerCommands, kind: ItemId) {
+        let def = kind.def();
+        let choice = Choice { kind, slot: None };
         let is_chosen = self.window.choice == Some(choice);
         let mut row = list.spawn((
             Node {
@@ -203,13 +165,9 @@ impl View<'_> {
             BackgroundColor(SLOT),
             BorderColor::all(if is_chosen { GOLD } else { EDGE }),
         ));
-        let ink = match def.tier {
-            _ if !def.tradable => MUTED,
-            Some(tier) => tier_color(tier),
-            None => TEXT,
-        };
+        let ink = def.tier.map_or(TEXT, tier_color);
         row.with_children(|row| {
-            self.icon(row, choice.kind);
+            self.icon(row, kind);
             row.spawn((
                 Node {
                     flex_grow: 1.0,
@@ -219,29 +177,24 @@ impl View<'_> {
                 },
                 Pickable::IGNORE,
             ))
-            .with_child(label(self.atlas, name, 20.0, ink));
-            if !def.tradable {
-                row.spawn(label(self.atlas, "Non si può vendere", 18.0, MUTED));
-                return;
-            }
-            let quotes = &self.received.quotes;
-            let quote = quotes.iter().find(|quote| quote.kind == choice.kind);
+            .with_child(label(self.atlas, def.full_name(), 20.0, ink));
+            let quote = self.quote(kind);
             let (ask, bid) = quote.map_or((None, None), |quote| (quote.ask, quote.bid));
             for price in [ask, bid] {
                 let text = price.map_or("-".to_owned(), |price| price.to_string());
                 self.price(row, text, TEXT);
             }
         });
-        if let Some(item) = item {
-            show_card(&mut row, item);
-        }
-        if def.tradable {
-            button(&mut row, SLOT);
-            row.observe(
-                move |_: On<PointerClick>, mut window: ResMut<MarketWindow>| {
-                    window.choose(Some(choice));
-                },
-            );
-        }
+        button(&mut row, SLOT);
+        row.observe(
+            move |_: On<PointerClick>, mut window: ResMut<MarketWindow>| {
+                window.choose(Some(choice));
+            },
+        );
     }
+}
+
+/// Whether somebody else sells it.
+fn is_on_sale(quote: &Quote) -> bool {
+    quote.ask.is_some()
 }
