@@ -50,11 +50,13 @@ Il resto del gioco usa `SpellId::FireBreath` come un enum normale.
 | Campo obbligatorio mancante | ``missing `power` `` |
 | Campo scritto male | ``struct `ActorDef` has no field named `sped` `` |
 | Arma senza tre spell | `a weapon needs three spells` |
+| Cavalcatura con una o due spell | `a mount needs three spells or none` |
 | Oggetto al posto di una spell | ``no variant … named `Sword` found for enum `SpellId` `` |
 | Spell senza passi, o con i passi in disordine | `a spell needs at least one step` |
 | Spell mirata senza `range` | ``a spell has a `range` only if it aims at a unit or at the ground`` |
 | Spell senza suono o icona | ``non-exhaustive patterns: `SpellId::Spin` not covered`` |
 | Arma senza immagine in mano | ``a weapon is missing from `WEAPONS` in tools/atlas`` |
+| Cavalcatura senza immagini | ``a mount is missing from `MOUNTS` in tools/atlas`` |
 
 ## Cartelle
 
