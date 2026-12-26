@@ -56,6 +56,7 @@ impl Plugin for CombatPlugin {
                     )
                         .chain(),
                     shove::move_shoved,
+                    shove::strike_contacts,
                     (
                         fight::remember_blows,
                         damage::mark_dead,

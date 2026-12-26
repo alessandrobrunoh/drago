@@ -3,8 +3,18 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use super::definition::Motion;
-use crate::world::grid::Map;
+use super::{
+    action,
+    cast::{ActiveSpell, CombatEvent},
+    damage::{Dead, Health, Shielded},
+    definition::{Motion, Shape, Side},
+    effects::Field,
+    shapes::{Area, contact},
+};
+use crate::{
+    actors::{Allegiance, Body, Mover, Position, side_of},
+    world::{grid::Map, pathfinding::is_line_clear},
+};
 
 /// Longest time for which a push or a pull takes the control away.
 pub const LONGEST_SHOVE: f32 = 0.3;
@@ -46,15 +56,153 @@ impl Shove {
 
 /// Moves a character as its own spell asks, starting from where it stands.
 pub(super) fn leap(
-    _commands: &mut Commands,
-    _map: &Map,
-    _who: Entity,
-    _from: Vec2,
-    _direction: Vec2,
-    _motion: Motion,
-    _cast: u32,
+    commands: &mut Commands,
+    map: &Map,
+    who: Entity,
+    from: Vec2,
+    direction: Vec2,
+    motion: Motion,
+    cast: u32,
 ) {
+    let mut actor = commands.entity(who);
+    actor.insert(Mover::default());
+    match motion {
+        Motion::Dash { distance, time } => {
+            actor.insert(Shove::dash(direction, distance, time, cast));
+        }
+        Motion::Blink { distance } => {
+            let end = from + direction * distance;
+            actor.insert(Position(landing(map, from, end, true)));
+        }
+    }
 }
 
+/// Use walking clearance, but for a blink only the landing has to be clear.
+fn landing(map: &Map, from: Vec2, to: Vec2, blink: bool) -> Vec2 {
+    let steps = (from.distance(to) / 0.1).ceil().max(1.0) as usize;
+    let mut free = from;
+    let mut blocked = None;
+    for i in 1..=steps {
+        let at = if i == steps {
+            to
+        } else {
+            from.lerp(to, i as f32 / steps as f32)
+        };
+        if is_line_clear(map, at, at) {
+            free = at;
+            blocked = None;
+        } else if blocked.is_none() {
+            blocked = Some(at);
+            if !blink {
+                break;
+            }
+        }
+    }
+    if let Some(mut blocked) = blocked {
+        // Refine the last free interval without crossing a second obstacle.
+        for _ in 0..10 {
+            let at = (free + blocked) / 2.0;
+            if is_line_clear(map, at, at) {
+                free = at;
+            } else {
+                blocked = at;
+            }
+        }
+    }
+    free
+}
+
+#[derive(Component)]
+pub(super) struct Contact(Entity);
+
 /// Moves who is pushed, pulled or dashing, up to the first obstacle.
-pub(super) fn move_shoved() {}
+pub(super) fn move_shoved(
+    mut commands: Commands,
+    time: Res<Time>,
+    map: Res<Map>,
+    mut moving: Query<(
+        Allegiance,
+        &Position,
+        &Body,
+        &Health,
+        Has<Dead>,
+        &mut Mover,
+        &mut Shove,
+    )>,
+    targets: Query<(Allegiance, &Position, &Body, &Health), (Without<Dead>, Without<Shielded>)>,
+    spells: Query<(Entity, &ActiveSpell)>,
+) {
+    for (own, position, body, health, dead, mut mover, mut shove) in &mut moving {
+        let who = own.0;
+        mover.stop();
+        if dead || health.current <= 0.0 {
+            commands.entity(who).remove::<Shove>();
+            continue;
+        }
+        let dt = shove.left.min(time.delta_secs());
+        let from = position.0;
+        let to = from + shove.velocity * dt;
+        let mut end = landing(&map, from, to, false);
+        shove.left -= dt;
+        let mut done = end != to || shove.left <= 0.00001;
+        if let Some(cast) = shove.dash
+            && let Some((spell, _)) = spells.iter().find(|(_, active)| {
+                active.caster == who
+                    && active.cast == cast
+                    && active.spell.def().steps.iter().any(|s| s.shape == Shape::Contact)
+            })
+        {
+            let first = targets
+                .iter()
+                .filter(|(other, _, _, health)| {
+                    health.current > 0.0 && side_of(own.into(), (*other).into()) == Side::Hostile
+                })
+                .filter_map(|(other, at, radius, _)| {
+                    let distance = contact(from, end, at.0, body.0 + radius.0)?;
+                    Some((distance, other.0))
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0));
+            if let Some((distance, target)) = first {
+                end = from.move_towards(end, distance);
+                commands.entity(spell).insert(Contact(target));
+                done = true;
+            }
+        }
+        // All dashes see positions from the same instant.
+        commands.entity(who).insert(Position(end));
+        if done {
+            commands.entity(who).remove::<Shove>();
+        }
+    }
+}
+
+pub(super) fn strike_contacts(mut field: Field, contacts: Query<(Entity, &ActiveSpell, &Contact)>) {
+    for (entity, active, contact) in &contacts {
+        field.commands().entity(entity).remove::<Contact>();
+        let caster = active.caster;
+        let spell = active.spell;
+        let (Some(own), Some(at)) = (field.stance(caster), field.position(contact.0)) else {
+            continue;
+        };
+        for step in spell.def().steps.iter().filter(|s| s.shape == Shape::Contact) {
+            let Some(strike) = field.spell_strike(caster, spell, active.cast) else {
+                break;
+            };
+            let area = Area {
+                shape: step.shape,
+                origin: at,
+                direction: active.aim.direction,
+            };
+            let touched = field.touched(own, &area, Some(contact.0));
+            let reached = field.hit(&strike, &area, &touched, step.effects);
+            action::hit(&mut field, &strike, spell, &reached);
+            field.tell(CombatEvent::Step {
+                caster,
+                spell,
+                area,
+                from: strike.from,
+                at,
+            });
+        }
+    }
+}

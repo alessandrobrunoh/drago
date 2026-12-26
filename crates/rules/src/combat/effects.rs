@@ -82,6 +82,7 @@ struct Character {
     mana: Option<&'static mut Mana>,
     statuses: &'static mut Statuses,
     assailants: Option<&'static mut Assailants>,
+    shove: Option<&'static Shove>,
     is_shielded: Has<Shielded>,
 }
 
@@ -652,12 +653,14 @@ impl Field<'_, '_> {
     }
 
     /// Out of a wall, on the side from which one came. It is not counted as a
-    /// push, or after a few tries one would walk through the wall.
+    /// push, or after a few tries one would walk through the wall. Who dashes
+    /// gets past.
     fn repel(&mut self, who: Entity, tiles: f32, area: &Area) {
         let Ok(target) = self.characters.get(who) else {
             return;
         };
-        if target.statuses.is_immune_to(Control::Shove) {
+        let is_dashing = target.shove.is_some_and(|shove| !shove.is_forced());
+        if is_dashing || target.statuses.is_immune_to(Control::Shove) {
             return;
         }
         // Where it was a moment ago: a fast one may already be past the middle.
