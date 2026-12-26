@@ -76,9 +76,11 @@ I dungeon sono tre, e ognuno ha una regola che gli altri non hanno.
 *   Caronte è un NPC della città che porta subito in un dungeon a scelta. **Serve solo per
     provarli**: va tolto prima di aprire il gioco a tutti, perché evita la ricerca dei
     portali e il rischio di incontrare qualcuno.
-*   Ogni volta si entra in una copia senza nessuno e con tutti i nemici al loro posto. Due
-    persone che parlano con lui finiscono quindi in due copie diverse. Per stare insieme
-    bisogna usare un portale.
+*   Si entra in una copia senza nessuno e con tutti i nemici al loro posto. Due persone che
+    parlano con lui finiscono quindi in due copie diverse.
+*   Un gruppo invece resta insieme: dopo che uno è entrato, chi del gruppo sceglie lo stesso
+    dungeon finisce nella sua stessa copia, finché il portale di quella copia esiste. Nessuno
+    viene spostato senza averlo chiesto.
 *   Uscendo si torna accanto a lui.
 
 ### Dentro il drago morto
