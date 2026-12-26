@@ -9,6 +9,7 @@ use super::{
     stage::{Stage, swing},
 };
 use crate::{
+    actors::ActorKind,
     combat::{
         cast::CombatEvent,
         definition::{AttackDef, Look, Motion, Shape},
