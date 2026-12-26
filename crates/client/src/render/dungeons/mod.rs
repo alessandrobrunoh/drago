@@ -8,6 +8,8 @@ mod dead_dragon;
 mod lighthouse;
 mod masquerade;
 
+pub use masquerade::FaceChanged;
+
 use bevy::{prelude::*, sprite::Anchor};
 
 use super::{
@@ -82,6 +84,13 @@ fn dungeon_at(at: IVec2) -> Option<DungeonId> {
 /// Row of [`frames::TILES`] on a tile of a dungeon.
 pub(super) fn ground(at: IVec2, is_path: bool) -> Option<usize> {
     Some(GROUNDS + dungeon_at(at)? as usize * 2 + usize::from(is_path))
+}
+
+/// Whether the two floors of a dungeon meet along a clean line, as marble and
+/// carpets do. From the row that [`ground`] gives.
+pub(super) fn is_smooth(row: usize) -> bool {
+    row.checked_sub(GROUNDS)
+        .is_some_and(|row| row / 2 == DungeonId::Masquerade as usize)
 }
 
 /// Piece of wall on a tile of a dungeon, from the ways in which it goes on.

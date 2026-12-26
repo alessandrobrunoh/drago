@@ -1,4 +1,4 @@
-//! Names over the heads of the other players.
+//! Names over the heads of the other players, and of who looks like one.
 
 use bevy::prelude::*;
 
@@ -6,6 +6,7 @@ use super::{DrawSet, Zoom, atlas::Atlas, sprites::height};
 use crate::{
     actors::{ActorKind, Allegiance, Faction, Player, Stance, side_of},
     combat::definition::Side,
+    dungeons::masquerade::Guise,
     mounts::Riding,
     online::LocalPlayer,
 };
@@ -47,14 +48,34 @@ fn write_names(
     zoom: Res<Zoom>,
     me: Query<Allegiance, With<LocalPlayer>>,
     players: Query<(Entity, &Player, Allegiance, Has<Riding>), Without<LocalPlayer>>,
+    guises: Query<(Entity, &Guise), Without<Player>>,
+    mut unmasked: RemovedComponents<Guise>,
     old: Query<(Entity, &ChildOf, &NameTag)>,
 ) {
-    let me = me.single().ok().map(Stance::from);
-    for (entity, player, other, is_riding) in &players {
-        if player.name.is_empty() {
-            continue;
+    for entity in unmasked.read().filter(|entity| !guises.contains(*entity)) {
+        // With the character its name went away too.
+        for (tag, ..) in old.iter().filter(|(_, owner, _)| owner.parent() == entity) {
+            commands.entity(tag).try_despawn();
         }
-        let color = name_color(me, other.into());
+    }
+    let me = me.single().ok().map(Stance::from);
+    let players = players
+        .iter()
+        .filter(|(_, player, ..)| !player.name.is_empty())
+        .map(|(entity, player, other, is_riding)| {
+            (
+                entity,
+                &player.name,
+                name_color(me, other.into()),
+                is_riding,
+            )
+        });
+    // Who only looks like a player has the name of a stranger, or everybody
+    // would know.
+    let guises = guises
+        .iter()
+        .map(|(entity, guise)| (entity, &guise.0, NEUTRAL, false));
+    for (entity, name, color, is_riding) in players.chain(guises) {
         // Over the bars, which are two in the saddle.
         let rise = height(ActorKind::Player, is_riding) + if is_riding { 19.0 } else { 14.0 };
         let new = NameTag(color, rise);
@@ -67,7 +88,7 @@ fn write_names(
         }
         commands
             .entity(entity)
-            .with_child((new, line(&atlas, &zoom, &player.name, color, rise)));
+            .with_child((new, line(&atlas, &zoom, name, color, rise)));
     }
 }
 

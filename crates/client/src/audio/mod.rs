@@ -8,7 +8,7 @@ use bevy::{audio::Volume, prelude::*};
 
 use crate::{state::AppState, world::random::Rng};
 use hear::{
-    hear_animals, hear_chest, hear_combat, hear_deaths, hear_gathering, hear_interface,
+    hear_animals, hear_chest, hear_combat, hear_deaths, hear_faces, hear_gathering, hear_interface,
     hear_portals, hear_steps,
 };
 use mix::{REST, mix_loops, play_cues};
@@ -170,6 +170,7 @@ impl Plugin for SoundPlugin {
                         hear_chest,
                         hear_portals,
                         hear_gathering,
+                        hear_faces,
                     )
                         .run_if(in_state(AppState::Playing)),
                     hear_interface,

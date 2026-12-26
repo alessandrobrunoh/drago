@@ -5,7 +5,7 @@ use drago_rules::gathering::Gathering;
 
 use super::{
     Aura, BAR_WIDTH, Bar, BarFill, Shadow, Stars, WeaponSprite, animate::Visual, clips::VIEW,
-    height, view,
+    height, look, view,
 };
 use crate::{
     actors::{ActorKind, Position},
@@ -13,6 +13,7 @@ use crate::{
         damage::{Dead, Health},
         status::Statuses,
     },
+    dungeons::masquerade::Guise,
     items::inventory::Held,
     mounts::Riding,
     render::{
@@ -139,7 +140,7 @@ type Wounded = (
     &'static Health,
     Option<&'static Riding>,
     &'static Statuses,
-    &'static ActorKind,
+    (&'static ActorKind, Option<&'static Guise>),
     Has<Dead>,
     &'static Children,
 );
@@ -151,7 +152,8 @@ pub(super) fn update_bars(
     mut bars: Query<(&Bar, &mut Transform, &mut Visibility, &Children), Without<BarFill>>,
     mut fills: Query<Fill, With<BarFill>>,
 ) {
-    for (own, riding, statuses, kind, dead, parts) in &owners {
+    for (own, riding, statuses, (kind, guise), dead, parts) in &owners {
+        let kind = look(*kind, guise);
         for part in parts {
             let Ok((bar, mut transform, mut visibility, inner)) = bars.get_mut(*part) else {
                 continue;
@@ -172,7 +174,7 @@ pub(super) fn update_bars(
             let Some(health) = health else {
                 continue;
             };
-            set_rise(&mut transform, height(*kind, riding.is_some()) + rise);
+            set_rise(&mut transform, height(kind, riding.is_some()) + rise);
             let (life, white) = widths(health, shield);
             for fill in inner {
                 if let Ok((mut sprite, mut transform, shield)) = fills.get_mut(*fill) {
