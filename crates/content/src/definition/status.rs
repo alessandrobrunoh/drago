@@ -28,6 +28,8 @@ pub struct ArrowBurst {
     pub bonus: f32,
     /// Share of the damage of the arrow dealt by the burst.
     pub share: f32,
+    /// Whether the share is of the damage with the bonus already in it.
+    pub boosted: bool,
     /// Flat damage dealt to each character in the burst.
     pub damage: f32,
     /// Flat healing given to each ally in the burst.
@@ -185,8 +187,13 @@ impl StatusDef {
         );
         if let Some(burst) = &self.arrow_burst {
             // So that against one target it never does more than twice as much.
+            let share = if burst.boosted {
+                burst.share * (1.0 + burst.bonus)
+            } else {
+                burst.share
+            };
             assert!(
-                burst.bonus + burst.share <= 1.0,
+                burst.bonus + share <= 1.0,
                 "bonus and burst together are at most as strong as the arrow"
             );
         }

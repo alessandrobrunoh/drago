@@ -63,6 +63,8 @@ pub struct Strike {
     /// Flat health restored to the attacker after a successful auto attack.
     pub attack_heal: f32,
     lifesteal: f32,
+    /// Share of the defence of who is hit that does not count.
+    penetration: f32,
     burst: Option<ArrowBurst>,
     /// How much a blow that takes many people hurts more.
     escalation: f32,
@@ -273,6 +275,7 @@ impl Field<'_, '_> {
                 0.0
             },
             lifesteal: statuses.lifesteal(),
+            penetration: sheet.0.penetration,
             burst: statuses.arrow_burst().filter(|_| is_arrow),
             escalation: 1.0,
         })
@@ -501,7 +504,12 @@ impl Field<'_, '_> {
         };
         for (victim, side) in victims {
             if side == Side::Hostile {
-                let burst_damage = damage * burst.share + burst.damage;
+                let arrow = if burst.boosted {
+                    damage * (1.0 + burst.bonus)
+                } else {
+                    damage
+                };
+                let burst_damage = arrow * burst.share + burst.damage;
                 if burst_damage > 0.0 {
                     self.affect(&strike, victim, EffectKind::Damage(burst_damage));
                 }
@@ -541,6 +549,10 @@ impl Field<'_, '_> {
             healing: 1.0,
             attack_heal: 0.0,
             lifesteal: 0.0,
+            penetration: self
+                .characters
+                .get(tick.author)
+                .map_or(0.0, |author| author.sheet.0.penetration),
             burst: None,
             escalation: 1.0,
         };
@@ -710,13 +722,7 @@ impl Field<'_, '_> {
         let Ok(mut target) = self.characters.get_mut(who) else {
             return 0.0;
         };
-        let mut amount = base * strike.damage * target.statuses.taken_multiplier();
-        let defence = match strike.school {
-            School::Physical => target.sheet.0.physical_defence,
-            School::Magic => target.sheet.0.magic_defence,
-        };
-        let defence = defence * target.statuses.defence_multiplier(strike.school);
-        amount *= defence_multiplier(defence);
+        let mut amount = base * strike.damage;
         if is_between_players {
             if let Some(assailants) = &mut target.assailants {
                 if is_direct {
@@ -726,7 +732,19 @@ impl Field<'_, '_> {
             }
             amount *= strike.escalation;
         }
-        let lost = take(&mut target, amount);
+        // The shield takes the whole blow: what protects the body works only on
+        // what gets past it.
+        let shield = absorb(&mut target, amount);
+        let defence = match strike.school {
+            School::Physical => target.sheet.0.physical_defence,
+            School::Magic => target.sheet.0.magic_defence,
+        };
+        let defence = defence
+            * target.statuses.defence_multiplier(strike.school)
+            * (1.0 - strike.penetration);
+        let blow =
+            (amount - shield) * target.statuses.taken_multiplier() * defence_multiplier(defence);
+        let lost = wound(&mut target, shield, blow);
         let reflected = if is_direct {
             target.statuses.reflect() * lost.health
         } else {
@@ -751,7 +769,8 @@ impl Field<'_, '_> {
         let Ok(mut author) = self.characters.get_mut(to) else {
             return;
         };
-        let lost = take(&mut author, amount);
+        let shield = absorb(&mut author, amount);
+        let lost = wound(&mut author, shield, amount - shield);
         self.tell_damage(Some(from), Cause::Reflection, school, to, &lost);
         self.blows.write(Blow {
             author: from,
@@ -1000,14 +1019,19 @@ struct Lost {
     health: f32,
 }
 
-/// First the shield, then the health: that of the animal for who is riding.
-fn take(target: &mut CharacterItem<'_, '_>, amount: f32) -> Lost {
-    let shield = if target.statuses.shield() > 0.0 {
+/// What the shields stop of a blow. Statuses are not marked as changed when
+/// there is no shield.
+fn absorb(target: &mut CharacterItem<'_, '_>, amount: f32) -> f32 {
+    if target.statuses.shield() > 0.0 {
         target.statuses.absorb(amount)
     } else {
         0.0
-    };
-    let blow = amount - shield;
+    }
+}
+
+/// Takes health away, from the animal for who is riding. `shield` is what was
+/// already absorbed and `blow` what is left.
+fn wound(target: &mut CharacterItem<'_, '_>, shield: f32, blow: f32) -> Lost {
     let left = match &target.riding {
         Some(riding) => riding.health.current,
         None => target.health.current,

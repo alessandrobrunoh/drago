@@ -25,6 +25,8 @@ pub struct Stats {
     /// Multiplies how much damage and healing make enemies look for who does
     /// them.
     pub threat: f32,
+    /// Share of the defence of who is hit that the blows ignore.
+    pub penetration: f32,
 }
 
 impl Stats {
@@ -40,6 +42,7 @@ impl Stats {
         speed: 0.0,
         attack_speed: 0.0,
         threat: 0.0,
+        penetration: 0.0,
     };
 
     /// What every character starts from, unless its attribute says otherwise.
@@ -68,6 +71,7 @@ impl Stats {
             speed: self.speed + item.speed * crate::ActorKind::Player.def().stats.speed,
             attack_speed: self.attack_speed + item.attack_speed,
             threat: self.threat + item.threat,
+            penetration: self.penetration + item.penetration,
         }
     }
 }

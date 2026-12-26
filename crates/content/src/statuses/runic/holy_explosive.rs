@@ -8,6 +8,7 @@ use drago_macros::buff;
         radius: 2.0,
         bonus: 0.0,
         share: 0.0,
+        boosted: false,
         damage: 0.0,
         healing: 15.0,
         status: None,
