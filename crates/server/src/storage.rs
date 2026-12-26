@@ -8,9 +8,10 @@ use bevy::{
 };
 use drago_rules::{
     combat::spells::SpellId,
+    config::STACK,
     items::{
         catalog::{ItemId, Slot},
-        inventory::{Inventory, Item, Place},
+        inventory::{Inventory, Item, Place, Signature},
     },
 };
 use sqlx::{
@@ -166,6 +167,8 @@ async fn write_items(
     let mut bags = Vec::new();
     let mut worn = Vec::new();
     let mut spells = Vec::new();
+    let mut quantities = Vec::new();
+    let mut signatures = Vec::new();
     for (place, item) in inventory.items() {
         let serial = item
             .serial
@@ -182,6 +185,9 @@ async fn write_items(
         // One text for each item: `unnest` would mix lists inside a list.
         let keys: Vec<&str> = item.spells().map(|spell| spell.key()).collect();
         spells.push(keys.join(","));
+        quantities.push(i16::from(item.count));
+        let signature = item.created_by.as_ref();
+        signatures.push(signature.map(|signature| signature.name().to_owned()));
     }
 
     // Before the rows change: who had what.
@@ -202,15 +208,18 @@ async fn write_items(
         .bind(&ids)
         .execute(&mut *change)
         .await?;
+    // Who crafted an item is written once: no owner can change it.
     sqlx::query(
-        "INSERT INTO items (id, owner, kind, bag, worn, spells)
-         SELECT id, $1, kind, bag, worn, string_to_array(spells, ',')
-         FROM unnest($2, $3, $4, $5, $6) AS new (id, kind, bag, worn, spells)
+        "INSERT INTO items (id, owner, kind, bag, worn, spells, quantity, created_by)
+         SELECT id, $1, kind, bag, worn, string_to_array(spells, ','), quantity, created_by
+         FROM unnest($2, $3, $4, $5, $6, $7, $8)
+             AS new (id, kind, bag, worn, spells, quantity, created_by)
          ON CONFLICT (id) DO UPDATE SET
              owner = excluded.owner,
              bag = excluded.bag,
              worn = excluded.worn,
-             spells = excluded.spells",
+             spells = excluded.spells,
+             quantity = excluded.quantity",
     )
     .bind(owner)
     .bind(&ids)
@@ -218,6 +227,8 @@ async fn write_items(
     .bind(&bags)
     .bind(&worn)
     .bind(&spells)
+    .bind(&quantities)
+    .bind(&signatures)
     .execute(&mut *change)
     .await?;
     Ok(())
@@ -230,10 +241,12 @@ pub async fn load(pool: &PgPool, id: u64) -> Result<Character, sqlx::Error> {
         .await?;
     let position: (Option<f32>, Option<f32>) = (row.try_get("x")?, row.try_get("y")?);
     let mut inventory = Inventory::empty();
-    let rows = sqlx::query("SELECT id, kind, bag, worn, spells FROM items WHERE owner = $1")
-        .bind(id as i64)
-        .fetch_all(pool)
-        .await?;
+    let rows = sqlx::query(
+        "SELECT id, kind, bag, worn, spells, quantity, created_by FROM items WHERE owner = $1",
+    )
+    .bind(id as i64)
+    .fetch_all(pool)
+    .await?;
     for row in &rows {
         // An item that is not understood stops the login: entering without it
         // would delete it at the next save.
@@ -256,6 +269,8 @@ fn read_item(row: &PgRow) -> Result<(Place, Item), sqlx::Error> {
     let bag: Option<i16> = row.try_get("bag")?;
     let worn: Option<String> = row.try_get("worn")?;
     let spells: Vec<String> = row.try_get("spells")?;
+    let quantity: i16 = row.try_get("quantity")?;
+    let created_by: Option<String> = row.try_get("created_by")?;
     let place = match (bag, worn) {
         (Some(index), _) => Place::Bag(index as usize),
         (None, worn) => {
@@ -265,6 +280,15 @@ fn read_item(row: &PgRow) -> Result<(Place, Item), sqlx::Error> {
     };
     let id = ItemId::from_key(&kind).ok_or_else(|| unknown("item", kind))?;
     let mut item = Item::new(id);
+    let most = if id.def().stacks() { STACK } else { 1 };
+    item.count = u8::try_from(quantity)
+        .ok()
+        .filter(|count| (1..=most).contains(count))
+        .ok_or_else(|| unknown("quantity", format!("{quantity} of {}", id.key())))?;
+    // An empty name is a signature too, but a missing one is not.
+    item.created_by = created_by
+        .map(|name| Signature::new(&name).ok_or_else(|| unknown("signature", name)))
+        .transpose()?;
     // A spell that the item no longer has leaves the first of its group.
     for spell in spells.iter().filter_map(|key| SpellId::from_key(key)) {
         item.choose(spell);

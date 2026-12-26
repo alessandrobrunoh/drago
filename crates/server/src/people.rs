@@ -14,7 +14,8 @@ use drago_rules::{
         damage::{Dead, Health},
         fight::InCombat,
     },
-    items::{chest::AtChest, inventory::Inventory},
+    gathering::Gathering,
+    items::{chest::AtChest, crafting::AtCrafter, inventory::Inventory},
     mounts::Calling,
     net::Controller,
     world::grid::{Map, tile_of},
@@ -151,7 +152,7 @@ fn set_aside(commands: &mut Commands, player: Entity, time: Duration) {
             Order::None,
             Queue::default(),
         ))
-        .remove::<(AtChest, Calling)>();
+        .remove::<(AtChest, AtCrafter, Calling, Gathering)>();
 }
 
 pub(crate) fn welcome(
