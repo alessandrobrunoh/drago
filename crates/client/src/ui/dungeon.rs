@@ -180,7 +180,7 @@ fn draw_guide(
                         });
                     panel.spawn(label(
                         &atlas,
-                        "Scegli un dungeon: ti porto dentro una copia nuova.",
+                        "Scegli un dungeon: se il tuo gruppo è già dentro, ti porto da loro.",
                         20.0,
                         MUTED,
                     ));

@@ -22,7 +22,7 @@ use crate::{
         sack::AtSack,
     },
     mounts::{Calling, Riding},
-    social::tell,
+    social::{Party, tell},
     world::grid::Map,
 };
 
@@ -258,11 +258,13 @@ fn enter(world: &mut World, player: Entity, slot: Slot) {
 }
 
 /// Straight into a dungeon, without a portal: the guide of the city does it.
+/// Whoever is in a party finds the others, everybody else is alone.
 pub(crate) fn explore(world: &mut World, player: Entity, dungeon: DungeonId) {
     if world.get::<Inside>(player).is_some() || world.get::<Queued>(player).is_some() {
         return;
     }
-    match copies::prepare(world, dungeon) {
+    let shared = copy_of_the_party(world, player, dungeon);
+    match shared.or_else(|| copies::prepare(world, dungeon)) {
         Some(slot) => enter(world, player, slot),
         None => tell(
             world,
@@ -270,6 +272,25 @@ pub(crate) fn explore(world: &mut World, player: Entity, dungeon: DungeonId) {
             "Tutte le copie di questo dungeon sono occupate: riprova tra poco",
         ),
     }
+}
+
+/// The copy of a dungeon where the party of a player already is. It takes nobody
+/// else once its portal is gone, as for who comes from the open world.
+fn copy_of_the_party(world: &mut World, player: Entity, dungeon: DungeonId) -> Option<Slot> {
+    let party = *world.get::<Party>(player)?;
+    let mut fixtures = world.query::<&Fixture>();
+    let open: Vec<Slot> = fixtures
+        .iter(world)
+        .filter_map(|fixture| match fixture {
+            Fixture::Portal(slot) if slot.dungeon() == dungeon => Some(*slot),
+            _ => None,
+        })
+        .collect();
+    let mut people = world.query::<(&Party, &Inside)>();
+    people
+        .iter(world)
+        .find(|(other, inside)| **other == party && open.contains(&inside.slot))
+        .map(|(_, inside)| inside.slot)
 }
 
 /// Takes a player out of a copy.
