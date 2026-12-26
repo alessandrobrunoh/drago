@@ -73,6 +73,8 @@ pub struct Longing {
     snuff: f32,
     /// Seconds spent in the dark since the last time it healed.
     dark: f32,
+    /// It is on its way to nowhere, and any flame is better.
+    is_wandering: bool,
     /// Angle from which it looks at its flame.
     angle: f32,
     /// Times it has already called the others.
@@ -259,8 +261,13 @@ pub(super) fn think(
                 let time = spell.def().cast_time + spell.def().duration();
                 longing.pause = time + PAUSES[is_wild];
                 longing.repath = time;
+                longing.is_wandering = false;
                 continue;
             }
+        }
+        if goal.is_some() && longing.is_wandering {
+            longing.is_wandering = false;
+            longing.repath = 0.0;
         }
         if longing.repath > 0.0 {
             continue;
@@ -279,6 +286,7 @@ pub(super) fn think(
             flame + Vec2::from_angle(longing.angle) * ORBIT
         } else {
             longing.repath = HOPS[1];
+            longing.is_wandering = true;
             let angle = rng.unit() * std::f32::consts::TAU;
             boss.home + Vec2::from_angle(angle) * rng.unit().sqrt() * WANDER
         };

@@ -8,6 +8,7 @@ use drago_macros::item;
     health = 75.0,
     physical_defence = 12.0,
     magic_defence = 8.0,
+    threat = 0.05,
     spells = [Sprint, Charge, HeavyStep],
     recipe = [(Ore, 6), (Stone, 2)],
 )]

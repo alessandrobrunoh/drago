@@ -7,7 +7,7 @@ use bevy::{
     prelude::*,
     window::PrimaryWindow,
 };
-use drago_rules::gathering::{Deposit, Gathering, pieces_left};
+use drago_rules::gathering::{Deposit, Gathering, is_enough, pieces_left};
 
 use crate::{
     actors::{ActorKind, Allegiance, Position, Stance, player::PlayerCommand, side_of},
@@ -37,12 +37,15 @@ use crate::{
         atlas::Frame,
         dungeons::{Unseen, picture},
         frames, snapped,
-        sprites::{half_width, height},
+        sprites::{OwnAnimal, half_width, height},
     },
     selection::Selection,
     settings::{CastMode, Settings},
     state::AppState,
-    ui::{chat::is_not_writing, lobby::is_waiting, settings::SettingsWindow},
+    ui::{
+        chat::is_not_writing, item_card::needed_tool, lobby::is_waiting, settings::SettingsWindow,
+        world_map::WorldMap,
+    },
     world::{
         grid::{Map, tile_center, tile_of},
         iso::TILE_WIDTH,
@@ -118,6 +121,8 @@ pub struct Pointer {
     /// A portal, or something else to use in a dungeon.
     pub fixture: Option<Entity>,
     pub crafter: Option<NpcId>,
+    /// The animal that the player left nearby.
+    pub is_on_animal: bool,
     pub harvest: Option<Harvest>,
 }
 
@@ -192,6 +197,14 @@ fn is_too_full(map: &Map, inventory: &Inventory, at: IVec2) -> bool {
         .is_some_and(|vein| !inventory.has_room(Item::new(vein.material())))
 }
 
+/// Which tool is missing to take what a tile gives.
+fn missing_tool(map: &Map, inventory: &Inventory, at: IVec2) -> Option<Notice> {
+    let vein = map
+        .vein(at)
+        .filter(|vein| !is_enough(*vein, inventory.tool()))?;
+    needed_tool(vein.material().def()).map(Notice)
+}
+
 /// Nobody says why the gathering stopped, but the bag tells.
 fn notice_full_bag(
     map: Res<Map>,
@@ -229,6 +242,7 @@ struct Targets<'w, 's> {
     items: Query<'w, 's, (Entity, &'static Transform), With<GroundItem>>,
     deposits: Query<'w, 's, &'static Deposit>,
     fixtures: Query<'w, 's, (Entity, &'static Fixture, &'static Position)>,
+    animal: OwnAnimal<'w, 's>,
     player: Query<'w, 's, Allegiance, With<LocalPlayer>>,
 }
 
@@ -416,6 +430,8 @@ fn read_pointer(
         .contains(mouse);
     pointer.fixture = targets.fixture(mouse);
     pointer.crafter = targets.crafter(mouse);
+    // Who stands before the animal is clicked first.
+    pointer.is_on_animal = pointer.character.is_none() && targets.animal.is_under(mouse);
     pointer.harvest = targets.harvest(mouse);
 }
 
@@ -442,6 +458,7 @@ fn use_spells(
     player: SpellOwner,
     pointer: Res<Pointer>,
     targets: Targets,
+    world_map: Res<WorldMap>,
     mut selection: ResMut<Selection>,
     mut aiming: ResMut<Aiming>,
     mut commands: MessageWriter<PlayerCommand>,
@@ -465,7 +482,13 @@ fn use_spells(
     if keys.just_pressed(KeyCode::KeyS) {
         aiming.0 = None;
         commands.write(PlayerCommand::Stop);
-    } else if keys.just_pressed(KeyCode::Space) {
+    }
+    if world_map.is_open {
+        // The map covers what one would be aiming at.
+        aiming.0 = None;
+        return;
+    }
+    if keys.just_pressed(KeyCode::Space) {
         let selected = selection.0.filter(|&unit| {
             let Ok((other, kind, .., is_shielded)) = targets.characters.get(unit) else {
                 return false;
@@ -546,7 +569,25 @@ type MountOwner<'w, 's> = Single<
     (With<LocalPlayer>, Without<Dead>),
 >;
 
-/// The rules decide what the key does: here they only find an explanation.
+/// Why the animal cannot come now. The rules decide what happens: here they only
+/// find an explanation.
+fn why_on_foot(owner: &MountOwner) -> Option<Notice> {
+    let (inventory, statuses, _, _, is_fighting, is_casting, is_channeling, at) = **owner;
+    if Slot::at(at.0).is_some() {
+        Some(Notice("Nei dungeon si va a piedi"))
+    } else if inventory.mount().is_none() {
+        Some(Notice("Nessuna cavalcatura equipaggiata"))
+    } else if is_fighting {
+        Some(Notice("Non puoi salire in combattimento"))
+    } else if statuses.is_stunned() {
+        Some(Notice("Sei stordito"))
+    } else if is_casting || is_channeling {
+        Some(Notice("Stai lanciando una spell"))
+    } else {
+        None
+    }
+}
+
 fn use_mount(
     keys: Res<ButtonInput<KeyCode>>,
     player: MountOwner,
@@ -557,26 +598,13 @@ fn use_mount(
     if !keys.just_pressed(KeyCode::KeyA) {
         return;
     }
-    let (inventory, statuses, is_riding, is_calling, is_fighting, is_casting, is_channeling, at) =
-        *player;
-    if !is_riding && !is_calling {
-        let problem = if Slot::at(at.0).is_some() {
-            Some("Nei dungeon si va a piedi")
-        } else if inventory.mount().is_none() {
-            Some("Nessuna cavalcatura equipaggiata")
-        } else if is_fighting {
-            Some("Non puoi salire in combattimento")
-        } else if statuses.is_stunned() {
-            Some("Sei stordito")
-        } else if is_casting || is_channeling {
-            Some("Stai lanciando una spell")
-        } else {
-            None
-        };
-        if let Some(problem) = problem {
-            notices.write(Notice(problem));
-            return;
-        }
+    let (_, _, is_riding, is_calling, ..) = *player;
+    if !is_riding
+        && !is_calling
+        && let Some(problem) = why_on_foot(&player)
+    {
+        notices.write(problem);
+        return;
     }
     aiming.0 = None;
     commands.write(PlayerCommand::Mount);
@@ -598,22 +626,29 @@ fn cast(
     }
 }
 
-/// Up is closer, down is farther.
+/// Notches of the wheel in this frame. Up is closer, down is farther.
+pub fn notches(scroll: &AccumulatedMouseScroll) -> f32 {
+    let turned = scroll.delta.y;
+    if turned == 0.0 {
+        return 0.0;
+    }
+    match scroll.unit {
+        // A slow notch is worth only a tenth of a line on macOS, a fast one many.
+        MouseScrollUnit::Line if cfg!(target_os = "macos") => turned.signum(),
+        MouseScrollUnit::Line => turned.clamp(-1.0, 1.0),
+        MouseScrollUnit::Pixel => turned / SWIPE,
+    }
+}
+
 fn use_wheel(
     scroll: Res<AccumulatedMouseScroll>,
     pointer: Res<Pointer>,
     mut closeness: ResMut<Closeness>,
 ) {
-    let turned = scroll.delta.y;
-    if turned == 0.0 || pointer.is_on_interface {
-        return;
+    let turned = notches(&scroll);
+    if turned != 0.0 && !pointer.is_on_interface {
+        closeness.add(turned);
     }
-    closeness.add(match scroll.unit {
-        // A slow notch is worth only a tenth of a line on macOS, a fast one many.
-        MouseScrollUnit::Line if cfg!(target_os = "macos") => turned.signum(),
-        MouseScrollUnit::Line => turned.clamp(-1.0, 1.0),
-        MouseScrollUnit::Pixel => turned / SWIPE,
-    });
 }
 
 #[derive(Default)]
@@ -646,8 +681,11 @@ fn gather(harvest: Harvest, map: &Map, inventory: &Inventory) -> Result<PlayerCo
     match harvest {
         Harvest::Giant => Err(Notice("Questo albero è troppo grande")),
         Harvest::Nothing => Err(Notice("Non è rimasto niente")),
-        Harvest::Vein(at) if is_too_full(map, inventory, at) => Err(FULL_BAG),
-        Harvest::Vein(at) => Ok(PlayerCommand::Gather(at)),
+        Harvest::Vein(at) => match missing_tool(map, inventory, at) {
+            Some(notice) => Err(notice),
+            None if is_too_full(map, inventory, at) => Err(FULL_BAG),
+            None => Ok(PlayerCommand::Gather(at)),
+        },
     }
 }
 
@@ -660,6 +698,7 @@ fn use_mouse(
     pointer: Res<Pointer>,
     (chest, fixtures): (Res<Chest>, Query<(&Fixture, Option<&DungeonChest>)>),
     player: Single<(&Inventory, Has<Dead>, Has<AtChest>, Has<InCombat>), With<LocalPlayer>>,
+    owner: Option<MountOwner>,
     mut aiming: ResMut<Aiming>,
     mut selection: ResMut<Selection>,
     mut held: Local<Held>,
@@ -719,6 +758,19 @@ fn use_mouse(
             }
         } else if let Some(npc) = pointer.crafter.filter(|_| pointer.enemy.is_none()) {
             commands.write(PlayerCommand::Talk(npc));
+        } else if let Some(owner) = owner.filter(|_| left && pointer.is_on_animal) {
+            let (_, _, _, is_calling, ..) = *owner;
+            // One more click must not send back an animal on its way.
+            if !is_calling {
+                match why_on_foot(&owner) {
+                    Some(problem) => {
+                        notices.write(problem);
+                    }
+                    None => {
+                        commands.write(PlayerCommand::Mount);
+                    }
+                }
+            }
         } else if left {
             // On the empty ground nobody is selected any more.
             selection.0 = pointer.character;

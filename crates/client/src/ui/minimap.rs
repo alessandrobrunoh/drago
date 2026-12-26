@@ -31,7 +31,7 @@ pub const HEIGHT: f32 = 136.0;
 /// Pixels of the interface for each pixel of the picture.
 const ZOOM: f32 = 2.0;
 /// Marks drawn at most, besides the fixed ones.
-const MARKS: usize = 48;
+pub(super) const MARKS: usize = 48;
 /// A tower takes the color of its owner: it is smaller than a base, and round,
 /// not to look like one more base.
 const BASE_SIDE: f32 = 22.0;
@@ -39,14 +39,14 @@ const TOWER_SIDE: f32 = 12.0;
 const CRAFTER_SIDE: f32 = 9.0;
 
 /// Part of the map in one picture: a square, from its first tile.
-#[derive(Clone, Copy)]
-struct Area {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Area {
     from: Vec2,
     side: f32,
 }
 
 const SKY_SIDE: f32 = 96.0;
-const WORLD: Area = Area {
+pub(super) const WORLD: Area = Area {
     from: Vec2::ZERO,
     side: WORLD_SIZE as f32,
 };
@@ -55,7 +55,22 @@ const SKY: Area = Area {
     side: SKY_SIDE,
 };
 
+impl Default for Area {
+    fn default() -> Self {
+        WORLD
+    }
+}
+
 impl Area {
+    /// The one of who stands there: the world, the island or a dungeon.
+    pub(super) fn around(at: Vec2) -> Self {
+        if is_in_the_sky(at) {
+            SKY
+        } else {
+            Slot::at(at).map_or(WORLD, Self::of)
+        }
+    }
+
     fn of(slot: Slot) -> Self {
         Self {
             from: slot.corner().as_vec2(),
@@ -74,18 +89,37 @@ impl Area {
         Vec2::new(local.x - local.y + self.side, (local.x + local.y) / 2.0)
     }
 
+    /// The same as a part of the picture, from zero to one on both axes.
+    pub(super) fn part(self, ground: Vec2) -> Vec2 {
+        self.pixel(ground) / Vec2::new(self.width(), self.width() / 2.0)
+    }
+
     fn ground(self, pixel: Vec2) -> Vec2 {
         let (across, down) = (pixel.x - self.side, pixel.y * 2.0);
         Vec2::new(down + across, down - across) / 2.0 + self.from
     }
 }
 
+/// Shared with the large map.
 #[derive(Resource)]
-struct Pictures {
+pub(super) struct Pictures {
     world: Handle<Image>,
     sky: Handle<Image>,
     /// In the order of [`DungeonId`]. The copies of a dungeon are all the same.
     dungeons: [Handle<Image>; DungeonId::ALL.len()],
+}
+
+impl Pictures {
+    /// The one of [`Area::around`] the same place.
+    pub(super) fn around(&self, at: Vec2) -> &Handle<Image> {
+        if is_in_the_sky(at) {
+            &self.sky
+        } else if let Some(slot) = Slot::at(at) {
+            &self.dungeons[slot.dungeon() as usize]
+        } else {
+            &self.world
+        }
+    }
 }
 
 #[derive(Component)]
@@ -239,31 +273,50 @@ fn spawn(
                 Pickable::IGNORE,
             ));
             for index in 0..MARKS {
-                frame.spawn((
-                    Mark(index),
-                    Node {
-                        position_type: PositionType::Absolute,
-                        border: px(1).all(),
-                        ..default()
-                    },
-                    BackgroundColor(TEXT),
-                    BorderColor::all(INK),
-                    Visibility::Hidden,
-                    Pickable::IGNORE,
-                ));
+                frame.spawn((Mark(index), blank_mark()));
             }
         });
 }
 
+/// A mark that shows no point yet.
+pub(super) fn blank_mark() -> impl Bundle {
+    (
+        Node {
+            position_type: PositionType::Absolute,
+            border: px(1).all(),
+            ..default()
+        },
+        BackgroundColor(TEXT),
+        BorderColor::all(INK),
+        Visibility::Hidden,
+        Pickable::IGNORE,
+    )
+}
+
 /// One point to show.
-struct Point {
-    at: Vec2,
-    side: f32,
-    color: Color,
+pub(super) struct Point {
+    pub(super) at: Vec2,
+    pub(super) side: f32,
+    pub(super) color: Color,
     corners: BorderRadius,
 }
 
 impl Point {
+    /// Its mark, with the middle in a place of the frame.
+    pub(super) fn node(&self, middle: Vec2) -> Node {
+        let corner = middle - (self.side / 2.0).floor();
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(corner.x),
+            top: px(corner.y),
+            width: px(self.side),
+            height: px(self.side),
+            border: px(1).all(),
+            border_radius: self.corners,
+            ..default()
+        }
+    }
+
     fn square(at: Vec2, side: f32, color: Color) -> Self {
         Self {
             at,
@@ -281,7 +334,7 @@ impl Point {
     }
 }
 
-type Seen<'w, 's> = Query<
+pub(super) type Seen<'w, 's> = Query<
     'w,
     's,
     (&'static ActorKind, &'static Position, Option<&'static Team>),
@@ -302,18 +355,11 @@ fn update(
     let is_above = is_in_the_sky(me.0);
     let size = Vec2::new(WIDTH, HEIGHT);
     // The island fits whole, the world moves under the player.
-    let (area, image, zoom) = if is_above {
-        (SKY, &pictures.sky, WIDTH / SKY.width())
-    } else if let Some(slot) = Slot::at(me.0) {
-        let picture = &pictures.dungeons[slot.dungeon() as usize];
-        (Area::of(slot), picture, ZOOM)
+    let (area, image) = (Area::around(me.0), pictures.around(me.0));
+    let (middle, zoom) = if is_above {
+        (area.pixel(ISLAND.center), WIDTH / area.width())
     } else {
-        (WORLD, &pictures.world, ZOOM)
-    };
-    let middle = if is_above {
-        area.pixel(ISLAND.center)
-    } else {
-        area.pixel(me.0)
+        (area.pixel(me.0), ZOOM)
     };
     let place = |ground: Vec2| ((area.pixel(ground) - middle) * zoom + size / 2.0).round();
 
@@ -340,25 +386,14 @@ fn update(
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
-        let side = point.side;
-        let corner = place(point.at) - (side / 2.0).floor();
         visibility.set_if_neq(Visibility::Inherited);
         color.set_if_neq(BackgroundColor(point.color));
-        node.set_if_neq(Node {
-            position_type: PositionType::Absolute,
-            left: px(corner.x),
-            top: px(corner.y),
-            width: px(side),
-            height: px(side),
-            border: px(1).all(),
-            border_radius: point.corners,
-            ..default()
-        });
+        node.set_if_neq(point.node(place(point.at)));
     }
 }
 
 /// From the least to the most important, because the last ones cover the others.
-fn points(
+pub(super) fn points(
     map: &Map,
     battle: &Battle,
     companions: &Companions,

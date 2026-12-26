@@ -54,6 +54,11 @@ Una cavalcatura crea a sua volta due rischi, che guidano le regole qui sotto:
 *   L'animale lasciato a terra resta fermo e non segue il giocatore. Un cerchio
     di 8 caselle, visibile solo al proprietario, mostra fin dove si può andare.
     Appena il giocatore esce, l'animale scompare.
+*   Dentro il cerchio si risale anche con un clic sinistro sull'animale, che vale
+    come A. Un altro clic durante l'attesa non la annulla. Un'icona sopra
+    l'animale, visibile solo al proprietario e uguale per tutte le cavalcature,
+    mostra un ferro di cavallo e un mouse: ha il bordo dorato sotto il mouse ed è
+    grigia quando non si può salire.
 
 ### In combattimento
 

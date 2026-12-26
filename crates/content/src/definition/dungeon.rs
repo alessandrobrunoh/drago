@@ -81,7 +81,10 @@ impl MapDef {
         let mut y = 0;
         while y < self.rows.len() {
             let row = self.rows[y].as_bytes();
-            assert!(row.len() == width, "the rows of the map must be equally long");
+            assert!(
+                row.len() == width,
+                "the rows of the map must be equally long"
+            );
             let mut x = 0;
             while x < width {
                 assert!(
@@ -100,7 +103,10 @@ impl MapDef {
             y += 1;
         }
         assert!(found[0] == 1, "the map needs one `@`, where people arrive");
-        assert!(found[1] == 1, "the map needs one `<`, the portal to go back");
+        assert!(
+            found[1] == 1,
+            "the map needs one `<`, the portal to go back"
+        );
         assert!(found[2] == 1, "the map needs one `B`, for the boss");
         assert!(found[3] == 1, "the map needs one `C`, for the chest");
     }

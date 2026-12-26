@@ -55,7 +55,7 @@ use drago_client::{
     state::AppState,
     ui::{
         crafting::CraftingWindow, inventory::InventoryWindow, settings::SettingsWindow,
-        stats::StatsWindow,
+        stats::StatsWindow, world_map::WorldMap,
     },
     world::{
         generate::generate,
@@ -306,8 +306,34 @@ const SCENES: &[Scene] = &[
         wait: 1.6,
     },
     Scene {
+        name: "world_map",
+        prepare: |world| world.resource_mut::<WorldMap>().is_open = true,
+        wait: 0.4,
+    },
+    Scene {
+        name: "world_map_near",
+        prepare: |world| {
+            let mut map = world.resource_mut::<WorldMap>();
+            map.view.zoom = 8.0;
+            // The city.
+            map.view.middle = Vec2::splat(0.27);
+        },
+        wait: 0.4,
+    },
+    Scene {
+        name: "leaving",
+        prepare: |world| {
+            world.resource_mut::<WorldMap>().is_open = false;
+            let mut window = world.resource_mut::<SettingsWindow>();
+            window.is_open = true;
+            window.is_leaving = true;
+        },
+        wait: 0.4,
+    },
+    Scene {
         name: "border",
         prepare: |world| {
+            world.resource_mut::<SettingsWindow>().is_open = false;
             let start = world.resource::<Map>().start;
             place_player(world, start + Vec2::new(18.0, 0.0));
         },

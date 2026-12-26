@@ -133,7 +133,8 @@ pub const REGROWTH_NEAR: f32 = 45.0;
 pub const REGROWTH: f32 = 120.0;
 /// Distance from the start within which trees and rocks fill up sooner.
 pub const NEAR_CITY: f32 = 40.0;
-/// Seconds to gather one piece with bare hands, by tier of the material.
+/// Seconds to gather one piece, by tier of the material, before the help of the
+/// tool. Only the first tier is gathered with bare hands.
 pub const GATHER_TIMES: [f32; 3] = [2.0, 4.0, 6.0];
 /// Share of that time that the right tool leaves, by tier of the tool.
 pub const TOOL_FACTORS: [f32; 3] = [0.6, 0.4, 0.25];

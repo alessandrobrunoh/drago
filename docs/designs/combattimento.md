@@ -682,10 +682,45 @@ segue da un proprietario all'altro. Esiste già (`serial`, chiave della tabella
     `immune_to = [Stun, Root, Silence, Taunt, Shove]`, quindi vale per qualsiasi
     boss futuro.
 *   Contro il drago la mazza serve quindi a rallentarlo e a ridurne i danni con
-    Colpo pesante. Il drago attacca il giocatore più vicino: un tank lo tiene
-    occupato con la posizione, non con Provocazione.
+    Colpo pesante, e a tenerlo su di sé con la minaccia, non con Provocazione.
 *   Il drago ha tanto mana da non restare mai senza durante uno scontro normale.
     La sua durata si regola con vita e difese.
+
+### Minaccia
+
+Ogni nemico piccolo e il drago tengono una lista dei giocatori con cui combattono e
+attaccano chi ha più minaccia. Le regole sono in
+[threat.rs](../../crates/rules/src/actors/threat.rs).
+
+| Cosa | Minaccia |
+|---|---|
+| Danno | 1 per punto vita tolto davvero: niente scudi, niente danno oltre la morte |
+| Cura | 0,5 per punto vita ridato davvero, a ogni nemico che ha già in lista chi cura o chi è curato |
+| Moltiplicatore, su danni e cure | Base 1; Mazza +0,2; Corazza di piastre +0,15; Elmo +0,1; Stivali +0,05: insieme 1,5 |
+| Bonus fisso, per ogni nemico colpito | Colpo pesante +100, Onda d'urto +250, Catena e Pestone +200 |
+
+*   Il bersaglio cambia solo se qualcuno lo supera del 20%.
+*   Il moltiplicatore è una statistica degli oggetti, `threat`, come le altre. Il
+    bonus è un campo di `#[spell]` con lo stesso nome: si aggiunge dopo il
+    moltiplicatore, a ogni passo che colpisce, anche se uno scudo assorbe tutto.
+*   Onda d'urto dà di più di Colpo pesante perché si ricarica in 4 secondi, non 1,2.
+*   I danni nel tempo e quelli restituiti contano per chi li causa, senza bonus. La
+    vita recuperata con Sete di sangue non conta.
+*   Un nemico piccolo salta chi è a più di 15 caselle dalla sua casa, il drago chi è
+    fuori dall'arena. Chi torna ritrova la propria minaccia.
+*   Se nessuno in lista si può attaccare, vale il più vicino. Così comincia anche
+    ogni scontro.
+*   Chi muore, si scollega o è protetto in città esce dalla lista. La lista si svuota
+    quando il nemico rinuncia e torna a casa, e quando lo scontro del drago
+    ricomincia.
+*   Durante Provocazione il nemico attacca chi l'ha provocato, che intanto resta
+    almeno pari al primo della lista: quando finisce, il nemico rimane su di lui
+    finché un altro non lo supera.
+*   Nei dungeon vale lo stesso per i nemici piccoli, con due eccezioni: chi protegge
+    un compagno va da chi gli è più vicino e cede solo a Provocazione; chi vive nel
+    buio del Faro attacca solo chi ha notato. I boss dei dungeon scelgono a modo loro.
+*   La lista resta sul server. I client ricevono solo chi è il bersaglio (`Prey`) e
+    mettono un "!" rosso sopra i nemici che attaccano il proprio giocatore.
 
 ### Gioco online e salvataggi
 

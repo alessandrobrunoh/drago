@@ -4,6 +4,7 @@ use drago_macros::material;
     key = "dark_wood",
     name = "Legno scuro",
     tier = 2,
-    source = Wood
+    source = Wood,
+    needs_tool = 1
 )]
 pub struct DarkWood {}

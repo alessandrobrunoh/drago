@@ -6,6 +6,7 @@ use bevy_replicon::prelude::Replicated;
 use super::{
     Actor, ActorKind, Mover, Player, Position,
     ai::{LivingPlayers, Readiness, Seen, choose_spell, nearest, see_players},
+    threat::{Prey, Threat},
 };
 use crate::{
     combat::{
@@ -34,7 +35,8 @@ use crate::{
 
 /// Distance at which an enemy notices a player.
 const SIGHT: f32 = 7.5;
-/// Distance from home at which an enemy gives up.
+/// Distance from home at which an enemy gives up, and at which it leaves alone
+/// who made it angry.
 const LEASH: f32 = 15.0;
 /// Seconds between two changes of path.
 const REPATH: f32 = 0.35;
@@ -47,6 +49,7 @@ const BODY_TIME: f32 = 0.9;
 
 /// Thinks as a small enemy: chases who comes near its place, and goes back.
 #[derive(Component, Debug)]
+#[require(Threat, Prey)]
 pub struct Minion {
     /// Its camp in the open world. Missing in the dungeons, where enemies stay
     /// as long as the dungeon.
@@ -77,7 +80,8 @@ pub struct Tactics {
     pub spells: Option<Vec<SpellId>>,
     /// It steps back from who comes closer than this.
     pub distance: f32,
-    /// The companion it protects: it goes for who is nearest to there.
+    /// The companion it protects: it goes for who is nearest to there, whatever
+    /// the others do. Only a taunt takes it away.
     pub ward: Option<Vec2>,
     /// A companion is fighting: it sees as far as if it was hurt.
     pub is_alarmed: bool,
@@ -92,6 +96,7 @@ pub struct Called;
 /// Seconds left to an enemy that goes away on its own.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct Fleeting(pub f32);
+
 /// Senses of its own, instead of the eyes of the others: an enemy that has them
 /// knows only these players, each one for some more seconds. Its dungeon writes
 /// them.
@@ -194,6 +199,7 @@ type Thinking<'w, 's> = Query<
         (
             &'static Arms,
             &'static mut AutoAttack,
+            &'static mut Threat,
             Option<&'static Noticed>,
         ),
         Option<&'static Shove>,
@@ -242,13 +248,21 @@ pub(super) fn think(
         cooldowns,
         mut statuses,
         mut mana,
-        (arms, mut auto, noticed),
+        (arms, mut auto, mut threat, noticed),
         shove,
         (casting, channeling, tactics),
     ) in &mut minions
     {
         minion.repath -= time.delta_secs();
         minion.pause -= time.delta_secs();
+        threat.forget_missing(&players);
+        let taunter = statuses
+            .taunted_by()
+            .and_then(|who| players.iter().find(|p| p.entity == who).copied());
+        if let Some(taunter) = taunter {
+            // It stays its target when the taunt ends, until somebody does more.
+            threat.raise_to_top(taunter.entity);
+        }
         let is_busy = tactics.is_some_and(|tactics| tactics.is_busy);
         if casting || channeling || is_busy || statuses.is_stunned() {
             continue;
@@ -260,21 +274,28 @@ pub(super) fn think(
         } else {
             SIGHT
         };
-        let foe = statuses
-            .taunted_by()
-            .and_then(|who| players.iter().find(|p| p.entity == who).copied())
+        let ward = tactics.and_then(|tactics| tactics.ward);
+        let known = players
+            .iter()
+            .filter(|p| noticed.is_none_or(|known| known.0.contains_key(&p.entity)));
+        let foe = taunter
             .or_else(|| {
-                let near = tactics.and_then(|tactics| tactics.ward);
-                let known = players
-                    .iter()
-                    .filter(|p| noticed.is_none_or(|known| known.0.contains_key(&p.entity)));
-                nearest(near.unwrap_or(position.0), known)
+                let near_home = known
+                    .clone()
+                    .filter(|p| minion.home.distance(p.position) <= LEASH);
+                threat
+                    .choose(auto.target, near_home)
+                    .filter(|_| ward.is_none())
+            })
+            .or_else(|| {
+                nearest(ward.unwrap_or(position.0), known)
                     .filter(|p| position.0.distance(p.position) < sight)
             })
             // Enemies do not enter the city, not even after someone who is out.
             .filter(|_| !minion.is_returning && from_home <= LEASH && !map.is_safe(position.0));
         let Some(foe) = foe else {
             auto.target = None;
+            threat.clear();
             if !minion.is_returning && from_home >= 0.5 {
                 minion.is_returning = true;
                 mover.go_to(&map, position.0, minion.home);

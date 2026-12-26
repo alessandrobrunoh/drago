@@ -114,17 +114,15 @@ pub(super) fn open_portals(
         if *wait > 0.0 {
             continue;
         }
-        let spot = (0..ATTEMPTS)
-            .map(|_| rng.pick(&map.portals))
-            .find(|spot| {
-                let is_free = taken
-                    .iter()
-                    .all(|other| other.distance(*spot) >= PORTAL_SPACING);
-                let is_hidden = players
-                    .iter()
-                    .all(|player| player.0.distance(*spot) >= PORTAL_DISTANCE);
-                is_free && is_hidden
-            });
+        let spot = (0..ATTEMPTS).map(|_| rng.pick(&map.portals)).find(|spot| {
+            let is_free = taken
+                .iter()
+                .all(|other| other.distance(*spot) >= PORTAL_SPACING);
+            let is_hidden = players
+                .iter()
+                .all(|player| player.0.distance(*spot) >= PORTAL_DISTANCE);
+            is_free && is_hidden
+        });
         let Some(spot) = spot else {
             continue;
         };
@@ -212,13 +210,7 @@ fn clear(world: &mut World, slot: Slot) {
 fn furnish(world: &mut World, slot: Slot) {
     let layout = slot.layout();
     let def = slot.dungeon().def();
-    let common = || {
-        (
-            Belongs(slot),
-            Replicated,
-            DespawnOnExit(AppState::Playing),
-        )
-    };
+    let common = || (Belongs(slot), Replicated, DespawnOnExit(AppState::Playing));
     world.spawn((Fixture::Exit(slot), Position(layout.exit), common()));
     world.spawn((
         Fixture::Chest,

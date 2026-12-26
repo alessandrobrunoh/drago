@@ -68,12 +68,22 @@ pub fn piece_time(vein: Vein, tool: Option<ItemId>) -> f32 {
     GATHER_TIMES[usize::from(vein.tier) - 1] * tool_factor(vein, tool)
 }
 
-/// A tool helps only with its own material, whatever the tier.
+/// Whether a tree or a rock can be gathered with this tool, or with bare hands.
+/// A better tool than needed is always good.
+pub fn is_enough(vein: Vein, tool: Option<ItemId>) -> bool {
+    let needed = vein.material().def().needs_tool;
+    needed.is_none_or(|needed| useful_tier(vein, tool).is_some_and(|tier| tier >= needed))
+}
+
 fn tool_factor(vein: Vein, tool: Option<ItemId>) -> f32 {
+    useful_tier(vein, tool).map_or(1.0, |tier| TOOL_FACTORS[usize::from(tier) - 1])
+}
+
+/// Tier of the tool. One made for another material is worth nothing.
+fn useful_tier(vein: Vein, tool: Option<ItemId>) -> Option<u8> {
     tool.map(ItemId::def)
         .filter(|def| def.gathers == Some(vein.source))
         .and_then(|def| def.tier)
-        .map_or(1.0, |tier| TOOL_FACTORS[usize::from(tier) - 1])
 }
 
 /// Pieces left on a tile, if there is something to gather.
@@ -172,6 +182,11 @@ fn gather(
         };
         let tool = inventory.tool();
         if gathering.tool != tool {
+            // Taken off, or changed with one that is not good enough.
+            if !is_enough(vein, tool) {
+                commands.entity(entity).remove::<Gathering>();
+                continue;
+            }
             *gathering = Gathering::new(at, vein, tool);
         }
         // The passing of time is not worth telling the clients.

@@ -20,6 +20,7 @@ pub mod scoreboard;
 pub mod settings;
 pub mod stats;
 pub mod statuses;
+pub mod world_map;
 
 use crate::render::atlas::Atlas;
 
@@ -60,7 +61,7 @@ impl Plugin for InterfacePlugin {
             battle::BattleInterfacePlugin,
             lobby::LobbyPlugin,
             scoreboard::ScoreboardPlugin,
-            minimap::MinimapPlugin,
+            (minimap::MinimapPlugin, world_map::WorldMapPlugin),
         ));
     }
 }

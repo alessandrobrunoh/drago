@@ -234,6 +234,7 @@ fn sheets() -> [(&'static str, Vec<Group>); 6] {
                 effect("STARS", 1, 4, 24, 12, effects::stars),
                 effect("CONTROL_SIGNS", 3, 1, 12, 10, effects::control_sign),
                 effect("CLICK", 1, 5, 24, 12, effects::click),
+                group("MOUNT_SIGN", 1, 3, (33, 28), (16, 24), effects::mount_sign),
                 group("SWINGS", 2, 96, (224, 136), (112, 80), effects::swing),
                 group("WHIRL", 1, 6, (224, 160), (112, 100), effects::whirl),
                 effect("IMPACTS", 8, 5, 32, 32, effects::impact),
@@ -554,6 +555,8 @@ mod tests {
 
     #[test]
     fn check_art_bounds_and_opacity() {
+        // All of them at once: the drawings take a while.
+        let mut clipped = Vec::new();
         for (sheet, groups) in sheets() {
             for group in groups {
                 for (i, image) in group.frames.iter().flatten().enumerate() {
@@ -566,7 +569,7 @@ mod tests {
                     if group.name == "MOUNTS" {
                         assert!(w <= 110, "{w} wide: {label}");
                     }
-                    if matches!(
+                    let must_fit = matches!(
                         group.name,
                         "DRAGON"
                             | "MOUNTS"
@@ -585,12 +588,10 @@ mod tests {
                             | "DUNGEON_PROPS"
                             | "DUNGEON_WALLS"
                             | "PORTALS"
-                    ) || dungeons::is_boss(group.name)
-                    {
-                        assert!(
-                            x > 0 && y > 0 && x + w < image.width() && y + h < image.height(),
-                            "clipped: {label}"
-                        );
+                    ) || dungeons::is_boss(group.name);
+                    let fits = x > 0 && y > 0 && x + w < image.width() && y + h < image.height();
+                    if must_fit && !fits {
+                        clipped.push(format!("{label}: {w}x{h} from {x},{y}"));
                     }
                     // Shades and edges go over any ground.
                     let is_shade = group.name.starts_with("SHADOW") || group.name == "RIDGES";
@@ -606,5 +607,6 @@ mod tests {
                 }
             }
         }
+        assert!(clipped.is_empty(), "clipped: {clipped:#?}");
     }
 }

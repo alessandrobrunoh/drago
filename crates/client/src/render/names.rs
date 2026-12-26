@@ -1,11 +1,12 @@
-//! Names over the heads of the other players, and of who looks like one.
+//! Names over the heads of the other players, and of who looks like one, and a
+//! mark over the enemies that are after the player.
 
 use bevy::prelude::*;
 
 use super::{DrawSet, Zoom, atlas::Atlas, sprites::height};
 use crate::{
-    actors::{ActorKind, Allegiance, Faction, Player, Stance, side_of},
-    combat::definition::Side,
+    actors::{ActorKind, Allegiance, Faction, Player, Stance, side_of, threat::Prey},
+    combat::{damage::Dead, definition::Side},
     dungeons::masquerade::Guise,
     mounts::Riding,
     online::LocalPlayer,
@@ -20,11 +21,15 @@ const OPPONENT: Color = Color::srgb_u8(255, 128, 112);
 #[derive(Component, PartialEq)]
 struct NameTag(Color, f32);
 
+/// Over an enemy that attacks this player.
+#[derive(Component)]
+struct Danger;
+
 pub struct NamesPlugin;
 
 impl Plugin for NamesPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, write_names.in_set(DrawSet::Dress));
+        app.add_systems(Update, (write_names, mark_hunters).in_set(DrawSet::Dress));
     }
 }
 
@@ -89,6 +94,36 @@ fn write_names(
         commands
             .entity(entity)
             .with_child((new, line(&atlas, &zoom, name, color, rise)));
+    }
+}
+
+/// A "!" over the living enemies that chose this player, written again when the
+/// zoom changes.
+fn mark_hunters(
+    mut commands: Commands,
+    atlas: Res<Atlas>,
+    zoom: Res<Zoom>,
+    me: Query<Entity, With<LocalPlayer>>,
+    enemies: Query<(Entity, &ActorKind, &Prey, Has<Dead>)>,
+    marks: Query<(Entity, &ChildOf), With<Danger>>,
+) {
+    let me = me.single().ok();
+    for (enemy, kind, prey, is_dead) in &enemies {
+        let is_after_me = me.is_some() && prey.0 == me && !is_dead;
+        let old = marks.iter().find(|(_, owner)| owner.parent() == enemy);
+        if is_after_me == old.is_some() && !zoom.is_changed() {
+            continue;
+        }
+        if let Some((mark, _)) = old {
+            commands.entity(mark).despawn();
+        }
+        if is_after_me {
+            // Over the bars, like the names.
+            let rise = height(*kind, false) + 14.0;
+            commands
+                .entity(enemy)
+                .with_child((Danger, line(&atlas, &zoom, "!", OPPONENT, rise)));
+        }
     }
 }
 

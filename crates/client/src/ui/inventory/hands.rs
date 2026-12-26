@@ -29,11 +29,7 @@ pub(super) fn paint_on_out(out: On<PointerOut>, mut slots: Query<&mut Background
     }
 }
 
-type Owner = (
-    &'static Inventory,
-    Option<&'static AtChest>,
-    Has<InCombat>,
-);
+type Owner = (&'static Inventory, Option<&'static AtChest>, Has<InCombat>);
 
 /// Asks to move items. Whoever runs the rules has the last word.
 #[derive(SystemParam)]
@@ -99,9 +95,7 @@ impl Hands<'_, '_> {
     fn move_item(&mut self, from: Place, to: Place) {
         let (inventory, at_chest, _) = *self.player;
         let chest = at_chest.map(|at| self.chests.open(Some(at)));
-        if inventory.can_swap(from, to, chest)
-            && self.order(PlayerCommand::MoveItem { from, to })
-        {
+        if inventory.can_swap(from, to, chest) && self.order(PlayerCommand::MoveItem { from, to }) {
             self.window.selected = Some(to);
         }
     }

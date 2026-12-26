@@ -63,6 +63,10 @@ impl SpellDef {
             }
             index += count;
         }
+        if self.threat > 0.0 {
+            let threat = number(self.threat);
+            lines.push(format!("+{threat} minaccia a ogni nemico colpito"));
+        }
         lines.extend(self.note.map(str::to_owned));
         lines.extend(self.describe_channel());
         if self.mana > 0.0 {

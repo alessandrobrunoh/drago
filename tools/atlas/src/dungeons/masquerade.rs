@@ -1165,7 +1165,11 @@ fn stretched(p: &Pose) -> Pose {
     Pose {
         hip: up(p.hip, 200),
         neck: up(p.neck, 168),
-        hands: p.hands.map(|hand| up(hand, 150)),
+        // A raised sword must stay in the picture.
+        hands: p.hands.map(|hand| {
+            let (x, y) = up(hand, 150);
+            (x, y.max(-39))
+        }),
         feet: p.feet,
         ..Pose::new(p.d * 49 + p.f)
     }

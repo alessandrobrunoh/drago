@@ -130,15 +130,17 @@ Windows: "Ulteriori informazioni", poi "Esegui comunque".
 | Q, W, E | Spell dell'arma |
 | R, D, F | Spell di elmo, armatura e scarpe |
 | A | Chiama la cavalcatura e sale in sella. Premuto di nuovo, scende |
+| Clic sinistro sulla propria cavalcatura a terra | Risale in sella in un secondo, finché si è nel suo cerchio. Un'icona sopra l'animale lo ricorda; è grigia quando non si può salire |
 | Clic sinistro | Apre la cassa, raccoglie un oggetto, lancia la spell in mira |
 | Clic sinistro su un artigiano | Si avvicina e apre il suo menu. Vale anche il destro |
 | Clic sinistro su un albero o un masso | Si avvicina e raccoglie, finché ci sono pezzi. Camminare o lanciare una spell interrompe |
 | Rotella, o due dita sul trackpad | Avvicina e allontana la telecamera |
 | S | Si ferma e annulla il lancio |
 | I | Inventario |
+| N | Mappa di tutto il mondo. La rotella ingrandisce, trascinando ci si sposta. Finché è aperta spell e attacchi non partono |
 | Invio | Online: apre la chat e manda il messaggio. Con la chat aperta, TAB cambia canale |
 | TAB | Online, tenuto premuto: chi sta giocando, o i risultati della battaglia |
-| Esc | Annulla la mira, chiude le finestre, apre le impostazioni |
+| Esc | Annulla la mira, chiude le finestre, apre le impostazioni, da dove si torna al menu |
 
 Nelle impostazioni si sceglie come partono le spell da mirare: appena si preme il
 tasto, lasciandolo (predefinito) o confermando con un clic. Ci sono anche mira
@@ -155,8 +157,10 @@ dura al massimo 10 minuti.
 
 La partita comincia in città, dove nessuno può ferire o essere ferito. Ci sono due
 artigiani: Oreste crea gratis qualsiasi oggetto, Bruna chiede i materiali della
-ricetta. Legno, pietra e metallo si raccolgono da alberi e massi, anche a mani
-nude: ascia, mazzuolo e piccone fanno più in fretta, ognuno con il suo materiale.
+ricetta. Legno, pietra e metallo si raccolgono da alberi e massi. Quelli di tier 1
+anche a mani nude: ascia, mazzuolo e piccone fanno più in fretta, ognuno con il suo
+materiale. Per il tier 2 serve l'attrezzo giusto almeno di tier 1, per il tier 3
+almeno di tier 2.
 Gli alberi giganti non si tagliano. Più ci si avvicina al drago, più alto è il tier
 dei materiali e degli oggetti che se ne ricavano. Le scaglie per la Lancia del drago
 stanno solo nella sua cassa.
@@ -168,6 +172,10 @@ Le spell costano mana, tranne quasi tutte le Q. Il mana torna da solo, più in
 fretta fuori dal combattimento. L'attacco automatico non ne costa. In
 combattimento non si cambiano spell ed equipaggiamento. Dopo 10 secondi senza
 colpi torna da sola anche la vita.
+
+I nemici attaccano chi li minaccia di più, con danni e cure. Mazza, piastre e le Q
+della mazza aumentano la minaccia, così un tank li tiene su di sé. Un "!" rosso sta
+sopra i nemici che attaccano te.
 
 In sella si corre e i colpi li prende l'animale, che ha una vita sua. Le spell
 dell'equipaggiamento non ci sono: solo il cucciolo di Vharok ha le proprie. Chi
@@ -276,6 +284,10 @@ massimo quattro. Senza `recipe` l'oggetto non si può creare.
 solo per ogni origine e tier, quindi i nuovi non hanno né `source` né `tier`, come la
 scaglia, e vanno messi dove si trovano, per esempio nella cassa.
 
+`needs_tool` è il tier minimo dell'attrezzo che serve per raccogliere quel materiale;
+se manca, bastano le mani. Deve essere più basso del tier del materiale, altrimenti la
+compilazione si ferma: un attrezzo si crea con materiali del suo stesso tier.
+
 ```rust
 #[tool(
     key = "axe",
@@ -285,6 +297,16 @@ scaglia, e vanno messi dove si trovano, per esempio nella cassa.
     recipe = [(Wood, 3), (Stone, 3)],
 )]
 pub struct Axe {}
+
+// Serve un'ascia di tier 1 o superiore.
+#[material(
+    key = "dark_wood",
+    name = "Legno scuro",
+    tier = 2,
+    source = Wood,
+    needs_tool = 1,
+)]
+pub struct DarkWood {}
 
 #[material(key = "dragon_scale", name = "Scaglia di drago")]
 pub struct DragonScale {}

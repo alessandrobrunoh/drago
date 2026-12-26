@@ -28,10 +28,11 @@ fn lighthouse() -> Slot {
         .expect("every dungeon has a slot")
 }
 
-/// The player in the middle of a dark place, without anything around.
+/// The player on the free floor of the landing, in the dark: without a copy
+/// there are neither braziers nor enemies.
 fn in_the_dark() -> (Game, Entity, Vec2) {
     let mut game = Game::new();
-    let at = lighthouse().corner().as_vec2() + Vec2::splat(30.5);
+    let at = lighthouse().corner().as_vec2() + Vec2::new(5.5, 9.5);
     let player = game.player();
     game.set(player, Position(at));
     game.steps(2);
@@ -73,11 +74,13 @@ fn a_lit_brazier_shows_who_stands_next_to_it() {
 #[test]
 fn companions_are_always_seen() {
     let (mut game, player, at) = in_the_dark();
-    let friend = game.dummy(ActorKind::Player, at + Vec2::new(10.0, 0.0));
-    game.set(friend, Party(7));
+    // A person of their own: a party of one is dissolved.
+    let friend = game.guest(1, at + Vec2::new(10.0, 0.0));
     game.steps(1);
     assert!(!is_seen(&game, friend, player));
-    game.set(player, Party(7));
+    for who in [player, friend] {
+        game.set(who, Party(7));
+    }
     game.steps(1);
     assert!(is_seen(&game, friend, player));
 }
@@ -184,9 +187,12 @@ fn a_new_copy_has_one_light() {
 
 #[test]
 fn the_great_moth_goes_to_the_last_light() {
-    let (mut game, _, boss) = in_the_lamp_room();
-    let fires = around(&mut game, boss);
-    let ((first, _), (last, at)) = (fires[0], fires[3]);
+    let (mut game, player, boss) = in_the_lamp_room();
+    // The last one is the farthest from the player, or it would go for them.
+    let from = game.get::<Position>(player).0;
+    let mut fires = around(&mut game, boss);
+    fires.sort_by(|(_, a), (_, b)| a.distance(from).total_cmp(&b.distance(from)));
+    let ((first, _), (last, at)) = (fires[0], fires[4]);
     for (fire, age) in [(first, 5.0), (last, 0.0)] {
         game.set(fire, LIT);
         game.set(fire, Flame(age));

@@ -36,9 +36,7 @@ impl Plugin for DungeonInterfacePlugin {
             Update,
             (
                 draw_curtain.after(DrawSet::Place),
-                draw_guide
-                    .after(DrawSet::Input)
-                    .after(inventory::use_keys),
+                draw_guide.after(DrawSet::Input).after(inventory::use_keys),
             )
                 .run_if(in_state(AppState::Playing)),
         );
