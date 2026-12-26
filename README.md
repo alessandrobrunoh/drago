@@ -41,9 +41,9 @@ compila niente.
 
 Davanti al gioco c'è [Traefik](https://traefik.io), già acceso sulla VPS, che
 risponde in HTTPS sul nome del gioco e passa il login al server: la compose lo
-trova sulla rete `proxy` e usa il resolver `le`. Se il tuo si chiama diverso,
-cambia `TRAEFIK_NETWORK`, `TRAEFIK_ENTRYPOINT` e `TRAEFIK_RESOLVER` nelle
-variabili dello Stack.
+trova sulla rete `proxy` e usa il resolver `le` e l'entrypoint `websecure`. Se i
+tuoi si chiamano diverso, cambia `TRAEFIK_ENTRYPOINT` e `TRAEFIK_RESOLVER` nelle
+variabili dello Stack; la rete invece è scritta in `deploy/compose.yml`.
 
 | Programma | Raggiungibile da fuori | Compito |
 |---|---|---|

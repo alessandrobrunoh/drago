@@ -32,11 +32,11 @@ services:
     networks:
       default:
       # On the shared proxy network a bare `server` could be another stack's.
-      ${TRAEFIK_NETWORK:-proxy}:
+      proxy:
         aliases: [drago-server]
     labels:
       - traefik.enable=true
-      - traefik.docker.network=${TRAEFIK_NETWORK:-proxy}
+      - traefik.docker.network=proxy
       - traefik.http.routers.drago.rule=Host(`${DRAGO_DOMAIN}`)
       - traefik.http.routers.drago.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
       - traefik.http.routers.drago.tls=true
@@ -63,5 +63,5 @@ volumes:
 
 networks:
   # The one Traefik is on. Komodo must find it already there.
-  ${TRAEFIK_NETWORK:-proxy}:
+  proxy:
     external: true
