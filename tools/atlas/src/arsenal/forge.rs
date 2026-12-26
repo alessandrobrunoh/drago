@@ -29,7 +29,7 @@ pub const GROUP: Group = Group {
                     ],
                 ),
             ),
-            angle: |p| p.blade,
+            angle: carried,
             draw: crossbow,
         },
         Weapon {
@@ -39,25 +39,25 @@ pub const GROUP: Group = Group {
                     [BARK, STEEL, RED],
                     [
                         "................",
-                        "........66..66..",
-                        ".....66.54.654..",
-                        "..66.54.54.54...",
-                        "..54.54.546666..",
-                        "..546666665554..",
-                        ".6665555544444..",
-                        ".65549997666554.",
-                        ".44498887444444.",
-                        "...32887566654..",
-                        "..33217444444...",
-                        "..321...........",
-                        ".3321...........",
-                        ".321............",
-                        "..1.............",
+                        ".666.666.666....",
+                        "..5...5...5.....",
+                        "..5...5...5.....",
+                        ".333333333336566",
+                        "33222222222265..",
+                        "3222299922226566",
+                        "32119888921165..",
+                        "3211988881116566",
+                        "32.47888774.....",
+                        "21..477774......",
+                        "21...4444.......",
+                        "1...............",
+                        "................",
+                        "................",
                         "................",
                     ],
                 ),
             ),
-            angle: |p| p.blade,
+            angle: carried,
             draw: nailer,
         },
         Weapon {
@@ -85,7 +85,7 @@ pub const GROUP: Group = Group {
                     ],
                 ),
             ),
-            angle: |p| p.blade,
+            angle: folded,
             draw: bellows,
         },
         Weapon {
@@ -113,7 +113,7 @@ pub const GROUP: Group = Group {
                     ],
                 ),
             ),
-            angle: upright,
+            angle: leaning,
             draw: brazier,
         },
         Weapon {
@@ -141,7 +141,7 @@ pub const GROUP: Group = Group {
                     ],
                 ),
             ),
-            angle: upright,
+            angle: hanging,
             draw: lantern,
         },
     ],
@@ -158,33 +158,78 @@ pub const GROUP: Group = Group {
     ],
 };
 
-fn upright(p: &Pose) -> i32 {
-    match p.f {
-        0..=13 | 33..=39 => -90 + p.wind,
-        68..=74 => -90 + [-8, 0, -13, 16, -18, 12, 0][p.f - 68],
+/// Carried low, with the wide end away from the face.
+fn carried(p: &Pose) -> i32 {
+    match (p.d, p.f) {
+        (0 | 1, 0..=13 | 33..=39) => -150 + p.wind * 2,
+        // Lower when the running arm swings back, close to the face.
+        (2, 6..=13) => (p.blade + 35).max(-20),
+        (2, 0..=5 | 33..=39) => -20 + p.wind * 2,
         _ => p.blade,
     }
 }
 
-fn stock(g: &mut Grip, metal: Ramp) {
-    g.panel(&[(-8, -2), (13, -2), (13, 2), (-4, 2), (-8, 4)], BARK[0]);
-    g.line((-8, -2), (12, -2), BARK[2]);
-    g.line((-7, -1), (12, -1), BARK[1]);
-    g.line((-7, 0), (12, 0), BARK[1]);
-    g.line((-6, -2), (-6, 3), metal[1]);
-    g.dot((2, 0), 1, metal[2]);
+/// Bellows are narrow at the tip, so they can stand more upright.
+fn folded(p: &Pose) -> i32 {
+    match (p.d, p.f) {
+        (0 | 1, 0..=13 | 33..=39) => -124 + p.wind * 2,
+        _ => p.blade,
+    }
+}
+
+const SHAKE: [i32; 7] = [-8, 0, -13, 16, -18, 12, 0];
+
+/// The bowl leans out, away from the face.
+fn leaning(p: &Pose) -> i32 {
+    let lean = [-115, -117, -56, -66, -68][p.d];
+    match p.f {
+        6..=13 if p.d == 2 => p.blade.max(lean),
+        0..=13 | 21 | 33..=39 => lean + p.wind,
+        68..=74 => lean + SHAKE[p.f - 68] / 2,
+        _ => p.blade,
+    }
+}
+
+/// Upside down, since the lantern hangs from the fist.
+fn hanging(p: &Pose) -> i32 {
+    // Turns that carry it forward, or out from the body.
+    let ahead = [0, -25, -40, -40, -10][p.d];
+    let out = [12, 12, -12, -16, -16][p.d];
+    -90 + match p.f {
+        21..=26 => ahead * [0, -1, -2, 4, 3, 1][p.f - 21] / 4,
+        68..=74 => out + SHAKE[p.f - 68],
+        42..=48 => 0,
+        _ => p.wind,
+    }
+}
+
+fn stock(g: &mut Grip, p: &Pose, metal: Ramp) {
+    // Aimed at who looks, the butt is foreshortened and leaves the face free.
+    let butt = if p.d == 0 && (62..68).contains(&p.f) {
+        -4
+    } else {
+        -8
+    };
+    g.panel(
+        &[(butt, -2), (13, -2), (13, 2), (butt + 4, 2), (butt, 4)],
+        BARK[0],
+    );
+    g.line((butt, -2), (12, -2), BARK[2]);
+    g.line((butt + 1, -1), (12, -1), BARK[1]);
+    g.line((butt + 1, 0), (12, 0), BARK[1]);
+    g.line((butt + 2, -2), (butt + 2, 3), metal[1]);
 }
 
 fn crossbow(g: &mut Grip, p: &Pose, metal: Ramp) {
     let loose = (65..=67).contains(&p.f);
     for s in [-1, 1] {
-        g.line((7, s * 12), (if loose { 10 } else { 0 }, 0), BONE[1]);
+        g.line((7, s * 12), (if loose { 7 } else { 0 }, 0), BONE[1]);
         g.panel(&[(7, s * 12), (13, s * 7), (16, 0), (12, 0)], metal[0]);
         g.line((7, s * 12), (14, s * 4), metal[1]);
         g.line((13, s * 7), (16, 0), metal[2]);
         g.dot((7, s * 12), 1, TEAL[2]);
     }
-    stock(g, metal);
+    stock(g, p, metal);
     g.line((3, 0), (16, 0), INK);
     if !loose {
         g.line((0, 0), (19, 0), STEEL[2]);
@@ -194,26 +239,36 @@ fn crossbow(g: &mut Grip, p: &Pose, metal: Ramp) {
 }
 
 fn nailer(g: &mut Grip, p: &Pose, metal: Ramp) {
-    stock(g, metal);
+    stock(g, p, metal);
+    // The nails stand on top, whichever side it points to.
+    let is_left = p.d < 2 && matches!(p.f, 0..=13 | 33..=39);
+    let top = if is_left { 1 } else { -1 };
     for i in 0..3 {
+        let is_shot = p.f == 65 + i as usize;
         let u = 4 + 4 * i;
-        let v = if p.f == 65 + i as usize { -6 } else { -9 };
-        g.line((u, v), (u, -2), STEEL[1]);
+        let v = top * if is_shot { 6 } else { 9 };
+        g.line((u, v), (u, 2 * top), STEEL[1]);
         g.line((u - 1, v), (u + 1, v), STEEL[2]);
         let rail = (i - 1) * 3;
-        g.line((4, rail), (19 - i, rail), metal[1]);
-        g.line((4, rail - 1), (19 - i, rail - 1), metal[2]);
-        g.line((4, rail + 1), (19 - i, rail + 1), metal[0]);
+        g.line((4, rail), (17, rail), metal[1]);
+        g.line((4, rail - 1), (17, rail - 1), metal[2]);
+        g.line((4, rail + 1), (17, rail + 1), metal[0]);
+        // A point looks out of each barrel until it is shot.
+        if !is_shot {
+            g.line((18, rail), (21, rail), STEEL[2]);
+        }
     }
+    g.line((15, -4), (15, 4), STEEL[0]);
+    g.line((14, -4), (14, 4), STEEL[1]);
     g.dot((7, 0), 5, metal[0]);
-    g.dot((7, -1), 4, RED[0]);
-    g.dot((7, -1), 3, RED[1]);
-    g.dot((6, -2), 1, metal[2]);
+    g.dot((7, 0), 4, RED[0]);
+    g.dot((7, 0), 3, RED[1]);
+    g.line((5, -1), (7, -1), RED[2]);
 }
 
 fn bellows(g: &mut Grip, p: &Pose, metal: Ramp) {
     let width = match p.f {
-        62..=67 => [7, 8, 9, 3, 4, 6][p.f - 62],
+        62..=67 => [7, 8, 8, 3, 4, 6][p.f - 62],
         _ => 7,
     };
     g.panel(
@@ -227,21 +282,21 @@ fn bellows(g: &mut Grip, p: &Pose, metal: Ramp) {
             g.panel(&[(u, v), (u + 4, 0), (u - 2, 0)], LEATHER[1]);
             g.line((u, v), (u - 2, 0), LEATHER[2]);
         }
-        g.line((-5, s * width), (2, s * width), BARK[2]);
+        g.line((-4, s * width), (2, s * width), BARK[2]);
         g.line((2, s * width), (15, s * 2), metal[1]);
-        g.line((15, s * 2), (22, s), metal[2]);
     }
-    g.line((15, 0), (22, 0), FIRE[1]);
-    g.dot((15, 0), 2, metal[1]);
-    g.dot((15, -1), 1, metal[2]);
+    g.panel(&[(13, -3), (15, -3), (15, 3), (13, 3)], metal[0]);
+    g.panel(&[(15, -2), (22, -1), (22, 1), (15, 2)], metal[1]);
+    g.line((15, -1), (20, -1), metal[2]);
+    g.line((21, 0), (22, 0), FIRE[2]);
 }
 
 fn brazier(g: &mut Grip, p: &Pose, metal: Ramp) {
     g.line((-5, 0), (10, 0), OBSIDIAN[1]);
     g.line((-5, -1), (10, -1), metal[1]);
-    g.dot((-5, 0), 2, metal[0]);
-    g.panel(&[(6, -3), (13, -9), (13, 9), (6, 3)], OBSIDIAN[1]);
-    for v in [-6, 0, 6] {
+    g.dot((-5, 0), 1, metal[0]);
+    g.panel(&[(6, -3), (13, -7), (13, 7), (6, 3)], OBSIDIAN[1]);
+    for v in [-5, 0, 5] {
         g.line((7, v / 2), (13, v), metal[1]);
         let tip = 24 - v.abs() / 2 + p.wind / 2;
         g.panel(
@@ -251,38 +306,39 @@ fn brazier(g: &mut Grip, p: &Pose, metal: Ramp) {
         g.panel(&[(13, v - 2), (tip - 2, v), (13, v + 2)], FIRE[1]);
         g.line((14, v), (17, v), FIRE[2]);
     }
-    g.line((12, -9), (12, 9), metal[1]);
-    g.line((13, -9), (13, 9), metal[2]);
+    g.line((12, -7), (12, 7), metal[1]);
+    g.line((13, -7), (13, 7), metal[2]);
 }
 
 fn lantern(g: &mut Grip, p: &Pose, metal: Ramp) {
     // The cage hangs below the fist; the lava lags behind the shake.
+    let lag = p.wind.clamp(-3, 3);
     for s in [-1, 1] {
-        g.line((1, 0), (-3, s * 4), metal[2]);
-        g.line((-3, s * 4), (-6, s * 4), metal[1]);
+        g.line((1, 0), (-2, s * 4), metal[2]);
+        g.line((-2, s * 4), (-4, s * 4), metal[1]);
     }
     g.panel(
         &[
-            (-5, -4),
-            (-8, -6),
-            (-19, -6),
-            (-22, 0),
-            (-19, 6),
-            (-8, 6),
-            (-5, 4),
+            (-3, -4),
+            (-5, -6),
+            (-14, -6),
+            (-17, 0),
+            (-14, 6),
+            (-5, 6),
+            (-3, 4),
         ],
         OBSIDIAN[1],
     );
     g.panel(
-        &[(-18, -4), (-12, -4), (-9, p.wind), (-13, 4), (-18, 4)],
+        &[(-13, -4), (-9, -4), (-6, lag), (-10, 4), (-13, 4)],
         FIRE[0],
     );
-    g.panel(&[(-17, -3), (-11, p.wind), (-16, 3)], FIRE[1]);
-    g.dot((-15, -1), 1, FIRE[2]);
+    g.panel(&[(-12, -3), (-8, lag), (-12, 3)], FIRE[1]);
+    g.dot((-11, -1), 1, FIRE[2]);
     for v in [-5, 5] {
-        g.line((-8, v), (-19, v), metal[1]);
+        g.line((-5, v), (-14, v), metal[1]);
     }
-    for u in [-8, -19] {
+    for u in [-5, -14] {
         g.line((u, -7), (u, 7), metal[1]);
         g.line((u + 1, -7), (u + 1, 5), metal[2]);
     }
@@ -306,14 +362,12 @@ fn quarrel(c: &mut Canvas) {
 
 fn barbed(c: &mut Canvas) {
     field(c, MEMBRANE);
-    c.poly(&[(2, 13), (12, 3), (14, 5), (4, 15)], STEEL[1]);
-    for i in [0, 5] {
-        c.poly(
-            &[(4 + i, 8 - i), (10 + i, 2.max(8 - i)), (4 + i, 13 - i)],
-            RED[2],
-        );
-        c.poly(&[(4 + i, 13 - i), (10 + i, 7 - i), (9 + i, 14 - i)], RED[1]);
-        c.line((4 + i, 8 - i), (10 + i, 7 - i), STEEL[2]);
+    c.line((2, 14), (14, 2), STEEL[2]);
+    c.line((3, 14), (15, 2), STEEL[1]);
+    // Two pairs of hooks turned back along the shaft.
+    for (x, y) in [(15, 2), (10, 7)] {
+        c.poly(&[(x, y), (x - 8, y), (x - 3, y + 2)], RED[2]);
+        c.poly(&[(x, y), (x, y + 8), (x - 2, y + 3)], RED[1]);
     }
 }
 
@@ -395,27 +449,16 @@ fn shower(c: &mut Canvas) {
 
 fn broken(c: &mut Canvas) {
     field(c, OBSIDIAN);
-    c.oval((8, 4), 3, 3, GOLD[1]);
-    c.oval((8, 4), 2, 2, INK);
-    c.rect((3, 4), 11, 2, GOLD[2]);
-    c.rect((3, 13), 11, 2, GOLD[1]);
-    for x in [4, 12] {
-        c.line((x, 5), (x, 13), GOLD[1]);
-    }
-    c.poly(
-        &[
-            (1, 7),
-            (7, 8),
-            (10, 4),
-            (9, 9),
-            (16, 7),
-            (10, 11),
-            (7, 16),
-            (7, 11),
-        ],
-        FIRE[1],
-    );
-    c.line((10, 4), (7, 9), FIRE[2]);
-    c.line((7, 9), (10, 9), FIRE[2]);
-    c.line((10, 9), (7, 14), FIRE[2]);
+    c.oval((7, 3), 2, 2, GOLD[1]);
+    c.oval((7, 3), 1, 1, INK);
+    c.rect((2, 4), 11, 2, GOLD[2]);
+    c.rect((3, 6), 9, 7, FIRE[0]);
+    c.poly(&[(4, 12), (7, 6), (10, 12)], FIRE[1]);
+    // One post is snapped and the lava runs out of the cage.
+    c.rect((3, 6), 1, 7, GOLD[1]);
+    c.rect((11, 6), 1, 2, GOLD[1]);
+    c.rect((2, 13), 7, 2, GOLD[1]);
+    c.poly(&[(8, 10), (12, 10), (16, 14), (16, 16), (9, 16)], FIRE[1]);
+    c.line((8, 11), (12, 11), FIRE[2]);
+    c.line((12, 11), (15, 14), FIRE[2]);
 }

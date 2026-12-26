@@ -159,11 +159,24 @@ pub const GROUP: Group = Group {
 };
 
 fn fangs(g: &mut Grip, p: &Pose, metal: Ramp) {
-    for (hand, side) in [(1, -1), (0, 1)] {
+    let stabbing = (56..62).contains(&p.f);
+    // Lifted to strike, the far hand is hidden by the back.
+    let is_hidden = p.d == 3 && (14..17).contains(&p.f);
+    for hand in [1, 0] {
+        if hand == 1 && is_hidden {
+            continue;
+        }
         g.at = p.hands[hand];
-        g.angle = p.blade + side * if (56..62).contains(&p.f) { 5 } else { 23 };
+        g.angle = match hand {
+            _ if stabbing => p.blade + 5 - 10 * hand as i32,
+            0 if p.d < 2 || (14..17).contains(&p.f) => p.blade - 12,
+            0 => p.blade + 23,
+            // The free fang points away from the face.
+            _ if p.d == 1 && (17..20).contains(&p.f) => 65,
+            _ => [-40, 35, 40, -20, -150][p.d] + p.wind * 2,
+        };
         if p.f == 58 + hand * 2 {
-            g.panel(&[(4, -2), (21, 0), (4, 2)], BONE[2]);
+            g.panel(&[(5, -2), (13, -1), (22, 4), (12, 3), (5, 2)], BONE[2]);
         }
         g.line((-4, 0), (4, 0), RED[1]);
         g.dot((-4, 0), 1, metal[1]);
@@ -176,14 +189,15 @@ fn fangs(g: &mut Grip, p: &Pose, metal: Ramp) {
 
 fn thorn(g: &mut Grip, _: &Pose, metal: Ramp) {
     g.line((-5, 0), (5, 0), PETAL[1]);
-    g.dot((-4, 0), 1, metal[2]);
-    g.panel(&[(3, -2), (18, 0), (3, 2)], TEAL[1]);
-    for side in [-1, 1] {
-        g.panel(&[(7, 0), (6, 4 * side), (12, 0)], TEAL[1]);
-        g.line((3, 0), (4, 4 * side), metal[1]);
+    g.dot((-4, 0), 1, metal[1]);
+    g.panel(&[(3, -2), (19, 0), (3, 2)], TEAL[1]);
+    // Two barbs at different heights, turned back like those of a rose.
+    for (u, side) in [(8, -1), (12, 1)] {
+        g.panel(&[(u, 0), (u - 2, 5 * side), (u + 5, 0)], TEAL[1]);
     }
-    g.line((4, -1), (18, 0), TEAL[2]);
-    g.dot((4, 0), 1, metal[2]);
+    g.line((4, -1), (19, 0), TEAL[2]);
+    g.line((3, -3), (3, 3), metal[1]);
+    g.line((4, -3), (4, 3), metal[1]);
 }
 
 fn shears(g: &mut Grip, p: &Pose, metal: Ramp) {
@@ -193,20 +207,21 @@ fn shears(g: &mut Grip, p: &Pose, metal: Ramp) {
         _ => 5,
     };
     for s in [-1, 1] {
-        g.dot((-2, 3 * s), 3, RED[1]);
-        g.dot((-2, 3 * s), 1, INK);
-        g.panel(&[(0, 4 * s), (5, -2 * s), (17, -gap * s), (6, s)], STEEL[1]);
-        g.line((5, 0), (17, -gap * s), STEEL[2]);
+        // The fingers go through the rings, which stay clear of the face.
+        g.dot((0, 4 * s), 3, RED[1]);
+        g.dot((0, 4 * s), 1, INK);
+        g.panel(&[(2, 4 * s), (7, -2 * s), (19, -gap * s), (8, s)], STEEL[1]);
+        g.line((7, 0), (19, -gap * s), STEEL[2]);
     }
-    g.dot((5, 0), 2, metal[0]);
-    g.dot((5, -1), 1, metal[2]);
+    g.dot((7, 0), 1, metal[1]);
 }
 
 fn bow_angle(p: &Pose) -> i32 {
     if (27..33).contains(&p.f) {
         [80, 28, 0, -28, -52][p.d]
     } else {
-        [-199, -213, -19, -22, -25][p.d]
+        // Leaning, so that neither the limbs nor the string cross the face.
+        [-225, -225, -62, 20, 20][p.d]
     }
 }
 
@@ -221,7 +236,7 @@ fn string(g: &mut Grip, p: &Pose, metal: Ramp, back: i32) {
         let tip = (back, 14 * s);
         let end = g.point(tip);
         g.c.line(end, nock, BONE[1]);
-        g.dot(tip, 1, metal[2]);
+        g.dot(tip, 1, metal[1]);
     }
     if drawing {
         let reach = 13 - (p.f as i32 - 27) * 2;
@@ -248,35 +263,41 @@ fn bone_bow(g: &mut Grip, p: &Pose, metal: Ramp) {
         );
         g.line((-7, 14 * s), (1, 8 * s), BONE[2]);
         g.line((1, 8 * s), (5, 10 * s), BONE[2]);
-        g.dot((0, 5 * s), 2, metal[1]);
-        g.line((-1, 5 * s), (1, 5 * s), metal[2]);
+        g.dot((0, 5 * s), 1, metal[1]);
     }
     string(g, p, metal, -8);
 }
 
 fn hunting_harp(g: &mut Grip, p: &Pose, metal: Ramp) {
-    for (x, y) in [(-8, 13), (-5, 11), (-2, 8)] {
+    // Carried or aimed at who looks, it is foreshortened and leaves the eyes free.
+    let is_shooting = (27..33).contains(&p.f);
+    let (back, strings): (_, &[_]) = match (is_shooting, p.d) {
+        (true, 0) => (-5, &[(-2, 9)]),
+        (false, 0..=2) => (-8, &[(-5, 11), (-2, 8)]),
+        _ => (-11, &[(-8, 13), (-5, 11), (-2, 8)]),
+    };
+    for &(x, y) in strings {
         g.line((x, -13), (x, y), GOLD[1]);
     }
     g.panel(
         &[
-            (-11, -14),
+            (back, -14),
             (3, -16),
             (5, -12),
             (1, -8),
             (2, 6),
             (-3, 12),
-            (-11, 14),
+            (back, 14),
             (-2, 7),
             (-1, -11),
         ],
         TEAL[1],
     );
-    g.line((-10, -14), (3, -16), TEAL[2]);
-    g.line((-10, 14), (1, 6), TEAL[2]);
-    g.dot((3, -13), 2, metal[2]);
+    g.line((back + 1, -14), (3, -16), TEAL[2]);
+    g.line((back + 1, 14), (1, 6), TEAL[2]);
+    g.dot((3, -13), 1, metal[1]);
     g.line((0, -5), (0, 5), metal[1]);
-    string(g, p, metal, -11);
+    string(g, p, metal, back);
 }
 
 fn prick(c: &mut Canvas) {
