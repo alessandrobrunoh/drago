@@ -472,13 +472,13 @@ modificato a ogni fotogramma, altrimenti resta ordinato com'era prima.
 
 ### Memoria durante il gioco
 
-Tutta la grafica sta in quattro immagini larghe 2048 pixel e alte da 224 a 1768:
-personaggi e armi, drago, ambiente, effetti e icone. In totale occupano circa
-30 MB. Bevy tiene solo la copia usata dalla scheda grafica, senza una seconda
+Tutta la grafica sta in cinque immagini larghe 2048 pixel e alte da 284 a 1768:
+personaggi e armi, drago, ambiente, effetti e icone, cavalcature. In totale
+occupano circa 37 MB. Bevy tiene solo la copia usata dalla scheda grafica, senza una seconda
 copia per il codice.
 
 `examples/benchmark.rs` attraversa tutta la mappa e poi affronta il drago con 18
-nemici piccoli, a 1920x1080. Sul Mac M1 ha misurato:
+nemici piccoli, a 1920x1080. Sul Mac M1, prima delle cavalcature, ha misurato:
 
 | Misura | Risultato | Obiettivo |
 |---|---|---|
@@ -839,7 +839,7 @@ Tutti i file sono da creare.
 | `src/settings.rs` | Scelte di chi gioca, lette e salvate in un file di testo | Restano tra una partita e l'altra |
 | `src/audio.rs` | Quale suono parte a ogni evento, volume, musica | I suoni non toccano le regole |
 | `src/render/mod.rs` | Telecamera con ingrandimento intero, scossa, moduli grafici | Pixel tutti della stessa dimensione |
-| `src/render/atlas.rs` | Carica le quattro immagini, tenendo solo la copia per la scheda grafica | Limita la RAM |
+| `src/render/atlas.rs` | Carica le cinque immagini, tenendo solo la copia per la scheda grafica | Limita la RAM |
 | `src/render/frames.rs` | Posizione di ogni fotogramma. Generato da `tools/atlas` | Evita una libreria per leggere file di dati |
 | `src/render/sprites.rs` | Animazioni, specchiatura, arma visibile, barre della vita | Aspetto dei personaggi |
 | `src/render/ground.rs` | Terreno, vegetazione, alberi semitrasparenti davanti al giocatore | Aspetto della mappa |

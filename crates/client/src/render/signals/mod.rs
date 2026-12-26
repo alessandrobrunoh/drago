@@ -87,12 +87,13 @@ impl Plugin for SignalsPlugin {
 
 fn spawn_mesh(
     mut commands: Commands,
+    map: Res<Map>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
     commands.spawn((
         SignalMesh,
-        Mesh2d(meshes.add(Rows::default().into_mesh())),
+        Mesh2d(meshes.add(Rows::new(&map).into_mesh())),
         MeshMaterial2d(materials.add(ColorMaterial {
             alpha_mode: AlphaMode2d::Blend,
             ..default()
@@ -235,7 +236,7 @@ fn draw_signals(
         add_preview(&mut signals, spell.def(), my_place.0, ground, unit);
     }
 
-    let mut rows = Rows::default();
+    let mut rows = Rows::new(&map);
     for signal in &signals {
         rows.push(signal);
     }

@@ -14,7 +14,7 @@ use crate::{
     render::{Drawn, Shake, Zoom, sprites::height},
     settings::Settings,
     state::AppState,
-    world::iso::{LAYER_LABEL, to_screen},
+    world::iso::LAYER_LABEL,
 };
 
 pub(super) fn show_numbers(
@@ -58,7 +58,7 @@ pub(super) fn show_numbers(
             continue;
         };
         let height = height(*kind, is_riding);
-        let feet = to_screen(drawn.0);
+        let feet = stage.map.to_screen(drawn.0);
         let mut delay = 0.0;
         match *event {
             CombatEvent::Healed { .. } => stage.rise(Look::Light, feet, 6),
@@ -70,7 +70,7 @@ pub(super) fn show_numbers(
             } => {
                 let from = characters
                     .get(source)
-                    .map_or(feet, |(drawn, ..)| to_screen(drawn.0));
+                    .map_or(feet, |(drawn, ..)| stage.map.to_screen(drawn.0));
                 delay = flight_time(spell, from, feet);
                 // Arrows and orbs show their own blow when they arrive.
                 if delay == 0.0 {

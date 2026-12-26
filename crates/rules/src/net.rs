@@ -40,8 +40,9 @@ use crate::{
 };
 
 /// Tells this game from any other program that knocks on the same port. What is
-/// sent is compared separately, and refused if client and server differ.
-pub const PROTOCOL: u64 = 0x0D2A_7001;
+/// sent is compared separately, and refused if client and server differ. The
+/// map is not: whoever changes it must change this number too.
+pub const PROTOCOL: u64 = 0x0D2A_7002;
 
 /// Chunks around a player whose content is sent to them. One more than those
 /// that are drawn, so that things exist before they enter the screen.

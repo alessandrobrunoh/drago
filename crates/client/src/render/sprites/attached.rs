@@ -7,7 +7,7 @@ use super::{
     height, view,
 };
 use crate::{
-    actors::ActorKind,
+    actors::{ActorKind, Position},
     combat::{
         damage::{Dead, Health},
         status::Statuses,
@@ -18,18 +18,32 @@ use crate::{
         atlas::{set_color, set_frame},
         frames,
     },
-    world::iso::LAYER_SHADOW,
+    world::{grid::Map, iso::LAYER_SHADOW},
 };
 
-/// Shadows lie under everything, whatever the depth of their owner. An animal
-/// has a larger one.
+type ShadowOwner = (
+    &'static Transform,
+    Option<&'static Position>,
+    Option<&'static ActorKind>,
+    Has<Riding>,
+);
+
+/// Shadows lie under everything, whatever the depth of their owner. On high
+/// ground they stay close to it, or the edge would cover them. An animal has a
+/// larger one.
 pub(super) fn place_shadows(
-    owners: Query<(&Transform, Option<&ActorKind>, Has<Riding>), Without<Shadow>>,
+    map: Res<Map>,
+    owners: Query<ShadowOwner, Without<Shadow>>,
     mut shadows: Query<(&ChildOf, &mut Transform, &mut Sprite, &mut Anchor), With<Shadow>>,
 ) {
     for (owner, mut transform, mut sprite, mut anchor) in &mut shadows {
-        if let Ok((parent, kind, is_riding)) = owners.get(owner.parent()) {
-            transform.translation.z = LAYER_SHADOW - parent.translation.z;
+        if let Ok((parent, position, kind, is_riding)) = owners.get(owner.parent()) {
+            let is_high = position.is_some_and(|at| map.height(at.0) > 0.0);
+            transform.translation.z = if is_high {
+                -0.03
+            } else {
+                LAYER_SHADOW - parent.translation.z
+            };
             if kind == Some(&ActorKind::Player) {
                 let frame = if is_riding {
                     &frames::SHADOW_LARGE[0][0]

@@ -10,15 +10,16 @@ use crate::{
     render::{
         Drawn, Glide,
         atlas::{Atlas, Sheet},
-        frames, snapped,
+        frames, standing,
     },
     ui::SADDLE,
-    world::iso::depth,
+    world::grid::Map,
 };
 
 pub(super) fn dress_characters(
     mut commands: Commands,
     atlas: Res<Atlas>,
+    map: Res<Map>,
     characters: Query<(Entity, &ActorKind, &Position, &Facing), Without<Visual>>,
 ) {
     for (entity, &kind, position, facing) in &characters {
@@ -35,7 +36,7 @@ pub(super) fn dress_characters(
                 Glide::still(position.0),
                 Drawn(position.0),
                 atlas.sprite(sheet, frame_of(kind, 0, 0)),
-                Transform::from_translation(snapped(position.0).extend(depth(position.0))),
+                standing(&map, position.0),
             ))
             .with_children(|parts| {
                 parts.spawn((Shadow, atlas.sprite(Sheet::Environment, shadow)));

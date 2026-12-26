@@ -6,7 +6,7 @@ use super::{Order, Player};
 use crate::{
     actors::{Body, Facing, Mover, Position},
     combat::{
-        cast::{Aim, CastRequest, Casting, Cooldowns},
+        cast::{Aim, CastRequest, Casting, Cooldowns, is_walled},
         damage::Dead,
         definition::{SpellDef, Targeting},
         spells::SpellId,
@@ -102,7 +102,13 @@ pub(in crate::actors) fn follow_orders(
             continue;
         };
 
-        if position.0.distance(target) > reach {
+        // Hands do not go up or down a cliff either.
+        let is_out_of_reach = position.0.distance(target) > reach
+            || match attack {
+                Some((spell, _)) => is_walled(&map, spell.def(), position.0, target),
+                None => map.has_barrier(position.0, target),
+            };
+        if is_out_of_reach {
             let is_going = mover
                 .destination()
                 .is_some_and(|end| end.distance(target) < reach.min(1.6));

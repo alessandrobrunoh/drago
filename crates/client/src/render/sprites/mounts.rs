@@ -9,9 +9,9 @@ use crate::{
     mounts::Parked,
     render::{
         atlas::{Atlas, Frame, Sheet, set_frame},
-        frames, snapped,
+        frames, standing,
     },
-    world::iso::depth,
+    world::grid::Map,
 };
 
 /// Frames of an animal without its rider.
@@ -28,14 +28,16 @@ pub(super) struct Waiting {
 pub(super) fn dress_animals(
     mut commands: Commands,
     atlas: Res<Atlas>,
+    map: Res<Map>,
     animals: Query<(Entity, &Parked, &Position, &Facing), Without<Waiting>>,
 ) {
     for (entity, parked, at, facing) in &animals {
         let Some(strip) = frames::mount(parked.0) else {
             continue;
         };
+        let mut place = standing(&map, at.0);
         // Its player gets off in front of it.
-        let layer = depth(at.0) - 0.05;
+        place.translation.z -= 0.05;
         commands
             .entity(entity)
             .insert((
@@ -45,7 +47,7 @@ pub(super) fn dress_animals(
                     clock: 0.0,
                 },
                 atlas.sprite(Sheet::Mounts, &strip[0]),
-                Transform::from_translation(snapped(at.0).extend(layer)),
+                place,
             ))
             .with_child((
                 Shadow,

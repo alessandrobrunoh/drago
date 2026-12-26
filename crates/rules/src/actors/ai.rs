@@ -3,11 +3,14 @@
 use bevy::prelude::*;
 
 use super::{Body, Player, Position};
-use crate::combat::{
-    cast::{Aim, Cooldowns},
-    damage::{Dead, Health},
-    definition::{EffectKind, Side, Targeting},
-    spells::SpellId,
+use crate::{
+    combat::{
+        cast::{Aim, Cooldowns, is_walled},
+        damage::{Dead, Health},
+        definition::{EffectKind, Side, Targeting},
+        spells::SpellId,
+    },
+    world::grid::Map,
 };
 
 /// Allies below this share of health deserve a healing spell.
@@ -58,6 +61,7 @@ pub fn nearest<'a>(from: Vec2, seen: impl IntoIterator<Item = &'a Seen>) -> Opti
 
 /// First spell of the list that is ready and useful right now.
 pub fn choose_spell(
+    map: &Map,
     spells: &[SpellId],
     from: Vec2,
     cooldowns: &Cooldowns,
@@ -67,6 +71,7 @@ pub fn choose_spell(
     spells
         .iter()
         .filter(|spell| cooldowns.is_ready(**spell))
+        .filter(|spell| !is_walled(map, spell.def(), from, foe.position))
         .find_map(|&spell| Some((spell, aim(spell, from, foe, allies)?)))
 }
 
@@ -106,11 +111,12 @@ fn aim(spell: SpellId, from: Vec2, foe: Seen, allies: &[Seen]) -> Option<Aim> {
 }
 
 /// Distance from which at least one hostile spell of the list can be cast.
-pub fn fighting_distance(spells: &[SpellId]) -> f32 {
+/// `None` when a cliff is in the way of them all.
+pub fn fighting_distance(map: &Map, spells: &[SpellId], from: Vec2, foe: Vec2) -> Option<f32> {
     spells
         .iter()
         .map(|spell| spell.def())
-        .filter(|def| def.affects(Side::Hostile))
-        .map(|def| def.reach() * SAFE_REACH)
-        .fold(1.5, f32::max)
+        .filter(|def| def.affects(Side::Hostile) && !is_walled(map, def, from, foe))
+        .map(|def| (def.reach() * SAFE_REACH).max(1.5))
+        .reduce(f32::max)
 }
