@@ -189,6 +189,21 @@ impl Coming<'_> {
         });
     }
 
+    /// What the caster still has to move before a step, or the area would be shown
+    /// where it leaves instead of where it arrives.
+    fn ahead(&self, step_at: f32, is_casting: bool) -> Vec2 {
+        let way = self.aim.direction;
+        match self.def.motion {
+            Some(Motion::Blink { distance }) if is_casting => way * distance,
+            Some(Motion::Dash { distance, time }) => {
+                let traveled = (self.caster - self.aim.origin).dot(way).max(0.0);
+                let planned = distance * (step_at / time).min(1.0);
+                way * (planned - traveled).max(0.0)
+            }
+            _ => Vec2::ZERO,
+        }
+    }
+
     fn areas(&self, is_casting: bool, mut add: impl FnMut(Area, f32)) {
         paths(
             self.def,
@@ -205,7 +220,8 @@ impl Coming<'_> {
             if step.shape == Shape::Contact {
                 continue;
             }
-            let mut area = step_area(self.def, step, self.aim, self.caster, self.unit);
+            let caster = self.caster + self.ahead(step.at, is_casting);
+            let mut area = step_area(self.def, step, self.aim, caster, self.unit);
             if area.shape == Shape::Unit {
                 area.shape = Shape::Circle { radius: RING };
             }
