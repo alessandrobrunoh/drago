@@ -33,7 +33,8 @@ impl Health {
 #[derive(Component, Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct Dead;
 
-/// The character ignores hostile effects, like the dragon seen from outside its arena.
+/// The character ignores hostile effects, like the dragon seen from outside its
+/// arena, or a player in the city.
 #[derive(Component, Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct Shielded;
 

@@ -7,7 +7,7 @@ use bevy_replicon::prelude::Replicated;
 use super::{
     action,
     cast::{ActiveSpell, CombatEvent, LockedAim},
-    definition::{Delivery, Shape, SpellDef, Step},
+    definition::{Delivery, Shape, Side, SpellDef, Step},
     effects::Field,
     shapes::{Area, contact},
     spells::SpellId,
@@ -130,7 +130,7 @@ pub(super) fn fly(
                     .into_iter()
                     .filter_map(|(who, side)| {
                         if !def.affects(side)
-                            || field.is_shielded(who)
+                            || (side == Side::Hostile && field.is_shielded(who))
                             || (pierces && missile.struck.contains(&who))
                             || field.health(who)? <= 0.0
                         {

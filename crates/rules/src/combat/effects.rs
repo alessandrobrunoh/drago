@@ -20,6 +20,7 @@ use super::{
 use crate::{
     actors::{Allegiance, Body, Facing, Faction, Position, Stance, side_of},
     mounts::Riding,
+    world::grid::Map,
 };
 
 /// Seconds in which a wall throws back who walks into it.
@@ -46,8 +47,11 @@ pub struct Strike {
     pub from: Vec2,
     /// Missing when the author is no longer there.
     own: Option<Stance>,
-    /// Nobody fights from inside their own base.
+    /// Nobody fights from inside their own base, or from the city.
     is_harmless: bool,
+    /// From the city one can help only who is there too: nobody can hit a healer
+    /// who stands inside.
+    is_from_city: bool,
     school: School,
     damage: f32,
     healing: f32,
@@ -96,6 +100,7 @@ pub struct Field<'w, 's> {
     commands: Commands<'w, 's>,
     events: MessageWriter<'w, CombatEvent>,
     blows: MessageWriter<'w, Blow>,
+    map: Res<'w, Map>,
 }
 
 impl Field<'_, '_> {
@@ -135,7 +140,21 @@ impl Field<'_, '_> {
 
     /// Whether the character ignores what enemies do.
     pub fn is_shielded(&self, who: Entity) -> bool {
-        self.characters.get(who).is_ok_and(|it| it.is_shielded)
+        self.characters.get(who).is_ok_and(|it| it.is_shielded) || self.is_in_city(who)
+    }
+
+    /// Where the character stands at this moment. [`Shielded`] would come one
+    /// step late for who crosses the border with a dash or a push.
+    fn is_in_city(&self, who: Entity) -> bool {
+        self.position(who).is_some_and(|at| self.map.is_safe(at))
+    }
+
+    /// Whether a blow can do something to a character.
+    fn reaches(&self, strike: &Strike, who: Entity, side: Side) -> bool {
+        match side {
+            Side::Hostile => !strike.is_harmless && !self.is_shielded(who),
+            Side::Allied => !strike.is_from_city || self.is_in_city(who),
+        }
     }
 
     pub fn face(&mut self, who: Entity, direction: Vec2) {
@@ -181,13 +200,15 @@ impl Field<'_, '_> {
         let character = self.characters.get(author).ok()?;
         let own = Stance::from(character.stance);
         let (sheet, statuses) = (character.sheet, character.statuses);
+        let is_from_city = self.map.is_safe(character.position.0);
         Some(Strike {
             author,
             cause,
             cast,
             from: character.position.0,
             own: Some(own),
-            is_harmless: character.is_shielded && own.is_in_battle(),
+            is_harmless: is_from_city || (character.is_shielded && own.is_in_battle()),
+            is_from_city,
             school: school.unwrap_or(School::Physical),
             damage: Stat::Damage.now(sheet, statuses),
             healing: Stat::Healing.now(sheet, statuses),
@@ -246,9 +267,8 @@ impl Field<'_, '_> {
             .iter()
             .copied()
             .filter(|(who, side)| {
-                let is_safe = strike.is_harmless || self.is_shielded(*who);
                 self.health(*who).is_some_and(|health| health > 0.0)
-                    && (*side == Side::Allied || !is_safe)
+                    && self.reaches(strike, *who, *side)
                     && effects.iter().any(|effect| effect.side == *side)
             })
             .collect();
@@ -287,7 +307,7 @@ impl Field<'_, '_> {
         let Some(side) = strike.own.and_then(|own| self.side(own, who)) else {
             return;
         };
-        if side == Side::Hostile && (strike.is_harmless || self.is_shielded(who)) {
+        if !self.reaches(strike, who, side) {
             return;
         }
         let toll = self.apply(strike, who, effect, None);
@@ -356,7 +376,10 @@ impl Field<'_, '_> {
             cast: 0,
             from: Vec2::ZERO,
             own: self.stance(tick.author),
-            is_harmless: false,
+            // A base does not stop what its people did before entering it.
+            is_harmless: self.is_in_city(tick.author),
+            // Who received a buff keeps it, wherever both of them go.
+            is_from_city: false,
             school: tick.def.school.unwrap_or(School::Magic),
             // The levels already have the strength of their author.
             damage: 1.0,
@@ -365,7 +388,7 @@ impl Field<'_, '_> {
             burst: None,
             escalation: 1.0,
         };
-        if tick.damage > 0.0 && !self.is_shielded(who) {
+        if tick.damage > 0.0 && self.reaches(&strike, who, Side::Hostile) {
             let lost = self.damage(&strike, who, tick.damage);
             let toll = Toll {
                 lost,

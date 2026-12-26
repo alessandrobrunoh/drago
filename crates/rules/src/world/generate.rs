@@ -25,7 +25,8 @@ const RING: f32 = 4.0;
 const EXIT_WIDTH: f32 = 5.0;
 /// Directions of the exits from the arena center: the trail and next to the chest.
 const EXIT_ANGLES: [f32; 2] = [PI, -0.75];
-const TRAIL_WIDTH: f32 = 1.9;
+/// On each side of its middle.
+pub(super) const TRAIL_WIDTH: f32 = 1.9;
 const TRAIL_BENDS: f32 = 150.0;
 const CAMP_SPACING: i32 = 24;
 

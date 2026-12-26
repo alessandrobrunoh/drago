@@ -1,5 +1,5 @@
-//! The generated map with its high ground, the isometric conversions and the
-//! active chunks.
+//! The generated map with its high ground, the isometric conversions, the active
+//! chunks and the safe zone of the city.
 
 use bevy::prelude::*;
 
@@ -16,7 +16,7 @@ pub mod pathfinding;
 pub mod random;
 pub mod sources;
 
-use crate::GameSet;
+use crate::{GameSet, actors::movement};
 
 pub struct WorldPlugin;
 
@@ -26,7 +26,12 @@ impl Plugin for WorldPlugin {
             .add_message::<chunks::ChunkChanged>()
             .add_systems(
                 FixedUpdate,
-                chunks::update_active_chunks.in_set(GameSet::World),
+                (
+                    chunks::update_active_chunks.in_set(GameSet::World),
+                    city::guard_city
+                        .in_set(GameSet::Move)
+                        .after(movement::separate),
+                ),
             );
     }
 }

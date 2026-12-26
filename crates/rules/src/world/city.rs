@@ -8,11 +8,15 @@
 use bevy::prelude::*;
 
 use super::{
+    generate::TRAIL_WIDTH,
     grid::{Ground, Map, Prop, Zone, tile_center, tile_of},
     heights::square,
     sources::{grows_giant, has_vein},
 };
 use crate::{
+    actors::{Player, Position},
+    battle::Team,
+    combat::damage::Shielded,
     config::CITY_RADIUS,
     items::catalog::{NpcId, Source},
 };
@@ -25,7 +29,8 @@ const GATE_WIDTH: f32 = 5.0;
 const VEINS: usize = 5;
 /// Ring outside the palisade where they are.
 const FIELD: std::ops::Range<f32> = 16.5..19.0;
-/// Ground in front of a gate, on each side of its middle, where nothing grows.
+/// Ground in front of a gate, on each side of its middle, without trees and
+/// rocks.
 const WAY_OUT: f32 = 3.5;
 
 /// A square of three tiles that nobody can enter.
@@ -126,6 +131,26 @@ fn is_in_front_of_a_gate(offset: Vec2, half_width: f32) -> bool {
         .any(|way| offset.dot(*way) > 0.0 && offset.perp_dot(*way).abs() < half_width)
 }
 
+/// The city protects who is inside. During a battle the bases do: whoever has a
+/// [`Team`] is not touched here.
+pub(super) fn guard_city(
+    mut commands: Commands,
+    map: Res<Map>,
+    players: Query<(Entity, &Position, Has<Shielded>), (With<Player>, Without<Team>)>,
+) {
+    let Some(city) = map.city else {
+        return;
+    };
+    for (entity, position, is_shielded) in &players {
+        let is_safe = city.contains(position.0);
+        if is_safe && !is_shielded {
+            commands.entity(entity).insert(Shielded);
+        } else if !is_safe && is_shielded {
+            commands.entity(entity).remove::<Shielded>();
+        }
+    }
+}
+
 /// Builds the city around the starting point. The rest of the map does not
 /// change.
 pub(super) fn build(map: &mut Map) {
@@ -133,7 +158,7 @@ pub(super) fn build(map: &mut Map) {
     let middle = tile_of(city.center);
     let tiles: Vec<IVec2> = square(CITY_RADIUS.ceil() as i32)
         .map(|offset| middle + offset)
-        .filter(|at| tile_center(*at).distance(city.center) <= CITY_RADIUS)
+        .filter(|at| city.contains(tile_center(*at)))
         .collect();
     let is_solid = |at: IVec2| {
         city.has_palisade(at)
@@ -154,14 +179,77 @@ pub(super) fn build(map: &mut Map) {
             tile.block();
         }
     }
-    plant(map, &city, &tiles);
+    let mut outside = tiles;
+    outside.retain(|at| !city.is_paved(*at));
+    lead_trail(map, &city, &outside);
+    thin_out(map, &city, &outside);
+    plant(map, &city, &outside);
     map.city = Some(city);
+}
+
+/// Brings the trail to its gate. It leaves the start in any direction, and would
+/// end against the palisade.
+fn lead_trail(map: &mut Map, city: &City, outside: &[IVec2]) {
+    const PARTS: i32 = 20;
+    let border: Vec<Vec2> = outside
+        .iter()
+        .filter(|at| {
+            map.tile(**at)
+                .is_some_and(|tile| tile.ground() == Ground::Path)
+        })
+        .map(|at| tile_center(*at) - city.center)
+        .filter(|offset| offset.length() > CITY_RADIUS - 1.0)
+        .collect();
+    if border.is_empty() {
+        return;
+    }
+    // From there on the trail stays where it was.
+    let crossing = border.iter().sum::<Vec2>() / border.len() as f32;
+    // It goes around the palisade while it moves away from it.
+    let way: Vec<Vec2> = (0..=PARTS)
+        .map(|part| {
+            let share = part as f32 / PARTS as f32;
+            Vec2::from_angle(crossing.to_angle() * share) * PALISADE.lerp(CITY_RADIUS, share)
+        })
+        .collect();
+    for at in outside {
+        let offset = tile_center(*at) - city.center;
+        let is_trail = way.iter().any(|spot| spot.distance(offset) <= TRAIL_WIDTH);
+        let Some(tile) = map.tile_mut(*at) else {
+            continue;
+        };
+        if is_trail {
+            tile.set_ground(Ground::Path);
+            tile.set_prop(None);
+        } else {
+            tile.set_ground(Ground::Wild);
+        }
+    }
+}
+
+/// Takes away the trees and rocks in front of the gates, and those that touch
+/// each other or the palisade: no free tile stays closed among them.
+fn thin_out(map: &mut Map, city: &City, outside: &[IVec2]) {
+    for at in outside {
+        if map.is_walkable(*at) {
+            continue;
+        }
+        let is_crowded = square(1)
+            .filter(|step| *step != IVec2::ZERO)
+            .any(|step| !map.is_walkable(*at + step));
+        let offset = tile_center(*at) - city.center;
+        if (is_crowded || is_in_front_of_a_gate(offset, WAY_OUT))
+            && let Some(tile) = map.tile_mut(*at)
+        {
+            tile.set_prop(None);
+        }
+    }
 }
 
 /// Trees and rocks of the first tier outside the gate of the trail, so that
 /// nobody starts by looking for them.
-fn plant(map: &mut Map, city: &City, tiles: &[IVec2]) {
-    let field: Vec<IVec2> = tiles
+fn plant(map: &mut Map, city: &City, outside: &[IVec2]) {
+    let field: Vec<IVec2> = outside
         .iter()
         .copied()
         .filter(|at| {
@@ -169,6 +257,9 @@ fn plant(map: &mut Map, city: &City, tiles: &[IVec2]) {
             offset.x > 0.0
                 && FIELD.contains(&offset.length())
                 && !is_in_front_of_a_gate(offset, WAY_OUT)
+                // What is around each one is cleared, and the rest of the world
+                // must not change.
+                && square(1).all(|step| city.contains(tile_center(*at + step)))
                 && map
                     .tile(*at)
                     .is_some_and(|tile| tile.ground() == Ground::Wild)
@@ -191,9 +282,18 @@ fn plant(map: &mut Map, city: &City, tiles: &[IVec2]) {
             let best = field
                 .iter()
                 .copied()
-                .filter(|at| suits(*at) && room(*at) > 2)
+                // Never side by side: there is always a way to each of them.
+                .filter(|at| suits(*at) && room(*at) > 1)
                 .max_by_key(|at| (room(*at), at.x, at.y));
             let Some(at) = best else { break };
+            for near in square(1).map(|step| at + step) {
+                if !planted.contains(&near)
+                    && !map.is_walkable(near)
+                    && let Some(tile) = map.tile_mut(near)
+                {
+                    tile.set_prop(None);
+                }
+            }
             if let Some(tile) = map.tile_mut(at) {
                 tile.set_zone(Zone::Meadow);
                 tile.set_prop(Some(match source {
