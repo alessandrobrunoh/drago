@@ -10,6 +10,7 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Stone,
-    steps = [hit(circle(2.0), &[damage(40.0)])],
+    // On landing.
+    steps = [hit(circle(2.0), &[damage(40.0)]).after(0.3)],
 )]
 pub struct Vault {}
