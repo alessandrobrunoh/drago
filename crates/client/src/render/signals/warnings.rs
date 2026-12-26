@@ -11,6 +11,7 @@ use crate::{
         definition::{Motion, Shape, Side, SpellDef, Targeting},
         projectile,
         shapes::Area,
+        shove::arrival,
     },
     config::{BASE_RADIUS, CITY_RADIUS, TOWER_RADIUS},
     render::battle::team_light,
@@ -116,6 +117,8 @@ pub(super) struct Coming<'a> {
     pub(super) next_step: usize,
     /// Seconds from the end of the cast, negative while casting.
     pub(super) elapsed: f32,
+    /// Where a jump will end, when it is known: shown by the preview.
+    pub(super) arrival: Option<Vec2>,
 }
 
 /// Before release the aim describes the whole fan; afterwards each missile
@@ -125,6 +128,7 @@ fn paths(
     aim: &LockedAim,
     caster: Vec2,
     flight_time: Option<f32>,
+    knows_arrival: bool,
     mut add: impl FnMut(Area),
 ) {
     if let Some((speed, width)) = projectile::flight(def) {
@@ -149,7 +153,7 @@ fn paths(
     }
     let radius = ActorKind::Player.def().radius;
     match def.motion {
-        Some(Motion::Blink { distance }) if flight_time.is_none() => {
+        Some(Motion::Blink { distance }) if flight_time.is_none() && !knows_arrival => {
             add(circle(caster + aim.direction * distance, radius));
         }
         Some(Motion::Dash { distance, .. }) => {
@@ -210,8 +214,12 @@ impl Coming<'_> {
             self.aim,
             self.caster,
             (!is_casting).then_some(self.elapsed),
+            self.arrival.is_some(),
             |area| add(area, 0.0),
         );
+        if let Some(at) = self.arrival {
+            add(circle(at, ActorKind::Player.def().radius), 0.0);
+        }
         // A wave lights the ground on its own, without what is sheltered from it:
         // see `render/dungeons/dead_dragon.rs`.
         if projectile::flight(self.def).is_some() || projectile::front(self.def, 0.0).is_some() {
@@ -222,7 +230,9 @@ impl Coming<'_> {
             if step.shape == Shape::Contact {
                 continue;
             }
-            let caster = self.caster + self.ahead(step.at, is_casting);
+            let caster = self
+                .arrival
+                .unwrap_or_else(|| self.caster + self.ahead(step.at, is_casting));
             let mut area = step_area(self.def, step, self.aim, caster, self.unit);
             if area.shape == Shape::Unit {
                 area.shape = Shape::Circle { radius: RING };
@@ -253,6 +263,8 @@ pub(super) fn add_preview(
     point: Vec2,
     unit: Option<Vec2>,
     anchor: Option<Vec2>,
+    // What a jump needs to find where it ends.
+    jumper: Option<(&Map, Vec2)>,
 ) {
     if def.range > 0.0 && def.targeting != Targeting::Direction {
         signals.push(Signal {
@@ -279,10 +291,11 @@ pub(super) fn add_preview(
     }
     // With two points, the mouse only turns the area once the first is chosen.
     let anchor = anchor.filter(|_| def.targeting == Targeting::TwoPoints);
+    let facing = jumper.map_or(Vec2::X, |(_, facing)| facing);
     let aim = lock_aim(
         def,
         from,
-        Vec2::X,
+        facing,
         Aim {
             point: anchor.unwrap_or(point),
             second_point: anchor.map(|_| point),
@@ -296,6 +309,10 @@ pub(super) fn add_preview(
         unit: from,
         next_step: 0,
         elapsed: -def.cast_time,
+        arrival: def
+            .motion
+            .zip(jumper)
+            .and_then(|(motion, (map, facing))| arrival(map, from, aim.direction, facing, motion)),
     };
     preview.areas(true, |area, _| {
         signals.push(Signal {

@@ -155,8 +155,7 @@ impl Pointer {
     ///
     /// Who is right under the mouse comes first, then the selected character if
     /// the spell is for its side, then whatever the mouse is near.
-    pub fn aim(&self, spell: SpellId) -> Result<Aim, Notice> {
-        let def = spell.def();
+    pub fn aim(&self, def: &SpellDef) -> Result<Aim, Notice> {
         let ground = self.ground.unwrap_or_default();
         let Targeting::Unit(side) = def.targeting else {
             return Ok(Aim {
@@ -215,6 +214,11 @@ impl Pointer {
             .map(|chosen| chosen.at)
     }
 
+    /// Where the person whose name is under the mouse stands.
+    pub fn named_point(&self) -> Option<Vec2> {
+        self.named.map(|named| named.at)
+    }
+
     /// The mouse is on a name in the window of the party: it counts as the mouse
     /// on that person.
     fn point_at_name(&mut self, targets: &Targets, name: &str) {
@@ -232,8 +236,8 @@ impl Pointer {
 }
 
 /// Where a spell cast on oneself goes, if it can.
-fn aim_at_oneself(spell: SpellId, me: Entity, at: Vec2) -> Result<Aim, Notice> {
-    let unit = match spell.def().targeting {
+fn aim_at_oneself(def: &SpellDef, me: Entity, at: Vec2) -> Result<Aim, Notice> {
+    let unit = match def.targeting {
         Targeting::Caster | Targeting::Ground | Targeting::TwoPoints => None,
         Targeting::Unit(Side::Allied) => Some(me),
         Targeting::Unit(Side::Hostile) | Targeting::Direction => {
@@ -249,8 +253,8 @@ fn aim_at_oneself(spell: SpellId, me: Entity, at: Vec2) -> Result<Aim, Notice> {
 
 /// The area of a spell drawn with two points starts from the first one, when it
 /// is already chosen, and looks towards where it would go now.
-fn anchored(spell: SpellId, aim: Result<Aim, Notice>, anchor: Option<Vec2>) -> Result<Aim, Notice> {
-    let first = anchor.filter(|_| spell.def().targeting == Targeting::TwoPoints);
+fn anchored(def: &SpellDef, aim: Result<Aim, Notice>, anchor: Option<Vec2>) -> Result<Aim, Notice> {
+    let first = anchor.filter(|_| def.targeting == Targeting::TwoPoints);
     aim.map(|aim| match first {
         Some(first) => Aim {
             point: first,
@@ -690,6 +694,7 @@ fn use_spells(
         }
     }
     let is_for_me = keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]);
+    let rune = inventory.weapon_rune(is_riding);
     for key in SpellKey::ALL {
         let code = settings.keys.of(Action::Spell(key));
         let spell = inventory.spell(key, is_riding);
@@ -702,22 +707,24 @@ fn use_spells(
                 }));
                 continue;
             };
-            let on_me = is_for_me.then(|| aim_at_oneself(spell, me, my_place.0));
+            let def = spell.runic_def(rune);
+            let on_me = is_for_me.then(|| aim_at_oneself(def, me, my_place.0));
             if let Some(Err(notice)) = on_me {
                 notices.write(notice);
                 continue;
             }
-            let targeting = spell.def().targeting;
+            let targeting = def.targeting;
             let two_points = targeting == Targeting::TwoPoints;
             // Aimed with two points, casting at once takes a second press.
             let starts_now = on_me.is_some()
                 || targeting == Targeting::Caster
                 || settings.cast_mode == CastMode::Click
                     && (!two_points || aiming.0 == Some(spell) && anchor.0.is_some());
-            let mut ready = cast::check(spell, cooldowns, Some(mana), statuses, shove);
+            let mut ready = cast::check(spell, rune, cooldowns, Some(mana), statuses, shove);
             if ready == Err(Refusal::Cooldown) && cooldowns.remaining(spell) <= CAST_BUFFER {
                 // Ignore only the cooldown, not the mana check that follows it.
-                ready = cast::check(spell, &Cooldowns::default(), Some(mana), statuses, shove);
+                let ready_keys = Cooldowns::default();
+                ready = cast::check(spell, rune, &ready_keys, Some(mana), statuses, shove);
             }
             if is_shielded && is_in_battle {
                 notices.write(Notice("Esci dalla base per lanciare le spell"));
@@ -725,7 +732,7 @@ fn use_spells(
                 notices.write(Notice(reason.text()));
             } else if starts_now {
                 aiming.0 = None;
-                let aim = on_me.unwrap_or_else(|| anchored(spell, pointer.aim(spell), anchor.0));
+                let aim = on_me.unwrap_or_else(|| anchored(def, pointer.aim(def), anchor.0));
                 cast(spell, aim, &mut commands, &mut notices);
             } else {
                 aiming.0 = Some(spell);
@@ -742,7 +749,8 @@ fn use_spells(
             && aiming.0 == Some(spell)
         {
             aiming.0 = None;
-            let aim = anchored(spell, pointer.aim(spell), anchor.0);
+            let def = spell.runic_def(rune);
+            let aim = anchored(def, pointer.aim(def), anchor.0);
             cast(spell, aim, &mut commands, &mut notices);
         }
     }
@@ -913,7 +921,16 @@ fn use_mouse(
     map: Res<Map>,
     pointer: Res<Pointer>,
     (chest, fixtures): (Res<Chest>, Query<(&Fixture, Option<&DungeonChest>)>),
-    player: Single<(&Inventory, Has<Dead>, Has<AtChest>, Has<InCombat>), With<LocalPlayer>>,
+    player: Single<
+        (
+            &Inventory,
+            Has<Dead>,
+            Has<AtChest>,
+            Has<InCombat>,
+            Has<Riding>,
+        ),
+        With<LocalPlayer>,
+    >,
     owner: Option<MountOwner>,
     (mut aiming, mut anchor): (ResMut<Aiming>, ResMut<Anchor>),
     (mut selection, mut tracked): (ResMut<Selection>, ResMut<Tracked>),
@@ -922,7 +939,7 @@ fn use_mouse(
     mut notices: MessageWriter<Notice>,
     mut clicks: MessageWriter<Clicked>,
 ) {
-    let (inventory, is_dead, is_at_chest, is_fighting) = *player;
+    let (inventory, is_dead, is_at_chest, is_fighting, is_riding) = *player;
     if is_dead || !buttons.pressed(MouseButton::Right) {
         held.is_walking = false;
     }
@@ -947,11 +964,12 @@ fn use_mouse(
             return;
         }
         if left {
-            if spell.def().targeting == Targeting::TwoPoints && anchor.0.is_none() {
+            let def = spell.runic_def(inventory.weapon_rune(is_riding));
+            if def.targeting == Targeting::TwoPoints && anchor.0.is_none() {
                 anchor.0 = Some(ground);
                 return;
             }
-            let aim = anchored(spell, pointer.aim(spell), anchor.0);
+            let aim = anchored(def, pointer.aim(def), anchor.0);
             if aim.is_ok() {
                 aiming.0 = None;
             }

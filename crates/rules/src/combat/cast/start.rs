@@ -151,7 +151,7 @@ pub(in crate::combat) fn start_casts(
             continue;
         };
         if (own.is_in_battle() && field.is_shielded(caster))
-            || check(spell, &cooldowns, mana.as_ref(), statuses, shove).is_err()
+            || check(spell, rune, &cooldowns, mana.as_ref(), statuses, shove).is_err()
         {
             continue;
         }
@@ -240,7 +240,7 @@ pub(in crate::combat) fn start_casts(
             elapsed: 0.0,
         };
         if def.is_instant() {
-            cooldowns.start(spell);
+            cooldowns.start(spell, rune);
             let source = if riding {
                 None
             } else {
@@ -275,7 +275,7 @@ fn release(
     if def.mana > 0.0
         && let Ok(mut mana) = set.p1().get_mut(caster)
     {
-        mana.pay(spell);
+        mana.pay(def);
     }
     let cast = count.next();
     let mut field = set.p0();
@@ -443,7 +443,7 @@ pub(in crate::combat) fn progress_casts(
         if dead {
             continue;
         }
-        cooldowns.start(spell);
+        cooldowns.start(spell, rune);
         if interrupted {
             field.tell(CombatEvent::Interrupted {
                 caster,

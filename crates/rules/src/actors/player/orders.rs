@@ -76,6 +76,8 @@ pub(crate) fn follow_orders(
     {
         let entity = own.0;
         let is_riding = riding.is_some();
+        // What a runic spell does depends on the rune of the weapon.
+        let rune = inventory.weapon_rune(is_riding);
         auto.target = match *order {
             Order::Attack(unit) if arms.0.is_some() => Some(unit),
             _ => None,
@@ -89,7 +91,7 @@ pub(crate) fn follow_orders(
                 .get(unit)
                 .ok()
                 .filter(|_| cooldowns.is_ready(spell) && inventory.knows(spell, is_riding))
-                .map(|(_, target, body)| (target.0, spell.def().range + body.0)),
+                .map(|(_, target, body)| (target.0, spell.runic_def(rune).range + body.0)),
             Order::Attack(unit) => characters
                 .get(unit)
                 .ok()
@@ -132,7 +134,9 @@ pub(crate) fn follow_orders(
         // Hands do not go up or down a cliff either.
         let is_out_of_reach = position.0.distance(target) > reach
             || match *order {
-                Order::Cast { spell, .. } => is_walled(&map, spell.def(), position.0, target),
+                Order::Cast { spell, .. } => {
+                    is_walled(&map, spell.runic_def(rune), position.0, target)
+                }
                 Order::Attack(_) if arms.0.is_some_and(|attack| !attack.is_close()) => false,
                 _ => map.has_barrier(position.0, target),
             };

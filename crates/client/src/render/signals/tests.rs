@@ -90,6 +90,7 @@ fn warnings_match_every_spell() {
             unit: point,
             next_step: 0,
             elapsed: -def.cast_time,
+            arrival: None,
         };
         let mut warnings = Vec::new();
         coming.add(&mut warnings, false, true);
@@ -161,7 +162,7 @@ fn warnings_match_every_spell() {
 fn fan_splits_once_and_each_missile_warns_only_ahead() {
     let def = SpellId::TripleArrow.def();
     let mut preview = Vec::new();
-    add_preview(&mut preview, def, Vec2::ZERO, Vec2::X, None, None);
+    add_preview(&mut preview, def, Vec2::ZERO, Vec2::X, None, None, None);
     assert_eq!(preview.len(), 3);
     let (speed, width) = projectile::flight(def).unwrap();
     for signal in preview {
@@ -179,6 +180,7 @@ fn fan_splits_once_and_each_missile_warns_only_ahead() {
             unit: Vec2::X,
             next_step: def.steps.len(),
             elapsed: 0.1,
+            arrival: None,
         };
         let mut warnings = Vec::new();
         coming.add(&mut warnings, false, false);

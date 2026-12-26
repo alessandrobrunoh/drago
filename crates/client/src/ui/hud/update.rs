@@ -148,9 +148,10 @@ pub(super) fn update_spells(
     mut times: Query<(&SpellTime, &mut Text)>,
 ) {
     let (inventory, cooldowns, mana, statuses, shove, is_riding) = *player;
+    let rune = inventory.weapon_rune(is_riding);
     let blocked = SpellKey::ALL.map(|key| {
         let spell = inventory.spell(key, is_riding)?;
-        let refusal = cast::check(spell, cooldowns, Some(mana), statuses, shove).err()?;
+        let refusal = cast::check(spell, rune, cooldowns, Some(mana), statuses, shove).err()?;
         let status = statuses.iter().find(|status| match refusal {
             Refusal::Stunned => status.def.stun,
             Refusal::Silenced => status.def.silence,
@@ -175,7 +176,7 @@ pub(super) fn update_spells(
         }
         let color = if blocked[icon.0 as usize].is_some() {
             Color::srgb(0.28, 0.28, 0.28)
-        } else if spell.is_some_and(|spell| !mana.affords(spell)) {
+        } else if spell.is_some_and(|spell| !mana.affords(spell.runic_def(rune))) {
             NO_MANA
         } else {
             Color::WHITE

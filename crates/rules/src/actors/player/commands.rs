@@ -250,7 +250,7 @@ pub(crate) fn handle_commands(
                     continue;
                 };
                 if inventory.knows(spell, is_riding)
-                    && mana.affords(spell)
+                    && mana.affords(spell.runic_def(inventory.weapon_rune(is_riding)))
                     && cooldowns.remaining(spell) <= CAST_BUFFER
                 {
                     queue.cast = Some((spell, Aim { point, ..aim }, CAST_BUFFER));

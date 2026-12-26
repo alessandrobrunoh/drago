@@ -67,14 +67,25 @@ pub(super) fn leap(
 ) {
     let mut actor = commands.entity(who);
     actor.insert(Mover::default());
-    match motion {
-        Motion::Dash { distance, time } => {
-            actor.insert(Shove::dash(direction, distance, time, cast));
-        }
-        Motion::Blink { distance } => {
-            let end = from + direction * distance;
-            actor.insert(Position(landing(map, from, end, true)));
-        }
+    if let Motion::Dash { distance, time } = motion {
+        actor.insert(Shove::dash(direction, distance, time, cast));
+    } else if let Some(end) = arrival(map, from, direction, facing, motion) {
+        actor.insert(Position(end));
+    }
+}
+
+/// Where a jump ends, so that the preview shows the same place. `None` for a
+/// dash, which covers the way over time.
+pub fn arrival(
+    map: &Map,
+    from: Vec2,
+    direction: Vec2,
+    facing: Vec2,
+    motion: Motion,
+) -> Option<Vec2> {
+    let end = match motion {
+        Motion::Dash { .. } => return None,
+        Motion::Blink { distance } => from + direction * distance,
         Motion::Dodge {
             distance,
             direction: dodge,
@@ -88,10 +99,10 @@ pub(super) fn leap(
                     .max_by(|a, b| a.dot(requested).total_cmp(&b.dot(requested)))
                     .unwrap_or(back),
             };
-            let end = from + direction * distance;
-            actor.insert(Position(landing(map, from, end, true)));
+            from + direction * distance
         }
-    }
+    };
+    Some(landing(map, from, end, true))
 }
 
 /// Use walking clearance, but for a blink only the landing has to be clear.

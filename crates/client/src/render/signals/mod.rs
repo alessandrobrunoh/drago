@@ -11,7 +11,7 @@ use bevy::{camera::visibility::NoFrustumCulling, prelude::*, sprite_render::Alph
 use super::{DrawSet, Drawn};
 use crate::{
     actors::{
-        ActorKind, Allegiance,
+        ActorKind, Allegiance, Facing,
         dragon::{DragonPhase, DragonState},
         player::Order,
         side_of,
@@ -25,7 +25,8 @@ use crate::{
     },
     config::{DRAGON_RESPAWN, DRAGON_WARNING, MOUNT_RANGE},
     input::{Aiming, Anchor, Pointer},
-    mounts::Near,
+    items::inventory::Inventory,
+    mounts::{Near, Riding},
     online::LocalPlayer,
     selection::Selection,
     state::AppState,
@@ -183,7 +184,18 @@ fn draw_signals(
     (map, dragon, battle): (Res<Map>, Res<DragonState>, Res<Battle>),
     flashes: Res<Flashes>,
     (aiming, anchor, pointer, selection): (Res<Aiming>, Res<Anchor>, Res<Pointer>, Res<Selection>),
-    player: Single<(Allegiance, &Drawn, Option<&Order>, Option<&Near>), With<LocalPlayer>>,
+    player: Single<
+        (
+            Allegiance,
+            &Drawn,
+            Option<&Order>,
+            Option<&Near>,
+            Option<&Facing>,
+            &Inventory,
+            Has<Riding>,
+        ),
+        With<LocalPlayer>,
+    >,
     casters: Casters,
     channels: Query<(&Channeling, &Drawn), Without<Dead>>,
     spells: Query<&ActiveSpell>,
@@ -193,7 +205,7 @@ fn draw_signals(
     layers: Query<(&SignalMesh, &Mesh2d)>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
-    let (me, my_place, order, near) = *player;
+    let (me, my_place, order, near, facing, inventory, is_riding) = *player;
     let is_friend = |caster: Entity| {
         stances
             .get(caster)
@@ -262,6 +274,7 @@ fn draw_signals(
             unit: unit_at(&casting.aim),
             next_step: 0,
             elapsed: casting.elapsed - def.cast_time,
+            arrival: None,
         };
         coming.add(&mut signals, is_friend(caster), true);
     }
@@ -276,6 +289,7 @@ fn draw_signals(
             unit: unit_at(&active.aim),
             next_step: active.next_step,
             elapsed: active.elapsed,
+            arrival: None,
         };
         coming.add(&mut signals, is_friend(active.caster), false);
     }
@@ -290,13 +304,15 @@ fn draw_signals(
         });
     }
     if let (Some(spell), Some(ground)) = (aiming.0, pointer.ground) {
-        let aim = pointer.aim(spell).ok();
+        let def = spell.runic_def(inventory.weapon_rune(is_riding));
+        let aim = pointer.aim(def).ok();
         let point = aim.map_or(ground, |aim| aim.point);
         let unit = aim
             .and_then(|aim| aim.unit)
             .and_then(|unit| characters.get(unit).ok())
             .map(|drawn| drawn.0);
-        add_preview(&mut signals, spell.def(), my_place.0, point, unit, anchor.0);
+        let jumper = facing.map(|facing| (&*map, facing.0));
+        add_preview(&mut signals, def, my_place.0, point, unit, anchor.0, jumper);
     }
 
     let mut rows = Rows::new(&map);

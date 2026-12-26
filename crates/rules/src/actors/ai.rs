@@ -81,6 +81,8 @@ pub fn choose_spell(
     spells.iter().find_map(|&spell| {
         cast::check(
             spell,
+            // Enemies carry no runes.
+            None,
             ready.cooldowns,
             Some(ready.mana),
             ready.statuses,

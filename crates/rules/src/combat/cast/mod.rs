@@ -109,11 +109,11 @@ impl Cooldowns {
         self.remaining(spell) <= 0.0
     }
 
-    pub fn start(&mut self, spell: SpellId) {
+    pub fn start(&mut self, spell: SpellId, rune: Option<Rune>) {
         if spell == SpellId::RunicDance {
             return;
         }
-        self.start_for(spell, spell.def().cooldown);
+        self.start_for(spell, spell.runic_def(rune).cooldown);
     }
 
     pub(super) fn start_for(&mut self, spell: SpellId, total: f32) {
@@ -285,13 +285,15 @@ impl Refusal {
 /// Whether a character could start a spell now. Aim and distance are apart.
 pub fn check(
     spell: SpellId,
+    rune: Option<Rune>,
     cooldowns: &Cooldowns,
     mana: Option<&Mana>,
     statuses: &Statuses,
     shove: Option<&Shove>,
 ) -> Result<(), Refusal> {
     let freedom = Freedom::of(statuses, shove);
-    let leaps = spell.def().motion.is_some();
+    let def = spell.runic_def(rune);
+    let leaps = def.motion.is_some();
     if statuses.is_stunned() {
         Err(Refusal::Stunned)
     } else if statuses.is_silenced() {
@@ -306,7 +308,7 @@ pub fn check(
         })
     } else if !cooldowns.is_ready(spell) {
         Err(Refusal::Cooldown)
-    } else if mana.is_some_and(|mana| !mana.affords(spell)) {
+    } else if mana.is_some_and(|mana| !mana.affords(def)) {
         Err(Refusal::Mana)
     } else {
         Ok(())
