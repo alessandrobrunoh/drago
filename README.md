@@ -87,10 +87,12 @@ Windows: "Ulteriori informazioni", poi "Esegui comunque".
 | Comando | Azione |
 |---|---|
 | Clic destro | Cammina. Tenuto premuto, segue il mouse. Annulla una spell in mira |
-| Clic destro su un nemico | Lo seleziona, lo insegue e lo attacca con la spell Q finché cade |
-| Clic sinistro su un personaggio | Lo seleziona: volto, nome, vita e mana compaiono accanto ai tuoi |
+| Clic destro su un nemico | Lo seleziona, lo insegue e lo attacca con l'arma finché cade |
+| Clic sinistro su un personaggio | Lo seleziona: volto, nome, vita, mana ed effetti compaiono accanto ai tuoi |
+| Due clic sinistri su un nemico | Lo attacca. Nelle impostazioni ne può bastare uno |
+| Spazio | Attacca il nemico selezionato, o quello più vicino al mouse |
 | Q, W, E | Spell dell'arma |
-| R, D, F | Spell di elmo, armatura e scarpe. Partono subito, anche camminando |
+| R, D, F | Spell di elmo, armatura e scarpe |
 | Clic sinistro | Apre la cassa, raccoglie un oggetto, lancia la spell in mira |
 | Rotella, o due dita sul trackpad | Avvicina e allontana la telecamera |
 | S | Si ferma e annulla il lancio |
@@ -108,13 +110,22 @@ gruppo mostra le persone e la loro vita: si trascina dove si vuole e il gioco
 ricorda il posto. Il pulsante "Battaglia", in alto a destra, mette in coda per
 "Cattura i punti": servono almeno due persone collegate.
 
-Le spell costano mana, tranne la Q. La mana torna da sola, più in fretta fuori dal
-combattimento. In combattimento non si cambiano spell ed equipaggiamento. Dopo 10
-secondi senza colpi torna da sola anche la vita.
+Le spell costano mana, tranne quasi tutte le Q. Il mana torna da solo, più in
+fretta fuori dal combattimento. L'attacco automatico non ne costa. In
+combattimento non si cambiano spell ed equipaggiamento. Dopo 10 secondi senza
+colpi torna da sola anche la vita.
 
 Nell'inventario gli oggetti si trascinano. Un clic destro li indossa o li toglie,
-un clic sinistro mostra la scheda. Lì si sceglie la spell di elmo, armatura e
-scarpe.
+un clic sinistro mostra la scheda. Lì si scelgono le spell: Q, W ed E dell'arma e
+quella di elmo, armatura e scarpe. La scelta resta nell'oggetto. Il pulsante "i"
+apre le statistiche, con la provenienza di ogni valore.
+
+Sotto il proprio volto, sotto quello di chi è selezionato e sotto la barra del
+drago ci sono le icone degli effetti: bordo rosso per i debuff, verde per i buff,
+grigio se non si possono togliere. Con il mouse sopra si leggono i dettagli.
+
+Ruoli, armi e tutte le regole del combattimento sono in
+[docs/designs/combattimento.md](docs/designs/combattimento.md).
 
 ## Com'è diviso il codice
 
@@ -134,8 +145,8 @@ scarpe.
 |---|---|
 | `crates/content/src/spells` | Le spell, un file ciascuna |
 | `crates/content/src/statuses` | Buff e debuff |
-| `crates/content/src/items` | Gli oggetti, un file ciascuno |
-| `crates/content/src/actors` | Vita, potenza, velocità e spell di giocatore, nemici e drago |
+| `crates/content/src/items` | Gli oggetti, un file ciascuno con i suoi tre tier |
+| `crates/content/src/actors` | Statistiche, attacco automatico e spell di giocatore, nemici e drago |
 | `crates/rules/src/config.rs` | Mappa, tempi della ricomparsa, probabilità, limiti, valori delle battaglie |
 | `crates/rules/src/world/island.rs` | Forma dell'isola, posizione di basi e torri |
 
@@ -149,12 +160,20 @@ use drago_macros::item;
 #[item(
     key = "dragon_spear",
     name = "Lancia del drago",
+    tier = 1,
     slot = Weapon,
-    power = 0.25,
-    spells = [Claw, Scales, FireBreath],
+    attack = melee(Physical, 30.0, 1.1).reaching(3.0),
+    damage = 0.25,
+    spells = [[Claw], [Scales], [FireBreath]],
 )]
 pub struct DragonSpear {}
+
+#[item(key = "dragon_spear_2", tier = 2, like = DragonSpear, damage = 0.33)]
+pub struct DragonSpear2 {}
 ```
+
+Un'arma ha tre gruppi di spell, per Q, W ed E: il giocatore ne sceglie una per
+gruppo. Con `like` un tier copia dal primo tutto ciò che non scrive.
 
 1.  Crea il file nella cartella giusta e la sua riga `pub mod` nel `mod.rs`
     accanto. Gli attributi sono `#[item]`, `#[spell]`, `#[buff]`, `#[debuff]`,
