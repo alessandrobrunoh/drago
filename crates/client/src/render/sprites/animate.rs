@@ -18,6 +18,7 @@ use crate::{
         spells::SpellId,
     },
     input::Pointer,
+    mounts::Riding,
     online::LocalPlayer,
     render::{
         Drawn, Focus, Zoom,
@@ -133,6 +134,7 @@ type Animated<'w, 's> = Query<
         Option<&'static Casting>,
         Has<Dead>,
         Has<Shielded>,
+        Option<&'static Riding>,
         Has<LocalPlayer>,
     ),
 >;
@@ -158,6 +160,7 @@ pub(super) fn animate(
         casting,
         dead,
         shielded,
+        riding,
         is_me,
     ) in &mut characters
     {
@@ -168,6 +171,7 @@ pub(super) fn animate(
             footsteps.write(Footstep {
                 at: drawn.0,
                 kind: *kind,
+                animal: riding.map(|riding| riding.animal),
             });
         }
 

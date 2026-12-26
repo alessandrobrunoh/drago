@@ -9,8 +9,8 @@ use bevy::prelude::*;
 use crate::{items::inventory::SpellKey, render::DrawSet, state::AppState};
 use layout::spawn_hud;
 use update::{
-    update_death, update_dragon, update_fight, update_health, update_notice, update_spells,
-    update_statuses, update_zone,
+    update_call, update_death, update_dragon, update_fight, update_health, update_mount,
+    update_notice, update_spells, update_statuses, update_zone,
 };
 
 const NOTICE_TIME: f32 = 1.6;
@@ -39,6 +39,24 @@ struct SpellIcon(SpellKey);
 struct SpellShade(SpellKey);
 #[derive(Component)]
 struct SpellTime(SpellKey);
+
+#[derive(Component)]
+struct MountSlot;
+#[derive(Component)]
+struct MountIcon;
+#[derive(Component)]
+struct MountShade;
+#[derive(Component)]
+struct MountTime;
+/// What the key does in the saddle.
+#[derive(Component)]
+struct MountHint;
+#[derive(Component)]
+struct CallBar;
+#[derive(Component)]
+struct CallFill;
+#[derive(Component)]
+struct CallText;
 
 #[derive(Component)]
 struct DragonBar;
@@ -71,6 +89,8 @@ impl Plugin for HudPlugin {
                     update_fight,
                     update_statuses,
                     update_spells,
+                    update_mount,
+                    update_call,
                     update_dragon,
                     update_zone,
                     update_notice,

@@ -15,7 +15,7 @@ use bevy::prelude::*;
 
 use super::{DrawSet, atlas::Frame};
 use crate::{combat::definition::Look, world::random::Rng};
-use ambient::{ambient, mark_clicks, raise_dust};
+use ambient::{ambient, animals_come_and_go, mark_clicks, raise_dust};
 use motion::{move_falls, move_particles, move_projectiles, play_animations};
 use numbers::{move_numbers, show_numbers};
 use spells::{prepare_falls, show_steps};
@@ -99,6 +99,7 @@ impl Plugin for EffectsPlugin {
                     show_numbers,
                     mark_clicks,
                     raise_dust,
+                    animals_come_and_go,
                     ambient,
                 ),
                 (

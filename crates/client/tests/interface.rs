@@ -29,14 +29,15 @@ use drago_client::{
     ClientPlugin, RulesPlugin,
     actors::{ActorKind, Facing, Player, Position, player::Order},
     battle::{Battle, Phase, Score, Standing, Standings, Team},
-    combat::{cast::Cooldowns, mana::Mana, spells::SpellId},
+    combat::{cast::Cooldowns, fight::InCombat, mana::Mana, spells::SpellId},
     config::TICKS_PER_SECOND,
     input::Aiming,
     items::{
         catalog::{ItemId, Slot},
         chest::{AtChest, Chest},
-        inventory::{Inventory, Place},
+        inventory::{Inventory, Place, SpellKey},
     },
+    mounts::{Calling, Near, Riding},
     net::Online,
     online::ServerAddress,
     render::Zoom,
@@ -553,6 +554,70 @@ fn without_mana_the_key_says_so() {
     assert!(game.get::<Cooldowns>(me).is_ready(SpellId::Whirlwind));
 }
 
+/// Whether a text is there and nothing hides it.
+fn is_seen(game: &mut Game, text: &str) -> bool {
+    let world = game.app.world_mut();
+    world
+        .query::<(&Text, &ComputedNode, &InheritedVisibility)>()
+        .iter(world)
+        .any(|(shown, node, visibility)| shown.0 == text && node.size().x > 0.0 && visibility.get())
+}
+
+#[test]
+fn the_key_of_the_animal_gets_on_and_off() {
+    let mut game = start_playing();
+    let me = game.player();
+    assert!(is_seen(&mut game, "A") && !is_seen(&mut game, "Smonta"));
+    assert!(!is_seen(&mut game, "Cavallo in arrivo"));
+
+    game.press(KeyCode::KeyA);
+    game.steps(3);
+    assert!(is_seen(&mut game, "Cavallo in arrivo"));
+    game.seconds(3.1);
+    assert!(game.has::<Riding>(me));
+    assert!(!is_seen(&mut game, "Cavallo in arrivo"));
+
+    // A horse has no spells: only its own key is left.
+    assert!(is_seen(&mut game, "A") && is_seen(&mut game, "Smonta"));
+    for key in SpellKey::ALL {
+        assert!(!is_seen(&mut game, key.label()));
+    }
+    game.resource_mut::<Settings>().cast_mode = CastMode::Confirm;
+    game.press(KeyCode::KeyQ);
+    assert_eq!(game.resource::<Aiming>().0, None);
+
+    game.press(KeyCode::KeyA);
+    game.steps(3);
+    assert!(!game.has::<Riding>(me));
+    assert!(game.has::<Near>(me));
+    assert!(!is_seen(&mut game, "Smonta"));
+    for key in SpellKey::ALL {
+        assert!(is_seen(&mut game, key.label()));
+    }
+}
+
+#[test]
+fn the_key_of_the_animal_says_why_it_does_nothing() {
+    let mut game = start_playing();
+    let me = game.player();
+    game.set(me, InCombat::default());
+    game.press(KeyCode::KeyA);
+    assert!(game.shows("Non puoi salire in combattimento"));
+    // The seconds to wait are written on the key.
+    assert!(is_seen(&mut game, "10"));
+    assert!(!game.has::<Calling>(me));
+
+    game.app.world_mut().entity_mut(me).remove::<InCombat>();
+    game.press(KeyCode::KeyI);
+    let saddle = game.slot(Place::Equipped(Slot::Mount));
+    game.click(saddle, MouseButton::Right);
+    game.press(KeyCode::KeyI);
+    assert_eq!(item(&mut game, Place::Equipped(Slot::Mount)), None);
+    assert!(!is_seen(&mut game, "A"));
+    game.press(KeyCode::KeyA);
+    assert!(game.shows("Nessuna cavalcatura equipaggiata"));
+}
+
 #[test]
 fn the_party_window_goes_where_it_is_dragged() {
     let mut game = start_online();
@@ -732,6 +797,10 @@ fn who_writes_does_not_play() {
     assert!(game.shows("Globale: qwei_"));
     assert_eq!(game.resource::<Aiming>().0, None);
     assert!(!game.resource::<InventoryWindow>().is_open);
+    let me = game.player();
+    game.write("a");
+    game.press(KeyCode::Backspace);
+    assert!(!game.has::<Calling>(me));
 
     // TAB chooses who reads, and does not show the people.
     game.key(KeyCode::Tab, ButtonState::Pressed);

@@ -3,10 +3,11 @@
 
 use bevy::{ecs::system::SystemParam, prelude::*};
 
-use super::{EDGE, GREEN, INK, RED, TEXT, label, set_text, shown};
+use super::{EDGE, GREEN, INK, RED, SADDLE, TEXT, label, set_text, shown};
 use crate::{
     actors::{ActorKind, Allegiance, Player, Stance, side_of},
     combat::{damage::Health, definition::Side, mana::Mana},
+    mounts::Riding,
     online::LocalPlayer,
     render::{
         DrawSet,
@@ -34,6 +35,8 @@ enum Owner {
 enum Measure {
     Health,
     Mana,
+    /// Health of the animal, in the saddle.
+    Mount,
 }
 
 #[derive(Component)]
@@ -144,6 +147,7 @@ fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Owner) {
                     ));
                 spawn_meter(column, atlas, owner, Measure::Health);
                 spawn_meter(column, atlas, owner, Measure::Mana);
+                spawn_meter(column, atlas, owner, Measure::Mount);
             });
     });
 }
@@ -186,6 +190,7 @@ type Character = (
     Option<&'static Player>,
     &'static Health,
     Option<&'static Mana>,
+    Option<&'static Riding>,
 );
 
 /// The characters that have a badge.
@@ -217,8 +222,9 @@ impl Shown<'_, '_> {
     }
 
     fn measure(&self, owner: Owner, measure: Measure) -> Option<(f32, f32)> {
-        let (.., health, mana) = self.get(owner)?;
+        let (.., health, mana, riding) = self.get(owner)?;
         match measure {
+            Measure::Mount => riding.map(|riding| (riding.health.current, riding.health.max)),
             Measure::Health => Some((health.current, health.max)),
             Measure::Mana => mana.map(|mana| (mana.current, mana.max)),
         }
@@ -280,7 +286,7 @@ fn fill_meters(
     mut amounts: Query<(&Amount, &mut Text)>,
 ) {
     for (meter, mut node) in &mut meters {
-        // Enemies have no mana.
+        // Enemies have no mana, and who is on foot no animal.
         let display = if people.measure(meter.0, meter.1).is_some() {
             Display::Flex
         } else {
@@ -299,6 +305,7 @@ fn fill_meters(
         }
         let wanted = match fill.1 {
             Measure::Mana => BLUE,
+            Measure::Mount => SADDLE,
             Measure::Health if people.is_friend(fill.0) => GREEN,
             Measure::Health => RED,
         };
@@ -311,7 +318,7 @@ fn fill_meters(
         if let Some((current, max)) = people.measure(amount.0, amount.1) {
             // Whoever has a little health left is not at zero.
             let current = match amount.1 {
-                Measure::Health => current.ceil(),
+                Measure::Health | Measure::Mount => current.ceil(),
                 Measure::Mana => current.floor(),
             };
             set_text(&mut text, format!("{current:.0} / {max:.0}"));

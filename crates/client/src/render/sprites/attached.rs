@@ -3,14 +3,17 @@
 use bevy::{prelude::*, sprite::Anchor};
 
 use super::{
-    Aura, BAR_WIDTH, Bar, BarFill, Shadow, Stars, WeaponSprite, animate::Visual, clips::VIEW, view,
+    Aura, BAR_WIDTH, Bar, BarFill, Shadow, Stars, WeaponSprite, animate::Visual, clips::VIEW,
+    height, view,
 };
 use crate::{
+    actors::ActorKind,
     combat::{
         damage::{Dead, Health},
         status::Statuses,
     },
     items::inventory::Held,
+    mounts::Riding,
     render::{
         atlas::{set_color, set_frame},
         frames,
@@ -52,18 +55,36 @@ pub(super) fn show_weapon(
     }
 }
 
+type Wounded = (
+    &'static Health,
+    Option<&'static Riding>,
+    &'static ActorKind,
+    Has<Dead>,
+    &'static Children,
+);
+
 pub(super) fn update_bars(
-    owners: Query<(&Health, Has<Dead>, &Children)>,
-    mut bars: Query<(&mut Visibility, &Children), With<Bar>>,
+    owners: Query<Wounded>,
+    mut bars: Query<(&Bar, &mut Transform, &mut Visibility, &Children)>,
     mut fills: Query<&mut Sprite, With<BarFill>>,
 ) {
-    for (health, dead, parts) in &owners {
+    for (own, riding, kind, dead, parts) in &owners {
         for part in parts {
-            let Ok((mut visibility, inner)) = bars.get_mut(*part) else {
+            let Ok((bar, mut transform, mut visibility, inner)) = bars.get_mut(*part) else {
                 continue;
             };
-            let is_shown = !dead && health.current < health.max;
-            visibility.set_if_neq(shown(is_shown));
+            // The one of the animal lies under the one of its rider.
+            let (health, rise) = match (bar, riding) {
+                (Bar::Own, None) => (Some(own), 5.0),
+                (Bar::Own, Some(_)) => (Some(own), 10.0),
+                (Bar::Animal, riding) => (riding.map(|riding| &riding.health), 5.0),
+            };
+            let health = health.filter(|health| !dead && health.current < health.max);
+            visibility.set_if_neq(shown(health.is_some()));
+            let Some(health) = health else {
+                continue;
+            };
+            set_rise(&mut transform, height(*kind, riding.is_some()) + rise);
             for fill in inner {
                 if let Ok(mut sprite) = fills.get_mut(*fill) {
                     let width = (health.fraction() * BAR_WIDTH).ceil();
@@ -85,17 +106,36 @@ fn shown(is_shown: bool) -> Visibility {
     }
 }
 
+/// Moves something over a head that is higher in the saddle.
+fn set_rise(transform: &mut Mut<Transform>, rise: f32) {
+    if transform.translation.y != rise {
+        transform.translation.y = rise;
+    }
+}
+
+type StarParts = (
+    &'static ChildOf,
+    &'static mut Transform,
+    &'static mut Visibility,
+    &'static mut Sprite,
+    &'static mut Anchor,
+);
+
 pub(super) fn update_stars(
     time: Res<Time>,
-    owners: Query<(&Statuses, Has<Dead>)>,
-    mut stars: Query<(&ChildOf, &mut Visibility, &mut Sprite, &mut Anchor), With<Stars>>,
+    owners: Query<(&Statuses, &ActorKind, Has<Riding>, Has<Dead>)>,
+    mut stars: Query<StarParts, With<Stars>>,
 ) {
     let index = (time.elapsed_secs() * 8.0) as usize % 4;
-    for (owner, mut visibility, mut sprite, mut anchor) in &mut stars {
-        let is_shown = owners
+    for (owner, mut transform, mut visibility, mut sprite, mut anchor) in &mut stars {
+        let stunned = owners
             .get(owner.parent())
-            .is_ok_and(|(statuses, dead)| statuses.is_stunned() && !dead);
-        visibility.set_if_neq(shown(is_shown));
+            .ok()
+            .filter(|(statuses, _, _, dead)| statuses.is_stunned() && !dead);
+        visibility.set_if_neq(shown(stunned.is_some()));
+        if let Some((_, kind, is_riding, _)) = stunned {
+            set_rise(&mut transform, height(*kind, is_riding) + 2.0);
+        }
         set_frame(&mut sprite, &mut anchor, &frames::STARS[0][index], false);
     }
 }

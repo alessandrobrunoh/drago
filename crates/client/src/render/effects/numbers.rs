@@ -9,6 +9,7 @@ use super::{
 use crate::{
     actors::ActorKind,
     combat::{cast::CombatEvent, definition::Look, spells::SpellId},
+    mounts::Riding,
     online::LocalPlayer,
     render::{Drawn, Shake, Zoom, sprites::height},
     settings::Settings,
@@ -22,7 +23,7 @@ pub(super) fn show_numbers(
     settings: Res<Settings>,
     mut events: MessageReader<CombatEvent>,
     mut shake: ResMut<Shake>,
-    characters: Query<(&Drawn, &ActorKind, Has<LocalPlayer>)>,
+    characters: Query<(&Drawn, &ActorKind, Has<LocalPlayer>, Has<Riding>)>,
 ) {
     const HURT: Color = Color::srgb(1.0, 0.36, 0.32);
     const DEALT: Color = Color::srgb(1.0, 0.95, 0.82);
@@ -36,7 +37,7 @@ pub(super) fn show_numbers(
             CombatEvent::Damaged { target, amount, .. } => {
                 let is_great = amount >= 120.0;
                 let color = match characters.get(target) {
-                    Ok((_, _, true)) => HURT,
+                    Ok((_, _, true, _)) => HURT,
                     _ if is_great => GREAT,
                     _ => DEALT,
                 };
@@ -53,9 +54,10 @@ pub(super) fn show_numbers(
             CombatEvent::Cleansed { target } => (target, "Purificato".to_owned(), BUFF, 8.0),
             CombatEvent::Released { .. } | CombatEvent::Step { .. } => continue,
         };
-        let Ok((drawn, kind, is_me)) = characters.get(target) else {
+        let Ok((drawn, kind, is_me, is_riding)) = characters.get(target) else {
             continue;
         };
+        let height = height(*kind, is_riding);
         let feet = to_screen(drawn.0);
         let mut delay = 0.0;
         match *event {
@@ -72,7 +74,7 @@ pub(super) fn show_numbers(
                 delay = flight_time(spell, from, feet);
                 // Arrows and orbs show their own blow when they arrive.
                 if delay == 0.0 {
-                    let place = feet + Vec2::new(0.0, height(*kind) * 0.45);
+                    let place = feet + Vec2::new(0.0, height * 0.45);
                     // After the trail of the blade, not on top of it.
                     let is_swing = matches!(spell, SpellId::Slash | SpellId::Claw);
                     let wait = if is_swing { 0.1 } else { 0.0 };
@@ -95,7 +97,7 @@ pub(super) fn show_numbers(
         }
         let rise = if is_name { 14.0 } else { 0.0 };
         let shift = Vec2::new(stage.between(-9.0, 9.0), rise + stage.between(0.0, 6.0));
-        let at = feet + Vec2::new(0.0, height(*kind) * 0.85) + shift;
+        let at = feet + Vec2::new(0.0, height * 0.85) + shift;
         let drift = if is_name {
             0.0
         } else {

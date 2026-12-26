@@ -12,6 +12,7 @@ use crate::{
         atlas::{Atlas, Sheet},
         frames, snapped,
     },
+    ui::SADDLE,
     world::iso::depth,
 };
 
@@ -41,7 +42,7 @@ pub(super) fn dress_characters(
                 parts.spawn((
                     Stars,
                     atlas.sprite(Sheet::Effects, &frames::STARS[0][0]),
-                    Transform::from_xyz(0.0, height(kind) + 2.0, 0.03),
+                    Transform::from_xyz(0.0, height(kind, false) + 2.0, 0.03),
                     Visibility::Hidden,
                 ));
                 if kind == ActorKind::Player {
@@ -50,6 +51,7 @@ pub(super) fn dress_characters(
                         atlas.sprite(Sheet::Characters, &frames::WEAPONS[0][0]),
                         Transform::from_xyz(0.0, 0.0, 0.01),
                     ));
+                    spawn_bar(parts, Bar::Animal, SADDLE);
                 }
                 if !is_dragon {
                     parts.spawn((
@@ -58,18 +60,19 @@ pub(super) fn dress_characters(
                         Transform::from_xyz(0.0, 0.0, -0.01),
                         Visibility::Hidden,
                     ));
-                    spawn_bar(parts, kind);
+                    let color = if kind == ActorKind::Player {
+                        Color::srgb_u8(99, 199, 77)
+                    } else {
+                        Color::srgb_u8(228, 59, 68)
+                    };
+                    spawn_bar(parts, Bar::Own, color);
                 }
             });
     }
 }
 
-fn spawn_bar(parts: &mut ChildSpawnerCommands, kind: ActorKind) {
-    let color = if kind == ActorKind::Player {
-        Color::srgb_u8(99, 199, 77)
-    } else {
-        Color::srgb_u8(228, 59, 68)
-    };
+/// The height is given to the bar when it shows.
+fn spawn_bar(parts: &mut ChildSpawnerCommands, bar: Bar, color: Color) {
     let block = |color: Color, size: Vec2| Sprite {
         color,
         custom_size: Some(size),
@@ -77,9 +80,9 @@ fn spawn_bar(parts: &mut ChildSpawnerCommands, kind: ActorKind) {
     };
     parts
         .spawn((
-            Bar,
+            bar,
             block(Color::srgb_u8(24, 20, 37), Vec2::new(BAR_WIDTH + 2.0, 4.0)),
-            Transform::from_xyz(0.0, height(kind) + 5.0, 0.02),
+            Transform::from_xyz(0.0, 0.0, 0.02),
             Visibility::Hidden,
         ))
         .with_child((

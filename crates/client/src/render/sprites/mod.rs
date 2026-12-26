@@ -17,7 +17,7 @@ use super::{
     atlas::{Frame, Sheet},
     frames,
 };
-use crate::{actors::ActorKind, state::AppState};
+use crate::{actors::ActorKind, items::catalog::ItemId, state::AppState};
 use animate::{animate, read_events};
 use attached::{place_shadows, show_weapon, update_auras, update_bars, update_stars};
 use clips::VIEW;
@@ -31,14 +31,20 @@ const BAR_WIDTH: f32 = 20.0;
 pub struct Footstep {
     pub at: Vec2,
     pub kind: ActorKind,
+    /// Whose feet they are, in the saddle.
+    pub animal: Option<ItemId>,
 }
 
 #[derive(Component)]
 struct Shadow;
 #[derive(Component)]
 struct WeaponSprite;
-#[derive(Component)]
-struct Bar;
+/// Whose health a bar shows.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+enum Bar {
+    Own,
+    Animal,
+}
 #[derive(Component)]
 struct BarFill;
 #[derive(Component)]
@@ -77,9 +83,10 @@ impl Plugin for SpritesPlugin {
 }
 
 /// Height of a character, to place what floats over its head.
-pub fn height(kind: ActorKind) -> f32 {
+pub fn height(kind: ActorKind, is_riding: bool) -> f32 {
     match kind {
         ActorKind::Dragon => 72.0,
+        _ if is_riding => 52.0,
         _ => 34.0,
     }
 }
