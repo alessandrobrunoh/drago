@@ -137,9 +137,15 @@ fn ask_ticket(server: &str, entrance: Entrance, name: &str, password: &str) -> L
         .map_err(unreachable)?;
     if !answer.status().is_success() {
         let reason = answer.body_mut().read_to_string().map_err(unreachable)?;
-        // Caddy answers without words when the game server is off, and an address
-        // that is not ours with a whole page.
-        let is_ours = (1..200).contains(&reason.len()) && !reason.starts_with('<');
+        // The proxy in front (Traefik) answers without words when the game
+        // server is off, with a line like "503 Service Unavailable", and an
+        // address that is not ours with a whole page. Our refusals are short
+        // phrases.
+        let is_status_line = reason
+            .get(..4)
+            .is_some_and(|s| s.as_bytes()[..3].iter().all(u8::is_ascii_digit) && &s[3..] == " ");
+        let is_ours =
+            (1..200).contains(&reason.len()) && !reason.starts_with('<') && !is_status_line;
         return Err(if is_ours { reason } else { silence() });
     }
     let bytes = answer.body_mut().read_to_vec().map_err(unreachable)?;
