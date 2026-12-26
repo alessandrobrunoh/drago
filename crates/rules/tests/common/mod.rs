@@ -136,6 +136,10 @@ impl Game {
         self.get::<Health>(entity).current
     }
 
+    pub fn full_health(&self, entity: Entity) -> f32 {
+        self.get::<Health>(entity).max
+    }
+
     pub fn set_health(&mut self, entity: Entity, value: f32) {
         let mut health = self.app.world_mut().get_mut::<Health>(entity).unwrap();
         health.current = value;

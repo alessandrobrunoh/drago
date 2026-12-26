@@ -5,6 +5,7 @@ use common::{Game, START};
 use drago_rules::{
     actors::{ActorKind, Position, player::PlayerCommand},
     combat::{
+        damage::Health,
         definition::{Dose, EffectKind, StatusDef},
         spells::{SpellId, StatusId},
         stats::{Sheet, Stat},
@@ -22,6 +23,7 @@ fn defence_depends_on_the_school_and_applies_to_ticks() {
     let mut game = Game::new();
     let player = game.player();
     let target = game.dummy(ActorKind::Goblin, START + Vec2::X);
+    game.set(target, Health::full(600.0));
     game.hit(player, SpellId::Slash, &[target], 130.0);
     close(game.health(target), 600.0 - 115.0);
     game.hit(player, SpellId::Fireball, &[target], 110.0);

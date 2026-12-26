@@ -580,7 +580,8 @@ fn a_click_on_an_enemy_attacks_it_until_it_falls() {
     game.click(spot, MouseButton::Right);
     game.seconds(4.0);
     // At least two blows of the sword, after the walk.
-    assert!(game.health(enemy) < 550.0, "{}", game.health(enemy));
+    let lost = game.full_health(enemy) - game.health(enemy);
+    assert!(lost > 50.0, "{lost}");
 }
 
 #[test]
@@ -636,7 +637,8 @@ fn a_left_click_selects_without_attacking() {
     let spot = game.on_screen(place) - body;
     game.click(spot, MouseButton::Left);
     assert_eq!(game.resource::<Selection>().0, Some(enemy));
-    assert!(game.shows("Goblin") && game.shows("600 / 600"));
+    let health = game.full_health(enemy);
+    assert!(game.shows("Goblin") && game.shows(&format!("{health} / {health}")));
     game.seconds(1.0);
     assert_eq!(game.get::<Order>(me), Order::None);
     assert_eq!(game.get::<Position>(me).0, START);
@@ -1582,7 +1584,12 @@ fn a_horse_is_bought_with_the_mouse() {
     let npc = NpcId::Stableman;
     visit(&mut game, npc);
     // The sword that was chosen before is not his: here is what he has.
-    for text in [npc.def().trade, "+70% velocità", "200 Gold", "ne hai 1.000 Gold"] {
+    for text in [
+        npc.def().trade,
+        "+70% velocità",
+        "200 Gold",
+        "ne hai 1.000 Gold",
+    ] {
         assert!(game.shows(text), "{text}");
     }
     assert!(!game.shows("Ricetta"));

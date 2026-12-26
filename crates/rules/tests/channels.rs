@@ -95,7 +95,7 @@ fn stopping_a_channel_discards_only_its_remaining_steps() {
         game.seconds(0.1);
         let channel = game.get::<Channeling>(player);
         let health = game.health(enemy);
-        assert!(health < 600.0);
+        assert!(health < game.full_health(enemy));
         if silence {
             game.apply(player, StatusId::Silenced.def());
         } else {
@@ -127,7 +127,7 @@ fn the_cone_moves_with_the_caster_and_only_effortless_spells_can_join_it() {
     let enemy = game.dummy(ActorKind::Goblin, START + Vec2::Y * 8.0 + Vec2::X * 3.0);
     game.cast(player, SpellId::FireTongue, START + Vec2::X, None);
     game.steps(2);
-    assert_eq!(game.health(enemy), 600.0);
+    assert_eq!(game.health(enemy), game.full_health(enemy));
     game.place(player, START + Vec2::Y * 8.0);
     game.command_from(player, PlayerCommand::MoveTo(START + Vec2::Y * 12.0));
     game.cast(player, SpellId::Meteor, START, None);
@@ -141,7 +141,7 @@ fn the_cone_moves_with_the_caster_and_only_effortless_spells_can_join_it() {
     assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Whirlwind));
     assert!(game.has_status(player, StatusId::Hasted.def()));
     assert!(game.get::<Position>(player).0.y > START.y + 8.0);
-    assert!(game.health(enemy) < 600.0);
+    assert!(game.health(enemy) < game.full_health(enemy));
     game.seconds(2.5);
     assert!(!game.has::<Channeling>(player));
 }
