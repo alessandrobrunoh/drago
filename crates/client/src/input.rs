@@ -91,6 +91,11 @@ const KEYS: [(KeyCode, SpellKey); 6] = [
 #[derive(Resource, Default, Debug)]
 pub struct Aiming(pub Option<SpellId>);
 
+/// First point of a spell aimed with two, when already chosen. It counts only
+/// while that spell is being aimed.
+#[derive(Resource, Default, Debug)]
+pub struct Anchor(pub Option<Vec2>);
+
 /// What a tree or a rock has for who clicks it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Harvest {
@@ -146,6 +151,7 @@ impl Pointer {
         }
         Ok(Aim {
             point: self.ground.unwrap_or_default(),
+            second_point: None,
             unit,
         })
     }
@@ -164,6 +170,7 @@ pub struct InputPlugin;
 impl Plugin for InputPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Aiming>()
+            .init_resource::<Anchor>()
             .init_resource::<Pointer>()
             .add_message::<Notice>()
             .add_message::<Clicked>()
@@ -474,7 +481,7 @@ fn use_spells(
     targets: Targets,
     world_map: Res<WorldMap>,
     mut selection: ResMut<Selection>,
-    mut aiming: ResMut<Aiming>,
+    (mut aiming, mut anchor): (ResMut<Aiming>, ResMut<Anchor>),
     mut commands: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
 ) {
@@ -530,8 +537,12 @@ fn use_spells(
                 }));
                 continue;
             };
-            let starts_now =
-                settings.cast_mode == CastMode::Click || spell.def().targeting == Targeting::Caster;
+            let targeting = spell.def().targeting;
+            let two_points = targeting == Targeting::TwoPoints;
+            // Aimed with two points, casting at once takes a second press.
+            let starts_now = targeting == Targeting::Caster
+                || settings.cast_mode == CastMode::Click
+                    && (!two_points || aiming.0 == Some(spell) && anchor.0.is_some());
             let mut ready = cast::check(spell, cooldowns, Some(mana), statuses, shove);
             if ready == Err(Refusal::Cooldown) && cooldowns.remaining(spell) <= CAST_BUFFER {
                 // Ignore only the cooldown, not the mana check that follows it.
@@ -543,9 +554,13 @@ fn use_spells(
                 notices.write(Notice(reason.text()));
             } else if starts_now {
                 aiming.0 = None;
-                cast(spell, &pointer, &mut commands, &mut notices);
+                cast(spell, anchor.0, &pointer, &mut commands, &mut notices);
             } else {
                 aiming.0 = Some(spell);
+                // With confirmation the first point is the first click.
+                anchor.0 = pointer
+                    .ground
+                    .filter(|_| two_points && settings.cast_mode != CastMode::Confirm);
             }
         }
         // Both can happen in the same frame, when the key is only tapped.
@@ -555,7 +570,7 @@ fn use_spells(
             && aiming.0 == Some(spell)
         {
             aiming.0 = None;
-            cast(spell, &pointer, &mut commands, &mut notices);
+            cast(spell, anchor.0, &pointer, &mut commands, &mut notices);
         }
     }
     // The equipment, or the saddle, can change while a spell is being aimed.
@@ -626,12 +641,18 @@ fn use_mount(
 
 fn cast(
     spell: SpellId,
+    anchor: Option<Vec2>,
     pointer: &Pointer,
     commands: &mut MessageWriter<PlayerCommand>,
     notices: &mut MessageWriter<Notice>,
 ) {
     match pointer.aim(spell) {
-        Ok(aim) => {
+        Ok(mut aim) => {
+            // The area starts from the first point and looks towards the second.
+            if let Some(first) = anchor.filter(|_| spell.def().targeting == Targeting::TwoPoints) {
+                aim.second_point = Some(aim.point);
+                aim.point = first;
+            }
             commands.write(PlayerCommand::Cast { spell, aim });
         }
         Err(notice) => {
@@ -713,7 +734,7 @@ fn use_mouse(
     (chest, fixtures): (Res<Chest>, Query<(&Fixture, Option<&DungeonChest>)>),
     player: Single<(&Inventory, Has<Dead>, Has<AtChest>, Has<InCombat>), With<LocalPlayer>>,
     owner: Option<MountOwner>,
-    mut aiming: ResMut<Aiming>,
+    (mut aiming, mut anchor): (ResMut<Aiming>, ResMut<Anchor>),
     mut selection: ResMut<Selection>,
     mut held: Local<Held>,
     mut commands: MessageWriter<PlayerCommand>,
@@ -745,8 +766,12 @@ fn use_mouse(
             return;
         }
         if left {
+            if spell.def().targeting == Targeting::TwoPoints && anchor.0.is_none() {
+                anchor.0 = Some(ground);
+                return;
+            }
             let is_aimed = pointer.aim(spell).is_ok();
-            cast(spell, &pointer, &mut commands, &mut notices);
+            cast(spell, anchor.0, &pointer, &mut commands, &mut notices);
             if is_aimed {
                 aiming.0 = None;
             }

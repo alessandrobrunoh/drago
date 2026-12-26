@@ -206,7 +206,7 @@ fn furrow(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpell) {
     /// Seconds to dig it all, and to close it.
     const DIG: f32 = 0.3;
     const CLOSE: f32 = 0.4;
-    let def = active.spell.def();
+    let def = active.spell.runic_def(active.rune);
     let Shape::Line { length, width } = def.steps[0].shape else {
         return;
     };

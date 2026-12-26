@@ -4,6 +4,7 @@ mod commands;
 mod orders;
 mod queue;
 mod respawn;
+mod runic;
 
 pub(crate) use commands::handle_commands;
 pub(crate) use orders::follow_orders;
@@ -18,14 +19,14 @@ use super::{Actor, ActorKind};
 use crate::{
     combat::{
         attack::Arms,
-        cast::Aim,
+        cast::{Aim, Cooldowns},
         crowd::{Assailants, Focused},
         spells::SpellId,
     },
     config::MAP_SIZE,
     dungeons::DungeonId,
     items::{
-        catalog::{ItemId, NpcId},
+        catalog::{ItemId, NpcId, Rune, Slot},
         inventory::{Held, Inventory, Place},
     },
     mounts::Wounds,
@@ -94,13 +95,25 @@ pub enum PlayerCommand {
         place: Place,
         item: ItemId,
     },
+    /// Permanently sockets a rune into an unruned weapon, consuming the rune.
+    SocketRune {
+        weapon: Place,
+        rune: Place,
+    },
+    /// Replaces and destroys the current rune, only while at Oreste.
+    ReplaceRune {
+        weapon: Place,
+        rune: Place,
+    },
+    /// Requests the public equipment and spell loadout of a visible player.
+    Inspect(#[entities] Entity),
 }
 
 impl PlayerCommand {
     /// Whether it touches what is worn or its spells: not allowed in combat.
     pub fn changes_equipment(&self) -> bool {
         match self {
-            Self::ChooseSpell { .. } => true,
+            Self::ChooseSpell { .. } | Self::SocketRune { .. } | Self::ReplaceRune { .. } => true,
             Self::MoveItem { from, to } => [from, to]
                 .iter()
                 .any(|place| matches!(place, Place::Equipped(_))),
@@ -108,6 +121,23 @@ impl PlayerCommand {
             _ => false,
         }
     }
+}
+
+/// One equipped item and only the spells it provides.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InspectedItem {
+    pub slot: Slot,
+    pub item: ItemId,
+    pub rune: Option<Rune>,
+    pub spells: Vec<SpellId>,
+}
+
+/// Public response to [`PlayerCommand::Inspect`].
+#[derive(Message, Clone, Debug, MapEntities, Serialize, Deserialize)]
+pub struct PublicInspection {
+    #[entities]
+    pub target: Entity,
+    pub equipment: Vec<InspectedItem>,
 }
 
 /// Something to do after walking close enough. Its player sees it too, to draw
@@ -164,6 +194,7 @@ impl NewPlayer {
         let stats = self.inventory.stats(false);
         let mut actor = Actor::new(ActorKind::Player, self.position)
             .wearing(stats, Arms(self.inventory.attack(false)));
+        actor.cooldowns = Cooldowns::of_keys();
         if let Some(health) = self.health {
             actor.health.current = health.clamp(1.0, stats.health);
         }

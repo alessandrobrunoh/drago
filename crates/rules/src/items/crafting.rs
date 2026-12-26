@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    catalog::{ItemId, NpcId},
+    catalog::{ItemId, NpcId, Rune},
     inventory::{Inventory, Item, Signature},
 };
 use crate::{actors::Position, combat::damage::Dead, config::WALK_AWAY, world::grid::Map};
@@ -31,7 +31,13 @@ pub fn craft(
     crafter: NpcId,
     signature: Option<Signature>,
 ) -> Result<Inventory, Refusal> {
-    if !item.is_made_by(crafter) {
+    let rune_item = item.is_runic() || Rune::from_item(item).is_some();
+    let is_oreste = crafter == NpcId::FreeCrafter;
+    if rune_item && is_oreste && !cfg!(debug_assertions) {
+        return Err(Refusal::NoRecipe);
+    }
+    let rune_trial_stock = cfg!(debug_assertions) && is_oreste && rune_item;
+    if !item.is_made_by(crafter) && !rune_trial_stock {
         return Err(Refusal::NoRecipe);
     }
     // On a copy, so that it cannot stop halfway.

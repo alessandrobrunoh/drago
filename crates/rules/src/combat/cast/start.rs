@@ -13,13 +13,18 @@ use crate::{
         action,
         control::Freedom,
         damage::Dead,
-        definition::{Delivery, SpellDef, Step, Targeting, Walk},
+        definition::{
+            Delivery, DodgeDirection, Motion, Shape, SpellDef, Step, Targeting, Trigger, Walk,
+        },
         effects::Field,
         mana::Mana,
         projectile,
         shapes::Area,
         shove::{self, Shove},
+        spells::SpellId,
     },
+    items::inventory::Inventory,
+    mounts::Riding,
     state::AppState,
     world::grid::Map,
 };
@@ -28,15 +33,18 @@ use crate::{
 /// the current position of the aimed character.
 pub fn step_area(def: &SpellDef, step: &Step, aim: &LockedAim, caster: Vec2, unit: Vec2) -> Area {
     let origin = match def.targeting {
+        // A path covers the ground walked over, so it stays where the move began.
+        Targeting::Direction if matches!(step.shape, Shape::Path { .. }) => aim.origin,
         Targeting::Direction if def.follows_caster() => caster,
         Targeting::Caster => caster,
         Targeting::Direction => aim.origin,
         Targeting::Ground => aim.point,
         Targeting::Unit(_) => unit,
+        Targeting::TwoPoints => aim.point,
     };
     Area {
         shape: step.shape,
-        origin: origin + Vec2::from(step.offset),
+        origin: origin + Vec2::from(step.offset) + aim.direction * step.aim_offset,
         direction: aim.direction,
     }
 }
@@ -44,10 +52,30 @@ pub fn step_area(def: &SpellDef, step: &Step, aim: &LockedAim, caster: Vec2, uni
 /// Fixes the aim: points beyond the range are brought back to its edge.
 pub fn lock_aim(def: &SpellDef, from: Vec2, facing: Vec2, aim: Aim) -> LockedAim {
     let offset = aim.point - from;
+    let point = from + offset.clamp_length_max(def.range);
+    let jumps_back = matches!(
+        def.motion,
+        Some(Motion::Dodge {
+            direction: DodgeDirection::Back,
+            ..
+        })
+    );
+    let direction = if jumps_back {
+        // Straight back, so what strikes forward reaches the starting point.
+        facing
+    } else if def.targeting == Targeting::TwoPoints {
+        aim.second_point
+            .map(|second| second - aim.point)
+            .and_then(Vec2::try_normalize)
+            .or_else(|| offset.try_normalize())
+            .unwrap_or(facing)
+    } else {
+        offset.try_normalize().unwrap_or(facing)
+    };
     LockedAim {
         origin: from,
-        direction: offset.try_normalize().unwrap_or(facing),
-        point: from + offset.clamp_length_max(def.range),
+        direction,
+        point,
         unit: aim.unit,
     }
 }
@@ -67,6 +95,9 @@ type Caster<'w, 's> = Query<
         Has<Casting>,
         Has<Channeling>,
         Option<&'static Shove>,
+        Option<&'static Inventory>,
+        Has<Riding>,
+        Has<super::super::runic::HaloToggle>,
     ),
     Without<Dead>,
 >;
@@ -74,6 +105,7 @@ type Caster<'w, 's> = Query<
 pub(in crate::combat) fn start_casts(
     mut requests: MessageReader<CastRequest>,
     mut casters: Caster,
+    active_spells: Query<(Entity, &ActiveSpell)>,
     map: Res<Map>,
     mut count: ResMut<CastCount>,
     mut set: ParamSet<(Field, Query<&mut Mana>)>,
@@ -86,11 +118,25 @@ pub(in crate::combat) fn start_casts(
         mut aim,
     } in requests.read()
     {
-        let def = spell.def();
-        let Ok((mut cooldowns, mut mover, casting, channeling, shove)) = casters.get_mut(caster)
+        let Ok((
+            mut cooldowns,
+            mut mover,
+            casting,
+            channeling,
+            shove,
+            inventory,
+            riding,
+            halo_active,
+        )) = casters.get_mut(caster)
         else {
             continue;
         };
+        let rune = if spell.is_runic() {
+            inventory.and_then(|inventory| inventory.weapon_rune(riding))
+        } else {
+            None
+        };
+        let def = spell.runic_def(rune);
         if !def.is_effortless() && (casting || channeling || started.contains(&caster)) {
             continue;
         }
@@ -124,22 +170,85 @@ pub(in crate::combat) fn start_casts(
             aim.point = target;
         }
         let aim = lock_aim(def, from, facing, aim);
+        if spell == SpellId::RunicHalo {
+            if halo_active {
+                field
+                    .commands()
+                    .entity(caster)
+                    .remove::<super::super::runic::HaloToggle>();
+                for (entity, active) in &active_spells {
+                    if active.caster == caster && active.spell == spell {
+                        field.commands().entity(entity).despawn();
+                    }
+                }
+                cooldowns.start_for(
+                    spell,
+                    def.toggle.map_or(def.cooldown, |toggle| toggle.cooldown),
+                );
+            } else if !riding
+                && let Some(weapon) = inventory.and_then(|inventory| inventory.weapon_item())
+            {
+                let cast = count.next();
+                field
+                    .commands()
+                    .entity(caster)
+                    .insert(super::super::runic::HaloToggle {
+                        rune,
+                        weapon: weapon.id,
+                        cast,
+                        elapsed: 0.0,
+                    });
+                field.commands().spawn((
+                    ActiveSpell {
+                        spell,
+                        rune,
+                        recast: 0,
+                        cast,
+                        caster,
+                        aim,
+                        elapsed: 0.0,
+                        next_step: 0,
+                        trail: None,
+                    },
+                    Replicated,
+                    DespawnOnExit(AppState::Playing),
+                ));
+                field.tell(CombatEvent::Released {
+                    caster,
+                    spell,
+                    rune,
+                });
+            }
+            continue;
+        }
         if !def.is_effortless() {
             started.insert(caster);
-            if def.targeting != Targeting::Caster {
+            if def.targeting != Targeting::Caster
+                && !matches!(def.motion, Some(Motion::Dodge { .. }))
+            {
                 field.face(caster, aim.direction);
             }
             if def.walk() == Walk::Still {
                 mover.stop();
             }
         }
-        let casting = Casting {
+        let mut casting = Casting {
             spell,
+            rune,
+            recast: 0,
             aim,
             elapsed: 0.0,
         };
         if def.is_instant() {
             cooldowns.start(spell);
+            let source = if riding {
+                None
+            } else {
+                inventory
+                    .and_then(|inventory| inventory.weapon_item())
+                    .map(|item| item.id)
+            };
+            casting.recast = cooldowns.record_recast(spell, source);
             release(&mut set, &map, &mut count, caster, casting);
         } else {
             field.commands().entity(caster).insert(casting);
@@ -155,8 +264,14 @@ fn release(
     caster: Entity,
     casting: Casting,
 ) {
-    let Casting { spell, aim, .. } = casting;
-    let def = spell.def();
+    let Casting {
+        spell,
+        rune,
+        recast,
+        aim,
+        ..
+    } = casting;
+    let def = spell.runic_def(rune);
     if def.mana > 0.0
         && let Ok(mut mana) = set.p1().get_mut(caster)
     {
@@ -164,39 +279,50 @@ fn release(
     }
     let cast = count.next();
     let mut field = set.p0();
-    let Some(strike) = field.spell_strike(caster, spell, cast) else {
+    let Some(strike) = field.spell_strike(caster, spell, rune, recast, cast) else {
         return;
     };
     let mut commands = field.commands();
     match def.delivery {
         Delivery::Area => {
-            commands.spawn((
-                ActiveSpell {
-                    spell,
-                    cast,
-                    caster,
-                    aim,
-                    elapsed: 0.0,
-                    next_step: 0,
-                },
-                Replicated,
-                DespawnOnExit(AppState::Playing),
-            ));
+            let active = ActiveSpell {
+                spell,
+                rune,
+                recast,
+                cast,
+                caster,
+                aim,
+                elapsed: 0.0,
+                next_step: 0,
+                trail: None,
+            };
+            if spell == SpellId::RunicBarrier {
+                commands.spawn((
+                    active,
+                    super::super::runic::RunicArea::default(),
+                    Replicated,
+                    DespawnOnExit(AppState::Playing),
+                ));
+            } else {
+                commands.spawn((active, Replicated, DespawnOnExit(AppState::Playing)));
+            }
         }
         Delivery::Projectile { .. } => {
-            projectile::launch(&mut commands, spell, cast, caster, &aim);
+            projectile::launch(&mut commands, spell, rune, recast, cast, caster, &aim);
         }
         Delivery::Wave { .. } => {
-            projectile::spread(&mut commands, spell, cast, caster, &aim);
+            projectile::spread(&mut commands, spell, rune, recast, cast, caster, &aim);
         }
     }
     if let Some(motion) = def.motion {
+        let facing = field.facing(caster).unwrap_or(aim.direction);
         shove::leap(
             &mut commands,
             map,
             caster,
             strike.from,
             aim.direction,
+            facing,
             motion,
             cast,
         );
@@ -204,6 +330,7 @@ fn release(
     if def.is_channelled() {
         commands.entity(caster).insert(Channeling {
             spell,
+            rune,
             cast,
             elapsed: 0.0,
         });
@@ -211,14 +338,37 @@ fn release(
     if def.stand > 0.0 {
         commands.entity(caster).insert(Standing(def.stand));
     }
-    field.tell(CombatEvent::Released { caster, spell });
+    field.tell(CombatEvent::Released {
+        caster,
+        spell,
+        rune,
+    });
     action::release(&mut field, &strike, spell);
 }
 
 /// Clocks run without marking a change: see [`crate::net`].
-pub(crate) fn tick_cooldowns(time: Res<Time>, mut cooldowns: Query<&mut Cooldowns>) {
-    for mut cooldowns in &mut cooldowns {
-        if !cooldowns.0.is_empty() {
+pub(crate) fn tick_cooldowns(
+    time: Res<Time>,
+    mut cooldowns: Query<(&mut Cooldowns, Option<&Inventory>, Has<Riding>, Has<Dead>)>,
+) {
+    for (mut cooldowns, inventory, riding, dead) in &mut cooldowns {
+        let source = if riding {
+            None
+        } else {
+            inventory
+                .and_then(|inventory| inventory.weapon_item())
+                .map(|item| item.id)
+        };
+        if dead
+            || cooldowns.dance_recast.is_some_and(|recast| {
+                recast.source != source
+                    || inventory
+                        .is_some_and(|inventory| !inventory.knows(SpellId::RunicDance, riding))
+            })
+        {
+            cooldowns.end_recast();
+        }
+        if !cooldowns.clocks.is_empty() || cooldowns.dance_recast.is_some() {
             cooldowns.bypass_change_detection().tick(time.delta_secs());
         }
     }
@@ -247,7 +397,11 @@ pub(crate) fn follow_spells(time: Res<Time>, mut spells: Query<&mut ActiveSpell>
     for mut active in &mut spells {
         let active = active.bypass_change_detection();
         active.elapsed += time.delta_secs();
-        let steps = active.spell.def().steps;
+        let def = active.spell.runic_def(active.rune);
+        if matches!(def.trigger, Trigger::FirstEligible { .. }) {
+            continue;
+        }
+        let steps = def.steps;
         while steps
             .get(active.next_step)
             .is_some_and(|step| step.at <= active.elapsed)
@@ -268,13 +422,16 @@ pub(in crate::combat) fn progress_casts(
         &mut Cooldowns,
         Option<&Shove>,
         Has<Dead>,
+        Option<&Inventory>,
+        Has<Riding>,
     )>,
 ) {
-    for (caster, mut casting, mut cooldowns, shove, dead) in &mut casters {
+    for (caster, mut casting, mut cooldowns, shove, dead, inventory, riding) in &mut casters {
         casting.bypass_change_detection().elapsed += time.delta_secs();
         let mut field = set.p0();
         let spell = casting.spell;
-        let def = spell.def();
+        let rune = casting.rune;
+        let def = spell.runic_def(rune);
         let interrupted = def.interruptible
             && field
                 .statuses(caster)
@@ -288,8 +445,20 @@ pub(in crate::combat) fn progress_casts(
         }
         cooldowns.start(spell);
         if interrupted {
-            field.tell(CombatEvent::Interrupted { caster, spell });
+            field.tell(CombatEvent::Interrupted {
+                caster,
+                spell,
+                rune,
+            });
         } else {
+            let source = if riding {
+                None
+            } else {
+                inventory
+                    .and_then(|inventory| inventory.weapon_item())
+                    .map(|item| item.id)
+            };
+            casting.recast = cooldowns.record_recast(spell, source);
             release(&mut set, &map, &mut count, caster, *casting);
         }
     }

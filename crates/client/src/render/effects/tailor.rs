@@ -201,7 +201,13 @@ pub(super) fn show(
 pub(super) fn lasting(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpell, caster: Vec2) {
     let time = active.elapsed;
     let feet = map.to_screen(caster);
-    let radius = match active.spell.def().steps.first().map(|step| step.shape) {
+    let radius = match active
+        .spell
+        .runic_def(active.rune)
+        .steps
+        .first()
+        .map(|step| step.shape)
+    {
         Some(Shape::Circle { radius }) => radius,
         _ => 0.0,
     };

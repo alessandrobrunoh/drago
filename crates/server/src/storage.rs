@@ -10,7 +10,7 @@ use drago_rules::{
     combat::spells::SpellId,
     config::STACK,
     items::{
-        catalog::{ItemId, Slot},
+        catalog::{ItemId, Rune, Slot},
         inventory::{Inventory, Item, Place, Signature},
     },
 };
@@ -172,6 +172,7 @@ async fn write_items(
     let mut spells = Vec::new();
     let mut quantities = Vec::new();
     let mut signatures = Vec::new();
+    let mut runes = Vec::new();
     for (place, item) in inventory.items() {
         let serial = item
             .serial
@@ -193,6 +194,7 @@ async fn write_items(
         quantities.push(i16::from(item.count));
         let signature = item.created_by.as_ref();
         signatures.push(signature.map(|signature| signature.name().to_owned()));
+        runes.push(item.rune.map(|rune| rune.item().key()));
     }
 
     // Before the rows change: who had what.
@@ -216,11 +218,11 @@ async fn write_items(
     // Who crafted an item is written once: no owner can change it.
     sqlx::query(
         "INSERT INTO items
-             (id, owner, kind, bag, worn, vault, vault_city, spells, quantity, created_by)
+             (id, owner, kind, bag, worn, vault, vault_city, spells, quantity, created_by, rune)
          SELECT id, $1, kind, bag, worn, vault, CASE WHEN vault IS NOT NULL THEN $10 END,
-             string_to_array(spells, ','), quantity, created_by
-         FROM unnest($2, $3, $4, $5, $6, $7, $8, $9)
-             AS new (id, kind, bag, worn, vault, spells, quantity, created_by)
+             string_to_array(spells, ','), quantity, created_by, rune
+         FROM unnest($2, $3, $4, $5, $6, $7, $8, $9, $11)
+             AS new (id, kind, bag, worn, vault, spells, quantity, created_by, rune)
          ON CONFLICT (id) DO UPDATE SET
              owner = excluded.owner,
              bag = excluded.bag,
@@ -228,7 +230,8 @@ async fn write_items(
              vault = excluded.vault,
              vault_city = excluded.vault_city,
              spells = excluded.spells,
-             quantity = excluded.quantity",
+             quantity = excluded.quantity,
+             rune = excluded.rune",
     )
     .bind(owner)
     .bind(&ids)
@@ -240,6 +243,7 @@ async fn write_items(
     .bind(&quantities)
     .bind(&signatures)
     .bind(CITY)
+    .bind(&runes)
     .execute(&mut *change)
     .await?;
     Ok(())
@@ -253,7 +257,7 @@ pub async fn load(pool: &PgPool, id: u64) -> Result<Character, sqlx::Error> {
     let position: (Option<f32>, Option<f32>) = (row.try_get("x")?, row.try_get("y")?);
     let mut inventory = Inventory::empty();
     let rows = sqlx::query(
-        "SELECT id, kind, bag, worn, vault, vault_city, spells, quantity, created_by
+        "SELECT id, kind, bag, worn, vault, vault_city, spells, quantity, created_by, rune
          FROM items WHERE owner = $1",
     )
     .bind(id as i64)
@@ -285,6 +289,7 @@ fn read_item(row: &PgRow) -> Result<(Place, Item), sqlx::Error> {
     let spells: Vec<String> = row.try_get("spells")?;
     let quantity: i16 = row.try_get("quantity")?;
     let created_by: Option<String> = row.try_get("created_by")?;
+    let rune_key: Option<String> = row.try_get("rune")?;
     if let Some(city) = city.filter(|city| city != CITY) {
         return Err(unknown("city", city));
     }
@@ -298,6 +303,10 @@ fn read_item(row: &PgRow) -> Result<(Place, Item), sqlx::Error> {
     };
     let id = ItemId::from_key(&kind).ok_or_else(|| unknown("item", kind))?;
     let mut item = Item::new(id);
+    item.rune = rune_key
+        .and_then(|key| ItemId::from_key(&key))
+        .and_then(Rune::from_item)
+        .filter(|_| id.is_runic());
     let most = if id.def().stacks() { STACK } else { 1 };
     item.count = u8::try_from(quantity)
         .ok()

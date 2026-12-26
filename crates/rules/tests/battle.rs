@@ -308,6 +308,7 @@ fn the_base_protects_and_stays_closed() {
             spell: SpellId::Cleave,
             aim: drago_rules::combat::cast::Aim {
                 point: at(&game, red),
+                second_point: None,
                 unit: None,
             },
         },

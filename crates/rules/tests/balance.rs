@@ -345,6 +345,7 @@ impl Fight {
             let is_single = matches!(spell.def().targeting, Targeting::Unit(_));
             let aim = Aim {
                 point,
+                second_point: None,
                 unit: is_single.then_some(target),
             };
             self.order(entity, PlayerCommand::Cast { spell, aim });

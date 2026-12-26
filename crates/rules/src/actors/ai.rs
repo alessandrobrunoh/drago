@@ -99,6 +99,7 @@ fn aim(spell: SpellId, from: Vec2, foe: Seen, allies: &[Seen]) -> Option<Aim> {
     let gap = from.distance(foe.position) - foe.radius;
     let at_foe = Aim {
         point: foe.position,
+        second_point: None,
         unit: matches!(def.targeting, Targeting::Unit(_)).then_some(foe.entity),
     };
     let heals = def
@@ -114,11 +115,20 @@ fn aim(spell: SpellId, from: Vec2, foe: Seen, allies: &[Seen]) -> Option<Aim> {
     match def.targeting {
         Targeting::Unit(Side::Allied) => ally(def.range).map(|ally| Aim {
             point: ally.position,
+            second_point: None,
             unit: Some(ally.entity),
         }),
         Targeting::Ground if !def.affects(Side::Hostile) => ally(def.range).map(|ally| Aim {
             point: ally.position,
+            second_point: None,
             unit: None,
+        }),
+        // From the foe, onwards, away from who casts.
+        Targeting::TwoPoints => (gap <= def.range).then(|| Aim {
+            second_point: Some(
+                foe.position + (foe.position - from).normalize_or(Vec2::X) * def.reach(),
+            ),
+            ..at_foe
         }),
         Targeting::Unit(Side::Hostile) | Targeting::Ground => (gap <= def.range).then_some(at_foe),
         Targeting::Direction => (gap <= def.reach() * SAFE_REACH).then_some(at_foe),

@@ -1,0 +1,32 @@
+use drago_macros::spell;
+
+use crate::spells::runic_support::runic_variants;
+
+#[spell(
+    key = "runic_slice",
+    name = "Taglio runico",
+    cooldown = RHYTHM,
+    cast_time = QUICK,
+    mana = 0.0,
+    school = Physical,
+    range = 0.0,
+    targeting = Direction,
+    look = Slash,
+    walk = Slowed(0.3),
+    max_targets = 5,
+    steps = [hit(cone(3.0, 90.0), &[damage(12.0)])],
+)]
+pub struct RunicSlice {}
+
+runic_variants!(
+    RunicSlice,
+    &[hit(cone(3.0, 90.0), &[damage(70.0), inflict(RunicBurning)])],
+    &[hit(
+        cone(3.0, 90.0),
+        &[damage(60.0), shield_per_target(12.0, 2.0)]
+    )],
+    &[hit(
+        cone(3.0, 90.0),
+        &[damage(55.0), heal(14.0), heal_caster(10.0)]
+    )]
+);

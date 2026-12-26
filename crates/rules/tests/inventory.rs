@@ -12,7 +12,7 @@ use drago_rules::{
         catalog::{ItemId, Slot},
         chest::Chest,
         drops::GroundItem,
-        inventory::{Inventory, Item, Place, SpellKey},
+        inventory::{Inventory, Item, Place, SpellKey, source_of},
     },
 };
 
@@ -227,6 +227,59 @@ fn swapping_pieces_does_not_reset_the_cooldown() {
     assert_eq!(game.weapon(player), Some(ItemId::Sword));
     let after = game.get::<Cooldowns>(player).remaining(SpellId::Slash);
     assert!(after > 0.8 && after < before, "{before} {after}");
+}
+
+#[test]
+fn a_spell_on_the_same_key_waits_for_the_one_before() {
+    let mut game = Game::new();
+    let player = game.player();
+    let ready = |game: &Game, spell| game.get::<Cooldowns>(player).is_ready(spell);
+    let left = |game: &Game, spell| game.get::<Cooldowns>(player).remaining(spell);
+    game.cast(player, SpellId::WarCry, START, None);
+    game.steps(4);
+    let before = left(&game, SpellId::WarCry);
+    assert!(before > 1.0);
+
+    // Another spell of the same helmet, and back.
+    let helmet = Place::Equipped(Slot::Helmet);
+    for spell in [SpellId::Purify, SpellId::WarCry] {
+        game.command(PlayerCommand::ChooseSpell {
+            place: helmet,
+            spell,
+        });
+        game.steps(2);
+        assert_eq!(
+            game.inventory(player).spell(SpellKey::R, false),
+            Some(spell)
+        );
+        assert!(left(&game, spell) > before - 0.5 && !ready(&game, spell));
+        assert!(game.get::<Cooldowns>(player).share_left(spell) <= 1.0);
+    }
+    // The other keys do not wait.
+    assert!(ready(&game, SpellId::Slash) && ready(&game, SpellId::Sprint));
+
+    // Another weapon waits too.
+    game.cast(player, SpellId::Slash, START + Vec2::X, None);
+    game.seconds(0.4);
+    assert!(!ready(&game, SpellId::Slash));
+    game.wield(player, 0);
+    let bow = game.inventory(player).spell(SpellKey::Q, false).unwrap();
+    assert!(!ready(&game, bow));
+    game.seconds(1.2);
+    assert!(ready(&game, bow) && ready(&game, SpellId::Slash));
+}
+
+#[test]
+fn every_spell_is_always_on_the_same_key() {
+    for item in ItemId::ALL {
+        let def = item.def();
+        for (group, spells) in (0..).zip(def.spells) {
+            for spell in *spells {
+                let key = def.slot.map(|slot| (slot, group));
+                assert_eq!(source_of(*spell), key, "{item:?} {spell:?}");
+            }
+        }
+    }
 }
 
 #[test]

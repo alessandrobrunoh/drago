@@ -37,6 +37,7 @@ fn leave(game: &mut Game, entity: Entity, current: f32) {
 fn ask(game: &mut Game, spell: SpellId) {
     let aim = Aim {
         point: START + Vec2::X,
+        second_point: None,
         unit: None,
     };
     game.command(PlayerCommand::Cast { spell, aim });

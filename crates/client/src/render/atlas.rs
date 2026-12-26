@@ -4,7 +4,7 @@ use bevy::{asset::RenderAssetUsages, image::ImageLoaderSettings, prelude::*, spr
 
 use super::frames;
 pub use super::frames::{item_icon, spell_icon, status_icon};
-use crate::items::catalog::{ItemId, Slot};
+use crate::items::catalog::{ItemId, Rune, Slot};
 
 /// A picture inside one of the images. The anchor is the pixel, counted from
 /// the top left corner of the picture, that goes on the drawn position.
@@ -53,12 +53,13 @@ pub enum Sheet {
     Mounts,
     Dungeons,
     Weapons,
+    Runes,
 }
 
 /// Handles of the images and of the only font.
 #[derive(Resource)]
 pub struct Atlas {
-    sheets: [Handle<Image>; 7],
+    sheets: [Handle<Image>; 8],
     font: Handle<Font>,
 }
 
@@ -83,9 +84,54 @@ impl FromWorld for Atlas {
                 load("mounts"),
                 load("dungeons"),
                 load("weapons"),
+                load("runes"),
             ],
             font: assets.load("fonts/Jersey10-Regular.ttf"),
         }
+    }
+}
+
+/// Sigil used in the inventory, HUD and rune-backed spell effects.
+pub fn rune_icon(rune: Rune) -> &'static Frame {
+    const ICONS: [Frame; 3] = [
+        Frame {
+            x: 1,
+            y: 1,
+            w: 18,
+            h: 18,
+            ax: 9,
+            ay: 9,
+        },
+        Frame {
+            x: 20,
+            y: 1,
+            w: 18,
+            h: 18,
+            ax: 9,
+            ay: 9,
+        },
+        Frame {
+            x: 39,
+            y: 1,
+            w: 18,
+            h: 18,
+            ax: 9,
+            ay: 9,
+        },
+    ];
+    match rune {
+        Rune::Fire => &ICONS[0],
+        Rune::Stone => &ICONS[1],
+        Rune::Holy => &ICONS[2],
+    }
+}
+
+/// Palette used by rune borders and particles; the glyph itself is in the atlas.
+pub fn rune_color(rune: Rune) -> Color {
+    match rune {
+        Rune::Fire => Color::srgb_u8(255, 121, 38),
+        Rune::Stone => Color::srgb_u8(201, 106, 64),
+        Rune::Holy => Color::srgb_u8(255, 218, 56),
     }
 }
 

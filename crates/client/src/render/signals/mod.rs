@@ -24,7 +24,7 @@ use crate::{
         shapes::Area,
     },
     config::{DRAGON_RESPAWN, DRAGON_WARNING, MOUNT_RANGE},
-    input::{Aiming, Pointer},
+    input::{Aiming, Anchor, Pointer},
     mounts::Near,
     online::LocalPlayer,
     selection::Selection,
@@ -90,7 +90,7 @@ impl Bar {
         Self::new(
             casting.progress(),
             LinearRgba::new(1.0, 0.62, 0.12, 1.0),
-            casting.spell.def().interruptible,
+            casting.spell.runic_def(casting.rune).interruptible,
         )
     }
 
@@ -98,7 +98,7 @@ impl Bar {
         Self::new(
             channel.left(),
             LinearRgba::new(0.1, 0.85, 0.95, 1.0),
-            channel.spell.def().interruptible,
+            channel.spell.runic_def(channel.rune).interruptible,
         )
     }
 
@@ -166,10 +166,12 @@ fn collect_flashes(
     }
     flashes.0.retain(|(_, _, left)| *left > 0.0);
     for event in events.read() {
-        if let CombatEvent::Step { spell, area, .. } = event
+        if let CombatEvent::Step {
+            spell, rune, area, ..
+        } = event
             && !matches!(area.shape, Shape::Unit | Shape::Contact)
         {
-            let color = look_color(spell.def().look);
+            let color = look_color(spell.runic_def(*rune).look);
             flashes.0.push((*area, color, FLASH));
         }
     }
@@ -180,7 +182,7 @@ type Casters<'w, 's> = Query<'w, 's, (Entity, &'static Casting, &'static Drawn),
 fn draw_signals(
     (map, dragon, battle): (Res<Map>, Res<DragonState>, Res<Battle>),
     flashes: Res<Flashes>,
-    (aiming, pointer, selection): (Res<Aiming>, Res<Pointer>, Res<Selection>),
+    (aiming, anchor, pointer, selection): (Res<Aiming>, Res<Anchor>, Res<Pointer>, Res<Selection>),
     player: Single<(Allegiance, &Drawn, Option<&Order>, Option<&Near>), With<LocalPlayer>>,
     casters: Casters,
     channels: Query<(&Channeling, &Drawn), Without<Dead>>,
@@ -252,7 +254,7 @@ fn draw_signals(
     }
     for (caster, casting, drawn) in &casters {
         bars.bar(drawn.0, Bar::cast(casting));
-        let def = casting.spell.def();
+        let def = casting.spell.runic_def(casting.rune);
         let coming = Coming {
             def,
             aim: &casting.aim,
@@ -268,7 +270,7 @@ fn draw_signals(
             continue;
         };
         let coming = Coming {
-            def: active.spell.def(),
+            def: active.spell.runic_def(active.rune),
             aim: &active.aim,
             caster: caster.0,
             unit: unit_at(&active.aim),
@@ -292,7 +294,14 @@ fn draw_signals(
             .unit(spell.def().targeting)
             .and_then(|unit| characters.get(unit).ok())
             .map(|drawn| drawn.0);
-        add_preview(&mut signals, spell.def(), my_place.0, ground, unit);
+        add_preview(
+            &mut signals,
+            spell.def(),
+            my_place.0,
+            ground,
+            unit,
+            anchor.0,
+        );
     }
 
     let mut rows = Rows::new(&map);

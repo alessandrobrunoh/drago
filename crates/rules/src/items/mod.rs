@@ -11,7 +11,7 @@ pub mod vault;
 /// Every item and who crafts them, written in `drago-content`.
 pub mod catalog {
     pub use drago_content::{
-        ItemId, NpcId,
+        ItemId, NpcId, Rune,
         definition::{ItemDef, MOST_GROUPS, MountDef, NpcDef, Slot, Source},
     };
 }

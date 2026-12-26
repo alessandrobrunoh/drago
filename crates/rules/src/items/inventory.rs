@@ -1,10 +1,12 @@
 //! Bag, equipment, vault and the rules to move items around, chest included.
 
-use bevy::prelude::*;
+use std::sync::LazyLock;
+
+use bevy::{platform::collections::HashMap, prelude::*};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    catalog::{ItemDef, ItemId, MOST_GROUPS, Slot},
+    catalog::{ItemDef, ItemId, MOST_GROUPS, Rune, Slot},
     chest::Chest,
 };
 use crate::{
@@ -58,6 +60,9 @@ impl std::fmt::Debug for Signature {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Item {
     pub id: ItemId,
+    /// Rune permanently set in this individual item. Only runic weapons accept one.
+    #[serde(default)]
+    pub rune: Option<Rune>,
     /// From 1 to [`STACK`]. Always 1 for what does not stack.
     pub count: u8,
     /// Who crafted it, if somebody did. Materials have none.
@@ -74,6 +79,7 @@ impl Item {
     pub fn new(id: ItemId) -> Self {
         Self {
             id,
+            rune: None,
             count: 1,
             created_by: None,
             chosen: [0; MOST_GROUPS],
@@ -175,6 +181,25 @@ impl SpellKey {
             Self::F => (Slot::Shoes, 0),
         }
     }
+}
+
+/// Item that gives a spell to a player, and group of its spells: always the same
+/// ones, whatever the item. `None` for the spells that no item has.
+pub fn source_of(spell: SpellId) -> Option<(Slot, u8)> {
+    static SOURCES: LazyLock<HashMap<SpellId, (Slot, u8)>> = LazyLock::new(|| {
+        let mut sources = HashMap::default();
+        for item in ItemId::ALL {
+            let def = item.def();
+            let Some(slot) = def.slot else {
+                continue;
+            };
+            for (group, spells) in (0..).zip(def.spells) {
+                sources.extend(spells.iter().map(|spell| (*spell, (slot, group))));
+            }
+        }
+        sources
+    });
+    SOURCES.get(&spell).copied()
 }
 
 /// What a player owns.
@@ -349,8 +374,63 @@ impl Inventory {
         self.equipped[slot as usize]
     }
 
+    /// Item in an equipment slot, without copying its state.
+    pub fn equipped_item(&self, slot: Slot) -> Option<&Item> {
+        self.equipped[slot as usize].as_ref()
+    }
+
     pub fn weapon(&self) -> Option<ItemId> {
         self.equipped(Slot::Weapon).map(|item| item.id)
+    }
+
+    /// The weapon in hand, if any.
+    pub fn weapon_item(&self) -> Option<&Item> {
+        self.equipped_item(Slot::Weapon)
+    }
+
+    /// Rune of the weapon actually used on foot. Mounts do not carry runes.
+    pub fn weapon_rune(&self, is_riding: bool) -> Option<Rune> {
+        if is_riding {
+            return None;
+        }
+        self.weapon_item()
+            .filter(|item| item.id.is_runic())
+            .and_then(|item| item.rune)
+    }
+
+    /// Permanently sets a rune on a runic weapon, consuming one rune item from
+    /// the bag. Replacement is explicit so callers can authorize it separately.
+    pub fn set_rune(&mut self, weapon: Place, rune: Place, replace: bool) -> bool {
+        let Place::Bag(rune_index) = rune else {
+            return false;
+        };
+        let Some(rune_item) = self.bag.get(rune_index).copied().flatten() else {
+            return false;
+        };
+        let Some(rune) = Rune::from_item(rune_item.id) else {
+            return false;
+        };
+        let Some(weapon_item) = self.item_mut(weapon) else {
+            return false;
+        };
+        if !weapon_item.id.is_runic() || weapon_item.rune.is_some() != replace {
+            return false;
+        }
+        weapon_item.rune = Some(rune);
+        if rune_item.count == 1 {
+            self.bag[rune_index] = None;
+        } else {
+            self.bag[rune_index].as_mut().unwrap().count -= 1;
+        }
+        true
+    }
+
+    fn item_mut(&mut self, place: Place) -> Option<&mut Item> {
+        match place {
+            Place::Bag(index) => self.bag.get_mut(index)?.as_mut(),
+            Place::Equipped(slot) => self.equipped.get_mut(slot as usize)?.as_mut(),
+            Place::Chest(_) | Place::Vault(_) => None,
+        }
     }
 
     /// The animal that comes when it is called.

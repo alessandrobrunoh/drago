@@ -18,7 +18,7 @@ use drago_rules::{
 fn interrupted(game: &Game, who: Entity, which: SpellId) -> bool {
     let messages = game.resource::<Messages<CombatEvent>>();
     messages.get_cursor().read(messages).any(|event| {
-        matches!(event, CombatEvent::Interrupted { caster, spell } if *caster == who && *spell == which)
+        matches!(event, CombatEvent::Interrupted { caster, spell, .. } if *caster == who && *spell == which)
     })
 }
 
@@ -52,6 +52,7 @@ fn controls_prevent_starting_and_forget_buffered_spells() {
                 spell: SpellId::Sprint,
                 aim: Aim {
                     point: START,
+                    second_point: None,
                     unit: None,
                 },
             },

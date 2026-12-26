@@ -523,7 +523,7 @@ impl Film {
         self.set_health::<Player>(1.0);
         let player = self.player();
         let mut player = self.app.world_mut().entity_mut(player);
-        player.insert(Cooldowns::default());
+        player.insert(Cooldowns::of_keys());
         player.insert(Statuses::default());
         let mut mana = player.get_mut::<Mana>().expect("the player has mana");
         mana.current = mana.max;

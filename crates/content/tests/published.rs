@@ -60,12 +60,26 @@ const PUBLISHED: [(&str, &str); 48] = [
     ("mushroom_staff", "weapon"),
 ];
 
+/// First tier of the runic weapons, tried next to the others. They have no
+/// recipe.
+const RUNIC: [&str; 6] = [
+    "runic_sabre",
+    "runic_flamberge",
+    "runic_longbow",
+    "runic_recurve",
+    "runic_rod",
+    "runic_crook",
+];
+
 /// Animals in the saved games. They have no tiers.
 const ANIMALS: [&str; 3] = ["horse", "frost_wolf", "vharok_cub"];
 
 /// Materials in the saved games. Each one has a key of its own, whatever the
 /// tier.
-const MATERIALS: [&str; 10] = [
+const MATERIALS: [&str; 13] = [
+    "fire_rune",
+    "stone_rune",
+    "holy_rune",
     "light_wood",
     "dark_wood",
     "ember_wood",
@@ -81,7 +95,32 @@ const MATERIALS: [&str; 10] = [
 /// Spells that a player can choose: their keys are saved with the items. One
 /// that is gone is replaced by the first of its group, so its key must not come
 /// back with another meaning.
-const CHOSEN: [&str; 182] = [
+const CHOSEN: [&str; 206] = [
+    // Runic weapons.
+    "runic_arrow",
+    "runic_backflip",
+    "runic_barrier",
+    "runic_cataclysm",
+    "runic_circle",
+    "runic_dance",
+    "runic_dragon_arrow",
+    "runic_explosive_arrows",
+    "runic_fan",
+    "runic_flank",
+    "runic_fury",
+    "runic_grip",
+    "runic_halo",
+    "runic_leap",
+    "runic_orb",
+    "runic_overhead",
+    "runic_running_shot",
+    "runic_sky_rain",
+    "runic_slice",
+    "runic_spark",
+    "runic_thrust",
+    "runic_tidal_pull",
+    "runic_trap",
+    "runic_wave",
     "adrenaline",
     "arcane_shield",
     "arrow_rain",
@@ -276,7 +315,8 @@ const CHOSEN: [&str; 182] = [
 
 #[test]
 fn published_items_never_change() {
-    for (first, slot) in PUBLISHED {
+    let runic = RUNIC.map(|first| (first, "weapon"));
+    for (first, slot) in PUBLISHED.into_iter().chain(runic) {
         for (tier, key) in [
             (1, first.to_owned()),
             (2, format!("{first}_2")),
@@ -299,7 +339,7 @@ fn published_items_never_change() {
     }
     assert_eq!(
         ItemId::ALL.len(),
-        PUBLISHED.len() * 3 + ANIMALS.len() + MATERIALS.len(),
+        (PUBLISHED.len() + RUNIC.len()) * 3 + ANIMALS.len() + MATERIALS.len(),
         "add the new items to the list of what is published"
     );
 }
@@ -329,6 +369,11 @@ fn weapons_and_armor_leave_enough_to_choose() {
             continue;
         }
         match def.slot {
+            // Runic weapons have two, four and one.
+            Some(Slot::Weapon) if item.is_runic() => {
+                let sizes: Vec<_> = def.spells.iter().map(|group| group.len()).collect();
+                assert_eq!(sizes, [2, 4, 1], "{}", item.key());
+            }
             Some(Slot::Weapon) => {
                 assert!(def.spells[0].len() >= 3, "Q of {}", item.key());
                 assert!(def.spells[1].len() >= 5, "W of {}", item.key());
@@ -404,7 +449,8 @@ fn a_higher_tier_is_the_same_item_but_better() {
 #[test]
 fn every_tier_of_weapons_clothes_and_tools_has_a_recipe() {
     for item in ItemId::ALL {
-        let is_crafted = !matches!(item.def().slot, None | Some(Slot::Mount));
+        // Runic weapons are only given away, to try them.
+        let is_crafted = !matches!(item.def().slot, None | Some(Slot::Mount)) && !item.is_runic();
         assert_eq!(item.is_craftable(), is_crafted, "{}", item.key());
         for (material, count) in item.recipe() {
             assert!(count > 0, "{}", item.key());

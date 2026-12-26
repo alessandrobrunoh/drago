@@ -39,7 +39,7 @@ impl Area {
                 let margin = (radius / distance).asin();
                 distance <= length + radius && away <= angle.to_radians() / 2.0 + margin
             }
-            Shape::Line { length, width } => {
+            Shape::Line { length, width } | Shape::Path { length, width } => {
                 let along = offset.dot(self.direction);
                 let aside = offset.perp_dot(self.direction).abs();
                 (-radius..=length + radius).contains(&along) && aside <= width / 2.0 + radius
@@ -69,7 +69,7 @@ impl Area {
                     .chain(arc(self.origin, length, middle - half, middle + half))
                     .collect()
             }
-            Shape::Line { length, width } => {
+            Shape::Line { length, width } | Shape::Path { length, width } => {
                 let side = self.direction.perp() * width / 2.0;
                 let end = self.origin + self.direction * length;
                 vec![

@@ -28,6 +28,12 @@ pub struct ArrowBurst {
     pub bonus: f32,
     /// Share of the damage of the arrow dealt by the burst.
     pub share: f32,
+    /// Flat damage dealt to each character in the burst.
+    pub damage: f32,
+    /// Flat healing given to each ally in the burst.
+    pub healing: f32,
+    /// Optional status applied to each character in the burst.
+    pub status: Option<Dose>,
 }
 
 /// Temporary change to a character. Changes are added to 1: `-0.3` means -30%.
@@ -42,6 +48,12 @@ pub struct StatusDef {
     /// What happens every [`Self::every`] seconds.
     pub tick: &'static [Effect],
     pub every: f32,
+    /// Radius around the status bearer where `aura_tick` affects characters.
+    pub aura_radius: f32,
+    /// Effects applied around the bearer while this status is active.
+    pub aura_tick: &'static [Effect],
+    /// Seconds between aura effects.
+    pub aura_every: f32,
     /// Kind of the damage it deals.
     pub school: Option<School>,
     /// How many times it can be on the same character, whoever gives it.
@@ -62,9 +74,17 @@ pub struct StatusDef {
 
     /// Change to the damage the character deals.
     pub dealt: f32,
+    /// Change to damage dealt by the automatic attack.
+    pub attack_dealt: f32,
+    /// Change to damage dealt by primary/Q spells.
+    pub primary_dealt: f32,
     /// Change to the damage the character takes.
     pub taken: f32,
     pub heal_dealt: f32,
+    /// Change to healing done by primary/Q spells.
+    pub primary_heal: f32,
+    /// Healing done to the caster by each automatic attack.
+    pub attack_heal: f32,
     pub heal_taken: f32,
     pub physical_defence: f32,
     pub magic_defence: f32,
@@ -90,6 +110,9 @@ impl StatusDef {
         on_apply: &[],
         tick: &[],
         every: 1.0,
+        aura_radius: 0.0,
+        aura_tick: &[],
+        aura_every: 1.0,
         school: None,
         max_stacks: 1,
         immunity: 0.0,
@@ -99,8 +122,12 @@ impl StatusDef {
         silence: false,
         taunt: false,
         dealt: 0.0,
+        attack_dealt: 0.0,
+        primary_dealt: 0.0,
         taken: 0.0,
         heal_dealt: 0.0,
+        primary_heal: 0.0,
+        attack_heal: 0.0,
         heal_taken: 0.0,
         physical_defence: 0.0,
         magic_defence: 0.0,
@@ -150,7 +177,10 @@ impl StatusDef {
             "stun, root, silence and taunt have no stacks and no `immunity` of their own"
         );
         assert!(
-            self.school.is_some() || !(deals_damage(self.on_apply) || deals_damage(self.tick)),
+            self.school.is_some()
+                || !(deals_damage(self.on_apply)
+                    || deals_damage(self.tick)
+                    || deals_damage(self.aura_tick)),
             "a status that deals damage needs a `school`"
         );
         if let Some(burst) = &self.arrow_burst {
@@ -161,6 +191,10 @@ impl StatusDef {
             );
         }
         let changes = self.dealt != 0.0
+            || self.attack_dealt != 0.0
+            || self.primary_dealt != 0.0
+            || self.primary_heal != 0.0
+            || self.attack_heal != 0.0
             || self.taken != 0.0
             || self.heal_dealt != 0.0
             || self.heal_taken != 0.0
@@ -170,6 +204,7 @@ impl StatusDef {
             || self.attack_speed != 0.0;
         let acts = !self.on_apply.is_empty()
             || !self.tick.is_empty()
+            || !self.aura_tick.is_empty()
             || self.shield > 0.0
             || self.lifesteal > 0.0
             || self.reflect > 0.0
@@ -185,7 +220,10 @@ impl StatusDef {
 pub(super) const fn deals_damage(effects: &[Effect]) -> bool {
     let mut index = 0;
     while index < effects.len() {
-        if matches!(effects[index].kind, EffectKind::Damage(_)) {
+        if matches!(
+            effects[index].kind,
+            EffectKind::Damage(_) | EffectKind::ConditionalDamage { .. }
+        ) {
             return true;
         }
         index += 1;

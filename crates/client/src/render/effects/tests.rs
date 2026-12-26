@@ -62,9 +62,12 @@ fn active(spell: SpellId, direction: Vec2) -> ActiveSpell {
     ActiveSpell {
         caster: Entity::PLACEHOLDER,
         spell,
+        rune: None,
+        recast: 0,
         cast: 1,
         elapsed: 0.1,
         next_step: 0,
+        trail: None,
         aim: LockedAim {
             origin: Vec2::new(4.0, 3.0),
             direction,

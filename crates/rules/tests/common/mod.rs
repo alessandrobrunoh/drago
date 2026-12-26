@@ -174,7 +174,11 @@ impl Game {
         self.app.world_mut().write_message(CastRequest {
             caster,
             spell,
-            aim: Aim { point, unit },
+            aim: Aim {
+                point,
+                second_point: None,
+                unit,
+            },
         });
     }
 
@@ -252,7 +256,7 @@ impl Game {
         self.app
             .world_mut()
             .run_system_once(move |mut field: Field| {
-                let strike = field.spell_strike(author, spell, 1).unwrap();
+                let strike = field.spell_strike(author, spell, None, 0, 1).unwrap();
                 let own = field.stance(author).unwrap();
                 let touched: Vec<_> = targets
                     .iter()
@@ -285,7 +289,7 @@ impl Game {
         self.app
             .world_mut()
             .run_system_once(move |mut field: Field| {
-                let strike = field.spell_strike(author, SpellId::Slash, 1).unwrap();
+                let strike = field.spell_strike(author, SpellId::Slash, None, 0, 1).unwrap();
                 field.affect(&strike, target, effect);
             })
             .unwrap();

@@ -14,11 +14,11 @@ use crate::{
     actors::player::PlayerCommand,
     config::{BAG_SLOTS, CHEST_SLOTS, VAULT_SLOTS},
     items::{
-        catalog::Slot,
+        catalog::{Rune, Slot},
         chest::Chest,
         inventory::{Inventory, Place},
     },
-    render::atlas::{Atlas, Sheet, item_icon},
+    render::atlas::{Atlas, Sheet, item_icon, rune_color, rune_icon},
     ui::{
         EDGE, GOLD, ICON, INK, MUTED, SLOT, TEXT, item_card, label, panel, stats::StatsWindow,
         text_button,
@@ -221,6 +221,23 @@ impl View<'_> {
                 self.atlas.picture(Sheet::Effects, item_icon(item.id)),
                 Pickable::IGNORE,
             ));
+            if let Some(rune) = item.rune.or_else(|| Rune::from_item(item.id)) {
+                slot.with_child((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        top: px(1),
+                        right: px(1),
+                        width: px(22),
+                        height: px(22),
+                        border: px(2).all(),
+                        ..default()
+                    },
+                    BackgroundColor(SLOT),
+                    BorderColor::all(rune_color(rune)),
+                    self.atlas.picture(Sheet::Runes, rune_icon(rune)),
+                    Pickable::IGNORE,
+                ));
+            }
             if let Some(tier) = item.def().tier {
                 let color = item_card::tier_color(tier);
                 slot.with_child(mark(self.atlas, tier, color, px(0), Val::Auto));

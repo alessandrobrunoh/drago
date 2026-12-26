@@ -174,6 +174,10 @@ pub(crate) fn handle_commands(
                 inventory.swap(from, to, Some(chest));
             }
             PlayerCommand::ChooseSpell { place, spell } => inventory.choose_spell(place, spell),
+            message @ (PlayerCommand::SocketRune { .. } | PlayerCommand::ReplaceRune { .. }) => {
+                super::runic::handle_command(&mut inventory, message, at_crafter);
+            }
+            PlayerCommand::Inspect(_) => {}
             PlayerCommand::CloseChest => {
                 commands.entity(entity).remove::<AtChest>();
             }

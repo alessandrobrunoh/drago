@@ -1153,7 +1153,11 @@ fn cast(world: &mut World, spell: SpellId, toward: Vec2) {
     world.write_message(CastRequest {
         caster,
         spell,
-        aim: Aim { point, unit: None },
+        aim: Aim {
+            point,
+            second_point: None,
+            unit: None,
+        },
     });
 }
 
@@ -1190,6 +1194,10 @@ fn dragon_casts(world: &mut World, spell: SpellId) {
     world.write_message(CastRequest {
         caster,
         spell,
-        aim: Aim { point, unit: None },
+        aim: Aim {
+            point,
+            second_point: None,
+            unit: None,
+        },
     });
 }

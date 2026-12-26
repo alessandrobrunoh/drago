@@ -233,6 +233,7 @@ fn run(
             spell: SpellId::HolyCircle,
             aim: Aim {
                 point: center,
+                second_point: None,
                 unit: None,
             },
         });

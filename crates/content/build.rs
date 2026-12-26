@@ -22,7 +22,7 @@ struct Family {
     is_component: bool,
 }
 
-const FAMILIES: [Family; 7] = [
+const FAMILIES: [Family; 9] = [
     Family {
         folder: "spells",
         id: "SpellId",
@@ -42,6 +42,20 @@ const FAMILIES: [Family; 7] = [
         id: "ItemId",
         def: "ItemDef",
         attributes: &["item", "material", "tool"],
+        is_component: false,
+    },
+    Family {
+        folder: "categories",
+        id: "CategoryId",
+        def: "CategoryDef",
+        attributes: &["category"],
+        is_component: false,
+    },
+    Family {
+        folder: "runes",
+        id: "Rune",
+        def: "RuneDef",
+        attributes: &["rune"],
         is_component: false,
     },
     Family {
@@ -172,13 +186,19 @@ fn list(family: &Family, entries: &Entries) -> String {
         "Everything in `src/{}`, in alphabetical order of key.",
         family.folder
     );
+    let extra = match family.id {
+        "SpellId" => spell_helpers(entries),
+        "ItemId" => item_helpers(entries),
+        "Rune" => rune_helpers(entries),
+        _ => quote!(),
+    };
     quote! {
         #[doc = #title]
         #component
         #[derive(
             Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
         )]
-        #[repr(u8)]
+        #[repr(u16)]
         pub enum #id { #(#names),* }
 
         impl #id {
@@ -198,8 +218,99 @@ fn list(family: &Family, entries: &Entries) -> String {
                 Self::KEYS.binary_search(&key).ok().map(|index| Self::ALL[index])
             }
         }
+
+        #extra
     }
     .to_string()
+}
+
+/// Helpers for the runic spell family. The spell's ordinary definition is the
+/// no-rune fallback; each runic spell type supplies its three rune variants.
+fn spell_helpers(entries: &Entries) -> Tokens {
+    let runic: Vec<_> = entries
+        .values()
+        .filter(|entry| entry.name.to_string().starts_with("Runic"))
+        .collect();
+    let names = runic.iter().map(|entry| &entry.name);
+    let fire = runic.iter().map(|entry| {
+        let name = &entry.name;
+        let path = &entry.path;
+        quote!((Self::#name, Some(crate::Rune::Fire)) => &#path::FIRE)
+    });
+    let stone = runic.iter().map(|entry| {
+        let name = &entry.name;
+        let path = &entry.path;
+        quote!((Self::#name, Some(crate::Rune::Stone)) => &#path::STONE)
+    });
+    let holy = runic.iter().map(|entry| {
+        let name = &entry.name;
+        let path = &entry.path;
+        quote!((Self::#name, Some(crate::Rune::Holy)) => &#path::HOLY)
+    });
+    quote! {
+        impl SpellId {
+            /// Whether this spell is part of the runic weapon catalog.
+            pub const fn is_runic(self) -> bool {
+                matches!(self, #(Self::#names)|*)
+            }
+
+            /// The maximum number of targets for a runic spell, or zero when
+            /// this is not a runic spell.
+            pub const fn runic_cap(self) -> usize {
+                if self.is_runic() { self.def().max_targets } else { 0 }
+            }
+
+            /// Returns this spell's plain or rune-specific definition.
+            pub const fn runic_def(self, rune: Option<crate::Rune>) -> &'static crate::definition::SpellDef {
+                match (self, rune) {
+                    #(#fire,)*
+                    #(#stone,)*
+                    #(#holy,)*
+                    _ => self.def(),
+                }
+            }
+        }
+    }
+}
+
+/// Connects rune variants to the loose items they represent.
+fn rune_helpers(entries: &Entries) -> Tokens {
+    let items = entries.values().map(|entry| {
+        let name = &entry.name;
+        let path = &entry.path;
+        quote!(Self::#name => <#path as crate::Entry>::DEF.item)
+    });
+    quote! {
+        impl Rune {
+            /// The loose item for this rune.
+            pub const fn item(self) -> crate::ItemId {
+                match self { #(#items,)* }
+            }
+
+            /// Finds a rune from its loose item, never from a runic weapon.
+            pub fn from_item(item: crate::ItemId) -> Option<Self> {
+                Self::ALL.into_iter().find(|rune| rune.item() == item)
+            }
+        }
+    }
+}
+
+/// Whether an item is one of the weapons that accepts a rune. Loose runes are
+/// deliberately excluded.
+fn item_helpers(entries: &Entries) -> Tokens {
+    let runic: Vec<_> = entries
+        .values()
+        .filter(|entry| entry.name.to_string().starts_with("Runic"))
+        .collect();
+    let names = runic.iter().map(|entry| &entry.name);
+    quote! {
+        impl ItemId {
+            /// Whether this is a runic weapon (not a loose rune item).
+            pub const fn is_runic(self) -> bool {
+                matches!(self, #(Self::#names)|*)
+            }
+        }
+    }
 }
 
 fn files(folder: &Path) -> Vec<PathBuf> {

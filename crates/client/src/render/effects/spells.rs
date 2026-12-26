@@ -19,6 +19,7 @@ use crate::{
         stats::Stat,
         status::Statuses,
     },
+    items::catalog::Rune,
     items::inventory::Held,
     mounts::Riding,
     render::{
@@ -83,13 +84,18 @@ pub(super) fn show_movements(
     mut previous: Local<HashMap<Entity, Vec2>>,
 ) {
     for event in events.read() {
-        let CombatEvent::Released { caster, spell } = *event else {
+        let CombatEvent::Released {
+            caster,
+            spell,
+            rune,
+        } = *event
+        else {
             continue;
         };
         let Ok((_, drawn)) = characters.get(caster) else {
             continue;
         };
-        match spell.def().motion {
+        match spell.runic_def(rune).motion {
             Some(Motion::Blink { .. }) => {
                 let from = previous.get(&caster).copied().unwrap_or(drawn.0);
                 for at in [from, drawn.0] {
@@ -101,7 +107,7 @@ pub(super) fn show_movements(
                     }
                 }
             }
-            Some(Motion::Dash { .. }) => {
+            Some(Motion::Dash { .. } | Motion::Dodge { .. }) => {
                 let at = stage.map.to_screen(drawn.0);
                 stage.burst(Look::Stone, at, 6, 50.0);
             }
@@ -131,15 +137,25 @@ pub(super) fn show_steps(
             area,
             from,
             at,
+            rune,
         } = *event
         else {
             continue;
         };
-        let def = spell.def();
+        let def = spell.runic_def(rune);
         let look = def.look;
         let source = stage.map.to_screen(from);
         let target = stage.map.to_screen(at);
+        let rune_at = stage.map.to_screen(area.origin);
         let chest = Vec2::new(0.0, FLIGHT_HEIGHT);
+        if let Some(rune) = rune {
+            stage.rune_mark(rune, rune_at, 0.68);
+            match rune {
+                Rune::Fire => stage.burst(Look::Fire, rune_at + chest, 7, 42.0),
+                Rune::Stone => stage.burst(Look::Stone, rune_at, 6, 32.0),
+                Rune::Holy => stage.rise(Look::Light, rune_at, 6),
+            }
+        }
         // Each branch of weapons draws its own spells, and so does the armor.
         if super::weight::show(&mut stage, spell, &area, source, target)
             || super::tailor::show(&mut stage, spell, &area, source, target)
@@ -246,7 +262,7 @@ pub(super) fn show_steps(
                     stage.emit(look, place, speed, 0.0, life);
                 }
             }
-            (Shape::Line { .. } | Shape::Wall { .. }, _) => {
+            (Shape::Line { .. } | Shape::Wall { .. } | Shape::Path { .. }, _) => {
                 for _ in 0..24 {
                     let point = stage.point_in(&area);
                     let place = stage.map.to_screen(point) + chest * 0.7;

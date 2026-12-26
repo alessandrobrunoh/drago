@@ -240,6 +240,7 @@ fn a_tank_keeps_the_enemy_away_from_a_sword() {
     for round in 0..12 {
         let aim = Aim {
             point: game.get::<drago_rules::actors::Position>(enemy).0,
+            second_point: None,
             unit: Some(enemy),
         };
         for (who, spell) in [(tank, SpellId::HeavyBlow), (sword, SpellId::Slash)] {

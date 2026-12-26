@@ -338,7 +338,7 @@ pub(super) fn hear_combat(
     }
     for event in events.read() {
         let ((sound, volume, speed), gain) = match *event {
-            CombatEvent::Released { caster, spell } if on_release(spell) => {
+            CombatEvent::Released { caster, spell, .. } if on_release(spell) => {
                 (spell_sound(spell), near(caster))
             }
             CombatEvent::Step {

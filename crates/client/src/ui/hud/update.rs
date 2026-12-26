@@ -135,8 +135,7 @@ pub(super) fn update_spells(
     let left = |key: SpellKey| {
         let spell = inventory.spell(key, is_riding);
         spell.map_or((0.0, 0.0), |spell| {
-            let seconds = cooldowns.remaining(spell);
-            (seconds, seconds / spell.def().cooldown)
+            (cooldowns.remaining(spell), cooldowns.share_left(spell))
         })
     };
     for (shade, mut node) in &mut shades {

@@ -398,7 +398,11 @@ fn impossible_orders_are_ignored() {
     let player = game.player();
     let cast = |spell, point| PlayerCommand::Cast {
         spell,
-        aim: Aim { point, unit: None },
+        aim: Aim {
+            point,
+            second_point: None,
+            unit: None,
+        },
     };
     let gone = game.app.world_mut().spawn_empty().id();
     game.app.world_mut().despawn(gone);

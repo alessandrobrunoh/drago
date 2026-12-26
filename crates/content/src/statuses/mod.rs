@@ -2,3 +2,4 @@
 
 pub mod buffs;
 pub mod debuffs;
+pub mod runic;

@@ -82,6 +82,7 @@ pub mod reliquary_3;
 pub mod root_staff;
 pub mod root_staff_2;
 pub mod root_staff_3;
+pub mod runic;
 pub mod shadow_staff;
 pub mod shadow_staff_2;
 pub mod shadow_staff_3;

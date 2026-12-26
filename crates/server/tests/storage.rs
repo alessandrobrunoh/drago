@@ -7,7 +7,7 @@ use common::Database;
 use drago_rules::{
     combat::spells::SpellId,
     items::{
-        catalog::{ItemId, Slot},
+        catalog::{ItemId, Rune, Slot},
         chest::Chest,
         inventory::{Inventory, Item, Place, Signature},
     },
@@ -385,5 +385,41 @@ fn an_unknown_item_stops_the_login_instead_of_disappearing() {
             .unwrap();
         assert!(load(&pool, id).await.is_err());
         assert_eq!(count(&pool, "SELECT count(*) FROM items").await, 7);
+    });
+}
+
+#[test]
+fn a_rune_stays_on_its_weapon_across_saves() {
+    with_database(|pool| async move {
+        let id = create_account(&pool, "Runata", "impronta").await.unwrap();
+        let mut character = load(&pool, id).await.unwrap();
+        let mut weapon = Item::new(ItemId::RunicFlamberge);
+        weapon.rune = Some(Rune::Holy);
+        assert!(character.inventory.add(weapon));
+        number_items(&mut character.inventory);
+        let weapon_place = character
+            .inventory
+            .items()
+            .find_map(|(place, item)| (item.id == ItemId::RunicFlamberge).then_some(place))
+            .unwrap();
+
+        save(&pool, &character).await.unwrap();
+        assert_eq!(load(&pool, id).await.unwrap(), character);
+
+        // The rune is tied to the item when it changes equipment slot.
+        assert!(character.inventory.swap(weapon_place, HAND, None));
+        save(&pool, &character).await.unwrap();
+        assert_eq!(load(&pool, id).await.unwrap(), character);
+        let held = character.inventory.weapon_item().unwrap();
+        assert_eq!(held.id, ItemId::RunicFlamberge);
+        assert_eq!(held.rune, Some(Rune::Holy));
+
+        sqlx::query("UPDATE items SET rune = 'retired_rune' WHERE kind = $1")
+            .bind(ItemId::RunicFlamberge.key())
+            .execute(&pool)
+            .await
+            .unwrap();
+        let safe = load(&pool, id).await.unwrap();
+        assert_eq!(safe.inventory.weapon_rune(false), None);
     });
 }

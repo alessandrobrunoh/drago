@@ -7,10 +7,10 @@ use crate::{
     combat::{spells::SpellId, stats::Stat},
     config::TOOL_FACTORS,
     items::{
-        catalog::{ItemDef, ItemId, Slot, Source},
+        catalog::{ItemDef, ItemId, Rune, Slot, Source},
         inventory::{Item, SpellKey},
     },
-    render::atlas::{Atlas, Sheet, spell_icon},
+    render::atlas::{Atlas, Sheet, rune_color, rune_icon, spell_icon},
 };
 
 pub(super) fn tier_color(tier: u8) -> Color {
@@ -49,6 +49,28 @@ pub fn draw(
         }))
         .with_children(|card| {
             card.spawn(label(atlas, def.name, 28.0, GOLD));
+            if let Some(rune) = item.rune.or_else(|| Rune::from_item(item.id)) {
+                card.spawn((
+                    Node {
+                        align_items: AlignItems::Center,
+                        column_gap: px(8),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                    children![
+                        (
+                            Node {
+                                width: px(34),
+                                height: px(34),
+                                ..default()
+                            },
+                            atlas.picture(Sheet::Runes, rune_icon(rune)),
+                            Pickable::IGNORE,
+                        ),
+                        label(atlas, rune_name(rune), 19.0, rune_color(rune))
+                    ],
+                ));
+            }
             let kind = def.slot.map_or("Materiale", Slot::name);
             if let Some(tier) = def.tier {
                 let title = format!("Tier {tier}   {kind}");
@@ -100,14 +122,19 @@ pub fn draw(
                     ..default()
                 })
                 .id();
-            let title = card.spawn(label(atlas, first.def().name, 21.0, GOLD)).id();
+            let first_def = if first.is_runic() {
+                first.runic_def(item.rune)
+            } else {
+                first.def()
+            };
+            let title = card.spawn(label(atlas, first_def.name, 21.0, GOLD)).id();
             let text = card
                 .spawn((
                     Node {
                         height: px(176),
                         ..default()
                     },
-                    label(atlas, first.def().describe(), 17.0, TEXT),
+                    label(atlas, first_def.describe(), 17.0, TEXT),
                 ))
                 .id();
             let preview = Preview { title, text };
@@ -132,12 +159,22 @@ pub fn draw(
                             row.spawn(label(atlas, key.label(), 21.0, GOLD));
                             for &spell in def.spells[group] {
                                 let chosen = item.spell(group) == Some(spell);
-                                spell_button(row, atlas, spell, chosen, preview, on_spell);
+                                spell_button(
+                                    row, atlas, spell, item.rune, chosen, preview, on_spell,
+                                );
                             }
                         });
                 }
             });
         });
+}
+
+fn rune_name(rune: Rune) -> &'static str {
+    match rune {
+        Rune::Fire => "Fire",
+        Rune::Stone => "Pietra",
+        Rune::Holy => "Holy",
+    }
 }
 
 /// What a tool gathers, up to which tier, and how much sooner.
@@ -219,6 +256,7 @@ fn spell_button(
     row: &mut ChildSpawnerCommands,
     atlas: &Atlas,
     spell: SpellId,
+    rune: Option<Rune>,
     chosen: bool,
     preview: Preview,
     on_spell: Option<OnSpell>,
@@ -247,9 +285,14 @@ fn spell_button(
         )],
     ));
     button.observe(move |_: On<PointerOver>, mut texts: Query<&mut Text>| {
+        let def = if spell.is_runic() {
+            spell.runic_def(rune)
+        } else {
+            spell.def()
+        };
         for (entity, shown) in [
-            (preview.title, spell.def().name.to_owned()),
-            (preview.text, spell.def().describe()),
+            (preview.title, def.name.to_owned()),
+            (preview.text, def.describe()),
         ] {
             if let Ok(mut text) = texts.get_mut(entity) {
                 text.0 = shown;

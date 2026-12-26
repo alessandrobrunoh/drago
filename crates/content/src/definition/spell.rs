@@ -18,6 +18,9 @@ pub enum Targeting {
     Ground,
     /// A direction from the caster.
     Direction,
+    /// Two ground points: the first places the area, the second gives its
+    /// direction.
+    TwoPoints,
 }
 
 /// Relationship with the caster. The caster is its own ally.
@@ -78,6 +81,20 @@ pub enum Motion {
     Dash { distance: f32, time: f32 },
     /// Appears farther on in the aimed direction.
     Blink { distance: f32 },
+    /// Moves only in a direction that avoids moving forward.
+    Dodge {
+        distance: f32,
+        direction: DodgeDirection,
+    },
+}
+
+/// Allowed directions for an evasive movement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DodgeDirection {
+    /// Backward or sideways, never toward the aimed target.
+    BackOrSide,
+    /// Directly backward from the caster.
+    Back,
 }
 
 /// Area hit by a step.
@@ -88,6 +105,11 @@ pub enum Shape {
     Unit,
     /// The first enemy the caster touches while it dashes, which ends there.
     Contact,
+    /// The corridor traversed by a dash, including every character crossed.
+    Path {
+        length: f32,
+        width: f32,
+    },
     Circle {
         radius: f32,
     },
@@ -111,9 +133,32 @@ pub enum Shape {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EffectKind {
     Damage(f32),
+    /// Bonus damage when the target already has this status.
+    ConditionalDamage {
+        status: crate::StatusId,
+        amount: f32,
+    },
     Heal(f32),
+    /// Heals the caster independently of the characters hit by the step.
+    HealCaster(f32),
     RestoreMana(f32),
     Apply(Dose),
+    /// Apply a status after this many hits on the same target within a window.
+    ApplyAfterHits {
+        dose: Dose,
+        hits: u8,
+        within: f32,
+    },
+    /// Apply a status on this cast in a recast sequence.
+    ApplyOnRecast {
+        dose: Dose,
+        cast: u8,
+    },
+    /// Gives the caster this much shield for each hostile target hit.
+    ShieldPerTarget {
+        amount: f32,
+        duration: f32,
+    },
     /// Removes every debuff that can be removed.
     Cleanse,
     /// Removes every buff that can be removed.
@@ -122,8 +167,16 @@ pub enum EffectKind {
     Push(f32),
     /// Tiles towards the caster, up to right in front of it.
     Pull(f32),
+    /// Pulls the target to a point this many tiles ahead of the caster.
+    PullToPoint(f32),
+    /// Pulls the target toward the center of the affected area by at most this
+    /// many tiles.
+    PullToCenter(f32),
     /// Tiles out of the area, on the side from which one came.
     Repel(f32),
+    /// Prevents characters on this side from passing through the persistent
+    /// area that carries the effect.
+    DenyPassage,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -143,6 +196,8 @@ pub struct Step {
     pub shape: Shape,
     /// Shift of the area on the ground, in tiles.
     pub offset: (f32, f32),
+    /// Additional shift along the aimed direction, in tiles.
+    pub aim_offset: f32,
     pub effects: &'static [Effect],
 }
 
@@ -156,6 +211,14 @@ impl Step {
     pub const fn moved(self, x: f32, y: f32) -> Self {
         Self {
             offset: (x, y),
+            ..self
+        }
+    }
+
+    /// Shifts the area along the cast direction.
+    pub const fn forward(self, tiles: f32) -> Self {
+        Self {
+            aim_offset: tiles,
             ..self
         }
     }
@@ -173,6 +236,85 @@ pub enum Look {
     Stone,
     Rage,
     Leaf,
+}
+
+/// How a spell scales with the ordered characters it hits.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Escalation {
+    /// Add `per_target` for each hit beginning at `starts_at`, up to
+    /// `max_bonus`. For example, `starts_at: 3` adds the first bonus to hit 3.
+    Area {
+        starts_at: usize,
+        per_target: f32,
+        max_bonus: f32,
+    },
+    /// A special ordered sequence, then `default_multiplier` for later hits.
+    Ordered {
+        multipliers: &'static [f32],
+        default_multiplier: f32,
+    },
+}
+
+/// A spell that can be cast again briefly before its cooldown starts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Recast {
+    /// Seconds after the first cast in which another cast is allowed.
+    pub within: f32,
+    /// Maximum number of casts in the sequence.
+    pub count: u8,
+    /// Cooldown after using 1, 2, ... casts.
+    pub cooldowns: &'static [f32],
+}
+
+/// A spell that remains active while toggled on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Toggle {
+    /// Mana consumed each second while active.
+    pub mana_per_second: f32,
+    /// Seconds between effect pulses while active.
+    pub every: f32,
+    /// Cooldown after it is switched off or runs out of mana.
+    pub cooldown: f32,
+}
+
+/// When an armed spell releases its steps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Trigger {
+    /// Resolve steps at their `at` times.
+    #[default]
+    Timed,
+    /// Wait for the first character on this side to enter the area.
+    FirstEligible { side: Side, timeout: f32 },
+}
+
+/// A persistent mark left by a spell's area.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Trail {
+    /// Step whose origin and direction place the trail.
+    pub origin: TrailOrigin,
+    /// Geometry of each pulse.
+    pub shape: Shape,
+    /// Shift from the step origin, in tiles.
+    pub offset: (f32, f32),
+    /// Whether the area moves with the caster instead of staying in place.
+    pub follows_caster: bool,
+    /// Seconds before the mark disappears.
+    pub duration: f32,
+    /// Seconds between repeated effects; zero means one continuous area.
+    pub every: f32,
+    /// Rune-specific effects applied to each point of the trail.
+    pub effects: &'static [Effect],
+}
+
+/// Where a persistent area is anchored.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrailOrigin {
+    /// The caster's location when the spell is released.
+    Caster,
+    /// The target position of a ground-targeted spell.
+    Target,
+    /// The origin and direction of one of the spell's steps.
+    Step(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -209,9 +351,51 @@ pub struct SpellDef {
     pub threat: f32,
     /// What its [`super::Action`] does, for the player.
     pub note: Option<&'static str>,
+    /// Maximum number of distinct targets; zero means unlimited.
+    pub max_targets: usize,
+    /// Optional ordered scaling of each hit.
+    pub escalation: Option<Escalation>,
+    /// Optional short recast sequence.
+    pub recast: Option<Recast>,
+    /// Optional held/toggled lifecycle and mana drain.
+    pub toggle: Option<Toggle>,
+    /// Whether steps resolve by time or by an armed area's first eligible hit.
+    pub trigger: Trigger,
+    /// Lifetime of an area after it is created.
+    pub area_duration: f32,
+    /// Optional lingering trail left behind a moving or expanding area.
+    pub trail: Option<Trail>,
 }
 
 impl SpellDef {
+    /// Builds a rune-specific static definition without copying its targeting
+    /// and timing metadata.
+    pub const fn with_runic_effects(
+        self,
+        look: Look,
+        steps: &'static [Step],
+        trail_effects: Option<&'static [Effect]>,
+        trigger: Option<Trigger>,
+    ) -> Self {
+        let trail = match (self.trail, trail_effects) {
+            (Some(trail), Some(effects)) => Some(Trail { effects, ..trail }),
+            (trail, _) => trail,
+        };
+        let trigger = match trigger {
+            Some(trigger) => trigger,
+            None => self.trigger,
+        };
+        let variant = Self {
+            look,
+            steps,
+            trail,
+            trigger,
+            ..self
+        };
+        variant.check();
+        variant
+    }
+
     /// Without any of the features that can be left out.
     pub(crate) const PLAIN: Self = Self {
         name: "",
@@ -232,11 +416,58 @@ impl SpellDef {
         is_arrow: false,
         threat: 0.0,
         note: None,
+        max_targets: 0,
+        escalation: None,
+        recast: None,
+        toggle: None,
+        trigger: Trigger::Timed,
+        area_duration: 0.0,
+        trail: None,
     };
 
     pub(crate) const fn check(&self) {
         assert!(self.mana >= 0.0, "a spell cannot cost less than nothing");
         assert!(self.threat >= 0.0, "a spell cannot take threat away");
+        assert!(
+            self.area_duration >= 0.0,
+            "an area cannot last less than nothing"
+        );
+        if let Some(recast) = self.recast {
+            assert!(recast.within > 0.0, "a recast needs a positive window");
+            assert!(recast.count > 0, "a recast needs at least one cast");
+            assert!(
+                recast.cooldowns.len() == recast.count as usize,
+                "a recast needs one cooldown for each cast count"
+            );
+        }
+        if let Some(toggle) = self.toggle {
+            assert!(
+                toggle.mana_per_second >= 0.0,
+                "a toggle cannot restore mana"
+            );
+            assert!(
+                toggle.every > 0.0,
+                "a toggle needs a positive pulse interval"
+            );
+            assert!(
+                toggle.cooldown >= 0.0,
+                "a toggle cannot have a negative cooldown"
+            );
+        }
+        if let Trigger::FirstEligible { timeout, .. } = self.trigger {
+            assert!(timeout > 0.0, "an armed area needs a positive timeout");
+        }
+        if let Some(trail) = self.trail {
+            assert!(trail.duration > 0.0, "a trail needs a positive duration");
+            assert!(trail.every >= 0.0, "a trail cannot pulse before it exists");
+            assert!(
+                !trail.effects.is_empty(),
+                "a trail needs at least one effect"
+            );
+            if let TrailOrigin::Step(index) = trail.origin {
+                assert!(index < self.steps.len(), "a trail needs an existing step");
+            }
+        }
         assert!(
             self.threat <= 0.0 || hits_enemies(self.steps),
             "a spell with `threat` needs an effect on enemies"
@@ -273,6 +504,10 @@ impl SpellDef {
                 is_dash || !matches!(step.shape, Shape::Contact),
                 "`first_touched` needs a `motion` that dashes"
             );
+            assert!(
+                is_dash || !matches!(step.shape, Shape::Path { .. }),
+                "a path shape needs a dash"
+            );
             index += 1;
         }
         assert!(
@@ -283,7 +518,10 @@ impl SpellDef {
             !spreads || matches!(self.targeting, Targeting::Caster),
             "a wave starts from its caster, without aiming"
         );
-        let is_aimed = matches!(self.targeting, Targeting::Unit(_) | Targeting::Ground);
+        let is_aimed = matches!(
+            self.targeting,
+            Targeting::Unit(_) | Targeting::Ground | Targeting::TwoPoints
+        );
         assert!(
             (is_aimed || flies || spreads) == (self.range > 0.0),
             "a spell has a `range` only if it aims at a unit or at the ground, flies or spreads"
@@ -318,7 +556,7 @@ impl SpellDef {
         match self.targeting {
             Targeting::Caster => true,
             Targeting::Direction => self.is_channelled() || self.motion.is_some(),
-            Targeting::Unit(_) | Targeting::Ground => false,
+            Targeting::Unit(_) | Targeting::Ground | Targeting::TwoPoints => false,
         }
     }
 
@@ -347,18 +585,21 @@ impl SpellDef {
         if self.range > 0.0 {
             return self.range;
         }
-        let dash = match self.motion {
-            Some(Motion::Dash { distance, .. }) => distance,
+        let movement = match self.motion {
+            Some(Motion::Dash { distance, .. })
+            | Some(Motion::Blink { distance })
+            | Some(Motion::Dodge { distance, .. }) => distance,
             _ => 0.0,
         };
         self.steps
             .iter()
             .map(|step| match step.shape {
-                Shape::Unit => 0.0,
-                Shape::Contact => dash,
-                Shape::Circle { radius } => radius,
-                Shape::Cone { length, .. } | Shape::Line { length, .. } => length,
-                Shape::Wall { length, .. } => length / 2.0,
+                Shape::Unit => movement,
+                Shape::Contact => movement,
+                Shape::Path { length, .. } => length,
+                Shape::Circle { radius } => movement + radius,
+                Shape::Cone { length, .. } | Shape::Line { length, .. } => movement + length,
+                Shape::Wall { length, .. } => movement + length / 2.0,
             })
             .fold(0.0, f32::max)
     }

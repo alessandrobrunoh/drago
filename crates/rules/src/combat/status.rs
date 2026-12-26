@@ -1,13 +1,17 @@
 //! Buffs and debuffs: levels, effects over time, shields and resistance to
 //! control. What they do to a character is in [`super::effects`].
 
-use bevy::prelude::*;
+use bevy::{
+    platform::collections::{HashMap, HashSet},
+    prelude::*,
+};
 use serde::{Deserialize, Serialize};
 
 use super::{
     control::Resistance,
     definition::{ArrowBurst, Control, Dose, EffectKind, School, StatusDef},
     effects::Field,
+    spells::StatusId,
     stats::Stat,
 };
 
@@ -19,6 +23,8 @@ const LOWEST_SPEED: f32 = 0.2;
 /// A tick this close happens now. Without it the last one, which comes together
 /// with the end, would sometimes be lost to rounding.
 const ALMOST: f32 = 0.001;
+const LIMITED_SLOW_SECONDS: f32 = 6.0;
+const LIMITED_SLOW_WINDOW: f32 = 10.0;
 
 /// Sends a status as its place in the list of all of them.
 pub(super) mod by_number {
@@ -70,6 +76,14 @@ pub struct Level {
     /// Damage and healing of each tick, before what the target does to them.
     pub damage: f32,
     pub healing: f32,
+    #[serde(default = "one")]
+    damage_multiplier: f32,
+    #[serde(default = "one")]
+    healing_multiplier: f32,
+}
+
+fn one() -> f32 {
+    1.0
 }
 
 impl Level {
@@ -95,6 +109,8 @@ impl Level {
             cast: giver.cast,
             damage: damage * giver.damage,
             healing: healing * giver.healing,
+            damage_multiplier: giver.damage,
+            healing_multiplier: giver.healing,
         }
     }
 
@@ -116,6 +132,8 @@ pub struct ActiveStatus {
     /// Seconds before the next tick.
     #[serde(skip)]
     wait: f32,
+    #[serde(skip)]
+    aura_wait: f32,
 }
 
 impl ActiveStatus {
@@ -161,6 +179,9 @@ pub struct Tick {
     pub author: Entity,
     pub damage: f32,
     pub healing: f32,
+    pub aura: bool,
+    pub damage_multiplier: f32,
+    pub healing_multiplier: f32,
 }
 
 #[derive(Component, Clone, Debug, Default, Serialize, Deserialize)]
@@ -170,9 +191,28 @@ pub struct Statuses {
     #[serde(skip)]
     refused: Vec<(&'static StatusDef, f32)>,
     resistance: Resistance,
+    /// Hit counters for effects such as the stone orb's delayed root.
+    #[serde(default)]
+    pending_hits: Vec<PendingHits>,
+    /// Duration of limited slows applied during the last ten seconds.
+    #[serde(default)]
+    slow_uses: Vec<SlowUse>,
     /// What never works on this character.
     #[serde(skip)]
     innate: &'static [Control],
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+struct PendingHits {
+    status: StatusId,
+    count: u8,
+    left: f32,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+struct SlowUse {
+    left: f32,
+    seconds: f32,
 }
 
 impl Statuses {
@@ -207,23 +247,63 @@ impl Statuses {
 
     /// Adds a status or a level of it, and starts its time again.
     pub fn apply(&mut self, dose: Dose, giver: Giver) -> Given {
+        self.apply_limited(dose, giver, false)
+    }
+
+    pub(super) fn apply_limited(&mut self, dose: Dose, giver: Giver, limit_slow: bool) -> Given {
         let def = dose.def;
         if self.refused.iter().any(|(other, _)| other.name == def.name) {
             return Given::Refused;
         }
         let mut duration = dose.duration;
+        let already_counted_slow = self.active.iter().any(|status| {
+            status
+                .levels
+                .iter()
+                .any(|level| level.author == Some(giver.author) && level.cast == giver.cast)
+                && status
+                    .def
+                    .controls()
+                    .any(|control| control == Control::Slow)
+        });
+        let limited_slow = limit_slow
+            && !already_counted_slow
+            && def.controls().any(|control| control == Control::Slow);
+        if limited_slow {
+            let used: f32 = self.slow_uses.iter().map(|use_| use_.seconds).sum();
+            let available = (LIMITED_SLOW_SECONDS - used).max(0.0);
+            if available <= ALMOST {
+                return Given::Refused;
+            }
+            duration = duration.min(available);
+        }
         // A refused combination must not spend any of the other counts.
         let mut resistance = self.resistance;
         for control in def.controls().filter(|control| *control != Control::Slow) {
             if self.is_immune_to(control) {
                 return Given::Refused;
             }
-            let Some(share) = resistance.resist(control, dose.duration) else {
-                return Given::Refused;
-            };
-            duration = duration.min(dose.duration * share);
+            let counted_for_cast = self.active.iter().any(|status| {
+                status
+                    .levels
+                    .iter()
+                    .any(|level| level.author == Some(giver.author) && level.cast == giver.cast)
+                    && status.def.controls().any(|other| other == control)
+            });
+            if !counted_for_cast {
+                let Some(share) = resistance.resist(control, dose.duration) else {
+                    return Given::Refused;
+                };
+                duration = duration.min(dose.duration * share);
+            }
         }
         self.resistance = resistance;
+        if limited_slow {
+            self.slow_uses.push(SlowUse {
+                left: LIMITED_SLOW_WINDOW,
+                seconds: duration,
+            });
+        }
         let new = Level::new(&dose, &giver);
         let Some(status) = self.active.iter_mut().find(|it| it.def.name == def.name) else {
             self.active.push(ActiveStatus {
@@ -233,6 +313,7 @@ impl Statuses {
                 levels: vec![new],
                 shield: dose.shield * giver.healing,
                 wait: def.every,
+                aura_wait: def.aura_every,
             });
             return Given::Added;
         };
@@ -263,6 +344,36 @@ impl Statuses {
             *weakest = new;
         }
         Given::Renewed
+    }
+
+    pub(super) fn record_hit(&mut self, dose: Dose, hits: u8, within: f32) -> bool {
+        let Some(status) = id_of(dose.def) else {
+            return false;
+        };
+        let Some(pending) = self
+            .pending_hits
+            .iter_mut()
+            .find(|pending| pending.status == status)
+        else {
+            if hits <= 1 {
+                return true;
+            }
+            self.pending_hits.push(PendingHits {
+                status,
+                count: 1,
+                left: within,
+            });
+            return false;
+        };
+
+        pending.count = pending.count.saturating_add(1);
+        pending.left = within;
+        if pending.count >= hits {
+            self.pending_hits.retain(|pending| pending.status != status);
+            true
+        } else {
+            false
+        }
     }
 
     /// Removes the debuffs that can be removed. Returns whether there were any.
@@ -298,24 +409,51 @@ impl Statuses {
             *left -= seconds;
             *left > ALMOST
         });
+        self.slow_uses.retain_mut(|use_| {
+            use_.left -= seconds;
+            use_.left > ALMOST
+        });
+        self.pending_hits.retain_mut(|pending| {
+            pending.left -= seconds;
+            pending.left > ALMOST
+        });
         let mut ticks = Vec::new();
         for status in &mut self.active {
             let elapsed = seconds.min(status.remaining);
             status.remaining -= seconds;
-            if status.def.tick.is_empty() {
-                continue;
+            if !status.def.tick.is_empty() {
+                status.wait -= elapsed;
+                while status.wait <= ALMOST {
+                    status.wait += status.def.every;
+                    ticks.extend(status.levels.iter().filter_map(|level| {
+                        Some(Tick {
+                            def: status.def,
+                            author: level.author?,
+                            damage: level.damage,
+                            healing: level.healing,
+                            aura: false,
+                            damage_multiplier: level.damage_multiplier,
+                            healing_multiplier: level.healing_multiplier,
+                        })
+                    }));
+                }
             }
-            status.wait -= elapsed;
-            while status.wait <= ALMOST {
-                status.wait += status.def.every;
-                ticks.extend(status.levels.iter().filter_map(|level| {
-                    Some(Tick {
-                        def: status.def,
-                        author: level.author?,
-                        damage: level.damage,
-                        healing: level.healing,
-                    })
-                }));
+            if !status.def.aura_tick.is_empty() && status.def.aura_every > 0.0 {
+                status.aura_wait -= elapsed;
+                while status.aura_wait <= ALMOST {
+                    status.aura_wait += status.def.aura_every;
+                    ticks.extend(status.levels.iter().filter_map(|level| {
+                        Some(Tick {
+                            def: status.def,
+                            author: level.author?,
+                            damage: level.damage,
+                            healing: level.healing,
+                            aura: true,
+                            damage_multiplier: level.damage_multiplier,
+                            healing_multiplier: level.healing_multiplier,
+                        })
+                    }));
+                }
             }
         }
         self.remove(|status| status.remaining <= ALMOST);
@@ -337,7 +475,11 @@ impl Statuses {
     }
 
     fn is_idle(&self) -> bool {
-        self.active.is_empty() && self.refused.is_empty() && self.resistance.is_empty()
+        self.active.is_empty()
+            && self.refused.is_empty()
+            && self.resistance.is_empty()
+            && self.pending_hits.is_empty()
+            && self.slow_uses.is_empty()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &ActiveStatus> {
@@ -422,6 +564,22 @@ impl Statuses {
         self.sum(|def| def.reflect)
     }
 
+    pub fn attack_dealt(&self) -> f32 {
+        self.sum(|def| def.attack_dealt)
+    }
+
+    pub fn primary_dealt(&self) -> f32 {
+        self.sum(|def| def.primary_dealt)
+    }
+
+    pub fn primary_heal(&self) -> f32 {
+        self.sum(|def| def.primary_heal)
+    }
+
+    pub fn attack_heal(&self) -> f32 {
+        self.sum(|def| def.attack_heal)
+    }
+
     pub fn arrow_burst(&self) -> Option<ArrowBurst> {
         self.active.iter().find_map(|status| status.def.arrow_burst)
     }
@@ -474,7 +632,14 @@ pub(super) fn run_statuses(time: Res<Time>, mut field: Field, mut due: Local<Vec
         let ticks = statuses.bypass_change_detection().tick(time.delta_secs());
         due.extend(ticks.into_iter().map(|tick| (entity, tick)));
     }
+    let mut aura_targets = HashMap::<StatusId, HashSet<Entity>>::new();
     for (target, tick) in due.drain(..) {
-        field.tick(target, &tick);
+        if tick.aura {
+            if let Some(id) = id_of(tick.def) {
+                field.aura_tick(target, &tick, aura_targets.entry(id).or_default());
+            }
+        } else {
+            field.tick(target, &tick);
+        }
     }
 }

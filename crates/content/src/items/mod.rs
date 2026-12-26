@@ -10,6 +10,7 @@ pub mod armors;
 pub mod helmets;
 pub mod materials;
 pub mod mounts;
+pub mod runes;
 pub mod shoes;
 pub mod tools;
 pub mod weapons;
@@ -56,7 +57,7 @@ impl ItemId {
         while index < Self::ALL.len() {
             let item = Self::ALL[index];
             if let (Some(own), Some(level)) = (item.def().source, item.def().tier)
-                && own as u8 == source as u8
+                && own == source
                 && level == tier
             {
                 return Some(item);
@@ -113,7 +114,7 @@ const _: () = {
         let mut place = 0;
         while place < item.def().recipe.len() {
             if let Need::Exact(other) = item.def().recipe[place].need {
-                assert!(other as u8 != item as u8, "an item asks for itself");
+                assert!(other != item, "an item asks for itself");
                 assert!(other.def().stacks(), "a recipe can ask only for materials");
             }
             place += 1;

@@ -12,6 +12,7 @@ pub mod effects;
 pub mod fight;
 pub mod mana;
 pub mod projectile;
+pub mod runic;
 pub mod shapes;
 pub mod shove;
 pub mod stats;
@@ -51,6 +52,7 @@ impl Plugin for CombatPlugin {
                         cast::progress_casts,
                         cast::progress_channels,
                         cast::run_spells,
+                        runic::tick_halo,
                         projectile::fly,
                         projectile::surge,
                         attack::strike,

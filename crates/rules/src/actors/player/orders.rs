@@ -165,6 +165,7 @@ pub(crate) fn follow_orders(
                     spell,
                     aim: Aim {
                         point: target,
+                        second_point: None,
                         unit: Some(unit),
                     },
                 });

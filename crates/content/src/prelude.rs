@@ -2,9 +2,11 @@
 
 use crate::definition::{AttackDef, Dose, Effect, EffectKind, Look, MountDef, School, Side, Step};
 pub use crate::{
+    Rune,
     definition::{
-        ArrowBurst, Control, Delivery, Look::*, Motion, School::*, Shape, Side::*, Slot::*,
-        Targeting::*, Walk::*,
+        ArrowBurst, Control, Delivery, DodgeDirection, Escalation, Look::*, Motion, Recast,
+        School::*, Shape, Side::*, Slot::*, Targeting::*, Toggle, Trail, TrailOrigin, Trigger,
+        Walk::*,
     },
     doses::*,
 };
@@ -43,8 +45,24 @@ pub const fn damage(amount: f32) -> Effect {
     to(Side::Hostile, EffectKind::Damage(amount))
 }
 
+/// Adds damage to an enemy who already has this status.
+pub const fn bonus_damage_if(status: crate::StatusId, amount: f32) -> Effect {
+    to(
+        Side::Hostile,
+        EffectKind::ConditionalDamage { status, amount },
+    )
+}
+
 pub const fn heal(amount: f32) -> Effect {
     to(Side::Allied, EffectKind::Heal(amount))
+}
+
+/// Heals the caster even when the area reaches no other character.
+pub const fn heal_caster(amount: f32) -> Effect {
+    Effect {
+        on_caster: true,
+        ..to(Side::Allied, EffectKind::HealCaster(amount))
+    }
 }
 
 /// Heals the caster, when the step hits at least one enemy.
@@ -65,6 +83,26 @@ pub const fn inflict(status: Dose) -> Effect {
     to(Side::Hostile, EffectKind::Apply(status))
 }
 
+/// Applies a status after a target has been hit this many times in the window.
+pub const fn inflict_after_hits(status: Dose, hits: u8, within: f32) -> Effect {
+    to(
+        Side::Hostile,
+        EffectKind::ApplyAfterHits {
+            dose: status,
+            hits,
+            within,
+        },
+    )
+}
+
+/// Applies a status on one numbered cast of a recast sequence.
+pub const fn inflict_on_recast(status: Dose, cast: u8) -> Effect {
+    to(
+        Side::Hostile,
+        EffectKind::ApplyOnRecast { dose: status, cast },
+    )
+}
+
 /// Gives a status to the allies.
 pub const fn grant(status: Dose) -> Effect {
     to(Side::Allied, EffectKind::Apply(status))
@@ -75,6 +113,17 @@ pub const fn to_caster(status: Dose) -> Effect {
     Effect {
         on_caster: true,
         ..to(Side::Hostile, EffectKind::Apply(status))
+    }
+}
+
+/// Gives the caster this much shield for each hostile target hit.
+pub const fn shield_per_target(amount: f32, duration: f32) -> Effect {
+    Effect {
+        on_caster: true,
+        ..to(
+            Side::Hostile,
+            EffectKind::ShieldPerTarget { amount, duration },
+        )
     }
 }
 
@@ -98,9 +147,24 @@ pub const fn pull(tiles: f32) -> Effect {
     to(Side::Hostile, EffectKind::Pull(tiles))
 }
 
+/// Pulls enemies to a point ahead of the caster, for a Clap.
+pub const fn pull_to_point(forward: f32) -> Effect {
+    to(Side::Hostile, EffectKind::PullToPoint(forward))
+}
+
+/// Pulls enemies toward the center of the affected area.
+pub const fn pull_to_center(tiles: f32) -> Effect {
+    to(Side::Hostile, EffectKind::PullToCenter(tiles))
+}
+
 /// Moves the enemies out of the area, on the side from which they came.
 pub const fn repel(tiles: f32) -> Effect {
     to(Side::Hostile, EffectKind::Repel(tiles))
+}
+
+/// Stops enemies from passing through a persistent area.
+pub const fn deny_passage() -> Effect {
+    to(Side::Hostile, EffectKind::DenyPassage)
 }
 
 pub const fn circle(radius: f32) -> Shape {
@@ -127,6 +191,7 @@ pub const fn hit(shape: Shape, effects: &'static [Effect]) -> Step {
         at: 0.0,
         shape,
         offset: (0.0, 0.0),
+        aim_offset: 0.0,
         effects,
     }
 }

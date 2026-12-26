@@ -229,6 +229,7 @@ pub(super) fn think(
             if cooldowns.is_ready(SpellId::SnuffingWings) {
                 let aim = Aim {
                     point: flame,
+                    second_point: None,
                     unit: None,
                 };
                 cast(

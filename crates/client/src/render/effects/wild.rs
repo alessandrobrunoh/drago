@@ -53,7 +53,7 @@ pub(super) fn circle(
         }
     } else {
         // Caps sprout along the rim of the impending burst.
-        let Shape::Circle { radius } = active.spell.def().steps[1].shape else {
+        let Shape::Circle { radius } = active.spell.runic_def(active.rune).steps[1].shape else {
             return;
         };
         for i in 0..12 {

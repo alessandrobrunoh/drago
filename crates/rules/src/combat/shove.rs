@@ -7,7 +7,7 @@ use super::{
     action,
     cast::{ActiveSpell, CombatEvent},
     damage::{Dead, Health, Shielded},
-    definition::{Motion, Shape, Side},
+    definition::{DodgeDirection, Motion, Shape, Side},
     effects::Field,
     shapes::{Area, contact},
 };
@@ -61,6 +61,7 @@ pub(super) fn leap(
     who: Entity,
     from: Vec2,
     direction: Vec2,
+    facing: Vec2,
     motion: Motion,
     cast: u32,
 ) {
@@ -71,6 +72,22 @@ pub(super) fn leap(
             actor.insert(Shove::dash(direction, distance, time, cast));
         }
         Motion::Blink { distance } => {
+            let end = from + direction * distance;
+            actor.insert(Position(landing(map, from, end, true)));
+        }
+        Motion::Dodge {
+            distance,
+            direction: dodge,
+        } => {
+            let back = -facing;
+            let requested = direction.try_normalize().unwrap_or(back);
+            let direction = match dodge {
+                DodgeDirection::Back => back,
+                DodgeDirection::BackOrSide => [back, facing.perp(), -facing.perp()]
+                    .into_iter()
+                    .max_by(|a, b| a.dot(requested).total_cmp(&b.dot(requested)))
+                    .unwrap_or(back),
+            };
             let end = from + direction * distance;
             actor.insert(Position(landing(map, from, end, true)));
         }
@@ -151,7 +168,7 @@ pub(super) fn move_shoved(
                     && active.cast == cast
                     && active
                         .spell
-                        .def()
+                        .runic_def(active.rune)
                         .steps
                         .iter()
                         .any(|s| s.shape == Shape::Contact)
@@ -191,17 +208,19 @@ pub(super) fn strike_contacts(mut field: Field, contacts: Query<(Entity, &Active
             continue;
         };
         for step in spell
-            .def()
+            .runic_def(active.rune)
             .steps
             .iter()
             .filter(|s| s.shape == Shape::Contact)
         {
-            let Some(strike) = field.spell_strike(caster, spell, active.cast) else {
+            let Some(strike) =
+                field.spell_strike(caster, spell, active.rune, active.recast, active.cast)
+            else {
                 break;
             };
             let area = Area {
                 shape: step.shape,
-                origin: at,
+                origin: at + Vec2::from(step.offset) + active.aim.direction * step.aim_offset,
                 direction: active.aim.direction,
             };
             let touched = field.touched(own, &area, Some(contact.0));
@@ -210,6 +229,7 @@ pub(super) fn strike_contacts(mut field: Field, contacts: Query<(Entity, &Active
             field.tell(CombatEvent::Step {
                 caster,
                 spell,
+                rune: active.rune,
                 area,
                 from: strike.from,
                 at,

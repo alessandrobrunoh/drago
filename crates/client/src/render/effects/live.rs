@@ -55,7 +55,7 @@ fn in_flight(map: &Map, at: Vec2, way: Vec2) -> Vec2 {
 }
 
 pub(super) fn missile(map: &Map, active: &ActiveSpell) -> Option<Picture> {
-    let def = active.spell.def();
+    let def = active.spell.runic_def(active.rune);
     let (speed, _) = projectile::flight(def)?;
     if speed * active.elapsed >= def.range {
         return None;
@@ -136,7 +136,7 @@ fn rain(map: &Map, pictures: &mut Vec<Picture>, spell: SpellId, aim: &LockedAim,
 }
 
 pub(super) fn ground(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpell, caster: Vec2) {
-    let def = active.spell.def();
+    let def = active.spell.runic_def(active.rune);
     let Some(step) = def.steps.first() else {
         return;
     };
@@ -258,11 +258,12 @@ pub(super) fn draw_live(
         if let CombatEvent::Step {
             caster,
             spell,
+            rune,
             area,
             ..
         } = *event
             && matches!(
-                spell.def().delivery,
+                spell.runic_def(rune).delivery,
                 Delivery::Projectile { pierces: false, .. }
             )
         {
@@ -311,7 +312,7 @@ pub(super) fn draw_live(
                 links(&mut pictures, from, head.transform.translation.truncate());
             }
             pictures.push(head);
-        } else if !spell.spell.def().is_channelled()
+        } else if !spell.spell.runic_def(spell.rune).is_channelled()
             || owner
                 .and_then(|(_, channel)| channel)
                 .is_some_and(|c| c.cast == spell.cast)

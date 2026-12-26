@@ -616,7 +616,9 @@ pub struct Sword2 {}
 *   Le key oggi accettano solo lettere minuscole e `_`. Da ora anche le cifre.
 *   Un test controlla che i tre tier di un oggetto abbiano lo stesso posto e le
     stesse spell, e che nessun valore scenda salendo di tier.
-*   Le ricariche sono legate alla spell. Passare da Spada 1 a Spada 2 non le azzera.
+*   Le ricariche dei giocatori sono legate al tasto. Chi cambia arma, o sceglie
+    un'altra spell su quel tasto, aspetta i secondi che mancavano. Quelle dei nemici,
+    che non hanno tasti, sono legate alla spell.
 
 *   Un'arma ha un gruppo di spell per Q, uno per W e uno per E. Un vestito ha un
     gruppo solo. Il compilatore rifiuta gruppi vuoti o in numero sbagliato.

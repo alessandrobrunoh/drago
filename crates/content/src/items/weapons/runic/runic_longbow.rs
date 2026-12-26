@@ -1,0 +1,12 @@
+use drago_macros::item;
+
+#[item(
+    key = "runic_longbow",
+    name = "Arco lungo runico",
+    tier = 1,
+    slot = Weapon,
+    category = RunicBows,
+    attack = arrows(34.0, 1.0, 8.0),
+    spells = [[RunicArrow, RunicRunningShot], [RunicBackflip, RunicFan, RunicExplosiveArrows, RunicTrap], [RunicSkyRain]],
+)]
+pub struct RunicLongbow {}

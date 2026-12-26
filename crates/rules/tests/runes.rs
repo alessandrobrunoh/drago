@@ -1,0 +1,148 @@
+mod common;
+
+use common::Game;
+use drago_rules::{
+    actors::player::PlayerCommand,
+    items::{
+        catalog::{ItemId, NpcId, Rune, Slot},
+        crafting::{AtCrafter, Refusal, craft},
+        inventory::{Inventory, Item, Place},
+    },
+};
+
+fn item_at(inventory: &Inventory, place: Place) -> Option<Item> {
+    inventory
+        .items()
+        .find_map(|(found, item)| (found == place).then_some(item))
+}
+
+#[test]
+fn socket_is_per_item_consumes_the_rune_and_cannot_be_repeated() {
+    let mut inventory = Inventory::empty();
+    assert!(inventory.add(Item::new(ItemId::RunicSabre)));
+    assert!(inventory.add(Item::new(Rune::Fire.item())));
+
+    assert!(inventory.set_rune(Place::Bag(0), Place::Bag(1), false));
+    assert_eq!(
+        item_at(&inventory, Place::Bag(0)).unwrap().rune,
+        Some(Rune::Fire)
+    );
+    assert!(item_at(&inventory, Place::Bag(1)).is_none());
+    assert!(!inventory.set_rune(Place::Bag(0), Place::Bag(1), false));
+    assert!(!inventory.set_rune(Place::Bag(0), Place::Bag(0), true));
+}
+
+#[test]
+fn rune_must_be_valid_and_weapon_must_be_runic() {
+    let mut inventory = Inventory::empty();
+    assert!(inventory.add(Item::new(ItemId::Sword)));
+    assert!(inventory.add(Item::new(ItemId::Bow)));
+    assert!(inventory.add(Item::new(Rune::Stone.item())));
+    assert!(!inventory.set_rune(Place::Bag(0), Place::Bag(2), false));
+    assert!(!inventory.set_rune(Place::Bag(1), Place::Bag(2), false));
+    assert_eq!(
+        item_at(&inventory, Place::Bag(2)).unwrap().id,
+        Rune::Stone.item()
+    );
+}
+
+#[test]
+fn replacement_requires_an_existing_rune_and_keeps_weapon_identity() {
+    let mut inventory = Inventory::empty();
+    let mut weapon = Item::new(ItemId::RunicRod);
+    weapon.rune = Some(Rune::Fire);
+    assert!(inventory.add(weapon));
+    assert!(inventory.add(Item::new(Rune::Holy.item())));
+
+    assert!(!inventory.set_rune(Place::Bag(0), Place::Bag(1), false));
+    assert!(inventory.set_rune(Place::Bag(0), Place::Bag(1), true));
+    let replaced = item_at(&inventory, Place::Bag(0)).unwrap();
+    assert_eq!(replaced.id, ItemId::RunicRod);
+    assert_eq!(replaced.rune, Some(Rune::Holy));
+    assert!(item_at(&inventory, Place::Bag(1)).is_none());
+}
+
+#[test]
+fn rune_accessor_only_reports_the_weapon_in_hand_on_foot() {
+    let mut inventory = Inventory::empty();
+    let mut weapon = Item::new(ItemId::RunicLongbow);
+    weapon.rune = Some(Rune::Stone);
+    assert!(inventory.put(Place::Equipped(Slot::Weapon), weapon));
+
+    assert_eq!(inventory.weapon_rune(false), Some(Rune::Stone));
+    assert_eq!(inventory.weapon_rune(true), None);
+    assert_eq!(inventory.weapon_item().unwrap().id, ItemId::RunicLongbow);
+}
+
+#[test]
+fn oreste_provides_trial_runes_and_weapons_only_in_debug_builds() {
+    let items = ItemId::ALL
+        .into_iter()
+        .filter(|item| item.is_runic())
+        .chain([Rune::Fire.item(), Rune::Stone.item(), Rune::Holy.item()]);
+    for item in items {
+        let result = craft(&Inventory::empty(), item, NpcId::FreeCrafter, None);
+        if cfg!(debug_assertions) {
+            assert!(result.is_ok(), "{item:?}");
+        } else {
+            assert_eq!(result, Err(Refusal::NoRecipe), "{item:?}");
+        }
+    }
+}
+
+#[test]
+fn socket_command_works_and_replacement_is_oreste_only() {
+    let mut game = Game::with_city();
+    let player = game.player();
+    *game.inventory(player) = Inventory::empty();
+    game.inventory(player).add(Item::new(ItemId::RunicSabre));
+    game.inventory(player).add(Item::new(Rune::Fire.item()));
+    game.command(PlayerCommand::SocketRune {
+        weapon: Place::Bag(0),
+        rune: Place::Bag(1),
+    });
+    game.steps(1);
+    assert_eq!(
+        item_at(&game.get::<Inventory>(player), Place::Bag(0))
+            .unwrap()
+            .rune,
+        Some(Rune::Fire)
+    );
+
+    game.inventory(player).add(Item::new(Rune::Holy.item()));
+    game.command(PlayerCommand::ReplaceRune {
+        weapon: Place::Bag(0),
+        rune: Place::Bag(1),
+    });
+    game.steps(1);
+    assert_eq!(
+        item_at(&game.get::<Inventory>(player), Place::Bag(0))
+            .unwrap()
+            .rune,
+        Some(Rune::Fire),
+        "replacement without Oreste is rejected"
+    );
+    game.set(player, AtCrafter(NpcId::FreeCrafter));
+    game.command(PlayerCommand::ReplaceRune {
+        weapon: Place::Bag(0),
+        rune: Place::Bag(1),
+    });
+    game.steps(1);
+    let expected_rune = if cfg!(debug_assertions) {
+        Rune::Holy
+    } else {
+        Rune::Fire
+    };
+    assert_eq!(
+        item_at(&game.get::<Inventory>(player), Place::Bag(0))
+            .unwrap()
+            .rune,
+        Some(expected_rune),
+        "Oreste replacement is only available in debug builds"
+    );
+    assert_eq!(
+        item_at(&game.get::<Inventory>(player), Place::Bag(1)).map(|rune| rune.id),
+        (!cfg!(debug_assertions)).then_some(Rune::Holy.item()),
+        "release builds keep the replacement rune in the bag"
+    );
+}

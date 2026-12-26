@@ -159,6 +159,7 @@ fn short_blinks_snap_but_large_dash_and_push_updates_glide() {
     app.world_mut().write_message(CombatEvent::Released {
         caster: blink,
         spell: SpellId::LightStep,
+        rune: None,
     });
     app.world_mut()
         .entity_mut(dash)

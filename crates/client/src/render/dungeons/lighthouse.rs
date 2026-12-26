@@ -314,7 +314,9 @@ fn around(area: &Area) -> (Vec2, f32) {
         Shape::Unit | Shape::Contact => (area.origin, 1.0),
         Shape::Circle { radius } => (area.origin, radius + 0.8),
         Shape::Cone { length, .. } => (ahead(length * 0.55), length * 0.6 + 0.8),
-        Shape::Line { length, .. } => (ahead(length * 0.5), length * 0.5 + 0.8),
+        Shape::Line { length, .. } | Shape::Path { length, .. } => {
+            (ahead(length * 0.5), length * 0.5 + 0.8)
+        }
         Shape::Wall { length, .. } => (area.origin, length * 0.5 + 0.8),
     }
 }

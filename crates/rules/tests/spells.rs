@@ -234,6 +234,7 @@ fn the_player_walks_close_enough_to_cast() {
         spell: SpellId::Thrust,
         aim: Aim {
             point: START,
+            second_point: None,
             unit: Some(far),
         },
     });
@@ -327,6 +328,7 @@ fn a_buff_can_start_in_the_middle_of_a_cast() {
         spell: SpellId::Sprint,
         aim: Aim {
             point: START,
+            second_point: None,
             unit: None,
         },
     });
@@ -351,6 +353,7 @@ fn a_spell_asked_a_little_early_starts_when_it_can() {
         spell: SpellId::Slash,
         aim: Aim {
             point: START + Vec2::X,
+            second_point: None,
             unit: None,
         },
     };
@@ -385,6 +388,7 @@ fn an_attack_order_chases_and_repeats_until_the_enemy_falls() {
         spell: SpellId::Cleave,
         aim: Aim {
             point: START,
+            second_point: None,
             unit: None,
         },
     });

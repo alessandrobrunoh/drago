@@ -251,6 +251,7 @@ pub(super) fn add_preview(
     from: Vec2,
     mouse: Vec2,
     unit: Option<Vec2>,
+    anchor: Option<Vec2>,
 ) {
     if def.range > 0.0 && def.targeting != Targeting::Direction {
         signals.push(Signal {
@@ -275,12 +276,15 @@ pub(super) fn add_preview(
         });
         return;
     }
+    // With two points, the mouse only turns the area once the first is chosen.
+    let anchor = anchor.filter(|_| def.targeting == Targeting::TwoPoints);
     let aim = lock_aim(
         def,
         from,
         Vec2::X,
         Aim {
-            point: mouse,
+            point: anchor.unwrap_or(mouse),
+            second_point: anchor.map(|_| mouse),
             unit: None,
         },
     );

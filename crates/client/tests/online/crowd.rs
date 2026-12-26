@@ -63,7 +63,11 @@ fn full_battle() {
             let point = ISLAND.center + Vec2::from_angle(angle) * 3.0;
             person.order(PlayerCommand::MoveTo(point));
             if (step / 6) % 4 == 0 {
-                let aim = Aim { point, unit: None };
+                let aim = Aim {
+                    point,
+                    second_point: None,
+                    unit: None,
+                };
                 for spell in [SpellId::Slash, SpellId::Whirlwind] {
                     person.order(PlayerCommand::Cast { spell, aim });
                 }

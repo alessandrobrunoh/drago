@@ -16,6 +16,7 @@ pub mod login;
 pub mod menu;
 pub mod minimap;
 pub mod party;
+pub mod runic;
 pub mod scoreboard;
 pub mod settings;
 pub mod stats;
@@ -54,6 +55,7 @@ impl Plugin for InterfacePlugin {
             stats::StatsPlugin,
             statuses::StatusesPlugin,
             inventory::InventoryPlugin,
+            runic::RunicUiPlugin,
             crafting::CraftingPlugin,
             settings::SettingsWindowPlugin,
             chat::ChatPlugin,
