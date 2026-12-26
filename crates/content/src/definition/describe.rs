@@ -1,10 +1,55 @@
 //! Text for the player, built from the same data that runs the spells.
 
-use super::{Effect, EffectKind, Shape, Side, SpellDef, StatusDef, Targeting};
+use super::{
+    AttackDef, Control, Delivery, Dose, Effect, EffectKind, Motion, School, Shape, Side, SpellDef,
+    StatusDef, Targeting, Walk,
+};
+
+impl School {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Physical => "fisici",
+            Self::Magic => "magici",
+        }
+    }
+}
+
+impl Control {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Stun => "stordimento",
+            Self::Root => "radici",
+            Self::Silence => "silenzio",
+            Self::Shove => "spinte",
+            Self::Slow => "rallentamenti",
+            Self::Taunt => "provocazione",
+        }
+    }
+}
+
+impl AttackDef {
+    pub fn describe(&self) -> String {
+        format!(
+            "{} danni {} ogni {} s, a {} caselle",
+            number(self.damage),
+            self.school.name(),
+            number(self.every),
+            number(self.range)
+        )
+    }
+}
 
 impl SpellDef {
     pub fn describe(&self) -> String {
         let mut lines = vec![self.describe_aim()];
+        lines.extend(self.motion.map(|motion| match motion {
+            Motion::Dash { distance, .. } => {
+                format!("Avanzi di {} caselle", number(distance))
+            }
+            Motion::Blink { distance } => {
+                format!("Ti sposti all'istante di {} caselle", number(distance))
+            }
+        }));
         // Identical steps are told once, with their count.
         let mut index = 0;
         while index < self.steps.len() {
@@ -14,18 +59,20 @@ impl SpellDef {
                 .take_while(|other| other.effects == step.effects)
                 .count();
             for effect in step.effects {
-                lines.push(describe_effect(effect, count));
+                lines.push(describe_effect(effect, self.school, count));
             }
             index += count;
+        }
+        lines.extend(self.note.map(str::to_owned));
+        lines.extend(self.describe_channel());
+        if self.mana > 0.0 {
+            lines.push(format!("Costa {} mana", number(self.mana)));
         }
         let cast = if self.is_instant() {
             "istantanea".to_owned()
         } else {
             format!("lancio {} s", number(self.cast_time))
         };
-        if self.mana > 0.0 {
-            lines.push(format!("Costa {} mana", number(self.mana)));
-        }
         lines.push(format!("Ricarica {} s, {cast}", number(self.cooldown)));
         lines.join("\n")
     }
@@ -34,6 +81,7 @@ impl SpellDef {
         let shape = self.steps.first().map_or(Shape::Unit, |step| step.shape);
         let area = match shape {
             Shape::Unit => String::new(),
+            Shape::Contact => ", il primo nemico che tocchi".to_owned(),
             Shape::Circle { radius } => format!(", cerchio di raggio {}", number(radius)),
             Shape::Cone { length, angle } => {
                 format!(", cono di {} gradi lungo {}", number(angle), number(length))
@@ -41,56 +89,187 @@ impl SpellDef {
             Shape::Line { length, width } => {
                 format!(", linea lunga {} e larga {}", number(length), number(width))
             }
+            Shape::Wall { length, .. } => format!(", muro largo {}", number(length)),
         };
         let aim = match self.targeting {
-            // Players have no allies but themselves.
-            Targeting::Caster | Targeting::Unit(Side::Allied) => "Su di te".to_owned(),
+            // An area around the caster takes its allies too.
+            Targeting::Caster if shape != Shape::Unit => "Attorno a te".to_owned(),
+            Targeting::Caster => "Su di te".to_owned(),
+            Targeting::Unit(Side::Allied) => {
+                format!("Un alleato entro {}, oppure tu", number(self.range))
+            }
             Targeting::Unit(Side::Hostile) => format!("Un nemico entro {}", number(self.range)),
             Targeting::Ground => format!("Un punto entro {}", number(self.range)),
-            Targeting::Direction => "In una direzione".to_owned(),
+            Targeting::Direction => match self.delivery {
+                Delivery::Area => "In una direzione".to_owned(),
+                Delivery::Projectile { count, pierces, .. } => {
+                    let what = match (count, pierces) {
+                        (1, false) => "Un proiettile che si ferma sul primo".to_owned(),
+                        (1, true) => "Un proiettile che attraversa tutti".to_owned(),
+                        (count, _) => format!("{count} proiettili a ventaglio"),
+                    };
+                    format!("{what}, fino a {}", number(self.range))
+                }
+            },
         };
         aim + &area
     }
+
+    /// How long it must be held, what ends it, and how one can move meanwhile.
+    fn describe_channel(&self) -> Option<String> {
+        let mut parts = Vec::new();
+        if self.is_channelled() {
+            parts.push(format!("Canalizzata per {} s", number(self.channel)));
+        }
+        if !self.interruptible {
+            parts.push("non si può interrompere".to_owned());
+        }
+        if !self.is_effortless() && self.motion.is_none() {
+            match self.walk() {
+                // The rule for almost every spell: not worth a line.
+                Walk::Still if parts.is_empty() => {}
+                Walk::Still => parts.push("resti fermo".to_owned()),
+                Walk::Slowed(share) => {
+                    parts.push(format!("cammini più piano del {:.0}%", share * 100.0));
+                }
+                Walk::Free => parts.push("puoi camminare".to_owned()),
+            }
+        }
+        (!parts.is_empty()).then(|| {
+            let text = parts.join(", ");
+            let mut letters = text.chars();
+            letters
+                .next()
+                .map(|first| first.to_uppercase().chain(letters).collect())
+                .unwrap_or_default()
+        })
+    }
 }
 
-fn describe_effect(effect: &Effect, count: usize) -> String {
+fn describe_effect(effect: &Effect, school: Option<School>, count: usize) -> String {
     let times = if count > 1 {
         format!("{count} volte ")
     } else {
         String::new()
     };
-    match effect.kind {
-        EffectKind::Damage(amount) => format!("{times}{} danni", number(amount)),
+    let text = match effect.kind {
+        EffectKind::Damage(amount) => {
+            let school = school.map_or("", School::name);
+            format!("{times}{} danni {school}", number(amount))
+        }
         EffectKind::Heal(amount) => format!("{times}cura {}", number(amount)),
-        EffectKind::Cleanse => "Rimuove tutti i debuff".to_owned(),
-        EffectKind::Apply(status) => describe_status(status),
+        EffectKind::RestoreMana(amount) => format!("{times}ridà {} mana", number(amount)),
+        EffectKind::Cleanse => "Rimuove i debuff".to_owned(),
+        EffectKind::Purge => "Toglie i buff ai nemici".to_owned(),
+        EffectKind::Push(tiles) => format!("Spinge indietro di {} caselle", number(tiles)),
+        EffectKind::Pull(_) => "Tira il nemico davanti a te".to_owned(),
+        EffectKind::Repel(_) => "Respinge chi prova a passare".to_owned(),
+        EffectKind::Apply(dose) => describe_dose(&dose),
+    };
+    if effect.on_caster {
+        format!("Su di te, se colpisci: {text}")
+    } else {
+        text
     }
 }
 
-fn describe_status(status: &StatusDef) -> String {
-    let mut parts = Vec::new();
-    if status.stun {
-        parts.push("stordisce".to_owned());
-    }
-    for (label, value) in [
-        ("danni inflitti", status.dealt),
-        ("danni subiti", status.taken),
-        ("movimento", status.speed),
-    ] {
-        if value != 0.0 {
-            parts.push(format!("{label} {:+.0}%", value * 100.0));
-        }
-    }
+fn describe_dose(dose: &Dose) -> String {
     format!(
         "{}: {} per {} s",
-        status.name,
-        parts.join(", "),
-        number(status.duration)
+        dose.def.name,
+        dose.def
+            .describe_with(dose.damage, dose.healing, dose.shield),
+        number(dose.duration)
     )
 }
 
+impl StatusDef {
+    /// What it does, with its own values.
+    pub fn describe(&self) -> String {
+        self.describe_with(None, None, self.shield)
+    }
+
+    /// What it does, with the values that a spell gave to it. `damage` and
+    /// `healing` are those of each tick.
+    pub fn describe_with(&self, damage: Option<f32>, healing: Option<f32>, shield: f32) -> String {
+        let mut parts = Vec::new();
+        for (is_there, text) in [
+            (self.stun, "stordisce"),
+            (self.root, "blocca sul posto"),
+            (self.silence, "impedisce di lanciare spell"),
+            (self.taunt, "costringe ad attaccare chi l'ha provocato"),
+        ] {
+            if is_there {
+                parts.push(text.to_owned());
+            }
+        }
+        for effect in self.on_apply {
+            if let EffectKind::Damage(amount) = effect.kind {
+                parts.push(format!("{} danni subito", number(amount)));
+            }
+        }
+        for effect in self.tick {
+            let every = if self.every == 1.0 {
+                "al secondo".to_owned()
+            } else {
+                format!("ogni {} s", number(self.every))
+            };
+            match effect.kind {
+                EffectKind::Damage(amount) => {
+                    let school = self.school.map_or("", School::name);
+                    let amount = number(damage.unwrap_or(amount));
+                    parts.push(format!("{amount} danni {school} {every}"));
+                }
+                EffectKind::Heal(amount) => {
+                    let amount = number(healing.unwrap_or(amount));
+                    parts.push(format!("cura {amount} {every}"));
+                }
+                _ => {}
+            }
+        }
+        if shield > 0.0 {
+            parts.push(format!("assorbe {} danni", number(shield)));
+        }
+        for (label, value) in [
+            ("danni inflitti", self.dealt),
+            ("danni subiti", self.taken),
+            ("cure fatte", self.heal_dealt),
+            ("cure ricevute", self.heal_taken),
+            ("difesa fisica", self.physical_defence),
+            ("difesa magica", self.magic_defence),
+            ("movimento", self.speed),
+            ("velocità di attacco", self.attack_speed),
+            ("danni recuperati come vita", self.lifesteal),
+            ("danni restituiti", self.reflect),
+        ] {
+            if value != 0.0 {
+                parts.push(format!("{label} {:+.0}%", value * 100.0));
+            }
+        }
+        if !self.immune_to.is_empty() {
+            let names: Vec<_> = self.immune_to.iter().map(|control| control.name()).collect();
+            parts.push(format!("immune a {}", names.join(" e ")));
+        }
+        if let Some(burst) = self.arrow_burst {
+            parts.push(format!(
+                "frecce {:+.0}%, che esplodono entro {} caselle per il {:.0}% dei danni",
+                burst.bonus * 100.0,
+                number(burst.radius),
+                burst.share * 100.0
+            ));
+        }
+        if self.max_stacks > 1 {
+            parts.push(format!("fino a {} livelli", self.max_stacks));
+        }
+        if !self.cleansable {
+            parts.push("non si può togliere".to_owned());
+        }
+        parts.join(", ")
+    }
+}
+
 /// Shows decimals only when there are some.
-fn number(value: f32) -> String {
+pub fn number(value: f32) -> String {
     if value.fract().abs() < 0.05 {
         format!("{value:.0}")
     } else {
@@ -100,13 +279,48 @@ fn number(value: f32) -> String {
 
 #[cfg(test)]
 mod tests {
-    use crate::SpellId;
+    use crate::{SpellId, StatusId};
 
     #[test]
     fn descriptions_follow_the_data() {
-        let text = SpellId::FireBreath.def().describe();
-        assert!(text.contains("cono di 60 gradi lungo 8"), "{text}");
-        assert!(text.contains("4 volte 90 danni"), "{text}");
-        assert!(text.contains("danni subiti +10% per 6 s"), "{text}");
+        for (spell, texts) in [
+            (
+                SpellId::FireBreath,
+                vec![
+                    "cono di 60 gradi lungo 8",
+                    "4 volte 90 danni magici",
+                    "6 danni magici al secondo",
+                    "per 4 s",
+                ],
+            ),
+            (
+                SpellId::Whirlwind,
+                vec!["Canalizzata per 1,5 s, non si può interrompere"],
+            ),
+            (
+                SpellId::FireTongue,
+                vec!["Canalizzata per 2,5 s, cammini più piano del 40%"],
+            ),
+            (SpellId::TripleArrow, vec!["3 proiettili a ventaglio, fino a 7"]),
+            (SpellId::Charge, vec!["Su di te, se colpisci: Pietra"]),
+            (SpellId::Light, vec!["alleato ferito più vicino"]),
+            (SpellId::HolyShield, vec!["assorbe 180 danni per 6 s"]),
+        ] {
+            let text = spell.def().describe();
+            for part in texts {
+                assert!(text.contains(part), "{part:?} is missing in {text:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn nothing_is_left_without_a_description() {
+        for spell in SpellId::ALL {
+            let text = spell.def().describe();
+            assert!(text.lines().count() >= 2, "{}: {text}", spell.key());
+        }
+        for status in StatusId::ALL {
+            assert!(!status.def().describe().is_empty(), "{}", status.key());
+        }
     }
 }

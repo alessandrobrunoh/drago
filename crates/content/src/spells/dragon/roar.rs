@@ -5,6 +5,7 @@ use drago_macros::spell;
     name = "Ruggito",
     cooldown = 20.0,
     cast_time = HEAVY,
+    mana = 20.0,
     targeting = Caster,
     look = Rage,
     steps = [hit(circle(10.0), &[inflict(Terrified)])],

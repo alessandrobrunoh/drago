@@ -1,11 +1,16 @@
 use drago_macros::enemy;
 
+/// Resists the most, and slows down who comes close.
 #[enemy(
     key = "goblin",
     name = "Goblin",
-    health = 250.0,
-    power = 0.6,
+    health = 320.0,
+    mana = 60.0,
+    mana_regen = 2.0,
+    damage = 0.6,
+    physical_defence = 30.0,
     speed = 3.2,
-    spells = [StunningBlow, Slash],
+    attack = melee(Physical, 20.0, 1.2),
+    spells = [StunningBlow, HeavyBlow, Slash],
 )]
 pub struct Goblin {}

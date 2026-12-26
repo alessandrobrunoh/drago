@@ -1,3 +1,5 @@
+pub mod cleave;
+pub mod furious_blade;
 pub mod slash;
-pub mod stunning_blow;
+pub mod thrust;
 pub mod whirlwind;
