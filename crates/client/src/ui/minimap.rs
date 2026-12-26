@@ -206,6 +206,8 @@ fn spawn(
             },
             BackgroundColor(INK),
             BorderColor::all(EDGE),
+            // A window dragged here must stay above, or nobody could take it.
+            GlobalZIndex(-1),
             DespawnOnExit(AppState::Playing),
         ))
         .with_children(|frame| {
