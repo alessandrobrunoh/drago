@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     actors::Position,
-    battle::{Battle, Phase, Queued, Team},
+    battle::{Battle, Phase, Team},
     config::TOWER_RADIUS,
     mounts::Riding,
     net::Online,
@@ -139,11 +139,11 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>) {
 
 fn ask(
     _: On<PointerClick>,
-    player: Single<(Has<Queued>, Has<Team>), With<LocalPlayer>>,
+    player: Single<Has<Team>, With<LocalPlayer>>,
     mut commands: MessageWriter<SocialCommand>,
 ) {
-    let (is_queued, is_fighting) = *player;
-    commands.write(if is_queued || is_fighting {
+    let is_fighting = *player;
+    commands.write(if is_fighting {
         SocialCommand::LeaveBattle
     } else {
         SocialCommand::JoinBattle
@@ -229,21 +229,19 @@ fn spawn_towers(bar: &mut ChildSpawnerCommands, atlas: &Atlas) {
 
 fn update_entry(
     battle: Res<Battle>,
-    player: Single<(Has<Queued>, Has<Team>), With<LocalPlayer>>,
+    player: Single<Has<Team>, With<LocalPlayer>>,
     entry: Single<(&mut Paint, &mut BackgroundColor), With<EntryButton>>,
     mut text: Single<&mut Text, (With<EntryText>, Without<EntryHint>)>,
     mut hint: Single<&mut Text, With<EntryHint>>,
 ) {
-    let (is_queued, is_fighting) = *player;
-    let is_out = !is_queued && !is_fighting;
-    let action = match (is_fighting, is_queued) {
-        (true, _) => "Abbandona",
-        (false, true) => "Esci dalla coda",
-        (false, false) => "Battaglia",
+    let is_fighting = *player;
+    let (action, color) = if is_fighting {
+        ("Abbandona", SLOT)
+    } else {
+        ("Arena", RED)
     };
     set_text(&mut text, action.to_owned());
     let (mut paint, mut shown_color) = entry.into_inner();
-    let color = if is_out { RED } else { SLOT };
     // Only when it changes: the mouse over the button lights it up.
     if paint.0 != color {
         paint.0 = color;
@@ -255,8 +253,8 @@ fn update_entry(
     };
     let news = match battle.phase {
         _ if is_fighting => String::new(),
-        Phase::Gathering => format!("Si parte tra {:.0} s ({people})", battle.clock.ceil()),
-        Phase::Fighting | Phase::Over(_) => format!("Battaglia in corso ({people})"),
+        Phase::Starting => format!("Si parte tra {:.0} s ({people})", battle.clock.ceil()),
+        Phase::Fighting | Phase::Over(_) => format!("Partita in corso ({people})"),
         Phase::Empty if battle.queued > 0 => people,
         Phase::Empty => String::new(),
     };

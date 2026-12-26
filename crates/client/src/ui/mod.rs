@@ -10,6 +10,7 @@ pub mod crafting;
 pub mod hud;
 pub mod inventory;
 pub mod item_card;
+pub mod lobby;
 pub mod login;
 pub mod menu;
 pub mod minimap;
@@ -55,6 +56,7 @@ impl Plugin for InterfacePlugin {
             chat::ChatPlugin,
             party::PartyPlugin,
             battle::BattleInterfacePlugin,
+            lobby::LobbyPlugin,
             scoreboard::ScoreboardPlugin,
             minimap::MinimapPlugin,
         ));

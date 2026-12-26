@@ -424,7 +424,7 @@ alla porta est. È la sola del mondo aperto: vedi [multiplayer.md](multiplayer.m
 
 *   Chi è dentro riceve `Shielded`, il segno che oggi protegge chi sta nella propria
     base in battaglia. Uscendo lo perde. Lo decide il server a ogni passo, dalla
-    posizione.
+    posizione. Chi aspetta nella sala dell'arena resta protetto ovunque si trovi.
 *   **Chi è dentro non può essere ferito.** Danni ed effetti negativi non si applicano.
     L'animale di chi è in sella è protetto come il suo cavaliere.
 *   **Chi è dentro non può ferire.** Le sue spell partono, ma non fanno nulla agli
@@ -854,7 +854,7 @@ quando il criterio indicato è soddisfatto.
 | `crates/rules/src/world/generate.rs` | Modificare | Costruisce la città dopo gli accampamenti. |
 | `crates/rules/src/world/mountains.rs` | Modificare | La prima collina va fuori dalla porta nord. Nessuna altura tocca il cerchio della città. |
 | `crates/rules/src/world/mod.rs` | Modificare | Moduli nuovi, e il sistema che mette e toglie `Shielded` a chi non è in battaglia. Gira in `GameSet::Move` dopo `movement::separate`, come `guard_bases`: prima del movimento la protezione arriverebbe un passo in ritardo. |
-| `crates/rules/src/gathering.rs` | Creare | `Gathering { casella, attrezzo, tempo }` e `Deposit { casella, pezzi }`, che nasce con `Position`, `Replicated` e `DespawnOnExit`. Un solo sistema assegna i pezzi, così due persone non creano due volte lo stesso punto. Un altro interrompe la raccolta, un terzo riempie i punti. Un commento ricorda che `GATHERING_TIME` e `Phase::Gathering` riguardano invece l'attesa di una battaglia. |
+| `crates/rules/src/gathering.rs` | Creare | `Gathering { casella, attrezzo, tempo }` e `Deposit { casella, pezzi }`, che nasce con `Position`, `Replicated` e `DespawnOnExit`. Un solo sistema assegna i pezzi, così due persone non creano due volte lo stesso punto. Un altro interrompe la raccolta, un terzo riempie i punti. |
 | `crates/rules/src/lib.rs` | Modificare | Aggiunge la raccolta ai sistemi del gioco. |
 | `crates/rules/src/actors/player/mod.rs` | Modificare | Comandi `Talk`, `CloseCrafter`, `Craft`, `Gather`, `Discard`. Ordini `Talk` e `Gather`. `changes_equipment` comprende `Discard` di ciò che si indossa. |
 | `crates/rules/src/actors/player/commands.rs` | Modificare | Controlla e obbedisce ai comandi nuovi. |

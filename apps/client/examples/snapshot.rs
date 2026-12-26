@@ -30,7 +30,7 @@ use drago_client::{
         dragon::{Dragon, DragonPhase, DragonState, ENRAGED_SPELLS},
         player::{NewPlayer, PlayerCommand},
     },
-    battle::{Battle, Phase, Score, Standing, Standings, Team, towers::Tower},
+    battle::{Battle, Lobby, Phase, Queued, Score, Seat, Standing, Standings, Team, towers::Tower},
     combat::{
         cast::{Aim, CastRequest, Casting, Channeling, Cooldowns},
         damage::{Health, Shielded},
@@ -553,15 +553,36 @@ const SCENES: &[Scene] = &[
         wait: 0.4,
     },
     Scene {
+        name: "room",
+        prepare: |world| {
+            set_phase(world, Phase::Empty, 0.0);
+            let seats = PEOPLE.into_iter().enumerate().map(|(index, name)| Seat {
+                name: name.to_owned(),
+                team: Team::ALL[index % 2],
+                is_ready: index % 3 != 0,
+            });
+            world.resource_mut::<Lobby>().0 = seats.collect();
+            let me = player(world);
+            world.entity_mut(me).insert(Queued {
+                ticket: 1,
+                team: Team::Blue,
+                is_ready: false,
+            });
+        },
+        wait: 0.4,
+    },
+    Scene {
         name: "people",
         prepare: |world| {
-            set_phase(world, Phase::Gathering, 14.0);
+            set_phase(world, Phase::Starting, 8.0);
             world.resource_mut::<Battle>().queued = 3;
             let start = world.resource::<Map>().start;
             for (index, (player, _)) in fighters(world).into_iter().enumerate() {
                 let spot = start + Vec2::from_angle(index as f32 * 0.7) * 3.0;
                 let mut player = world.entity_mut(player);
-                player.remove::<(Team, InCombat)>().insert(Position(spot));
+                player
+                    .remove::<(Team, InCombat, Queued)>()
+                    .insert(Position(spot));
                 if index < 3 {
                     player.insert(Party(1));
                 }

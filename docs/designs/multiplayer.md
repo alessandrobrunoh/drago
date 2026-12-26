@@ -50,12 +50,20 @@ sola, del 3% al secondo. Vale anche in solitaria.
 
 Due squadre fino a 10 persone su un'isola nel cielo, una battaglia alla volta.
 
-1.  Il pulsante "Battaglia" mette in coda. Ognuno entra in coda per sé.
-2.  Quando si possono formare due squadre partono 20 secondi di attesa. Le squadre
-    hanno al massimo una persona di differenza e non dividono mai un gruppo. Chi
-    combatte o è morto non parte.
-3.  Ognuno compare nella propria base con vita piena e spell pronte.
-4.  Alla fine si torna dov'era prima, con la vita piena.
+1.  Il pulsante "Arena" mette in coda: si apre la sala d'attesa, che copre lo
+    schermo. Ognuno entra per sé. Chi combatte o è morto non può entrare.
+2.  Nella sala si vede chi c'è, in quale squadra e chi è pronto. Si compare accanto
+    al proprio gruppo, o dove ci sono meno persone, poi ognuno sceglie la squadra
+    che vuole. Le squadre possono avere numeri diversi.
+3.  Quando tutti sono pronti, con almeno una persona per squadra, partono 10
+    secondi. Se qualcuno entra, cambia squadra o non è più pronto, il conto si
+    ferma e riparte da capo.
+4.  Ognuno compare nella propria base con vita piena e spell pronte.
+5.  Alla fine si torna dov'era prima, con la vita piena.
+
+Nella sala il personaggio resta fermo dov'era: il server rifiuta ogni suo comando
+e nessuno può ferirlo. Si esce quando si vuole. Durante una partita la sala
+raccoglie già le persone per la successiva.
 
 | Regola | Valore |
 |---|---|
@@ -64,7 +72,7 @@ Due squadre fino a 10 persone su un'isola nel cielo, una battaglia alla volta.
 | Torre in mano agli avversari | -1 punto ogni 2 secondi |
 | Cattura di una torre neutrale, da soli | 10 secondi. In più persone è più veloce |
 | Ritorno dopo la morte | 8 secondi, nella propria base |
-| Durata massima | 15 minuti |
+| Durata massima | 10 minuti |
 
 *   **Torri:** sono tre. Appartengono a chi resta nel cerchio. Se ci sono entrambe
     le squadre la torre è contesa e non cambia. I morti, chi è in sella e chi ha
@@ -123,7 +131,8 @@ mondo, perché è condiviso.
     mette il server.
 *   Vita e posizione dei compagni lontani arrivano una volta al secondo, solo al
     loro lato. Punti e torri arrivano cinque volte al secondo a chi combatte. Agli
-    altri basta sapere quante persone sono in coda e se l'isola è libera.
+    altri basta sapere quante persone sono in coda e se l'isola è libera. I nomi di
+    chi è nella sala d'attesa arrivano solo a chi c'è dentro.
 *   Con 20 persone che combattono senza sosta attorno a una torre, sul Mac M1 un
     passo del server dura circa 1,4 ms, e 99 su 100 stanno entro 4,2 ms. Il limite
     è 8 ms. Lo misura `crates/client/tests/online/crowd.rs`.

@@ -5,13 +5,12 @@ mod course;
 mod matchmaking;
 mod news;
 mod people;
-pub mod teams;
 #[cfg(test)]
 mod tests;
 pub mod towers;
 
-pub(crate) use news::{hear_battle, tell_battle, tell_standings};
-pub(crate) use people::{join, leave};
+pub(crate) use news::{hear_battle, tell_battle, tell_lobby, tell_standings};
+pub(crate) use people::{choose_team, get_ready, join, leave};
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -54,9 +53,38 @@ impl Team {
     }
 }
 
-/// Waits for a battle. Lower numbers came first.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct Queued(u32);
+/// Waits in the room for a battle: cannot act, and cannot be hurt.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Queued {
+    /// Lower numbers came first.
+    pub ticket: u32,
+    pub team: Team,
+    pub is_ready: bool,
+}
+
+/// One person in the room.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Seat {
+    pub name: String,
+    pub team: Team,
+    pub is_ready: bool,
+}
+
+/// Everybody in the room, from who came first. Only they receive a copy.
+#[derive(Message, Resource, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Lobby(pub Vec<Seat>);
+
+impl Lobby {
+    pub fn count(&self, team: Team) -> usize {
+        self.0.iter().filter(|seat| seat.team == team).count()
+    }
+
+    /// Everybody is ready, and there is somebody to fight against.
+    fn is_ready(&self) -> bool {
+        let is_full = Team::ALL.iter().all(|team| self.count(*team) > 0);
+        is_full && self.0.iter().all(|seat| seat.is_ready)
+    }
+}
 
 /// Where the player was before the battle: the only place worth saving.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
@@ -74,10 +102,11 @@ pub struct Score {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Phase {
-    /// Not enough people.
+    /// The island waits for people who are ready.
     #[default]
     Empty,
-    Gathering,
+    /// Everybody is ready: the last seconds in the room.
+    Starting,
     Fighting,
     /// With the winner, if there is one.
     Over(Option<Team>),
@@ -92,6 +121,7 @@ pub struct Battle {
     /// Blue first, like everything that has one value for each team.
     pub points: [u16; 2],
     pub towers: [Tower; 3],
+    /// People in the room, for who is not there.
     pub queued: u16,
     #[serde(skip)]
     since_damage: f32,
@@ -155,6 +185,7 @@ impl Plugin for BattlePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Battle>()
             .init_resource::<Standings>()
+            .init_resource::<Lobby>()
             .init_resource::<LastTicket>()
             .add_systems(
                 FixedUpdate,

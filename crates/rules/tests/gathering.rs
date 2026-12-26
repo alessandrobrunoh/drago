@@ -9,13 +9,13 @@ use drago_rules::{
         ActorKind, Position,
         player::{Order, PlayerCommand},
     },
-    battle::Team,
+    battle::Queued,
     combat::{
         cast::Aim,
         shove::Shove,
         spells::{SpellId, StatusId},
     },
-    config::{GATHERING_TIME, PIECES, REGROWTH, REGROWTH_NEAR, STACK},
+    config::{PIECES, REGROWTH, REGROWTH_NEAR, STACK},
     gathering::{Deposit, Gathering, piece_time, pieces_left},
     items::{
         catalog::{ItemId, Slot, Source},
@@ -242,19 +242,16 @@ fn a_blow_does_not_stop_the_gathering() {
 }
 
 #[test]
-fn a_battle_takes_the_gatherer_away() {
-    // Slow enough to last more than the wait.
-    let (mut game, player, at) = field(Source::Wood, 3, 3);
-    let rival = game.guest(2, START);
-    game.steps(2);
-    for person in [player, rival] {
-        game.ask(person, SocialCommand::JoinBattle);
-    }
+fn who_waits_for_a_battle_does_not_gather() {
+    let (mut game, player, at) = field(Source::Wood, 1, 3);
     begin(&mut game, player, at);
-    game.seconds(f64::from(GATHERING_TIME) - 1.0);
-    assert!(game.has::<Gathering>(player));
-    game.seconds(1.5);
-    assert!(game.has::<Team>(player) && !game.has::<Gathering>(player));
+    game.ask(player, SocialCommand::JoinBattle);
+    game.steps(2);
+    assert!(game.has::<Queued>(player) && !game.has::<Gathering>(player));
+    game.command(PlayerCommand::Gather(at));
+    game.seconds(3.0);
+    assert!(!game.has::<Gathering>(player));
+    assert_eq!(wood(&mut game, player), 0);
 }
 
 #[test]

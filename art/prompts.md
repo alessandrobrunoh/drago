@@ -107,7 +107,7 @@ pietra, furia. Ancoraggio al centro salvo indicazioni diverse.
 | `DUST` | 16×16 | 1×5, polvere, base (8, 12) |
 | `PILLAR` | 32×112 | 1×6, luce sacra discendente, base (16, 104) |
 | `AURAS` | 40×24 | 5×6, luce, pietra, furia, gelo e oscurità |
-| `SPELL_ICONS` | 18×18 | 1×60, sfondo pieno, `SPELLS` poi `SPELL_SIGNS` in `tools/atlas/src/icons.rs` |
+| `SPELL_ICONS` | 18×18 | 1×60, sfondo pieno, `SPELLS` di `tools/atlas/src/icons.rs`, poi `DRAWN` di `tools/atlas/src/spells.rs` |
 | `STATUS_ICONS` | 18×18 | 1×31, simboli senza cornice, da `STATUSES` |
 | `FOCUS_ICON` | 18×18 | 1×1, quattro punte convergono sul metallo |
 | `RESIST_ICON` | 18×18 | 1×4, stella, radici, bocca cucita e spinta, barrate in oro |

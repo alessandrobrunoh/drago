@@ -15,7 +15,7 @@ use super::{
 };
 use crate::{
     actors::{Player, Position},
-    battle::Team,
+    battle::{Queued, Team},
     combat::damage::Shielded,
     config::CITY_RADIUS,
     items::catalog::{NpcId, Source},
@@ -131,12 +131,15 @@ fn is_in_front_of_a_gate(offset: Vec2, half_width: f32) -> bool {
         .any(|way| offset.dot(*way) > 0.0 && offset.perp_dot(*way).abs() < half_width)
 }
 
-/// The city protects who is inside. During a battle the bases do: whoever has a
-/// [`Team`] is not touched here.
+/// Players that the city looks after. In a battle the bases do, and before it
+/// the room does.
+type Citizen = (With<Player>, Without<Team>, Without<Queued>);
+
+/// The city protects who is inside.
 pub(super) fn guard_city(
     mut commands: Commands,
     map: Res<Map>,
-    players: Query<(Entity, &Position, Has<Shielded>), (With<Player>, Without<Team>)>,
+    players: Query<(Entity, &Position, Has<Shielded>), Citizen>,
 ) {
     let Some(city) = map.city else {
         return;

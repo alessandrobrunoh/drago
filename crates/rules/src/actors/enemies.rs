@@ -194,9 +194,7 @@ pub(super) fn think(
                 nearest(position.0, &players).filter(|p| position.0.distance(p.position) < sight)
             })
             // Enemies do not enter the city, not even after someone who is out.
-            .filter(|_| {
-                !minion.is_returning && from_home <= LEASH && !map.is_safe(position.0)
-            });
+            .filter(|_| !minion.is_returning && from_home <= LEASH && !map.is_safe(position.0));
         let Some(foe) = foe else {
             auto.target = None;
             if !minion.is_returning && from_home >= 0.5 {
