@@ -42,6 +42,8 @@ pub const DRAGON_PAUSE: f32 = 1.5;
 pub const CAMP_RESPAWN: f32 = 90.0;
 /// Chance that a small enemy drops a piece of plate equipment.
 pub const DROP_CHANCE: f32 = 0.15;
+/// Chance that a small enemy drops a frost wolf, whatever else it drops.
+pub const WOLF_CHANCE: f32 = 0.01;
 
 /// Immunity to further stuns once a stun ends.
 pub const STUN_IMMUNITY: f32 = 3.0;

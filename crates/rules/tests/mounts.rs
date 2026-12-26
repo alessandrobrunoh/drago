@@ -18,9 +18,11 @@ use drago_rules::{
     config::{COMBAT_TIME, MOUNT_RANGE, REMOUNT_TIME},
     items::{
         catalog::{ItemId, Slot},
-        inventory::Place,
+        drops::loot,
+        inventory::{Item, Place},
     },
     mounts::{Calling, Near, Parked, Riding},
+    world::random::Rng,
 };
 
 const SADDLE: Place = Place::Equipped(Slot::Mount);
@@ -296,6 +298,43 @@ fn riding_is_faster() {
     assert!((speed(&game) - 6.8).abs() < 1e-3, "{}", speed(&game));
     call(&mut game);
     assert!((speed(&game) - 4.0).abs() < 1e-3, "{}", speed(&game));
+}
+
+/// The player with another animal, and without the boots.
+fn owner(animal: ItemId) -> (Game, Entity) {
+    let mut game = Game::new();
+    let player = game.player();
+    let mut inventory = game.inventory(player);
+    let bag = inventory.first_free().unwrap();
+    assert!(inventory.add(Item::new(animal)));
+    assert!(inventory.swap(bag, SADDLE, None));
+    let free = inventory.first_free().unwrap();
+    assert!(inventory.swap(Place::Equipped(Slot::Shoes), free, None));
+    game.steps(2);
+    (game, player)
+}
+
+#[test]
+fn the_wolf_is_the_fastest_and_the_frailest() {
+    let (mut game, player) = owner(ItemId::FrostWolf);
+    call(&mut game);
+    game.seconds(2.8);
+    assert!(!game.has::<Riding>(player));
+    game.seconds(0.3);
+    let riding = game.get::<Riding>(player);
+    assert_eq!(riding.animal, ItemId::FrostWolf);
+    assert_eq!(riding.health, Health::full(150.0));
+    assert!((game.get::<Speed>(player).0 - 8.0).abs() < 1e-3);
+}
+
+#[test]
+fn one_small_enemy_in_a_hundred_leaves_a_wolf() {
+    let mut rng = Rng::new(7);
+    let rolls = 100_000;
+    let wolves = (0..rolls)
+        .filter(|_| loot(&mut rng).contains(&Some(ItemId::FrostWolf)))
+        .count();
+    assert!((900..1100).contains(&wolves), "{wolves}");
 }
 
 #[test]

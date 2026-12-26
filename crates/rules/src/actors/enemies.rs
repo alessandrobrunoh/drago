@@ -13,8 +13,11 @@ use crate::{
         damage::{Dead, Died, Health},
         status::Statuses,
     },
-    config::{CAMP_RESPAWN, DROP_CHANCE},
-    items::{catalog::ItemId, drops::GroundItem, inventory::Item},
+    config::CAMP_RESPAWN,
+    items::{
+        drops::{GroundItem, loot},
+        inventory::Item,
+    },
     state::AppState,
     world::{
         chunks::{ActiveChunks, ChunkChanged},
@@ -227,8 +230,7 @@ pub(super) fn remove_dead(
                 camps.empty_until.insert(minion.camp, end);
             }
         }
-        if rng.unit() < DROP_CHANCE {
-            let id = rng.pick(&ItemId::PLATE);
+        for id in loot(&mut rng).into_iter().flatten() {
             commands.spawn((
                 GroundItem(Item::new(id)),
                 Position(position.0),

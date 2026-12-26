@@ -374,6 +374,11 @@ const SCENES: &[Scene] = &[
         prepare: |world| show_animal(world, ItemId::Horse),
         wait: 0.8,
     },
+    Scene {
+        name: "wolf",
+        prepare: |world| show_animal(world, ItemId::FrostWolf),
+        wait: 0.8,
+    },
 ];
 
 /// Seen from the eight sides, with a rider and, farther away, alone.
@@ -561,7 +566,10 @@ fn main() -> AppExit {
     let wanted = Wanted(wanted);
     // Scenes are played in order, because each one starts from the previous.
     let last = SCENES.iter().rposition(|scene| wanted.has(scene));
-    let scenes = SCENES.iter().take(last.map_or(0, |last| last + 1)).collect();
+    let scenes = SCENES
+        .iter()
+        .take(last.map_or(0, |last| last + 1))
+        .collect();
     // Never shown: the game only reads its size.
     let window = Window {
         resolution: WindowResolution::new(SIZE.x, SIZE.y),
