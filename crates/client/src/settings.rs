@@ -39,7 +39,7 @@ impl CastMode {
 
     pub fn help(self) -> &'static str {
         match self {
-            Self::Click => "Il tasto lancia subito la spell nel punto del mouse.",
+            Self::Click => "Il tasto lancia subito la spell, senza mostrare l'area.",
             Self::Release => "Tieni premuto il tasto per mirare, lascialo per lanciare.",
             Self::Confirm => "Il tasto mostra l'area, il clic sinistro lancia la spell.",
         }
@@ -60,6 +60,8 @@ pub struct Settings {
     pub attacks_on_first_click: bool,
     /// Spells on a single target take the nearest one to the mouse.
     pub assists_aim: bool,
+    /// Spells go to the selected character, unless the mouse is on another.
+    pub aims_at_selected: bool,
     /// Volumes and shake go from 0 to [`LEVELS`].
     pub effects: u8,
     pub music: u8,
@@ -82,6 +84,7 @@ impl Default for Settings {
             cast_mode: CastMode::default(),
             attacks_on_first_click: false,
             assists_aim: true,
+            aims_at_selected: true,
             effects: 8,
             music: 5,
             shake: 6,
@@ -115,6 +118,9 @@ impl Settings {
                     settings.attacks_on_first_click = flag(settings.attacks_on_first_click);
                 }
                 "assists_aim" => settings.assists_aim = flag(settings.assists_aim),
+                "aims_at_selected" => {
+                    settings.aims_at_selected = flag(settings.aims_at_selected);
+                }
                 "effects" => settings.effects = level(settings.effects),
                 "music" => settings.music = level(settings.music),
                 "shake" => settings.shake = level(settings.shake),
@@ -143,7 +149,7 @@ impl Settings {
         format!(
             "cast_mode={}\nassists_aim={}\neffects={}\nmusic={}\nshake={}\n\
              shows_numbers={}\nis_fullscreen={}\nparty_window={},{}\nattacks_on_first_click={}\n\
-             zoom={}\nmutes_in_background={}\nshows_speed={}\nkeys={}\n",
+             zoom={}\nmutes_in_background={}\nshows_speed={}\nkeys={}\naims_at_selected={}\n",
             self.cast_mode.key(),
             self.assists_aim,
             self.effects,
@@ -158,6 +164,7 @@ impl Settings {
             self.mutes_in_background,
             self.shows_speed,
             self.keys.to_text(),
+            self.aims_at_selected,
         )
     }
 }
@@ -247,6 +254,7 @@ mod tests {
             cast_mode: CastMode::Confirm,
             attacks_on_first_click: true,
             assists_aim: false,
+            aims_at_selected: false,
             effects: 3,
             music: 0,
             shake: 10,

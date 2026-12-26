@@ -169,11 +169,7 @@ fn close(mut keys: ResMut<ButtonInput<KeyCode>>, mut window: ResMut<WorldMap>) {
     }
 }
 
-fn use_key(
-    keys: Res<ButtonInput<KeyCode>>,
-    settings: Res<Settings>,
-    mut window: ResMut<WorldMap>,
-) {
+fn use_key(keys: Res<ButtonInput<KeyCode>>, settings: Res<Settings>, mut window: ResMut<WorldMap>) {
     if keys.just_pressed(settings.keys.of(Action::Map)) {
         window.is_open = !window.is_open;
         window.view = View::default();

@@ -127,8 +127,10 @@ Windows: "Ulteriori informazioni", poi "Esegui comunque".
 | Clic sinistro su un personaggio | Lo seleziona: volto, nome, vita, mana ed effetti compaiono accanto ai tuoi |
 | Due clic sinistri su un nemico | Lo attacca. Nelle impostazioni ne può bastare uno |
 | Spazio | Attacca il nemico selezionato, o quello più vicino al mouse |
-| Q, W, E | Spell dell'arma |
-| R, D, F | Spell di elmo, armatura e scarpe |
+| Q, W, E | Spell dell'arma. Vanno su chi è selezionato, se il mouse non è su un altro |
+| R, D, F | Spell di elmo, armatura e scarpe. Il mouse sopra un'icona dice che cosa fa la spell |
+| Alt con il tasto di una spell | La lancia subito su se stessi, o ai propri piedi |
+| Y | Ispeziona chi è selezionato, o chi è sotto il mouse: vita, difese, effetti e, per i nemici, le spell |
 | A | Chiama la cavalcatura e sale in sella. Premuto di nuovo, scende |
 | Clic sinistro sulla propria cavalcatura a terra | Risale in sella in un secondo, finché si è nel suo cerchio. Un'icona sopra l'animale lo ricorda; è grigia quando non si può salire |
 | Clic sinistro | Apre la cassa, raccoglie un oggetto, lancia la spell in mira |
@@ -145,8 +147,8 @@ Windows: "Ulteriori informazioni", poi "Esegui comunque".
 Le impostazioni hanno tre schede:
 
 *   **Gioco:** come partono le spell da mirare, cioè appena si preme il tasto,
-    lasciandolo (predefinito) o confermando con un clic. Poi mira assistita e numeri
-    dei danni.
+    lasciandolo (predefinito) o confermando con un clic. Poi mira assistita, mira al
+    selezionato e numeri dei danni.
 *   **Tasti:** l'elenco dei comandi. Un clic su un tasto, poi quello nuovo, lo cambia.
     Se era già usato, le due azioni si scambiano. Esc e Invio sono fissi. I tasti
     scritti nella tabella sono quelli di partenza.

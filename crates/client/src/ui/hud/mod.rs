@@ -1,15 +1,20 @@
 //! What the player reads while fighting: health, spells, statuses and dragon.
 
 mod layout;
+mod recap;
+mod tips;
 mod update;
 
 use bevy::prelude::*;
 
-use crate::{items::inventory::SpellKey, render::DrawSet, state::AppState, ui::statuses::Subject};
+use crate::{
+    combat::spells::SpellId, items::inventory::SpellKey, render::DrawSet, state::AppState,
+    ui::statuses::Subject,
+};
 use layout::spawn_hud;
 use update::{
-    update_call, update_death, update_dragon, update_fight, update_health, update_mount,
-    update_notice, update_spells, update_zone,
+    flash_ready, update_call, update_danger, update_death, update_dragon, update_fight,
+    update_health, update_mount, update_notice, update_spells, update_zone,
 };
 
 const NOTICE_TIME: f32 = 1.6;
@@ -31,6 +36,17 @@ struct SpellIcon(SpellKey);
 struct SpellShade(SpellKey);
 #[derive(Component)]
 struct SpellTime(SpellKey);
+/// Lights up for a moment when the spell is ready again.
+#[derive(Component)]
+struct SpellFlash {
+    key: SpellKey,
+    /// The spell of the frame before, and whether it was still to wait for.
+    last: Option<(SpellId, bool)>,
+    left: f32,
+}
+/// One of the red bands around the screen of who is about to fall.
+#[derive(Component)]
+struct DangerBand;
 
 #[derive(Component)]
 struct MountSlot;
@@ -78,10 +94,14 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::Playing), spawn_hud)
+        app.init_resource::<recap::Recap>()
+            .add_systems(OnEnter(AppState::Playing), spawn_hud)
+            .add_systems(OnExit(AppState::Playing), recap::forget)
             .add_systems(
                 Update,
                 (
+                    (recap::remember, recap::draw).chain(),
+                    (update_danger, flash_ready, tips::update_tip),
                     update_health,
                     update_fight,
                     update_spells,

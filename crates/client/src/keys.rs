@@ -16,11 +16,12 @@ pub enum Action {
     Mount,
     Bag,
     Map,
+    Inspect,
     People,
 }
 
 impl Action {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Spell(SpellKey::Q),
         Self::Spell(SpellKey::W),
         Self::Spell(SpellKey::E),
@@ -32,6 +33,7 @@ impl Action {
         Self::Mount,
         Self::Bag,
         Self::Map,
+        Self::Inspect,
         Self::People,
     ];
 
@@ -48,6 +50,7 @@ impl Action {
             Self::Mount => "Cavalcatura",
             Self::Bag => "Inventario",
             Self::Map => "Mappa",
+            Self::Inspect => "Ispeziona",
             Self::People => "Chi gioca, online",
         }
     }
@@ -60,7 +63,8 @@ impl Action {
             Self::Mount => 8,
             Self::Bag => 9,
             Self::Map => 10,
-            Self::People => 11,
+            Self::Inspect => 11,
+            Self::People => 12,
         }
     }
 }
@@ -150,6 +154,7 @@ impl Default for Keys {
             KeyCode::KeyA,
             KeyCode::KeyI,
             KeyCode::KeyN,
+            KeyCode::KeyY,
             KeyCode::Tab,
         ])
     }

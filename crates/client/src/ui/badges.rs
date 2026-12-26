@@ -9,7 +9,12 @@ use super::{
 };
 use crate::{
     actors::{ActorKind, Allegiance, Player, Stance, side_of},
-    combat::{damage::Health, definition::Side, mana::Mana},
+    combat::{
+        cast::{Casting, Channeling},
+        damage::Health,
+        definition::Side,
+        mana::Mana,
+    },
     dungeons::masquerade::Guise,
     mounts::Riding,
     render::{
@@ -26,6 +31,7 @@ const FACE: f32 = 48.0;
 /// Name and bars. Two badges must end before the bar of the dragon.
 const WIDTH: f32 = 118.0;
 const BLUE: Color = Color::srgb_u8(62, 118, 214);
+const SPELL: Color = Color::srgb_u8(176, 118, 36);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Measure {
@@ -47,6 +53,12 @@ struct Meter(Subject, Measure);
 struct Fill(Subject, Measure);
 #[derive(Component)]
 struct Amount(Subject, Measure);
+#[derive(Component)]
+struct SpellMeter;
+#[derive(Component)]
+struct SpellFill;
+#[derive(Component)]
+struct SpellName;
 
 pub struct BadgesPlugin;
 
@@ -55,7 +67,7 @@ impl Plugin for BadgesPlugin {
         app.add_systems(OnEnter(AppState::Playing), spawn)
             .add_systems(
                 Update,
-                (show_faces, write_names, fill_meters)
+                (show_faces, write_names, fill_meters, show_spell)
                     .after(DrawSet::Input)
                     .run_if(in_state(AppState::Playing)),
             );
@@ -145,8 +157,85 @@ fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject) {
                 spawn_meter(column, atlas, owner, Measure::Health);
                 spawn_meter(column, atlas, owner, Measure::Mana);
                 spawn_meter(column, atlas, owner, Measure::Mount);
+                if owner == Subject::Selected {
+                    spawn_spell(column, atlas);
+                }
             });
     });
+}
+
+/// What the selected character is casting, only while it does.
+fn spawn_spell(column: &mut ChildSpawnerCommands, atlas: &Atlas) {
+    column
+        .spawn((
+            SpellMeter,
+            Node {
+                display: Display::None,
+                height: px(18),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(INK),
+            Pickable::IGNORE,
+        ))
+        .with_children(|meter| {
+            meter.spawn((
+                SpellFill,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    top: px(0),
+                    height: percent(100),
+                    ..default()
+                },
+                BackgroundColor(SPELL),
+                Pickable::IGNORE,
+            ));
+            meter.spawn((
+                SpellName,
+                label(atlas, "", 17.0, TEXT),
+                TextLayout::no_wrap(),
+            ));
+        });
+}
+
+type Caster = (
+    Option<&'static Casting>,
+    Option<&'static Channeling>,
+    Has<Guise>,
+);
+
+fn show_spell(
+    subjects: Subjects,
+    casters: Query<Caster>,
+    mut meter: Single<&mut Node, With<SpellMeter>>,
+    mut fill: Single<&mut Node, (With<SpellFill>, Without<SpellMeter>)>,
+    mut name: Single<&mut Text, With<SpellName>>,
+) {
+    let caster = subjects
+        .entity(Subject::Selected)
+        .and_then(|entity| casters.get(entity).ok());
+    let now = caster.and_then(|(casting, channeling, is_masked)| {
+        let (spell, part) = casting
+            .map(|casting| (casting.spell, casting.progress()))
+            .or(channeling.map(|channeling| (channeling.spell, channeling.left())))?;
+        // The spells of who wears a mask would tell that it does.
+        Some((if is_masked { "" } else { spell.def().name }, part))
+    });
+    let display = if now.is_some() {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    if meter.display != display {
+        meter.display = display;
+    }
+    if let Some((spell, part)) = now {
+        fill.width = percent(part * 100.0);
+        set_text(&mut name, spell.to_owned());
+    }
 }
 
 fn spawn_meter(column: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject, measure: Measure) {

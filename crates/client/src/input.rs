@@ -15,7 +15,7 @@ use crate::{
     combat::{
         cast::{self, Aim, Casting, Channeling, Cooldowns, Refusal},
         damage::{Dead, Shielded},
-        definition::{Side, Targeting},
+        definition::{Side, SpellDef, Targeting},
         fight::InCombat,
         mana::Mana,
         shove::Shove,
@@ -94,6 +94,16 @@ pub enum Harvest {
     Giant,
 }
 
+/// The selected character, as the spells see it.
+#[derive(Clone, Copy, Debug)]
+struct Chosen {
+    unit: Entity,
+    side: Side,
+    at: Vec2,
+    /// Tiles between the player and its body.
+    distance: f32,
+}
+
 /// What the mouse points at in the world.
 #[derive(Resource, Default, Debug)]
 pub struct Pointer {
@@ -106,9 +116,14 @@ pub struct Pointer {
     nearest_enemy: Option<Entity>,
     /// Whoever is right under the mouse, friend or enemy, but not oneself.
     pub character: Option<Entity>,
-    /// Characters that a spell cast now would take.
+    /// Characters that a spell cast now would take, without a selected one: the
+    /// nearest enemy, and who is under the mouse or else oneself.
     hostile: Option<Entity>,
     allied: Option<Entity>,
+    /// The same, but right under the mouse: they come before the selected one.
+    pointed_hostile: Option<Entity>,
+    pointed_allied: Option<Entity>,
+    chosen: Option<Chosen>,
     pub item: Option<Entity>,
     pub is_on_chest: bool,
     /// A portal, or something else to use in a dungeon.
@@ -121,26 +136,71 @@ pub struct Pointer {
 }
 
 impl Pointer {
-    /// Character that a spell for one target would hit.
-    pub fn unit(&self, targeting: Targeting) -> Option<Entity> {
-        match targeting {
-            Targeting::Unit(Side::Hostile) => self.hostile,
-            Targeting::Unit(Side::Allied) => self.allied,
-            _ => None,
-        }
-    }
-
-    fn aim(&self, spell: SpellId) -> Result<Aim, Notice> {
-        let targeting = spell.def().targeting;
-        let unit = self.unit(targeting);
-        if matches!(targeting, Targeting::Unit(_)) && unit.is_none() {
+    /// Where a spell cast now would go. The preview asks here too, so what one
+    /// sees is what leaves.
+    ///
+    /// Who is right under the mouse comes first, then the selected character if
+    /// the spell is for its side, then whatever the mouse is near.
+    pub fn aim(&self, spell: SpellId) -> Result<Aim, Notice> {
+        let def = spell.def();
+        let ground = self.ground.unwrap_or_default();
+        let Targeting::Unit(side) = def.targeting else {
+            return Ok(Aim {
+                point: self.chosen_point(def).unwrap_or(ground),
+                unit: None,
+            });
+        };
+        let (pointed, near) = match side {
+            Side::Hostile => (self.pointed_hostile, self.hostile),
+            Side::Allied => (self.pointed_allied, self.allied),
+        };
+        let chosen = self.chosen.filter(|chosen| chosen.side == side);
+        let unit = pointed.or(chosen.map(|chosen| chosen.unit)).or(near);
+        if unit.is_none() {
             return Err(Notice("Nessun bersaglio: punta un nemico"));
         }
         Ok(Aim {
-            point: self.ground.unwrap_or_default(),
+            point: ground,
             unit,
         })
     }
+
+    /// Where the selected character is, for a spell aimed at a point or in a
+    /// direction that can reach it.
+    fn chosen_point(&self, def: &SpellDef) -> Option<Vec2> {
+        // Who dashes or jumps away must be able to choose where.
+        if def.targeting == Targeting::Caster || def.motion.is_some() {
+            return None;
+        }
+        let side = if def.affects(Side::Hostile) {
+            Side::Hostile
+        } else if def.affects(Side::Allied) {
+            Side::Allied
+        } else {
+            return None;
+        };
+        let pointed = match side {
+            Side::Hostile => self.pointed_hostile,
+            Side::Allied => self.pointed_allied,
+        };
+        self.chosen
+            .filter(|chosen| chosen.side == side)
+            .filter(|chosen| pointed.is_none_or(|unit| unit == chosen.unit))
+            .filter(|chosen| chosen.distance <= def.reach())
+            .map(|chosen| chosen.at)
+    }
+}
+
+/// Where a spell cast on oneself goes, if it can.
+fn aim_at_oneself(spell: SpellId, me: Entity, at: Vec2) -> Result<Aim, Notice> {
+    let unit = match spell.def().targeting {
+        Targeting::Caster | Targeting::Ground => None,
+        Targeting::Unit(Side::Allied) => Some(me),
+        Targeting::Unit(Side::Hostile) | Targeting::Direction => {
+            return Err(Notice("Questa spell non si può usare su di te"));
+        }
+    };
+    Ok(Aim { point: at, unit })
 }
 
 /// Short text that tells the player why nothing happened.
@@ -238,9 +298,27 @@ struct Targets<'w, 's> {
     fixtures: Query<'w, 's, (Entity, &'static Fixture, &'static Position)>,
     animal: OwnAnimal<'w, 's>,
     player: Query<'w, 's, Allegiance, With<LocalPlayer>>,
+    places: Query<'w, 's, &'static Position>,
 }
 
 impl Targets<'_, '_> {
+    fn chosen(&self, unit: Entity) -> Option<Chosen> {
+        let me = self.player.single().ok()?;
+        let (other, kind, .., is_shielded) = self.characters.get(unit).ok()?;
+        let side = side_of(me.into(), other.into());
+        if side == Side::Hostile && is_safe(kind, is_shielded) {
+            return None;
+        }
+        let at = self.places.get(unit).ok()?.0;
+        let distance = self.places.get(me.0).ok()?.0.distance(at) - kind.def().radius;
+        Some(Chosen {
+            unit,
+            side,
+            at,
+            distance,
+        })
+    }
+
     /// Character of the wanted side nearest to the mouse, with its distance.
     /// Nobody can hurt who is safe in the city, so they are not enemies to aim at.
     fn nearest(&self, mouse: Vec2, view: Rect, side: Side) -> Option<(Entity, f32)> {
@@ -383,10 +461,15 @@ fn read_pointer(
     hovered: Res<HoverMap>,
     interface: Query<(), With<Node>>,
     settings: Res<Settings>,
+    selection: Res<Selection>,
     targets: Targets,
     mut pointer: ResMut<Pointer>,
 ) {
     *pointer = Pointer::default();
+    pointer.chosen = selection
+        .0
+        .filter(|_| settings.aims_at_selected)
+        .and_then(|unit| targets.chosen(unit));
     let (camera, transform) = *camera;
     let transform = GlobalTransform::from(*transform);
     let world = |point| camera.viewport_to_world_2d(&transform, point).ok();
@@ -414,8 +497,11 @@ fn read_pointer(
     let enemy = targets.nearest(mouse, view, Side::Hostile);
     pointer.nearest_enemy = enemy.map(|(entity, _)| entity);
     pointer.hostile = within(enemy, reach);
+    pointer.pointed_hostile = within(enemy, TOLERANCE);
+    pointer.pointed_allied = within(targets.nearest(mouse, view, Side::Allied), TOLERANCE);
     // Healing without pointing at anybody is for oneself.
-    pointer.allied = within(targets.nearest(mouse, view, Side::Allied), TOLERANCE)
+    pointer.allied = pointer
+        .pointed_allied
         .or_else(|| targets.player.single().ok().map(|me| me.0));
 
     pointer.is_on_interface = hovered
@@ -425,7 +511,7 @@ fn read_pointer(
     if pointer.is_on_interface {
         return;
     }
-    pointer.enemy = within(enemy, TOLERANCE);
+    pointer.enemy = pointer.pointed_hostile;
     pointer.character = within(targets.nearest_other(mouse, view), TOLERANCE);
     pointer.item = targets.item(mouse);
     let chest: &Frame = &frames::CHEST[0][0];
@@ -445,6 +531,7 @@ type SpellOwner<'w, 's> = Single<
     'w,
     's,
     (
+        (Entity, &'static Position),
         &'static Inventory,
         &'static Cooldowns,
         &'static Mana,
@@ -471,6 +558,7 @@ fn use_spells(
     mut notices: MessageWriter<Notice>,
 ) {
     let (
+        (me, my_place),
         inventory,
         cooldowns,
         mana,
@@ -512,6 +600,7 @@ fn use_spells(
             notices.write(Notice("Nessun nemico da attaccare"));
         }
     }
+    let is_for_me = keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]);
     for key in SpellKey::ALL {
         let code = settings.keys.of(Action::Spell(key));
         let spell = inventory.spell(key, is_riding);
@@ -524,8 +613,14 @@ fn use_spells(
                 }));
                 continue;
             };
-            let starts_now =
-                settings.cast_mode == CastMode::Click || spell.def().targeting == Targeting::Caster;
+            let on_me = is_for_me.then(|| aim_at_oneself(spell, me, my_place.0));
+            if let Some(Err(notice)) = on_me {
+                notices.write(notice);
+                continue;
+            }
+            let starts_now = on_me.is_some()
+                || settings.cast_mode == CastMode::Click
+                || spell.def().targeting == Targeting::Caster;
             let mut ready = cast::check(spell, cooldowns, Some(mana), statuses, shove);
             if ready == Err(Refusal::Cooldown) && cooldowns.remaining(spell) <= CAST_BUFFER {
                 // Ignore only the cooldown, not the mana check that follows it.
@@ -537,7 +632,8 @@ fn use_spells(
                 notices.write(Notice(reason.text()));
             } else if starts_now {
                 aiming.0 = None;
-                cast(spell, &pointer, &mut commands, &mut notices);
+                let aim = on_me.unwrap_or_else(|| pointer.aim(spell));
+                cast(spell, aim, &mut commands, &mut notices);
             } else {
                 aiming.0 = Some(spell);
             }
@@ -549,7 +645,7 @@ fn use_spells(
             && aiming.0 == Some(spell)
         {
             aiming.0 = None;
-            cast(spell, &pointer, &mut commands, &mut notices);
+            cast(spell, pointer.aim(spell), &mut commands, &mut notices);
         }
     }
     // The equipment, or the saddle, can change while a spell is being aimed.
@@ -621,11 +717,11 @@ fn use_mount(
 
 fn cast(
     spell: SpellId,
-    pointer: &Pointer,
+    aim: Result<Aim, Notice>,
     commands: &mut MessageWriter<PlayerCommand>,
     notices: &mut MessageWriter<Notice>,
 ) {
-    match pointer.aim(spell) {
+    match aim {
         Ok(aim) => {
             commands.write(PlayerCommand::Cast { spell, aim });
         }
@@ -740,11 +836,11 @@ fn use_mouse(
             return;
         }
         if left {
-            let is_aimed = pointer.aim(spell).is_ok();
-            cast(spell, &pointer, &mut commands, &mut notices);
-            if is_aimed {
+            let aim = pointer.aim(spell);
+            if aim.is_ok() {
                 aiming.0 = None;
             }
+            cast(spell, aim, &mut commands, &mut notices);
             return;
         }
     } else if left || right {

@@ -3,10 +3,10 @@
 use bevy::prelude::*;
 
 use super::{
-    CallBar, CallFill, CallText, DeathScreen, DeathTime, DragonBar, DragonName, DragonReturn,
-    FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime,
-    NoticeText, SpellBlock, SpellIcon, SpellShade, SpellSlot, SpellTime, Subject, ZoneHint,
-    ZoneName,
+    CallBar, CallFill, CallText, DangerBand, DeathScreen, DeathTime, DragonBar, DragonName,
+    DragonReturn, FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot,
+    MountTime, NoticeText, SpellBlock, SpellFlash, SpellIcon, SpellShade, SpellSlot, SpellTime,
+    Subject, ZoneHint, ZoneName, recap, tips,
 };
 use crate::{
     actors::ActorKind,
@@ -27,6 +27,10 @@ const CALL_WIDTH: f32 = 240.0;
 
 /// Wider, it would touch the badge of who is selected.
 const DRAGON_WIDTH: f32 = 440.0;
+
+/// The bands of danger start together from the border of the screen, so the red
+/// is stronger there and fades towards the middle.
+const DANGER_BANDS: [f32; 4] = [6.0, 14.0, 24.0, 36.0];
 
 fn row(gap: f32) -> Node {
     Node {
@@ -70,9 +74,22 @@ pub(super) fn spawn_hud(mut commands: Commands, atlas: Res<Atlas>, online: Optio
             DespawnOnExit(AppState::Playing),
         ))
         .with_children(|hud| {
+            for thickness in DANGER_BANDS {
+                hud.spawn((
+                    DangerBand,
+                    Node {
+                        border: px(thickness).all(),
+                        ..screen.clone()
+                    },
+                    BorderColor::default(),
+                    Visibility::Hidden,
+                    Pickable::IGNORE,
+                ));
+            }
             spawn_zone(hud, &atlas, help);
             spawn_dragon(hud, &atlas);
             spawn_player(hud, &atlas);
+            tips::spawn(hud, &atlas);
         });
     commands
         .spawn((
@@ -102,18 +119,29 @@ fn spawn_zone(hud: &mut ChildSpawnerCommands, atlas: &Atlas, help: KeyText) {
             right: px(14),
             bottom: px(16.0 + minimap::HEIGHT + 4.0 + 6.0),
             width: px(minimap::WIDTH + 4.0),
-            padding: UiRect::axes(px(10), px(4)),
             flex_direction: FlexDirection::Column,
+            row_gap: px(8),
             ..default()
         },
-        // Dark enough to read over grass and trees.
-        BackgroundColor(INK.with_alpha(0.72)),
         Pickable::IGNORE,
     ))
-    .with_children(|corner| {
-        corner.spawn((ZoneName, label(atlas, "", 28.0, TEXT)));
-        corner.spawn((ZoneHint, label(atlas, "", 18.0, MUTED)));
-        corner.spawn((help, label(atlas, "", 18.0, MUTED)));
+    .with_children(|side| {
+        side.spawn((recap::frame(), Node::default()));
+        side.spawn((
+            Node {
+                padding: UiRect::axes(px(10), px(4)),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            },
+            // Dark enough to read over grass and trees.
+            BackgroundColor(INK.with_alpha(0.72)),
+            Pickable::IGNORE,
+        ))
+        .with_children(|corner| {
+            corner.spawn((ZoneName, label(atlas, "", 28.0, TEXT)));
+            corner.spawn((ZoneHint, label(atlas, "", 18.0, MUTED)));
+            corner.spawn((help, label(atlas, "", 18.0, MUTED)));
+        });
     });
 }
 
@@ -291,8 +319,24 @@ fn spawn_spell(parent: &mut ChildSpawnerCommands, atlas: &Atlas, key: SpellKey) 
         SpellShade(key),
         SpellTime(key),
     );
+    let mut slot = spawn_slot(parent, atlas, Action::Spell(key), marks);
+    slot.with_child((
+        SpellFlash {
+            key,
+            last: None,
+            left: 0.0,
+        },
+        Node {
+            position_type: PositionType::Absolute,
+            width: px(ICON),
+            height: px(ICON),
+            ..default()
+        },
+        BackgroundColor(Color::NONE),
+        Pickable::IGNORE,
+    ));
     // What keeps the spell from starting, in a corner of the slot.
-    spawn_slot(parent, atlas, Action::Spell(key), marks).with_child((
+    slot.with_child((
         SpellBlock(key),
         Node {
             position_type: PositionType::Absolute,

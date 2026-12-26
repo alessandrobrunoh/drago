@@ -90,6 +90,7 @@ enum Change {
     Mode(CastMode),
     FirstClick(bool),
     Assistance,
+    Selected,
     Numbers,
     Fullscreen,
     Background,
@@ -121,6 +122,7 @@ impl Change {
             Self::Mode(mode) => settings.cast_mode = mode,
             Self::FirstClick(first) => settings.attacks_on_first_click = first,
             Self::Assistance => settings.assists_aim ^= true,
+            Self::Selected => settings.aims_at_selected ^= true,
             Self::Numbers => settings.shows_numbers ^= true,
             Self::Fullscreen => settings.is_fullscreen ^= true,
             Self::Background => settings.mutes_in_background ^= true,
@@ -410,6 +412,18 @@ fn spawn_game(panel: &mut ChildSpawnerCommands, atlas: &Atlas, settings: &Settin
     switch(
         panel,
         atlas,
+        "Mira al selezionato",
+        settings.aims_at_selected,
+        Change::Selected,
+    );
+    hint(
+        panel,
+        atlas,
+        "Le spell vanno su chi hai selezionato, tranne scatti e salti.",
+    );
+    switch(
+        panel,
+        atlas,
         "Numeri dei danni",
         settings.shows_numbers,
         Change::Numbers,
@@ -456,7 +470,7 @@ fn spawn_keys(
     for text in [
         "Clic destro: cammina, attacca, annulla la mira",
         "Clic sinistro: seleziona, raccoglie, usa, lancia la spell in mira",
-        "Rotella: avvicina e allontana",
+        "Alt e il tasto di una spell: su te stesso     Rotella: avvicina",
         "Invio: chat, online     Esc: chiude le finestre, apre le impostazioni",
     ] {
         hint(panel, atlas, text);
@@ -484,7 +498,11 @@ fn spawn_key(
     column.spawn((node, Pickable::IGNORE)).with_children(|row| {
         row.spawn(label(atlas, action.name(), 22.0, TEXT));
         let is_waiting = waiting == Some(action);
-        let text = if is_waiting { "..." } else { keys.label(action) };
+        let text = if is_waiting {
+            "..."
+        } else {
+            keys.label(action)
+        };
         let node = Node {
             width: px(84),
             height: px(32),

@@ -288,11 +288,13 @@ fn draw_signals(
         });
     }
     if let (Some(spell), Some(ground)) = (aiming.0, pointer.ground) {
-        let unit = pointer
-            .unit(spell.def().targeting)
+        let aim = pointer.aim(spell).ok();
+        let point = aim.map_or(ground, |aim| aim.point);
+        let unit = aim
+            .and_then(|aim| aim.unit)
             .and_then(|unit| characters.get(unit).ok())
             .map(|drawn| drawn.0);
-        add_preview(&mut signals, spell.def(), my_place.0, ground, unit);
+        add_preview(&mut signals, spell.def(), my_place.0, point, unit);
     }
 
     let mut rows = Rows::new(&map);

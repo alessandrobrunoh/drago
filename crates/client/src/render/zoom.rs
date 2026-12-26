@@ -63,7 +63,9 @@ pub(super) fn remember(
     mut rest: Local<Option<f32>>,
 ) {
     // Compared, because fitting the window touches it in every frame.
-    let is_turned = last.replace(closeness.0).is_some_and(|it| it != closeness.0);
+    let is_turned = last
+        .replace(closeness.0)
+        .is_some_and(|it| it != closeness.0);
     if is_turned {
         *rest = Some(0.0);
     }
