@@ -7,6 +7,8 @@ use crate::{
 };
 use image::imageops;
 
+mod townsfolk;
+
 pub struct Pose {
     /// Direction, from the front to the back, and frame inside it.
     pub d: usize,
@@ -461,7 +463,7 @@ pub const TOOLS: [&str; 3] = ["Axe", "Mallet", "Pickaxe"];
 /// What [`weapon`] draws at the end: weapons without tiers.
 pub const GIVEN: [&str; 1] = ["WoodenSword"];
 /// Names in the game of who [`crafter`] draws.
-pub const CRAFTERS: [&str; 7] = [
+pub const CRAFTERS: [&str; 10] = [
     "Crafter",
     "FreeCrafter",
     "DungeonGuide",
@@ -469,6 +471,9 @@ pub const CRAFTERS: [&str; 7] = [
     "GateMerchant",
     "Smuggler",
     "Stableman",
+    "RuneMerchant",
+    "RuneKeeper",
+    "Repairer",
 ];
 
 pub fn body(c: &mut Canvas, who: usize, index: usize) {
@@ -581,7 +586,10 @@ pub fn crafter(c: &mut Canvas, who: usize, index: usize) {
         3 => ezio(c, &p),
         4 => livia(c, &p),
         5 => corvo(c, &p),
-        _ => tullio(c, &p),
+        6 => tullio(c, &p),
+        7 => townsfolk::agata(c, &p),
+        8 => townsfolk::selce(c, &p),
+        _ => townsfolk::martino(c, &p),
     }
     let (source, axis) = (c.image.clone(), 2 * c.anchor.0);
     for (x, y, pixel) in c.image.enumerate_pixels_mut() {
