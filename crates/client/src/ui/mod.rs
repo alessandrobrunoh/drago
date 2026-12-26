@@ -29,6 +29,8 @@ pub const TEXT: Color = Color::srgb_u8(240, 226, 200);
 pub const MUTED: Color = Color::srgb_u8(170, 155, 160);
 pub const RED: Color = Color::srgb_u8(214, 48, 58);
 pub const GREEN: Color = Color::srgb_u8(82, 176, 72);
+/// Everything about the animals.
+pub const SADDLE: Color = Color::srgb_u8(196, 122, 58);
 pub const BUFF: Color = Color::srgb_u8(140, 215, 255);
 pub const DEBUFF: Color = Color::srgb_u8(222, 150, 255);
 

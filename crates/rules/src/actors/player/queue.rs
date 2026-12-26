@@ -16,6 +16,7 @@ use crate::{
         status::Statuses,
     },
     items::inventory::Inventory,
+    mounts::{Calling, Riding},
     world::grid::Map,
 };
 
@@ -38,12 +39,14 @@ type Waiting<'w, 's> = Query<
         Option<&'static Shove>,
         Option<&'static Casting>,
         Option<&'static Channeling>,
+        Has<Riding>,
+        Has<Calling>,
     ),
     (With<Player>, Without<Dead>),
 >;
 
 /// Starts what was asked too early, as soon as it can start.
-pub(in crate::actors) fn run_queues(
+pub(crate) fn run_queues(
     time: Res<Time>,
     map: Res<Map>,
     mut players: Waiting,
@@ -62,6 +65,8 @@ pub(in crate::actors) fn run_queues(
         shove,
         casting,
         channel,
+        is_riding,
+        is_calling,
     ) in &mut players
     {
         if !Freedom::of(statuses, shove).walk {
@@ -70,7 +75,9 @@ pub(in crate::actors) fn run_queues(
         if let Some((spell, aim, left)) = queue.cast {
             let busy = casting.is_some() || channel.is_some();
             let ready = check(spell, cooldowns, Some(mana), statuses, shove);
-            if !inventory.knows(spell) || !matches!(ready, Ok(()) | Err(Refusal::Cooldown)) {
+            // The weapon can change while its spell waits, or give way to an animal.
+            let is_known = inventory.knows(spell, is_riding);
+            if !is_known || !matches!(ready, Ok(()) | Err(Refusal::Cooldown)) {
                 queue.cast = None;
             } else if ready.is_ok() && (!busy || spell.def().is_effortless()) {
                 queue.cast = None;
@@ -80,7 +87,8 @@ pub(in crate::actors) fn run_queues(
                 queue.cast = (left > 0.0).then_some((spell, aim, left));
             }
         }
-        if pace(casting, channel, None) > 0.0
+        if !is_calling
+            && pace(casting, channel, None) > 0.0
             && let Some(target) = queue.walk.take()
         {
             mover.go_to(&map, position.0, target);

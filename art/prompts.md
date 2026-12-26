@@ -2,7 +2,7 @@
 
 Dalla radice del progetto eseguire `cargo run --manifest-path tools/atlas/Cargo.toml`.
 Il codice disegna i fotogrammi, salva la tavolozza in `art/palette.png`, compone
-i quattro fogli in `apps/client/assets/atlas` e scrive le coordinate in `crates/client/src/render/frames.rs`.
+i cinque fogli in `apps/client/assets/atlas` e scrive le coordinate in `crates/client/src/render/frames.rs`.
 I fogli sono larghi 2048 px. Le dimensioni qui sotto sono quelle delle **celle
 prima del ritaglio**: lo strumento elimina i margini vuoti e corregge il punto
 di ancoraggio, tranne per le icone che restano intere.
@@ -107,11 +107,11 @@ pietra, furia. Ancoraggio al centro salvo indicazioni diverse.
 | `DUST` | 16×16 | 1×5, polvere, base (8, 12) |
 | `PILLAR` | 32×112 | 1×6, luce sacra discendente, base (16, 104) |
 | `AURAS` | 40×24 | 5×6, luce, pietra, furia, gelo e oscurità |
-| `SPELL_ICONS` | 18×18 | 1×57, sfondo pieno, `SPELLS` poi `SPELL_SIGNS` in `tools/atlas/src/icons.rs` |
-| `STATUS_ICONS` | 18×18 | 1×30, simboli senza cornice, da `STATUSES` |
+| `SPELL_ICONS` | 18×18 | 1×60, sfondo pieno, `SPELLS` poi `SPELL_SIGNS` in `tools/atlas/src/icons.rs` |
+| `STATUS_ICONS` | 18×18 | 1×31, simboli senza cornice, da `STATUSES` |
 | `FOCUS_ICON` | 18×18 | 1×1, quattro punte convergono sul metallo |
 | `RESIST_ICON` | 18×18 | 1×4, stella, radici, bocca cucita e spinta, barrate in oro |
-| `ITEM_ICONS` | 18×18 | 1×45, sfondo trasparente, `ITEMS` ripetuto per i tre tier |
+| `ITEM_ICONS` | 18×18 | 1×48, sfondo trasparente, `ITEMS` ripetuto per i tre tier, poi `ANIMALS` |
 
 Per le spell distinguere prima le sagome: per esempio sfera, pozza, muro,
 cono e masso per il fuoco. Per gli stati usare segni compatti a blocchi di
@@ -122,6 +122,27 @@ secondo e due al terzo.
 In `SWINGS` l'indice è `direzione * 6 + fotogramma`: sedici direzioni a passi
 di 22,5° sul terreno, partendo da +X, prima della proiezione. Scia a 9 px dal
 suolo. Lama: arco di 90° e raggio 2,5 caselle. Artigli: 60° e raggio 3.
+
+## `mounts.png`
+
+`MOUNTS`: 0 cavallo sauro, 1 lupo del gelo, 2 cucciolo di Vharok.
+Celle 176×144, punto a terra (88, 100).
+Stesse direzioni dei personaggi, indice `direzione * 45 + fotogramma`.
+Il cavaliere è l'avventuriero senza arma, disegnato insieme alla cavalcatura.
+
+| Intervallo | Movimento |
+|---|---|
+| 0–5 | Respiro, solo animale con sella |
+| 6–11 | Respiro con cavaliere |
+| 12–19 | Galoppo, appoggi a 12 e 16 |
+| 20–21 | Contraccolpo |
+| 22–28 | Q: artigliata, impatto a 25 |
+| 29–35 | W: battito d'ali, impatto a 32 |
+| 36–44 | E: inspirazione, petto luminoso, fauci aperte da 41, ciclo 42–44 |
+
+Solo il cucciolo usa le abilità; per cavallo e lupo ripetere il fotogramma 6
+da 22 a 44. `CUB_MOUTH` indica le fauci durante il soffio rispetto al punto
+a terra, come `DRAGON_MOUTH` (ordinata positiva verso l'alto).
 
 ## Sostituire una striscia
 

@@ -41,7 +41,7 @@ pub struct Shielded;
 #[derive(Message, Clone, Copy, Debug)]
 pub struct Died(pub Entity);
 
-pub(super) fn mark_dead(
+pub(crate) fn mark_dead(
     mut commands: Commands,
     characters: Query<(Entity, &Health), (Changed<Health>, Without<Dead>)>,
     mut deaths: MessageWriter<Died>,

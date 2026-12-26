@@ -90,8 +90,8 @@ fn what_is_saved_is_what_is_read() {
             save(&pool, &anna).await.unwrap();
             assert_eq!(load(&pool, id).await.unwrap(), anna);
         }
-        // Six at the beginning and one found later, each written down once.
-        assert_eq!(count(&pool, "SELECT count(*) FROM item_log").await, 7);
+        // Seven at the beginning and one found later, each written down once.
+        assert_eq!(count(&pool, "SELECT count(*) FROM item_log").await, 8);
     });
 }
 
@@ -107,7 +107,7 @@ fn old_choices_become_names_of_spells() {
         .execute(&pool)
         .await
         .unwrap();
-        sqlx::raw_sql(include_str!("../migrations/0002_item_spells.sql"))
+        sqlx::raw_sql(include_str!("../migrations/0003_item_spells.sql"))
             .execute(&pool)
             .await
             .unwrap();
@@ -176,7 +176,7 @@ fn an_item_never_has_two_owners() {
             assert_eq!(load(&pool, giver.id).await.unwrap(), giver);
             assert_eq!(load(&pool, taker.id).await.unwrap(), taker);
         }
-        assert_eq!(count(&pool, "SELECT count(*) FROM items").await, 24);
+        assert_eq!(count(&pool, "SELECT count(*) FROM items").await, 28);
     });
 }
 
@@ -189,6 +189,6 @@ fn an_unknown_item_stops_the_login_instead_of_disappearing() {
             .await
             .unwrap();
         assert!(load(&pool, id).await.is_err());
-        assert_eq!(count(&pool, "SELECT count(*) FROM items").await, 6);
+        assert_eq!(count(&pool, "SELECT count(*) FROM items").await, 7);
     });
 }

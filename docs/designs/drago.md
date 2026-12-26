@@ -48,8 +48,8 @@ le scelte di questo documento:
 
 ### Equipaggiamento e inventario
 
-*   Un inventario con quattro posti equipaggiabili: arma, elmetto, armatura e
-    scarpe. Gli oggetti si spostano trascinandoli e mostrano una scheda con
+*   Un inventario con cinque posti equipaggiabili: arma, elmetto, armatura,
+    scarpe e cavalcatura, descritta in [mounts.md](mounts.md). Gli oggetti si spostano trascinandoli e mostrano una scheda con
     statistiche e spell.
 *   Quattro armi: tre disponibili dall'inizio e una nella cassa del
     drago. Ogni arma ha una spell primaria (Q), una secondaria (W) e una
@@ -258,6 +258,7 @@ tornano al punto di partenza con la vita piena.
 *   **Spazio:** attacca il nemico selezionato, o quello più vicino al mouse.
 *   **Q, W, E, R, D, F:** lanciano le spell, nel modo scelto nelle impostazioni.
     Il clic destro annulla la mira.
+*   **A:** chiama la cavalcatura e sale in sella, o scende.
 *   **S:** ferma il personaggio e annulla il lancio.
 *   **I:** apre l'inventario.
 *   **Esc:** chiude ciò che è aperto, altrimenti apre le impostazioni.
@@ -424,7 +425,7 @@ intrappolato.
 *   Come le spell, gli oggetti sono dati scritti in Rust: nome, icona, posto,
     statistiche e spell. Le armi hanno tre spell fisse. Gli altri pezzi hanno due
     spell, e la scelta si cambia dalla scheda dell'oggetto.
-*   L'inventario ha 24 spazi più i quattro posti equipaggiati. Si trascina tra
+*   L'inventario ha 24 spazi più i cinque posti equipaggiati. Si trascina tra
     inventario, posti equipaggiati e cassa. Un oggetto rilasciato in un punto non
     valido torna dov'era.
 *   Togliere o cambiare un pezzo non azzera la ricarica della sua spell.
@@ -448,7 +449,7 @@ flowchart LR
     A["Mappe di pixel e pose"] --> C["Fotogrammi"]
     B["Immagine in art/source (facoltativa)"] --> D["Griglia, palette e taglio"]
     D --> C
-    C --> E["Quattro immagini con tabella delle posizioni"]
+    C --> E["Cinque immagini con tabella delle posizioni"]
     E --> F["Gioco"]
 ```
 
@@ -457,6 +458,7 @@ flowchart LR
 | Giocatore e tre nemici | 112x112 | alta circa 33 pixel | 49 per ciascuna delle 5 direzioni disegnate |
 | Quattro armi | 112x112 | - | stessi fotogrammi del giocatore |
 | Drago | 224x176 | alto circa 75 pixel | 55 per ciascuna delle 5 direzioni disegnate |
+| Tre cavalcature, da sole e con il cavaliere | 176x144 | alta circa 52 pixel | 45 per ciascuna delle 5 direzioni disegnate |
 
 I personaggi si vedono da otto lati: tre sono lo specchio di altri tre. Ogni
 figura è composta da pezzi (testa, busto, mani, piedi, arma) disegnati alla
@@ -476,13 +478,13 @@ modificato a ogni fotogramma, altrimenti resta ordinato com'era prima.
 
 ### Memoria durante il gioco
 
-Tutta la grafica sta in quattro immagini larghe 2048 pixel e alte da 224 a 1768:
-personaggi e armi, drago, ambiente, effetti e icone. In totale occupano circa
-30 MB. Bevy tiene solo la copia usata dalla scheda grafica, senza una seconda
+Tutta la grafica sta in cinque immagini larghe 2048 pixel e alte da 284 a 1768:
+personaggi e armi, drago, ambiente, effetti e icone, cavalcature. In totale
+occupano circa 37 MB. Bevy tiene solo la copia usata dalla scheda grafica, senza una seconda
 copia per il codice.
 
 `examples/benchmark.rs` attraversa tutta la mappa e poi affronta il drago con 18
-nemici piccoli, a 1920x1080. Sul Mac M1 ha misurato:
+nemici piccoli, a 1920x1080. Sul Mac M1, prima delle cavalcature, ha misurato:
 
 | Misura | Risultato | Obiettivo |
 |---|---|---|
@@ -742,10 +744,13 @@ sono le stesse definizioni usate dalla Lancia del drago.
 | Stivali di cuoio / di piastre | vita +30, velocità +10% / vita +100 | inizio / nemici |
 | Spada, Arco, Bastone sacro | nessuna | inventario iniziale, spada equipaggiata |
 | Lancia del drago | potenza +25% | cassa |
+| Cavallo | in sella: velocità +70%, vita 300 | inizio |
+| Lupo di brina | in sella: velocità +100%, vita 150 | nemici |
+| Cucciolo di Vharok | in sella: velocità +50%, vita 500, tre spell | cassa |
 
-Ogni nemico piccolo lascia un pezzo di piastre casuale nel 15% dei casi. La cassa
-contiene sempre la Lancia del drago e due pezzi casuali tra i sei di cuoio e di
-piastre.
+Ogni nemico piccolo lascia un pezzo di piastre casuale nel 15% dei casi e, a parte,
+il lupo nell'1%. La cassa contiene sempre la Lancia del drago e due pezzi casuali
+tra i sei di cuoio e di piastre. Nel 10% dei casi c'è anche il cucciolo.
 
 ### Ordine di lavoro
 
@@ -843,7 +848,7 @@ Tutti i file sono da creare.
 | `src/settings.rs` | Scelte di chi gioca, lette e salvate in un file di testo | Restano tra una partita e l'altra |
 | `src/audio.rs` | Quale suono parte a ogni evento, volume, musica | I suoni non toccano le regole |
 | `src/render/mod.rs` | Telecamera con ingrandimento intero, scossa, moduli grafici | Pixel tutti della stessa dimensione |
-| `src/render/atlas.rs` | Carica le quattro immagini, tenendo solo la copia per la scheda grafica | Limita la RAM |
+| `src/render/atlas.rs` | Carica le cinque immagini, tenendo solo la copia per la scheda grafica | Limita la RAM |
 | `src/render/frames.rs` | Posizione di ogni fotogramma. Generato da `tools/atlas` | Evita una libreria per leggere file di dati |
 | `src/render/sprites.rs` | Animazioni, specchiatura, arma visibile, barre della vita | Aspetto dei personaggi |
 | `src/render/ground.rs` | Terreno, vegetazione, alberi semitrasparenti davanti al giocatore | Aspetto della mappa |

@@ -8,6 +8,7 @@ use crate::{
     actors::{ActorKind, Position},
     combat::damage::Dead,
     items::drops::GroundItem,
+    mounts::{Parked, Riding},
     online::LocalPlayer,
     world::grid::Map,
 };
@@ -54,6 +55,7 @@ type Characters<'w, 's> = Query<
         &'static ActorKind,
         Has<LocalPlayer>,
         Has<Dead>,
+        Has<Riding>,
     ),
 >;
 
@@ -62,6 +64,7 @@ fn reveal(
     map: Res<Map>,
     characters: Characters,
     items: Query<&Position, With<GroundItem>>,
+    animals: Query<&Position, With<Parked>>,
     mut pictures: Query<(&Cover, &Transform, &mut Sprite)>,
     mut rims: Query<
         (
@@ -85,17 +88,19 @@ fn reveal(
     };
     let bodies: Vec<Body> = characters
         .iter()
-        .filter(|(.., is_me, dead)| *is_me || !dead)
-        .map(|(drawn, kind, is_me, _)| {
+        .filter(|(.., is_me, dead, _)| *is_me || !dead)
+        .map(|(drawn, kind, is_me, _, is_riding)| {
             let half = match kind {
                 ActorKind::Dragon => 39.0,
+                _ if is_riding => 16.0,
                 _ if is_me => 10.0,
                 _ => 7.0,
             };
             let opacity = if is_me { OVER_ME } else { OVER_OTHERS };
-            body(drawn.0, half, height(*kind), opacity)
+            body(drawn.0, half, height(*kind, is_riding), opacity)
         })
         .chain(items.iter().map(|at| body(at.0, 6.0, 14.0, OVER_OTHERS)))
+        .chain(animals.iter().map(|at| body(at.0, 16.0, 30.0, OVER_OTHERS)))
         .collect();
     let step = time.delta_secs() / FADE_TIME;
     let faded = |alpha: f32, target: f32| alpha + (target - alpha).clamp(-step, step);

@@ -17,7 +17,10 @@ use super::{
     stats::{Sheet, Stat, defence_multiplier},
     status::{Given, Giver, Statuses, Tick, id_of},
 };
-use crate::actors::{Allegiance, Body, Facing, Faction, Position, Stance, side_of};
+use crate::{
+    actors::{Allegiance, Body, Facing, Faction, Position, Stance, side_of},
+    mounts::Riding,
+};
 
 /// Seconds in which a wall throws back who walks into it.
 const REPEL_TIME: f32 = 0.1;
@@ -82,6 +85,7 @@ struct Character {
     assailants: Option<&'static mut Assailants>,
     shove: Option<&'static Shove>,
     is_shielded: Has<Shielded>,
+    riding: Option<&'static mut Riding>,
 }
 
 /// The living characters, and everything that can be done to them. A system
@@ -461,7 +465,7 @@ impl Field<'_, '_> {
             }
             amount *= strike.escalation;
         }
-        let lost = take(&mut target.health, &mut target.statuses, amount);
+        let lost = take(&mut target, amount);
         let reflected = if is_direct {
             target.statuses.reflect() * lost.health
         } else {
@@ -486,7 +490,7 @@ impl Field<'_, '_> {
         let Ok(mut author) = self.characters.get_mut(to) else {
             return;
         };
-        let lost = take(&mut author.health, &mut author.statuses, amount);
+        let lost = take(&mut author, amount);
         self.tell_damage(Some(from), Cause::Reflection, school, to, &lost);
         self.blows.write(Blow {
             author: from,
@@ -684,17 +688,24 @@ struct Lost {
     health: f32,
 }
 
-/// First the shield, then the health.
-fn take(health: &mut Mut<Health>, statuses: &mut Mut<Statuses>, amount: f32) -> Lost {
-    let shield = if statuses.shield() > 0.0 {
-        statuses.absorb(amount)
+/// First the shield, then the health: that of the animal for who is riding.
+fn take(target: &mut CharacterItem<'_, '_>, amount: f32) -> Lost {
+    let shield = if target.statuses.shield() > 0.0 {
+        target.statuses.absorb(amount)
     } else {
         0.0
     };
     let blow = amount - shield;
-    let lost = blow.min(health.current);
+    let left = match &target.riding {
+        Some(riding) => riding.health.current,
+        None => target.health.current,
+    };
+    let lost = blow.min(left);
     if lost > 0.0 {
-        health.current -= lost;
+        match &mut target.riding {
+            Some(riding) => riding.health.current -= lost,
+            None => target.health.current -= lost,
+        }
     }
     Lost {
         shield,

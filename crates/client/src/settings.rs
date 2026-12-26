@@ -79,8 +79,8 @@ impl Default for Settings {
             shake: 6,
             shows_numbers: true,
             is_fullscreen: false,
-            // Under the badges.
-            party_window: IVec2::new(14, 88),
+            // Under the badges, which are higher in the saddle.
+            party_window: IVec2::new(14, 106),
         }
     }
 }

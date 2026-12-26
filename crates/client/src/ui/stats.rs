@@ -11,6 +11,7 @@ use crate::{
         status::Statuses,
     },
     items::{catalog::Slot, inventory::Inventory},
+    mounts::Riding,
     online::LocalPlayer,
     render::{DrawSet, atlas::Atlas},
     state::AppState,
@@ -157,7 +158,12 @@ fn scroll(event: On<PointerScroll>, mut lists: Query<(&ComputedNode, &mut Scroll
     }
 }
 
-fn sources(stat: Stat, inventory: &Inventory, statuses: &Statuses) -> String {
+fn sources(
+    stat: Stat,
+    inventory: &Inventory,
+    statuses: &Statuses,
+    riding: Option<&Riding>,
+) -> String {
     let base = stat.of(&ActorKind::Player.def().stats);
     let mut parts = vec![format!("Base {}", stat.show(base))];
     for item in Slot::ALL
@@ -170,6 +176,13 @@ fn sources(stat: Stat, inventory: &Inventory, statuses: &Statuses) -> String {
             let tier = def.tier.map(|n| format!(" T{n}")).unwrap_or_default();
             parts.push(format!("{}{tier} {}", def.name, stat.show_bonus(bonus)));
         }
+    }
+    if stat == Stat::Speed
+        && let Some(animal) = riding.map(|riding| riding.animal.def())
+        && let Some(mount) = animal.mount
+    {
+        let bonus = mount.speed * 100.0;
+        parts.push(format!("{} {bonus:+.0}%", animal.name));
     }
     let mut changes = Vec::new();
     for status in statuses.iter() {
@@ -194,14 +207,14 @@ fn sources(stat: Stat, inventory: &Inventory, statuses: &Statuses) -> String {
 
 fn update(
     window: Res<StatsWindow>,
-    player: Single<(Ref<Inventory>, Ref<Sheet>, &Statuses), With<LocalPlayer>>,
+    player: Single<(Ref<Inventory>, Ref<Sheet>, &Statuses, Option<&Riding>), With<LocalPlayer>>,
     mut last: Local<Vec<(&'static str, u8)>>,
     mut lines: Query<(&Line, &mut Text)>,
 ) {
     if !window.is_open {
         return;
     }
-    let (inventory, sheet, statuses) = player.into_inner();
+    let (inventory, sheet, statuses, riding) = player.into_inner();
     // Expiration runs without marking Statuses changed, even online.
     let active = || statuses.iter().map(|s| (s.def.name, s.level()));
     if !window.is_changed()
@@ -219,7 +232,7 @@ fn update(
                 let value = stat.show(stat.now(&sheet, statuses));
                 format!("{}: {value}", stat.name())
             }
-            Line::Sources(stat) => sources(stat, &inventory, statuses),
+            Line::Sources(stat) => sources(stat, &inventory, statuses, riding),
         };
         set_text(&mut text, value);
     }

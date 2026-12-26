@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Dose, status::deals_damage};
+use super::{Dose, attack::ARMS, status::deals_damage};
 
 /// What the caster aims at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,9 +1,11 @@
-//! What can be held or worn. Each file has the three tiers of an item.
+//! What can be held, worn or ridden. Each file has the three tiers of an item,
+//! or an animal, which has none.
 
 use crate::ItemId;
 
 pub mod armors;
 pub mod helmets;
+pub mod mounts;
 pub mod shoes;
 pub mod weapons;
 

@@ -12,9 +12,10 @@ use crate::{
     actors::{ActorKind, Allegiance, Stance, player::PlayerCommand, side_of},
     battle::Team,
     combat::{
-        cast::{self, Aim, Cooldowns, Refusal},
+        cast::{self, Aim, Casting, Channeling, Cooldowns, Refusal},
         damage::{Dead, Shielded},
         definition::{Side, Targeting},
+        fight::InCombat,
         mana::Mana,
         shove::Shove,
         spells::SpellId,
@@ -26,6 +27,7 @@ use crate::{
         drops::GroundItem,
         inventory::{Inventory, SpellKey},
     },
+    mounts::{Calling, Riding},
     online::LocalPlayer,
     render::{Closeness, DrawSet, Drawn, atlas::Frame, frames, snapped, sprites::height},
     selection::Selection,
@@ -120,7 +122,11 @@ impl Plugin for InputPlugin {
                 Update,
                 (
                     read_pointer,
-                    (use_spells.run_if(is_not_writing), use_mouse, use_wheel)
+                    (
+                        (use_spells, use_mount).chain().run_if(is_not_writing),
+                        use_mouse,
+                        use_wheel,
+                    )
                         .chain()
                         .run_if(|window: Res<SettingsWindow>| !window.is_open),
                 )
@@ -139,7 +145,8 @@ fn stop_aiming(mut aiming: ResMut<Aiming>) {
 #[derive(SystemParam)]
 struct Targets<'w, 's> {
     map: Res<'w, Map>,
-    characters: Query<'w, 's, (Allegiance, &'static ActorKind, &'static Drawn), Without<Dead>>,
+    characters:
+        Query<'w, 's, (Allegiance, &'static ActorKind, &'static Drawn, Has<Riding>), Without<Dead>>,
     items: Query<'w, 's, (Entity, &'static Transform), With<GroundItem>>,
     player: Query<'w, 's, Allegiance, With<LocalPlayer>>,
 }
@@ -165,16 +172,16 @@ impl Targets<'_, '_> {
         self.characters
             .iter()
             .filter(|(other, ..)| is_wanted((*other).into()))
-            .filter_map(|((entity, ..), kind, drawn)| {
-                let half = if *kind == ActorKind::Dragon {
-                    39.0
-                } else {
-                    8.0
+            .filter_map(|((entity, ..), kind, drawn, is_riding)| {
+                let half = match kind {
+                    ActorKind::Dragon => 39.0,
+                    _ if is_riding => 16.0,
+                    _ => 8.0,
                 };
                 let feet = snapped(&self.map, drawn.0);
                 let body = Rect::from_corners(
                     feet - Vec2::new(half, 3.0),
-                    feet + Vec2::new(half, height(*kind)),
+                    feet + Vec2::new(half, height(*kind, is_riding)),
                 );
                 (!view.intersect(body).is_empty())
                     .then(|| (entity, mouse.distance(mouse.clamp(body.min, body.max))))
@@ -263,6 +270,7 @@ type SpellOwner<'w, 's> = Single<
         Has<Dead>,
         Has<Shielded>,
         Has<Team>,
+        Has<Riding>,
     ),
     With<LocalPlayer>,
 >;
@@ -278,7 +286,17 @@ fn use_spells(
     mut commands: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
 ) {
-    let (inventory, cooldowns, mana, statuses, shove, is_dead, is_shielded, is_in_battle) = *player;
+    let (
+        inventory,
+        cooldowns,
+        mana,
+        statuses,
+        shove,
+        is_dead,
+        is_shielded,
+        is_in_battle,
+        is_riding,
+    ) = *player;
     if is_dead || keys.just_pressed(KeyCode::Escape) {
         aiming.0 = None;
         return;
@@ -305,10 +323,14 @@ fn use_spells(
         }
     }
     for (code, key) in KEYS {
-        let spell = inventory.spell(key);
+        let spell = inventory.spell(key, is_riding);
         if keys.just_pressed(code) {
             let Some(spell) = spell else {
-                notices.write(Notice("Nessun oggetto per questa spell"));
+                notices.write(Notice(if is_riding {
+                    "Smonta per usare le tue spell"
+                } else {
+                    "Nessun oggetto per questa spell"
+                }));
                 continue;
             };
             let starts_now =
@@ -339,10 +361,62 @@ fn use_spells(
             cast(spell, &pointer, &mut commands, &mut notices);
         }
     }
-    // The equipment can change while a spell is being aimed.
-    if aiming.0.is_some_and(|spell| !inventory.knows(spell)) {
+    // The equipment, or the saddle, can change while a spell is being aimed.
+    if aiming
+        .0
+        .is_some_and(|spell| !inventory.knows(spell, is_riding))
+    {
         aiming.0 = None;
     }
+}
+
+type MountOwner<'w, 's> = Single<
+    'w,
+    's,
+    (
+        &'static Inventory,
+        &'static Statuses,
+        Has<Riding>,
+        Has<Calling>,
+        Has<InCombat>,
+        Has<Casting>,
+        Has<Channeling>,
+    ),
+    (With<LocalPlayer>, Without<Dead>),
+>;
+
+/// The rules decide what the key does: here they only find an explanation.
+fn use_mount(
+    keys: Res<ButtonInput<KeyCode>>,
+    player: MountOwner,
+    mut aiming: ResMut<Aiming>,
+    mut commands: MessageWriter<PlayerCommand>,
+    mut notices: MessageWriter<Notice>,
+) {
+    if !keys.just_pressed(KeyCode::KeyA) {
+        return;
+    }
+    let (inventory, statuses, is_riding, is_calling, is_fighting, is_casting, is_channeling) =
+        *player;
+    if !is_riding && !is_calling {
+        let problem = if inventory.mount().is_none() {
+            Some("Nessuna cavalcatura equipaggiata")
+        } else if is_fighting {
+            Some("Non puoi salire in combattimento")
+        } else if statuses.is_stunned() {
+            Some("Sei stordito")
+        } else if is_casting || is_channeling {
+            Some("Stai lanciando una spell")
+        } else {
+            None
+        };
+        if let Some(problem) = problem {
+            notices.write(Notice(problem));
+            return;
+        }
+    }
+    aiming.0 = None;
+    commands.write(PlayerCommand::Mount);
 }
 
 fn cast(

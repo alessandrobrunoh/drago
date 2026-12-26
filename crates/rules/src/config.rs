@@ -42,6 +42,10 @@ pub const DRAGON_PAUSE: f32 = 1.5;
 pub const CAMP_RESPAWN: f32 = 90.0;
 /// Chance that a small enemy drops a piece of plate equipment.
 pub const DROP_CHANCE: f32 = 0.15;
+/// Chance that a small enemy drops a frost wolf, whatever else it drops.
+pub const WOLF_CHANCE: f32 = 0.01;
+/// Chance that the dragon's chest also holds a cub of Vharok.
+pub const CUB_CHANCE: f32 = 0.1;
 
 /// Seconds without a kind of control after which it works in full again.
 pub const CONTROL_MEMORY: f32 = 15.0;
@@ -63,6 +67,13 @@ pub const ESCALATION_MOST: f32 = 0.25;
 pub const COMBAT_TIME: f32 = 10.0;
 /// How many times faster the mana comes back in peace.
 pub const PEACE_MANA: f32 = 3.5;
+
+/// Distance from an animal left on the ground at which it goes away.
+pub const MOUNT_RANGE: f32 = 8.0;
+/// Seconds to climb back on an animal that is still there.
+pub const REMOUNT_TIME: f32 = 1.0;
+/// Share of its health that an animal gets back each second in peace.
+pub const MOUNT_REGEN: f32 = 0.03;
 
 /// Letters in a message.
 pub const LONGEST_MESSAGE: usize = 120;

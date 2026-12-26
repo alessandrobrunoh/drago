@@ -14,7 +14,11 @@ use drago_client::{
         mana::Mana,
         spells::SpellId,
     },
-    items::{catalog::Slot, inventory::Place},
+    items::{
+        catalog::{ItemId, Slot},
+        inventory::Place,
+    },
+    mounts::Riding,
     world::island::ISLAND,
 };
 
@@ -72,6 +76,12 @@ fn full_battle() {
                 mana.current = mana.max;
                 let mut health = world.get_mut::<Health>(player).unwrap();
                 health.current = health.max;
+                // Half of them ride, and their animals never fall.
+                if id % 2 == 0 {
+                    let animal = ItemId::Horse;
+                    let health = Health::full(300.0);
+                    world.entity_mut(player).insert(Riding { animal, health });
+                }
             }
         }
         let start = Instant::now();

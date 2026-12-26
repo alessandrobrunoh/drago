@@ -5,12 +5,13 @@ use bevy::prelude::*;
 use super::{
     animate::{Visual, glide_shoves, read_events, turn_between},
     attached::widths,
-    clips::{attack, strike},
+    clips::{Body, attack, strike},
     view,
 };
 use crate::{
     actors::{ActorKind, Position},
     combat::{cast::CombatEvent, damage::Health, definition::Look, shove::Shove, spells::SpellId},
+    items::catalog::ItemId,
     render::{Drawn, Glide, follow_updates},
     world::iso::to_screen,
 };
@@ -43,9 +44,9 @@ fn a_turn_takes_the_short_way() {
 #[test]
 fn release_matches_the_cast_even_without_steps_or_with_a_delayed_hit() {
     for spell in SpellId::ALL {
-        for kind in [ActorKind::Player, ActorKind::Dragon] {
+        for body in [Body::OnFoot, Body::Rider, Body::Dragon] {
             let def = spell.def();
-            let strike = strike(kind, spell);
+            let strike = strike(body, spell);
             let blow = def.cast_time;
             let hit = strike.frames.start + strike.windup;
             assert_eq!(strike.frame(spell, blow + 0.001), hit, "{}", def.name);
@@ -61,14 +62,26 @@ fn release_matches_the_cast_even_without_steps_or_with_a_delayed_hit() {
 
 #[test]
 fn auto_attacks_start_at_release_and_channels_keep_moving() {
-    let player = ActorKind::Player;
+    let player = Body::OnFoot;
     assert_eq!(attack(player, Look::Slash).released(0.0), 17);
     assert_eq!(attack(player, Look::Arrow).released(0.0), 31);
-    assert_eq!(attack(ActorKind::Dragon, Look::Slash).released(0.0), 18);
+    assert_eq!(attack(Body::Dragon, Look::Slash).released(0.0), 18);
     for spell in [SpellId::FireTongue, SpellId::Whirlwind] {
         let clip = strike(player, spell);
         assert_ne!(clip.released(0.5), clip.released(0.59));
     }
+}
+
+#[test]
+fn the_cub_has_a_movement_for_each_spell() {
+    let spells = ItemId::VharokCub.def().all_spells();
+    let hits: Vec<_> = spells
+        .map(|spell| {
+            let strike = strike(Body::Rider, spell);
+            strike.frames.start + strike.windup
+        })
+        .collect();
+    assert_eq!(hits, [25, 32, 41]);
 }
 
 #[test]

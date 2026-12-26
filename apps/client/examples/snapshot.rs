@@ -26,7 +26,7 @@ use bevy::{
 use drago_client::{
     ClientPlugin, RulesPlugin,
     actors::{
-        ActorKind, Mover, Player, Position,
+        ActorKind, Facing, Mover, Player, Position,
         dragon::{Dragon, DragonPhase, DragonState, ENRAGED_SPELLS},
         player::{NewPlayer, PlayerCommand},
     },
@@ -47,6 +47,7 @@ use drago_client::{
         chest::Chest,
         inventory::{Inventory, Item, Place},
     },
+    mounts::{Parked, Riding},
     net::{Controller, Online},
     render::{Closeness, DrawSet},
     selection::Selection,
@@ -92,6 +93,41 @@ const SCENES: &[Scene] = &[
                 .set(AppState::Playing);
         },
         wait: 1.5,
+    },
+    Scene {
+        name: "call",
+        prepare: |world| {
+            world.write_message(PlayerCommand::Mount);
+        },
+        wait: 1.6,
+    },
+    Scene {
+        name: "saddle",
+        prepare: |_| {},
+        wait: 1.7,
+    },
+    Scene {
+        name: "gallop",
+        prepare: |world| {
+            let there = player_position(world) + Vec2::new(9.0, -3.0);
+            world.write_message(PlayerCommand::MoveTo(there));
+        },
+        wait: 0.8,
+    },
+    Scene {
+        name: "off",
+        prepare: |world| {
+            world.write_message(PlayerCommand::Mount);
+        },
+        wait: 0.4,
+    },
+    Scene {
+        name: "circle",
+        prepare: |world| {
+            let there = player_position(world) + Vec2::new(-1.0, 4.0);
+            world.write_message(PlayerCommand::MoveTo(there));
+        },
+        wait: 1.0,
     },
     Scene {
         name: "preview",
@@ -395,7 +431,7 @@ const SCENES: &[Scene] = &[
                 tower_held(-0.7, Some(Team::Red), false),
             ];
             let me = player(world);
-            world.entity_mut(me).insert(InCombat);
+            world.entity_mut(me).insert(InCombat::default());
             tell_companions(world);
             // Somebody of the other team.
             let rival = fighters(world)[3].0;
@@ -453,7 +489,84 @@ const SCENES: &[Scene] = &[
         },
         wait: 0.8,
     },
+    Scene {
+        name: "horse",
+        prepare: |world| show_animal(world, ItemId::Horse),
+        wait: 0.8,
+    },
+    Scene {
+        name: "wolf",
+        prepare: |world| show_animal(world, ItemId::FrostWolf),
+        wait: 0.8,
+    },
+    Scene {
+        name: "cub",
+        prepare: |world| show_animal(world, ItemId::VharokCub),
+        wait: 0.8,
+    },
+    Scene {
+        name: "cub_claw",
+        prepare: |world| cast(world, SpellId::CubClaw, Vec2::X),
+        wait: 0.3,
+    },
+    Scene {
+        name: "wing_beat",
+        prepare: |world| cast(world, SpellId::WingBeat, Vec2::Y),
+        wait: 0.5,
+    },
+    Scene {
+        name: "flame",
+        prepare: |world| cast(world, SpellId::Flame, Vec2::new(3.0, 1.0)),
+        wait: 1.6,
+    },
 ];
+
+/// Seen from the eight sides, with a rider and, farther away, alone.
+fn show_animal(world: &mut World, animal: ItemId) {
+    world
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::Tab);
+    let start = world.resource::<Map>().start;
+    let max = animal.def().mount.as_ref().expect("it is a mount").health;
+    let mut people: Vec<_> = world
+        .query::<(Entity, &Player)>()
+        .iter(world)
+        .map(|(entity, player)| (player.id, entity))
+        .collect();
+    people.sort_unstable();
+    for (index, (_, person)) in people.into_iter().enumerate() {
+        // The person in front of the screen stays in the middle.
+        let way = Vec2::from_angle(index as f32 * std::f32::consts::FRAC_PI_4);
+        let ring = if index == 0 { 0.0 } else { 4.0 };
+        let current = max * (1.0 - index as f32 * 0.1);
+        world.entity_mut(person).insert((
+            Position(start + way * ring),
+            Facing(way),
+            Riding {
+                animal,
+                health: Health { current, max },
+            },
+        ));
+        if index == 1 {
+            world.resource_mut::<Selection>().0 = Some(person);
+        }
+    }
+    let old: Vec<_> = world
+        .query_filtered::<Entity, With<Parked>>()
+        .iter(world)
+        .collect();
+    for entity in old {
+        world.despawn(entity);
+    }
+    for index in 0..8 {
+        let way = Vec2::from_angle(index as f32 * std::f32::consts::FRAC_PI_4);
+        world.spawn((
+            Parked(animal),
+            Position(start + way.rotate(Vec2::from_angle(0.39)) * 6.5),
+            Facing(way),
+        ));
+    }
+}
 
 const PEOPLE: [&str; 9] = [
     "Ada", "Bruno", "Carla", "Dino", "Elsa", "Franco", "Gina", "Ivo", "Luca",
@@ -590,8 +703,13 @@ fn main() -> AppExit {
     std::fs::create_dir_all(&folder).expect("the folder can be created");
     let wanted: Vec<String> = arguments.collect();
 
-    // Every scene is always played, because each one starts from the previous.
-    let scenes = SCENES.iter().collect();
+    let wanted = Wanted(wanted);
+    // Scenes are played in order, because each one starts from the previous.
+    let last = SCENES.iter().rposition(|scene| wanted.has(scene));
+    let scenes = SCENES
+        .iter()
+        .take(last.map_or(0, |last| last + 1))
+        .collect();
     // Never shown: the game only reads its size.
     let window = Window {
         resolution: WindowResolution::new(SIZE.x, SIZE.y),
@@ -619,7 +737,7 @@ fn main() -> AppExit {
             1.0 / 60.0,
         )))
         .init_resource::<Mouse>()
-        .insert_resource(Wanted(wanted))
+        .insert_resource(wanted)
         .insert_resource(Script {
             folder,
             scenes,
@@ -660,6 +778,15 @@ fn draw_on_canvas(
 #[derive(Resource)]
 struct Wanted(Vec<String>);
 
+impl Wanted {
+    fn has(&self, scene: &Scene) -> bool {
+        self.0.is_empty() || self.0.iter().any(|name| name == scene.name)
+    }
+}
+
+/// The first scenes are always drawn, while images and shaders get ready.
+const WARM_UP: usize = 3;
+
 fn use_fake_mouse(mouse: Res<Mouse>, mut pointer: ResMut<Pointer>) {
     pointer.ground = mouse.0;
 }
@@ -683,8 +810,7 @@ fn play(world: &mut World) {
         }
         script.is_taken = true;
         let path = script.folder.join(format!("{}.png", scene.name));
-        let wanted = &world.resource::<Wanted>().0;
-        if wanted.is_empty() || wanted.iter().any(|name| name == scene.name) {
+        if world.resource::<Wanted>().has(scene) {
             // The old picture goes away, so that a file means a new picture.
             let _ = std::fs::remove_file(&path);
             world.resource_mut::<Script>().pictures.push(path.clone());
@@ -705,6 +831,13 @@ fn play(world: &mut World) {
     script.next += 1;
     let next = script.next;
     if let Some(scene) = script.scenes.get(next - 1).copied() {
+        // Drawing is what takes time: nobody looks at the other scenes.
+        let is_drawn = next <= WARM_UP || world.resource::<Wanted>().has(scene);
+        let mut camera = world.query_filtered::<&mut Camera, With<Camera2d>>();
+        camera
+            .single_mut(world)
+            .expect("there is one camera")
+            .is_active = is_drawn;
         (scene.prepare)(world);
     } else if script.pictures.iter().all(|picture| picture.exists()) {
         // Pictures are written in the background.

@@ -4,10 +4,11 @@ use bevy::prelude::*;
 
 use super::{Particle, stage::Stage};
 use crate::{
-    actors::ActorKind,
+    actors::{ActorKind, Position},
     combat::definition::Look,
     input::Clicked,
     items::chest::Chest,
+    mounts::{Parked, Riding},
     online::LocalPlayer,
     render::{Drawn, Shake, frames, snapped, sprites::Footstep},
     world::{
@@ -41,6 +42,42 @@ pub(super) fn raise_dust(
         } else {
             let place = place + Vec2::new(stage.between(-2.0, 2.0), 0.0);
             stage.play(&frames::DUST[0], place, layer, 0.32, 0.0);
+        }
+    }
+}
+
+/// A cloud of dust where an animal comes from nowhere, or goes back there.
+pub(super) fn animals_come_and_go(
+    mut stage: Stage,
+    riders: Query<(&Drawn, Ref<Riding>)>,
+    people: Query<&Drawn>,
+    mut left: RemovedComponents<Riding>,
+    animals: Query<(Entity, &Position), With<Parked>>,
+    mut waiting: Local<Vec<(Entity, Vec2)>>,
+) {
+    let mut clouds: Vec<Vec2> = riders
+        .iter()
+        .filter(|(_, riding)| riding.is_added())
+        .map(|(drawn, _)| drawn.0)
+        .collect();
+    let gone = waiting
+        .iter()
+        .filter(|(animal, _)| !animals.contains(*animal));
+    clouds.extend(gone.map(|(_, at)| *at));
+    waiting.clear();
+    waiting.extend(animals.iter().map(|(animal, at)| (animal, at.0)));
+    for drawn in left.read().filter_map(|entity| people.get(entity).ok()) {
+        // Who just got off sees the animal stay where it is.
+        if waiting.iter().all(|(_, at)| at.distance(drawn.0) > 1.0) {
+            clouds.push(drawn.0);
+        }
+    }
+    for at in clouds {
+        let layer = stage.map.depth(at) + 0.02;
+        let place = stage.map.to_screen(at);
+        for side in [-14.0, -5.0, 5.0, 14.0] {
+            let place = place + Vec2::new(side, stage.between(-3.0, 9.0));
+            stage.play(&frames::DUST[0], place, layer, 0.45, 0.0);
         }
     }
 }

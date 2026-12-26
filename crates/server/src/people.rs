@@ -15,6 +15,7 @@ use drago_rules::{
         fight::InCombat,
     },
     items::{chest::AtChest, inventory::Inventory},
+    mounts::Calling,
     net::Controller,
     world::grid::{Map, tile_of},
 };
@@ -150,7 +151,7 @@ fn set_aside(commands: &mut Commands, player: Entity, time: Duration) {
             Order::None,
             Queue::default(),
         ))
-        .remove::<AtChest>();
+        .remove::<(AtChest, Calling)>();
 }
 
 pub(crate) fn welcome(

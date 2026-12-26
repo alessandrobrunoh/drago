@@ -5,7 +5,10 @@ use bevy::prelude::*;
 use super::{BUFF, DEBUFF, EDGE, GOLD, INK, MUTED, SLOT, TEXT, label, panel};
 use crate::{
     combat::{spells::SpellId, stats::Stat},
-    items::inventory::{Item, SpellKey},
+    items::{
+        catalog::Slot,
+        inventory::{Item, SpellKey},
+    },
     render::atlas::{Atlas, Sheet, spell_icon},
 };
 
@@ -48,6 +51,19 @@ pub fn draw(
             if !bonuses.is_empty() {
                 card.spawn(label(atlas, bonuses, 18.0, TEXT));
             }
+            if let Some(mount) = def.mount {
+                let text = format!(
+                    "+{:.0}% velocità in sella   {:.0} vita   arriva in {:.0} secondi",
+                    mount.speed * 100.0,
+                    mount.health,
+                    mount.call
+                );
+                card.spawn(label(atlas, text, 18.0, TEXT));
+            }
+            // An animal that only runs has nothing else to show.
+            let Some(first) = item.spell(0) else {
+                return;
+            };
 
             // Reserve the same space for every preview so hovering cannot move the buttons.
             let groups = card
@@ -57,7 +73,6 @@ pub fn draw(
                     ..default()
                 })
                 .id();
-            let first = item.spell(0).expect("every item has a spell");
             let preview = card
                 .spawn((
                     Node {
@@ -68,9 +83,14 @@ pub fn draw(
                 ))
                 .id();
             card.commands().entity(groups).with_children(|groups| {
+                // The animals that fight take the keys of the weapon.
+                let place = match def.slot {
+                    Slot::Mount => Slot::Weapon,
+                    slot => slot,
+                };
                 for key in SpellKey::ALL {
                     let (slot, group) = key.source();
-                    if slot != def.slot {
+                    if slot != place {
                         continue;
                     }
                     groups

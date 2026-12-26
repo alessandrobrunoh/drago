@@ -24,7 +24,7 @@ use crate::{
         cast::{self, ActiveSpell, Casting, Channeling, CombatEvent, Cooldowns, Standing},
         crowd::Focused,
         damage::{Dead, Health, Shielded},
-        fight::InCombat,
+        fight::{self, InCombat},
         mana::{self, Mana},
         shove::Shove,
         stats::Sheet,
@@ -36,6 +36,7 @@ use crate::{
         drops::GroundItem,
         inventory::{Held, Inventory},
     },
+    mounts::{self, Calling, Near, Parked, Riding},
     social::{self, ChatLine, Companions, Invitation, Party, Roster, SocialCommand},
     state::AppState,
     world::grid::chunk_of,
@@ -60,10 +61,10 @@ pub struct Online;
 pub struct Controller(pub Option<ClientId>);
 
 /// Bag, equipment, values, cooldowns and orders of a player are nobody else's
-/// business.
+/// business, and neither is the wait for an animal.
 impl VisibilityFilter for Controller {
     type ClientComponent = AuthorizedClient;
-    type Scope = (Inventory, Sheet, Cooldowns, Order);
+    type Scope = (Inventory, Sheet, Cooldowns, Order, Calling, Near);
 
     fn is_visible(&self, client: Entity, _: Option<&Self::ClientComponent>) -> bool {
         self.0 == Some(ClientId::Client(client))
@@ -143,6 +144,10 @@ impl Plugin for NetPlugin {
             .replicate_filtered::<Cooldowns, With<Player>>()
             .replicate_filtered::<Sheet, With<Player>>()
             .replicate::<InCombat>()
+            .replicate::<Riding>()
+            .replicate::<Calling>()
+            .replicate::<Near>()
+            .replicate_once::<Parked>()
             .replicate::<Party>()
             .replicate::<Team>()
             .replicate::<Queued>()
@@ -190,6 +195,8 @@ impl Plugin for NetPlugin {
                     status::follow_statuses,
                     cast::tick_cooldowns,
                     mana::recover_mana,
+                    fight::follow_fights,
+                    mounts::follow_calls,
                     cast::follow_casts,
                     cast::follow_spells,
                     follow_clocks,

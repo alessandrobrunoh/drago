@@ -23,10 +23,13 @@ const PUBLISHED: [(&str, &str); 15] = [
     ("cloth_sandals", "shoes"),
 ];
 
+/// Animals in the saved games. They have no tiers.
+const ANIMALS: [&str; 3] = ["horse", "frost_wolf", "vharok_cub"];
+
 /// Spells that a player can choose: their keys are saved with the items. One
 /// that is gone is replaced by the first of its group, so its key must not come
 /// back with another meaning.
-const CHOSEN: [&str; 50] = [
+const CHOSEN: [&str; 53] = [
     "adrenaline",
     "arcane_shield",
     "arrow_rain",
@@ -37,6 +40,7 @@ const CHOSEN: [&str; 50] = [
     "charge",
     "claw",
     "cleave",
+    "cub_claw",
     "dodge",
     "earthquake",
     "explosive_arrows",
@@ -45,6 +49,7 @@ const CHOSEN: [&str; 50] = [
     "fire_tongue",
     "fire_wall",
     "fireball",
+    "flame",
     "frost_field",
     "furious_blade",
     "heavy_blow",
@@ -77,6 +82,7 @@ const CHOSEN: [&str; 50] = [
     "triple_arrow",
     "war_cry",
     "whirlwind",
+    "wing_beat",
 ];
 
 #[test]
@@ -94,9 +100,13 @@ fn published_items_never_change() {
             assert_eq!(item.first_tier().key(), first, "{key}");
         }
     }
+    for key in ANIMALS {
+        let item = ItemId::from_key(key).unwrap_or_else(|| panic!("{key} is gone"));
+        assert_eq!(item.def().slot, Slot::Mount, "{key}");
+    }
     assert_eq!(
         ItemId::ALL.len(),
-        PUBLISHED.len() * 3,
+        PUBLISHED.len() * 3 + ANIMALS.len(),
         "add the new items to the list of what is published"
     );
 }
@@ -120,6 +130,9 @@ fn the_spells_to_choose_never_change() {
 #[test]
 fn a_higher_tier_is_the_same_item_but_better() {
     for item in ItemId::ALL {
+        if item.def().slot == Slot::Mount {
+            continue;
+        }
         let Some(first) = item.def().like else {
             assert_eq!(item.def().tier, Some(1), "{}", item.key());
             continue;
@@ -175,7 +188,7 @@ fn a_spell_is_in_one_group_only() {
 fn slots_never_change() {
     assert_eq!(
         Slot::ALL.map(Slot::key),
-        ["weapon", "helmet", "armor", "shoes"]
+        ["weapon", "helmet", "armor", "shoes", "mount"]
     );
 }
 

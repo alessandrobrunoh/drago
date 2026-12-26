@@ -246,7 +246,7 @@ fn healing_is_only_for_oneself() {
     for player in [host, guest] {
         game.set_health(player, 500.0);
         // In peace health would come back by itself.
-        game.set(player, InCombat);
+        game.set(player, InCombat::default());
     }
     game.cast(host, SpellId::HolyTouch, START, Some(guest));
     game.seconds(1.0);
@@ -290,7 +290,7 @@ fn a_party_helps_and_does_not_hurt() {
 
     for player in [friend, stranger] {
         game.set_health(player, 500.0);
-        game.set(player, InCombat);
+        game.set(player, InCombat::default());
     }
     game.cast(host, SpellId::Earthquake, START, None);
     game.seconds(1.0);

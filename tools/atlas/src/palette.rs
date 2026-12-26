@@ -51,6 +51,8 @@ ramps! {
     ARENA = [0x503955,0x745266,0x916372];
     GRASS_SKY = [0x4a9a98,0x62b5a5,0x93d6b2];
     CLOUD = [0xa3c4e6,0xd6e8f7,0xffffff];
+    CHESTNUT = [0x742f3c,0xc45c32,0xffa354];
+    ICE_FUR = [0x526fa6,0x93d4f4,0xf5ffff];
 }
 pub const INK: Color = NIGHT[0];
 pub const FITTINGS: [Ramp; 3] = [BRONZE, STEEL, GOLD];

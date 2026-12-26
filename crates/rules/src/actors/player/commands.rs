@@ -22,6 +22,7 @@ use crate::{
         chest::{AtChest, Chest},
         inventory::Inventory,
     },
+    mounts::{Calling, Riding},
     net::Controller,
     world::grid::Map,
 };
@@ -51,10 +52,12 @@ type Commanded<'w, 's> = Query<
         Has<AtChest>,
         Has<Dead>,
         Has<InCombat>,
+        Has<Riding>,
+        Has<Calling>,
     ),
 >;
 
-pub(in crate::actors) fn handle_commands(
+pub(crate) fn handle_commands(
     mut commands: Commands,
     mut inbox: MessageReader<FromClient<PlayerCommand>>,
     map: Res<Map>,
@@ -112,6 +115,8 @@ pub(in crate::actors) fn handle_commands(
             is_at_chest,
             is_dead,
             is_fighting,
+            is_riding,
+            is_calling,
         )) = players.get_mut(owner)
         else {
             continue;
@@ -158,7 +163,7 @@ pub(in crate::actors) fn handle_commands(
                 let Some(target) = on_map(target) else {
                     continue;
                 };
-                if still {
+                if still || is_calling {
                     queue.walk = Some(target);
                 } else if !matches!(*order, Order::Cast { .. })
                     && position.0.distance(target) > HERE
@@ -173,7 +178,7 @@ pub(in crate::actors) fn handle_commands(
                 let Some(point) = on_map(aim.point) else {
                     continue;
                 };
-                if inventory.knows(spell)
+                if inventory.knows(spell, is_riding)
                     && mana.affords(spell)
                     && cooldowns.remaining(spell) <= CAST_BUFFER
                 {
@@ -199,6 +204,8 @@ pub(in crate::actors) fn handle_commands(
             PlayerCommand::PickUp(item) => {
                 order.set_if_neq(Order::PickUp(item));
             }
+            // The mounts read it on their own.
+            PlayerCommand::Mount => {}
         }
     }
 }

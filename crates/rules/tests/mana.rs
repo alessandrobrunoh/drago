@@ -73,7 +73,7 @@ fn a_spell_is_paid_when_it_leaves() {
 fn without_mana_only_free_spells_start() {
     let mut game = Game::new();
     let player = game.player();
-    game.set(player, InCombat);
+    game.set(player, InCombat::default());
     leave(&mut game, player, 5.0);
     ask(&mut game, SpellId::Cleave);
     game.steps(3);
@@ -104,7 +104,7 @@ fn it_comes_back_faster_in_peace() {
     game.seconds(1.5);
     for (who, rate) in [(player, 3.5), (enemy, 2.0)] {
         assert_eq!(mana(&game, who), 2.0 * rate * PEACE_MANA);
-        game.set(who, InCombat);
+        game.set(who, InCombat::default());
         leave(&mut game, who, 0.0);
     }
     game.seconds(2.0);

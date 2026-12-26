@@ -90,7 +90,7 @@ fn own(net: &mut Network, person: usize) -> (Vec2, f32, Inventory) {
 fn wound(net: &mut Network, id: u64, health: f32) {
     let player = find(&mut net.server, id).unwrap();
     let mut player = net.server.world_mut().entity_mut(player);
-    player.insert(InCombat);
+    player.insert(InCombat::default());
     player.get_mut::<Health>().unwrap().current = health;
 }
 
@@ -120,9 +120,9 @@ fn everything_is_found_again_after_a_restart() {
     net.until("weapon and spells have changed", |net| {
         let (_, _, inventory) = own(net, anna);
         inventory.weapon() == Some(ItemId::Bow)
-            && inventory.spell(SpellKey::R) == Some(SpellId::Purify)
-            && inventory.spell(SpellKey::Q) == Some(SpellId::TripleArrow)
-            && inventory.spell(SpellKey::W) == Some(SpellId::ExplosiveArrows)
+            && inventory.spell(SpellKey::R, false) == Some(SpellId::Purify)
+            && inventory.spell(SpellKey::Q, false) == Some(SpellId::TripleArrow)
+            && inventory.spell(SpellKey::W, false) == Some(SpellId::ExplosiveArrows)
     });
     wound(&mut net, id, 500.0);
     let world = net.server.world_mut();
@@ -157,6 +157,33 @@ fn everything_is_found_again_after_a_restart() {
     assert_eq!(after.2.spell(SpellKey::Q), Some(SpellId::TripleArrow));
     assert_eq!(after.2.spell(SpellKey::W), Some(SpellId::ExplosiveArrows));
     assert_eq!(after, before);
+}
+
+#[test]
+fn who_was_here_before_the_horses_gets_one() {
+    let database = Database::new();
+    let mut net = serve(&database);
+    enter(&mut net, Entrance::Register, "Anna");
+    close(net);
+    // As the tables were when nobody could ride.
+    database.execute("DELETE FROM items WHERE worn = 'mount'");
+    database.execute("DELETE FROM item_log WHERE kind = 'horse'");
+    database.execute("DELETE FROM _sqlx_migrations WHERE version = 2");
+
+    let mut serials = Vec::new();
+    for _ in 0..2 {
+        let mut net = serve(&database);
+        let anna = enter(&mut net, Entrance::Login, "Anna");
+        let (_, _, inventory) = own(&mut net, anna);
+        assert_eq!(inventory.mount(), Some(ItemId::Horse));
+        let horses = inventory.items().filter(|(_, it)| it.id == ItemId::Horse);
+        assert_eq!(horses.count(), 1);
+        let id = net.people[anna].own_id();
+        let saved = net.on_server::<Inventory>(id).unwrap();
+        serials.push(saved.equipped(Slot::Mount).unwrap().serial);
+        close(net);
+    }
+    assert!(serials[0].is_some() && serials[0] == serials[1]);
 }
 
 #[test]

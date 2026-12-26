@@ -1,6 +1,6 @@
 //! Names that every attribute knows without importing them.
 
-use crate::definition::{AttackDef, Dose, Effect, EffectKind, Look, School, Side, Step};
+use crate::definition::{AttackDef, Dose, Effect, EffectKind, Look, MountDef, School, Side, Step};
 pub use crate::{
     definition::{
         ArrowBurst, Control, Delivery, Look::*, Motion, School::*, Shape, Side::*, Slot::*,
@@ -21,6 +21,15 @@ pub const SLOW: f32 = 1.0;
 
 /// Cooldown of the primary spells of the weapons.
 pub const RHYTHM: f32 = 1.2;
+
+/// An animal: share of the walking speed added, health, and seconds to call it.
+pub const fn steed(speed: f32, health: f32, call: f32) -> Option<MountDef> {
+    Some(MountDef {
+        speed,
+        health,
+        call,
+    })
+}
 
 const fn to(side: Side, kind: EffectKind) -> Effect {
     Effect {

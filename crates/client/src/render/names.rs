@@ -6,6 +6,7 @@ use super::{DrawSet, Zoom, atlas::Atlas, sprites::height};
 use crate::{
     actors::{ActorKind, Allegiance, Faction, Player, Stance, side_of},
     combat::definition::Side,
+    mounts::Riding,
     online::LocalPlayer,
 };
 
@@ -14,9 +15,9 @@ const NEUTRAL: Color = Color::srgb_u8(240, 226, 200);
 const FRIEND: Color = Color::srgb_u8(134, 226, 120);
 const OPPONENT: Color = Color::srgb_u8(255, 128, 112);
 
-/// With the color it was written in.
-#[derive(Component)]
-struct NameTag(Color);
+/// With the color and the height it was written in.
+#[derive(Component, PartialEq)]
+struct NameTag(Color, f32);
 
 pub struct NamesPlugin;
 
@@ -39,35 +40,37 @@ pub fn name_color(me: Option<Stance>, other: Stance) -> Color {
 }
 
 /// Names are written again when the zoom changes, to stay sharp, and when
-/// somebody changes side.
+/// somebody changes side or gets on an animal.
 fn write_names(
     mut commands: Commands,
     atlas: Res<Atlas>,
     zoom: Res<Zoom>,
     me: Query<Allegiance, With<LocalPlayer>>,
-    players: Query<(Entity, &Player, Allegiance), Without<LocalPlayer>>,
+    players: Query<(Entity, &Player, Allegiance, Has<Riding>), Without<LocalPlayer>>,
     old: Query<(Entity, &ChildOf, &NameTag)>,
 ) {
     let me = me.single().ok().map(Stance::from);
-    for (entity, player, other) in &players {
+    for (entity, player, other, is_riding) in &players {
         if player.name.is_empty() {
             continue;
         }
         let color = name_color(me, other.into());
+        // Over the bars, which are two in the saddle.
+        let rise = height(ActorKind::Player, is_riding) + if is_riding { 19.0 } else { 14.0 };
+        let new = NameTag(color, rise);
         let tag = old.iter().find(|(_, owner, _)| owner.parent() == entity);
         if let Some((tag, _, written)) = tag {
-            if written.0 == color && !zoom.is_changed() {
+            if *written == new && !zoom.is_changed() {
                 continue;
             }
             commands.entity(tag).despawn();
         }
         commands.entity(entity).with_child((
-            NameTag(color),
+            new,
             Text2d::new(player.name.clone()),
             atlas.font(SIZE / zoom.scale),
             TextColor(color),
-            Transform::from_xyz(0.0, height(ActorKind::Player) + 14.0, 0.04)
-                .with_scale(Vec3::splat(zoom.scale)),
+            Transform::from_xyz(0.0, rise, 0.04).with_scale(Vec3::splat(zoom.scale)),
             children![atlas.text_shadow(player.name.clone(), SIZE, zoom.scale)],
         ));
     }

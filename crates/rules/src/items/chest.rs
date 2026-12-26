@@ -10,7 +10,7 @@ use crate::{
         Position,
         dragon::{DragonPhase, DragonState},
     },
-    config::CHEST_SLOTS,
+    config::{CHEST_SLOTS, CUB_CHANCE},
     world::{grid::Map, random::Rng},
 };
 
@@ -29,12 +29,16 @@ pub struct Chest {
 pub struct AtChest;
 
 impl Chest {
-    /// The Dragon Spear and two random pieces replace whatever was left.
+    /// The Dragon Spear, two random pieces and, rarely, a cub of Vharok replace
+    /// whatever was left.
     pub fn refill(&mut self, rng: &mut Rng) {
         self.items = [None; CHEST_SLOTS];
         self.items[0] = Some(Item::new(ItemId::DragonSpear));
         for slot in &mut self.items[1..3] {
             *slot = Some(Item::new(rng.pick(&ItemId::PIECES)));
+        }
+        if rng.unit() < CUB_CHANCE {
+            self.items[3] = Some(Item::new(ItemId::VharokCub));
         }
     }
 }

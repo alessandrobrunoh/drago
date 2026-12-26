@@ -11,6 +11,7 @@ mod convert;
 mod dragon;
 mod effects;
 mod icons;
+mod mounts;
 mod paint;
 mod palette;
 mod rock;
@@ -43,11 +44,18 @@ fn group(
                     paint(&mut c, row, frame);
                     if matches!(
                         name,
-                        "PROPS" | "CHEST" | "TOWER" | "FLAGS" | "BODIES" | "WEAPONS" | "DRAGON"
+                        "PROPS"
+                            | "CHEST"
+                            | "TOWER"
+                            | "FLAGS"
+                            | "BODIES"
+                            | "WEAPONS"
+                            | "DRAGON"
+                            | "MOUNTS"
                     ) {
                         c.join_clusters();
                     }
-                    if matches!(name, "BODIES" | "DRAGON") {
+                    if matches!(name, "BODIES" | "DRAGON" | "MOUNTS") {
                         c.close_pinholes(palette::INK);
                     }
                     c.image
@@ -62,7 +70,7 @@ fn group(
     }
 }
 
-fn sheets() -> [(&'static str, Vec<Group>); 4] {
+fn sheets() -> [(&'static str, Vec<Group>); 5] {
     let actor = |name, rows, draw: Painter| group(name, rows, 245, (112, 112), (56, 68), draw);
     let icons = |name, count, draw: Painter| group(name, 1, count, (18, 18), (0, 0), draw);
     let tile = |name, draw: Painter| group(name, 10, 4, (48, 24), (0, 0), draw);
@@ -144,12 +152,19 @@ fn sheets() -> [(&'static str, Vec<Group>); 4] {
                 icons("STATUS_ICONS", icons::STATUSES.len(), icons::status),
                 icons("FOCUS_ICON", 1, icons::focus),
                 icons("RESIST_ICON", 4, icons::resist),
-                icons(
-                    "ITEM_ICONS",
-                    icons::ITEMS.len() * icons::TIERS.len(),
-                    icons::item,
-                ),
+                icons("ITEM_ICONS", icons::item_names().count(), icons::item),
             ],
+        ),
+        (
+            "mounts.png",
+            vec![group(
+                "MOUNTS",
+                mounts::NAMES.len(),
+                225,
+                (176, 144),
+                (88, 100),
+                mounts::frame,
+            )],
         ),
     ]
 }
@@ -158,32 +173,39 @@ fn sheets() -> [(&'static str, Vec<Group>); 4] {
 /// item or a character without a picture does not compile.
 fn lookups() -> String {
     let mut text = String::new();
-    let spells: Vec<_> = icons::spell_names().collect();
-    let statuses: Vec<_> = icons::STATUSES.iter().map(|glyph| glyph.0).collect();
-    let items: Vec<_> = icons::ITEMS.iter().map(|icon| icon.0).collect();
-    for (function, group, id, names, tiers) in [
-        ("spell_icon", "SPELL_ICONS", "SpellId", spells, &[""][..]),
-        ("status_icon", "STATUS_ICONS", "StatusId", statuses, &[""][..]),
-        ("item_icon", "ITEM_ICONS", "ItemId", items, &icons::TIERS[..]),
+    let spells: Vec<_> = icons::spell_names().map(str::to_owned).collect();
+    let statuses = icons::STATUSES.iter().map(|sign| sign.0.to_owned());
+    for (function, group, id, names) in [
+        ("spell_icon", "SPELL_ICONS", "SpellId", spells),
+        (
+            "status_icon",
+            "STATUS_ICONS",
+            "StatusId",
+            statuses.collect(),
+        ),
+        (
+            "item_icon",
+            "ITEM_ICONS",
+            "ItemId",
+            icons::item_names().collect(),
+        ),
     ] {
         text += &format!(
             "\n#[rustfmt::skip]\npub fn {function}(id: {id}) -> &'static Frame {{\n    match id {{\n"
         );
-        for (tier, suffix) in tiers.iter().enumerate() {
-            for (base, name) in names.iter().enumerate() {
-                let index = tier * names.len() + base;
-                text += &format!("        {id}::{name}{suffix} => &{group}[0][{index}],\n");
-            }
+        for (index, name) in names.iter().enumerate() {
+            text += &format!("        {id}::{name} => &{group}[0][{index}],\n");
         }
         text += "    }\n}\n";
     }
-    for (function, group, id, names, others, tiers) in [
+    for (function, group, id, names, others, count, tiers) in [
         (
             "body",
             "BODIES",
             "ActorKind",
             &characters::BODIES[..],
             "ActorKind::Dragon",
+            245,
             &[""][..],
         ),
         (
@@ -192,11 +214,21 @@ fn lookups() -> String {
             "ItemId",
             &characters::WEAPONS[..],
             "_",
+            245,
             &icons::TIERS[..],
+        ),
+        (
+            "mount",
+            "MOUNTS",
+            "ItemId",
+            mounts::NAMES,
+            "_",
+            225,
+            &[""][..],
         ),
     ] {
         text += &format!(
-            "\n#[rustfmt::skip]\npub const fn {function}(id: {id}) -> Option<&'static [Frame; 245]> {{\n    match id {{\n"
+            "\n#[rustfmt::skip]\npub const fn {function}(id: {id}) -> Option<&'static [Frame; {count}]> {{\n    match id {{\n"
         );
         for (tier, suffix) in tiers.iter().enumerate() {
             for (base, name) in names.iter().enumerate() {
@@ -255,7 +287,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     )?;
     writeln!(
         table,
-        "\n/// Width and height of each image, in the order of `Sheet`.\n#[rustfmt::skip]\npub const SHEET_SIZES: [(u16, u16); 4] = {sizes:?};"
+        "\n/// Cub's open jaws relative to the ground anchor, positive Y up.\n#[rustfmt::skip]\npub const CUB_MOUTH: [(i16, i16); 5] = {:?};",
+        mounts::MOUTH
+    )?;
+    writeln!(
+        table,
+        "\n/// Width and height of each image, in the order of `Sheet`.\n#[rustfmt::skip]\npub const SHEET_SIZES: [(u16, u16); 5] = {sizes:?};"
     )?;
     fs::write("crates/client/src/render/frames.rs", table)?;
     RgbaImage::from_fn(48, palette::ALL.len() as u32 * 16, |x, y| {
@@ -406,9 +443,13 @@ mod tests {
                     if group.name == "DRAGON" {
                         assert!(w <= 190, "{w} wide: {label}");
                     }
+                    if group.name == "MOUNTS" {
+                        assert!(w <= 110, "{w} wide: {label}");
+                    }
                     if matches!(
                         group.name,
                         "DRAGON"
+                            | "MOUNTS"
                             | "BODIES"
                             | "WEAPONS"
                             | "PROPS"

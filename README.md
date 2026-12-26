@@ -76,6 +76,11 @@ server riparte da sé.
     nuova versione del gioco.
 *   **Copia dei personaggi:** `docker compose exec -T database pg_dump -U drago
     drago > copia.sql`. Falla spesso e conservala fuori dalla VPS.
+*   **Tornare alla versione precedente:** un server vecchio non parte se il
+    database è già stato aggiornato, e rifiuta chi possiede oggetti che non
+    conosce. Serve la copia fatta prima dell'aggiornamento: falla sempre, in
+    particolare prima di `0002_horses.sql`, che dà un cavallo a chi già gioca, e di
+    `0003_item_spells.sql`, che cambia come sono salvate le spell scelte.
 *   **Attenzione:** `docker compose down -v` cancella tutti i personaggi.
 
 ### Con Komodo
@@ -124,6 +129,7 @@ Windows: "Ulteriori informazioni", poi "Esegui comunque".
 | Spazio | Attacca il nemico selezionato, o quello più vicino al mouse |
 | Q, W, E | Spell dell'arma |
 | R, D, F | Spell di elmo, armatura e scarpe |
+| A | Chiama la cavalcatura e sale in sella. Premuto di nuovo, scende |
 | Clic sinistro | Apre la cassa, raccoglie un oggetto, lancia la spell in mira |
 | Rotella, o due dita sul trackpad | Avvicina e allontana la telecamera |
 | S | Si ferma e annulla il lancio |
@@ -148,6 +154,14 @@ Le spell costano mana, tranne quasi tutte le Q. Il mana torna da solo, più in
 fretta fuori dal combattimento. L'attacco automatico non ne costa. In
 combattimento non si cambiano spell ed equipaggiamento. Dopo 10 secondi senza
 colpi torna da sola anche la vita.
+
+In sella si corre e i colpi li prende l'animale, che ha una vita sua. Le spell
+dell'equipaggiamento non ci sono: solo il cucciolo di Vharok ha le proprie. Chi
+scende vede un cerchio: finché resta dentro, l'animale lo aspetta e A lo fa
+risalire in un secondo. Fuori dal cerchio l'animale va via e bisogna chiamarlo da
+capo. In combattimento si scende ma non si sale. Il cavallo c'è dall'inizio, il
+lupo di brina lo lasciano di rado i nemici, il cucciolo sta a volte nella cassa del
+drago.
 
 Nell'inventario gli oggetti si trascinano. Un clic destro li indossa o li toglie,
 un clic sinistro mostra la scheda. Lì si scelgono le spell: Q, W ed E dell'arma e

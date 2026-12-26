@@ -50,6 +50,8 @@ const SOUNDS: &[Entry] = &[
     ("step_grass", effects::step_grass, 0.6),
     ("step_stone", effects::step_stone, 0.6),
     ("dragon_step", effects::dragon_step, 0.85),
+    ("hoof", effects::hoof, 0.7),
+    ("mount_call", effects::mount_call, 0.7),
     ("enemy_death", effects::enemy_death, 0.7),
     ("dragon_death", effects::dragon_death, 0.95),
     ("player_death", effects::player_death, 0.75),

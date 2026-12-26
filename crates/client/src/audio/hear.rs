@@ -15,9 +15,11 @@ use crate::{
     },
     input::Notice,
     items::{
+        catalog::ItemId,
         chest::Chest,
         inventory::{Held, Inventory},
     },
+    mounts::Riding,
     online::LocalPlayer,
     render::sprites::{Footstep, attack_of},
     ui::{Pressed, inventory::InventoryWindow, settings::SettingsWindow},
@@ -92,6 +94,9 @@ fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
         SpellId::Tailwind => (Sound::Whirl, 0.6, 1.25),
         SpellId::FrostField => (Sound::Frost, 0.9, 1.0),
         SpellId::Curse => (Sound::DarkCast, 0.7, 1.0),
+        SpellId::CubClaw => (Sound::Claw, 0.7, 1.25),
+        SpellId::WingBeat => (Sound::Whirl, 0.8, 0.8),
+        SpellId::Flame => (Sound::Fire, 0.7, 1.2),
         SpellId::TailSweep => (Sound::Slam, 1.0, 1.0),
         SpellId::MeteorRain => (Sound::Explosion, 0.9, 1.0),
         SpellId::Roar => (Sound::Roar, 1.0, 1.0),
@@ -133,7 +138,7 @@ pub(super) fn hear_combat(
     mut events: MessageReader<CombatEvent>,
     player: Single<(Entity, &Position), With<LocalPlayer>>,
     characters: Query<&Position>,
-    attackers: Query<(&ActorKind, Option<&Held>)>,
+    attackers: Query<(&ActorKind, Option<&Held>, Option<&Riding>)>,
     casts: Query<(&Casting, &Position), Added<Casting>>,
 ) {
     let (player, ear) = *player;
@@ -141,7 +146,7 @@ pub(super) fn hear_combat(
         attackers
             .get(source)
             .ok()
-            .and_then(|(kind, held)| attack_of(*kind, held))
+            .and_then(|(kind, held, riding)| attack_of(*kind, held, riding))
             .map_or(Look::Slash, |attack| attack.look)
     };
     let near = |entity| {
@@ -214,6 +219,16 @@ pub(super) fn hear_steps(
             speaker.cue(Sound::DragonStep, 0.8 * near, 1.0, 0.0);
             continue;
         }
+        // The paws of the wolf sound like feet.
+        let animal = match step.animal {
+            Some(ItemId::Horse) => Some((Sound::Hoof, 0.42, 1.0)),
+            Some(ItemId::VharokCub) => Some((Sound::DragonStep, 0.3, 1.4)),
+            _ => None,
+        };
+        if let Some((sound, volume, speed)) = animal {
+            speaker.cue(sound, volume * near, speed, 0.0);
+            continue;
+        }
         let is_hard = map.tile_at(step.at).is_some_and(|tile| {
             tile.ground() != Ground::Wild || matches!(tile.zone(), Zone::Rocks | Zone::Ash)
         });
@@ -228,6 +243,17 @@ pub(super) fn hear_steps(
             0.16
         };
         speaker.cue(sound, volume * near, 1.0, 0.0);
+    }
+}
+
+/// An animal has come to who called it.
+pub(super) fn hear_animals(
+    mut speaker: ResMut<Speaker>,
+    player: Single<&Position, With<LocalPlayer>>,
+    riders: Query<&Position, Added<Riding>>,
+) {
+    for at in &riders {
+        speaker.cue(Sound::MountCall, 0.6 * loudness(player.0, at.0), 1.0, 0.0);
     }
 }
 

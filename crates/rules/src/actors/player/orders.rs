@@ -17,6 +17,7 @@ use crate::{
         drops::GroundItem,
         inventory::Inventory,
     },
+    mounts::Riding,
     world::grid::Map,
 };
 
@@ -37,6 +38,7 @@ type Ordered<'w, 's> = Query<
         &'static Cooldowns,
         Has<Casting>,
         Has<Channeling>,
+        Has<Riding>,
     ),
     (With<Player>, Without<Dead>),
 >;
@@ -63,6 +65,7 @@ pub(in crate::actors) fn follow_orders(
         cooldowns,
         casting,
         channeling,
+        is_riding,
     ) in &mut players
     {
         let entity = own.0;
@@ -78,12 +81,13 @@ pub(in crate::actors) fn follow_orders(
             Order::Cast { spell, unit, .. } => characters
                 .get(unit)
                 .ok()
-                .filter(|_| cooldowns.is_ready(spell) && inventory.knows(spell))
+                .filter(|_| cooldowns.is_ready(spell) && inventory.knows(spell, is_riding))
                 .map(|(_, target, body)| (target.0, spell.def().range + body.0)),
             Order::Attack(unit) => characters
                 .get(unit)
                 .ok()
                 .filter(|(other, ..)| side_of(own.into(), (*other).into()) == Side::Hostile)
+                // Without a way to strike, as on a horse, the enemy is just followed.
                 .map(|(_, target, body)| (target.0, arms.0.map_or(REACH, |a| a.range) + body.0)),
             Order::OpenChest => Some((map.arena.chest, REACH)),
             Order::PickUp(item) => items

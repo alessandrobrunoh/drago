@@ -13,7 +13,7 @@ pub use action::{Action, Cast};
 pub use actor::{ActorDef, Faction};
 pub use attack::AttackDef;
 pub use describe::number;
-pub use item::{ItemDef, MOST_GROUPS, Slot, SpellGroups};
+pub use item::{ItemDef, MOST_GROUPS, MountDef, Slot, SpellGroups};
 pub use spell::{
     Delivery, Effect, EffectKind, Look, Motion, School, Shape, Side, SpellDef, Step, Targeting,
     Walk,

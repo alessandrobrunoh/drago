@@ -15,6 +15,7 @@ use crate::{
         projectile,
         spells::SpellId,
     },
+    mounts::Riding,
     online::LocalPlayer,
     render::{Drawn, Shake, Zoom, sprites::height},
     settings::Settings,
@@ -28,7 +29,7 @@ pub(super) fn show_numbers(
     settings: Res<Settings>,
     mut events: MessageReader<CombatEvent>,
     mut shake: ResMut<Shake>,
-    characters: Query<(&Drawn, &ActorKind, Has<LocalPlayer>)>,
+    characters: Query<(&Drawn, &ActorKind, Has<LocalPlayer>, Has<Riding>)>,
     mut visible: Query<(&mut FloatingText, Entity, &Children)>,
     mut labels: Query<&mut Text2d>,
 ) {
@@ -56,12 +57,12 @@ pub(super) fn show_numbers(
             | CombatEvent::StatusApplied { .. }
             | CombatEvent::Burst { .. } => continue,
         };
-        let Ok((drawn, kind, is_me)) = characters.get(target) else {
+        let Ok((drawn, kind, is_me, is_riding)) = characters.get(target) else {
             continue;
         };
         let feet = stage.map.to_screen(drawn.0);
         let mut delay = 0.0;
-        let place = feet + Vec2::new(0.0, height(*kind) * 0.45);
+        let place = feet + Vec2::new(0.0, height(*kind, is_riding) * 0.45);
         let (amount, color) = match *event {
             CombatEvent::Healed { amount, .. } => {
                 stage.rise(Look::Light, feet, 3);
@@ -107,7 +108,8 @@ pub(super) fn show_numbers(
                     Cause::Spell(spell) => {
                         delay = flight_time(spell, from, feet);
                         if delay == 0.0 && projectile::flight(spell.def()).is_none() {
-                            let swing = matches!(spell, SpellId::Slash | SpellId::Claw);
+                            let swing =
+                                matches!(spell, SpellId::Slash | SpellId::Claw | SpellId::CubClaw);
                             stage.hit(spell.def().look, place, if swing { 0.1 } else { 0.0 });
                         }
                     }
@@ -163,7 +165,7 @@ pub(super) fn show_numbers(
             continue;
         }
         count += 1;
-        let Ok((drawn, kind, _)) = characters.get(target) else {
+        let Ok((drawn, kind, _, is_riding)) = characters.get(target) else {
             continue;
         };
         let text = format!("{prefix}{amount:.0}");
@@ -182,7 +184,8 @@ pub(super) fn show_numbers(
         } else {
             0.0
         };
-        let at = stage.map.to_screen(drawn.0) + Vec2::new(x, height(*kind) * 0.85 + y);
+        let rise = height(*kind, is_riding) * 0.85 + y;
+        let at = stage.map.to_screen(drawn.0) + Vec2::new(x, rise);
         let drift = stage.between(-9.0, 9.0);
         let font = stage.atlas.font(size / zoom.scale);
         let shadow = stage.atlas.text_shadow(text.clone(), size, zoom.scale);

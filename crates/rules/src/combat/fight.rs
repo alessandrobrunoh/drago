@@ -8,7 +8,10 @@ use super::{
     definition::Side,
     stats::Sheet,
 };
-use crate::config::COMBAT_TIME;
+use crate::{
+    config::{COMBAT_TIME, MOUNT_REGEN},
+    mounts::{Riding, Wounds},
+};
 
 /// Something reached a character. Only for the rules: clients receive
 /// [`super::cast::CombatEvent`], which does not always say who the author is.
@@ -25,35 +28,55 @@ pub struct Blow {
 
 /// The character gave or took a blow a short time ago: health does not come
 /// back, mana is slower, and a player cannot change spells and equipment.
-#[derive(Component, Clone, Copy, Debug, Default, Serialize, Deserialize)]
-pub struct InCombat;
+#[derive(Component, Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct InCombat {
+    /// Seconds before the fight ends. They run on each computer, without
+    /// marking a change: see [`crate::net`].
+    left: f32,
+}
 
-/// Clocks of the fights of a character. Clients only know [`InCombat`].
+impl Default for InCombat {
+    /// Right after a blow.
+    fn default() -> Self {
+        Self { left: COMBAT_TIME }
+    }
+}
+
+impl InCombat {
+    /// Seconds before the fight ends, without other blows.
+    pub fn remaining(&self) -> f32 {
+        self.left.max(0.0)
+    }
+}
+
+/// What the server remembers about the fights of a character.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct Fight {
-    /// Seconds since the last blow.
-    peace: f32,
     /// Seconds since health came back for the last time.
     rest: f32,
     /// Who hurt the character last, until the fight ends.
     pub foe: Option<Entity>,
 }
 
-pub(super) fn remember_blows(
+pub(crate) fn remember_blows(
     mut commands: Commands,
     mut blows: MessageReader<Blow>,
-    mut characters: Query<(&mut Fight, Has<InCombat>), Without<Dead>>,
+    mut characters: Query<&mut Fight, Without<Dead>>,
 ) {
     for blow in blows.read().filter(|blow| blow.side == Side::Hostile) {
         for (who, foe) in [(blow.author, None), (blow.target, Some(blow.author))] {
-            if let Ok((mut fight, is_fighting)) = characters.get_mut(who) {
-                fight.peace = 0.0;
+            if let Ok(mut fight) = characters.get_mut(who) {
                 fight.foe = foe.or(fight.foe);
-                if !is_fighting {
-                    commands.entity(who).insert(InCombat);
-                }
+                commands.entity(who).insert(InCombat::default());
             }
         }
+    }
+}
+
+/// On a client only the clock runs: the server says when a fight ends.
+pub(crate) fn follow_fights(time: Res<Time>, mut characters: Query<&mut InCombat>) {
+    for mut combat in &mut characters {
+        combat.bypass_change_detection().left -= time.delta_secs();
     }
 }
 
@@ -65,16 +88,19 @@ type Resting<'w, 's> = Query<
         &'static mut Fight,
         &'static mut Health,
         &'static Sheet,
-        Has<InCombat>,
+        Option<&'static mut InCombat>,
+        Option<&'static mut Riding>,
+        Option<&'static mut Wounds>,
     ),
     Without<Dead>,
 >;
 
 pub(super) fn recover_health(mut commands: Commands, time: Res<Time>, mut characters: Resting) {
-    for (entity, mut fight, mut health, sheet, is_fighting) in &mut characters {
-        if is_fighting {
-            fight.peace += time.delta_secs();
-            if fight.peace >= COMBAT_TIME {
+    for (entity, mut fight, mut health, sheet, combat, riding, wounds) in &mut characters {
+        if let Some(mut combat) = combat {
+            let combat = combat.bypass_change_detection();
+            combat.left -= time.delta_secs();
+            if combat.left <= 0.0 {
                 *fight = Fight::default();
                 commands.entity(entity).remove::<InCombat>();
             }
@@ -87,6 +113,16 @@ pub(super) fn recover_health(mut commands: Commands, time: Res<Time>, mut charac
             if health.current < health.max && sheet.0.health_regen > 0.0 {
                 let amount = health.max * sheet.0.health_regen;
                 health.heal(amount);
+            }
+            // The animals recover like their player.
+            if let Some(mut riding) = riding
+                && riding.health.current < riding.health.max
+            {
+                let amount = riding.health.max * MOUNT_REGEN;
+                riding.health.heal(amount);
+            }
+            if let Some(mut wounds) = wounds {
+                wounds.heal(MOUNT_REGEN);
             }
         }
     }

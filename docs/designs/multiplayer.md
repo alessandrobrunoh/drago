@@ -64,8 +64,8 @@ Due squadre fino a 10 persone su un'isola nel cielo, una battaglia alla volta.
 | Durata massima | 15 minuti |
 
 *   **Torri:** sono tre. Appartengono a chi resta nel cerchio. Se ci sono entrambe
-    le squadre la torre è contesa e non cambia. I morti e chi ha perso la
-    connessione non contano.
+    le squadre la torre è contesa e non cambia. I morti, chi è in sella e chi ha
+    perso la connessione non contano.
 *   **Basi:** sono due, quella azzurra a sinistra e quella rossa a destra. Chi è
     nella propria base non può essere colpito e non può lanciare spell. Gli
     avversari non possono entrare.
@@ -107,6 +107,8 @@ mondo, perché è condiviso.
 *   Ognuno riceve solo ciò che si trova entro due blocchi di mappa. Borsa,
     ricariche, statistiche e nemico inseguito arrivano solo al proprietario.
     L'arma in mano la vedono tutti.
+*   Chi è in sella, la vita del suo animale e gli animali lasciati a terra li
+    vedono tutti. La chiamata in corso e il cerchio arrivano solo al proprietario.
 *   Ricariche, stati e tempi di lancio si inviano solo quando iniziano: poi ogni
     computer fa scorrere il tempo da sé.
 *   Tra un aggiornamento e l'altro i personaggi scivolano verso l'ultima
@@ -173,6 +175,8 @@ PostgreSQL. Lo schema è in `crates/server/migrations`.
 *   Nemici, drago, cassa, oggetti a terra, gruppi e battaglie non si salvano. Di
     chi è in battaglia si salva il posto in cui era prima, con la vita piena: un
     riavvio non lascia nessuno sull'isola.
+*   Dell'animale si salva solo l'oggetto. Chi rientra è a piedi, e la vita
+    dell'animale riparte da piena.
 *   Il mondo non aspetta mai il database: lascia il lavoro in una coda, e un solo
     esecutore lo svolge in ordine. Se il database non risponde, riprova.
 

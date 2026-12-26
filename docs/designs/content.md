@@ -55,8 +55,8 @@ Il resto del gioco usa `SpellId::FireBreath` come un enum normale.
 | Due contenuti con la stessa `key` | ``the key `heal` in src/spells/sword/slash.rs is already used`` |
 | Campo obbligatorio mancante | ``missing `cooldown` `` |
 | Campo scritto male | ``struct `ActorDef` has no field named `sped` `` |
-| Gruppi di spell sbagliati | `a weapon needs three groups of spells, helmet, armor and shoes one` |
-| Arma senza attacco automatico | ``a weapon needs an `attack`, and nothing else has one`` |
+| Gruppi di spell sbagliati | `a weapon needs three groups of spells, helmet, armor and shoes one, a mount three or none` |
+| Arma senza attacco automatico | ``weapons and animals that fight need an `attack`, and nothing else has one`` |
 | Oggetto al posto di una spell | ``no variant … named `Sword` found for enum `SpellId` `` |
 | Spell senza passi né movimento | `a spell needs at least one step` |
 | Danno senza tipo | ``a spell that deals damage needs a `school` `` |
@@ -64,6 +64,7 @@ Il resto del gioco usa `SpellId::FireBreath` come un enum normale.
 | Stordimento troppo lungo | `a stun lasts at most 1.8 seconds` |
 | Spell o effetto senza suono o icona | ``non-exhaustive patterns: `SpellId::Spin` not covered`` |
 | Arma senza immagine in mano | ``a weapon is missing from `WEAPONS` in tools/atlas`` |
+| Cavalcatura senza immagini | ``a mount is missing from `MOUNTS` in tools/atlas`` |
 
 ## Cartelle
 

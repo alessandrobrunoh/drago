@@ -23,8 +23,9 @@ use crate::{
         definition::{Look, Shape, Side},
         shapes::Area,
     },
-    config::{DRAGON_RESPAWN, DRAGON_WARNING},
+    config::{DRAGON_RESPAWN, DRAGON_WARNING, MOUNT_RANGE},
     input::{Aiming, Pointer},
+    mounts::Near,
     online::LocalPlayer,
     selection::Selection,
     state::AppState,
@@ -35,7 +36,9 @@ use crate::{
     },
 };
 use rows::Rows;
-use warnings::{Coming, DANGER, RING, SELECTED, TARGET, add_battlefield, add_preview, circle};
+use warnings::{
+    Coming, DANGER, RING, SELECTED, TARGET, WAITING, add_battlefield, add_preview, circle,
+};
 
 /// Seconds of light left on an area after a hit.
 const FLASH: f32 = 0.22;
@@ -176,7 +179,7 @@ fn draw_signals(
     (map, dragon, battle): (Res<Map>, Res<DragonState>, Res<Battle>),
     flashes: Res<Flashes>,
     (aiming, pointer, selection): (Res<Aiming>, Res<Pointer>, Res<Selection>),
-    player: Single<(Allegiance, &Drawn, Option<&Order>), With<LocalPlayer>>,
+    player: Single<(Allegiance, &Drawn, Option<&Order>, Option<&Near>), With<LocalPlayer>>,
     casters: Casters,
     channels: Query<(&Channeling, &Drawn), Without<Dead>>,
     spells: Query<&ActiveSpell>,
@@ -186,7 +189,7 @@ fn draw_signals(
     layers: Query<(&SignalMesh, &Mesh2d)>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
-    let (me, my_place, order) = *player;
+    let (me, my_place, order, near) = *player;
     let is_friend = |caster: Entity| {
         stances
             .get(caster)
@@ -195,6 +198,16 @@ fn draw_signals(
     let mut signals = Vec::new();
     if is_in_the_sky(my_place.0) {
         add_battlefield(&mut signals, &battle);
+    }
+    // Out of here the animal goes away.
+    if let Some(near) = near {
+        signals.push(Signal {
+            area: circle(near.0, MOUNT_RANGE),
+            color: WAITING,
+            fill: 0.0,
+            border: 0.5,
+            progress: 0.0,
+        });
     }
     let unit_at = |aim: &LockedAim| {
         aim.unit

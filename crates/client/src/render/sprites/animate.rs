@@ -5,9 +5,9 @@ use std::f32::consts::{FRAC_PI_4, PI, TAU};
 use bevy::{prelude::*, sprite::Anchor};
 
 use super::{
-    Footstep,
-    clips::{STRIKE_FRAME, STRIKE_HOLD, attack, clips, strike},
-    frame_of, view,
+    Footstep, IDLE_FRAME,
+    clips::{Body, MOUNT_VIEW, STRIKE_FRAME, STRIKE_HOLD, attack, clips, strike},
+    frame_of, sector, view,
 };
 use crate::{
     actors::{ActorKind, Facing, Position},
@@ -21,16 +21,15 @@ use crate::{
     },
     input::Pointer,
     items::inventory::Held,
+    mounts::Riding,
     online::LocalPlayer,
     render::{
         Drawn, Focus, Glide, Zoom,
-        atlas::{set_color, set_frame},
+        atlas::{Atlas, Sheet, set_color, set_frame, set_sheet},
         frames,
     },
     world::{grid::Map, iso::to_screen},
 };
-
-const IDLE_FRAME: f32 = 0.17;
 
 /// How long a blow shows on whoever takes it.
 const FLASH: f32 = 0.08;
@@ -50,6 +49,7 @@ pub struct Visual {
     heading: f32,
     pub(super) sector: usize,
     pub(super) frame: usize,
+    body: Body,
     /// Steps walked, as a part of the cycle.
     walked: f32,
     last: Vec2,
@@ -72,7 +72,7 @@ pub(super) fn read_events(
     mut events: MessageReader<CombatEvent>,
     mut characters: Query<(&mut Visual, &Drawn, &ActorKind)>,
     mut positions: Query<(&Position, &mut Glide)>,
-    weapons: Query<&Held>,
+    weapons: Query<(Option<&Held>, Option<&Riding>)>,
 ) {
     for event in events.read() {
         match *event {
@@ -102,7 +102,8 @@ pub(super) fn read_events(
             }
             CombatEvent::Attacked { source, .. } => {
                 if let Ok((mut visual, _, kind)) = characters.get_mut(source) {
-                    let look = super::attack_of(*kind, weapons.get(source).ok())
+                    let (held, riding) = weapons.get(source).unwrap_or_default();
+                    let look = super::attack_of(*kind, held, riding)
                         .map_or(Look::Slash, |attack| attack.look);
                     visual.strike = None;
                     visual.attack = Some((look, 0.0));
@@ -170,15 +171,15 @@ type Animated<'w, 's> = Query<
         Option<&'static Shove>,
         Has<Dead>,
         Has<Shielded>,
+        Option<&'static Riding>,
         Has<LocalPlayer>,
     ),
 >;
 
 pub(super) fn animate(
     time: Res<Time>,
-    map: Res<Map>,
-    zoom: Res<Zoom>,
-    focus: Res<Focus>,
+    (atlas, map): (Res<Atlas>, Res<Map>),
+    (zoom, focus): (Res<Zoom>, Res<Focus>),
     pointer: Res<Pointer>,
     mut characters: Animated,
     mut footsteps: MessageWriter<Footstep>,
@@ -198,6 +199,7 @@ pub(super) fn animate(
         shove,
         dead,
         shielded,
+        riding,
         is_me,
     ) in &mut characters
     {
@@ -222,12 +224,15 @@ pub(super) fn animate(
             visual.strike = None;
         }
         let old_step = (visual.walked * 2.0) as usize;
-        visual.frame = visual.advance(*kind, drawn.0, casting, dead, seconds);
+        let mounted = riding.and_then(|riding| frames::mount(riding.animal));
+        let body = Body::of(*kind, mounted.is_some());
+        visual.frame = visual.advance(body, drawn.0, casting, dead, seconds);
         visual.turn(facing.0, seconds);
         if (visual.walked * 2.0) as usize != old_step && !dead && !displaced {
             footsteps.write(Footstep {
                 at: drawn.0,
                 kind: *kind,
+                animal: riding.map(|riding| riding.animal),
             });
         }
 
@@ -240,7 +245,12 @@ pub(super) fn animate(
         };
         transform.translation = place.extend(map.depth(drawn.0));
         let (view, flip_x) = view(visual.sector);
-        let frame = frame_of(*kind, view, visual.frame);
+        let (sheet, frame) = match (mounted, *kind) {
+            (Some(strip), _) => (Sheet::Mounts, &strip[view * MOUNT_VIEW + visual.frame]),
+            (None, ActorKind::Dragon) => (Sheet::Dragon, frame_of(*kind, view, visual.frame)),
+            (None, _) => (Sheet::Characters, frame_of(*kind, view, visual.frame)),
+        };
+        set_sheet(&mut sprite, &atlas, sheet);
         set_frame(&mut sprite, &mut anchor, frame, flip_x);
 
         // A blow lights the whole sprite up for an instant.
@@ -252,7 +262,7 @@ pub(super) fn animate(
             1.0
         };
         let shade = if shielded { 0.78 } else { 1.0 };
-        let fade = (visual.since_death - clips(*kind).death_time - 0.05).max(0.0) * 4.0;
+        let fade = (visual.since_death - clips(body).death_time - 0.05).max(0.0) * 4.0;
         let alpha = if *kind == ActorKind::Player {
             1.0
         } else {
@@ -269,8 +279,9 @@ impl Visual {
         let heading = facing.to_angle();
         Self {
             heading,
-            sector: (heading / FRAC_PI_4).round().rem_euclid(8.0) as usize,
+            sector: sector(heading),
             frame: 0,
+            body: Body::OnFoot,
             walked: 0.0,
             last: at,
             since_step: 1.0,
@@ -286,14 +297,18 @@ impl Visual {
         }
     }
 
-    /// Mouth of the dragon, or tip of the spear, from the feet on the screen.
-    pub fn mouth(&self, kind: ActorKind) -> Vec2 {
-        if kind != ActorKind::Dragon {
-            let way = to_screen(Vec2::from_angle(self.heading));
-            return way.normalize_or_zero() * 14.0 + Vec2::new(0.0, 14.0);
-        }
+    /// Where fire comes out, from the feet on the screen: the mouth of the
+    /// dragon or of its cub, or the tip of the spear.
+    pub fn mouth(&self) -> Vec2 {
         let (view, flip_x) = view(self.sector);
-        let (x, y) = frames::DRAGON_MOUTH[view];
+        let (x, y) = match self.body {
+            Body::Dragon => frames::DRAGON_MOUTH[view],
+            Body::Rider => frames::CUB_MOUTH[view],
+            Body::OnFoot => {
+                let way = to_screen(Vec2::from_angle(self.heading));
+                return way.normalize_or_zero() * 14.0 + Vec2::new(0.0, 14.0);
+            }
+        };
         let x = f32::from(x);
         Vec2::new(if flip_x { -x } else { x }, y.into())
     }
@@ -310,19 +325,25 @@ impl Visual {
         // Near the border between two views the character keeps the current one.
         let middle = self.sector as f32 * FRAC_PI_4;
         if turn_between(middle, self.heading).abs() > FRAC_PI_4 * 0.62 {
-            self.sector = (self.heading / FRAC_PI_4).round().rem_euclid(8.0) as usize;
+            self.sector = sector(self.heading);
         }
     }
 
     /// Moves the clocks forward and returns the frame to show.
     fn advance(
         &mut self,
-        kind: ActorKind,
+        body: Body,
         at: Vec2,
         casting: Option<&Casting>,
         dead: bool,
         seconds: f32,
     ) -> usize {
+        if self.body != body {
+            self.body = body;
+            // Their frames belong to the other body.
+            self.strike = None;
+            self.attack = None;
+        }
         self.flash -= seconds;
         self.hurt -= seconds;
         self.push *= (-16.0 * seconds).exp();
@@ -330,7 +351,7 @@ impl Visual {
         self.freeze -= seconds;
         let running = if self.freeze > 0.0 { 0.0 } else { seconds };
 
-        let clips = clips(kind);
+        let clips = clips(body);
         self.clock += running;
         let moved = at.distance(self.last);
         self.last = at;
@@ -358,31 +379,31 @@ impl Visual {
         if let Some(casting) = casting {
             self.strike = None;
             self.attack = None;
-            return strike(kind, casting.spell).frame(casting.spell, casting.elapsed);
+            return strike(body, casting.spell).frame(casting.spell, casting.elapsed);
         }
         if let Some((look, since)) = &mut self.attack {
             *since += running;
             if *since < STRIKE_HOLD {
-                return attack(kind, *look).released(*since);
+                return attack(body, *look).released(*since);
             }
             self.attack = None;
         }
         if let Some((spell, since)) = &mut self.strike {
             if spell.def().is_channelled() {
-                return strike(kind, *spell).released(*since);
+                return strike(body, *spell).released(*since);
             }
             *since += running;
             let (spell, since) = (*spell, *since);
             let def = spell.def();
             let hold = match def.motion {
                 Some(Motion::Dash { time, .. }) => time,
-                _ if spell == SpellId::FireBreath => def.duration(),
+                _ if matches!(spell, SpellId::FireBreath | SpellId::Flame) => def.duration(),
                 _ => STRIKE_HOLD,
             };
             // Walking away shows the steps, even if the spell goes on alone.
             let is_left = is_walking && (def.is_instant() || since > STRIKE_FRAME * 2.0);
             if since < hold && !is_left {
-                return strike(kind, spell).released(since);
+                return strike(body, spell).released(since);
             }
             self.strike = None;
         }

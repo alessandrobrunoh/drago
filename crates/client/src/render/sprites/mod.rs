@@ -5,10 +5,13 @@ mod attached;
 mod clips;
 mod dress;
 mod items;
+mod mounts;
 #[cfg(test)]
 mod tests;
 
 pub use animate::Visual;
+
+use std::f32::consts::FRAC_PI_4;
 
 use bevy::prelude::*;
 
@@ -18,7 +21,11 @@ use super::{
     frames,
 };
 use crate::{
-    actors::ActorKind, combat::definition::AttackDef, items::inventory::Held, net::Online,
+    actors::ActorKind,
+    combat::definition::AttackDef,
+    items::{catalog::ItemId, inventory::Held},
+    mounts::Riding,
+    net::Online,
     state::AppState,
 };
 use animate::{animate, glide_shoves, read_events};
@@ -26,11 +33,23 @@ use attached::{add_details, place_shadows, show_weapon, update_auras, update_bar
 use clips::VIEW;
 use dress::dress_characters;
 use items::{dress_items, float_items, spawn_chest, update_chest};
+use mounts::{animate_animals, dress_animals};
 
 const BAR_WIDTH: f32 = 20.0;
 
-/// Remote players replicate the weapon, not their full equipment sheet.
-pub(crate) fn attack_of(kind: ActorKind, held: Option<&Held>) -> Option<AttackDef> {
+/// Seconds for each frame of who stands still.
+const IDLE_FRAME: f32 = 0.17;
+
+/// Remote players replicate the weapon and the animal, not their full equipment
+/// sheet.
+pub(crate) fn attack_of(
+    kind: ActorKind,
+    held: Option<&Held>,
+    riding: Option<&Riding>,
+) -> Option<AttackDef> {
+    if let Some(riding) = riding {
+        return riding.animal.def().attack;
+    }
     held.and_then(|held| held.0)
         .and_then(|item| item.def().attack)
         .or(kind.def().attack)
@@ -41,14 +60,20 @@ pub(crate) fn attack_of(kind: ActorKind, held: Option<&Held>) -> Option<AttackDe
 pub struct Footstep {
     pub at: Vec2,
     pub kind: ActorKind,
+    /// Whose feet they are, in the saddle.
+    pub animal: Option<ItemId>,
 }
 
 #[derive(Component)]
 struct Shadow;
 #[derive(Component)]
 struct WeaponSprite;
-#[derive(Component)]
-struct Bar;
+/// Whose health a bar shows.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+enum Bar {
+    Own,
+    Animal,
+}
 #[derive(Component)]
 struct BarFill;
 #[derive(Component)]
@@ -66,7 +91,7 @@ impl Plugin for SpritesPlugin {
             .add_systems(
                 Update,
                 (
-                    (dress_characters, dress_items, add_details)
+                    (dress_characters, dress_animals, dress_items, add_details)
                         .chain()
                         .in_set(DrawSet::Dress),
                     (read_events, glide_shoves.run_if(resource_exists::<Online>))
@@ -76,6 +101,7 @@ impl Plugin for SpritesPlugin {
                         .in_set(DrawSet::Place),
                     (
                         animate,
+                        animate_animals,
                         place_shadows,
                         show_weapon,
                         update_bars,
@@ -93,9 +119,10 @@ impl Plugin for SpritesPlugin {
 }
 
 /// Height of a character, to place what floats over its head.
-pub fn height(kind: ActorKind) -> f32 {
+pub fn height(kind: ActorKind, is_riding: bool) -> f32 {
     match kind {
         ActorKind::Dragon => 72.0,
+        _ if is_riding => 52.0,
         _ => 34.0,
     }
 }
@@ -125,6 +152,11 @@ pub fn portrait(kind: ActorKind) -> Portrait {
         zoom,
         middle: Vec2::new(frame.ax.into(), f32::from(frame.ay) - face),
     }
+}
+
+/// Eighth of a turn nearest to an angle on the ground.
+fn sector(heading: f32) -> usize {
+    (heading / FRAC_PI_4).round().rem_euclid(8.0) as usize
 }
 
 /// Strip and mirroring for each eighth of a turn, from the ground's X axis.
