@@ -1,26 +1,34 @@
 //! From the request to the end of the cast.
 
-use bevy::prelude::*;
+use bevy::{platform::collections::HashSet, prelude::*};
 use bevy_replicon::prelude::Replicated;
 
-use super::{ActiveSpell, Aim, CastRequest, Casting, CombatEvent, Cooldowns, LockedAim};
+use super::{
+    ActiveSpell, Aim, CastCount, CastRequest, Casting, Channeling, CombatEvent, Cooldowns,
+    LockedAim, Standing, check,
+};
 use crate::{
-    actors::{Allegiance, Body, Facing, Mover, Position, Stance, side_of},
+    actors::Mover,
     combat::{
-        damage::{Dead, Shielded},
-        definition::{SpellDef, Step, Targeting},
+        action,
+        control::Freedom,
+        damage::Dead,
+        definition::{Delivery, SpellDef, Step, Targeting, Walk},
+        effects::Field,
         mana::Mana,
+        projectile,
         shapes::Area,
-        spells::SpellId,
-        status::Statuses,
+        shove::{self, Shove},
     },
     state::AppState,
+    world::grid::Map,
 };
 
 /// Area hit by a step. `caster` is the current position of the caster, `unit`
 /// the current position of the aimed character.
 pub fn step_area(def: &SpellDef, step: &Step, aim: &LockedAim, caster: Vec2, unit: Vec2) -> Area {
     let origin = match def.targeting {
+        Targeting::Direction if def.follows_caster() => caster,
         Targeting::Caster => caster,
         Targeting::Direction => aim.origin,
         Targeting::Ground => aim.point,
@@ -48,120 +56,152 @@ type Caster<'w, 's> = Query<
     'w,
     's,
     (
-        &'static Position,
-        &'static mut Facing,
-        Allegiance,
-        &'static Statuses,
         &'static mut Cooldowns,
-        Option<&'static mut Mana>,
         &'static mut Mover,
         Has<Casting>,
-        Has<Shielded>,
+        Has<Channeling>,
+        Option<&'static Shove>,
     ),
     Without<Dead>,
 >;
 
 pub(in crate::combat) fn start_casts(
-    mut commands: Commands,
     mut requests: MessageReader<CastRequest>,
     mut casters: Caster,
-    targets: Query<(Allegiance, &Position, &Body), Without<Dead>>,
-    mut events: MessageWriter<CombatEvent>,
+    map: Res<Map>,
+    mut count: ResMut<CastCount>,
+    mut set: ParamSet<(Field, Query<&mut Mana>)>,
 ) {
-    for request in requests.read() {
-        let def = request.spell.def();
-        let Ok((
-            position,
-            mut facing,
-            own,
-            statuses,
-            mut cooldowns,
-            mana,
-            mut mover,
-            busy,
-            shielded,
-        )) = casters.get_mut(request.caster)
+    // Component inserts are deferred until all requests have been read.
+    let mut started = HashSet::new();
+    for &CastRequest {
+        caster,
+        spell,
+        mut aim,
+    } in requests.read()
+    {
+        let def = spell.def();
+        let Ok((mut cooldowns, mut mover, casting, channeling, shove)) = casters.get_mut(caster)
         else {
             continue;
         };
-        let own = Stance::from(own);
-        // Nobody fights from inside their own base.
-        let is_guarded = shielded && own.is_in_battle();
-        let is_busy = busy && !def.is_instant();
-        if is_busy || is_guarded || statuses.is_stunned() || !cooldowns.is_ready(request.spell) {
+        if !def.is_effortless() && (casting || channeling || started.contains(&caster)) {
             continue;
         }
-        if mana.as_ref().is_some_and(|it| !it.affords(request.spell)) {
+        let mana = set.p1().get(caster).ok().copied();
+        let mut field = set.p0();
+        let (Some(own), Some(from), Some(facing), Some(statuses)) = (
+            field.stance(caster),
+            field.position(caster),
+            field.facing(caster),
+            field.statuses(caster),
+        ) else {
+            continue;
+        };
+        if (own.is_in_battle() && field.is_shielded(caster))
+            || check(spell, &cooldowns, mana.as_ref(), statuses, shove).is_err()
+        {
             continue;
         }
-        let mut aim = request.aim;
         if let Targeting::Unit(side) = def.targeting {
-            let Some((other, target, body)) = aim.unit.and_then(|unit| targets.get(unit).ok())
-            else {
+            let Some(unit) = aim.unit else {
                 continue;
             };
-            let in_range = position.0.distance(target.0) <= def.range + body.0;
-            if side_of(own, other.into()) != side || !in_range {
+            let (Some(target), Some(radius)) = (field.position(unit), field.radius(unit)) else {
+                continue;
+            };
+            if field.side(own, unit) != Some(side) || from.distance(target) > def.range + radius {
                 continue;
             }
-            aim.point = target.0;
+            aim.point = target;
         }
-        let aim = lock_aim(def, position.0, facing.0, aim);
-        if def.is_instant() {
-            // The character goes on with whatever it was doing.
-            pay(request.spell, &mut cooldowns, mana);
-            release(
-                &mut commands,
-                &mut events,
-                request.caster,
-                request.spell,
-                aim,
-            );
-            continue;
+        let aim = lock_aim(def, from, facing, aim);
+        if !def.is_effortless() {
+            started.insert(caster);
+            if def.targeting != Targeting::Caster {
+                field.face(caster, aim.direction);
+            }
+            if def.walk() == Walk::Still {
+                mover.stop();
+            }
         }
-        if def.targeting != Targeting::Caster {
-            facing.0 = aim.direction;
-        }
-        mover.stop();
-        // Replaces the component only in the same tick, when requests are doubled.
-        commands.entity(request.caster).insert(Casting {
-            spell: request.spell,
+        let casting = Casting {
+            spell,
             aim,
             elapsed: 0.0,
-        });
+        };
+        if def.is_instant() {
+            cooldowns.start(spell);
+            release(&mut set, &map, &mut count, caster, casting);
+        } else {
+            field.commands().entity(caster).insert(casting);
+        }
     }
 }
 
-/// What a spell takes from its caster when the cast ends, even if interrupted.
-fn pay(spell: SpellId, cooldowns: &mut Cooldowns, mana: Option<Mut<Mana>>) {
-    cooldowns.start(spell);
-    if let Some(mut mana) = mana
-        && spell.def().mana > 0.0
+/// Only a spell that actually leaves the caster costs mana.
+fn release(
+    set: &mut ParamSet<(Field, Query<&mut Mana>)>,
+    map: &Map,
+    count: &mut CastCount,
+    caster: Entity,
+    casting: Casting,
+) {
+    let Casting { spell, aim, .. } = casting;
+    let def = spell.def();
+    if def.mana > 0.0
+        && let Ok(mut mana) = set.p1().get_mut(caster)
     {
         mana.pay(spell);
     }
-}
-
-/// The spell leaves its caster: from now on its steps run on their own.
-fn release(
-    commands: &mut Commands,
-    events: &mut MessageWriter<CombatEvent>,
-    caster: Entity,
-    spell: SpellId,
-    aim: LockedAim,
-) {
-    commands.spawn((
-        ActiveSpell {
-            spell,
+    let cast = count.next();
+    let mut field = set.p0();
+    let Some(strike) = field.spell_strike(caster, spell, cast) else {
+        return;
+    };
+    let mut commands = field.commands();
+    match def.delivery {
+        Delivery::Area => {
+            commands.spawn((
+                ActiveSpell {
+                    spell,
+                    cast,
+                    caster,
+                    aim,
+                    elapsed: 0.0,
+                    next_step: 0,
+                },
+                Replicated,
+                DespawnOnExit(AppState::Playing),
+            ));
+        }
+        Delivery::Projectile { .. } => {
+            projectile::launch(&mut commands, spell, cast, caster, &aim);
+        }
+    }
+    if let Some(motion) = def.motion {
+        shove::leap(
+            &mut commands,
+            map,
             caster,
-            aim,
+            strike.from,
+            aim.direction,
+            motion,
+            cast,
+        );
+    }
+    if def.is_channelled() {
+        commands.entity(caster).insert(Channeling {
+            spell,
+            cast,
             elapsed: 0.0,
-            next_step: 0,
-        },
-        Replicated,
-        DespawnOnExit(AppState::Playing),
-    ));
-    events.write(CombatEvent::Released { caster, spell });
+        });
+    }
+    if def.stand > 0.0 {
+        commands.entity(caster).insert(Standing(def.stand));
+    }
+    field.tell(CombatEvent::Released { caster, spell });
+    action::release(&mut field, &strike, spell);
 }
 
 /// Clocks run without marking a change: see [`crate::net`].
@@ -174,9 +214,20 @@ pub(crate) fn tick_cooldowns(time: Res<Time>, mut cooldowns: Query<&mut Cooldown
 }
 
 /// On a client only the clock of a cast runs: the server says how it ends.
-pub(crate) fn follow_casts(time: Res<Time>, mut casters: Query<&mut Casting>) {
+pub(crate) fn follow_casts(
+    time: Res<Time>,
+    mut casters: Query<&mut Casting>,
+    mut channels: Query<&mut Channeling>,
+    mut standing: Query<&mut Standing>,
+) {
     for mut casting in &mut casters {
         casting.bypass_change_detection().elapsed += time.delta_secs();
+    }
+    for mut channel in &mut channels {
+        channel.bypass_change_detection().elapsed += time.delta_secs();
+    }
+    for mut stand in &mut standing {
+        stand.bypass_change_detection().0 -= time.delta_secs();
     }
 }
 
@@ -196,35 +247,39 @@ pub(crate) fn follow_spells(time: Res<Time>, mut spells: Query<&mut ActiveSpell>
 }
 
 pub(in crate::combat) fn progress_casts(
-    mut commands: Commands,
     time: Res<Time>,
+    map: Res<Map>,
+    mut count: ResMut<CastCount>,
+    mut set: ParamSet<(Field, Query<&mut Mana>)>,
     mut casters: Query<(
         Entity,
         &mut Casting,
         &mut Cooldowns,
-        Option<&mut Mana>,
-        &Statuses,
+        Option<&Shove>,
         Has<Dead>,
     )>,
-    mut events: MessageWriter<CombatEvent>,
 ) {
-    for (entity, mut casting, mut cooldowns, mana, statuses, dead) in &mut casters {
+    for (caster, mut casting, mut cooldowns, shove, dead) in &mut casters {
         casting.bypass_change_detection().elapsed += time.delta_secs();
-        let interrupted = dead || statuses.is_stunned();
-        let done = casting.elapsed >= casting.spell.def().cast_time;
-        if !interrupted && !done {
+        let mut field = set.p0();
+        let spell = casting.spell;
+        let def = spell.def();
+        let interrupted = def.interruptible
+            && field
+                .statuses(caster)
+                .is_some_and(|statuses| !Freedom::of(statuses, shove).keeps_casting());
+        if !dead && !interrupted && casting.elapsed < def.cast_time {
             continue;
         }
-        commands.entity(entity).remove::<Casting>();
-        pay(casting.spell, &mut cooldowns, mana);
-        if !interrupted {
-            release(
-                &mut commands,
-                &mut events,
-                entity,
-                casting.spell,
-                casting.aim,
-            );
+        field.commands().entity(caster).remove::<Casting>();
+        if dead {
+            continue;
+        }
+        cooldowns.start(spell);
+        if interrupted {
+            field.tell(CombatEvent::Interrupted { caster, spell });
+        } else {
+            release(&mut set, &map, &mut count, caster, *casting);
         }
     }
 }

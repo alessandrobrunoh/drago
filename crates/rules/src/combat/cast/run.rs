@@ -2,185 +2,68 @@
 
 use bevy::prelude::*;
 
-use super::{ActiveSpell, CombatEvent, start::step_area};
-use crate::{
-    actors::{Allegiance, Body, Position, Stance, side_of},
-    combat::{
-        damage::{Dead, Health, Power, Shielded, damage_amount},
-        definition::{Effect, EffectKind, Shape, Side, Targeting},
-        fight::Blow,
-        spells::SpellId,
-        status::Statuses,
-    },
+use super::{ActiveSpell, CombatEvent, step_area};
+use crate::combat::{
+    action,
+    definition::{Motion, Shape, Targeting},
+    effects::Field,
+    projectile::Missile,
 };
 
-type Character<'w, 's> = Query<
-    'w,
-    's,
-    (
-        Allegiance,
-        &'static Position,
-        &'static Body,
-        &'static Power,
-        &'static mut Health,
-        &'static mut Statuses,
-        Has<Shielded>,
-    ),
-    Without<Dead>,
->;
-
 pub(in crate::combat) fn run_spells(
-    mut commands: Commands,
     time: Res<Time>,
-    mut spells: Query<(Entity, &mut ActiveSpell)>,
-    mut characters: Character,
-    mut events: MessageWriter<CombatEvent>,
-    mut blows: MessageWriter<Blow>,
+    mut spells: Query<(Entity, &mut ActiveSpell), Without<Missile>>,
+    mut field: Field,
 ) {
     for (entity, mut active) in &mut spells {
         let active = active.bypass_change_detection();
-        let def = active.spell.def();
-        // A spell ends with its caster.
-        let Ok((own, position, _, power, _, _, shielded)) = characters.get(active.caster) else {
-            commands.entity(entity).despawn();
+        let caster = active.caster;
+        let spell = active.spell;
+        let def = spell.def();
+        let Some(own) = field.stance(caster) else {
+            field.commands().entity(entity).despawn();
             continue;
         };
-        let (own, from, power) = (Stance::from(own), position.0, power.0);
-        // Spells that follow their caster do nothing from inside the base.
-        let is_harmless = shielded && own.is_in_battle();
+        let single = match def.targeting {
+            Targeting::Unit(_) => active.aim.unit,
+            _ => Some(caster),
+        };
         while let Some(step) = def.steps.get(active.next_step)
             && step.at <= active.elapsed
         {
             active.next_step += 1;
-            // Read again at every step: buffs can start or end in between.
-            let Ok((_, _, _, _, _, statuses, _)) = characters.get(active.caster) else {
+            if step.shape == Shape::Contact {
+                continue;
+            }
+            // Buffs can start or end between steps.
+            let Some(strike) = field.spell_strike(caster, spell, active.cast) else {
                 break;
             };
-            let strike = Strike {
-                source: active.caster,
-                spell: active.spell,
-                statuses: statuses.clone(),
-                power,
-            };
-            let single = match def.targeting {
-                Targeting::Unit(_) => active.aim.unit,
-                _ => Some(active.caster),
-            };
-            let unit = single.and_then(|unit| characters.get(unit).ok());
-            let at = unit.map_or(active.aim.point, |(_, position, ..)| position.0);
-            let area = step_area(def, step, &active.aim, from, at);
-            let hits: Vec<(Entity, Side)> = characters
-                .iter()
-                .filter(|((target, ..), position, body, ..)| match step.shape {
-                    Shape::Unit => Some(*target) == single,
-                    _ => area.touches(position.0, body.0),
-                })
-                .map(|(other, ..)| (other.0, side_of(own, other.into())))
-                .collect();
-            events.write(CombatEvent::Step {
-                caster: active.caster,
-                spell: active.spell,
+            let at = single
+                .and_then(|unit| field.position(unit))
+                .unwrap_or(active.aim.point);
+            let area = step_area(def, step, &active.aim, strike.from, at);
+            let touched = field.touched(own, &area, single);
+            field.tell(CombatEvent::Step {
+                caster,
+                spell,
                 area,
-                from,
+                from: strike.from,
                 at: if step.shape == Shape::Unit {
                     at
                 } else {
                     area.origin
                 },
             });
-            for (target, side) in hits {
-                let Ok((_, _, _, _, mut health, mut statuses, shielded)) =
-                    characters.get_mut(target)
-                else {
-                    continue;
-                };
-                if side == Side::Hostile && (shielded || is_harmless) {
-                    continue;
-                }
-                let mut effects = step
-                    .effects
-                    .iter()
-                    .filter(|effect| effect.side == side)
-                    .peekable();
-                if effects.peek().is_none() {
-                    continue;
-                }
-                let mut blow = Blow {
-                    author: active.caster,
-                    target,
-                    side,
-                    lost: 0.0,
-                    restored: 0.0,
-                };
-                for effect in effects {
-                    let before = health.current;
-                    apply_effect(
-                        effect,
-                        &strike,
-                        target,
-                        &mut health,
-                        &mut statuses,
-                        &mut events,
-                    );
-                    blow.lost += (before - health.current).max(0.0);
-                    blow.restored += (health.current - before).max(0.0);
-                }
-                blows.write(blow);
-            }
+            let reached = field.hit(&strike, &area, &touched, step.effects);
+            action::hit(&mut field, &strike, spell, &reached);
         }
+        // Movement still needs the cast for contact on the last tick of a dash.
+        let contact = matches!(def.motion, Some(Motion::Dash { time, .. }) if active.elapsed < time)
+            && def.steps.iter().any(|step| step.shape == Shape::Contact);
         active.elapsed += time.delta_secs();
-        if active.next_step >= def.steps.len() {
-            commands.entity(entity).despawn();
-        }
-    }
-}
-
-/// Who strikes, how, and how hard at this moment.
-pub(super) struct Strike {
-    source: Entity,
-    pub(super) spell: SpellId,
-    statuses: Statuses,
-    power: f32,
-}
-
-fn apply_effect(
-    effect: &Effect,
-    strike: &Strike,
-    target: Entity,
-    health: &mut Health,
-    statuses: &mut Statuses,
-    events: &mut MessageWriter<CombatEvent>,
-) {
-    match effect.kind {
-        EffectKind::Damage(base) => {
-            let amount = damage_amount(base, strike.power, &strike.statuses, statuses);
-            health.current = (health.current - amount).max(0.0);
-            events.write(CombatEvent::Damaged {
-                source: strike.source,
-                spell: strike.spell,
-                target,
-                amount,
-            });
-        }
-        EffectKind::Heal(base) => {
-            // A character killed by the same step stays dead.
-            if health.current > 0.0 {
-                let amount = base * strike.power;
-                health.heal(amount);
-                events.write(CombatEvent::Healed { target, amount });
-            }
-        }
-        EffectKind::Apply(def) => {
-            if statuses.apply(def) {
-                events.write(CombatEvent::StatusApplied {
-                    target,
-                    status: def,
-                });
-            }
-        }
-        EffectKind::Cleanse => {
-            statuses.cleanse();
-            events.write(CombatEvent::Cleansed { target });
+        if active.next_step == def.steps.len() && active.elapsed >= def.channel && !contact {
+            field.commands().entity(entity).despawn();
         }
     }
 }

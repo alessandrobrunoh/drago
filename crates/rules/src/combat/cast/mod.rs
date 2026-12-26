@@ -5,6 +5,7 @@ mod channel;
 mod run;
 mod start;
 
+pub(crate) use channel::cancel_channel;
 pub(super) use channel::progress_channels;
 pub(super) use run::run_spells;
 pub(crate) use start::{follow_casts, follow_spells, tick_cooldowns};
