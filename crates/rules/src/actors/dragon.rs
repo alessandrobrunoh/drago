@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     combat::{
-        attack::{Arms, AutoAttack},
+        attack::AutoAttack,
         cast::{CastRequest, Casting, Channeling, Cooldowns},
         damage::{Dead, Health, Shielded},
         mana::Mana,
@@ -33,6 +33,9 @@ pub const ENRAGED_SPELLS: &[SpellId] = &[
 
 /// The dragon walks only in the middle of its arena.
 const ROAM: f32 = 7.0;
+/// Distance from its opponent at which it stops walking: within reach of its
+/// claw, which is shorter than its auto attack.
+const CLOSE: f32 = 2.8;
 const REPATH: f32 = 0.4;
 
 #[derive(Component, Debug, Default, Serialize, Deserialize)]
@@ -96,7 +99,6 @@ type DragonData<'w, 's> = Single<
         (Has<Casting>, Has<Channeling>),
         Has<Shielded>,
         &'static mut Mana,
-        &'static Arms,
         &'static mut AutoAttack,
         Option<&'static Shove>,
     ),
@@ -122,7 +124,6 @@ pub(super) fn think(
         (is_casting, is_channeling),
         is_shielded,
         mut mana,
-        arms,
         mut auto,
         shove,
     ) = dragon.into_inner();
@@ -182,8 +183,7 @@ pub(super) fn think(
     }
     if dragon.repath <= 0.0 {
         dragon.repath = REPATH;
-        let reach = arms.0.map_or(0.0, |attack| attack.range) + foe.radius;
-        if position.0.distance(foe.position) > reach {
+        if position.0.distance(foe.position) > CLOSE {
             let center = map.arena.center;
             let target = center + (foe.position - center).clamp_length_max(ROAM);
             mover.go_to(&map, position.0, target);
