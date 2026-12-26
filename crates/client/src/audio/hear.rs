@@ -13,7 +13,7 @@ use crate::{
         projectile::{flight, front},
         spells::{SpellId, StatusId},
     },
-    dungeons::Arriving,
+    dungeons::{Arriving, masquerade::Gaze},
     input::Notice,
     items::{
         catalog::{ItemId, Source},
@@ -23,7 +23,10 @@ use crate::{
     },
     mounts::Riding,
     online::LocalPlayer,
-    render::sprites::{Blow, Footstep, attack_of, is_big},
+    render::{
+        dungeons::FaceChanged,
+        sprites::{Blow, Footstep, attack_of, is_big},
+    },
     ui::{Pressed, inventory::InventoryWindow, settings::SettingsWindow},
     world::grid::{Ground, Map, Zone, tile_center},
 };
@@ -109,6 +112,9 @@ fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
         SpellId::Drain => (Sound::DarkHit, 0.55, 0.75),
         SpellId::Bile => (Sound::Burn, 0.7, 1.1),
         SpellId::Rupture => (Sound::Explosion, 0.9, 1.25),
+        SpellId::MirrorCut => (Sound::Swing, 0.9, 1.4),
+        SpellId::MirrorStep => (Sound::Frost, 0.8, 1.35),
+        SpellId::VainCurse => (Sound::DarkCast, 0.8, 0.85),
     }
 }
 
@@ -321,6 +327,31 @@ pub(super) fn hear_portals(
 ) {
     for at in &arriving {
         speaker.cue(Sound::MountCall, 0.6 * loudness(player.0, at.0), 0.7, 0.0);
+    }
+}
+
+/// The Faceless: it stares at somebody, then glass breaks each time that a face
+/// changes. Who is stared at hears it wherever they are.
+pub(super) fn hear_faces(
+    mut speaker: ResMut<Speaker>,
+    mut changes: MessageReader<FaceChanged>,
+    player: Single<(Entity, &Position), With<LocalPlayer>>,
+    stares: Query<(&Gaze, &Position), Changed<Gaze>>,
+) {
+    let (player, ear) = *player;
+    for (gaze, at) in &stares {
+        let near = if gaze.0 == player {
+            1.0
+        } else {
+            loudness(ear.0, at.0)
+        };
+        speaker.cue(Sound::Silence, 0.8 * near, 0.6, 0.0);
+        speaker.cue(Sound::Charge, 0.7 * near, 1.3, 0.3);
+    }
+    for change in changes.read() {
+        let near = loudness(ear.0, change.0);
+        speaker.cue(Sound::Shield, 0.9 * near, 1.5, 0.0);
+        speaker.cue(Sound::Frost, 0.8 * near, 1.6, 0.05);
     }
 }
 

@@ -1,26 +1,33 @@
 //! Cut-out rig. The grip and blade use the same local coordinates as the hands.
-use crate::{Point, dungeons::dead_dragon, paint::Canvas, palette::*};
+use crate::{
+    Point,
+    dungeons::{self, dead_dragon},
+    paint::Canvas,
+    palette::*,
+};
 use image::imageops;
 
-struct Pose {
-    d: usize,
-    f: usize,
-    hip: Point,
-    neck: Point,
-    feet: [Point; 2],
-    hands: [Point; 2],
-    wind: i32,
-    hair: i32,
-    blade: i32,
-    behind: bool,
+pub(crate) struct Pose {
+    /// Direction, from the front to the back.
+    pub(crate) d: usize,
+    /// Frame inside the direction.
+    pub(crate) f: usize,
+    pub(crate) hip: Point,
+    pub(crate) neck: Point,
+    pub(crate) feet: [Point; 2],
+    pub(crate) hands: [Point; 2],
+    pub(crate) wind: i32,
+    pub(crate) hair: i32,
+    pub(crate) blade: i32,
+    pub(crate) behind: bool,
 }
 
-fn add((x, y): Point, (u, v): Point) -> Point {
+pub(crate) fn add((x, y): Point, (u, v): Point) -> Point {
     (x + u, y + v)
 }
 
 impl Pose {
-    fn new(index: usize) -> Self {
+    pub(crate) fn new(index: usize) -> Self {
         let d = index / 49;
         let f = index % 49;
         let (sin, cos) = [(0, 10), (8, 6), (10, 0), (8, -6), (0, -10)][d];
@@ -295,7 +302,7 @@ impl Pose {
         }
     }
 
-    fn running(&self) -> bool {
+    pub(crate) fn running(&self) -> bool {
         (6..14).contains(&self.f)
     }
 
@@ -327,9 +334,24 @@ impl Pose {
 }
 
 /// Names in the game of who [`body`] draws. The dragon has its own image.
-/// Those from the fourth on have a body of their own, without a skeleton.
-pub const BODIES: [&str; 7] = [
-    "Player", "Goblin", "Archer", "Shaman", "Grub", "Leech", "Bloat",
+pub const BODIES: [&str; 14] = [
+    "Player",
+    "Goblin",
+    "Archer",
+    "Shaman",
+    // The parasites of the dead dragon, without a skeleton: see
+    // `dungeons/dead_dragon`.
+    "Grub",
+    "Leech",
+    "Bloat",
+    // The court of the masks: see `dungeons/masquerade.rs`.
+    "MaskedArcher",
+    "MaskedBlade",
+    "MaskedGuard",
+    "MaskedHealer",
+    "MaskedMage",
+    "Reflection",
+    "Faceless",
 ];
 /// Names in the game of what [`weapon`] draws.
 pub const WEAPONS: [&str; 6] = [
@@ -354,12 +376,15 @@ pub fn body(c: &mut Canvas, who: usize, index: usize) {
         _ => {}
     }
     let mut p = Pose::new(index);
-    p.adapt(who);
+    if who < 4 {
+        p.adapt(who);
+    }
     match who {
         0 => figure(c, &p, 0),
         1 => goblin(c, &p),
         2 => archer(c, &p),
-        _ => shaman(c, &p),
+        3 => shaman(c, &p),
+        _ => dungeons::body(c, &p, BODIES[who]),
     }
     p.fall(c);
 }
@@ -392,7 +417,7 @@ pub fn crafter(c: &mut Canvas, who: usize, index: usize) {
     }
 }
 
-fn figure(c: &mut Canvas, p: &Pose, who: usize) {
+pub(crate) fn figure(c: &mut Canvas, p: &Pose, who: usize) {
     scarf(c, p);
     for i in [1, 0] {
         let (x, y) = p.feet[i];
@@ -521,7 +546,7 @@ fn fist(c: &mut Canvas, (x, y): Point, who: usize) {
 }
 
 /// Paints a part with its own outline, so that it stands out from what is below.
-fn layer(c: &mut Canvas, draw: impl FnOnce(&mut Canvas)) {
+pub(crate) fn layer(c: &mut Canvas, draw: impl FnOnce(&mut Canvas)) {
     let mut part = Canvas::new((112, 112), c.anchor);
     draw(&mut part);
     part.outline(INK);
@@ -529,7 +554,7 @@ fn layer(c: &mut Canvas, draw: impl FnOnce(&mut Canvas)) {
 }
 
 /// Local coordinates of a held object, X along its length.
-fn turned((x, y): Point, angle: i32) -> impl Fn(i32, i32) -> Point {
+pub(crate) fn turned((x, y): Point, angle: i32) -> impl Fn(i32, i32) -> Point {
     let (s, k) = (angle as f32).to_radians().sin_cos();
     move |u, v| {
         (
@@ -1739,7 +1764,7 @@ fn caronte(c: &mut Canvas, p: &Pose) {
 }
 
 /// Trail of a swing that ends at the given angle.
-fn smear(c: &mut Canvas, p: &Pose, (x, y): Point, angle: i32, reach: i32, ramp: Ramp) {
+pub(crate) fn smear(c: &mut Canvas, p: &Pose, (x, y): Point, angle: i32, reach: i32, ramp: Ramp) {
     let (s, k) = (angle as f32).to_radians().sin_cos();
     let turn = if p.d == 0 { 1. } else { -1. };
     for (width, shade) in [(9, 1), (3, 2)] {

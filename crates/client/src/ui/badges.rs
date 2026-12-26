@@ -10,12 +10,13 @@ use super::{
 use crate::{
     actors::{ActorKind, Allegiance, Player, Stance, side_of},
     combat::{damage::Health, definition::Side, mana::Mana},
+    dungeons::masquerade::Guise,
     mounts::Riding,
     render::{
         DrawSet,
         atlas::{Atlas, Sheet},
         names::name_color,
-        sprites::portrait,
+        sprites::{look, portrait},
     },
     state::AppState,
 };
@@ -187,6 +188,7 @@ type Character = (
     &'static ActorKind,
     Allegiance,
     Option<&'static Player>,
+    Option<&'static Guise>,
     &'static Health,
     Option<&'static Mana>,
     Option<&'static Riding>,
@@ -235,10 +237,10 @@ fn show_faces(
         visibility.set_if_neq(shown(people.get(badge.0).is_some()));
     }
     for (face, mut node, mut image) in &mut faces {
-        let Some((kind, ..)) = people.get(face.0) else {
+        let Some((kind, _, _, guise, ..)) = people.get(face.0) else {
             continue;
         };
-        let portrait = portrait(*kind);
+        let portrait = portrait(look(*kind, guise));
         let corner = Vec2::splat(FACE / 2.0) - portrait.middle * portrait.zoom;
         let size = portrait.frame.size() * portrait.zoom;
         node.set_if_neq(Node {
@@ -262,11 +264,12 @@ fn write_names(people: Shown, mut names: Query<(&NameText, &mut Text, &mut TextC
         .get(Subject::Player)
         .map(|(_, me, ..)| Stance::from(me));
     for (name, mut text, mut color) in &mut names {
-        let Some((kind, stance, player, ..)) = people.get(name.0) else {
+        let Some((kind, stance, player, guise, ..)) = people.get(name.0) else {
             continue;
         };
-        let name = match player {
-            Some(player) if !player.name.is_empty() => &player.name,
+        let name = match (player, guise) {
+            (Some(player), _) if !player.name.is_empty() => &player.name,
+            (_, Some(guise)) => &guise.0,
             // Titles such as "the ashen one" do not fit.
             _ => kind.def().name.split(',').next().unwrap_or_default(),
         };

@@ -224,7 +224,9 @@ impl<'a> Patch<'a> {
             .filter(|(kind, _)| kind.floor == floor)
             .map(|(kind, blend)| {
                 // Tufts and pebbles over the line. Masonry is cut better.
-                let is_loose = kind.ground.is_some_and(|row| row != PAVED && row != CITY);
+                let is_loose = kind
+                    .ground
+                    .is_some_and(|row| row != PAVED && row != CITY && !dungeons::is_smooth(row));
                 let tuft = cell(MAP_SEED ^ 21, place.x.div_euclid(3), place.y.div_euclid(2));
                 let more = if is_loose { 0.1 * tuft } else { 0.05 };
                 (kind.ground, blend.at(inside) + more)

@@ -159,6 +159,31 @@ fn sheets() -> [(&'static str, Vec<Group>); 6] {
         (64, 104),
         dungeons::portal,
     )];
+    // How the Faceless steals a face.
+    dungeons.push(group(
+        "THIEF_MIRROR",
+        1,
+        8,
+        (48, 56),
+        (24, 28),
+        dungeons::masquerade::hand_mirror,
+    ));
+    dungeons.push(group(
+        "THIEF_SHARDS",
+        3,
+        8,
+        (16, 16),
+        (8, 8),
+        dungeons::masquerade::shard,
+    ));
+    dungeons.push(group(
+        "THIEF_BURST",
+        1,
+        8,
+        (96, 96),
+        (48, 48),
+        dungeons::masquerade::shatter,
+    ));
     dungeons.extend(dungeons::bosses().map(|boss| giant(boss.group, boss.paint)));
     // The beat of the heart of the dead dragon: the veins of the floor, for each
     // light and variant, and the crest of its wave.

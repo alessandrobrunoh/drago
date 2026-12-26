@@ -7,5 +7,6 @@ pub mod goblin;
 pub mod grub;
 pub mod heart;
 pub mod leech;
+pub mod masquerade;
 pub mod player;
 pub mod shaman;

@@ -3,9 +3,9 @@
 
 pub mod dead_dragon;
 mod lighthouse;
-mod masquerade;
+pub mod masquerade;
 
-use crate::{Painter, paint::Canvas, palette::*, scenery};
+use crate::{Painter, characters::Pose, paint::Canvas, palette::*, scenery};
 
 /// What a dungeon is made of. The last number is always the variant or the
 /// frame; the one before it says which picture.
@@ -67,6 +67,11 @@ pub fn bosses() -> impl Iterator<Item = &'static Boss> {
 
 pub fn is_boss(group: &str) -> bool {
     bosses().any(|boss| boss.group == group)
+}
+
+/// Who has the same movements as a player: see `characters::BODIES`.
+pub fn body(c: &mut Canvas, p: &Pose, name: &str) {
+    masquerade::body(c, p, name);
 }
 
 /// A quiet floor of one material, with a few marks.

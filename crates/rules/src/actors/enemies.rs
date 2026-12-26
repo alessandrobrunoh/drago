@@ -14,10 +14,11 @@ use crate::{
         damage::{Dead, Died, Health, Shielded},
         mana::Mana,
         shove::Shove,
+        spells::SpellId,
         status::Statuses,
     },
     config::CAMP_RESPAWN,
-    dungeons::{Boss, dead_dragon::Called},
+    dungeons::Boss,
     items::{
         drops::{GroundItem, loot},
         inventory::Item,
@@ -26,6 +27,7 @@ use crate::{
     world::{
         chunks::{ActiveChunks, ChunkChanged},
         grid::{Map, chunk_of, tile_center, tile_of},
+        pathfinding::is_line_clear,
         random::Rng,
     },
 };
@@ -36,6 +38,8 @@ const SIGHT: f32 = 7.5;
 const LEASH: f32 = 15.0;
 /// Seconds between two changes of path.
 const REPATH: f32 = 0.35;
+/// Seconds between two steps away from a foe.
+const STEP_BACK: f32 = 2.2;
 /// Pause after each spell.
 const PAUSE: f32 = 0.6;
 /// Seconds the body stays on the ground.
@@ -64,6 +68,30 @@ impl Minion {
         }
     }
 }
+
+/// How an enemy fights when it is not like the others of its kind. The module of
+/// its dungeon decides, and [`think`] follows.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct Tactics {
+    /// Instead of the spells of its kind.
+    pub spells: Option<Vec<SpellId>>,
+    /// It steps back from who comes closer than this.
+    pub distance: f32,
+    /// The companion it protects: it goes for who is nearest to there.
+    pub ward: Option<Vec2>,
+    /// A companion is fighting: it sees as far as if it was hurt.
+    pub is_alarmed: bool,
+    /// It has something else to do, and does not fight.
+    pub is_busy: bool,
+}
+
+/// Called by a boss during its fight. It leaves nothing behind.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct Called;
+
+/// Seconds left to an enemy that goes away on its own.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct Fleeting(pub f32);
 
 /// Time since death, to remove the body after its animation.
 #[derive(Component, Debug, Default)]
@@ -160,10 +188,25 @@ type Thinking<'w, 's> = Query<
         &'static mut Mana,
         (&'static Arms, &'static mut AutoAttack),
         Option<&'static Shove>,
-        (Has<Casting>, Has<Channeling>),
+        (Has<Casting>, Has<Channeling>, Option<&'static Tactics>),
     ),
     (Without<Dead>, Without<Player>, Without<Shielded>),
 >;
+
+/// A free place away from a foe that is too close, straight back or a little to
+/// the side.
+fn step_back(map: &Map, from: Vec2, foe: Vec2, home: Vec2) -> Option<Vec2> {
+    const STEP: f32 = 2.5;
+    let away = (from - foe).try_normalize().unwrap_or(Vec2::X);
+    [0.0, 0.6, -0.6, 1.2, -1.2]
+        .into_iter()
+        .map(|turn: f32| from + Vec2::from_angle(turn).rotate(away) * STEP)
+        .find(|spot| {
+            spot.distance(home) < LEASH * 0.7
+                && map.is_walkable(tile_of(*spot))
+                && is_line_clear(map, from, *spot)
+        })
+}
 
 pub(super) fn think(
     time: Res<Time>,
@@ -192,16 +235,18 @@ pub(super) fn think(
         mut mana,
         (arms, mut auto),
         shove,
-        (casting, channeling),
+        (casting, channeling, tactics),
     ) in &mut minions
     {
         minion.repath -= time.delta_secs();
         minion.pause -= time.delta_secs();
-        if casting || channeling || statuses.is_stunned() {
+        let is_busy = tactics.is_some_and(|tactics| tactics.is_busy);
+        if casting || channeling || is_busy || statuses.is_stunned() {
             continue;
         }
         let from_home = position.0.distance(minion.home);
-        let sight = if health.current < health.max {
+        let is_alarmed = tactics.is_some_and(|tactics| tactics.is_alarmed);
+        let sight = if is_alarmed || health.current < health.max {
             LEASH
         } else {
             SIGHT
@@ -210,7 +255,9 @@ pub(super) fn think(
             .taunted_by()
             .and_then(|who| players.iter().find(|p| p.entity == who).copied())
             .or_else(|| {
-                nearest(position.0, &players).filter(|p| position.0.distance(p.position) < sight)
+                let near = tactics.and_then(|tactics| tactics.ward);
+                nearest(near.unwrap_or(position.0), &players)
+                    .filter(|p| position.0.distance(p.position) < sight)
             })
             // Enemies do not enter the city, not even after someone who is out.
             .filter(|_| !minion.is_returning && from_home <= LEASH && !map.is_safe(position.0));
@@ -237,7 +284,9 @@ pub(super) fn think(
         };
         auto.target = Some(foe.entity);
         let gap = position.0.distance(foe.position);
-        let spells = kind.def().spells;
+        let spells = tactics
+            .and_then(|tactics| tactics.spells.as_deref())
+            .unwrap_or(kind.def().spells);
         let ready = Readiness {
             cooldowns,
             mana: &mana,
@@ -255,6 +304,18 @@ pub(super) fn think(
             });
             minion.pause = spell.def().cast_time + spell.def().channel + PAUSE;
             continue;
+        }
+        if tactics.is_some_and(|tactics| gap < tactics.distance) {
+            if minion.repath > 0.0 {
+                if mover.is_moving() {
+                    continue;
+                }
+                // Between two steps back it stands and strikes.
+            } else if let Some(spot) = step_back(&map, position.0, foe.position, minion.home) {
+                minion.repath = STEP_BACK;
+                mover.go_to(&map, position.0, spot);
+                continue;
+            }
         }
         let wanted = arms.0.map_or(1.5, |attack| attack.range);
         // At the foot of a cliff it looks for the stairs instead of waiting.

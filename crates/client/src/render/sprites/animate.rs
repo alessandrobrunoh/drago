@@ -8,7 +8,7 @@ use drago_rules::gathering::Gathering;
 use super::{
     Blow, Footstep, IDLE_FRAME,
     clips::{Body, MOUNT_VIEW, STRIKE_FRAME, STRIKE_HOLD, attack, clips, gather, strike},
-    frame_of, is_big, sector, sheet_of, view,
+    frame_of, is_big, look, sector, sheet_of, view,
 };
 use crate::{
     actors::{ActorKind, Facing, Position},
@@ -20,6 +20,7 @@ use crate::{
         shove::Shove,
         spells::SpellId,
     },
+    dungeons::masquerade::Guise,
     input::Pointer,
     items::inventory::Held,
     mounts::Riding,
@@ -173,7 +174,11 @@ type Animated<'w, 's> = Query<
         &'static mut Sprite,
         &'static mut Anchor,
         &'static mut Transform,
-        (Option<&'static Casting>, Option<&'static Gathering>),
+        (
+            Option<&'static Casting>,
+            Option<&'static Gathering>,
+            Option<&'static Guise>,
+        ),
         Option<&'static Channeling>,
         Option<&'static Shove>,
         Has<Dead>,
@@ -202,7 +207,7 @@ pub(super) fn animate(
         mut sprite,
         mut anchor,
         mut transform,
-        (casting, gathering),
+        (casting, gathering, guise),
         channel,
         shove,
         dead,
@@ -262,7 +267,10 @@ pub(super) fn animate(
         let (view, flip_x) = view(visual.sector);
         let (sheet, frame) = match mounted {
             Some(strip) => (Sheet::Mounts, &strip[view * MOUNT_VIEW + visual.frame]),
-            None => (sheet_of(*kind), frame_of(*kind, view, visual.frame)),
+            None => {
+                let body = look(*kind, guise);
+                (sheet_of(body), frame_of(body, view, visual.frame))
+            }
         };
         set_sheet(&mut sprite, &atlas, sheet);
         set_frame(&mut sprite, &mut anchor, frame, flip_x);

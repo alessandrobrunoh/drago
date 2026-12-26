@@ -23,6 +23,7 @@ use super::{
 use crate::{
     actors::ActorKind,
     combat::definition::AttackDef,
+    dungeons::masquerade::Guise,
     items::{catalog::ItemId, inventory::Held},
     mounts::Riding,
     net::Online,
@@ -130,8 +131,37 @@ pub fn height(kind: ActorKind, is_riding: bool) -> f32 {
         _ if is_riding => 52.0,
         ActorKind::Grub => 20.0,
         ActorKind::Leech => 38.0,
+        ActorKind::Faceless => 50.0,
         _ => 34.0,
     }
+}
+
+/// Whose body is drawn. Who wears the face of a player has that of a player,
+/// with a mask on it.
+pub(crate) fn look(kind: ActorKind, guise: Option<&Guise>) -> ActorKind {
+    if guise.is_some() {
+        ActorKind::Reflection
+    } else {
+        kind
+    }
+}
+
+/// Whether it can hold the weapons of the players: see [`Held`].
+fn holds_weapons(kind: ActorKind) -> bool {
+    kind == ActorKind::Player || kind == ActorKind::Faceless || is_masked(kind)
+}
+
+/// Whether it always looks like a player.
+fn is_masked(kind: ActorKind) -> bool {
+    matches!(
+        kind,
+        ActorKind::MaskedArcher
+            | ActorKind::MaskedBlade
+            | ActorKind::MaskedGuard
+            | ActorKind::MaskedHealer
+            | ActorKind::MaskedMage
+            | ActorKind::Reflection
+    )
 }
 
 /// Pixels from the middle of a character to its sides.
@@ -140,6 +170,7 @@ pub fn half_width(kind: ActorKind, is_riding: bool) -> f32 {
         _ if is_big(kind) => 39.0,
         _ if is_riding => 16.0,
         ActorKind::Grub | ActorKind::Bloat => 13.0,
+        ActorKind::Faceless => 11.0,
         _ => 8.0,
     }
 }
@@ -178,6 +209,13 @@ pub fn portrait(kind: ActorKind) -> Portrait {
         ActorKind::Grub => (3.0, 9.0),
         ActorKind::Heart => (1.0, 38.0),
         ActorKind::Leech => (2.0, 28.0),
+        ActorKind::MaskedArcher
+        | ActorKind::MaskedBlade
+        | ActorKind::MaskedGuard
+        | ActorKind::MaskedHealer
+        | ActorKind::MaskedMage
+        | ActorKind::Reflection => (3.0, 24.0),
+        ActorKind::Faceless => (3.0, 38.0),
     };
     // Standing, seen from the front.
     let frame = frame_of(kind, 0, 0);

@@ -10,7 +10,11 @@ use bevy::prelude::*;
 use super::{Belongs, Boss, Inside};
 use crate::{
     GameSet,
-    actors::{Actor, ActorKind, Player, Position, enemies::Minion, movement},
+    actors::{
+        Actor, ActorKind, Player, Position,
+        enemies::{Called, Minion},
+        movement,
+    },
     combat::{
         cast::{Aim, CastRequest, Casting, CombatEvent},
         damage::{Dead, Died, Health, Shielded},
@@ -68,11 +72,6 @@ impl Default for Pulse {
 pub fn rhythm(health: f32) -> f32 {
     FRANTIC.lerp(CALM, health.clamp(0.0, 1.0))
 }
-
-/// Called by the boss during its fight. It leaves nothing, and goes away with
-/// who called it.
-#[derive(Component, Clone, Copy, Debug)]
-pub struct Called;
 
 pub(super) fn build(app: &mut App) {
     app.add_systems(

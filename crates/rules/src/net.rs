@@ -31,7 +31,10 @@ use crate::{
         status::{self, Statuses},
     },
     config::STEPS_PER_UPDATE,
-    dungeons::{Arriving, Boss, Closing, Dungeon, Fixture, Using, copies, doors},
+    dungeons::{
+        Arriving, Boss, Closing, Dungeon, Fixture, Using, copies, doors,
+        masquerade::{Gaze, Guise},
+    },
     gathering::{self, Deposit, Gathering},
     items::{
         chest::{AtChest, Chest, DungeonChest},
@@ -169,6 +172,8 @@ impl Plugin for NetPlugin {
             .replicate::<Dungeon>()
             .replicate::<Closing>()
             .replicate::<DungeonChest>()
+            .replicate::<Guise>()
+            .replicate::<Gaze>()
             .add_visibility_filter::<Controller>()
             .add_visibility_filter::<Spot>()
             .add_mapped_client_message::<PlayerCommand>(Channel::Ordered)

@@ -65,5 +65,16 @@ pub struct Cursed {}
 #[debuff(key = "staggered", name = "Sbilanciato", duration = 2.5, speed = -0.35)]
 pub struct Staggered {}
 
+/// The Faceless has just lost the face it had stolen.
+#[debuff(
+    key = "unmasked",
+    name = "Smascherato",
+    duration = 4.0,
+    taken = 0.4,
+    speed = -0.3,
+    cleansable = false
+)]
+pub struct Unmasked {}
+
 #[debuff(key = "terrified", name = "Atterrito", duration = 6.0, taken = 0.25)]
 pub struct Terrified {}
