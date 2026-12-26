@@ -2,6 +2,8 @@
 //! follow what happened and never decide it.
 
 mod ambient;
+// Dawn.
+mod dawn;
 mod live;
 mod motion;
 mod numbers;

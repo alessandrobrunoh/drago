@@ -141,6 +141,10 @@ pub(super) fn show_steps(
             stage.burst(look, target + chest, 5, 65.0);
             continue;
         }
+        // Dawn.
+        if super::dawn::step(&mut stage, spell, &area, target) {
+            continue;
+        }
         // The persistent picture already covers each tick, including empty ones.
         if def.is_channelled()
             || matches!(

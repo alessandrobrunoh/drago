@@ -34,7 +34,7 @@ pub(super) struct Picture {
 }
 
 impl Picture {
-    fn new(frame: &'static Frame, at: Vec2, layer: f32, scale: f32) -> Self {
+    pub(super) fn new(frame: &'static Frame, at: Vec2, layer: f32, scale: f32) -> Self {
         Self {
             frame,
             transform: Transform::from_translation(at.extend(layer)).with_scale(Vec3::splat(scale)),
@@ -128,6 +128,13 @@ pub(super) fn ground(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpel
     let center = active.aim.point;
     let layer = LAYER_GROUND_SIGNAL + 1.0;
     match (active.spell, step.shape) {
+        // Dawn.
+        (SpellId::WinterBreath, Shape::Cone { length, angle }) => {
+            super::dawn::breath(map, pictures, caster, direction, time, length, angle);
+        }
+        (SpellId::Spire, _) => {
+            super::dawn::fall(pictures, map.to_screen(center), step.at - time);
+        }
         (SpellId::FireWall, Shape::Wall { length, .. }) => {
             let across = direction.perp() * length;
             for i in 0..16 {

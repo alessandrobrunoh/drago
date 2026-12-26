@@ -106,6 +106,9 @@ pub(super) fn strike(body: Body, spell: SpellId) -> Strike {
         (_, SpellId::Charge | SpellId::Thrust) => Strike::new(21..27, 3, 1),
         (_, SpellId::Dodge) => Strike::new(6..14, 1, 7),
         (_, SpellId::HeavyBlow | SpellId::Stomp) => Strike::new(14..21, 3, 1),
+        // Dawn.
+        (_, SpellId::Reflection | SpellId::FirstSong) => Strike::new(68..75, 4, 1),
+        (_, SpellId::WinterBreath) => Strike::new(21..27, 3, 2),
         _ => attack(body, spell.def().look),
     }
 }

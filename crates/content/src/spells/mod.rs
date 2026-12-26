@@ -13,3 +13,6 @@ pub mod holy_staff;
 pub mod mace;
 pub mod shoes;
 pub mod sword;
+
+// Dawn.
+pub mod frost_staff;

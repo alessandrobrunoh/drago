@@ -9,7 +9,7 @@ use drago_content::{
 
 /// First tier of the items in the saved games, with their place. The other two
 /// tiers have the same key with `_2` and `_3`.
-const PUBLISHED: [(&str, &str); 18] = [
+const PUBLISHED: [(&str, &str); 23] = [
     ("sword", "weapon"),
     ("bow", "weapon"),
     ("holy_staff", "weapon"),
@@ -28,6 +28,12 @@ const PUBLISHED: [(&str, &str); 18] = [
     ("axe", "tool"),
     ("mallet", "tool"),
     ("pickaxe", "tool"),
+    // Dawn.
+    ("frost_staff", "weapon"),
+    ("icicle", "weapon"),
+    ("winter_mirror", "weapon"),
+    ("dawn_chime", "weapon"),
+    ("reliquary", "weapon"),
 ];
 
 /// Animals in the saved games. They have no tiers.
@@ -51,7 +57,7 @@ const MATERIALS: [&str; 10] = [
 /// Spells that a player can choose: their keys are saved with the items. One
 /// that is gone is replaced by the first of its group, so its key must not come
 /// back with another meaning.
-const CHOSEN: [&str; 53] = [
+const CHOSEN: [&str; 62] = [
     "adrenaline",
     "arcane_shield",
     "arrow_rain",
@@ -105,6 +111,16 @@ const CHOSEN: [&str; 53] = [
     "war_cry",
     "whirlwind",
     "wing_beat",
+    // Dawn.
+    "avalanche",
+    "first_song",
+    "ice_shard",
+    "ice_sheet",
+    "reflection",
+    "rime",
+    "spire",
+    "vow",
+    "winter_breath",
 ];
 
 #[test]

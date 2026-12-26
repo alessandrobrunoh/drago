@@ -219,6 +219,9 @@ pub(super) fn flight_frames(look: Look, way: Vec2) -> &'static [Frame] {
 }
 
 pub(super) fn orb(look: Look) -> &'static [Frame] {
+    if look == Look::Frost {
+        return &frames::SPARKS[Look::Frost as usize];
+    }
     &frames::ORBS[match look {
         Look::Dark => 1,
         Look::Fire => 2,
