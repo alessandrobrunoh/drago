@@ -1,5 +1,5 @@
 //! Icons of the spells drawn with brushes. Each fills the cell from 1 to 16.
-use crate::{Point, paint::Canvas, palette::*};
+use crate::{Point, dungeons::dead_dragon::signs, paint::Canvas, palette::*};
 use std::f32::consts::TAU;
 
 type Draw = fn(&mut Canvas);
@@ -40,6 +40,13 @@ pub const DRAWN: &[(&str, Draw)] = &[
     ("LightStep", light_step),
     ("Dodge", dodge),
     ("Tailwind", tailwind),
+    ("Heartbeat", signs::heartbeat),
+    ("Embers", signs::embers),
+    ("Pounce", signs::pounce),
+    ("Grasp", signs::grasp),
+    ("Drain", signs::drain),
+    ("Bile", signs::bile),
+    ("Rupture", signs::rupture),
 ];
 
 /// The field stays clear along the rim, like in the stamped icons.

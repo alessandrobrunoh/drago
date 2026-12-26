@@ -34,7 +34,9 @@ l'indice è `direzione * 49 + fotogramma`, a partire da zero.
   tunica verde acqua, mani vuote; 1 goblin verde con lunghe orecchie, bandana
   rossa e clava; 2 arciere scheletro con cappuccio blu, occhi luminosi e arco;
   3 sciamano in veste viola con orlo d'oro, maschera d'osso, piume e bastone
-  con teschio.
+  con teschio; 4 larva color avorio con testa bruna, tenaglie e braci nel
+  ventre; 5 sanguisuga verde acqua, ritta sulla coda, con bocca rotonda piena di
+  denti; 6 vescica viola su sei zampe, gonfia di bile ardente, che da 42 scoppia.
 * `WEAPONS`: 0 spada, 1 arco, 2 bastone sacro, 3 lancia del drago color brace,
   4 bastone di fuoco con fiamma fra due punte, 5 mazza a coste d'acciaio.
   Ripetere le sei strisce per tier: finiture in bronzo, acciaio, oro.
@@ -181,6 +183,12 @@ di `DungeonId`: drago morto, faro, maschere.
   dungeon il portale nel mondo aperto, poi quello per uscire.
 * Un gruppo per ogni boss grande quanto Vharok, con celle, direzioni e
   fotogrammi di `dragon.png`.
+* `HEART`: il cuore della madre di Vharok, uguale da ogni lato. Muscolo rosso con
+  crepe di brace, vasi recisi in alto e radici a terra. Da 21 a 25 si gonfia e si
+  accende, a 26 dà il battito.
+* `VEINS`: rombi 48×24, base (24, 12), quattro luci per quattro varianti. Vene del
+  pavimento prima del battito: attraversano i lati del rombo sempre a metà.
+* `CREST`: 6 fotogrammi 40×48 in ciclo, base (20, 42). Una fiamma dell'onda.
 
 ## Sostituire una striscia
 

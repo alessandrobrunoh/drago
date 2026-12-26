@@ -86,7 +86,11 @@ fn links(pictures: &mut Vec<Picture>, from: Vec2, to: Vec2) {
 fn rain(map: &Map, pictures: &mut Vec<Picture>, spell: SpellId, aim: &LockedAim, elapsed: f32) {
     let count = match spell {
         SpellId::ArrowRain => 8,
-        SpellId::SkyArrow | SpellId::Meteor | SpellId::MeteorRain => 1,
+        SpellId::SkyArrow
+        | SpellId::Meteor
+        | SpellId::MeteorRain
+        | SpellId::Embers
+        | SpellId::Bile => 1,
         _ => return,
     };
     let def = spell.def();
@@ -164,6 +168,18 @@ pub(super) fn ground(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpel
                 let at = place + Vec2::Y * (15.0 - 9.0 * part);
                 let frame = &frames::FLAMES[0][(part * 6.0) as usize];
                 pictures.push(Picture::new(frame, at, LAYER_EFFECT, 0.7 + part));
+            }
+        }
+        // What it drinks goes from the prey to its mouth.
+        (SpellId::Drain, Shape::Cone { length, angle }) => {
+            for i in 0..14 {
+                let part = 1.0 - (time * 2.2 + i as f32 / 14.0).fract();
+                let turn = ((i * 3 % 7) as f32 / 6.0 - 0.5) * angle.to_radians() * part;
+                let way = Vec2::from_angle(turn).rotate(direction);
+                let place = map.to_screen(caster + way * length * part);
+                let at = place + Vec2::Y * (20.0 - 8.0 * part);
+                let frame = &frames::SPARKS[Look::Dark as usize][i % 3];
+                pictures.push(Picture::new(frame, at, LAYER_EFFECT, 1.0));
             }
         }
         (SpellId::Earthquake, Shape::Circle { radius }) if def.is_channelled() => {

@@ -1,7 +1,7 @@
 //! Pictures of the dungeons, one module for each. Every dungeon has the same
 //! kinds of pictures, listed in [`Look`], and maybe a boss of its own.
 
-mod dead_dragon;
+pub mod dead_dragon;
 mod lighthouse;
 mod masquerade;
 

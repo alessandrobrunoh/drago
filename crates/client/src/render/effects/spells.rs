@@ -136,7 +136,8 @@ pub(super) fn show_steps(
         let source = stage.map.to_screen(from);
         let target = stage.map.to_screen(at);
         let chest = Vec2::new(0.0, FLIGHT_HEIGHT);
-        if projectile::flight(def).is_some() {
+        // Whoever a wave reaches is told on its own, as with projectiles.
+        if projectile::flight(def).is_some() || projectile::front(def, 0.0).is_some() {
             stage.hit(look, target + chest, 0.0);
             stage.burst(look, target + chest, 5, 65.0);
             continue;
@@ -236,7 +237,7 @@ pub(super) fn show_steps(
             SpellId::Roar => shake.add(1.0),
             SpellId::FireBreath => shake.add(0.4),
             SpellId::Flame | SpellId::WingBeat => shake.add(0.2),
-            SpellId::StunningBlow => shake.add(0.5),
+            SpellId::StunningBlow | SpellId::Rupture => shake.add(0.5),
             _ => {}
         }
     }

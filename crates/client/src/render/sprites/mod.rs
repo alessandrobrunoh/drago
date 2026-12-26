@@ -128,6 +128,8 @@ pub fn height(kind: ActorKind, is_riding: bool) -> f32 {
     match kind {
         _ if is_big(kind) => 72.0,
         _ if is_riding => 52.0,
+        ActorKind::Grub => 20.0,
+        ActorKind::Leech => 38.0,
         _ => 34.0,
     }
 }
@@ -137,6 +139,7 @@ pub fn half_width(kind: ActorKind, is_riding: bool) -> f32 {
     match kind {
         _ if is_big(kind) => 39.0,
         _ if is_riding => 16.0,
+        ActorKind::Grub | ActorKind::Bloat => 13.0,
         _ => 8.0,
     }
 }
@@ -171,6 +174,10 @@ pub fn portrait(kind: ActorKind) -> Portrait {
         ActorKind::Player => (3.0, 24.0),
         ActorKind::Goblin => (3.0, 20.0),
         ActorKind::Archer | ActorKind::Shaman => (3.0, 22.0),
+        ActorKind::Bloat => (2.0, 16.0),
+        ActorKind::Grub => (3.0, 9.0),
+        ActorKind::Heart => (1.0, 38.0),
+        ActorKind::Leech => (2.0, 28.0),
     };
     // Standing, seen from the front.
     let frame = frame_of(kind, 0, 0);

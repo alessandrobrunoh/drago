@@ -1,5 +1,5 @@
 //! Cut-out rig. The grip and blade use the same local coordinates as the hands.
-use crate::{Point, paint::Canvas, palette::*};
+use crate::{Point, dungeons::dead_dragon, paint::Canvas, palette::*};
 use image::imageops;
 
 struct Pose {
@@ -327,7 +327,10 @@ impl Pose {
 }
 
 /// Names in the game of who [`body`] draws. The dragon has its own image.
-pub const BODIES: [&str; 4] = ["Player", "Goblin", "Archer", "Shaman"];
+/// Those from the fourth on have a body of their own, without a skeleton.
+pub const BODIES: [&str; 7] = [
+    "Player", "Goblin", "Archer", "Shaman", "Grub", "Leech", "Bloat",
+];
 /// Names in the game of what [`weapon`] draws.
 pub const WEAPONS: [&str; 6] = [
     "Sword",
@@ -344,6 +347,12 @@ pub const TOOLS: [&str; 3] = ["Axe", "Mallet", "Pickaxe"];
 pub const CRAFTERS: [&str; 3] = ["Crafter", "FreeCrafter", "DungeonGuide"];
 
 pub fn body(c: &mut Canvas, who: usize, index: usize) {
+    match BODIES[who] {
+        "Grub" => return dead_dragon::grub::paint(c, index),
+        "Leech" => return dead_dragon::leech::paint(c, index),
+        "Bloat" => return dead_dragon::bloat::paint(c, index),
+        _ => {}
+    }
     let mut p = Pose::new(index);
     p.adapt(who);
     match who {

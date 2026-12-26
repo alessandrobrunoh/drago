@@ -22,6 +22,7 @@ mod rock;
 mod scenery;
 mod spells;
 
+use dungeons::dead_dragon::signs;
 use paint::Canvas;
 
 type Point = (i32, i32);
@@ -159,6 +160,12 @@ fn sheets() -> [(&'static str, Vec<Group>); 6] {
         dungeons::portal,
     )];
     dungeons.extend(dungeons::bosses().map(|boss| giant(boss.group, boss.paint)));
+    // The beat of the heart of the dead dragon: the veins of the floor, for each
+    // light and variant, and the crest of its wave.
+    dungeons.extend([
+        group("VEINS", signs::LIGHTS, 4, (48, 24), (24, 12), signs::veins),
+        group("CREST", 1, signs::CREST, (40, 48), (20, 42), signs::crest),
+    ]);
     [
         (
             "characters.png",

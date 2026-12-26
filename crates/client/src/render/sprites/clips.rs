@@ -100,6 +100,8 @@ pub(super) fn strike(body: Body, spell: SpellId) -> Strike {
         (Body::Rider, SpellId::Flame) => Strike::new(36..45, 5, 3),
         (Body::Rider, _) => attack(body, spell.def().look),
         (Body::Dragon, SpellId::FireBreath) => Strike::new(21..30, 5, 3),
+        // The heart swells, then gives everything back at once.
+        (Body::Dragon, SpellId::Heartbeat) => Strike::new(21..30, 5, 1),
         (Body::Dragon, SpellId::TailSweep) => Strike::new(30..38, 4, 1),
         (Body::Dragon, _) => attack(body, spell.def().look),
         // The spear is pointed forward to breathe fire.

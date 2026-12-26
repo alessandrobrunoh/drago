@@ -10,7 +10,7 @@ use crate::{
         damage::Dead,
         definition::Look,
         effects::Cause,
-        projectile::flight,
+        projectile::{flight, front},
         spells::{SpellId, StatusId},
     },
     dungeons::Arriving,
@@ -102,13 +102,27 @@ fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
         SpellId::TailSweep => (Sound::Slam, 1.0, 1.0),
         SpellId::MeteorRain => (Sound::Explosion, 0.9, 1.0),
         SpellId::Roar => (Sound::Roar, 1.0, 1.0),
+        SpellId::Heartbeat => (Sound::Explosion, 1.0, 0.65),
+        SpellId::Embers => (Sound::Burn, 0.7, 0.8),
+        SpellId::Pounce => (Sound::Dash, 0.6, 1.3),
+        SpellId::Grasp => (Sound::Chain, 0.6, 0.7),
+        SpellId::Drain => (Sound::DarkHit, 0.55, 0.75),
+        SpellId::Bile => (Sound::Burn, 0.7, 1.1),
+        SpellId::Rupture => (Sound::Explosion, 0.9, 1.25),
     }
 }
 
+/// The two knocks of a heart that is about to beat: volume, speed and delay.
+const KNOCKS: [(f32, f32, f32); 2] = [(1.0, 0.75, 0.0), (0.8, 0.6, 0.28)];
+
 fn on_release(spell: SpellId) -> bool {
-    // A projectile may miss or hit several times. Walls pulse every 0.1 s.
+    // A projectile or a wave may miss or hit several times. Walls pulse every
+    // 0.1 s.
     let def = spell.def();
-    flight(def).is_some() || def.motion.is_some() || spell == SpellId::FireWall
+    flight(def).is_some()
+        || front(def, 0.0).is_some()
+        || def.motion.is_some()
+        || spell == SpellId::FireWall
 }
 
 fn attack_sound(look: Look) -> (Sound, f32, f32) {
@@ -158,6 +172,12 @@ pub(super) fn hear_combat(
     };
     for (casting, at) in &casts {
         let def = casting.spell.def();
+        if casting.spell == SpellId::Heartbeat {
+            let near = loudness(ear.0, at.0);
+            for (volume, speed, delay) in KNOCKS {
+                speaker.cue(Sound::DragonStep, volume * near, speed, delay);
+            }
+        }
         if def.cast_time >= LONG_CAST {
             speaker.cue(Sound::Charge, 0.7 * loudness(ear.0, at.0), 1.0, 0.0);
         }

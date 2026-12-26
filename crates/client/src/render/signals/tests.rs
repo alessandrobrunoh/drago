@@ -117,6 +117,8 @@ fn warnings_match_every_spell() {
                     });
                 }
             }
+            // It is drawn by who knows what shelters from it.
+            Delivery::Wave { .. } => {}
             Delivery::Area => {
                 for step in def.steps {
                     let mut area = step_area(def, step, &aim, from, point);

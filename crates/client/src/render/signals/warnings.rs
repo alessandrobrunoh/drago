@@ -197,7 +197,9 @@ impl Coming<'_> {
             (!is_casting).then_some(self.elapsed),
             |area| add(area, 0.0),
         );
-        if projectile::flight(self.def).is_some() {
+        // A wave lights the ground on its own, without what is sheltered from it:
+        // see `render/dungeons/dead_dragon.rs`.
+        if projectile::flight(self.def).is_some() || projectile::front(self.def, 0.0).is_some() {
             return;
         }
         let mut seen: Vec<Area> = Vec::new();
