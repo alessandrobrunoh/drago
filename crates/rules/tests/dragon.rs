@@ -57,8 +57,10 @@ fn the_chest_opens_only_after_the_death_animation() {
     let chest = game.resource::<Chest>();
     assert!(chest.is_unlocked);
     let items: Vec<ItemId> = chest.items.iter().flatten().map(|item| item.id).collect();
-    assert_eq!(items.len(), 3);
     assert_eq!(items[0], ItemId::DragonSpear);
+    // After the two pieces, a cub is there only sometimes.
+    let is_right = matches!(items[3..], [] | [ItemId::VharokCub]);
+    assert!(is_right, "{items:?}");
 }
 
 #[test]

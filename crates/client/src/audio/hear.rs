@@ -56,6 +56,9 @@ fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
         SpellId::Sprint => (Sound::Dash, 0.8, 1.0),
         SpellId::FrostField => (Sound::Frost, 0.9, 1.0),
         SpellId::Curse => (Sound::DarkCast, 0.7, 1.0),
+        SpellId::CubClaw => (Sound::Claw, 0.7, 1.25),
+        SpellId::WingBeat => (Sound::Whirl, 0.8, 0.8),
+        SpellId::Flame => (Sound::Fire, 0.7, 1.2),
         SpellId::TailSweep => (Sound::Slam, 1.0, 1.0),
         SpellId::MeteorRain => (Sound::Explosion, 0.9, 1.0),
         SpellId::Roar => (Sound::Roar, 1.0, 1.0),
@@ -129,8 +132,14 @@ pub(super) fn hear_steps(
             speaker.cue(Sound::DragonStep, 0.8 * near, 1.0, 0.0);
             continue;
         }
-        if step.animal == Some(ItemId::Horse) {
-            speaker.cue(Sound::Hoof, 0.42 * near, 1.0, 0.0);
+        // The paws of the wolf sound like feet.
+        let animal = match step.animal {
+            Some(ItemId::Horse) => Some((Sound::Hoof, 0.42, 1.0)),
+            Some(ItemId::VharokCub) => Some((Sound::DragonStep, 0.3, 1.4)),
+            _ => None,
+        };
+        if let Some((sound, volume, speed)) = animal {
+            speaker.cue(sound, volume * near, speed, 0.0);
             continue;
         }
         let is_hard = map.tile_at(step.at).is_some_and(|tile| {

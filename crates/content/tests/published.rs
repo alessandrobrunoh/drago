@@ -8,7 +8,7 @@ use drago_content::{
 
 /// Items in the saved games, with the spells to choose from in order: the
 /// choice is saved as a place in that list. A new item goes at the end.
-const PUBLISHED: [(&str, &str, &[&str]); 12] = [
+const PUBLISHED: [(&str, &str, &[&str]); 13] = [
     ("sword", "weapon", &[]),
     ("bow", "weapon", &[]),
     ("holy_staff", "weapon", &[]),
@@ -21,6 +21,7 @@ const PUBLISHED: [(&str, &str, &[&str]); 12] = [
     ("plate_boots", "shoes", &["sprint", "frost_field"]),
     ("horse", "mount", &[]),
     ("frost_wolf", "mount", &[]),
+    ("vharok_cub", "mount", &[]),
 ];
 
 #[test]

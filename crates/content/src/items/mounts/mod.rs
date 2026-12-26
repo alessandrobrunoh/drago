@@ -2,3 +2,4 @@
 
 pub mod frost_wolf;
 pub mod horse;
+pub mod vharok_cub;

@@ -193,7 +193,7 @@ pub(super) fn arrow_frame(way: Vec2) -> usize {
 
 /// The six frames of a swing towards a direction on the ground.
 pub(super) fn swing(spell: SpellId, direction: Vec2) -> &'static [Frame] {
-    let row = usize::from(spell == SpellId::Claw);
+    let row = usize::from(matches!(spell, SpellId::Claw | SpellId::CubClaw));
     let turn = (direction.to_angle() / TAU * 16.0).round().rem_euclid(16.0) as usize;
     &frames::SWINGS[row][turn * 6..][..6]
 }

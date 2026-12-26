@@ -4,6 +4,7 @@
 
 pub mod armor;
 pub mod bow;
+pub mod cub;
 pub mod dragon;
 pub mod enemies;
 pub mod holy_staff;

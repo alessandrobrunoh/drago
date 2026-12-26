@@ -7,7 +7,11 @@ use super::{
     clips::{Body, strike},
     view,
 };
-use crate::{combat::spells::SpellId, world::iso::to_screen};
+use crate::{
+    combat::spells::SpellId,
+    items::catalog::{ItemId, ItemSpells},
+    world::iso::to_screen,
+};
 
 #[test]
 fn views_follow_the_direction_on_the_screen() {
@@ -51,4 +55,16 @@ fn the_blow_is_shown_when_the_spell_hits() {
             assert!(strike.frames.contains(&strike.frame(spell, 60.0)));
         }
     }
+}
+
+#[test]
+fn the_cub_has_a_movement_for_each_spell() {
+    let ItemSpells::All(spells) = ItemId::VharokCub.def().spells else {
+        panic!("the cub has three spells");
+    };
+    let hits = spells.map(|spell| {
+        let strike = strike(Body::Rider, spell);
+        strike.frames.start + strike.windup
+    });
+    assert_eq!(hits, [25, 32, 41]);
 }

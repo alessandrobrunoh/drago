@@ -29,7 +29,7 @@ use crate::{
 pub(super) fn show_steps(
     mut stage: Stage,
     mut events: MessageReader<CombatEvent>,
-    casters: Query<(&Visual, &ActorKind)>,
+    casters: Query<&Visual>,
     mut shake: ResMut<Shake>,
 ) {
     for event in events.read() {
@@ -66,10 +66,11 @@ pub(super) fn show_steps(
                 stage.rise(look, target, 12);
             }
             (Shape::Cone { length, angle }, Look::Fire) => {
-                let mouth = casters
-                    .get(caster)
-                    .map_or(chest, |(visual, kind)| visual.mouth(*kind));
+                let mouth = casters.get(caster).map_or(chest, Visual::mouth);
                 breathe_fire(&mut stage, &area, source + mouth, length, angle);
+            }
+            (Shape::Cone { length, angle }, Look::Stone) => {
+                raise_dust(&mut stage, &area, length, angle);
             }
             (Shape::Cone { length, angle }, _) => {
                 let frames = swing(spell, area.direction);
@@ -127,9 +128,34 @@ pub(super) fn show_steps(
             SpellId::MeteorRain | SpellId::TailSweep => shake.add(0.8),
             SpellId::Roar => shake.add(1.0),
             SpellId::FireBreath => shake.add(0.4),
+            SpellId::Flame | SpellId::WingBeat => shake.add(0.2),
             SpellId::StunningBlow => shake.add(0.5),
             _ => {}
         }
+    }
+}
+
+/// A gust that sweeps the ground up to the end of its cone.
+fn raise_dust(stage: &mut Stage, area: &Area, length: f32, angle: f32) {
+    for index in 0..40 {
+        let turn = (stage.rng.0.unit() - 0.5) * angle.to_radians();
+        let way = Vec2::from_angle(turn).rotate(area.direction);
+        let life = stage.between(0.3, 0.5);
+        let start = to_screen(area.origin + way * 0.6) + Vec2::new(0.0, 5.0);
+        let end = to_screen(area.origin + way * length * stage.between(0.6, 1.0));
+        let frames: &[Frame] = if index % 3 == 0 {
+            &frames::SPARKS[Look::Stone as usize]
+        } else {
+            &frames::DUST[0]
+        };
+        stage.spawn(Particle {
+            at: start,
+            velocity: (end - start) / life,
+            pull: 0.0,
+            age: -stage.between(0.0, 0.1),
+            life,
+            frames,
+        });
     }
 }
 

@@ -379,6 +379,26 @@ const SCENES: &[Scene] = &[
         prepare: |world| show_animal(world, ItemId::FrostWolf),
         wait: 0.8,
     },
+    Scene {
+        name: "cub",
+        prepare: |world| show_animal(world, ItemId::VharokCub),
+        wait: 0.8,
+    },
+    Scene {
+        name: "cub_claw",
+        prepare: |world| cast(world, SpellId::CubClaw, Vec2::X),
+        wait: 0.3,
+    },
+    Scene {
+        name: "wing_beat",
+        prepare: |world| cast(world, SpellId::WingBeat, Vec2::Y),
+        wait: 0.5,
+    },
+    Scene {
+        name: "flame",
+        prepare: |world| cast(world, SpellId::Flame, Vec2::new(3.0, 1.0)),
+        wait: 1.6,
+    },
 ];
 
 /// Seen from the eight sides, with a rider and, farther away, alone.

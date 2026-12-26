@@ -18,6 +18,7 @@ use drago_rules::{
     config::{COMBAT_TIME, MOUNT_RANGE, REMOUNT_TIME},
     items::{
         catalog::{ItemId, Slot},
+        chest::Chest,
         drops::loot,
         inventory::{Item, Place},
     },
@@ -335,6 +336,64 @@ fn one_small_enemy_in_a_hundred_leaves_a_wolf() {
         .filter(|_| loot(&mut rng).contains(&Some(ItemId::FrostWolf)))
         .count();
     assert!((900..1100).contains(&wolves), "{wolves}");
+}
+
+#[test]
+fn the_cub_is_slow_to_come_and_strong() {
+    let (mut game, player) = owner(ItemId::VharokCub);
+    call(&mut game);
+    game.seconds(4.8);
+    assert!(!game.has::<Riding>(player));
+    game.seconds(0.3);
+    assert_eq!(game.get::<Riding>(player).health, Health::full(500.0));
+    assert!((game.get::<Speed>(player).0 - 6.0).abs() < 1e-3);
+}
+
+#[test]
+fn the_cub_fights_with_its_own_spells() {
+    let (mut game, player) = owner(ItemId::VharokCub);
+    ride(&mut game, player);
+    let aim = Aim {
+        point: START + Vec2::X * 2.0,
+        unit: None,
+    };
+    // Only its own, even if the game of a player asks for others.
+    for spell in [SpellId::Slash, SpellId::Purify, SpellId::FireBreath] {
+        game.command(PlayerCommand::Cast { spell, aim });
+        game.steps(4);
+        assert!(!game.has::<Casting>(player), "{spell:?}");
+    }
+    let goblin = game.dummy(ActorKind::Goblin, START + Vec2::X * 2.0);
+    for (spell, damage) in [
+        (SpellId::CubClaw, 40.0),
+        (SpellId::WingBeat, 25.0),
+        (SpellId::Flame, 180.0),
+    ] {
+        game.set_health(goblin, 1e6);
+        game.command(PlayerCommand::Cast { spell, aim });
+        game.seconds(2.6);
+        let lost = 1e6 - game.health(goblin);
+        assert!((lost - damage).abs() < damage * 0.2, "{spell:?}: {lost}");
+        assert!(game.has::<Riding>(player));
+    }
+    // The spear of its father recharges apart.
+    let cooldowns = game.get::<Cooldowns>(player);
+    assert!(!cooldowns.is_ready(SpellId::Flame));
+    assert!(cooldowns.is_ready(SpellId::FireBreath));
+}
+
+#[test]
+fn one_chest_in_ten_holds_a_cub() {
+    let mut rng = Rng::new(7);
+    let mut chest = Chest::default();
+    let rolls = 100_000;
+    let cubs = (0..rolls)
+        .filter(|_| {
+            chest.refill(&mut rng);
+            chest.items[3].is_some_and(|item| item.id == ItemId::VharokCub)
+        })
+        .count();
+    assert!((9_500..10_500).contains(&cubs), "{cubs}");
 }
 
 #[test]

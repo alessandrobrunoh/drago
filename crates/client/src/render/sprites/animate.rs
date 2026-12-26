@@ -236,14 +236,18 @@ impl Visual {
         }
     }
 
-    /// Mouth of the dragon, or tip of the spear, from the feet on the screen.
-    pub fn mouth(&self, kind: ActorKind) -> Vec2 {
-        if kind != ActorKind::Dragon {
-            let way = to_screen(Vec2::from_angle(self.heading));
-            return way.normalize_or_zero() * 14.0 + Vec2::new(0.0, 14.0);
-        }
+    /// Where fire comes out, from the feet on the screen: the mouth of the
+    /// dragon or of its cub, or the tip of the spear.
+    pub fn mouth(&self) -> Vec2 {
         let (view, flip_x) = view(self.sector);
-        let (x, y) = frames::DRAGON_MOUTH[view];
+        let (x, y) = match self.body {
+            Body::Dragon => frames::DRAGON_MOUTH[view],
+            Body::Rider => frames::CUB_MOUTH[view],
+            Body::OnFoot => {
+                let way = to_screen(Vec2::from_angle(self.heading));
+                return way.normalize_or_zero() * 14.0 + Vec2::new(0.0, 14.0);
+            }
+        };
         let x = f32::from(x);
         Vec2::new(if flip_x { -x } else { x }, y.into())
     }

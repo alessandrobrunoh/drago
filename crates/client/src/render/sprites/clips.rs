@@ -97,6 +97,9 @@ pub(super) fn strike(body: Body, spell: SpellId) -> Strike {
         looped,
     };
     match (body, spell) {
+        (Body::Rider, SpellId::CubClaw) => strike(22..29, 3, 1),
+        (Body::Rider, SpellId::WingBeat) => strike(29..36, 3, 1),
+        (Body::Rider, SpellId::Flame) => strike(36..45, 5, 3),
         // The other spells cannot be cast from the saddle.
         (Body::Rider, _) => strike(6..12, 1, 1),
         (Body::Dragon, SpellId::Claw) => strike(14..21, 4, 1),

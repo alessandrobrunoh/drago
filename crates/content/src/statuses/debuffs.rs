@@ -18,5 +18,8 @@ pub struct Cursed {}
 #[debuff(key = "chilled", name = "Gelato", duration = 3.0, speed = -0.4)]
 pub struct Chilled {}
 
+#[debuff(key = "staggered", name = "Sbilanciato", duration = 2.5, speed = -0.35)]
+pub struct Staggered {}
+
 #[debuff(key = "terrified", name = "Atterrito", duration = 6.0, taken = 0.25)]
 pub struct Terrified {}

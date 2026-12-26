@@ -76,7 +76,8 @@ pub(super) fn show_numbers(
                 if delay == 0.0 {
                     let place = feet + Vec2::new(0.0, height * 0.45);
                     // After the trail of the blade, not on top of it.
-                    let is_swing = matches!(spell, SpellId::Slash | SpellId::Claw);
+                    let is_swing =
+                        matches!(spell, SpellId::Slash | SpellId::Claw | SpellId::CubClaw);
                     let wait = if is_swing { 0.1 } else { 0.0 };
                     stage.hit(spell.def().look, place, wait);
                 }
