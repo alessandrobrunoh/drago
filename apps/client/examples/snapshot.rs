@@ -362,9 +362,39 @@ const SCENES: &[Scene] = &[
         wait: 1.6,
     },
     Scene {
-        name: "inventory",
+        name: "vault_chest",
         prepare: |world| {
             world.write_message(PlayerCommand::CloseCrafter);
+            let city = world.resource::<Map>().city.expect("there is a city");
+            let place = city.vaults().next().expect("there is a vault");
+            place_player(world, place + Vec2::new(-1.4, 0.4));
+        },
+        wait: 1.0,
+    },
+    Scene {
+        name: "vault",
+        prepare: |world| {
+            let player = player(world);
+            let mut inventory = world.get_mut::<Inventory>(player).unwrap();
+            for (slot, item) in [
+                Item::stack(ItemId::LightWood, 99),
+                Item::stack(ItemId::DragonScale, 5),
+                Item::new(ItemId::Bow2),
+                Item::new(ItemId::PlateHelmet),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                inventory.put(Place::Vault(slot * 2), item);
+            }
+            world.write_message(PlayerCommand::OpenVault);
+        },
+        wait: 0.8,
+    },
+    Scene {
+        name: "inventory",
+        prepare: |world| {
+            world.write_message(PlayerCommand::CloseVault);
             let player = player(world);
             let mut inventory = world.get_mut::<Inventory>(player).unwrap();
             for id in ItemId::PLATE {
