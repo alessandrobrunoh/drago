@@ -4,6 +4,7 @@ mod action;
 mod actor;
 mod attack;
 mod describe;
+mod dungeon;
 mod item;
 mod npc;
 mod spell;
@@ -14,6 +15,7 @@ pub use action::{Action, Cast};
 pub use actor::{ActorDef, Faction};
 pub use attack::AttackDef;
 pub use describe::number;
+pub use dungeon::{DungeonDef, MAP_SIDE, MapDef};
 pub use item::{Ingredient, ItemDef, MOST_GROUPS, MountDef, Need, Slot, Source, SpellGroups};
 pub use npc::NpcDef;
 pub use spell::{

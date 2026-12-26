@@ -22,7 +22,7 @@ struct Family {
     is_component: bool,
 }
 
-const FAMILIES: [Family; 5] = [
+const FAMILIES: [Family; 7] = [
     Family {
         folder: "spells",
         id: "SpellId",
@@ -57,6 +57,21 @@ const FAMILIES: [Family; 5] = [
         def: "ActorDef",
         attributes: &["player", "enemy"],
         is_component: true,
+    },
+    // A dungeon and its map are usually in the same file.
+    Family {
+        folder: "dungeons",
+        id: "DungeonId",
+        def: "DungeonDef",
+        attributes: &["dungeon"],
+        is_component: false,
+    },
+    Family {
+        folder: "dungeons",
+        id: "MapId",
+        def: "MapDef",
+        attributes: &["map"],
+        is_component: false,
     },
 ];
 

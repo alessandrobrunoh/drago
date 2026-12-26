@@ -74,7 +74,9 @@ impl ItemId {
     /// Whether this crafter can make it. Who asks for nothing gives the animals
     /// too, to try them: they have no recipe.
     pub fn is_made_by(self, crafter: NpcId) -> bool {
-        self.is_craftable() || (crafter.def().is_free && self.def().mount.is_some())
+        let crafter = crafter.def();
+        !crafter.opens_dungeons
+            && (self.is_craftable() || (crafter.is_free && self.def().mount.is_some()))
     }
 
     /// What this crafter can make: only the first tier of each item. The others

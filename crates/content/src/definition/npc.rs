@@ -7,6 +7,8 @@ pub struct NpcDef {
     pub trade: &'static str,
     /// Whether it crafts without asking for materials.
     pub is_free: bool,
+    /// Whether it brings into the dungeons, instead of crafting.
+    pub opens_dungeons: bool,
 }
 
 impl NpcDef {
@@ -14,6 +16,7 @@ impl NpcDef {
         name: "",
         trade: "",
         is_free: false,
+        opens_dungeons: false,
     };
 
     pub(crate) const fn check(&self) {

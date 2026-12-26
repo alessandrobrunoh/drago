@@ -12,7 +12,9 @@
 //! * the values of a character, such as `health`, are collected in `stats`;
 //! * `like` takes from another item everything that is not written;
 //! * `source`, `gathers` and `recipe` know `Wood`, `Stone` and `Ore` as sources
-//!   of materials. Any other name in a recipe is an item.
+//!   of materials. Any other name in a recipe is an item;
+//! * `map` holds the name of a map, `boss` that of a character, and `mobs` pairs
+//!   like `('g', Goblin)`.
 
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;
@@ -39,7 +41,7 @@ const STATS: &[&str] = &[
 ];
 
 /// Fields that hold a list.
-const LISTS: &[&str] = &["steps", "on_apply", "tick", "immune_to"];
+const LISTS: &[&str] = &["steps", "on_apply", "tick", "immune_to", "rows"];
 
 /// Fields that can be missing, and are written without `Some`.
 const OPTIONS: &[&str] = &[
@@ -187,7 +189,31 @@ pub fn enemy(fields: TokenStream, body: TokenStream) -> TokenStream {
     entry(&family, fields, body)
 }
 
-fn entry(family: &Family, fields: TokenStream, body: TokenStream) -> TokenStream {
+/// A place apart from the world, with a boss: see `DungeonDef`.
+#[proc_macro_attribute]
+pub fn dungeon(fields: TokenStream, body: TokenStream) -> TokenStream {
+    let family = Family {
+        def: "DungeonDef",
+        base: "PLAIN",
+        required: &["name", "hint", "map", "boss"],
+        has_stats: false,
+    };
+    entry(&family, fields, body)
+}
+
+/// The plan of a dungeon with its enemies, drawn with letters: see `MapDef`.
+#[proc_macro_attribute]
+pub fn map(fields: TokenStream, body: TokenStream) -> TokenStream {
+    let family = Family {
+        def: "MapDef",
+        base: "PLAIN",
+        required: &["rows", "mobs"],
+        has_stats: false,
+    };
+    entry(&family, fields, body)
+}
+
+fn entry(family: &Family,fields: TokenStream, body: TokenStream) -> TokenStream {
     let fields = parse_macro_input!(fields with Fields::parse_terminated);
     let body = parse_macro_input!(body as ItemStruct);
     expand(family, &fields, &body)
@@ -305,6 +331,15 @@ fn value(field: &MetaNameValue, fields: &Fields) -> Result<Tokens> {
     if field.path.is_ident("recipe") {
         return recipe(value);
     }
+    if field.path.is_ident("map") {
+        return Ok(quote!(crate::MapId::#value));
+    }
+    if field.path.is_ident("boss") {
+        return Ok(quote!(crate::ActorKind::#value));
+    }
+    if field.path.is_ident("mobs") {
+        return mobs(value);
+    }
     if !field.path.is_ident("spells") {
         return Ok(quote!(#value));
     }
@@ -369,6 +404,30 @@ fn recipe(value: &Expr) -> Result<Tokens> {
         })
         .collect::<Result<Vec<_>>>()?;
     Ok(quote!(&[#(#ingredients),*]))
+}
+
+/// `[('g', Goblin), ('s', Shaman)]` with the names as entries of `ActorKind`.
+fn mobs(value: &Expr) -> Result<Tokens> {
+    let wrong = |at: &Expr| Error::new_spanned(at, "expected a list like `[('g', Goblin)]`");
+    let Expr::Array(list) = value else {
+        return Err(wrong(value));
+    };
+    let mobs = list
+        .elems
+        .iter()
+        .map(|mob| {
+            let Expr::Tuple(pair) = mob else {
+                return Err(wrong(mob));
+            };
+            let (Some(letter), Some(Expr::Path(kind)), 2) =
+                (pair.elems.first(), pair.elems.last(), pair.elems.len())
+            else {
+                return Err(wrong(mob));
+            };
+            Ok(quote!((#letter, crate::ActorKind::#kind)))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok(quote!(&[#(#mobs),*]))
 }
 
 /// Names of structs as entries of `SpellId`.
