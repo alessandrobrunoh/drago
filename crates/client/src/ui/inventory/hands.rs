@@ -1,8 +1,8 @@
 //! Clicks and drags on the items.
 
-use bevy::{ecs::system::SystemParam, prelude::*, window::PrimaryWindow};
+use bevy::{ecs::system::SystemParam, picking::hover::HoverMap, prelude::*, window::PrimaryWindow};
 
-use super::{Ghost, InventoryWindow, ItemSlot, view::icon_node};
+use super::{Ghost, InventoryWindow, ItemSlot, Windows, discard::Discarding, view::icon_node};
 use crate::{
     actors::player::PlayerCommand,
     combat::{fight::InCombat, spells::SpellId},
@@ -35,21 +35,54 @@ pub(super) struct Hands<'w, 's> {
     player: Single<'w, 's, (&'static Inventory, Has<AtChest>, Has<InCombat>), With<LocalPlayer>>,
     chest: Res<'w, Chest>,
     window: ResMut<'w, InventoryWindow>,
+    discarding: ResMut<'w, Discarding>,
     orders: MessageWriter<'w, PlayerCommand>,
     notices: MessageWriter<'w, Notice>,
 }
 
 impl Hands<'_, '_> {
-    /// Returns whether the order was given: in combat some are not possible.
-    fn order(&mut self, order: PlayerCommand) -> bool {
+    /// Whether an order can be given: in combat some are not possible.
+    fn can_order(&mut self, order: PlayerCommand) -> bool {
         let (_, _, is_fighting) = *self.player;
         if is_fighting && order.changes_equipment() {
             self.notices
                 .write(Notice("In combattimento non puoi cambiare spell"));
             return false;
         }
-        self.orders.write(order);
         true
+    }
+
+    /// Returns whether the order was given.
+    fn order(&mut self, order: PlayerCommand) -> bool {
+        let can_order = self.can_order(order);
+        if can_order {
+            self.orders.write(order);
+        }
+        can_order
+    }
+
+    fn ask_to_discard(&mut self, place: Place) {
+        let (inventory, ..) = *self.player;
+        // What is in the chest belongs to everybody.
+        if place.is_in_chest() {
+            return;
+        }
+        let Some(item) = inventory.get(place, &self.chest) else {
+            return;
+        };
+        if self.can_order(PlayerCommand::Discard {
+            place,
+            item: item.id,
+        }) {
+            self.discarding.0 = Some((place, item.id));
+        }
+    }
+
+    /// The player said yes.
+    pub(super) fn discard(&mut self) {
+        if let Some((place, item)) = self.discarding.0.take() {
+            self.order(PlayerCommand::Discard { place, item });
+        }
     }
 
     /// Where it is not allowed, the item simply stays in its place.
@@ -86,8 +119,8 @@ pub(super) fn click_slot(click: On<PointerClick>, slots: Query<&ItemSlot>, mut h
         PointerButton::Primary => hands.window.selected = Some(place),
         PointerButton::Secondary => {
             let target = match place {
-                Place::Bag(_) => Some(Place::Equipped(item.def().slot)),
-                Place::Equipped(_) | Place::Chest(_) => inventory.first_free(),
+                Place::Bag(_) => item.def().slot.map(Place::Equipped),
+                Place::Equipped(_) | Place::Chest(_) => inventory.place_for(item),
             };
             if let Some(target) = target {
                 hands.move_item(place, target);
@@ -133,6 +166,29 @@ pub(super) fn drop_on_slot(drop: On<PointerDragDrop>, slots: Query<&ItemSlot>, m
     };
     if drop.button == PointerButton::Primary {
         hands.move_item(from.0, to.0);
+    }
+}
+
+/// Inside the windows, but not on a slot, an item simply goes back to its place.
+/// Outside, the game asks whether to destroy it.
+pub(super) fn drop_outside(
+    drag: On<PointerDragEnd>,
+    slots: Query<&ItemSlot>,
+    hovered: Res<HoverMap>,
+    parents: Query<&ChildOf>,
+    windows: Query<(), With<Windows>>,
+    mut hands: Hands,
+) {
+    let Ok(&ItemSlot(place)) = slots.get(drag.event_target()) else {
+        return;
+    };
+    let is_inside = hovered
+        .values()
+        .flat_map(|entities| entities.keys())
+        .flat_map(|entity| parents.iter_ancestors(*entity))
+        .any(|ancestor| windows.contains(ancestor));
+    if drag.button == PointerButton::Primary && !is_inside {
+        hands.ask_to_discard(place);
     }
 }
 

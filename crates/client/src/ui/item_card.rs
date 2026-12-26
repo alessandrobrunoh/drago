@@ -5,8 +5,9 @@ use bevy::prelude::*;
 use super::{BUFF, DEBUFF, EDGE, GOLD, INK, MUTED, SLOT, TEXT, label, panel};
 use crate::{
     combat::{spells::SpellId, stats::Stat},
+    config::TOOL_FACTORS,
     items::{
-        catalog::Slot,
+        catalog::{ItemDef, Slot, Source},
         inventory::{Item, SpellKey},
     },
     render::atlas::{Atlas, Sheet, spell_icon},
@@ -37,11 +38,15 @@ pub fn draw(
         }))
         .with_children(|card| {
             card.spawn(label(atlas, def.name, 28.0, GOLD));
+            let kind = def.slot.map_or("Materiale", Slot::name);
             if let Some(tier) = def.tier {
-                let title = format!("Tier {tier}   {}", def.slot.name());
+                let title = format!("Tier {tier}   {kind}");
                 card.spawn(label(atlas, title, 20.0, tier_color(tier)));
             } else {
-                card.spawn(label(atlas, def.slot.name(), 20.0, TEXT));
+                card.spawn(label(atlas, kind, 20.0, TEXT));
+            }
+            if let Some(line) = tool_line(def).or_else(|| origin_line(def)) {
+                card.spawn(label(atlas, line, 18.0, TEXT));
             }
             if let Some(attack) = def.attack {
                 let attack = format!("Attacco automatico: {}", attack.describe());
@@ -60,7 +65,15 @@ pub fn draw(
                 );
                 card.spawn(label(atlas, text, 18.0, TEXT));
             }
-            // An animal that only runs has nothing else to show.
+            if let Some(signature) = item.created_by {
+                let author = match signature.name() {
+                    // Who plays alone has no name.
+                    "" => "te",
+                    name => name,
+                };
+                card.spawn(label(atlas, format!("Creato da {author}"), 18.0, MUTED));
+            }
+            // Tools, materials and the animals that only run have no spells.
             let Some(first) = item.spell(0) else {
                 return;
             };
@@ -85,12 +98,12 @@ pub fn draw(
             card.commands().entity(groups).with_children(|groups| {
                 // The animals that fight take the keys of the weapon.
                 let place = match def.slot {
-                    Slot::Mount => Slot::Weapon,
+                    Some(Slot::Mount) => Some(Slot::Weapon),
                     slot => slot,
                 };
                 for key in SpellKey::ALL {
                     let (slot, group) = key.source();
-                    if slot != place {
+                    if Some(slot) != place {
                         continue;
                     }
                     groups
@@ -109,6 +122,41 @@ pub fn draw(
                 }
             });
         });
+}
+
+/// What a tool gathers, and how much sooner.
+fn tool_line(def: &ItemDef) -> Option<String> {
+    let material = match def.gathers? {
+        Source::Wood => "legno",
+        Source::Stone => "pietra",
+        Source::Ore => "metallo",
+    };
+    let factor = TOOL_FACTORS[usize::from(def.tier?) - 1];
+    let saved = (1.0 - factor) * 100.0;
+    Some(format!("Raccoglie {material}: {saved:.0}% di tempo in meno"))
+}
+
+/// Where a material is found.
+fn origin_line(def: &ItemDef) -> Option<String> {
+    if !def.stacks() {
+        return None;
+    }
+    let Some(source) = def.source else {
+        return Some("Si trova solo nella cassa del drago".to_owned());
+    };
+    let origin = match source {
+        Source::Wood => "dagli alberi",
+        Source::Stone => "dai massi",
+        Source::Ore => "dai massi con una vena",
+    };
+    // As `Zone::tier` says. In the wood there are no rocks.
+    let zone = match (def.tier, source) {
+        (Some(1), _) => "nei Prati di Brina",
+        (Some(2), Source::Wood) => "nel Bosco Antico e nelle Alture Spezzate",
+        (Some(2), _) => "nelle Alture Spezzate",
+        _ => "nella Terra Bruciata",
+    };
+    Some(format!("Si raccoglie {origin} {zone}"))
 }
 
 fn bonuses(item: Item) -> String {

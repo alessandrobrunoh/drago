@@ -4,8 +4,9 @@ use bevy::prelude::*;
 
 use super::{
     CallBar, CallFill, CallText, DeathScreen, DeathTime, DragonBar, DragonReturn, FightText,
-    HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime, NOTICE_TIME,
-    NoticeText, SpellBlock, SpellIcon, SpellShade, SpellSlot, SpellTime, ZoneHint, ZoneName,
+    HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime, NEWS_TIME,
+    NOTICE_TIME, NoticeText, SpellBlock, SpellIcon, SpellShade, SpellSlot, SpellTime, ZoneHint,
+    ZoneName,
 };
 use crate::{
     actors::{
@@ -234,10 +235,12 @@ pub(super) fn update_zone(
     map: Res<Map>,
     player: Single<&Position, With<LocalPlayer>>,
     mut text: Single<&mut Text, With<ZoneName>>,
-    mut hint: Single<&mut Node, With<ZoneHint>>,
+    hint: Single<(&mut Node, &mut Text), (With<ZoneHint>, Without<ZoneName>)>,
 ) {
+    let (mut hint, mut hint_text) = hint.into_inner();
     let is_arrived = map.arena.contains(player.0);
     let is_above = is_in_the_sky(player.0);
+    let is_safe = map.is_safe(player.0);
     let display = if is_arrived || is_above {
         Display::None
     } else {
@@ -246,25 +249,56 @@ pub(super) fn update_zone(
     if hint.display != display {
         hint.display = display;
     }
+    let advice = if is_safe {
+        "Zona sicura"
+    } else {
+        "Segui il sentiero fino al drago"
+    };
+    set_text(&mut hint_text, advice.to_owned());
     let name = if is_arrived {
         "Tana di Vharok"
     } else if is_above {
         "Isola dei Venti"
+    } else if is_safe {
+        "Città"
     } else {
         map.tile_at(player.0).map_or("", |tile| tile.zone().name())
     };
     set_text(&mut text, name.to_owned());
 }
 
+/// What the player reads when crossing the border of the city. It is not a
+/// [`Notice`]: those come with the sound of a mistake.
+fn news_of_the_border(map: &Map, at: Vec2, was_safe: &mut Option<bool>) -> Option<&'static str> {
+    // Who goes to a battle does not walk out of the city.
+    if is_in_the_sky(at) {
+        return None;
+    }
+    let is_safe = map.is_safe(at);
+    let before = was_safe.replace(is_safe)?;
+    match (before, is_safe) {
+        (false, true) => Some("Entri in città: qui nessuno può ferirti"),
+        (true, false) => Some("Esci dalla città: ora puoi essere attaccato"),
+        _ => None,
+    }
+}
+
 pub(super) fn update_notice(
     time: Res<Time>,
+    map: Res<Map>,
+    player: Single<&Position, With<LocalPlayer>>,
+    mut was_safe: Local<Option<bool>>,
     mut notices: MessageReader<Notice>,
     notice: Single<(&mut NoticeText, &mut Text)>,
 ) {
     let (mut notice, mut text) = notice.into_inner();
+    let news = news_of_the_border(&map, player.0, &mut was_safe);
     if let Some(Notice(value)) = notices.read().last() {
         notice.0 = NOTICE_TIME;
         set_text(&mut text, (*value).to_owned());
+    } else if let Some(news) = news {
+        notice.0 = NEWS_TIME;
+        set_text(&mut text, news.to_owned());
     } else if notice.0 > 0.0 {
         notice.0 -= time.delta_secs();
         if notice.0 <= 0.0 {

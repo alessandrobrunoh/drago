@@ -13,6 +13,8 @@ use update::{
 };
 
 const NOTICE_TIME: f32 = 1.6;
+/// Longer: nobody was waiting for it.
+const NEWS_TIME: f32 = 3.0;
 
 #[derive(Component)]
 struct HealthFill(Subject);
@@ -54,7 +56,7 @@ struct DragonBar;
 struct DragonReturn;
 #[derive(Component)]
 struct ZoneName;
-/// Where to go; useless once arrived.
+/// Where to go, or that nothing can happen here; useless once arrived.
 #[derive(Component)]
 struct ZoneHint;
 /// Shown while spells and equipment cannot change.

@@ -17,7 +17,7 @@ use super::{
 };
 use crate::{
     input::Aiming,
-    items::chest::AtChest,
+    items::{chest::AtChest, crafting::AtCrafter},
     net::Online,
     online::LocalPlayer,
     render::{DrawSet, atlas::Atlas},
@@ -98,7 +98,7 @@ fn use_escape(
     state: Res<State<AppState>>,
     aiming: Res<Aiming>,
     inventory: Res<InventoryWindow>,
-    looting: Query<(), (With<LocalPlayer>, With<AtChest>)>,
+    visiting: Query<(), (With<LocalPlayer>, Or<(With<AtChest>, With<AtCrafter>)>)>,
     form: Res<LoginForm>,
     mut window: ResMut<SettingsWindow>,
 ) {
@@ -108,7 +108,7 @@ fn use_escape(
     // What the same key closes or cancels first.
     let is_busy = match state.get() {
         AppState::Menu => form.is_open,
-        AppState::Playing => aiming.0.is_some() || inventory.is_open || !looting.is_empty(),
+        AppState::Playing => aiming.0.is_some() || inventory.is_open || !visiting.is_empty(),
     };
     window.is_open = !window.is_open && !is_busy;
 }

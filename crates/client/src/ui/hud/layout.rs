@@ -105,10 +105,7 @@ fn spawn_zone(hud: &mut ChildSpawnerCommands, atlas: &Atlas, keys: &str) {
     ))
     .with_children(|corner| {
         corner.spawn((ZoneName, label(atlas, "", 28.0, TEXT)));
-        corner.spawn((
-            ZoneHint,
-            label(atlas, "Segui il sentiero fino al drago", 18.0, MUTED),
-        ));
+        corner.spawn((ZoneHint, label(atlas, "", 18.0, MUTED)));
         corner.spawn(label(atlas, keys, 18.0, MUTED));
     });
 }

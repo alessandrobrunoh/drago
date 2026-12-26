@@ -4,7 +4,10 @@ use bevy::prelude::*;
 
 use super::{
     InventoryWindow, ItemSlot, close,
-    hands::{choose_spell, click_slot, drop_on_slot, paint_on_out, paint_on_over, start_drag},
+    hands::{
+        choose_spell, click_slot, drop_on_slot, drop_outside, paint_on_out, paint_on_over,
+        start_drag,
+    },
 };
 use crate::{
     actors::player::PlayerCommand,
@@ -50,7 +53,7 @@ fn grid(columns: usize) -> Node {
 impl View<'_> {
     pub(super) fn chest(&self, parent: &mut ChildSpawnerCommands) {
         parent.spawn(panel(Node::default())).with_children(|panel| {
-            self.header(panel, "Cassa del drago");
+            self.header(panel, "Cassa del drago", false);
             panel
                 .spawn((grid(CHEST_COLUMNS), Pickable::IGNORE))
                 .with_children(|slots| {
@@ -69,50 +72,36 @@ impl View<'_> {
 
     pub(super) fn inventory(&self, parent: &mut ChildSpawnerCommands) {
         parent.spawn(panel(Node::default())).with_children(|panel| {
-            self.header(panel, "Inventario");
+            self.header(panel, "Inventario", true);
+            // As wide as the bag.
             panel
                 .spawn((
                     Node {
-                        column_gap: px(20),
-                        align_items: AlignItems::Center,
+                        column_gap: px(GAP),
                         ..default()
                     },
                     Pickable::IGNORE,
                 ))
-                .with_children(|top| {
-                    top.spawn((
-                        Node {
-                            column_gap: px(GAP),
-                            ..default()
-                        },
-                        Pickable::IGNORE,
-                    ))
-                    .with_children(|worn| {
-                        for slot in Slot::ALL {
-                            worn.spawn((
-                                Node {
-                                    // A long name does not move the squares.
-                                    width: px(SLOT_SIZE),
-                                    flex_direction: FlexDirection::Column,
-                                    align_items: AlignItems::Center,
-                                    ..default()
-                                },
-                                Pickable::IGNORE,
-                            ))
-                            .with_children(|column| {
-                                self.slot(column, Place::Equipped(slot));
-                                column.spawn((
-                                    label(self.atlas, slot.name(), 17.0, MUTED),
-                                    TextLayout::no_wrap(),
-                                ));
-                            });
-                        }
-                    });
-                    text_button(top, self.atlas, "i", SLOT).observe(
-                        |_: On<PointerClick>, mut stats: ResMut<StatsWindow>| {
-                            stats.is_open = !stats.is_open;
-                        },
-                    );
+                .with_children(|worn| {
+                    for slot in Slot::ALL {
+                        worn.spawn((
+                            Node {
+                                // A long name does not move the squares.
+                                width: px(SLOT_SIZE),
+                                flex_direction: FlexDirection::Column,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            },
+                            Pickable::IGNORE,
+                        ))
+                        .with_children(|column| {
+                            self.slot(column, Place::Equipped(slot));
+                            column.spawn((
+                                label(self.atlas, slot.name(), 16.0, MUTED),
+                                TextLayout::no_wrap(),
+                            ));
+                        });
+                    }
                 });
             panel
                 .spawn((grid(BAG_COLUMNS), Pickable::IGNORE))
@@ -121,20 +110,19 @@ impl View<'_> {
                         self.slot(slots, Place::Bag(index));
                     }
                 });
-            panel.spawn(label(
-                self.atlas,
+            for line in [
                 "Clic: scheda    Trascina: sposta    Clic destro: indossa",
-                18.0,
-                MUTED,
-            ));
+                "Trascina fuori dalla finestra: distruggi",
+            ] {
+                panel.spawn(label(self.atlas, line, 18.0, MUTED));
+            }
         });
     }
 
-    fn header(&self, parent: &mut ChildSpawnerCommands, title: &str) {
+    fn header(&self, parent: &mut ChildSpawnerCommands, title: &str, has_stats: bool) {
         parent
             .spawn((
                 Node {
-                    justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
                     column_gap: px(16),
                     ..default()
@@ -142,7 +130,20 @@ impl View<'_> {
                 Pickable::IGNORE,
             ))
             .with_children(|header| {
-                header.spawn(label(self.atlas, title, 30.0, GOLD));
+                header.spawn((
+                    Node {
+                        flex_grow: 1.0,
+                        ..default()
+                    },
+                    label(self.atlas, title, 30.0, GOLD),
+                ));
+                if has_stats {
+                    text_button(header, self.atlas, "i", SLOT).observe(
+                        |_: On<PointerClick>, mut stats: ResMut<StatsWindow>| {
+                            stats.is_open = !stats.is_open;
+                        },
+                    );
+                }
                 header
                     .spawn((
                         Node {
@@ -192,30 +193,19 @@ impl View<'_> {
                 Pickable::IGNORE,
             ));
             if let Some(tier) = item.def().tier {
-                slot.with_child((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        right: px(0),
-                        bottom: px(0),
-                        padding: UiRect::horizontal(px(4)),
-                        ..default()
-                    },
-                    BackgroundColor(INK),
-                    Pickable::IGNORE,
-                    children![label(
-                        self.atlas,
-                        tier.to_string(),
-                        18.0,
-                        item_card::tier_color(tier),
-                    )],
-                ));
+                let color = item_card::tier_color(tier);
+                slot.with_child(mark(self.atlas, tier, color, px(0), Val::Auto));
+            }
+            if item.count > 1 {
+                slot.with_child(mark(self.atlas, item.count, GOLD, Val::Auto, px(0)));
             }
         }
         slot.observe(paint_on_over)
             .observe(paint_on_out)
             .observe(click_slot)
             .observe(start_drag)
-            .observe(drop_on_slot);
+            .observe(drop_on_slot)
+            .observe(drop_outside);
     }
 
     pub(super) fn details(&self, parent: &mut ChildSpawnerCommands, is_at_chest: bool) {
@@ -233,6 +223,23 @@ impl View<'_> {
             item_card::draw(parent, self.atlas, item, Some(&choose_spell(place)));
         }
     }
+}
+
+/// A number over the right side of an icon, at the bottom or at the top.
+fn mark(atlas: &Atlas, number: u8, color: Color, bottom: Val, top: Val) -> impl Bundle {
+    (
+        Node {
+            position_type: PositionType::Absolute,
+            right: px(0),
+            bottom,
+            top,
+            padding: UiRect::horizontal(px(4)),
+            ..default()
+        },
+        BackgroundColor(INK),
+        Pickable::IGNORE,
+        children![label(atlas, number.to_string(), 18.0, color)],
+    )
 }
 
 pub(super) fn icon_node() -> Node {

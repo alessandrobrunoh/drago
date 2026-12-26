@@ -1,11 +1,12 @@
 //! Interface: starting screen, combat information and inventory. Sizes are
 //! designed for a window of 1280x720 and scaled by `render::fit_window`.
 
-use bevy::prelude::*;
+use bevy::{input::mouse::MouseScrollUnit, prelude::*};
 
 pub mod badges;
 pub mod battle;
 pub mod chat;
+pub mod crafting;
 pub mod hud;
 pub mod inventory;
 pub mod item_card;
@@ -49,6 +50,7 @@ impl Plugin for InterfacePlugin {
             stats::StatsPlugin,
             statuses::StatusesPlugin,
             inventory::InventoryPlugin,
+            crafting::CraftingPlugin,
             settings::SettingsWindowPlugin,
             chat::ChatPlugin,
             party::PartyPlugin,
@@ -145,6 +147,32 @@ pub fn text_button<'a>(
     ));
     button(&mut entity, color);
     entity
+}
+
+/// Where the large windows are: beside the map of the corner, which stays
+/// readable, and above the spells.
+pub fn window_place() -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        right: px(minimap::WIDTH + 30.0),
+        top: px(0),
+        bottom: px(70),
+        align_items: AlignItems::Center,
+        column_gap: px(10),
+        ..default()
+    }
+}
+
+/// Moves with the wheel what a node cannot show whole.
+pub fn scroll(event: On<PointerScroll>, mut lists: Query<(&ComputedNode, &mut ScrollPosition)>) {
+    if let Ok((node, mut position)) = lists.get_mut(event.event_target()) {
+        let end = (node.content_size().y - node.size().y) * node.inverse_scale_factor();
+        let step = match event.unit {
+            MouseScrollUnit::Line => 48.0,
+            MouseScrollUnit::Pixel => 1.0,
+        };
+        position.0.y = (position.0.y - event.y * step).clamp(0.0, end.max(0.0));
+    }
 }
 
 /// Changes a text only when needed, to avoid laying it out again.

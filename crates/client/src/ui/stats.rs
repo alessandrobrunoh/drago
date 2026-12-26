@@ -2,7 +2,9 @@
 
 use bevy::{input::InputSystems, prelude::*};
 
-use super::{GOLD, MUTED, SLOT, TEXT, chat::is_not_writing, label, panel, set_text, text_button};
+use super::{
+    GOLD, MUTED, SLOT, TEXT, chat::is_not_writing, label, panel, scroll, set_text, text_button,
+};
 use crate::{
     actors::ActorKind,
     combat::{
@@ -145,17 +147,6 @@ fn display(
                     }
                 });
         });
-}
-
-fn scroll(event: On<PointerScroll>, mut lists: Query<(&ComputedNode, &mut ScrollPosition)>) {
-    if let Ok((node, mut position)) = lists.get_mut(event.event_target()) {
-        let end = (node.content_size().y - node.size().y) * node.inverse_scale_factor();
-        let step = match event.unit {
-            bevy::input::mouse::MouseScrollUnit::Line => 48.0,
-            bevy::input::mouse::MouseScrollUnit::Pixel => 1.0,
-        };
-        position.0.y = (position.0.y - event.y * step).clamp(0.0, end.max(0.0));
-    }
 }
 
 fn sources(

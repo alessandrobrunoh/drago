@@ -18,6 +18,7 @@ use crate::{
     social::Companions,
     state::AppState,
     world::{
+        city::City,
         grid::{Ground, Map, Zone, tile_of},
         island::{ISLAND, is_in_the_sky},
     },
@@ -34,6 +35,7 @@ const MARKS: usize = 48;
 /// not to look like one more base.
 const BASE_SIDE: f32 = 22.0;
 const TOWER_SIDE: f32 = 12.0;
+const CRAFTER_SIDE: f32 = 9.0;
 
 /// Part of the map in one picture, from a tile to another on both axes.
 #[derive(Clone, Copy)]
@@ -127,6 +129,15 @@ fn paint(map: &Map, area: Area) -> Image {
 /// `None` where there is nothing to stand on.
 fn color(map: &Map, at: IVec2) -> Option<[u8; 3]> {
     let tile = map.tile(at).filter(|tile| !tile.is_void())?;
+    if let Some(city) = map.city.filter(|city| city.is_paved(at)) {
+        return Some(if city.has_palisade(at) {
+            [92, 62, 44]
+        } else if city.buildings().any(|building| building.covers(at)) {
+            [168, 84, 58]
+        } else {
+            [176, 170, 160]
+        });
+    }
     if tile.stairs().is_some() {
         return Some([206, 200, 184]);
     }
@@ -351,6 +362,8 @@ fn points(
         }
     } else {
         points.push(Point::square(map.arena.center, 12.0, RED));
+        let crafters = map.city.iter().flat_map(City::npcs);
+        points.extend(crafters.map(|(_, place)| Point::round(place, CRAFTER_SIDE, GOLD)));
     }
     // Only what the server already sends because it is near.
     for (kind, position, team) in others {

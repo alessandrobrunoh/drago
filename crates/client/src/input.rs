@@ -7,6 +7,7 @@ use bevy::{
     prelude::*,
     window::PrimaryWindow,
 };
+use drago_rules::gathering::{Deposit, Gathering, pieces_left};
 
 use crate::{
     actors::{ActorKind, Allegiance, Stance, player::PlayerCommand, side_of},
@@ -23,9 +24,10 @@ use crate::{
     },
     config::CAST_BUFFER,
     items::{
+        catalog::NpcId,
         chest::{AtChest, Chest},
         drops::GroundItem,
-        inventory::{Inventory, SpellKey},
+        inventory::{Inventory, Item, SpellKey},
     },
     mounts::{Calling, Riding},
     online::LocalPlayer,
@@ -34,7 +36,10 @@ use crate::{
     settings::{CastMode, Settings},
     state::AppState,
     ui::{chat::is_not_writing, settings::SettingsWindow},
-    world::{grid::Map, iso::TILE_WIDTH},
+    world::{
+        grid::{Map, tile_center, tile_of},
+        iso::TILE_WIDTH,
+    },
 };
 
 /// Seconds between two orders while the right button is held down.
@@ -46,6 +51,21 @@ const TOLERANCE: f32 = 5.0;
 const ASSISTANCE: f32 = TILE_WIDTH * 2.0;
 /// Screen pixels on a touchpad that are worth one notch of the wheel.
 const SWIPE: f32 = 80.0;
+/// Pixels around the feet of a crafter that still count as pointing at it: on
+/// each side, below, and above its head, where its name is.
+const CRAFTER_SIDE: f32 = 14.0;
+const CRAFTER_BELOW: f32 = 8.0;
+const CRAFTER_ABOVE: f32 = 14.0;
+/// Tiles where the foot of a tree under the mouse can be: towards who looks as
+/// far as the tallest giant reaches, and to its sides.
+const TREE_TILES: std::ops::RangeInclusive<i32> = -2..=10;
+/// Part of the width of a tree, on each side, that is mostly empty.
+const TREE_MARGIN: f32 = 0.15;
+/// Pixels above the ground of what is left of a tree or of a rock.
+const REST_HEIGHT: f32 = 16.0;
+
+/// The bag has no place for one more thing.
+pub const FULL_BAG: Notice = Notice("La borsa è piena");
 
 const KEYS: [(KeyCode, SpellKey); 6] = [
     (KeyCode::KeyQ, SpellKey::Q),
@@ -59,6 +79,17 @@ const KEYS: [(KeyCode, SpellKey); 6] = [
 /// Spell waiting for the click, or for the key to be let go.
 #[derive(Resource, Default, Debug)]
 pub struct Aiming(pub Option<SpellId>);
+
+/// What a tree or a rock has for who clicks it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Harvest {
+    /// Some pieces, on this tile.
+    Vein(IVec2),
+    /// Nothing, until it grows back.
+    Nothing,
+    /// Nothing ever: the tree is too big.
+    Giant,
+}
 
 /// What the mouse points at in the world.
 #[derive(Resource, Default, Debug)]
@@ -77,6 +108,8 @@ pub struct Pointer {
     allied: Option<Entity>,
     pub item: Option<Entity>,
     pub is_on_chest: bool,
+    pub crafter: Option<NpcId>,
+    pub harvest: Option<Harvest>,
 }
 
 impl Pointer {
@@ -133,6 +166,7 @@ impl Plugin for InputPlugin {
                     .chain()
                     .in_set(DrawSet::Input),
             )
+            .add_systems(Update, notice_full_bag.in_set(DrawSet::Input))
             .add_systems(OnExit(AppState::Playing), stop_aiming);
     }
 }
@@ -141,38 +175,77 @@ fn stop_aiming(mut aiming: ResMut<Aiming>) {
     aiming.0 = None;
 }
 
+/// Whether one more piece of what a tile gives does not fit in the bag.
+fn is_too_full(map: &Map, inventory: &Inventory, at: IVec2) -> bool {
+    map.vein(at)
+        .is_some_and(|vein| !inventory.has_room(Item::new(vein.material())))
+}
+
+/// Nobody says why the gathering stopped, but the bag tells.
+fn notice_full_bag(
+    map: Res<Map>,
+    player: Single<(&Inventory, Option<&Gathering>), With<LocalPlayer>>,
+    mut last: Local<Option<IVec2>>,
+    mut notices: MessageWriter<Notice>,
+) {
+    let (inventory, gathering) = *player;
+    let before = std::mem::replace(&mut *last, gathering.map(|gathering| gathering.at));
+    if gathering.is_none() && before.is_some_and(|at| is_too_full(&map, inventory, at)) {
+        notices.write(FULL_BAG);
+    }
+}
+
+type Clickable = (
+    Allegiance,
+    &'static ActorKind,
+    &'static Drawn,
+    Has<Riding>,
+    Has<Shielded>,
+);
+
+/// Whether the city protects them. From outside its arena the dragon is shielded
+/// too, but clicking it is how one walks there.
+fn is_safe(kind: &ActorKind, is_shielded: bool) -> bool {
+    is_shielded && !matches!(kind, ActorKind::Dragon)
+}
+
 /// Things in the world that can be clicked.
 #[derive(SystemParam)]
 struct Targets<'w, 's> {
     map: Res<'w, Map>,
-    characters:
-        Query<'w, 's, (Allegiance, &'static ActorKind, &'static Drawn, Has<Riding>), Without<Dead>>,
+    characters: Query<'w, 's, Clickable, Without<Dead>>,
     items: Query<'w, 's, (Entity, &'static Transform), With<GroundItem>>,
+    deposits: Query<'w, 's, &'static Deposit>,
     player: Query<'w, 's, Allegiance, With<LocalPlayer>>,
 }
 
 impl Targets<'_, '_> {
     /// Character of the wanted side nearest to the mouse, with its distance.
+    /// Nobody can hurt who is safe in the city, so they are not enemies to aim at.
     fn nearest(&self, mouse: Vec2, view: Rect, side: Side) -> Option<(Entity, f32)> {
         let me = self.player.single().ok()?;
-        self.nearest_of(mouse, view, |other| side_of(me.into(), other) == side)
+        self.nearest_of(mouse, view, |other, is_safe| {
+            side_of(me.into(), other) == side && !(is_safe && side == Side::Hostile)
+        })
     }
 
     fn nearest_other(&self, mouse: Vec2, view: Rect) -> Option<(Entity, f32)> {
         let me = Stance::from(self.player.single().ok()?);
-        self.nearest_of(mouse, view, |other| other.entity() != me.entity())
+        self.nearest_of(mouse, view, |other, _| other.entity() != me.entity())
     }
 
     fn nearest_of(
         &self,
         mouse: Vec2,
         view: Rect,
-        is_wanted: impl Fn(Stance) -> bool,
+        is_wanted: impl Fn(Stance, bool) -> bool,
     ) -> Option<(Entity, f32)> {
         self.characters
             .iter()
-            .filter(|(other, ..)| is_wanted((*other).into()))
-            .filter_map(|((entity, ..), kind, drawn, is_riding)| {
+            .filter(|(other, kind, .., is_shielded)| {
+                is_wanted((*other).into(), is_safe(kind, *is_shielded))
+            })
+            .filter_map(|((entity, ..), kind, drawn, is_riding, _)| {
                 let half = match kind {
                     ActorKind::Dragon => 39.0,
                     _ if is_riding => 16.0,
@@ -197,6 +270,69 @@ impl Targets<'_, '_> {
                 middle.distance(mouse) < 12.0
             })
             .map(|(entity, _)| entity)
+    }
+
+    fn crafter(&self, mouse: Vec2) -> Option<NpcId> {
+        let city = self.map.city?;
+        let top = height(ActorKind::Player, false) + CRAFTER_ABOVE;
+        city.npcs()
+            .find(|(_, place)| {
+                let feet = snapped(&self.map, *place);
+                let body = Rect::from_corners(
+                    feet - Vec2::new(CRAFTER_SIDE, CRAFTER_BELOW),
+                    feet + Vec2::new(CRAFTER_SIDE, top),
+                );
+                body.contains(mouse)
+            })
+            .map(|(npc, _)| npc)
+    }
+
+    /// The tree or the rock under the mouse. When their pictures cover each
+    /// other, the nearest to who looks.
+    fn harvest(&self, mouse: Vec2) -> Option<Harvest> {
+        let under = tile_of(self.map.to_ground(mouse));
+        TREE_TILES
+            .flat_map(|y| TREE_TILES.map(move |x| under + IVec2::new(x, y)))
+            .filter_map(|at| Some((at, self.harvest_of(at)?)))
+            .filter(|&(at, harvest)| at == under || self.covers(at, harvest, mouse))
+            .max_by_key(|(at, _)| at.element_sum())
+            .map(|(_, harvest)| harvest)
+    }
+
+    fn harvest_of(&self, at: IVec2) -> Option<Harvest> {
+        if self.map.is_giant(at) {
+            return Some(Harvest::Giant);
+        }
+        self.map.vein(at)?;
+        Some(if pieces_left(at, &self.deposits) > 0 {
+            Harvest::Vein(at)
+        } else {
+            Harvest::Nothing
+        })
+    }
+
+    /// Whether the picture of a tree or of a rock is under the mouse.
+    fn covers(&self, at: IVec2, harvest: Harvest, mouse: Vec2) -> bool {
+        let Some(tile) = self.map.tile(at) else {
+            return false;
+        };
+        let Some(prop) = tile.prop() else {
+            return false;
+        };
+        let frame: &Frame = if harvest == Harvest::Giant {
+            &frames::GIANTS[prop as usize][tile.variant()]
+        } else {
+            &frames::PROPS[prop as usize][tile.variant()]
+        };
+        let feet = snapped(&self.map, tile_center(at));
+        let mut body = frame.bounds(feet);
+        let margin = body.width() * TREE_MARGIN;
+        body.min.x += margin;
+        body.max.x -= margin;
+        if harvest == Harvest::Nothing {
+            body.max.y = body.max.y.min(feet.y + REST_HEIGHT);
+        }
+        body.contains(mouse)
     }
 }
 
@@ -256,6 +392,8 @@ fn read_pointer(
         .bounds(snapped(map, map.arena.chest))
         .inflate(3.0)
         .contains(mouse);
+    pointer.crafter = targets.crafter(mouse);
+    pointer.harvest = targets.harvest(mouse);
 }
 
 type SpellOwner<'w, 's> = Single<
@@ -306,13 +444,12 @@ fn use_spells(
         commands.write(PlayerCommand::Stop);
     } else if keys.just_pressed(KeyCode::Space) {
         let selected = selection.0.filter(|&unit| {
-            let Ok((other, ..)) = targets.characters.get(unit) else {
+            let Ok((other, kind, .., is_shielded)) = targets.characters.get(unit) else {
                 return false;
             };
-            targets
-                .player
-                .single()
-                .is_ok_and(|me| side_of(me.into(), other.into()) == Side::Hostile)
+            let me = targets.player.single();
+            !is_safe(kind, is_shielded)
+                && me.is_ok_and(|me| side_of(me.into(), other.into()) == Side::Hostile)
         });
         if let Some(enemy) = selected.or(pointer.nearest_enemy) {
             aiming.0 = None;
@@ -461,14 +598,25 @@ struct Held {
     is_walking: bool,
 }
 
+/// What a left click on a tree or on a rock asks for, or why it asks nothing.
+fn gather(harvest: Harvest, map: &Map, inventory: &Inventory) -> Result<PlayerCommand, Notice> {
+    match harvest {
+        Harvest::Giant => Err(Notice("Questo albero è troppo grande")),
+        Harvest::Nothing => Err(Notice("Non è rimasto niente")),
+        Harvest::Vein(at) if is_too_full(map, inventory, at) => Err(FULL_BAG),
+        Harvest::Vein(at) => Ok(PlayerCommand::Gather(at)),
+    }
+}
+
 fn use_mouse(
     time: Res<Time>,
     real: Res<Time<Real>>,
     settings: Res<Settings>,
     buttons: Res<ButtonInput<MouseButton>>,
+    map: Res<Map>,
     pointer: Res<Pointer>,
     chest: Res<Chest>,
-    player: Single<(Has<Dead>, Has<AtChest>), With<LocalPlayer>>,
+    player: Single<(&Inventory, Has<Dead>, Has<AtChest>), With<LocalPlayer>>,
     mut aiming: ResMut<Aiming>,
     mut selection: ResMut<Selection>,
     mut held: Local<Held>,
@@ -476,7 +624,7 @@ fn use_mouse(
     mut notices: MessageWriter<Notice>,
     mut clicks: MessageWriter<Clicked>,
 ) {
-    let (is_dead, is_at_chest) = *player;
+    let (inventory, is_dead, is_at_chest) = *player;
     if is_dead || !buttons.pressed(MouseButton::Right) {
         held.is_walking = false;
     }
@@ -517,6 +665,8 @@ fn use_mouse(
             } else {
                 notices.write(Notice("La cassa si apre solo quando il drago è sconfitto"));
             }
+        } else if let Some(npc) = pointer.crafter.filter(|_| pointer.enemy.is_none()) {
+            commands.write(PlayerCommand::Talk(npc));
         } else if left {
             // On the empty ground nobody is selected any more.
             selection.0 = pointer.character;
@@ -532,6 +682,19 @@ fn use_mouse(
                     commands.write(PlayerCommand::Attack(enemy));
                 } else {
                     held.first_click = Some((enemy, now));
+                }
+            } else if pointer.character.is_none()
+                && let Some(harvest) = pointer.harvest
+            {
+                // Only this button: in a thick wood the other one, which walks,
+                // falls on a tree almost every time.
+                match gather(harvest, &map, inventory) {
+                    Ok(order) => {
+                        commands.write(order);
+                    }
+                    Err(notice) => {
+                        notices.write(notice);
+                    }
                 }
             }
         } else if let Some(enemy) = pointer.enemy {
