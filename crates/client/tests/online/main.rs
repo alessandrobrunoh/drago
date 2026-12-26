@@ -23,9 +23,10 @@ use drago_client::{
         mana::Mana,
         spells::SpellId,
     },
-    config::{LONGEST_MESSAGE, MESSAGES},
+    config::{LONGEST_MESSAGE, MESSAGES, PIECES},
     items::{
-        catalog::{ItemId, Slot},
+        catalog::{ItemId, NpcId, Slot, Source},
+        crafting::AtCrafter,
         inventory::{Held, Inventory, Place},
     },
     mounts::{Calling, Near, Parked, Riding},
@@ -35,6 +36,7 @@ use drago_client::{
     state::AppState,
     world::island::{ISLAND, is_in_the_sky},
 };
+use drago_rules::gathering::Deposit;
 use network::{ARENA, Network, Person, START, find, only};
 
 fn take_bow() -> PlayerCommand {
@@ -113,6 +115,56 @@ fn two_people_see_each_other() {
     net.place(1, START);
     net.until("Anna is near again", |net| {
         net.people[bruno].player(1).is_some()
+    });
+}
+
+#[test]
+fn two_people_see_the_same_pieces_left() {
+    let mut net = Network::in_city();
+    let (at, next_to_it) = net.veins(Source::Wood)[0];
+    let anna = net.join(1, next_to_it);
+    net.join(2, START);
+    net.people[anna].order(PlayerCommand::Gather(at));
+    let left = PIECES - 2;
+    net.until("both read the same number", |net| {
+        net.people.iter_mut().all(|person| {
+            let deposit = person.only::<Deposit>();
+            deposit.and_then(|it| person.get(it)) == Some(&Deposit { at, left })
+        })
+    });
+    let me = net.people[anna].me().unwrap();
+    net.until("Anna has the pieces", |net| {
+        let mine = net.people[anna].get::<Inventory>(me).unwrap();
+        mine.count(ItemId::LightWood) >= 2
+    });
+}
+
+#[test]
+fn a_crafter_serves_who_is_in_front() {
+    let mut net = Network::in_city();
+    let anna = net.join(1, START);
+    let bruno = net.join(2, START + Vec2::X * 3.0);
+    // From far away nothing happens.
+    let helmet = ItemId::PlateHelmet;
+    net.people[bruno].order(PlayerCommand::Craft(helmet));
+    net.people[anna].order(PlayerCommand::Talk(NpcId::FreeCrafter));
+    let me = net.people[anna].me().unwrap();
+    net.until("the window opens for Anna", |net| {
+        net.people[anna].get::<AtCrafter>(me) == Some(&AtCrafter(NpcId::FreeCrafter))
+    });
+    let seen = net.people[bruno].player(1).unwrap();
+    assert!(net.people[bruno].get::<AtCrafter>(seen).is_none());
+
+    net.people[anna].order(PlayerCommand::Craft(helmet));
+    net.until("the helmet is in the bag", |net| {
+        let mine = net.people[anna].get::<Inventory>(me).unwrap();
+        mine.count(helmet) == 1
+    });
+    let other = net.on_server::<Inventory>(2).unwrap();
+    assert_eq!(other.count(helmet), 0);
+    net.people[anna].order(PlayerCommand::CloseCrafter);
+    net.until("the window closes", |net| {
+        net.people[anna].get::<AtCrafter>(me).is_none()
     });
 }
 

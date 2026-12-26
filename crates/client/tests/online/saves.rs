@@ -15,7 +15,7 @@ use drago_client::{
         catalog::{ItemId, Slot},
         chest::Chest,
         drops::GroundItem,
-        inventory::{Inventory, Item, Place, SpellKey},
+        inventory::{Inventory, Item, Place, Signature, SpellKey},
     },
     online::{ConnectionProblem, Entrance, ServerAddress, log_in},
     state::AppState,
@@ -144,6 +144,15 @@ fn everything_is_found_again_after_a_restart() {
             .get(Place::Bag(2), &Chest::default())
             .is_some_and(|item| item.id == ItemId::PlateHelmet)
     });
+    // A pile of a material, and something that Anna crafted.
+    let mut hood = Item::new(ItemId::ClothHood);
+    hood.created_by = Signature::new("Anna");
+    let player = find(&mut net.server, id).unwrap();
+    let mut bag = net.server.world_mut().get_mut::<Inventory>(player).unwrap();
+    assert!(bag.add(Item::stack(ItemId::LightWood, 7)) && bag.add(hood));
+    net.until("both are on the screen", |net| {
+        own(net, anna).2.count(ItemId::ClothHood) == 1
+    });
     net.seconds(0.3);
     let before = own(&mut net, anna);
     assert!(before.0.distance(START) > 4.0);
@@ -154,8 +163,12 @@ fn everything_is_found_again_after_a_restart() {
     let mut net = serve(&database);
     let anna = enter(&mut net, Entrance::Login, "anna");
     let after = own(&mut net, anna);
-    assert_eq!(after.2.spell(SpellKey::Q), Some(SpellId::TripleArrow));
-    assert_eq!(after.2.spell(SpellKey::W), Some(SpellId::ExplosiveArrows));
+    let spell = |key| after.2.spell(key, false);
+    assert_eq!(spell(SpellKey::Q), Some(SpellId::TripleArrow));
+    assert_eq!(spell(SpellKey::W), Some(SpellId::ExplosiveArrows));
+    assert_eq!(after.2.count(ItemId::LightWood), 7);
+    let is_signed = |item: Item| item.created_by == Signature::new("Anna");
+    assert_eq!(after.2.items().filter(|(_, it)| is_signed(*it)).count(), 1);
     assert_eq!(after, before);
 }
 

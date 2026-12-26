@@ -30,12 +30,13 @@ use drago_client::{
     actors::{ActorKind, Facing, Player, Position, player::Order},
     battle::{Battle, Phase, Score, Standing, Standings, Team},
     combat::{cast::Cooldowns, fight::InCombat, mana::Mana, spells::SpellId},
-    config::TICKS_PER_SECOND,
+    config::{SCALES, TICKS_PER_SECOND},
     input::Aiming,
     items::{
-        catalog::{ItemId, Slot},
+        catalog::{ItemId, NpcId, Slot},
         chest::{AtChest, Chest},
-        inventory::{Inventory, Place, SpellKey},
+        crafting::AtCrafter,
+        inventory::{Inventory, Item, Place, SpellKey},
     },
     mounts::{Calling, Near, Riding},
     net::Online,
@@ -46,18 +47,24 @@ use drago_client::{
     social::{Channel, Companion, Companions, Party, Roster, SocialCommand},
     state::AppState,
     ui::{
+        crafting::CraftingWindow,
         inventory::{InventoryWindow, ItemSlot},
         minimap::Minimap,
         party::PartyWindow,
         settings::SettingsWindow,
     },
-    world::grid::{Map, Prop, Slope, tile_center, tile_of},
+    world::grid::{Map, Prop, Slope, Zone, tile_center, tile_of},
 };
+use drago_rules::gathering::{Deposit, Gathering};
 
 /// The game as `main` starts it, on the menu.
 fn start() -> Game {
+    start_on(Map::open(START, ARENA), UVec2::new(1280, 720))
+}
+
+fn start_on(map: Map, size: UVec2) -> Game {
     let window = Window {
-        resolution: WindowResolution::new(1280, 720),
+        resolution: WindowResolution::new(size.x, size.y),
         ..default()
     };
     let mut app = App::new();
@@ -75,10 +82,7 @@ fn start() -> Game {
             .disable::<WinitPlugin>()
             .disable::<AudioPlugin>()
             .disable::<LogPlugin>(),
-        RulesPlugin {
-            map: Map::open(START, ARENA),
-            luck: 1,
-        },
+        RulesPlugin { map, luck: 1 },
         ClientPlugin,
     ))
     .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
@@ -112,6 +116,14 @@ fn wait_for_font(game: &mut Game) {
 
 fn start_playing() -> Game {
     let mut game = start();
+    game.click_text("Play");
+    game.steps(5);
+    game
+}
+
+/// The same with the city around the start, in a window of any size.
+fn start_in_city(size: UVec2) -> Game {
+    let mut game = start_on(Map::open_with_city(START, ARENA), size);
     game.click_text("Play");
     game.steps(5);
     game
@@ -985,34 +997,298 @@ fn inventory_and_map_fit_together() {
     game.click(slot, MouseButton::Left);
     game.steps(3);
     let world = game.app.world_mut();
-    let map = world
-        .query_filtered::<Entity, With<Minimap>>()
-        .single(world)
-        .unwrap();
     let slots: Vec<Entity> = world
         .query_filtered::<Entity, With<ItemSlot>>()
         .iter(world)
         .collect();
-    let screen = Rect::new(0.0, 0.0, 1280.0, 720.0);
-    let map = area(&game, map);
-    assert!(screen.contains(map.min) && screen.contains(map.max));
     assert!(!slots.is_empty());
     for slot in slots {
-        // The windows are the ancestors that have a color.
-        let mut window = area(&game, slot);
-        let mut entity = slot;
-        while game.has::<ChildOf>(entity) {
-            entity = game.get::<ChildOf>(entity).parent();
-            if game.has::<BackgroundColor>(entity) {
-                window = window.union(area(&game, entity));
-            }
-        }
-        assert!(
-            window.intersect(map).is_empty(),
-            "{window:?} covers {map:?}"
-        );
-        assert!(screen.contains(window.min) && screen.contains(window.max));
+        check_window(&mut game, slot, Vec2::new(1280.0, 720.0));
     }
+}
+
+/// The window around an entity is whole on the screen, and does not cover the
+/// map.
+fn check_window(game: &mut Game, inside: Entity, size: Vec2) {
+    let world = game.app.world_mut();
+    let map = world
+        .query_filtered::<Entity, With<Minimap>>()
+        .single(world)
+        .unwrap();
+    let screen = Rect::from_corners(Vec2::ZERO, size);
+    let map = area(game, map);
+    assert!(screen.contains(map.min) && screen.contains(map.max));
+    // The windows are the ancestors that have a color.
+    let mut window = area(game, inside);
+    let mut entity = inside;
+    while game.has::<ChildOf>(entity) {
+        entity = game.get::<ChildOf>(entity).parent();
+        if game.has::<BackgroundColor>(entity) {
+            window = window.union(area(game, entity));
+        }
+    }
+    assert!(
+        window.intersect(map).is_empty(),
+        "{window:?} covers {map:?}"
+    );
+    assert!(
+        screen.contains(window.min) && screen.contains(window.max),
+        "{window:?} is not in {screen:?}"
+    );
+}
+
+/// The entity with exactly this text.
+fn text_entity(game: &mut Game, text: &str) -> Entity {
+    let world = game.app.world_mut();
+    world
+        .query::<(Entity, &Text)>()
+        .iter(world)
+        .find(|(_, shown)| shown.0 == text)
+        .unwrap_or_else(|| panic!("\"{text}\" is on the screen"))
+        .0
+}
+
+/// Clicks exactly this text, when others contain it.
+fn click_word(game: &mut Game, text: &str) {
+    let entity = text_entity(game, text);
+    let at = area(game, entity).center();
+    game.click(at, MouseButton::Left);
+}
+
+/// Next to a crafter, with their window open.
+fn visit(game: &mut Game, npc: NpcId) {
+    let city = game.resource::<Map>().city.expect("a city");
+    let place = city.place_of(npc).expect("the crafter lives here");
+    let player = game.player();
+    game.place(player, place.move_towards(START, 1.0));
+    game.seconds(0.6);
+    let body = game.on_screen(place) - Vec2::Y * 30.0;
+    game.click(body, MouseButton::Left);
+    game.steps(5);
+    assert_eq!(game.get::<AtCrafter>(player), AtCrafter(npc));
+}
+
+#[test]
+fn a_free_item_is_made_with_the_mouse() {
+    let mut game = start_in_city(UVec2::new(1280, 720));
+    let player = game.player();
+    let npc = NpcId::FreeCrafter;
+    visit(&mut game, npc);
+    assert!(game.shows(npc.def().trade) && game.shows("Gratis"));
+
+    let bow = text_entity(&mut game, "Arco");
+    let list = area(&game, bow).center();
+    game.point(list);
+    game.wheel(-3);
+    let helmet = ItemId::PlateHelmet;
+    click_word(&mut game, helmet.def().name);
+    game.steps(3);
+    assert_eq!(game.resource::<CraftingWindow>().chosen, helmet);
+    let before = game.get::<Position>(player).0;
+    click_word(&mut game, "Crea");
+    game.steps(3);
+    assert!(game.shows("Nella borsa: 1"));
+    let inventory = game.get::<Inventory>(player);
+    let (place, made) = inventory.items().find(|(_, it)| it.id == helmet).unwrap();
+    assert!(made.created_by.is_some());
+    // Clicks on the window never reach the world behind it.
+    assert_eq!(game.get::<Position>(player).0, before);
+
+    // Esc closes one thing at a time.
+    game.press(KeyCode::Escape);
+    game.steps(3);
+    assert!(!game.has::<AtCrafter>(player) && !game.shows("Ricetta"));
+    assert!(!game.resource::<SettingsWindow>().is_open);
+    game.press(KeyCode::Escape);
+    assert!(game.resource::<SettingsWindow>().is_open);
+    game.press(KeyCode::Escape);
+    game.press(KeyCode::KeyI);
+    let made = game.slot(place);
+    game.click(made, MouseButton::Left);
+    game.steps(3);
+    assert!(game.shows("Creato da te"));
+
+    // The two windows take the same space: one closes the other.
+    game.set(player, AtCrafter(npc));
+    game.steps(3);
+    assert!(!game.resource::<InventoryWindow>().is_open && game.shows("Ricetta"));
+    game.press(KeyCode::KeyI);
+    game.steps(3);
+    assert!(game.resource::<InventoryWindow>().is_open && !game.shows("Ricetta"));
+    assert!(!game.has::<AtCrafter>(player));
+}
+
+#[test]
+fn a_crafter_takes_the_materials_of_the_chosen_tier() {
+    let mut game = start_in_city(UVec2::new(1280, 720));
+    let player = game.player();
+    for (material, count) in [(ItemId::Iron, 8), (ItemId::DarkWood, 2)] {
+        let pile = Item::stack(material, count);
+        assert!(game.inventory(player).add(pile));
+    }
+    visit(&mut game, NpcId::Crafter);
+    assert_eq!(game.resource::<CraftingWindow>().chosen, ItemId::Sword);
+    assert!(game.shows("ne hai 0 di 8") && game.shows("Ti mancano dei materiali"));
+    let before = game.get::<Inventory>(player);
+    click_word(&mut game, "Crea");
+    game.steps(3);
+    assert_eq!(game.get::<Inventory>(player), before);
+
+    click_word(&mut game, "T2");
+    game.steps(3);
+    assert!(game.shows("ne hai 8 di 8") && game.shows("ne hai 2 di 2"));
+    click_word(&mut game, "Crea");
+    game.steps(3);
+    let inventory = game.get::<Inventory>(player);
+    assert_eq!(inventory.count(ItemId::Sword2), 1);
+    assert_eq!(inventory.count(ItemId::Iron), 0);
+    assert!(game.shows("ne hai 0 di 8"));
+
+    // Another item is read at the same tier.
+    click_word(&mut game, "Arco");
+    assert_eq!(game.resource::<CraftingWindow>().chosen, ItemId::Bow2);
+}
+
+#[test]
+fn the_window_of_a_crafter_fits_in_small_screens_too() {
+    for size in [UVec2::new(1280, 720), UVec2::new(640, 360)] {
+        let mut game = start_in_city(size);
+        // The longest recipe.
+        game.resource_mut::<CraftingWindow>().chosen = ItemId::DragonSpear;
+        visit(&mut game, NpcId::Crafter);
+        for text in ["X", "Crea"] {
+            let inside = text_entity(&mut game, text);
+            check_window(&mut game, inside, size.as_vec2());
+        }
+    }
+}
+
+#[test]
+fn the_border_of_the_city_is_announced() {
+    let mut game = start_in_city(UVec2::new(1280, 720));
+    let player = game.player();
+    assert!(is_seen(&mut game, "Città") && is_seen(&mut game, "Zona sicura"));
+    assert!(!game.shows("Entri in città"));
+    game.place(player, START + Vec2::X * 25.0);
+    game.steps(3);
+    assert!(game.shows("Esci dalla città"));
+    assert!(!is_seen(&mut game, "Città") && !is_seen(&mut game, "Zona sicura"));
+    game.place(player, START);
+    game.steps(3);
+    assert!(game.shows("Entri in città"));
+}
+
+/// Puts a tree on the first tile, from a distance on, where it is as wanted: it
+/// depends only on the place whether it is a giant.
+fn plant(game: &mut Game, from: i32, is_giant: bool) -> IVec2 {
+    let mut map = game.resource_mut::<Map>();
+    for x in from..from + 150 {
+        let at = tile_of(START) + IVec2::X * x;
+        let tile = map.tile_mut(at).expect("inside the map");
+        tile.set_zone(Zone::Meadow);
+        tile.set_prop(Some(Prop::Oak));
+        if map.is_giant(at) == is_giant {
+            return at;
+        }
+        map.tile_mut(at).expect("still there").set_prop(None);
+    }
+    panic!("there is always one");
+}
+
+#[test]
+fn the_left_button_gathers_and_the_right_one_walks() {
+    let mut game = start();
+    let tree = plant(&mut game, 3, false);
+    // Far enough not to cover the other one.
+    let giant = plant(&mut game, 40, true);
+    game.click_text("Play");
+    game.steps(5);
+    let player = game.player();
+    let near = |game: &mut Game, at: IVec2| {
+        game.place(player, tile_center(at) + Vec2::splat(2.0));
+        game.seconds(0.6);
+        game.on_screen(tile_center(at)) - Vec2::Y * 24.0
+    };
+
+    let trunk = near(&mut game, tree);
+    let before = game.get::<Position>(player).0;
+    game.click(trunk, MouseButton::Right);
+    assert_eq!(game.get::<Order>(player), Order::None);
+    game.seconds(0.5);
+    assert!(!game.has::<Gathering>(player));
+    assert_ne!(game.get::<Position>(player).0, before);
+
+    let trunk = near(&mut game, tree);
+    game.click(trunk, MouseButton::Left);
+    game.seconds(3.5);
+    assert!(game.has::<Gathering>(player));
+    assert!(game.inventory(player).count(ItemId::LightWood) > 0);
+
+    // Why nothing happens is written.
+    let mut full = Inventory::default();
+    while full.add(Item::new(ItemId::Bow)) {}
+    game.set(player, full);
+    game.press(KeyCode::KeyS);
+    game.click(trunk, MouseButton::Left);
+    assert!(game.shows("La borsa è piena"));
+    game.set(player, Inventory::default());
+    let world = game.app.world_mut();
+    for mut deposit in world.query::<&mut Deposit>().iter_mut(world) {
+        deposit.left = 0;
+    }
+    game.steps(3);
+    game.click(trunk, MouseButton::Left);
+    assert!(game.shows("Non è rimasto niente"));
+    let trunk = near(&mut game, giant);
+    game.click(trunk, MouseButton::Left);
+    assert!(game.shows("Questo albero è troppo grande"));
+    assert_eq!(game.get::<Order>(player), Order::None);
+}
+
+#[test]
+fn an_item_dragged_out_is_destroyed_only_after_a_yes() {
+    let mut game = start_playing();
+    let player = game.player();
+    let wood = ItemId::LightWood;
+    assert!(game.inventory(player).add(Item::stack(wood, 5)));
+    game.press(KeyCode::KeyI);
+    let (pile, outside) = (game.slot(Place::Bag(2)), Vec2::new(200.0, 300.0));
+    let question = "Vuoi distruggere Legno chiaro (5 pezzi)?";
+    assert!(is_seen(&mut game, "5"), "the pieces are on the icon");
+
+    // On the window, but not on a slot.
+    let title = text_entity(&mut game, "Inventario");
+    let title = area(&game, title).center();
+    game.drag(pile, title);
+    game.steps(3);
+    assert!(!game.shows(question));
+
+    game.drag(pile, outside);
+    game.steps(3);
+    assert!(game.shows(question));
+    // The world does not hear what happens in the meantime.
+    game.click(outside, MouseButton::Right);
+    game.seconds(0.3);
+    assert_eq!(game.get::<Position>(player).0, START);
+    game.press(KeyCode::Escape);
+    assert!(!game.shows(question));
+    assert!(game.resource::<InventoryWindow>().is_open);
+
+    for (answer, left) in [("No", 5), ("Sì", 0)] {
+        game.drag(pile, outside);
+        game.steps(3);
+        click_word(&mut game, answer);
+        game.steps(3);
+        assert!(!game.shows(question));
+        assert_eq!(game.inventory(player).count(wood), left, "{answer}");
+    }
+
+    // What is worn cannot change in a fight.
+    game.set(player, InCombat::default());
+    let helmet = game.slot(Place::Equipped(Slot::Helmet));
+    game.drag(helmet, outside);
+    game.steps(3);
+    assert!(!game.shows("Vuoi distruggere"));
 }
 
 #[test]
@@ -1056,7 +1332,7 @@ fn equip_by_dragging_and_choose_a_spell() {
 }
 
 #[test]
-fn take_the_spear_from_the_chest() {
+fn take_the_scales_from_the_chest() {
     let mut game = start_playing();
     let (player, dragon) = (game.player(), game.dragon());
     game.place(player, ARENA.chest + Vec2::new(-3.0, 0.0));
@@ -1076,17 +1352,25 @@ fn take_the_spear_from_the_chest() {
 
     let (from, to) = (game.slot(Place::Chest(0)), game.slot(Place::Bag(4)));
     game.drag(from, to);
-    assert_eq!(item(&mut game, Place::Bag(4)), Some(ItemId::DragonSpear));
+    let scales = ItemId::DragonScale;
+    assert_eq!(item(&mut game, Place::Bag(4)), Some(scales));
     assert_eq!(item(&mut game, Place::Chest(0)), None);
+    assert_eq!(game.inventory(player).count(scales), u32::from(SCALES));
 
-    let (from, to) = (
-        game.slot(Place::Bag(4)),
-        game.slot(Place::Equipped(Slot::Weapon)),
-    );
-    game.drag(from, to);
-    game.press(KeyCode::Escape);
-    game.key(KeyCode::KeyE, ButtonState::Pressed);
-    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::FireBreath));
+    // Nobody can wear them: the right button does nothing.
+    game.steps(3);
+    let scales_at = game.slot(Place::Bag(4));
+    game.click(scales_at, MouseButton::Right);
+    assert_eq!(item(&mut game, Place::Bag(4)), Some(scales));
+    // From the chest it takes, and nothing there can be destroyed.
+    let piece = item(&mut game, Place::Chest(1));
+    let from = game.slot(Place::Chest(1));
+    game.drag(from, Vec2::new(640.0, 12.0));
+    game.steps(3);
+    assert!(!game.shows("Vuoi distruggere"));
+    game.click(from, MouseButton::Right);
+    assert_eq!(item(&mut game, Place::Bag(2)), piece);
+    assert_eq!(item(&mut game, Place::Chest(1)), None);
 }
 
 #[test]
@@ -1264,8 +1548,6 @@ fn check_tier_mark(game: &mut Game, place: Place, tier: u8) {
 
 #[test]
 fn every_item_has_a_card_and_a_tier_mark() {
-    use drago_client::items::inventory::Item;
-
     let mut game = start_playing();
     let player = game.player();
     game.press(KeyCode::KeyI);

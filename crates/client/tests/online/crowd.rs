@@ -1,6 +1,7 @@
-//! How much work a full battle is for the server.
+//! How much work a full battle and a crowded city are for the server.
 //!
-//! `cargo test --release -p drago-client --test online -- --ignored --nocapture full_battle`
+//! `cargo test --release -p drago-client --test online -- --ignored --nocapture full_battle`,
+//! then the same with `crowded_city`.
 
 use std::time::{Duration, Instant};
 
@@ -14,13 +15,15 @@ use drago_client::{
         mana::Mana,
         spells::SpellId,
     },
+    config::PIECES,
     items::{
-        catalog::{ItemId, Slot},
-        inventory::Place,
+        catalog::{ItemId, Slot, Source},
+        inventory::{Inventory, Place},
     },
     mounts::Riding,
     world::island::ISLAND,
 };
+use drago_rules::gathering::{Deposit, Gathering};
 
 use crate::network::{Network, START, find};
 
@@ -91,12 +94,55 @@ fn full_battle() {
             person.0.update();
         }
     }
+    let seen = net.people[0].position(2);
+    assert!(seen.is_some_and(|at| at.distance(ISLAND.center) < 30.0));
+    assert!(net.on_server::<Position>(1).is_some());
+    check(times);
+}
+
+/// Everybody gathers in front of the gate, from deposits that never end.
+#[test]
+#[ignore = "measures time: run it alone and in release"]
+fn crowded_city() {
+    let mut net = Network::in_city();
+    let veins: Vec<(IVec2, Vec2)> = [Source::Wood, Source::Stone, Source::Ore]
+        .into_iter()
+        .flat_map(|source| net.veins(source))
+        .collect();
+    let place = |index: usize| veins[index % veins.len()];
+    for id in 1..=PEOPLE {
+        net.join(id, place(id as usize - 1).1);
+    }
+
+    let mut times = Vec::new();
+    for step in 0..60 * 20 {
+        if step % 30 == 0 {
+            for index in 0..net.people.len() {
+                if net.on_server::<Gathering>(index as u64 + 1).is_none() {
+                    net.people[index].order(PlayerCommand::Gather(place(index).0));
+                }
+            }
+            let world = net.server.world_mut();
+            for mut deposit in world.query::<&mut Deposit>().iter_mut(world) {
+                deposit.left = PIECES - 1;
+            }
+        }
+        let start = Instant::now();
+        net.server.update();
+        times.push(start.elapsed());
+        for person in &mut net.people {
+            person.0.update();
+        }
+    }
+    let bag = net.on_server::<Inventory>(1).unwrap();
+    assert!(bag.count(ItemId::LightWood) > 0);
+    check(times);
+}
+
+fn check(mut times: Vec<Duration>) {
     times.sort_unstable();
     let share = |part: usize| times[times.len() * part / 100];
     let (half, most) = (share(50), share(99));
     println!("server step: half within {half:?}, 99% within {most:?}");
-    let seen = net.people[0].position(2);
-    assert!(seen.is_some_and(|at| at.distance(ISLAND.center) < 30.0));
-    assert!(net.on_server::<Position>(1).is_some());
     assert!(most < LONGEST, "{most:?}");
 }

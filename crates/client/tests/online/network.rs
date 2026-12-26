@@ -17,11 +17,11 @@ use drago_client::{
     RulesPlugin, SoloPlugin,
     actors::{Mover, Player, Position, player::PlayerCommand},
     battle::{Battle, Phase},
-    config::TICKS_PER_SECOND,
-    items::inventory::Inventory,
+    config::{CITY_RADIUS, TICKS_PER_SECOND},
+    items::{catalog::Source, inventory::Inventory},
     online::{LocalPlayer, OnlinePlugin, connect},
     social::{Channel, ChatLine, SocialCommand},
-    world::grid::{Arena, Map},
+    world::grid::{Arena, Map, tile_center, tile_of},
 };
 use drago_server::{
     GameServerPlugin,
@@ -38,13 +38,16 @@ pub const ARENA: Arena = Arena {
 };
 const PATIENCE: Duration = Duration::from_secs(30);
 
-fn rules() -> App {
+/// What makes a map: the server and every person build the same one.
+type MakeMap = fn(Vec2, Arena) -> Map;
+
+fn rules(map: MakeMap) -> App {
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,
         StatesPlugin,
         RulesPlugin {
-            map: Map::open(START, ARENA),
+            map: map(START, ARENA),
             luck: 1,
         },
     ));
@@ -71,7 +74,11 @@ pub struct Person(pub App);
 impl Person {
     /// On the starting screen.
     pub fn new() -> Self {
-        let mut app = rules();
+        Self::on(Map::open)
+    }
+
+    fn on(map: MakeMap) -> Self {
+        let mut app = rules(map);
         app.add_plugins((SoloPlugin, OnlinePlugin))
             .init_resource::<Heard>()
             .add_systems(Update, listen);
@@ -80,9 +87,12 @@ impl Person {
     }
 
     pub fn with(ticket: drago_server::Ticket) -> Self {
-        let mut person = Self::new();
-        connect(person.0.world_mut(), ticket).expect("the ticket can be used");
-        person
+        Self::new().connected(ticket)
+    }
+
+    fn connected(mut self, ticket: drago_server::Ticket) -> Self {
+        connect(self.0.world_mut(), ticket).expect("the ticket can be used");
+        self
     }
 
     /// Number of the character in the world.
@@ -156,25 +166,32 @@ pub struct Network {
     pub server: App,
     pub people: Vec<Person>,
     line: Option<SlowLine>,
+    map: MakeMap,
 }
 
 impl Network {
+    /// Without a city: people can fight where they start.
     pub fn new() -> Self {
-        Self::open(None, |_| {})
+        Self::with(|_| {})
+    }
+
+    /// With the city around the start.
+    pub fn in_city() -> Self {
+        Self::open(Map::open_with_city, None, |_| {})
     }
 
     /// Every packet takes this long to arrive.
     pub fn with_delay(delay: Duration) -> Self {
-        Self::open(Some(SlowLine::new(delay)), |_| {})
+        Self::open(Map::open, Some(SlowLine::new(delay)), |_| {})
     }
 
     /// Adds something to the server before it starts.
     pub fn with(prepare: impl FnOnce(&mut App)) -> Self {
-        Self::open(None, prepare)
+        Self::open(Map::open, None, prepare)
     }
 
-    fn open(line: Option<SlowLine>, prepare: impl FnOnce(&mut App)) -> Self {
-        let mut server = rules();
+    fn open(map: MakeMap, line: Option<SlowLine>, prepare: impl FnOnce(&mut App)) -> Self {
+        let mut server = rules(map);
         server.add_plugins(GameServerPlugin {
             address: Address {
                 listen: SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
@@ -188,6 +205,7 @@ impl Network {
             server,
             people: Vec::new(),
             line,
+            map,
         };
         let listen = network.server.world().resource::<Door>().listen();
         if let Some(line) = &mut network.line {
@@ -206,7 +224,7 @@ impl Network {
             inventory: Inventory::default(),
         };
         let ticket = admit(self.server.world_mut(), id, Some(character)).expect("a ticket");
-        self.people.push(Person::with(ticket));
+        self.people.push(Person::on(self.map).connected(ticket));
         let index = self.people.len() - 1;
         self.until("the person enters", |net| net.people[index].me().is_some());
         index
@@ -265,6 +283,18 @@ impl Network {
             .world_mut()
             .entity_mut(player)
             .insert((Position(position), Mover::default()));
+    }
+
+    /// Where to gather in the city, each tile with a free place next to it.
+    pub fn veins(&self, source: Source) -> Vec<(IVec2, Vec2)> {
+        let map = self.server.world().resource::<Map>();
+        let start = tile_of(START);
+        let reach = CITY_RADIUS as i32;
+        (-reach..=reach)
+            .flat_map(|x| (-reach..=reach).map(move |y| start + IVec2::new(x, y)))
+            .filter(|at| map.vein(*at).is_some_and(|vein| vein.source == source))
+            .map(|at| (at, tile_center(at - IVec2::X)))
+            .collect()
     }
 
     pub fn on_server<T: Component + Clone>(&mut self, id: u64) -> Option<T> {
