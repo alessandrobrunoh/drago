@@ -18,9 +18,13 @@ use crate::{
     GameSet,
     battle::Team,
     combat::{
+        attack::{Arms, AutoAttack},
         cast::Cooldowns,
-        damage::{Health, Power},
+        damage::Health,
         definition::Side,
+        fight::Fight,
+        mana::Mana,
+        stats::{Sheet, Stats},
         status::Statuses,
     },
     net::Online,
@@ -39,10 +43,6 @@ pub struct Facing(pub Vec2);
 /// Radius of the character on the ground.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct Body(pub f32);
-
-/// Walking speed without buffs, in tiles per second.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Speed(pub f32);
 
 /// What decides who helps whom. In a query it is [`Allegiance`].
 #[derive(Clone, Copy, Debug)]
@@ -105,19 +105,22 @@ pub fn side_of(from: Stance, other: Stance) -> Side {
     }
 }
 
-/// Everything a character needs to walk, cast and be hit.
+/// Everything a character needs to walk, cast, strike and be hit.
 #[derive(Bundle)]
 pub struct Actor {
     kind: ActorKind,
     position: Position,
     facing: Facing,
     body: Body,
-    speed: Speed,
     faction: Faction,
+    sheet: Sheet,
     health: Health,
-    power: Power,
+    mana: Mana,
     statuses: Statuses,
     cooldowns: Cooldowns,
+    arms: Arms,
+    attack: AutoAttack,
+    fight: Fight,
     mover: Mover,
     replicated: Replicated,
 }
@@ -130,15 +133,27 @@ impl Actor {
             position: Position(position),
             facing: Facing(Vec2::X),
             body: Body(def.radius),
-            speed: Speed(def.speed),
             faction: def.faction,
-            health: Health::full(def.health),
-            power: Power(def.power),
-            statuses: Statuses::default(),
+            sheet: Sheet(def.stats),
+            health: Health::full(def.stats.health),
+            mana: Mana::full(def.stats.mana),
+            statuses: Statuses::immune_to(def.immune_to),
             cooldowns: Cooldowns::default(),
+            arms: Arms(def.attack),
+            attack: AutoAttack::default(),
+            fight: Fight::default(),
             mover: Mover::default(),
             replicated: Replicated,
         }
+    }
+
+    /// The same character with the values and the weapon of its equipment.
+    fn wearing(mut self, stats: Stats, arms: Arms) -> Self {
+        self.sheet = Sheet(stats);
+        self.health = Health::full(stats.health);
+        self.mana = Mana::full(stats.mana);
+        self.arms = arms;
+        self
     }
 }
 

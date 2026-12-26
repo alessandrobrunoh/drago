@@ -1,14 +1,10 @@
-//! Mana: what spells cost to the players. Who does not have this component, like
-//! enemies and dragon, casts for free.
+//! Mana: what spells cost, to players and enemies alike.
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use super::{damage::Dead, fight::InCombat, spells::SpellId};
-use crate::{
-    actors::ActorKind,
-    config::{MANA_IN_COMBAT, MANA_IN_PEACE},
-};
+use super::{damage::Dead, fight::InCombat, spells::SpellId, stats::Sheet};
+use crate::{actors::ActorKind, config::PEACE_MANA};
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Mana {
@@ -16,21 +12,28 @@ pub struct Mana {
     pub max: f32,
 }
 
-impl Default for Mana {
-    /// As much as a player can have.
-    fn default() -> Self {
-        let max = ActorKind::Player.def().mana;
+impl Mana {
+    pub fn full(max: f32) -> Self {
         Self { current: max, max }
     }
-}
 
-impl Mana {
     pub fn fraction(&self) -> f32 {
-        (self.current / self.max).clamp(0.0, 1.0)
+        // Whoever has no mana at all has nothing to miss.
+        (self.current / self.max.max(1.0)).clamp(0.0, 1.0)
     }
 
     pub fn affords(&self, spell: SpellId) -> bool {
         self.current >= spell.def().mana
+    }
+
+    pub fn restore(&mut self, amount: f32) {
+        self.current = (self.current + amount).min(self.max);
+    }
+
+    /// Changes the maximum without giving mana.
+    pub fn set_max(&mut self, max: f32) {
+        self.max = max;
+        self.current = self.current.min(max);
     }
 
     pub(super) fn pay(&mut self, spell: SpellId) {
@@ -38,19 +41,31 @@ impl Mana {
     }
 }
 
+type Thirsty<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static mut Mana,
+        &'static ActorKind,
+        Option<&'static Sheet>,
+        Has<InCombat>,
+    ),
+    Without<Dead>,
+>;
+
 /// Mana always comes back, faster in peace. Like the cooldowns it does so on
 /// each computer, without marking a change: see [`crate::net`].
-pub(crate) fn recover_mana(
-    time: Res<Time>,
-    mut players: Query<(&mut Mana, Has<InCombat>), Without<Dead>>,
-) {
-    for (mut mana, is_fighting) in &mut players {
+pub(crate) fn recover_mana(time: Res<Time>, mut characters: Thirsty) {
+    for (mut mana, kind, sheet, is_fighting) in &mut characters {
+        // A client does not know what the others wear: it is a little behind
+        // until the next cast.
+        let stats = sheet.map_or(&kind.def().stats, |sheet| &sheet.0);
         let speed = if is_fighting {
-            MANA_IN_COMBAT
+            stats.mana_regen
         } else {
-            MANA_IN_PEACE
+            stats.mana_regen * PEACE_MANA
         };
-        let mana = mana.bypass_change_detection();
-        mana.current = (mana.current + speed * time.delta_secs()).min(mana.max);
+        mana.bypass_change_detection()
+            .restore(speed * time.delta_secs());
     }
 }

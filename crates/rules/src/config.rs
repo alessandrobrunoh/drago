@@ -43,16 +43,26 @@ pub const CAMP_RESPAWN: f32 = 90.0;
 /// Chance that a small enemy drops a piece of plate equipment.
 pub const DROP_CHANCE: f32 = 0.15;
 
-/// Immunity to further stuns once a stun ends.
-pub const STUN_IMMUNITY: f32 = 3.0;
+/// Seconds without a kind of control after which it works in full again.
+pub const CONTROL_MEMORY: f32 = 15.0;
+
+/// Seconds for which who hit a player counts for Focus Fire.
+pub const FOCUS_TIME: f32 = 5.0;
+/// The person that starts to lower the damage, how much each one does, and the
+/// most that all of them can do.
+pub const FOCUS_FROM: usize = 3;
+pub const FOCUS_STEP: f32 = 0.05;
+pub const FOCUS_MOST: f32 = 0.3;
+
+/// The same for a blow that takes many people, which hurts more.
+pub const ESCALATION_FROM: usize = 3;
+pub const ESCALATION_STEP: f32 = 0.05;
+pub const ESCALATION_MOST: f32 = 0.25;
 
 /// Seconds without blows that end a fight.
 pub const COMBAT_TIME: f32 = 10.0;
-/// Share of the maximum health that a player recovers each second in peace.
-pub const HEALTH_PER_SECOND: f32 = 0.03;
-/// Mana that comes back each second, while fighting and in peace.
-pub const MANA_IN_COMBAT: f32 = 3.5;
-pub const MANA_IN_PEACE: f32 = 12.0;
+/// How many times faster the mana comes back in peace.
+pub const PEACE_MANA: f32 = 3.5;
 
 /// Letters in a message.
 pub const LONGEST_MESSAGE: usize = 120;

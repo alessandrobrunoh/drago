@@ -10,7 +10,7 @@ pub mod inventory;
 pub mod catalog {
     pub use drago_content::{
         ItemId,
-        definition::{ItemDef, ItemSpells, Slot},
+        definition::{ItemDef, MOST_GROUPS, Slot},
     };
 }
 

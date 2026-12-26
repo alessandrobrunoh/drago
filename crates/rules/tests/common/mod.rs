@@ -17,9 +17,9 @@ use drago_rules::{
     combat::{
         cast::{Aim, CastRequest},
         damage::Health,
-        definition::StatusDef,
+        definition::{Dose, StatusDef},
         spells::SpellId,
-        status::Statuses,
+        status::{Given, Giver, Statuses},
     },
     config::TICKS_PER_SECOND,
     items::{
@@ -134,12 +134,24 @@ impl Game {
         health.current = value;
     }
 
-    pub fn apply(&mut self, entity: Entity, status: &'static StatusDef) -> bool {
+    /// Gives a status as it is written, as if the character gave it to itself.
+    pub fn apply(&mut self, entity: Entity, status: &'static StatusDef) -> Given {
+        self.give(entity, entity, Dose::new(status), 0)
+    }
+
+    /// Gives a status in the name of someone, with a number of cast.
+    pub fn give(&mut self, entity: Entity, author: Entity, dose: Dose, cast: u32) -> Given {
+        let giver = Giver {
+            author,
+            cast,
+            damage: 1.0,
+            healing: 1.0,
+        };
         self.app
             .world_mut()
             .get_mut::<Statuses>(entity)
             .unwrap()
-            .apply(status)
+            .apply(dose, giver)
     }
 
     pub fn has_status(&self, entity: Entity, status: &StatusDef) -> bool {

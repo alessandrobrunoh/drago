@@ -1,16 +1,24 @@
-//! Buffs, debuffs, stuns and cleanse.
+//! Buffs and debuffs: levels, effects over time, shields and resistance to
+//! control. What they do to a character is in [`super::effects`].
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use super::definition::StatusDef;
-use crate::config::STUN_IMMUNITY;
+use super::{
+    control::Resistance,
+    definition::{ArrowBurst, Control, Dose, EffectKind, School, StatusDef},
+    effects::Field,
+    stats::Stat,
+};
 
-/// Limits of the sum of the damage changes, so that nobody becomes invulnerable.
+/// Limits of the sum of the changes, so that nobody becomes invulnerable.
 const LOWEST_CHANGE: f32 = -0.75;
 const HIGHEST_CHANGE: f32 = 2.0;
-/// Slows never stop a character: only stuns do.
+/// Slows never stop a character: only control does.
 const LOWEST_SPEED: f32 = 0.2;
+/// A tick this close happens now. Without it the last one, which comes together
+/// with the end, would sometimes be lost to rounding.
+const ALMOST: f32 = 0.001;
 
 /// Sends a status as its place in the list of all of them.
 pub(super) mod by_number {
@@ -22,9 +30,7 @@ pub(super) mod by_number {
         def: &&'static StatusDef,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
-        StatusId::ALL
-            .into_iter()
-            .find(|id| id.def() == *def)
+        super::id_of(def)
             .ok_or_else(|| S::Error::custom("a status not in the list"))?
             .serialize(serializer)
     }
@@ -36,96 +42,431 @@ pub(super) mod by_number {
     }
 }
 
+pub fn id_of(def: &StatusDef) -> Option<super::spells::StatusId> {
+    super::spells::StatusId::ALL
+        .into_iter()
+        .find(|id| id.def().name == def.name && id.def().is_debuff == def.is_debuff)
+}
+
+/// Who gives a status, and how strong it is at that moment.
+#[derive(Clone, Copy, Debug)]
+pub struct Giver {
+    pub author: Entity,
+    /// Number of the cast. One cast adds at most one level to each character.
+    pub cast: u32,
+    /// They multiply what the status deals and heals, as long as it lasts.
+    pub damage: f32,
+    pub healing: f32,
+}
+
+/// One level of a status. It keeps the values it was born with.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Level {
+    /// Unknown to the clients.
+    #[serde(skip)]
+    author: Option<Entity>,
+    #[serde(skip)]
+    cast: u32,
+    /// Damage and healing of each tick, before what the target does to them.
+    pub damage: f32,
+    pub healing: f32,
+}
+
+impl Level {
+    fn new(dose: &Dose, giver: &Giver) -> Self {
+        let sum = |read: fn(&EffectKind) -> Option<f32>| -> f32 {
+            let effects = dose.def.tick.iter();
+            effects.filter_map(|effect| read(&effect.kind)).sum()
+        };
+        let damage = dose.damage.unwrap_or_else(|| {
+            sum(|kind| match kind {
+                EffectKind::Damage(amount) => Some(*amount),
+                _ => None,
+            })
+        });
+        let healing = dose.healing.unwrap_or_else(|| {
+            sum(|kind| match kind {
+                EffectKind::Heal(amount) => Some(*amount),
+                _ => None,
+            })
+        });
+        Self {
+            author: Some(giver.author),
+            cast: giver.cast,
+            damage: damage * giver.damage,
+            healing: healing * giver.healing,
+        }
+    }
+
+    fn strength(&self) -> f32 {
+        self.damage + self.healing
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ActiveStatus {
     #[serde(with = "by_number")]
     pub def: &'static StatusDef,
     pub remaining: f32,
+    /// Seconds it lasts in all, to show how much is left.
+    pub duration: f32,
+    levels: Vec<Level>,
+    /// Damage that it can still absorb.
+    pub shield: f32,
+    /// Seconds before the next tick.
+    #[serde(skip)]
+    wait: f32,
+}
+
+impl ActiveStatus {
+    pub fn level(&self) -> u8 {
+        self.levels.len() as u8
+    }
+
+    /// Damage of a tick, all levels together.
+    pub fn damage(&self) -> f32 {
+        self.levels.iter().map(|level| level.damage).sum()
+    }
+
+    /// Healing of a tick, all levels together.
+    pub fn healing(&self) -> f32 {
+        self.levels.iter().map(|level| level.healing).sum()
+    }
+
+    /// What it does right now, for the player.
+    pub fn describe(&self) -> String {
+        self.def.describe_with(
+            Some(self.damage()).filter(|damage| *damage > 0.0),
+            Some(self.healing()).filter(|healing| *healing > 0.0),
+            self.shield,
+        )
+    }
+}
+
+/// What happened to a status that was given.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Given {
+    /// It is new, or it has one more level.
+    Added,
+    /// It lasts longer.
+    Renewed,
+    /// The character is immune.
+    Refused,
+}
+
+/// What a status does by itself at some moment.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tick {
+    pub def: &'static StatusDef,
+    pub author: Entity,
+    pub damage: f32,
+    pub healing: f32,
 }
 
 #[derive(Component, Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Statuses {
     active: Vec<ActiveStatus>,
-    stun_immunity: f32,
+    /// Statuses that cannot come back yet, with the seconds left.
+    #[serde(skip)]
+    refused: Vec<(&'static StatusDef, f32)>,
+    resistance: Resistance,
+    /// What never works on this character.
+    #[serde(skip)]
+    innate: &'static [Control],
 }
 
 impl Statuses {
-    /// Adds a status, or restarts its duration if it is already active.
-    /// Returns whether the target did not have it before: false when it was
-    /// only renewed, or when the target is immune.
-    pub fn apply(&mut self, def: &'static StatusDef) -> bool {
-        if def.stun && (self.stun_immunity > 0.0 || self.is_stunned()) {
-            return false;
+    /// For a character that is always immune to something.
+    pub fn immune_to(innate: &'static [Control]) -> Self {
+        Self {
+            innate,
+            ..Self::default()
         }
-        if let Some(status) = self.active.iter_mut().find(|s| s.def.name == def.name) {
-            status.remaining = def.duration;
-            return false;
-        }
-        self.active.push(ActiveStatus {
-            def,
-            remaining: def.duration,
-        });
-        true
     }
 
-    /// Removes every debuff and keeps the buffs.
-    pub fn cleanse(&mut self) {
-        self.remove(|status| status.def.is_debuff);
+    pub fn is_immune_to(&self, control: Control) -> bool {
+        self.innate.contains(&control)
+            || self
+                .active
+                .iter()
+                .any(|status| status.def.immune_to.contains(&control))
+    }
+
+    /// Part of its time for which this control works, or `None` for someone who
+    /// is immune. Each time it is less: see [`Resistance`].
+    pub fn resist(&mut self, control: Control, seconds: f32) -> Option<f32> {
+        if self.is_immune_to(control) {
+            return None;
+        }
+        self.resistance.resist(control, seconds)
+    }
+
+    pub fn resistance(&self) -> &Resistance {
+        &self.resistance
+    }
+
+    /// Adds a status or a level of it, and starts its time again.
+    pub fn apply(&mut self, dose: Dose, giver: Giver) -> Given {
+        let def = dose.def;
+        if self.refused.iter().any(|(other, _)| other.name == def.name) {
+            return Given::Refused;
+        }
+        let mut duration = dose.duration;
+        for control in def.controls().filter(|control| *control != Control::Slow) {
+            match self.resist(control, duration) {
+                Some(share) => duration *= share,
+                None => return Given::Refused,
+            }
+        }
+        let new = Level::new(&dose, &giver);
+        let Some(status) = self.active.iter_mut().find(|it| it.def.name == def.name) else {
+            self.active.push(ActiveStatus {
+                def,
+                remaining: duration,
+                duration,
+                levels: vec![new],
+                shield: dose.shield * giver.healing,
+                wait: def.every,
+            });
+            return Given::Added;
+        };
+        if duration > status.remaining {
+            status.remaining = duration;
+            status.duration = duration;
+        }
+        status.shield = status.shield.max(dose.shield * giver.healing);
+        let is_known = status
+            .levels
+            .iter()
+            .any(|level| level.cast == giver.cast && level.author == Some(giver.author));
+        if is_known {
+            return Given::Renewed;
+        }
+        if status.levels.len() < usize::from(def.max_stacks) {
+            status.levels.push(new);
+            // A status without levels is the same when it is given again.
+            return if def.max_stacks > 1 {
+                Given::Added
+            } else {
+                Given::Renewed
+            };
+        }
+        let weakest = status
+            .levels
+            .iter_mut()
+            .min_by(|a, b| a.strength().total_cmp(&b.strength()));
+        if let Some(weakest) = weakest
+            // With equal strength the last author takes the place, for taunts.
+            && weakest.strength() <= new.strength()
+        {
+            *weakest = new;
+        }
+        Given::Renewed
+    }
+
+    /// Removes the debuffs that can be removed. Returns whether there were any.
+    pub fn cleanse(&mut self) -> bool {
+        self.remove(|status| status.def.is_debuff && status.def.cleansable)
+    }
+
+    /// Removes the buffs that can be removed. Returns whether there were any.
+    pub fn purge(&mut self) -> bool {
+        self.remove(|status| !status.def.is_debuff && status.def.cleansable)
     }
 
     pub fn clear(&mut self) {
-        *self = Self::default();
+        *self = Self::immune_to(self.innate);
     }
 
-    pub fn tick(&mut self, seconds: f32) {
-        self.stun_immunity = (self.stun_immunity - seconds).max(0.0);
+    /// Time passes. Returns what the statuses do in the meantime.
+    pub fn tick(&mut self, seconds: f32) -> Vec<Tick> {
+        self.resistance.tick(seconds);
+        self.refused.retain_mut(|(_, left)| {
+            *left -= seconds;
+            *left > 0.0
+        });
+        let mut ticks = Vec::new();
         for status in &mut self.active {
             status.remaining -= seconds;
+            if status.def.tick.is_empty() {
+                continue;
+            }
+            status.wait -= seconds;
+            if status.wait > ALMOST {
+                continue;
+            }
+            status.wait += status.def.every;
+            let levels = status.levels.iter();
+            ticks.extend(levels.filter_map(|level| {
+                Some(Tick {
+                    def: status.def,
+                    author: level.author?,
+                    damage: level.damage,
+                    healing: level.healing,
+                })
+            }));
         }
         self.remove(|status| status.remaining <= 0.0);
+        ticks
     }
 
-    /// A stun that ends in any way leaves a short immunity.
-    fn remove(&mut self, should_go: impl Fn(&ActiveStatus) -> bool) {
-        let was_stunned = self.is_stunned();
-        self.active.retain(|status| !should_go(status));
-        if was_stunned && !self.is_stunned() {
-            self.stun_immunity = STUN_IMMUNITY;
-        }
+    /// However a status ends, its immunity starts.
+    fn remove(&mut self, should_go: impl Fn(&ActiveStatus) -> bool) -> bool {
+        let count = self.active.len();
+        let refused = &mut self.refused;
+        self.active.retain(|status| {
+            let goes = should_go(status);
+            if goes && status.def.immunity > 0.0 {
+                refused.push((status.def, status.def.immunity));
+            }
+            !goes
+        });
+        self.active.len() < count
+    }
+
+    fn is_idle(&self) -> bool {
+        self.active.is_empty() && self.refused.is_empty() && self.resistance.is_empty()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &ActiveStatus> {
         self.active.iter()
     }
 
+    /// How many levels of a status there are. Zero without it.
+    pub fn level_of(&self, def: &StatusDef) -> u8 {
+        self.active
+            .iter()
+            .find(|status| status.def.name == def.name)
+            .map_or(0, ActiveStatus::level)
+    }
+
     pub fn is_stunned(&self) -> bool {
         self.active.iter().any(|status| status.def.stun)
     }
 
-    pub fn dealt_multiplier(&self) -> f32 {
-        self.multiplier(|def| def.dealt)
+    pub fn is_rooted(&self) -> bool {
+        self.active.iter().any(|status| status.def.root)
     }
 
-    pub fn taken_multiplier(&self) -> f32 {
-        self.multiplier(|def| def.taken)
+    pub fn is_silenced(&self) -> bool {
+        self.active.iter().any(|status| status.def.silence)
     }
 
-    pub fn speed_multiplier(&self) -> f32 {
-        let change: f32 = self.active.iter().map(|status| status.def.speed).sum();
+    /// Who this character is forced to attack.
+    pub fn taunted_by(&self) -> Option<Entity> {
+        let status = self.active.iter().find(|status| status.def.taunt)?;
+        status.levels.last()?.author
+    }
+
+    /// Sum of a change, all levels together.
+    fn sum(&self, change: impl Fn(&StatusDef) -> f32) -> f32 {
+        self.active
+            .iter()
+            .map(|status| change(status.def) * f32::from(status.level()))
+            .sum()
+    }
+
+    fn limited(&self, change: impl Fn(&StatusDef) -> f32) -> f32 {
+        1.0 + self.sum(change).clamp(LOWEST_CHANGE, HIGHEST_CHANGE)
+    }
+
+    /// How the statuses change a value of the character.
+    pub fn multiplier(&self, stat: Stat) -> f32 {
+        if stat != Stat::Speed {
+            return self.limited(|def| stat.change(def));
+        }
+        let ignores_slows = self.is_immune_to(Control::Slow);
+        let change = self.sum(|def| {
+            if ignores_slows {
+                def.speed.max(0.0)
+            } else {
+                def.speed
+            }
+        });
         (1.0 + change).max(LOWEST_SPEED)
     }
 
-    fn multiplier(&self, field: impl Fn(&StatusDef) -> f32) -> f32 {
-        let change: f32 = self.active.iter().map(|status| field(status.def)).sum();
-        1.0 + change.clamp(LOWEST_CHANGE, HIGHEST_CHANGE)
+    pub fn taken_multiplier(&self) -> f32 {
+        self.limited(|def| def.taken)
+    }
+
+    pub fn heal_taken_multiplier(&self) -> f32 {
+        self.limited(|def| def.heal_taken)
+    }
+
+    /// How the statuses change the defence against a kind of damage.
+    pub fn defence_multiplier(&self, school: School) -> f32 {
+        self.multiplier(match school {
+            School::Physical => Stat::PhysicalDefence,
+            School::Magic => Stat::MagicDefence,
+        })
+    }
+
+    pub fn lifesteal(&self) -> f32 {
+        self.sum(|def| def.lifesteal)
+    }
+
+    pub fn reflect(&self) -> f32 {
+        self.sum(|def| def.reflect)
+    }
+
+    pub fn arrow_burst(&self) -> Option<ArrowBurst> {
+        self.active.iter().find_map(|status| status.def.arrow_burst)
+    }
+
+    /// Damage that all the shields can still absorb.
+    pub fn shield(&self) -> f32 {
+        self.active.iter().map(|status| status.shield).sum()
+    }
+
+    /// Takes damage away from the shields, starting from the one that ends
+    /// first. Returns how much they absorbed.
+    pub(super) fn absorb(&mut self, damage: f32) -> f32 {
+        let mut shields: Vec<_> = self
+            .active
+            .iter_mut()
+            .filter(|status| status.shield > 0.0)
+            .collect();
+        if shields.is_empty() {
+            return 0.0;
+        }
+        shields.sort_by(|a, b| a.remaining.total_cmp(&b.remaining));
+        let mut left = damage;
+        for status in shields {
+            let part = status.shield.min(left);
+            status.shield -= part;
+            left -= part;
+        }
+        self.remove(|status| status.def.shield > 0.0 && status.shield <= 0.0);
+        damage - left
     }
 }
 
+/// On a client only the clocks run: the server says what the statuses do.
 /// Clocks run without marking a change: see [`crate::net`].
-pub(crate) fn tick_statuses(time: Res<Time>, mut statuses: Query<&mut Statuses>) {
+pub(crate) fn follow_statuses(time: Res<Time>, mut statuses: Query<&mut Statuses>) {
     for mut statuses in &mut statuses {
-        if !statuses.active.is_empty() || statuses.stun_immunity > 0.0 {
+        if !statuses.is_idle() {
             statuses.bypass_change_detection().tick(time.delta_secs());
         }
+    }
+}
+
+/// Time passes for all the statuses, and those with an effect over time do it.
+pub(super) fn run_statuses(
+    time: Res<Time>,
+    mut field: Field,
+    mut due: Local<Vec<(Entity, Tick)>>,
+) {
+    due.clear();
+    for (entity, mut statuses) in field.statuses_mut() {
+        if statuses.is_idle() {
+            continue;
+        }
+        let ticks = statuses.bypass_change_detection().tick(time.delta_secs());
+        due.extend(ticks.into_iter().map(|tick| (entity, tick)));
+    }
+    for (target, tick) in due.drain(..) {
+        field.tick(target, &tick);
     }
 }

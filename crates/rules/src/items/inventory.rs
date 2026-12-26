@@ -4,23 +4,29 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    catalog::{ItemDef, ItemId, ItemSpells, Slot},
+    catalog::{ItemDef, ItemId, MOST_GROUPS, Slot},
     chest::Chest,
 };
 use crate::{
-    actors::{ActorKind, Speed},
+    actors::ActorKind,
     combat::{
-        damage::{Health, Power},
+        attack::Arms,
+        damage::Health,
+        definition::AttackDef,
+        mana::Mana,
         spells::SpellId,
+        stats::{Sheet, Stats},
     },
     config::{BAG_SLOTS, CHEST_SLOTS},
 };
 
-/// An item owned by someone, with the spell chosen by the player.
+/// An item owned by someone, with the spells chosen by its owners: they go with
+/// it when it changes hands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Item {
     pub id: ItemId,
-    choice: usize,
+    /// Place of the chosen spell in each group.
+    chosen: [u8; MOST_GROUPS],
     /// Number that no other item has, given by the server when the item is
     /// saved for the first time. It follows the item from owner to owner.
     #[serde(skip)]
@@ -31,27 +37,37 @@ impl Item {
     pub fn new(id: ItemId) -> Self {
         Self {
             id,
-            choice: 0,
+            chosen: [0; MOST_GROUPS],
             serial: None,
         }
-    }
-
-    pub fn with_choice(mut self, choice: usize) -> Self {
-        if let ItemSpells::One(spells) = self.def().spells
-            && choice < spells.len()
-        {
-            self.choice = choice;
-        }
-        self
     }
 
     pub fn def(&self) -> &'static ItemDef {
         self.id.def()
     }
 
-    /// Index of the chosen spell, for items that offer two.
-    pub fn choice(&self) -> usize {
-        self.choice
+    /// Chooses a spell in place of the other of its group. Returns false when
+    /// the item does not have it.
+    pub fn choose(&mut self, spell: SpellId) -> bool {
+        for (group, chosen) in self.def().spells.iter().zip(&mut self.chosen) {
+            if let Some(place) = group.iter().position(|other| *other == spell) {
+                *chosen = place as u8;
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The chosen spell of a group.
+    pub fn spell(&self, group: usize) -> Option<SpellId> {
+        let spells = self.def().spells.get(group)?;
+        let chosen = usize::from(*self.chosen.get(group)?);
+        spells.get(chosen).or(spells.first()).copied()
+    }
+
+    /// The chosen spells, one for each group.
+    pub fn spells(&self) -> impl Iterator<Item = SpellId> {
+        (0..self.def().spells.len()).filter_map(|group| self.spell(group))
     }
 }
 
@@ -93,6 +109,18 @@ impl SpellKey {
             Self::F => "F",
         }
     }
+
+    /// Item that gives the spell of this key, and group of its spells.
+    pub fn source(self) -> (Slot, usize) {
+        match self {
+            Self::Q => (Slot::Weapon, 0),
+            Self::W => (Slot::Weapon, 1),
+            Self::E => (Slot::Weapon, 2),
+            Self::R => (Slot::Helmet, 0),
+            Self::D => (Slot::Armor, 0),
+            Self::F => (Slot::Shoes, 0),
+        }
+    }
 }
 
 /// What a player owns.
@@ -100,14 +128,6 @@ impl SpellKey {
 pub struct Inventory {
     bag: [Option<Item>; BAG_SLOTS],
     equipped: [Option<Item>; 4],
-}
-
-/// Values of a player that depend on the equipment.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Stats {
-    pub health: f32,
-    pub power: f32,
-    pub speed: f32,
 }
 
 impl Default for Inventory {
@@ -152,19 +172,13 @@ impl Inventory {
     }
 
     pub fn spell(&self, key: SpellKey) -> Option<SpellId> {
-        let (slot, index) = match key {
-            SpellKey::Q => (Slot::Weapon, 0),
-            SpellKey::W => (Slot::Weapon, 1),
-            SpellKey::E => (Slot::Weapon, 2),
-            SpellKey::R => (Slot::Helmet, 0),
-            SpellKey::D => (Slot::Armor, 0),
-            SpellKey::F => (Slot::Shoes, 0),
-        };
-        let item = self.equipped(slot)?;
-        Some(match item.def().spells {
-            ItemSpells::All(spells) => spells[index],
-            ItemSpells::One(spells) => spells[item.choice],
-        })
+        let (slot, group) = key.source();
+        self.equipped(slot)?.spell(group)
+    }
+
+    /// Auto attack of the weapon in hand.
+    pub fn attack(&self) -> Option<AttackDef> {
+        self.weapon()?.def().attack
     }
 
     /// Whether the equipment gives a spell right now.
@@ -182,15 +196,15 @@ impl Inventory {
         }
     }
 
-    /// Chooses one of the two spells of an item.
-    pub fn choose_spell(&mut self, place: Place, choice: usize) {
+    /// Chooses one of the spells of an item. Nothing changes if it is not there.
+    pub fn choose_spell(&mut self, place: Place, spell: SpellId) {
         let slot = match place {
             Place::Bag(index) => self.bag.get_mut(index),
             Place::Equipped(slot) => self.equipped.get_mut(slot as usize),
             Place::Chest(_) => None,
         };
         if let Some(Some(item)) = slot {
-            *item = item.with_choice(choice);
+            item.choose(spell);
         }
     }
 
@@ -272,19 +286,11 @@ impl Inventory {
         (fits(Some(item), to) && fits(other, from)).then_some((item, other))
     }
 
+    /// Values of a player who wears this, without effects.
     pub fn stats(&self) -> Stats {
-        let base = ActorKind::Player.def();
-        let mut stats = Stats {
-            health: base.health,
-            power: base.power,
-            speed: base.speed,
-        };
-        for def in self.equipped.iter().flatten().map(Item::def) {
-            stats.health += def.health;
-            stats.power += def.power;
-            stats.speed += base.speed * def.speed;
-        }
-        stats
+        let base = ActorKind::Player.def().stats;
+        let worn = self.equipped.iter().flatten();
+        worn.fold(base, |stats, item| stats.wearing(&item.def().stats))
     }
 }
 
@@ -308,19 +314,25 @@ pub struct Held(pub Option<ItemId>);
 
 type Dressed = (
     &'static Inventory,
+    &'static mut Sheet,
     &'static mut Health,
-    &'static mut Power,
-    &'static mut Speed,
+    &'static mut Mana,
+    &'static mut Arms,
     &'static mut Held,
 );
 
-/// Health, power, speed and the weapon in hand follow the equipment.
+/// Values and weapon in hand follow the equipment.
 pub(super) fn apply_equipment(mut players: Query<Dressed, Changed<Inventory>>) {
-    for (inventory, mut health, mut power, mut speed, mut held) in &mut players {
+    for (inventory, mut sheet, mut health, mut mana, mut arms, mut held) in &mut players {
         let stats = inventory.stats();
-        health.set_max(stats.health);
-        power.0 = stats.power;
-        speed.0 = stats.speed;
+        sheet.set_if_neq(Sheet(stats));
+        if health.max != stats.health {
+            health.set_max(stats.health);
+        }
+        if mana.max != stats.mana {
+            mana.set_max(stats.mana);
+        }
+        arms.set_if_neq(Arms(inventory.attack()));
         held.set_if_neq(Held(inventory.weapon()));
     }
 }

@@ -1,4 +1,4 @@
-//! Which players are fighting, and the health that comes back in peace.
+//! Who is fighting, and the health that comes back in peace.
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -6,13 +6,15 @@ use serde::{Deserialize, Serialize};
 use super::{
     damage::{Dead, Health},
     definition::Side,
+    stats::Sheet,
 };
-use crate::config::{COMBAT_TIME, HEALTH_PER_SECOND};
+use crate::config::COMBAT_TIME;
 
-/// A spell reached a character. Only for the rules: clients receive
-/// [`super::cast::CombatEvent`], which does not say who the author is.
+/// Something reached a character. Only for the rules: clients receive
+/// [`super::cast::CombatEvent`], which does not always say who the author is.
 #[derive(Message, Clone, Copy, Debug)]
 pub struct Blow {
+    /// It may be gone, when a status is still working.
     pub author: Entity,
     pub target: Entity,
     pub side: Side,
@@ -21,44 +23,59 @@ pub struct Blow {
     pub restored: f32,
 }
 
-/// The player gave or took a blow a short time ago: spells and equipment cannot
-/// change and health does not come back.
+/// The character gave or took a blow a short time ago: health does not come
+/// back, mana is slower, and a player cannot change spells and equipment.
 #[derive(Component, Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct InCombat;
 
-/// Clocks of a player's fights. Clients only know [`InCombat`].
+/// Clocks of the fights of a character. Clients only know [`InCombat`].
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct Fight {
     /// Seconds since the last blow.
     peace: f32,
     /// Seconds since health came back for the last time.
     rest: f32,
-    /// Who hurt the player last, until the fight ends.
+    /// Who hurt the character last, until the fight ends.
     pub foe: Option<Entity>,
 }
 
 pub(super) fn remember_blows(
     mut commands: Commands,
     mut blows: MessageReader<Blow>,
-    mut players: Query<&mut Fight>,
+    mut characters: Query<(&mut Fight, Has<InCombat>)>,
 ) {
     for blow in blows.read().filter(|blow| blow.side == Side::Hostile) {
-        for (player, foe) in [(blow.author, None), (blow.target, Some(blow.author))] {
-            if let Ok(mut fight) = players.get_mut(player) {
+        for (who, foe) in [(blow.author, None), (blow.target, Some(blow.author))] {
+            if let Ok((mut fight, is_fighting)) = characters.get_mut(who) {
                 fight.peace = 0.0;
                 fight.foe = foe.or(fight.foe);
-                commands.entity(player).insert(InCombat);
+                if !is_fighting {
+                    commands.entity(who).insert(InCombat);
+                }
             }
         }
     }
 }
 
-pub(super) fn recover(
+type Resting<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static mut Fight,
+        &'static mut Health,
+        &'static Sheet,
+        Has<InCombat>,
+    ),
+    Without<Dead>,
+>;
+
+pub(super) fn recover_health(
     mut commands: Commands,
     time: Res<Time>,
-    mut players: Query<(Entity, &mut Fight, &mut Health, Has<InCombat>), Without<Dead>>,
+    mut characters: Resting,
 ) {
-    for (entity, mut fight, mut health, is_fighting) in &mut players {
+    for (entity, mut fight, mut health, sheet, is_fighting) in &mut characters {
         if is_fighting {
             fight.peace += time.delta_secs();
             if fight.peace >= COMBAT_TIME {
@@ -71,8 +88,8 @@ pub(super) fn recover(
         // Once per second: every change of health is sent to the clients.
         if fight.rest >= 1.0 {
             fight.rest -= 1.0;
-            if health.current < health.max {
-                let amount = health.max * HEALTH_PER_SECOND;
+            if health.current < health.max && sheet.0.health_regen > 0.0 {
+                let amount = health.max * sheet.0.health_regen;
                 health.heal(amount);
             }
         }

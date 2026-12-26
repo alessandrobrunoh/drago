@@ -7,10 +7,13 @@ use crate::{
     actors::{Mover, Position},
     battle::Team,
     combat::{
-        cast::{Casting, Cooldowns},
+        attack::AutoAttack,
+        cast::{Casting, Channeling, Cooldowns, Standing},
+        crowd::Assailants,
         damage::{Dead, Health},
         fight::{Fight, InCombat},
         mana::Mana,
+        shove::Shove,
         status::Statuses,
     },
     config::{BATTLE_RESPAWN, PLAYER_RESPAWN},
@@ -23,7 +26,7 @@ type Fallen<'w, 's> = Query<
     (
         Entity,
         &'static mut Position,
-        &'static mut Health,
+        (&'static mut Health, &'static mut Mana),
         &'static mut Statuses,
         &'static mut Cooldowns,
         &'static mut Mover,
@@ -40,7 +43,7 @@ pub(crate) fn respawn(mut commands: Commands, time: Res<Time>, map: Res<Map>, mu
     for (
         entity,
         mut position,
-        mut health,
+        (mut health, mut mana),
         mut statuses,
         mut cooldowns,
         mut mover,
@@ -59,8 +62,12 @@ pub(crate) fn respawn(mut commands: Commands, time: Res<Time>, map: Res<Map>, mu
             let wait = team.map_or(PLAYER_RESPAWN, |_| BATTLE_RESPAWN);
             commands
                 .entity(entity)
-                .remove::<(Casting, InCombat)>()
-                .insert(Respawning(wait));
+                .remove::<(Casting, Channeling, Standing, Shove, InCombat)>()
+                .insert((
+                    Respawning(wait),
+                    AutoAttack::default(),
+                    Assailants::default(),
+                ));
             continue;
         };
         // The passing of time is not worth telling the clients.
@@ -69,12 +76,10 @@ pub(crate) fn respawn(mut commands: Commands, time: Res<Time>, map: Res<Map>, mu
         if *left <= 0.0 {
             position.0 = team.map_or(map.start, |team| team.base());
             health.current = health.max;
+            mana.current = mana.max;
             statuses.clear();
             cooldowns.clear();
-            commands
-                .entity(entity)
-                .remove::<(Dead, Respawning)>()
-                .insert(Mana::default());
+            commands.entity(entity).remove::<(Dead, Respawning)>();
         }
     }
 }
