@@ -115,7 +115,7 @@ mondo, perché è condiviso.
 
 *   `bevy_replicon` con `renet`, su UDP. Il server aggiorna i giocatori 20 volte
     al secondo e simula 60 passi al secondo.
-*   Ognuno riceve solo ciò che si trova entro due blocchi di mappa. Borsa,
+*   Ognuno riceve solo ciò che si trova entro due blocchi di mappa. Borsa, Deposito,
     ricariche, statistiche e nemico inseguito arrivano solo al proprietario.
     L'arma in mano la vedono tutti.
 *   Chi è in sella, la vita del suo animale e gli animali lasciati a terra li
@@ -185,13 +185,16 @@ PostgreSQL. Lo schema è in `crates/server/migrations`.
 *   Ogni oggetto è una sola riga con un solo proprietario. Lo è anche un mucchio di
     materiali, da 1 a 99 pezzi: `item_log` registra quando nasce o sparisce, non
     ogni pezzo aggiunto.
+*   Il posto è nella borsa, addosso o nel [Deposito](deposito.md) di una città: uno
+    solo dei tre. Borsa e Deposito si salvano nella stessa operazione, quindi un
+    server che si ferma a metà non duplica e non perde ciò che si sposta.
 *   La firma è il nome del personaggio che ha creato l'oggetto. La scrive il server e
     non cambia più. Materiali e oggetti trovati non ce l'hanno.
 *   Le statistiche restano nel codice. Il database conosce solo il nome fisso
     dell'oggetto (`ItemId::key`), che non deve mai cambiare.
 *   Gli oggetti si salvano a ogni cambiamento. Posizione e vita ogni 30 secondi,
     all'uscita e quando il server si spegne.
-*   Nemici, drago, cassa, oggetti a terra, gruppi e battaglie non si salvano, e
+*   Nemici, drago, la sua cassa, oggetti a terra, gruppi e battaglie non si salvano, e
     nemmeno i pezzi presi da alberi e massi: dopo un riavvio sono tutti pieni. Di
     chi è in battaglia si salva il posto in cui era prima, con la vita piena: un
     riavvio non lascia nessuno sull'isola.

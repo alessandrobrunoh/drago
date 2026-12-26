@@ -66,6 +66,7 @@ const REST_HEIGHT: f32 = 16.0;
 
 /// The bag has no place for one more thing.
 pub const FULL_BAG: Notice = Notice("La borsa è piena");
+pub const FULL_VAULT: Notice = Notice("Il Deposito è pieno");
 
 const KEYS: [(KeyCode, SpellKey); 6] = [
     (KeyCode::KeyQ, SpellKey::Q),
@@ -108,6 +109,7 @@ pub struct Pointer {
     allied: Option<Entity>,
     pub item: Option<Entity>,
     pub is_on_chest: bool,
+    pub is_on_vault: bool,
     pub crafter: Option<NpcId>,
     pub harvest: Option<Harvest>,
 }
@@ -289,6 +291,17 @@ impl Targets<'_, '_> {
             .map(|(npc, _)| npc)
     }
 
+    fn is_on_vault(&self, mouse: Vec2) -> bool {
+        let vault: &Frame = &frames::VAULT[0][0];
+        self.map.city.is_some_and(|city| {
+            city.vaults().any(|place| {
+                let mut body = vault.bounds(snapped(&self.map, place));
+                body.max.y += CRAFTER_ABOVE;
+                body.contains(mouse)
+            })
+        })
+    }
+
     /// The tree or the rock under the mouse. When their pictures cover each
     /// other, the nearest to who looks.
     fn harvest(&self, mouse: Vec2) -> Option<Harvest> {
@@ -394,6 +407,7 @@ fn read_pointer(
         .bounds(snapped(map, map.arena.chest))
         .inflate(3.0)
         .contains(mouse);
+    pointer.is_on_vault = targets.is_on_vault(mouse);
     pointer.crafter = targets.crafter(mouse);
     pointer.harvest = targets.harvest(mouse);
 }
@@ -667,6 +681,8 @@ fn use_mouse(
             } else {
                 notices.write(Notice("La cassa si apre solo quando il drago è sconfitto"));
             }
+        } else if pointer.is_on_vault && pointer.enemy.is_none() {
+            commands.write(PlayerCommand::OpenVault);
         } else if let Some(npc) = pointer.crafter.filter(|_| pointer.enemy.is_none()) {
             commands.write(PlayerCommand::Talk(npc));
         } else if left {

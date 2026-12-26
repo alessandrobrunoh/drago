@@ -8,6 +8,7 @@ use crate::{
         catalog::ItemId,
         chest::{AtChest, Chest},
         inventory::{Inventory, Item, Place},
+        vault::AtVault,
     },
     online::LocalPlayer,
     render::atlas::Atlas,
@@ -33,13 +34,13 @@ pub(super) fn ask(
     mut commands: Commands,
     atlas: Res<Atlas>,
     window: Res<InventoryWindow>,
-    player: Single<(&Inventory, Has<AtChest>), With<LocalPlayer>>,
+    player: Single<(&Inventory, Has<AtChest>, Has<AtVault>), With<LocalPlayer>>,
     mut discarding: ResMut<Discarding>,
     mut shown: Local<Option<(Place, Item)>>,
     drawn: Query<Entity, With<Question>>,
 ) {
-    let (inventory, is_at_chest) = *player;
-    let is_open = window.is_open || is_at_chest;
+    let (inventory, is_at_chest, is_at_vault) = *player;
+    let is_open = window.is_open || is_at_chest || is_at_vault;
     let wanted = discarding.0.filter(|_| is_open).and_then(|(place, id)| {
         let item = inventory.get(place, &Chest::default())?;
         (item.id == id).then_some((place, item))

@@ -67,6 +67,8 @@ artigiani sono due.
 *   Cliccando un artigiano il personaggio gli si avvicina e, quando è abbastanza
     vicino, si apre il menu. Se ci si allontana il menu si chiude.
 *   Si capisce quale dei due artigiani è gratuito prima di aprire il menu.
+*   Vicino al centro c'è il [Deposito](deposito.md), una cassa dove ognuno tiene al
+    sicuro i propri oggetti.
 
 ### Crafting
 

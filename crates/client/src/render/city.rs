@@ -1,4 +1,4 @@
-//! Buildings, palisade and people of the city. They come and go with the rest of
+//! Buildings, palisade, vault and people of the city. They come and go with the rest of
 //! the scenery: see [`super::ground`].
 
 use bevy::{prelude::*, sprite::Anchor};
@@ -31,7 +31,15 @@ const BREATH_FRAME: f32 = 0.24;
 #[derive(Component)]
 struct Crafter(NpcId);
 
-/// Name or trade over the head of a crafter.
+/// What is written over something, from the bottom to the top.
+#[derive(Component)]
+struct Title {
+    lines: Vec<(&'static str, Color)>,
+    /// Pixels from the ground to the first line.
+    rise: f32,
+}
+
+/// A line of a [`Title`].
 #[derive(Component)]
 struct Sign;
 
@@ -77,10 +85,15 @@ pub(super) fn furnish(
     }
     for (npc, spot) in city.npcs().filter(|(_, spot)| is_here(*spot)) {
         let place = standing(map, spot);
+        let def = npc.def();
         commands
             .spawn((
                 InChunk(chunk),
                 Crafter(npc),
+                Title {
+                    lines: vec![(def.trade, TEXT), (def.name, GOLD)],
+                    rise: height(ActorKind::Player, false) + 8.0,
+                },
                 atlas.sprite(Sheet::Characters, &frames::crafter(npc)[0]),
                 place,
                 DespawnOnExit(AppState::Playing),
@@ -89,6 +102,19 @@ pub(super) fn furnish(
                 atlas.sprite(Sheet::Environment, &frames::SHADOW_SMALL[0][0]),
                 Transform::from_xyz(0.0, 0.0, LAYER_SHADOW - place.translation.z),
             ));
+    }
+    for spot in city.vaults().filter(|spot| is_here(*spot)) {
+        let vault: &Frame = &frames::VAULT[0][0];
+        commands.spawn((
+            InChunk(chunk),
+            Title {
+                lines: vec![("Deposito", GOLD)],
+                rise: vault.bounds(Vec2::ZERO).max.y + 8.0,
+            },
+            atlas.sprite(Sheet::Environment, vault),
+            standing(map, spot),
+            DespawnOnExit(AppState::Playing),
+        ));
     }
 }
 
@@ -107,22 +133,21 @@ fn write_signs(
     mut commands: Commands,
     atlas: Res<Atlas>,
     zoom: Res<Zoom>,
-    crafters: Query<(Entity, Ref<Crafter>)>,
+    titles: Query<(Entity, Ref<Title>)>,
     old: Query<(Entity, &ChildOf), With<Sign>>,
 ) {
-    for (entity, crafter) in &crafters {
-        if !crafter.is_added() && !zoom.is_changed() {
+    for (entity, title) in &titles {
+        if !title.is_added() && !zoom.is_changed() {
             continue;
         }
         for (sign, _) in old.iter().filter(|(_, owner)| owner.parent() == entity) {
             commands.entity(sign).despawn();
         }
-        let def = crafter.0.def();
-        let top = height(ActorKind::Player, false);
-        for (text, color, rise) in [(def.name, GOLD, top + 18.0), (def.trade, TEXT, top + 8.0)] {
+        for (line, (text, color)) in title.lines.iter().enumerate() {
+            let rise = title.rise + line as f32 * 10.0;
             commands
                 .entity(entity)
-                .with_child((Sign, names::line(&atlas, &zoom, text, color, rise)));
+                .with_child((Sign, names::line(&atlas, &zoom, text, *color, rise)));
         }
     }
 }

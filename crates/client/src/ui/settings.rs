@@ -17,7 +17,7 @@ use super::{
 };
 use crate::{
     input::Aiming,
-    items::{chest::AtChest, crafting::AtCrafter},
+    items::{chest::AtChest, crafting::AtCrafter, vault::AtVault},
     net::Online,
     online::LocalPlayer,
     render::{DrawSet, atlas::Atlas},
@@ -93,12 +93,14 @@ impl Plugin for SettingsWindowPlugin {
     }
 }
 
+type Visiting = Or<(With<AtChest>, With<AtVault>, With<AtCrafter>)>;
+
 fn use_escape(
     keys: Res<ButtonInput<KeyCode>>,
     state: Res<State<AppState>>,
     aiming: Res<Aiming>,
     inventory: Res<InventoryWindow>,
-    visiting: Query<(), (With<LocalPlayer>, Or<(With<AtChest>, With<AtCrafter>)>)>,
+    visiting: Query<(), (With<LocalPlayer>, Visiting)>,
     form: Res<LoginForm>,
     mut window: ResMut<SettingsWindow>,
 ) {

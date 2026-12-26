@@ -1,5 +1,5 @@
-//! The city around the starting point: paving, palisade, buildings, crafters and
-//! a few trees and rocks to begin with. It is built on top of the map.
+//! The city around the starting point: paving, palisade, buildings, crafters,
+//! vault and a few trees and rocks to begin with. It is built on top of the map.
 //!
 //! Tiles have no room for one more kind of ground, so the paving is a path
 //! inside the city: see [`City::is_paved`]. In the same way nothing on a tile
@@ -68,6 +68,8 @@ const BUILDINGS: [(BuildingKind, IVec2); 4] = [
     (BuildingKind::House, IVec2::new(-8, -8)),
     (BuildingKind::House, IVec2::new(8, -8)),
 ];
+/// Chests that open the vault, from the center. They all show the same items.
+const VAULTS: [IVec2; 1] = [IVec2::new(4, 4)];
 /// East, on the trail, then north and south.
 const GATES: [Vec2; 3] = [Vec2::X, Vec2::NEG_Y, Vec2::Y];
 
@@ -123,6 +125,20 @@ impl City {
             .find(|(other, _)| *other == npc)
             .map(|(_, place)| place)
     }
+
+    /// Middle of the tile of each chest that opens the vault.
+    pub fn vaults(&self) -> impl Iterator<Item = Vec2> {
+        let middle = tile_of(self.center);
+        VAULTS
+            .into_iter()
+            .map(move |offset| tile_center(middle + offset))
+    }
+
+    pub fn nearest_vault(&self, position: Vec2) -> Option<Vec2> {
+        let distance = |place: &Vec2| position.distance_squared(*place);
+        self.vaults()
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+    }
 }
 
 fn is_in_front_of_a_gate(offset: Vec2, half_width: f32) -> bool {
@@ -167,6 +183,7 @@ pub(super) fn build(map: &mut Map) {
         city.has_palisade(at)
             || city.buildings().any(|building| building.covers(at))
             || city.npcs().any(|(_, place)| tile_of(place) == at)
+            || city.vaults().any(|place| tile_of(place) == at)
     };
     for at in &tiles {
         let Some(tile) = map.tile_mut(*at) else {

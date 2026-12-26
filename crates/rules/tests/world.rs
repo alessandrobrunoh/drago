@@ -127,6 +127,9 @@ fn the_open_world_never_changes() {
         inside.add(npc as u64);
         inside.add_position(place);
     }
+    for place in city().vaults() {
+        inside.add_position(place);
+    }
     for (side, print, published) in [("outside", outside, OUTSIDE), ("inside", inside, INSIDE)] {
         assert!(
             print.0 == published,
