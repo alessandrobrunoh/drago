@@ -8,7 +8,9 @@
 
 ## Overview
 
-Chi muore fuori dalla città lascia a terra una **sacchetta** con tutti i suoi
+Un mostro può mettere un giocatore KO, ma non gli fa perdere nulla.
+Fuori dalla città e dalle battaglie, chi viene ucciso da un altro giocatore
+lascia a terra una **sacchetta** con tutti i suoi
 oggetti. Chiunque può aprirla e prenderli. Anche i nemici lasciano una sacchetta, con
 Gold e oggetti decisi dalla loro scheda.
 
@@ -50,19 +52,22 @@ I nemici diventano il modo in cui ne entrano di nuovi nel gioco.
 
 ### Morte di un giocatore
 
-*   Fuori dalla città chi muore perde **tutti gli oggetti**: borsa, equipaggiamento
-    e attrezzo. Vale anche se lo uccide un nemico.
+*   Se il colpo decisivo viene da un mostro, boss compresi, il giocatore va **KO**.
+    Anche se ha appena combattuto contro altri giocatori, non lascia una sacchetta.
+    Se nessuno lo finisce, si rialza sul posto con tutto quello che aveva.
+*   Se un altro giocatore lo uccide direttamente o completa l'esecuzione durante
+    il KO, perde **tutti gli oggetti**: borsa, equipaggiamento e attrezzo.
 *   **Conserva i Gold.**
 *   Si perdono anche le **cavalcature**. Il cavallo si ricompra in città da un NPC, lo
     stalliere, a un prezzo fisso di 200 Gold. Lupo di brina e Cucciolo di Vharok si
     ottengono di nuovo come oggi, dai nemici e dalla cassa del drago.
 *   Gli oggetti restano gli stessi esemplari: numero, creatore e spell scelte non
     cambiano passando di mano.
-*   Torna alla partenza dopo 3 secondi, come oggi. Se non ha un'arma, riceve una
+*   Chi muore torna alla partenza quando preme **Rinasci**. Se non ha un'arma, riceve una
     **Spada di legno**: debole, non si può vendere e non finisce nella sacchetta.
 *   Chi muore senza niente da lasciare non crea una sacchetta.
 *   Chi si scollega in combattimento resta nel mondo per 20 secondi, come oggi. Se
-    muore in quel tempo, perde gli oggetti come gli altri.
+    va KO, resta nel mondo fino al rialzo o all'esecuzione. Solo la morte fa perdere gli oggetti.
 
 ### Dove non vale
 
@@ -160,7 +165,8 @@ Nessuna.
 
 ### CUJ 3: Tornare a riprendere i propri oggetti
 
-*   **Given**: Luca è morto contro un goblin a un minuto di strada dalla città.
+*   **Given**: Un goblin mette Luca KO a un minuto di strada dalla città. Un altro
+    giocatore lo finisce. La sacchetta compare solo al termine dell'esecuzione.
 *   **When**: Torna sul posto entro 3 minuti.
 *   **Then**: Se nessuno è passato, la sacchetta contiene ancora tutto. Se qualcuno
     ha preso la spada, trova il resto.
@@ -227,7 +233,7 @@ flowchart TD
     F --> G
     G -- "No" --> H["Nessuna sacchetta"]
     G -- "Sì" --> I["Sacchetta a terra per 3 minuti"]
-    F --> L["Dopo 3 secondi rinasce in città"]
+    F --> L["Premendo Rinasci torna in città"]
     L --> M["Senza armi: riceve la Spada di legno"]
 ```
 
@@ -343,7 +349,7 @@ sequenceDiagram
     perché oggi il client non lo riceve e un oggetto appena estratto non lo ha ancora.
 *   Il server controlla a ogni richiesta che chi chiede sia vivo, vicino e abbia posto.
 *   Si apre entro 1,8 caselle e si chiude oltre 4, come la cassa del drago. Si chiude
-    anche morendo o entrando in battaglia.
+    anche andando KO, morendo o entrando in battaglia.
 *   Essere colpiti non chiude la finestra, e da aperta si può camminare e combattere.
 
 ### Finestra
@@ -534,6 +540,7 @@ finestra con la griglia. Ogni consegna lascia il gioco funzionante.
 | `crates/content/tests/published.rs` | Ogni bottino si può ottenere, e la Spada di legno ha un nome fisso nei salvataggi |
 | `crates/rules/tests/sacks.rs`, nuovo | CUJ da 1 a 7: contenuto, tempo, due persone sullo stesso oggetto, borsa piena, distanza |
 | `crates/rules/tests/enemies.rs`, `dragon.rs` | Gold e probabilità della scheda su molte estrazioni |
+| `crates/rules/tests/fight.rs` | KO da mostro anche dopo danni PvP: nessuna perdita al rialzo o se l'esecuzione si interrompe. Una sola sacchetta se l'esecuzione riesce e ci sono oggetti |
 | `crates/rules/tests/battle.rs` | CUJ 8: in battaglia non si perde niente |
 | `crates/rules/tests/fight.rs` | La Spada di legno sconfigge un goblin |
 | `crates/server/tests/storage.rs` | Il database fermato dopo ogni scrittura: nessun oggetto doppio o perso, somma dei Gold giusta |
