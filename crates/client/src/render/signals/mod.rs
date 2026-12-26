@@ -20,13 +20,14 @@ use crate::{
     combat::{
         cast::{ActiveSpell, Casting, Channeling, CombatEvent, LockedAim},
         damage::Dead,
-        definition::{Look, Shape, Side},
+        definition::{Look, Shape, Side, Trigger},
         shapes::Area,
     },
     config::{DRAGON_RESPAWN, DRAGON_WARNING, MOUNT_RANGE},
     input::{Aiming, Anchor, Pointer},
     items::inventory::Inventory,
     mounts::{Near, Riding},
+    net::TRAP_SIGHT,
     online::LocalPlayer,
     selection::Selection,
     state::AppState,
@@ -267,6 +268,13 @@ fn draw_signals(
     for (caster, casting, drawn) in &casters {
         bars.bar(drawn.0, Bar::cast(casting));
         let def = casting.spell.runic_def(casting.rune);
+        // Enemies are not warned of where a trap is about to be hidden.
+        if matches!(def.trigger, Trigger::FirstEligible { .. })
+            && !is_friend(caster)
+            && my_place.0.distance(casting.aim.point) > TRAP_SIGHT
+        {
+            continue;
+        }
         let coming = Coming {
             def,
             aim: &casting.aim,

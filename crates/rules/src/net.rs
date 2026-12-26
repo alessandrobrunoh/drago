@@ -18,9 +18,10 @@ use std::time::Duration;
 
 use crate::{
     actors::{
-        ActorKind, Facing, Faction, Player, Position,
+        ActorKind, Allegiance, Facing, Faction, Player, Position, Stance,
         dragon::{Dragon, DragonState},
         player::{Order, PlayerCommand, Respawning},
+        side_of,
         threat::Prey,
     },
     battle::{self, Battle, Lobby, Queued, Standings, Team},
@@ -28,6 +29,7 @@ use crate::{
         cast::{self, ActiveSpell, Casting, Channeling, CombatEvent, Cooldowns, Standing},
         crowd::Focused,
         damage::{Dead, Health, Shielded},
+        definition::{Side, Trigger},
         fight::{self, InCombat},
         mana::{self, Mana},
         shove::Shove,
@@ -146,6 +148,25 @@ impl VisibilityFilter for Veil {
     }
 }
 
+/// Tiles within which an enemy notices a trap.
+pub const TRAP_SIGHT: f32 = 3.0;
+
+/// Clients that receive a trap: those of who set it and of their companions, and
+/// the enemies who came close. A trap hidden only by the drawing could be read
+/// by a changed program.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+#[component(immutable)]
+struct Buried(Vec<Entity>);
+
+impl VisibilityFilter for Buried {
+    type ClientComponent = AuthorizedClient;
+    type Scope = Entity;
+
+    fn is_visible(&self, client: Entity, _: Option<&Self::ClientComponent>) -> bool {
+        self.0.contains(&client)
+    }
+}
+
 /// State of dragon and chest, sent to everybody when it changes.
 #[derive(Message, Clone, Debug, Serialize, Deserialize)]
 struct ArenaNews {
@@ -222,6 +243,7 @@ impl Plugin for NetPlugin {
             .add_visibility_filter::<Controller>()
             .add_visibility_filter::<Spot>()
             .add_visibility_filter::<Veil>()
+            .add_visibility_filter::<Buried>()
             .add_mapped_client_message::<PlayerCommand>(Channel::Ordered)
             .add_mapped_server_message::<CombatEvent>(Channel::Ordered)
             .add_server_message::<ArenaNews>(Channel::Ordered)
@@ -245,6 +267,8 @@ impl Plugin for NetPlugin {
                 PostUpdate,
                 (
                     place_things,
+                    // Every time, so a new trap never leaves uncovered.
+                    bury_traps,
                     veil_characters.run_if(resource_changed::<ServerTick>),
                     tell_events,
                     tell_arena,
@@ -347,6 +371,37 @@ fn veil_characters(
                 .collect(),
         );
         if veil != Some(&next) {
+            commands.entity(entity).insert(next);
+        }
+    }
+}
+
+/// Tells a trap only to the clients whose player can notice it.
+fn bury_traps(
+    mut commands: Commands,
+    traps: Query<(Entity, &ActiveSpell, Option<&Buried>)>,
+    setters: Query<Allegiance>,
+    players: Query<(&Controller, &Position, Allegiance)>,
+) {
+    for (entity, spell, buried) in &traps {
+        let def = spell.spell.runic_def(spell.rune);
+        if !matches!(def.trigger, Trigger::FirstEligible { .. }) {
+            continue;
+        }
+        let setter = setters.get(spell.caster).ok().map(Stance::from);
+        let next = Buried(
+            players
+                .iter()
+                .filter(|(_, position, stance)| {
+                    position.0.distance(spell.aim.point) <= TRAP_SIGHT
+                        || setter.is_some_and(|setter| {
+                            side_of(setter, Stance::from(*stance)) == Side::Allied
+                        })
+                })
+                .filter_map(|(controller, ..)| controller.0.and_then(ClientId::entity))
+                .collect(),
+        );
+        if buried != Some(&next) {
             commands.entity(entity).insert(next);
         }
     }
