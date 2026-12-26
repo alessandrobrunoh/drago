@@ -1,0 +1,16 @@
+use drago_macros::enemy;
+
+/// Eats the dead dragon from the inside, in groups. It leaps from far away and
+/// falls after a few blows: who steps aside at the right moment has it at hand.
+#[enemy(
+    key = "grub",
+    name = "Larva di brace",
+    health = 170.0,
+    mana = 40.0,
+    mana_regen = 3.0,
+    damage = 0.6,
+    speed = 3.6,
+    attack = melee(Physical, 17.0, 1.1).reaching(1.5),
+    spells = [Pounce],
+)]
+pub struct Grub {}

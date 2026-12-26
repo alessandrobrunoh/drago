@@ -92,6 +92,10 @@ impl SpellDef {
             Shape::Wall { length, .. } => format!(", muro largo {}", number(length)),
         };
         let aim = match self.targeting {
+            Targeting::Caster if matches!(self.delivery, Delivery::Wave { .. }) => format!(
+                "Un'onda attorno a te, fino a {}: chi sta dietro un riparo è salvo",
+                number(self.range)
+            ),
             // An area around the caster takes its allies too.
             Targeting::Caster if shape != Shape::Unit => "Attorno a te".to_owned(),
             Targeting::Caster => "Su di te".to_owned(),
@@ -101,7 +105,7 @@ impl SpellDef {
             Targeting::Unit(Side::Hostile) => format!("Un nemico entro {}", number(self.range)),
             Targeting::Ground => format!("Un punto entro {}", number(self.range)),
             Targeting::Direction => match self.delivery {
-                Delivery::Area => "In una direzione".to_owned(),
+                Delivery::Area | Delivery::Wave { .. } => "In una direzione".to_owned(),
                 Delivery::Projectile { count, pierces, .. } => {
                     let what = match (count, pierces) {
                         (1, false) => "Un proiettile che si ferma sul primo".to_owned(),

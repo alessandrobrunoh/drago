@@ -1,0 +1,19 @@
+use drago_macros::enemy;
+
+/// Slow, and full of burning bile. When it is about to die it swells and bursts:
+/// see `dungeons/dead_dragon.rs` in the rules. One either kills it before the
+/// end, or goes away in time.
+#[enemy(
+    key = "bloat",
+    name = "Vescica ardente",
+    health = 340.0,
+    mana = 80.0,
+    mana_regen = 3.0,
+    damage = 0.7,
+    physical_defence = 20.0,
+    speed = 1.8,
+    attack = melee(Physical, 16.0, 1.6),
+    radius = 0.5,
+    spells = [Bile],
+)]
+pub struct Bloat {}

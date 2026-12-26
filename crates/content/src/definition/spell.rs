@@ -53,6 +53,13 @@ pub enum Delivery {
         /// Goes on after the first character it touches.
         pierces: bool,
     },
+    /// A ring that grows from the caster up to `range`. Who is reached receives
+    /// the steps, whose shapes are centered on it. Walls and tall furniture stop
+    /// it: who stands behind them is safe.
+    Wave {
+        /// Tiles per second.
+        speed: f32,
+    },
 }
 
 /// What the caster can do with its feet during cast and channel.
@@ -175,7 +182,8 @@ pub struct SpellDef {
     pub cooldown: f32,
     /// Zero for spells that start at once, without stopping whoever casts them.
     pub cast_time: f32,
-    /// Farthest point or unit that can be aimed at, or way of a projectile.
+    /// Farthest point or unit that can be aimed at, or way of a projectile or of
+    /// a wave.
     pub range: f32,
     pub targeting: Targeting,
     pub look: Look,
@@ -230,13 +238,14 @@ impl SpellDef {
         );
         let is_dash = matches!(self.motion, Some(Motion::Dash { .. }));
         let flies = matches!(self.delivery, Delivery::Projectile { .. });
+        let spreads = matches!(self.delivery, Delivery::Wave { .. });
         let mut index = 0;
         while index < self.steps.len() {
             let step = &self.steps[index];
             assert!(!step.effects.is_empty(), "a step without effects");
             assert!(
-                !flies || step.at <= 0.0,
-                "the steps of a projectile happen when it touches someone"
+                !(flies || spreads) || step.at <= 0.0,
+                "the steps of a projectile or of a wave happen when it touches someone"
             );
             assert!(
                 index == 0 || self.steps[index - 1].at <= step.at,
@@ -260,10 +269,14 @@ impl SpellDef {
             !flies || matches!(self.targeting, Targeting::Direction),
             "a projectile is aimed in a direction"
         );
-        let has_range = matches!(self.targeting, Targeting::Unit(_) | Targeting::Ground) || flies;
         assert!(
-            has_range == (self.range > 0.0),
-            "a spell has a `range` only if it aims at a unit or at the ground, or flies"
+            !spreads || matches!(self.targeting, Targeting::Caster),
+            "a wave starts from its caster, without aiming"
+        );
+        let is_aimed = matches!(self.targeting, Targeting::Unit(_) | Targeting::Ground);
+        assert!(
+            (is_aimed || flies || spreads) == (self.range > 0.0),
+            "a spell has a `range` only if it aims at a unit or at the ground, flies or spreads"
         );
         assert!(
             self.motion.is_none() || matches!(self.targeting, Targeting::Direction),

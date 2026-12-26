@@ -47,6 +47,14 @@ pub const fn heal(amount: f32) -> Effect {
     to(Side::Allied, EffectKind::Heal(amount))
 }
 
+/// Heals the caster, when the step hits at least one enemy.
+pub const fn feed(amount: f32) -> Effect {
+    Effect {
+        on_caster: true,
+        ..to(Side::Hostile, EffectKind::Heal(amount))
+    }
+}
+
 /// Gives mana to the allies.
 pub const fn restore_mana(amount: f32) -> Effect {
     to(Side::Allied, EffectKind::RestoreMana(amount))
@@ -169,6 +177,11 @@ pub const fn fan(count: u8, angle: f32, speed: f32, width: f32) -> Delivery {
         width,
         pierces: false,
     }
+}
+
+/// A ring that grows around the caster, up to the range of the spell.
+pub const fn wave(speed: f32) -> Delivery {
+    Delivery::Wave { speed }
 }
 
 /// Runs in the aimed direction.
