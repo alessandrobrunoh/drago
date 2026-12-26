@@ -119,7 +119,7 @@ fn hollow(c: &mut Canvas, bark: Ramp, at: Point) {
 /// Value in `0..count` that depends only on the arguments.
 fn roll(x: i32, y: i32, salt: usize, count: i32) -> i32 {
     let mixed = (x.wrapping_mul(0x27d4_eb2d) ^ y.wrapping_mul(0x1656_67b1))
-        .wrapping_add(salt as i32 * 0x3c6e_f35f);
+        .wrapping_add((salt as i32).wrapping_mul(0x3c6e_f35f));
     let mixed = (mixed ^ (mixed >> 13)).wrapping_mul(0x4be9_8135);
     (mixed ^ (mixed >> 16)).rem_euclid(count)
 }
