@@ -37,6 +37,7 @@ struct Screen;
 #[derive(Clone, Copy)]
 enum Change {
     Mode(CastMode),
+    FirstClick(bool),
     Assistance,
     Numbers,
     Fullscreen,
@@ -64,6 +65,7 @@ impl Change {
     fn apply(self, settings: &mut Settings) {
         match self {
             Self::Mode(mode) => settings.cast_mode = mode,
+            Self::FirstClick(first) => settings.attacks_on_first_click = first,
             Self::Assistance => settings.assists_aim ^= true,
             Self::Numbers => settings.shows_numbers ^= true,
             Self::Fullscreen => settings.is_fullscreen ^= true,
@@ -212,6 +214,23 @@ fn spawn_rows(panel: &mut ChildSpawnerCommands, atlas: &Atlas, mut settings: Set
         "Le spell su te stesso partono subito, in ogni modo.",
     );
 
+    row(panel, atlas, "Attacca con:", |controls| {
+        for (text, first) in [("1 clic", true), ("2 clic", false)] {
+            let node = Node {
+                width: px(84),
+                height: px(36),
+                ..default()
+            };
+            control(
+                controls,
+                atlas,
+                text,
+                settings.attacks_on_first_click == first,
+                node,
+                Change::FirstClick(first),
+            );
+        }
+    });
     switch(
         panel,
         atlas,

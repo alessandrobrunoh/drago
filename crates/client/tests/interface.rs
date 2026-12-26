@@ -491,7 +491,8 @@ fn a_click_on_an_enemy_attacks_it_until_it_falls() {
     let spot = game.on_screen(START + Vec2::new(4.0, 0.0)) - Vec2::new(0.0, 30.0);
     game.click(spot, MouseButton::Right);
     game.seconds(4.0);
-    assert!(game.health(enemy) < 180.0, "{}", game.health(enemy));
+    // At least two blows of the sword, after the walk.
+    assert!(game.health(enemy) < 280.0, "{}", game.health(enemy));
 }
 
 #[test]
@@ -508,7 +509,7 @@ fn a_left_click_selects_without_attacking() {
     let spot = game.on_screen(place) - body;
     game.click(spot, MouseButton::Left);
     assert_eq!(game.resource::<Selection>().0, Some(enemy));
-    assert!(game.shows("Goblin") && game.shows("250 / 250"));
+    assert!(game.shows("Goblin") && game.shows("320 / 320"));
     game.seconds(1.0);
     assert_eq!(game.get::<Order>(me), Order::None);
     assert_eq!(game.get::<Position>(me).0, START);
@@ -543,14 +544,14 @@ fn without_mana_the_key_says_so() {
         me,
         Mana {
             current: 1.0,
-            ..default()
+            max: 200.0,
         },
     );
     game.press(KeyCode::KeyE);
     assert!(game.shows("Mana insufficiente"));
     assert_eq!(game.resource::<Aiming>().0, None);
     game.seconds(0.5);
-    assert!(game.get::<Cooldowns>(me).is_ready(SpellId::Whirlwind));
+    assert!(game.get::<Cooldowns>(me).is_ready(SpellId::FuriousBlade));
 }
 
 #[test]
@@ -957,4 +958,88 @@ fn take_the_spear_from_the_chest() {
     game.press(KeyCode::Escape);
     game.key(KeyCode::KeyE, ButtonState::Pressed);
     assert_eq!(game.resource::<Aiming>().0, Some(SpellId::FireBreath));
+}
+
+#[test]
+fn two_quick_clicks_attack_and_a_ground_order_stops_it() {
+    let mut game = start_playing();
+    let player = game.player();
+    let at = START + Vec2::X * 4.0;
+    let enemy = game.dummy(ActorKind::Goblin, at);
+    game.steps(3);
+    let spot = game.on_screen(at) - Vec2::Y * 30.0;
+    game.click(spot, MouseButton::Left);
+    game.seconds(0.4);
+    game.click(spot, MouseButton::Left);
+    assert_eq!(game.get::<Order>(player), Order::None);
+    game.click(spot, MouseButton::Left);
+    assert_eq!(game.get::<Order>(player), Order::Attack(enemy));
+    let ground = game.on_screen(START + Vec2::Y * 3.0);
+    game.click(ground, MouseButton::Right);
+    assert_eq!(game.get::<Order>(player), Order::None);
+}
+
+#[test]
+fn first_click_attacks_when_chosen_and_the_setting_survives_reload() {
+    let mut game = start_playing();
+    let player = game.player();
+    game.press(KeyCode::Escape);
+    game.click_text("1 clic");
+    let saved = game.resource::<Settings>().to_text();
+    assert!(Settings::parse(&saved).attacks_on_first_click);
+    game.press(KeyCode::Escape);
+    let at = START + Vec2::X * 4.0;
+    let enemy = game.dummy(ActorKind::Goblin, at);
+    game.steps(3);
+    let spot = game.on_screen(at) - Vec2::Y * 30.0;
+    game.click(spot, MouseButton::Left);
+    assert_eq!(game.get::<Order>(player), Order::Attack(enemy));
+}
+
+#[test]
+fn space_chooses_near_the_mouse_then_prefers_the_selection() {
+    let mut game = start_playing();
+    let player = game.player();
+    let at = START + Vec2::X * 4.0;
+    let enemy = game.dummy(ActorKind::Goblin, at);
+    let other = START + Vec2::Y * 4.0;
+    game.dummy(ActorKind::Goblin, other);
+    game.steps(3);
+    let spot = game.on_screen(at);
+    game.point(spot);
+    game.press(KeyCode::Space);
+    assert_eq!(game.resource::<Selection>().0, Some(enemy));
+    assert_eq!(game.get::<Order>(player), Order::Attack(enemy));
+    game.press(KeyCode::KeyS);
+    let spot = game.on_screen(other);
+    game.point(spot);
+    game.press(KeyCode::Escape);
+    game.press(KeyCode::Space);
+    assert_eq!(game.get::<Order>(player), Order::None);
+    game.press(KeyCode::Escape);
+    game.press(KeyCode::Space);
+    assert_eq!(game.get::<Order>(player), Order::Attack(enemy));
+}
+
+#[test]
+fn space_belongs_to_chat_while_writing() {
+    let mut game = start_online();
+    let at = START + Vec2::X * 4.0;
+    game.dummy(ActorKind::Goblin, at);
+    game.steps(3);
+    let spot = game.on_screen(at);
+    game.point(spot);
+    game.press(KeyCode::Enter);
+    game.press(KeyCode::Space);
+    assert_eq!(game.resource::<Selection>().0, None);
+}
+
+#[test]
+fn space_reports_an_empty_screen_instead_of_chasing_the_distant_dragon() {
+    let mut game = start_playing();
+    let spot = game.on_screen(START);
+    game.point(spot);
+    game.press(KeyCode::Space);
+    assert!(game.shows("Nessun nemico da attaccare"));
+    assert_eq!(game.resource::<Selection>().0, None);
 }

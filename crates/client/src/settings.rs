@@ -55,6 +55,7 @@ impl CastMode {
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub cast_mode: CastMode,
+    pub attacks_on_first_click: bool,
     /// Spells on a single target take the nearest one to the mouse.
     pub assists_aim: bool,
     /// Volumes and shake go from 0 to [`LEVELS`].
@@ -71,6 +72,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             cast_mode: CastMode::default(),
+            attacks_on_first_click: false,
             assists_aim: true,
             effects: 8,
             music: 5,
@@ -97,6 +99,9 @@ impl Settings {
                         settings.cast_mode = *mode;
                     }
                 }
+                "attacks_on_first_click" => {
+                    settings.attacks_on_first_click = flag(settings.attacks_on_first_click);
+                }
                 "assists_aim" => settings.assists_aim = flag(settings.assists_aim),
                 "effects" => settings.effects = level(settings.effects),
                 "music" => settings.music = level(settings.music),
@@ -119,7 +124,7 @@ impl Settings {
     pub fn to_text(self) -> String {
         format!(
             "cast_mode={}\nassists_aim={}\neffects={}\nmusic={}\nshake={}\n\
-             shows_numbers={}\nis_fullscreen={}\nparty_window={},{}\n",
+             shows_numbers={}\nis_fullscreen={}\nparty_window={},{}\nattacks_on_first_click={}\n",
             self.cast_mode.key(),
             self.assists_aim,
             self.effects,
@@ -129,6 +134,7 @@ impl Settings {
             self.is_fullscreen,
             self.party_window.x,
             self.party_window.y,
+            self.attacks_on_first_click,
         )
     }
 }
@@ -195,6 +201,7 @@ mod tests {
     fn text_keeps_every_choice() {
         let settings = Settings {
             cast_mode: CastMode::Confirm,
+            attacks_on_first_click: true,
             assists_aim: false,
             effects: 3,
             music: 0,
