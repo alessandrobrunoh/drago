@@ -10,15 +10,19 @@ use drago_rules::{
         enemies::{Fleeting, Minion, Tactics},
     },
     combat::{
-        cast::Channeling,
+        cast::{Channeling, Cooldowns},
         damage::{Health, Shielded},
         spells::{SpellId, StatusId},
+        status::Statuses,
     },
     dungeons::{
         Belongs, Boss, Dungeon, DungeonId, Inside, Phase, Slot,
         masquerade::{Gaze, Guise},
     },
-    items::{catalog::ItemId, inventory::Held},
+    items::{
+        catalog::{self, ItemId},
+        inventory::Held,
+    },
 };
 
 /// Longer than the wait before the first theft, stare included.
@@ -172,6 +176,67 @@ fn empty_hands_do_not_stop_it() {
         was_hurt |= game.health(foe) < max;
     }
     assert!(was_hurt);
+}
+
+/// One at a time, in the hands of a wounded copy next to its foe.
+#[test]
+fn every_spell_of_the_players_can_be_stolen() {
+    // They only take their caster somewhere else.
+    const MOVES: [SpellId; 3] = [SpellId::Dodge, SpellId::LightStep, SpellId::HunterStep];
+    let mut spells: Vec<SpellId> = Vec::new();
+    for item in ItemId::ALL {
+        let is_worn = matches!(
+            item.def().slot,
+            Some(
+                catalog::Slot::Weapon
+                    | catalog::Slot::Helmet
+                    | catalog::Slot::Armor
+                    | catalog::Slot::Shoes
+            )
+        );
+        for spell in item.def().all_spells().filter(|_| is_worn) {
+            if spell != SpellId::Taunt && !spells.contains(&spell) {
+                spells.push(spell);
+            }
+        }
+    }
+    let mut game = Game::new();
+    let home = common::START + Vec2::X * 60.0;
+    let foe = game.guest(7, home);
+    let mut unused = Vec::new();
+    for spell in spells {
+        game.place(foe, home + Vec2::X * 1.2);
+        game.set(foe, Statuses::default());
+        let max = game.get::<Health>(foe).max;
+        game.set_health(foe, max);
+        let copy = game.dummy(ActorKind::Reflection, home);
+        game.set(copy, Minion::new(None, home));
+        let tactics = Tactics {
+            spells: Some(vec![spell]),
+            ..default()
+        };
+        game.set(copy, tactics);
+        let whole = game.health(copy);
+        game.set_health(copy, whole * 0.5);
+        let mut was_cast = false;
+        for _ in 0..20 {
+            game.seconds(0.1);
+            was_cast = !game.get::<Cooldowns>(copy).is_ready(spell);
+            if was_cast {
+                break;
+            }
+        }
+        if !was_cast {
+            unused.push(spell);
+        }
+        // Whoever goes away takes the rest of the spell along.
+        game.seconds(0.5);
+        game.app.world_mut().entity_mut(copy).despawn();
+        game.steps(2);
+        assert!(game.get::<Position>(foe).0.is_finite());
+    }
+    unused.retain(|spell| !MOVES.contains(spell));
+    assert!(unused.is_empty(), "never cast: {unused:?}");
 }
 
 #[test]
