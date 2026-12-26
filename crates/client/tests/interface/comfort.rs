@@ -4,6 +4,7 @@ use drago_client::{
     combat::{cast::Casting, damage::Dead},
     dungeons::masquerade::Guise,
     keys::{Action, Keys},
+    selection::Tracked,
     ui::settings::Tab,
 };
 
@@ -221,7 +222,7 @@ fn the_bar_explains_its_spells_and_lets_clicks_through() {
     game.point(slot);
     let title = text_entity(&mut game, "Q   Affondo");
     assert!(game.get::<InheritedVisibility>(title).get());
-    assert!(is_seen(&mut game, "95 danni"));
+    assert!(game.shows("95 danni fisici"));
     game.click(slot, MouseButton::Right);
     game.seconds(0.5);
     assert!(game.get::<Position>(me).0.distance(START) > 0.3);
@@ -312,11 +313,178 @@ fn the_inspected_enemy_has_its_window_until_it_falls() {
     assert!(!game.shows("Difesa fisica"));
 }
 
+fn companion(name: &str, position: Vec2) -> Companion {
+    Companion {
+        name: name.to_owned(),
+        health: 1.0,
+        position,
+    }
+}
+
+/// Online, in a party with who stands two tiles away and with Bruno, who is too
+/// far to exist here.
+fn start_in_party() -> (Game, Entity) {
+    let mut game = start_online();
+    let me = game.player();
+    let friend = game.guest(7, START + Vec2::X * 2.0);
+    game.set(me, Party(1));
+    game.set(friend, Party(1));
+    game.resource_mut::<Companions>().0 = vec![
+        companion("Ospite 7", START + Vec2::X * 2.0),
+        companion("Bruno", START + Vec2::X * 60.0),
+    ];
+    game.steps(3);
+    (game, friend)
+}
+
+#[test]
+fn a_name_of_the_party_chooses_and_lets_go() {
+    let (mut game, friend) = start_in_party();
+    let name = text_entity(&mut game, "Ospite 7");
+    let at = area(&game, name).center();
+    game.click(at, MouseButton::Left);
+    assert_eq!(game.resource::<Selection>().0, Some(friend));
+    game.click(at, MouseButton::Left);
+    assert_eq!(game.resource::<Selection>().0, None);
+    assert_eq!(game.resource::<Tracked>().name, None);
+
+    // Moving the window from a name chooses nobody.
+    game.drag(at, at + Vec2::new(200.0, 40.0));
+    game.steps(2);
+    assert_eq!(game.resource::<Tracked>().name, None);
+    let moved = area(&game, name).center();
+    assert!(moved.distance(at + Vec2::new(200.0, 40.0)) < 2.0);
+    game.click(moved, MouseButton::Left);
+    assert_eq!(game.resource::<Selection>().0, Some(friend));
+}
+
+#[test]
+fn a_spell_on_a_name_is_for_that_companion() {
+    let (mut game, friend) = start_in_party();
+    let me = game.player();
+    game.wield(me, 1);
+    game.set_health(me, 300.0);
+    game.set_health(friend, 300.0);
+    let name = text_entity(&mut game, "Ospite 7");
+    let near = area(&game, name).center();
+    let name = text_entity(&mut game, "Bruno");
+    let far = area(&game, name).center();
+
+    let aims = |game: &mut Game| {
+        let aim = game
+            .app
+            .world()
+            .get::<Casting>(me)
+            .map(|casting| casting.aim.unit);
+        game.seconds(4.0);
+        aim
+    };
+    for mode in [CastMode::Click, CastMode::Release, CastMode::Confirm] {
+        game.resource_mut::<Settings>().cast_mode = mode;
+        game.point(near);
+        game.press(KeyCode::KeyQ);
+        if mode == CastMode::Confirm {
+            game.click(near, MouseButton::Left);
+        }
+        assert_eq!(aims(&mut game), Some(Some(friend)), "{mode:?}");
+        assert_eq!(game.resource::<Selection>().0, None);
+
+        // Never on oneself, by mistake.
+        game.point(far);
+        game.press(KeyCode::KeyQ);
+        if mode == CastMode::Confirm {
+            game.click(far, MouseButton::Left);
+        }
+        assert!(game.shows("Compagno troppo lontano"), "{mode:?}");
+        assert_eq!(aims(&mut game), None, "{mode:?}");
+        game.press(KeyCode::KeyS);
+    }
+}
+
+#[test]
+fn companions_out_of_the_screen_have_a_name_on_its_border() {
+    let (mut game, _) = start_in_party();
+    let is_on_border = |game: &mut Game| {
+        let world = game.app.world_mut();
+        let visible = |name: &InheritedVisibility| name.get();
+        world
+            .query::<(&Text, &InheritedVisibility)>()
+            .iter(world)
+            .filter(|(text, seen)| text.starts_with("Bruno") && visible(seen))
+            .count()
+            > 1
+    };
+    assert!(!is_on_border(&mut game), "sixty tiles are too many");
+    game.resource_mut::<Companions>().0[1].position = START + Vec2::X * 25.0;
+    game.steps(3);
+    assert!(is_on_border(&mut game));
+
+    // The chosen one at any distance, with the tiles that are left.
+    game.resource_mut::<Companions>().0[1].position = START + Vec2::X * 60.0;
+    game.steps(3);
+    assert!(!is_on_border(&mut game));
+    click_word(&mut game, "Bruno");
+    game.steps(3);
+    assert!(is_on_border(&mut game) && is_seen(&mut game, "Bruno   60"));
+
+    // In a dungeon there is no direction to go.
+    let slot = drago_client::dungeons::Slot::all().next().unwrap();
+    game.resource_mut::<Companions>().0[1].position = slot.corner().as_vec2() + 5.0;
+    game.steps(3);
+    assert!(!is_on_border(&mut game));
+    assert!(is_seen(&mut game, "in un dungeon"));
+}
+
+#[test]
+fn only_people_can_be_invited_and_not_twice() {
+    let mut game = start_online();
+    let other = game.guest(7, START + Vec2::X * 2.0);
+    let enemy = game.dummy(ActorKind::Goblin, START - Vec2::X * 2.0);
+    game.steps(3);
+    assert!(!is_seen(&mut game, "Invita"));
+    game.resource_mut::<Selection>().0 = Some(enemy);
+    game.steps(3);
+    let button = text_entity(&mut game, "Invita");
+    assert_eq!(area(&game, button).width(), 0.0);
+    game.resource_mut::<Selection>().0 = Some(other);
+    game.steps(3);
+    assert!(area(&game, button).width() > 0.0);
+    game.click_text("Invita");
+    let invite = SocialCommand::Invite {
+        name: "Ospite 7".to_owned(),
+    };
+    assert_eq!(game.resource::<Asked>().0, [invite]);
+    // The click is for the button, not for the world behind it.
+    assert_eq!(game.resource::<Selection>().0, Some(other));
+
+    let me = game.player();
+    game.set(me, Party(1));
+    game.resource_mut::<Companions>().0 = vec![companion("Ospite 7", START)];
+    game.steps(3);
+    assert_eq!(area(&game, button).width(), 0.0);
+}
+
+#[test]
+fn a_wrong_order_is_not_said_to_everybody() {
+    let mut game = start_online();
+    game.press(KeyCode::Enter);
+    game.write("/inivte Anna");
+    game.press(KeyCode::Enter);
+    game.steps(3);
+    assert!(game.resource::<Asked>().0.is_empty());
+    assert!(game.shows("/inivte"));
+
+    // The arrow brings it back, to correct it.
+    game.press(KeyCode::Enter);
+    game.press(KeyCode::ArrowUp);
+    assert!(game.shows("Globale: /inivte Anna_"));
+}
+
 #[test]
 fn a_fight_counts_its_seconds() {
     let mut game = start_playing();
     let me = game.player();
     game.set(me, InCombat::default());
     game.steps(3);
-    assert!(is_seen(&mut game, "In combattimento: "));
+    assert!(is_seen(&mut game, "In combattimento: 10"));
 }

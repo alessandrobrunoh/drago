@@ -3,14 +3,14 @@
 use bevy::{
     ecs::system::SystemParam,
     input::mouse::{AccumulatedMouseScroll, MouseScrollUnit},
-    picking::hover::HoverMap,
+    picking::hover::{HoverMap, Hovered},
     prelude::*,
     window::PrimaryWindow,
 };
 use drago_rules::gathering::{Deposit, Gathering, is_enough, pieces_left};
 
 use crate::{
-    actors::{ActorKind, Allegiance, Position, Stance, player::PlayerCommand, side_of},
+    actors::{ActorKind, Allegiance, Player, Position, Stance, player::PlayerCommand, side_of},
     battle::Team,
     combat::{
         cast::{self, Aim, Casting, Channeling, Cooldowns, Refusal},
@@ -40,12 +40,12 @@ use crate::{
         frames, snapped,
         sprites::{OwnAnimal, half_width, height},
     },
-    selection::Selection,
+    selection::{Selection, Tracked},
     settings::{CastMode, Settings},
     state::AppState,
     ui::{
-        chat::is_not_writing, item_card::needed_tool, lobby::is_waiting, settings::SettingsWindow,
-        world_map::WorldMap,
+        chat::is_not_writing, item_card::needed_tool, lobby::is_waiting, party::Person,
+        settings::SettingsWindow, world_map::WorldMap,
     },
     world::{
         grid::{Map, tile_center, tile_of},
@@ -124,6 +124,11 @@ pub struct Pointer {
     pointed_hostile: Option<Entity>,
     pointed_allied: Option<Entity>,
     chosen: Option<Chosen>,
+    /// The person whose name is under the mouse, in the window of the party.
+    named: Option<Chosen>,
+    /// Why the companion chosen by name cannot be helped. A spell must not end on
+    /// oneself instead.
+    lost: Option<Notice>,
     pub item: Option<Entity>,
     pub is_on_chest: bool,
     /// A portal, or something else to use in a dungeon.
@@ -150,6 +155,9 @@ impl Pointer {
                 unit: None,
             });
         };
+        if let Some(notice) = self.lost.filter(|_| side == Side::Allied) {
+            return Err(notice);
+        }
         let (pointed, near) = match side {
             Side::Hostile => (self.pointed_hostile, self.hostile),
             Side::Allied => (self.pointed_allied, self.allied),
@@ -183,11 +191,30 @@ impl Pointer {
             Side::Hostile => self.pointed_hostile,
             Side::Allied => self.pointed_allied,
         };
+        // Beyond the range the spell stops at its edge, on the way to the name.
+        if let Some(named) = self.named.filter(|_| side == Side::Allied) {
+            return Some(named.at);
+        }
         self.chosen
             .filter(|chosen| chosen.side == side)
             .filter(|chosen| pointed.is_none_or(|unit| unit == chosen.unit))
             .filter(|chosen| chosen.distance <= def.reach())
             .map(|chosen| chosen.at)
+    }
+
+    /// The mouse is on a name in the window of the party: it counts as the mouse
+    /// on that person.
+    fn point_at_name(&mut self, targets: &Targets, name: &str) {
+        match targets.named(name) {
+            Ok(unit) => {
+                self.pointed_allied = Some(unit);
+                self.named = targets.chosen(unit);
+            }
+            Err(notice) => {
+                self.pointed_allied = None;
+                self.lost = Some(notice);
+            }
+        }
     }
 }
 
@@ -299,9 +326,23 @@ struct Targets<'w, 's> {
     animal: OwnAnimal<'w, 's>,
     player: Query<'w, 's, Allegiance, With<LocalPlayer>>,
     places: Query<'w, 's, &'static Position>,
+    people: Query<'w, 's, (Entity, &'static Player, Has<Dead>), Without<Unseen>>,
 }
 
 impl Targets<'_, '_> {
+    /// Who has this name, if a spell can reach them.
+    fn named(&self, name: &str) -> Result<Entity, Notice> {
+        let found = self
+            .people
+            .iter()
+            .find(|(_, player, _)| player.name == name);
+        match found {
+            Some((_, _, true)) => Err(Notice("Il tuo compagno è caduto")),
+            Some((entity, ..)) => Ok(entity),
+            None => Err(Notice("Compagno troppo lontano")),
+        }
+    }
+
     fn chosen(&self, unit: Entity) -> Option<Chosen> {
         let me = self.player.single().ok()?;
         let (other, kind, .., is_shielded) = self.characters.get(unit).ok()?;
@@ -461,7 +502,8 @@ fn read_pointer(
     hovered: Res<HoverMap>,
     interface: Query<(), With<Node>>,
     settings: Res<Settings>,
-    selection: Res<Selection>,
+    (selection, tracked): (Res<Selection>, Res<Tracked>),
+    names: Query<(&Hovered, &Person)>,
     targets: Targets,
     mut pointer: ResMut<Pointer>,
 ) {
@@ -499,6 +541,14 @@ fn read_pointer(
     pointer.hostile = within(enemy, reach);
     pointer.pointed_hostile = within(enemy, TOLERANCE);
     pointer.pointed_allied = within(targets.nearest(mouse, view, Side::Allied), TOLERANCE);
+    if let Some((_, person)) = names.iter().find(|(hovered, _)| hovered.get()) {
+        pointer.point_at_name(&targets, &person.0);
+    } else if let Some(name) = tracked.name.as_ref().filter(|_| tracked.is_target)
+        && settings.aims_at_selected
+        && pointer.pointed_allied.is_none()
+    {
+        pointer.lost = targets.named(name).err();
+    }
     // Healing without pointing at anybody is for oneself.
     pointer.allied = pointer
         .pointed_allied
@@ -552,7 +602,7 @@ fn use_spells(
     pointer: Res<Pointer>,
     targets: Targets,
     world_map: Res<WorldMap>,
-    mut selection: ResMut<Selection>,
+    (mut selection, mut tracked): (ResMut<Selection>, ResMut<Tracked>),
     mut aiming: ResMut<Aiming>,
     mut commands: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
@@ -595,6 +645,7 @@ fn use_spells(
         if let Some(enemy) = selected.or(pointer.nearest_enemy) {
             aiming.0 = None;
             selection.0 = Some(enemy);
+            tracked.is_target = false;
             commands.write(PlayerCommand::Attack(enemy));
         } else {
             notices.write(Notice("Nessun nemico da attaccare"));
@@ -715,7 +766,7 @@ fn use_mount(
     commands.write(PlayerCommand::Mount);
 }
 
-fn cast(
+pub fn cast(
     spell: SpellId,
     aim: Result<Aim, Notice>,
     commands: &mut MessageWriter<PlayerCommand>,
@@ -805,7 +856,7 @@ fn use_mouse(
     player: Single<(&Inventory, Has<Dead>, Has<AtChest>, Has<InCombat>), With<LocalPlayer>>,
     owner: Option<MountOwner>,
     mut aiming: ResMut<Aiming>,
-    mut selection: ResMut<Selection>,
+    (mut selection, mut tracked): (ResMut<Selection>, ResMut<Tracked>),
     mut held: Local<Held>,
     mut commands: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
@@ -881,6 +932,7 @@ fn use_mouse(
         } else if left {
             // On the empty ground nobody is selected any more.
             selection.0 = pointer.character;
+            tracked.is_target = false;
             if let Some(enemy) = pointer
                 .enemy
                 .filter(|unit| Some(*unit) == pointer.character)
@@ -910,6 +962,7 @@ fn use_mouse(
             }
         } else if let Some(enemy) = pointer.enemy {
             selection.0 = Some(enemy);
+            tracked.is_target = false;
             commands.write(PlayerCommand::Attack(enemy));
         } else {
             held.is_walking = true;

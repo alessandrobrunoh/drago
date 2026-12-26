@@ -6,6 +6,7 @@ use bevy::{input::mouse::MouseScrollUnit, prelude::*};
 pub mod badges;
 pub mod battle;
 pub mod chat;
+mod companions;
 pub mod crafting;
 pub mod dungeon;
 pub mod hud;
@@ -48,6 +49,7 @@ pub struct InterfacePlugin;
 impl Plugin for InterfacePlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
+            companions::CompanionsPlugin,
             dungeon::DungeonInterfacePlugin,
             inspect::InspectPlugin,
             speed::SpeedPlugin,

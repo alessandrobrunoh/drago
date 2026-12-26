@@ -4,25 +4,31 @@
 use bevy::{ecs::system::SystemParam, prelude::*};
 
 use super::{
-    EDGE, GREEN, INK, RED, SADDLE, TEXT, label, set_text, shown,
+    EDGE, GREEN, INK, RED, SADDLE, SLOT, TEXT, label, set_text, shown,
     statuses::{self, Subject, Subjects},
+    text_button,
 };
 use crate::{
-    actors::{ActorKind, Allegiance, Player, Stance, side_of},
+    actors::{ActorKind, Allegiance, Player, Position, Stance, side_of},
+    battle::Team,
     combat::{
         cast::{Casting, Channeling},
         damage::Health,
         definition::Side,
         mana::Mana,
     },
-    dungeons::masquerade::Guise,
+    dungeons::{Slot, masquerade::Guise},
     mounts::Riding,
+    net::Online,
+    online::LocalPlayer,
     render::{
         DrawSet,
         atlas::{Atlas, Sheet},
         names::name_color,
         sprites::{look, portrait},
     },
+    selection::Selection,
+    social::{Companions, SocialCommand},
     state::AppState,
 };
 
@@ -59,6 +65,8 @@ struct SpellMeter;
 struct SpellFill;
 #[derive(Component)]
 struct SpellName;
+#[derive(Component)]
+struct InviteButton;
 
 pub struct BadgesPlugin;
 
@@ -67,7 +75,13 @@ impl Plugin for BadgesPlugin {
         app.add_systems(OnEnter(AppState::Playing), spawn)
             .add_systems(
                 Update,
-                (show_faces, write_names, fill_meters, show_spell)
+                (
+                    show_faces,
+                    write_names,
+                    fill_meters,
+                    show_spell,
+                    show_invite,
+                )
                     .after(DrawSet::Input)
                     .run_if(in_state(AppState::Playing)),
             );
@@ -159,9 +173,57 @@ fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject) {
                 spawn_meter(column, atlas, owner, Measure::Mount);
                 if owner == Subject::Selected {
                     spawn_spell(column, atlas);
+                    spawn_invite(column, atlas);
                 }
             });
     });
+}
+
+fn spawn_invite(column: &mut ChildSpawnerCommands, atlas: &Atlas) {
+    text_button(column, atlas, "Invita", SLOT)
+        .insert(InviteButton)
+        .observe(
+            |_: On<PointerClick>,
+             selection: Res<Selection>,
+             people: Query<&Player>,
+             mut commands: MessageWriter<SocialCommand>| {
+                if let Some(player) = selection.0.and_then(|entity| people.get(entity).ok()) {
+                    commands.write(SocialCommand::Invite {
+                        name: player.name.clone(),
+                    });
+                }
+            },
+        );
+}
+
+/// Only for real people who can join. In a dungeon there is never a button, or
+/// its absence would tell who wears a mask.
+fn show_invite(
+    online: Option<Res<Online>>,
+    selection: Res<Selection>,
+    companions: Res<Companions>,
+    me: Single<(&Position, Has<Team>), With<LocalPlayer>>,
+    people: Query<&Player, Without<Team>>,
+    mut button: Single<&mut Node, With<InviteButton>>,
+) {
+    let (at, is_in_battle) = *me;
+    let player = selection.0.and_then(|entity| people.get(entity).ok());
+    let is_companion = |player: &Player| {
+        let mut names = companions.0.iter().map(|companion| &companion.name);
+        names.any(|name| *name == player.name)
+    };
+    let is_shown = online.is_some()
+        && !is_in_battle
+        && Slot::at(at.0).is_none()
+        && player.is_some_and(|player| !is_companion(player));
+    let display = if is_shown {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    if button.display != display {
+        button.display = display;
+    }
 }
 
 /// What the selected character is casting, only while it does.

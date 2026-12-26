@@ -16,6 +16,7 @@ use crate::{
     dungeons::{DungeonId, MAP_SIDE, Slot},
     online::LocalPlayer,
     render::{DrawSet, dungeons::Unseen},
+    selection::Tracked,
     social::Companions,
     state::AppState,
     world::{
@@ -299,6 +300,8 @@ pub(super) struct Point {
     pub(super) side: f32,
     pub(super) color: Color,
     corners: BorderRadius,
+    /// Stays on the border of the small map when it is beyond it.
+    is_kept: bool,
 }
 
 impl Point {
@@ -323,6 +326,7 @@ impl Point {
             side,
             color,
             corners: BorderRadius::ZERO,
+            is_kept: false,
         }
     }
 
@@ -345,7 +349,7 @@ fn update(
     map: Res<Map>,
     battle: Res<Battle>,
     pictures: Res<Pictures>,
-    companions: Res<Companions>,
+    (companions, tracked): (Res<Companions>, Res<Tracked>),
     player: Single<(&Position, Option<&Team>), With<LocalPlayer>>,
     others: Seen,
     picture: Single<(&mut Node, &mut ImageNode), With<Picture>>,
@@ -378,7 +382,15 @@ fn update(
     };
     node.set_if_neq(wanted);
 
-    let points = points(&map, &battle, &companions, me.0, own_team, &others);
+    let mut points = points(&map, &battle, &companions, me.0, own_team, &others);
+    let chosen = companions.0.iter().find(|companion| {
+        tracked.name.as_ref() == Some(&companion.name) && Area::around(companion.position) == area
+    });
+    if let Some(chosen) = chosen {
+        for point in points.iter_mut().filter(|it| it.at == chosen.position) {
+            point.is_kept = true;
+        }
+    }
     // The nearest to the reader, ourselves, is drawn last.
     let skipped = points.len().saturating_sub(MARKS);
     for (mark, mut node, mut color, mut visibility) in &mut marks {
@@ -388,7 +400,12 @@ fn update(
         };
         visibility.set_if_neq(Visibility::Inherited);
         color.set_if_neq(BackgroundColor(point.color));
-        node.set_if_neq(point.node(place(point.at)));
+        let mut at = place(point.at);
+        if point.is_kept {
+            let margin = Vec2::splat(point.side / 2.0 + 1.0);
+            at = at.clamp(margin, size - margin);
+        }
+        node.set_if_neq(point.node(at));
     }
 }
 

@@ -158,9 +158,15 @@ Le impostazioni hanno tre schede:
 Il gioco ricorda le scelte, la distanza della telecamera e il nome dell'ultimo
 accesso online. Mai la password.
 
-In chat `/invite Nome` invita nel gruppo e `/leave` lo lascia. La finestra del
-gruppo mostra le persone e la loro vita: si trascina dove si vuole e il gioco
-ricorda il posto.
+In chat `/invite Nome` invita nel gruppo e `/leave` lo lascia; le frecce su e giù
+richiamano i messaggi già scritti. Si invita anche con il pulsante che compare
+accanto a un giocatore selezionato.
+
+La finestra del gruppo mostra le persone e la loro vita: si trascina dove si vuole e
+il gioco ricorda il posto. Un clic su un nome seleziona quel compagno, un altro lo
+lascia. Una spell per alleati lanciata con il mouse su un nome va a lui. I compagni
+fuori dallo schermo hanno il nome sul bordo entro 30 caselle, quello scelto a
+qualunque distanza.
 
 Il pulsante "Arena", in alto a destra, mette in coda per "Cattura i punti" e apre la
 sala d'attesa: lì si sceglie la squadra e si dice quando si è pronti. Quando lo sono

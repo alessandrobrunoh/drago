@@ -26,6 +26,8 @@ const SHOWN: usize = 8;
 /// Seconds a line stays on the screen while nobody is writing.
 const FADE: f32 = 12.0;
 const WIDTH: f32 = 410.0;
+/// Own lines that the arrows bring back.
+const REMEMBERED: usize = 20;
 
 #[derive(Resource, Debug, Default)]
 pub struct Chat {
@@ -34,6 +36,54 @@ pub struct Chat {
     text: String,
     /// With the time of arrival.
     lines: VecDeque<(ChatLine, f32)>,
+    past: Past,
+}
+
+impl Chat {
+    fn hear(&mut self, line: ChatLine, now: f32) {
+        self.lines.push_back((line, now));
+        if self.lines.len() > KEPT {
+            self.lines.pop_front();
+        }
+    }
+}
+
+/// What this person wrote since the game started, from the oldest.
+#[derive(Debug, Default)]
+struct Past {
+    lines: VecDeque<String>,
+    /// How many lines back the one on the screen is.
+    back: usize,
+}
+
+impl Past {
+    fn add(&mut self, text: &str) {
+        self.back = 0;
+        if text.trim().is_empty() || self.lines.back().is_some_and(|last| last == text) {
+            return;
+        }
+        self.lines.push_back(text.to_owned());
+        if self.lines.len() > REMEMBERED {
+            self.lines.pop_front();
+        }
+    }
+
+    /// The line before the one on the screen. The oldest one stays there.
+    fn older(&mut self) -> Option<String> {
+        self.back = (self.back + 1).min(self.lines.len());
+        self.current()
+    }
+
+    /// The line after; an empty one after the last.
+    fn newer(&mut self) -> String {
+        self.back = self.back.saturating_sub(1);
+        self.current().unwrap_or_default()
+    }
+
+    fn current(&self) -> Option<String> {
+        let index = self.lines.len().checked_sub(self.back)?;
+        self.lines.get(index).cloned()
+    }
 }
 
 /// Condition of whatever else reads the keyboard.
@@ -69,6 +119,7 @@ fn forget(mut chat: ResMut<Chat>) {
 }
 
 fn write(
+    time: Res<Time>,
     mut keys: MessageReader<KeyboardInput>,
     held: Res<ButtonInput<KeyCode>>,
     online: Option<Res<Online>>,
@@ -102,13 +153,34 @@ fn write(
             Key::Enter => {
                 let text = std::mem::take(&mut chat.text);
                 chat.is_open = false;
-                if let Some(command) = understand(&text, chat.channel) {
-                    commands.write(command);
+                chat.past.add(&text);
+                match understand(&text, chat.channel) {
+                    Some(Ok(command)) => {
+                        commands.write(command);
+                    }
+                    Some(Err(answer)) => {
+                        let line = ChatLine {
+                            voice: Voice::Game,
+                            text: answer,
+                        };
+                        chat.hear(line, time.elapsed_secs());
+                    }
+                    None => {}
                 }
             }
             Key::Escape => {
                 chat.is_open = false;
                 chat.text.clear();
+                chat.past.back = 0;
+            }
+            Key::ArrowUp => {
+                if let Some(text) = chat.past.older() {
+                    chat.text = text;
+                }
+            }
+            Key::ArrowDown => {
+                let text = chat.past.newer();
+                chat.text = text;
             }
             Key::Tab => {
                 chat.channel = match chat.channel {
@@ -130,29 +202,30 @@ fn write(
     }
 }
 
-/// What a line asks: some words are not to be said but done.
-fn understand(text: &str, channel: Channel) -> Option<SocialCommand> {
+/// What a line asks: some words are not to be said but done. A wrong order gets
+/// an answer here, and nobody else reads it.
+fn understand(text: &str, channel: Channel) -> Option<Result<SocialCommand, String>> {
     let text = text.trim();
     let (first, rest) = text.split_once(' ').unwrap_or((text, ""));
-    match first {
-        "" => None,
-        "/invite" | "/invita" => Some(SocialCommand::Invite {
+    Some(Ok(match first {
+        "" => return None,
+        "/invite" | "/invita" => SocialCommand::Invite {
             name: rest.trim().to_owned(),
-        }),
-        "/leave" | "/esci" => Some(SocialCommand::LeaveParty),
-        _ => Some(SocialCommand::Say {
+        },
+        "/leave" | "/esci" => SocialCommand::LeaveParty,
+        _ if first.starts_with('/') => {
+            return Some(Err(format!("Il comando {first} non esiste")));
+        }
+        _ => SocialCommand::Say {
             channel,
             text: text.to_owned(),
-        }),
-    }
+        },
+    }))
 }
 
 fn receive(time: Res<Time>, mut news: MessageReader<ChatLine>, mut chat: ResMut<Chat>) {
     for line in news.read() {
-        chat.lines.push_back((line.clone(), time.elapsed_secs()));
-        if chat.lines.len() > KEPT {
-            chat.lines.pop_front();
-        }
+        chat.hear(line.clone(), time.elapsed_secs());
     }
 }
 
@@ -257,17 +330,39 @@ mod tests {
             let invite = SocialCommand::Invite {
                 name: "Anna".to_owned(),
             };
-            assert_eq!(world(text), Some(invite));
+            assert_eq!(world(text), Some(Ok(invite)));
         }
         for text in ["/leave", "/esci"] {
-            assert_eq!(world(text), Some(SocialCommand::LeaveParty));
+            assert_eq!(world(text), Some(Ok(SocialCommand::LeaveParty)));
         }
         assert_eq!(
             understand(" ciao a tutti ", Channel::Party),
-            Some(SocialCommand::Say {
+            Some(Ok(SocialCommand::Say {
                 channel: Channel::Party,
                 text: "ciao a tutti".to_owned()
-            })
+            }))
         );
+        assert!(matches!(world("/inivte Anna"), Some(Err(_))));
+    }
+
+    #[test]
+    fn the_arrows_bring_back_what_was_written() {
+        let mut past = Past::default();
+        assert_eq!(past.older(), None);
+        assert_eq!(past.newer(), "");
+        for text in ["uno", "due", "due", "  ", "tre"] {
+            past.add(text);
+        }
+        for text in ["tre", "due", "uno", "uno"] {
+            assert_eq!(past.older().as_deref(), Some(text));
+        }
+        for text in ["due", "tre", "", ""] {
+            assert_eq!(past.newer(), text);
+        }
+        for number in 0..REMEMBERED + 5 {
+            past.add(&number.to_string());
+        }
+        assert_eq!(past.lines.len(), REMEMBERED);
+        assert_eq!(past.lines.front().map(String::as_str), Some("5"));
     }
 }

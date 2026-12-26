@@ -287,6 +287,7 @@ impl Hands for Game {
             KeyCode::Enter => Key::Enter,
             KeyCode::Escape => Key::Escape,
             KeyCode::Tab => Key::Tab,
+            KeyCode::ArrowUp => Key::ArrowUp,
             _ => Key::Dead(None),
         };
         self.send(KeyboardInput {
