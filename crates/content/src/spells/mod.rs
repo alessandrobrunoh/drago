@@ -3,15 +3,20 @@
 //! whoever holds the Dragon Spear.
 
 pub mod armor;
+pub mod axe;
 pub mod bow;
+pub mod crossbow;
 pub mod cub;
+pub mod dagger;
 pub mod dragon;
 pub mod enemies;
 pub mod fire_staff;
+pub mod frost_staff;
 pub mod helmet;
 pub mod holy_staff;
 pub mod mace;
+pub mod root_staff;
+pub mod shadow_staff;
 pub mod shoes;
-pub mod sword;
-// Weight.
 pub mod spear;
+pub mod sword;

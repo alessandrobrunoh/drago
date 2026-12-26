@@ -5,7 +5,10 @@ use bevy::prelude::*;
 
 use super::{FLIGHT_HEIGHT, Particle, stage::Stage};
 use crate::{
-    combat::{definition::{Look, Shape}, spells::SpellId},
+    combat::{
+        definition::{Look, Shape},
+        spells::SpellId,
+    },
     render::frames,
     world::iso::{LAYER_EFFECT, to_screen},
 };
@@ -22,7 +25,11 @@ pub(super) fn show(
             // Each beat leaves a smaller echo above the ground.
             stage.wave(Look::Light, target, radius);
             for height in [8.0, 16.0] {
-                stage.wave(Look::Stone, target + Vec2::Y * height, radius - height / 6.0);
+                stage.wave(
+                    Look::Stone,
+                    target + Vec2::Y * height,
+                    radius - height / 6.0,
+                );
             }
         }
         (SpellId::Forging, Shape::Circle { radius }) => {
@@ -30,7 +37,13 @@ pub(super) fn show(
             for i in 0..12 {
                 let ray = to_screen(Vec2::from_angle(TAU * i as f32 / 12.0) * radius);
                 stage.hit(Look::Stone, target + ray, 0.24);
-                stage.emit(Look::Fire, target, ray / 0.24 + Vec2::Y * 90.0, -750.0, 0.24);
+                stage.emit(
+                    Look::Fire,
+                    target,
+                    ray / 0.24 + Vec2::Y * 90.0,
+                    -750.0,
+                    0.24,
+                );
             }
         }
         (SpellId::Standard, Shape::Circle { radius }) => {
@@ -57,7 +70,13 @@ pub(super) fn show(
             let line = source - target;
             for i in 0..16 {
                 let knot = line * (i as f32 / 16.0);
-                stage.emit(Look::Slash, target + chest + knot, (line - knot) / 0.32, 0.0, 0.32);
+                stage.emit(
+                    Look::Slash,
+                    target + chest + knot,
+                    (line - knot) / 0.32,
+                    0.0,
+                    0.32,
+                );
             }
         }
         _ => return false,

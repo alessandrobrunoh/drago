@@ -1,0 +1,30 @@
+use drago_macros::item;
+
+#[item(
+    key = "crossbow",
+    name = "Balestra",
+    tier = 1,
+    slot = Weapon,
+    attack = arrows(36.0, 1.5, 8.0),
+    spells = [[Quarrel, BarbedQuarrel], [Recoil, Snare], [SiegeQuarrel]],
+    recipe = [(Wood, 8), (Ore, 4)],
+)]
+pub struct Crossbow {}
+
+#[item(
+    key = "crossbow_2",
+    tier = 2,
+    like = Crossbow,
+    attack = arrows(44.0, 1.5, 8.0),
+    damage = 0.08
+)]
+pub struct Crossbow2 {}
+
+#[item(
+    key = "crossbow_3",
+    tier = 3,
+    like = Crossbow,
+    attack = arrows(53.0, 1.5, 8.0),
+    damage = 0.17
+)]
+pub struct Crossbow3 {}

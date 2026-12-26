@@ -34,7 +34,7 @@ pub(super) struct Picture {
 }
 
 impl Picture {
-    fn new(frame: &'static Frame, at: Vec2, layer: f32, scale: f32) -> Self {
+    pub(super) fn new(frame: &'static Frame, at: Vec2, layer: f32, scale: f32) -> Self {
         Self {
             frame,
             transform: Transform::from_translation(at.extend(layer)).with_scale(Vec3::splat(scale)),
@@ -128,6 +128,13 @@ pub(super) fn ground(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpel
     let center = active.aim.point;
     let layer = LAYER_GROUND_SIGNAL + 1.0;
     match (active.spell, step.shape) {
+        // Dawn.
+        (SpellId::WinterBreath, Shape::Cone { length, angle }) => {
+            super::dawn::breath(map, pictures, caster, direction, time, length, angle);
+        }
+        (SpellId::Spire, _) => {
+            super::dawn::fall(pictures, map.to_screen(center), step.at - time);
+        }
         (SpellId::FireWall, Shape::Wall { length, .. }) => {
             let across = direction.perp() * length;
             for i in 0..16 {
@@ -138,17 +145,21 @@ pub(super) fn ground(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpel
             }
         }
         (
-            SpellId::FirePool | SpellId::HolyCircle | SpellId::ProtectionCircle,
+            SpellId::FirePool | SpellId::HolyCircle | SpellId::ProtectionCircle | SpellId::Glade,
             Shape::Circle { radius },
         ) => {
             let row = match def.look {
                 Look::Fire => 0,
-                Look::Light => 1,
+                Look::Light | Look::Leaf => 1,
                 _ => 2,
             };
             let frame = &frames::CIRCLES[row][(time * 8.0) as usize % 4];
             let at = map.to_screen(center);
             pictures.push(Picture::new(frame, at, layer, radius / 3.0));
+        }
+        // Wild.
+        (SpellId::Swarm | SpellId::FairyRing, Shape::Circle { radius }) => {
+            super::wild::circle(map, pictures, active, caster, radius);
         }
         (SpellId::Whirlwind, _) => {
             let frame = &frames::WHIRL[0][(time * 12.0) as usize % 6];
@@ -229,6 +240,10 @@ pub(super) fn draw_live(
         let owner = casters.get(spell.caster).ok();
         let caster = owner.map_or(spell.aim.origin, |(drawn, _)| drawn.0);
         if let Some(head) = missile(&map, spell) {
+            // Wild.
+            if spell.spell == SpellId::Flock {
+                super::wild::wings(&mut pictures, &head, spell);
+            }
             if spell.spell == SpellId::Chain {
                 let from = map.to_screen(caster) + Vec2::Y * FLIGHT_HEIGHT;
                 links(&mut pictures, from, head.transform.translation.truncate());

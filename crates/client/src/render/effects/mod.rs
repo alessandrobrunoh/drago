@@ -2,15 +2,19 @@
 //! follow what happened and never decide it.
 
 mod ambient;
+mod ambush;
+mod dawn;
+mod forge;
 mod live;
 mod motion;
 mod numbers;
 mod spells;
 mod stage;
-// Weight.
-mod weight;
+mod steel;
 #[cfg(test)]
 mod tests;
+mod weight;
+mod wild;
 
 pub use stage::flight_time;
 

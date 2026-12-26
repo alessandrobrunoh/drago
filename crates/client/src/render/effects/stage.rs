@@ -26,7 +26,10 @@ use crate::{
 pub fn flight_time(spell: SpellId, from: Vec2, to: Vec2) -> f32 {
     let def = spell.def();
     let flies = def.delivery == Delivery::Area
-        && matches!(def.look, Look::Arrow | Look::Light | Look::Dark)
+        && matches!(
+            def.look,
+            Look::Arrow | Look::Light | Look::Dark | Look::Leaf
+        )
         && def.targeting == Targeting::Unit(Side::Hostile);
     if flies {
         from.distance(to) / FLIGHT_SPEED
@@ -106,7 +109,7 @@ impl Stage<'_, '_> {
         let row = match look {
             Look::Rage => 1,
             Look::Frost => 2,
-            Look::Light => 3,
+            Look::Light | Look::Leaf => 3,
             _ => 0,
         };
         let transform = Transform::from_translation(at.round().extend(LAYER_GROUND_SIGNAL + 2.0))
@@ -123,7 +126,7 @@ impl Stage<'_, '_> {
             pull,
             age: -wait,
             life,
-            frames: &frames::SPARKS[look as usize],
+            frames: &frames::SPARKS[effect_row(look)],
         });
     }
 
@@ -163,7 +166,7 @@ impl Stage<'_, '_> {
 
     /// The flash of a blow on someone.
     pub(super) fn hit(&mut self, look: Look, at: Vec2, delay: f32) {
-        let frames = &frames::IMPACTS[look as usize];
+        let frames = &frames::IMPACTS[effect_row(look)];
         self.play(frames, at, LAYER_EFFECT + 1.0, 0.25, delay);
     }
 
@@ -218,10 +221,22 @@ pub(super) fn flight_frames(look: Look, way: Vec2) -> &'static [Frame] {
     }
 }
 
+// Leaf borrows the golden pollen of Light on the eight-row sheet.
+pub(super) fn effect_row(look: Look) -> usize {
+    match look {
+        Look::Leaf => Look::Light as usize,
+        _ => look as usize,
+    }
+}
+
 pub(super) fn orb(look: Look) -> &'static [Frame] {
+    if look == Look::Frost {
+        return &frames::SPARKS[Look::Frost as usize];
+    }
     &frames::ORBS[match look {
         Look::Dark => 1,
         Look::Fire => 2,
+        Look::Leaf | Look::Light => 0,
         _ => 0,
     }]
 }

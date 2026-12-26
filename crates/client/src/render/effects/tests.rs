@@ -103,7 +103,8 @@ fn every_spell_has_art_and_persistent_spells_have_live_pictures() {
     let map = plain();
     for spell in SpellId::ALL {
         let def = spell.def();
-        for frame in &frames::IMPACTS[def.look as usize] {
+        // Wild.
+        for frame in &frames::IMPACTS[super::stage::effect_row(def.look)] {
             assert!(frame.w > 0 && frame.h > 0);
         }
         if def.is_channelled()
@@ -113,6 +114,9 @@ fn every_spell_has_art_and_persistent_spells_have_live_pictures() {
                     | SpellId::FirePool
                     | SpellId::HolyCircle
                     | SpellId::ProtectionCircle
+                    | SpellId::Glade
+                    | SpellId::Swarm
+                    | SpellId::FairyRing
             )
         {
             let mut pictures = Vec::new();
