@@ -80,7 +80,9 @@ pub(in crate::actors) fn run_queues(
                 queue.cast = (left > 0.0).then_some((spell, aim, left));
             }
         }
-        if pace(casting, channel, None) > 0.0 && let Some(target) = queue.walk.take() {
+        if pace(casting, channel, None) > 0.0
+            && let Some(target) = queue.walk.take()
+        {
             mover.go_to(&map, position.0, target);
         }
     }

@@ -245,4 +245,3 @@ fn breathe_fire(stage: &mut Stage, area: &Area, mouth: Vec2, length: f32, angle:
         });
     }
 }
-

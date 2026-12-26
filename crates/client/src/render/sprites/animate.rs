@@ -213,7 +213,10 @@ pub(super) fn animate(
         }
         if let Some(channel) = channel {
             visual.strike = Some((channel.spell, channel.elapsed));
-        } else if visual.strike.is_some_and(|(id, _)| id.def().is_channelled()) {
+        } else if visual
+            .strike
+            .is_some_and(|(id, _)| id.def().is_channelled())
+        {
             visual.strike = None;
         }
         let old_step = (visual.walked * 2.0) as usize;

@@ -149,7 +149,12 @@ pub(super) fn move_shoved(
             && let Some((spell, _)) = spells.iter().find(|(_, active)| {
                 active.caster == who
                     && active.cast == cast
-                    && active.spell.def().steps.iter().any(|s| s.shape == Shape::Contact)
+                    && active
+                        .spell
+                        .def()
+                        .steps
+                        .iter()
+                        .any(|s| s.shape == Shape::Contact)
             })
         {
             let first = targets
@@ -184,7 +189,12 @@ pub(super) fn strike_contacts(mut field: Field, contacts: Query<(Entity, &Active
         let (Some(own), Some(at)) = (field.stance(caster), field.position(contact.0)) else {
             continue;
         };
-        for step in spell.def().steps.iter().filter(|s| s.shape == Shape::Contact) {
+        for step in spell
+            .def()
+            .steps
+            .iter()
+            .filter(|s| s.shape == Shape::Contact)
+        {
             let Some(strike) = field.spell_strike(caster, spell, active.cast) else {
                 break;
             };

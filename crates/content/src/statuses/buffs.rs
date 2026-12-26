@@ -19,7 +19,12 @@ pub struct Furious {}
 )]
 pub struct Explosive {}
 
-#[buff(key = "nimble", name = "Mano veloce", duration = 5.0, attack_speed = 1.0)]
+#[buff(
+    key = "nimble",
+    name = "Mano veloce",
+    duration = 5.0,
+    attack_speed = 1.0
+)]
 pub struct Nimble {}
 
 /// Inside the holy circle. It lasts a little more than a step of the circle.
@@ -50,10 +55,20 @@ pub struct Hardened {}
 #[buff(key = "thorny", name = "Spine", duration = 5.0, reflect = 0.3)]
 pub struct Thorny {}
 
-#[buff(key = "bloodthirsty", name = "Sete di sangue", duration = 6.0, lifesteal = 0.2)]
+#[buff(
+    key = "bloodthirsty",
+    name = "Sete di sangue",
+    duration = 6.0,
+    lifesteal = 0.2
+)]
 pub struct Bloodthirsty {}
 
-#[buff(key = "thrilled", name = "Adrenalina", duration = 6.0, attack_speed = 0.6)]
+#[buff(
+    key = "thrilled",
+    name = "Adrenalina",
+    duration = 6.0,
+    attack_speed = 0.6
+)]
 pub struct Thrilled {}
 
 #[buff(

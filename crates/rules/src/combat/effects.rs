@@ -8,9 +8,7 @@ use super::{
     cast::CombatEvent,
     crowd::{Assailants, escalation_multiplier, focus_multiplier},
     damage::{Dead, Health, Shielded},
-    definition::{
-        ArrowBurst, AttackDef, Control, Dose, Effect, EffectKind, School, Shape, Side,
-    },
+    definition::{ArrowBurst, AttackDef, Control, Dose, Effect, EffectKind, School, Shape, Side},
     fight::Blow,
     mana::Mana,
     shapes::Area,
@@ -196,12 +194,7 @@ impl Field<'_, '_> {
     }
 
     /// Characters in an area, or only `single` for the shapes that take one.
-    pub fn touched(
-        &self,
-        own: Stance,
-        area: &Area,
-        single: Option<Entity>,
-    ) -> Vec<(Entity, Side)> {
+    pub fn touched(&self, own: Stance, area: &Area, single: Option<Entity>) -> Vec<(Entity, Side)> {
         self.characters
             .iter()
             .filter(|character| match area.shape {
@@ -314,7 +307,11 @@ impl Field<'_, '_> {
             return;
         }
         let mut victims = Vec::new();
-        for at in foes.iter().filter_map(|who| self.position(*who)).collect::<Vec<_>>() {
+        for at in foes
+            .iter()
+            .filter_map(|who| self.position(*who))
+            .collect::<Vec<_>>()
+        {
             for victim in self.around(own, at, burst.radius, Side::Hostile) {
                 if !self.is_shielded(victim)
                     && self.health(victim).is_some_and(|health| health > 0.0)
@@ -575,10 +572,7 @@ impl Field<'_, '_> {
         let Ok(mut target) = self.characters.get_mut(who) else {
             return toll;
         };
-        let given = target
-            .statuses
-            .bypass_change_detection()
-            .apply(dose, giver);
+        let given = target.statuses.bypass_change_detection().apply(dose, giver);
         if given == Given::Refused {
             return toll;
         }

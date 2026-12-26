@@ -5,9 +5,7 @@ mod update;
 
 use bevy::prelude::*;
 
-use crate::{
-    items::inventory::SpellKey, render::DrawSet, state::AppState, ui::statuses::Subject,
-};
+use crate::{items::inventory::SpellKey, render::DrawSet, state::AppState, ui::statuses::Subject};
 use layout::spawn_hud;
 use update::{
     update_death, update_dragon, update_fight, update_health, update_notice, update_spells,

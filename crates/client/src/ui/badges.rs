@@ -252,7 +252,9 @@ fn show_faces(
 }
 
 fn write_names(people: Shown, mut names: Query<(&NameText, &mut Text, &mut TextColor)>) {
-    let me = people.get(Subject::Player).map(|(_, me, ..)| Stance::from(me));
+    let me = people
+        .get(Subject::Player)
+        .map(|(_, me, ..)| Stance::from(me));
     for (name, mut text, mut color) in &mut names {
         let Some((kind, stance, player, ..)) = people.get(name.0) else {
             continue;

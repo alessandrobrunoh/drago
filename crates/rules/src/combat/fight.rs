@@ -70,11 +70,7 @@ type Resting<'w, 's> = Query<
     Without<Dead>,
 >;
 
-pub(super) fn recover_health(
-    mut commands: Commands,
-    time: Res<Time>,
-    mut characters: Resting,
-) {
+pub(super) fn recover_health(mut commands: Commands, time: Res<Time>, mut characters: Resting) {
     for (entity, mut fight, mut health, sheet, is_fighting) in &mut characters {
         if is_fighting {
             fight.peace += time.delta_secs();

@@ -108,9 +108,12 @@ fn stopping_a_channel_discards_only_its_remaining_steps() {
         let mana = game.get::<Mana>(player);
         assert!(mana.current < mana.max - 25.0);
         let world = game.app.world_mut();
-        assert!(!world.query::<&ActiveSpell>().iter(world).any(|active| {
-            active.caster == player && active.cast == channel.cast
-        }));
+        assert!(
+            !world
+                .query::<&ActiveSpell>()
+                .iter(world)
+                .any(|active| { active.caster == player && active.cast == channel.cast })
+        );
         // Two more steps would have hit, but the burn has not ticked yet.
         game.seconds(0.6);
         assert_eq!(game.health(enemy), health);

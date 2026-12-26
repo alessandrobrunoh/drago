@@ -16,7 +16,12 @@ use drago_rules::{
 #[test]
 fn each_kind_has_its_own_memory() {
     let mut statuses = Statuses::default();
-    let kinds = [Control::Stun, Control::Root, Control::Silence, Control::Shove];
+    let kinds = [
+        Control::Stun,
+        Control::Root,
+        Control::Silence,
+        Control::Shove,
+    ];
     for share in [1.0, 0.5, 0.25] {
         for kind in kinds {
             assert_eq!(statuses.resist(kind, 0.25), Some(share));

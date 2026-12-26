@@ -762,9 +762,7 @@ fn dragon_casts(world: &mut World, spell: SpellId) {
         .query_filtered::<Entity, With<Dragon>>()
         .single(world)
         .expect("the dragon exists");
-    world
-        .entity_mut(caster)
-        .remove::<(Casting, Channeling)>();
+    world.entity_mut(caster).remove::<(Casting, Channeling)>();
     // The others wait, or one of them would cover the spell in the picture.
     let mut cooldowns = world.get_mut::<Cooldowns>(caster).unwrap();
     cooldowns.clear();

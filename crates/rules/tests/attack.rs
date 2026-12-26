@@ -52,7 +52,11 @@ fn only_a_stationary_attacker_hits_but_the_clock_keeps_running() {
     game.steps(1);
     let after = game.health(foe);
     let mut mover = Mover::default();
-    mover.go_to(game.resource::<Map>(), START + Vec2::X, START + Vec2::X * 8.0);
+    mover.go_to(
+        game.resource::<Map>(),
+        START + Vec2::X,
+        START + Vec2::X * 8.0,
+    );
     game.set(source, mover);
     game.seconds(1.4);
     assert_eq!(game.health(foe), after);

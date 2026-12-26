@@ -101,7 +101,9 @@ pub(super) fn fly(
             continue;
         };
         let Some(own) = field.stance(first.caster).filter(|_| {
-            field.health(first.caster).is_some_and(|health| health > 0.0)
+            field
+                .health(first.caster)
+                .is_some_and(|health| health > 0.0)
         }) else {
             for (entity, ..) in group {
                 field.commands().entity(*entity).despawn();
@@ -122,18 +124,20 @@ pub(super) fn fly(
                     radius: (from.distance(to) + width) / 2.0,
                 },
             };
-            let candidates = field.touched(own, &bounds, None).into_iter().filter_map(
-                |(who, side)| {
-                    if !def.affects(side)
-                        || field.is_shielded(who)
-                        || (pierces && missile.struck.contains(&who))
-                        || field.health(who)? <= 0.0
-                    {
-                        return None;
-                    }
-                    Some((who, field.position(who)?, field.radius(who)?))
-                },
-            );
+            let candidates =
+                field
+                    .touched(own, &bounds, None)
+                    .into_iter()
+                    .filter_map(|(who, side)| {
+                        if !def.affects(side)
+                            || field.is_shielded(who)
+                            || (pierces && missile.struck.contains(&who))
+                            || field.health(who)? <= 0.0
+                        {
+                            return None;
+                        }
+                        Some((who, field.position(who)?, field.radius(who)?))
+                    });
             let hits = sweep(from, to, width, pierces, candidates);
             if (!pierces && !hits.is_empty()) || active.elapsed * speed >= def.range {
                 field.commands().entity(*entity).despawn();
@@ -187,7 +191,10 @@ fn sweep(
 /// One hit per step across the whole fan, so overlapping bursts count once.
 fn strike(field: &mut Field, active: &ActiveSpell, impacts: &[Impact]) {
     let ActiveSpell {
-        caster, spell, cast, ..
+        caster,
+        spell,
+        cast,
+        ..
     } = *active;
     let Some(own) = field.stance(caster) else {
         return;

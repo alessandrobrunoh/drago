@@ -95,7 +95,9 @@ pub(super) fn add_details(
 pub(super) fn widths(health: &Health, shield: f32) -> (f32, f32) {
     let scale = BAR_WIDTH / health.max.max(health.current + shield);
     let white = (shield * scale).ceil().min(BAR_WIDTH);
-    let life = (health.current * scale).ceil().clamp(0.0, BAR_WIDTH - white);
+    let life = (health.current * scale)
+        .ceil()
+        .clamp(0.0, BAR_WIDTH - white);
     (life, white)
 }
 
@@ -141,7 +143,13 @@ pub(super) fn update_stars(
     time: Res<Time>,
     owners: Query<(&Statuses, &ActorKind, Has<Dead>)>,
     mut stars: Query<
-        (&ChildOf, &mut Visibility, &mut Sprite, &mut Anchor, &mut Transform),
+        (
+            &ChildOf,
+            &mut Visibility,
+            &mut Sprite,
+            &mut Anchor,
+            &mut Transform,
+        ),
         With<Stars>,
     >,
     mut signs: Query<(&ChildOf, &Sign, &mut Visibility, &mut Transform), Without<Stars>>,

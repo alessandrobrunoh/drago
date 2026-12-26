@@ -1,5 +1,6 @@
 //! Names that every attribute knows without importing them.
 
+use crate::definition::{AttackDef, Dose, Effect, EffectKind, Look, School, Side, Step};
 pub use crate::{
     definition::{
         ArrowBurst, Control, Delivery, Look::*, Motion, School::*, Shape, Side::*, Slot::*,
@@ -7,7 +8,6 @@ pub use crate::{
     },
     doses::*,
 };
-use crate::definition::{AttackDef, Dose, Effect, EffectKind, Look, School, Side, Step};
 
 /// Buffs on oneself start at once and do not even slow down the caster.
 pub const INSTANT: f32 = 0.0;

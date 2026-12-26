@@ -247,7 +247,11 @@ impl StatusDef {
             }
         }
         if !self.immune_to.is_empty() {
-            let names: Vec<_> = self.immune_to.iter().map(|control| control.name()).collect();
+            let names: Vec<_> = self
+                .immune_to
+                .iter()
+                .map(|control| control.name())
+                .collect();
             parts.push(format!("immune a {}", names.join(" e ")));
         }
         if let Some(burst) = self.arrow_burst {
@@ -301,7 +305,10 @@ mod tests {
                 SpellId::FireTongue,
                 vec!["Canalizzata per 2,5 s, cammini più piano del 40%"],
             ),
-            (SpellId::TripleArrow, vec!["3 proiettili a ventaglio, fino a 7"]),
+            (
+                SpellId::TripleArrow,
+                vec!["3 proiettili a ventaglio, fino a 7"],
+            ),
             (SpellId::Charge, vec!["Su di te, se colpisci: Pietra"]),
             (SpellId::Light, vec!["alleato ferito più vicino"]),
             (SpellId::HolyShield, vec!["assorbe 180 danni per 6 s"]),

@@ -130,8 +130,13 @@ mod tests {
 
     #[test]
     fn defence_never_makes_immune() {
-        for (defence, left) in [(-20.0, 1.0), (0.0, 1.0), (50.0, 0.667), (100.0, 0.5), (200.0, 0.333)]
-        {
+        for (defence, left) in [
+            (-20.0, 1.0),
+            (0.0, 1.0),
+            (50.0, 0.667),
+            (100.0, 0.5),
+            (200.0, 0.333),
+        ] {
             let multiplier = defence_multiplier(defence);
             assert!((multiplier - left).abs() < 0.001, "{defence}: {multiplier}");
         }

@@ -99,7 +99,12 @@ impl Plugin for EffectsPlugin {
                     raise_dust,
                     ambient,
                 ),
-                (play_animations, move_particles, move_projectiles, move_numbers),
+                (
+                    play_animations,
+                    move_particles,
+                    move_projectiles,
+                    move_numbers,
+                ),
             )
                 .chain()
                 .in_set(DrawSet::Effects),

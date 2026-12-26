@@ -170,7 +170,10 @@ pub(super) fn draw_live(
     stopped.retain(|entity| active.contains(*entity));
     for event in events.read() {
         if let CombatEvent::Step {
-            caster, spell, area, ..
+            caster,
+            spell,
+            area,
+            ..
         } = *event
             && matches!(
                 spell.def().delivery,

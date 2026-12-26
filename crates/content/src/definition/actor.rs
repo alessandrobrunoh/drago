@@ -43,10 +43,7 @@ impl ActorDef {
     };
 
     pub(crate) const fn check(&self) {
-        assert!(
-            self.stats.health > 0.0,
-            "the health must be more than zero"
-        );
+        assert!(self.stats.health > 0.0, "the health must be more than zero");
         assert!(
             matches!(self.faction, Faction::Player) || !self.spells.is_empty(),
             "an enemy needs at least one spell"

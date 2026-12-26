@@ -27,7 +27,13 @@ pub(crate) fn cancel_channel(
 pub(in crate::combat) fn progress_channels(
     mut commands: Commands,
     time: Res<Time>,
-    mut channels: Query<(Entity, &mut Channeling, &Statuses, Option<&Shove>, Has<Dead>)>,
+    mut channels: Query<(
+        Entity,
+        &mut Channeling,
+        &Statuses,
+        Option<&Shove>,
+        Has<Dead>,
+    )>,
     mut standing: Query<(Entity, &mut Standing)>,
     spells: Query<(Entity, &ActiveSpell)>,
     mut events: MessageWriter<CombatEvent>,

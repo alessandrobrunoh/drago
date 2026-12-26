@@ -31,7 +31,7 @@ fn only_the_three_strongest_levels_tick() {
     assert_eq!(statuses.level_of(burn.def), 3);
     let ticks = statuses.tick(5.0);
     assert_eq!(ticks.len(), 12);
-    for second in ticks.chunks_exact(3) {
+    for second in ticks.as_chunks::<3>().0 {
         assert_eq!(second.iter().map(|tick| tick.damage).sum::<f32>(), 36.0);
         assert!(second.iter().all(|tick| tick.author != first));
     }

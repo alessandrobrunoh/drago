@@ -270,7 +270,11 @@ impl Statuses {
         let removed = self.remove(|status| status.def.is_debuff && status.def.cleansable);
         if removed {
             for control in [Control::Stun, Control::Root, Control::Silence] {
-                if !self.active.iter().any(|s| s.def.controls().any(|c| c == control)) {
+                if !self
+                    .active
+                    .iter()
+                    .any(|s| s.def.controls().any(|c| c == control))
+                {
                     self.resistance.cleansed(control);
                 }
             }
@@ -461,11 +465,7 @@ pub(crate) fn follow_statuses(time: Res<Time>, mut statuses: Query<&mut Statuses
 }
 
 /// Time passes for all the statuses, and those with an effect over time do it.
-pub(super) fn run_statuses(
-    time: Res<Time>,
-    mut field: Field,
-    mut due: Local<Vec<(Entity, Tick)>>,
-) {
+pub(super) fn run_statuses(time: Res<Time>, mut field: Field, mut due: Local<Vec<(Entity, Tick)>>) {
     due.clear();
     for (entity, mut statuses) in field.statuses_mut() {
         if statuses.is_idle() {

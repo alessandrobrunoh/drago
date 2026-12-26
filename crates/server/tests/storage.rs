@@ -113,9 +113,10 @@ fn old_choices_become_names_of_spells() {
             .unwrap();
         let anna = load(&pool, id).await.unwrap().inventory;
         assert_eq!(spells(&anna, HELMET), [SpellId::WarCry]);
-        assert_eq!(spells(&anna, Place::Equipped(Slot::Shoes)), [
-            SpellId::FrostField
-        ]);
+        assert_eq!(
+            spells(&anna, Place::Equipped(Slot::Shoes)),
+            [SpellId::FrostField]
+        );
         // The jacket no longer has the spell that was chosen.
         let armor = Place::Equipped(Slot::Armor);
         assert_eq!(

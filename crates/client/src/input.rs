@@ -293,9 +293,10 @@ fn use_spells(
             let Ok((other, ..)) = targets.characters.get(unit) else {
                 return false;
             };
-            targets.player.single().is_ok_and(|me| {
-                side_of(me.into(), other.into()) == Side::Hostile
-            })
+            targets
+                .player
+                .single()
+                .is_ok_and(|me| side_of(me.into(), other.into()) == Side::Hostile)
         });
         if let Some(enemy) = selected.or(pointer.nearest_enemy) {
             aiming.0 = None;
@@ -447,11 +448,13 @@ fn use_mouse(
         } else if left {
             // On the empty ground nobody is selected any more.
             selection.0 = pointer.character;
-            if let Some(enemy) = pointer.enemy.filter(|unit| Some(*unit) == pointer.character) {
+            if let Some(enemy) = pointer
+                .enemy
+                .filter(|unit| Some(*unit) == pointer.character)
+            {
                 let now = real.elapsed_secs_f64();
-                let double = previous.is_some_and(|(first, at)| {
-                    first == enemy && now - at <= DOUBLE_CLICK
-                });
+                let double =
+                    previous.is_some_and(|(first, at)| first == enemy && now - at <= DOUBLE_CLICK);
                 if settings.attacks_on_first_click || double {
                     held.is_walking = false;
                     commands.write(PlayerCommand::Attack(enemy));

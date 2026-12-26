@@ -387,7 +387,11 @@ fn letting_the_key_go_casts() {
     game.key(KeyCode::KeyE, ButtonState::Pressed);
     game.key(KeyCode::KeyE, ButtonState::Released);
     game.seconds(0.5);
-    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::FuriousBlade));
+    assert!(
+        !game
+            .get::<Cooldowns>(player)
+            .is_ready(SpellId::FuriousBlade)
+    );
     game.seconds(1.5);
     game.key(KeyCode::KeyQ, ButtonState::Pressed);
     game.click(spot, MouseButton::Right);
