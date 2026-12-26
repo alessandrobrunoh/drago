@@ -19,7 +19,7 @@ use crate::{
         dragon::{Dragon, DragonState},
         player::{Order, PlayerCommand, Respawning},
     },
-    battle::{self, Battle, Queued, Standings, Team},
+    battle::{self, Battle, Lobby, Queued, Standings, Team},
     combat::{
         cast::{self, ActiveSpell, Casting, Channeling, CombatEvent, Cooldowns, Standing},
         crowd::Focused,
@@ -172,6 +172,7 @@ impl Plugin for NetPlugin {
             .add_server_message::<Companions>(Channel::Ordered)
             .add_server_message::<Battle>(Channel::Ordered)
             .add_server_message::<Standings>(Channel::Ordered)
+            .add_server_message::<Lobby>(Channel::Ordered)
             .add_systems(
                 FixedPostUpdate,
                 increment_tick
@@ -186,6 +187,7 @@ impl Plugin for NetPlugin {
                     tell_arena,
                     social::tell_roster,
                     battle::tell_battle,
+                    battle::tell_lobby,
                     (social::tell_companions, battle::tell_standings)
                         .run_if(on_timer(Duration::from_secs(1))),
                 )

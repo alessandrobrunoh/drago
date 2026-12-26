@@ -133,7 +133,9 @@ fn tool_line(def: &ItemDef) -> Option<String> {
     };
     let factor = TOOL_FACTORS[usize::from(def.tier?) - 1];
     let saved = (1.0 - factor) * 100.0;
-    Some(format!("Raccoglie {material}: {saved:.0}% di tempo in meno"))
+    Some(format!(
+        "Raccoglie {material}: {saved:.0}% di tempo in meno"
+    ))
 }
 
 /// Where a material is found.

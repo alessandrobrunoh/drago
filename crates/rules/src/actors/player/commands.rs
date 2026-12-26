@@ -9,6 +9,7 @@ use bevy_replicon::prelude::*;
 use super::{Order, Player, PlayerCommand, Queue, on_map, orders::HERE, queue::COMMITTED};
 use crate::{
     actors::{Mover, Position},
+    battle::Queued,
     combat::{
         cast::{ActiveSpell, Aim, Casting, Channeling, Cooldowns, cancel_channel},
         damage::Dead,
@@ -57,6 +58,8 @@ type Commanded<'w, 's> = Query<
         Has<Riding>,
         Has<Calling>,
     ),
+    // Who waits for a battle does nothing else.
+    Without<Queued>,
 >;
 
 pub(crate) fn handle_commands(

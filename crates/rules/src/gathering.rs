@@ -1,7 +1,4 @@
 //! Wood, stone and ore from the trees and the rocks of the world.
-//!
-//! `GATHERING_TIME` and `Phase::Gathering` have nothing to do with this: they
-//! are about people who wait for a battle.
 
 use bevy::{
     platform::collections::{HashMap, HashSet},

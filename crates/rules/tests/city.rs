@@ -98,6 +98,21 @@ fn the_shield_comes_and_goes_with_the_border() {
 }
 
 #[test]
+fn who_waits_for_a_battle_is_safe_everywhere() {
+    for (place, is_safe) in [(INSIDE, true), (OUTSIDE, false)] {
+        let mut game = Game::with_city();
+        let person = game.guest(1, beyond(place));
+        game.steps(2);
+        game.ask(person, SocialCommand::JoinBattle);
+        game.steps(5);
+        assert!(game.has::<Shielded>(person), "waiting at {place}");
+        game.ask(person, SocialCommand::LeaveBattle);
+        game.steps(3);
+        assert_eq!(game.has::<Shielded>(person), is_safe, "back at {place}");
+    }
+}
+
+#[test]
 fn without_a_city_nobody_touches_the_shields() {
     let mut game = Game::new();
     let player = game.player();
@@ -109,11 +124,7 @@ fn without_a_city_nobody_touches_the_shields() {
 
 #[test]
 fn no_blow_crosses_the_border() {
-    for (author, target) in [
-        (OUTSIDE, INSIDE),
-        (INSIDE, OUTSIDE),
-        (INSIDE - 2.0, INSIDE),
-    ] {
+    for (author, target) in [(OUTSIDE, INSIDE), (INSIDE, OUTSIDE), (INSIDE - 2.0, INSIDE)] {
         let (mut game, author, target) = rivals(author, target);
         let before = at(&game, target);
         for spell in BLOWS {
@@ -296,7 +307,10 @@ fn an_enemy_turns_back_at_the_border() {
     game.place(player, beyond(2.0));
     game.seconds(0.5);
     assert_eq!(game.get::<AutoAttack>(enemy).target, Some(player));
-    assert!(at(&game, enemy).x < beyond(7.0).x - 0.5, "it does not chase");
+    assert!(
+        at(&game, enemy).x < beyond(7.0).x - 0.5,
+        "it does not chase"
+    );
 
     game.place(player, beyond(-0.5));
     for _ in 0..300 {

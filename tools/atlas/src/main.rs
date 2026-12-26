@@ -19,6 +19,7 @@ mod palette;
 mod raw;
 mod rock;
 mod scenery;
+mod spells;
 
 use paint::Canvas;
 
