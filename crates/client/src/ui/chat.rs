@@ -1,4 +1,5 @@
-//! Messages between people, in the bottom left corner. Only online.
+//! Messages between people, in the bottom left corner. Who plays alone writes
+//! only commands there.
 
 use std::collections::VecDeque;
 
@@ -128,7 +129,8 @@ fn write(
     mut chat: ResMut<Chat>,
     mut commands: MessageWriter<SocialCommand>,
 ) {
-    if online.is_none() || !waiting.is_empty() {
+    let is_alone = online.is_none();
+    if !waiting.is_empty() {
         keys.clear();
         // The room of the battles covers what one would be writing.
         if chat.is_open {
@@ -155,15 +157,16 @@ fn write(
                 chat.is_open = false;
                 chat.past.add(&text);
                 match understand(&text, chat.channel) {
-                    Some(Ok(command)) => {
-                        commands.write(command);
-                    }
-                    Some(Err(answer)) => {
+                    Some(SocialCommand::Say { .. }) if is_alone => {
                         let line = ChatLine {
                             voice: Voice::Game,
-                            text: answer,
+                            text: "Da soli non ti legge nessuno. Con /aiuto leggi i comandi"
+                                .to_owned(),
                         };
                         chat.hear(line, time.elapsed_secs());
+                    }
+                    Some(command) => {
+                        commands.write(command);
                     }
                     None => {}
                 }
@@ -182,6 +185,7 @@ fn write(
                 let text = chat.past.newer();
                 chat.text = text;
             }
+            Key::Tab if is_alone => {}
             Key::Tab => {
                 chat.channel = match chat.channel {
                     Channel::World => Channel::Party,
@@ -202,25 +206,18 @@ fn write(
     }
 }
 
-/// What a line asks: some words are not to be said but done. A wrong order gets
-/// an answer here, and nobody else reads it.
-fn understand(text: &str, channel: Channel) -> Option<Result<SocialCommand, String>> {
-    let text = text.trim();
-    let (first, rest) = text.split_once(' ').unwrap_or((text, ""));
-    Some(Ok(match first {
-        "" => return None,
-        "/invite" | "/invita" => SocialCommand::Invite {
-            name: rest.trim().to_owned(),
-        },
-        "/leave" | "/esci" => SocialCommand::LeaveParty,
-        _ if first.starts_with('/') => {
-            return Some(Err(format!("Il comando {first} non esiste")));
-        }
-        _ => SocialCommand::Say {
-            channel,
-            text: text.to_owned(),
-        },
-    }))
+/// What a line asks: those that start with `/` are not to be said but done. The
+/// rules know the commands, and answer to who writes a wrong one.
+fn understand(text: &str, channel: Channel) -> Option<SocialCommand> {
+    let text = text.trim().to_owned();
+    if text.is_empty() {
+        return None;
+    }
+    Some(if text.starts_with('/') {
+        SocialCommand::Run { text }
+    } else {
+        SocialCommand::Say { channel, text }
+    })
 }
 
 fn receive(time: Res<Time>, mut news: MessageReader<ChatLine>, mut chat: ResMut<Chat>) {
@@ -234,6 +231,7 @@ fn rebuild(
     time: Res<Time>,
     atlas: Res<Atlas>,
     chat: Res<Chat>,
+    online: Option<Res<Online>>,
     drawn: Query<Entity, With<ChatBox>>,
     mut last_count: Local<usize>,
 ) {
@@ -282,15 +280,21 @@ fn rebuild(
                 chat_box.spawn(label(&atlas, text, 20.0, color));
             }
             if chat.is_open {
-                spawn_field(chat_box, &atlas, &chat);
+                spawn_field(chat_box, &atlas, &chat, online.is_none());
             }
         });
 }
 
-fn spawn_field(chat_box: &mut ChildSpawnerCommands, atlas: &Atlas, chat: &Chat) {
+fn spawn_field(chat_box: &mut ChildSpawnerCommands, atlas: &Atlas, chat: &Chat, is_alone: bool) {
     let (channel, color) = match chat.channel {
+        _ if is_alone => ("Comando", GOLD),
         Channel::World => ("Globale", BUFF),
         Channel::Party => ("Gruppo", GREEN),
+    };
+    let help = if is_alone {
+        "Invio: manda    /aiuto: i comandi"
+    } else {
+        "Tab: canale    Invio: manda    /aiuto: i comandi"
     };
     chat_box
         .spawn((
@@ -310,12 +314,7 @@ fn spawn_field(chat_box: &mut ChildSpawnerCommands, atlas: &Atlas, chat: &Chat) 
             20.0,
             color,
         ));
-    chat_box.spawn(label(
-        atlas,
-        "Tab: canale    Invio: manda    /invite Nome",
-        17.0,
-        MUTED,
-    ));
+    chat_box.spawn(label(atlas, help, 17.0, MUTED));
 }
 
 #[cfg(test)]
@@ -324,25 +323,20 @@ mod tests {
 
     #[test]
     fn some_words_are_orders() {
-        let world = |text| understand(text, Channel::World);
-        assert_eq!(world("   "), None);
-        for text in ["/invite Anna", "/invita  Anna "] {
-            let invite = SocialCommand::Invite {
-                name: "Anna".to_owned(),
-            };
-            assert_eq!(world(text), Some(Ok(invite)));
-        }
-        for text in ["/leave", "/esci"] {
-            assert_eq!(world(text), Some(Ok(SocialCommand::LeaveParty)));
+        assert_eq!(understand("   ", Channel::World), None);
+        for text in ["/invite Anna", "/inivte Anna"] {
+            let line = format!(" {text} ");
+            let text = text.to_owned();
+            let command = understand(&line, Channel::World);
+            assert_eq!(command, Some(SocialCommand::Run { text }));
         }
         assert_eq!(
             understand(" ciao a tutti ", Channel::Party),
-            Some(Ok(SocialCommand::Say {
+            Some(SocialCommand::Say {
                 channel: Channel::Party,
                 text: "ciao a tutti".to_owned()
-            }))
+            })
         );
-        assert!(matches!(world("/inivte Anna"), Some(Err(_))));
     }
 
     #[test]

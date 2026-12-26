@@ -188,6 +188,7 @@ impl Plugin for ActorsPlugin {
                     (
                         player::respawn,
                         enemies::update_camps,
+                        enemies::fade,
                         enemies::remove_dead,
                         dragon::update,
                     )

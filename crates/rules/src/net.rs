@@ -45,7 +45,7 @@ use crate::{
         chest::{AtChest, Chest, DungeonChest},
         crafting::AtCrafter,
         drops::GroundItem,
-        inventory::{Held, Inventory},
+        inventory::{Held, Inventory, Worn},
         vault::AtVault,
     },
     mounts::{self, Calling, Near, Parked, Riding},
@@ -60,7 +60,7 @@ use crate::{
 /// city, who lives in it and where, and the rules of `world/sources.rs` that say
 /// what each tile gives. The maps of the dungeons are content, and compared as
 /// such, but where their copies are is a rule: see `dungeons/slots.rs`.
-pub const PROTOCOL: u64 = 0x0D2A_7005;
+pub const PROTOCOL: u64 = 0x0D2A_7006;
 
 /// Chunks around a player whose content is sent to them. One more than those
 /// that are drawn, so that things exist before they enter the screen.
@@ -75,9 +75,9 @@ pub struct Online;
 #[component(immutable)]
 pub struct Controller(pub Option<ClientId>);
 
-/// Bag, equipment, vault, values, cooldowns and orders of a player are nobody
-/// else's business, and neither is the wait for an animal, the talk with a
-/// crafter or the visit to the vault.
+/// Bag, vault, values, cooldowns and orders of a player are nobody else's
+/// business, and neither is the wait for an animal, the talk with a crafter or
+/// the visit to the vault. What is worn is told apart, in [`Worn`].
 impl VisibilityFilter for Controller {
     type ClientComponent = AuthorizedClient;
     type Scope = (
@@ -185,6 +185,7 @@ impl Plugin for NetPlugin {
             .replicate::<Gathering>()
             .replicate::<Deposit>()
             .replicate::<Held>()
+            .replicate::<Worn>()
             .replicate::<Inventory>()
             .replicate::<Order>()
             .replicate_filtered::<Cooldowns, With<Player>>()

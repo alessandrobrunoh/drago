@@ -26,7 +26,7 @@ use crate::{
     dungeons::DungeonId,
     items::{
         catalog::{ItemId, NpcId},
-        inventory::{Held, Inventory, Place},
+        inventory::{Held, Inventory, Place, Worn},
     },
     mounts::Wounds,
     net::Controller,
@@ -172,6 +172,7 @@ impl NewPlayer {
             self.player,
             self.controller,
             Held(self.inventory.weapon()),
+            Worn::from(&self.inventory),
             self.inventory,
             Order::None,
             Queue::default(),

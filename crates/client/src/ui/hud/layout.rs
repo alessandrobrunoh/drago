@@ -58,7 +58,7 @@ pub(super) fn spawn_hud(mut commands: Commands, atlas: Res<Atlas>, online: Optio
             let people = keys.label(Action::People);
             format!("{bag}: inventario   Invio: chat\n{people}: chi gioca   Esc: opzioni")
         } else {
-            format!("{bag}: inventario   Esc: opzioni")
+            format!("{bag}: inventario   Invio: comandi\nEsc: opzioni")
         }
     });
     let screen = Node {

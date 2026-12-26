@@ -19,7 +19,7 @@ use crate::{
         status::Statuses,
     },
     config::CAMP_RESPAWN,
-    dungeons::Boss,
+    dungeons::{Belongs, Boss},
     items::{
         drops::{GroundItem, loot},
         inventory::Item,
@@ -89,7 +89,8 @@ pub struct Tactics {
     pub is_busy: bool,
 }
 
-/// Called by a boss during its fight. It leaves nothing behind.
+/// Called by a boss during its fight, or by a person with a command. It leaves
+/// nothing behind.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Called;
 
@@ -359,6 +360,20 @@ pub(super) fn think(
         } else if minion.repath <= 0.0 {
             minion.repath = REPATH;
             mover.go_to(&map, position.0, foe.position);
+        }
+    }
+}
+
+/// Those of the dungeons are counted by their own modules.
+pub(super) fn fade(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut fleeting: Query<(Entity, &mut Fleeting), (Without<Dead>, Without<Belongs>)>,
+) {
+    for (entity, mut fleeting) in &mut fleeting {
+        fleeting.0 -= time.delta_secs();
+        if fleeting.0 <= 0.0 {
+            commands.entity(entity).despawn();
         }
     }
 }

@@ -4,10 +4,12 @@
 //! the whole world at hand: two people who join the same party in the same step
 //! cannot exceed its size.
 
+mod commands;
 mod news;
 mod party;
 mod talk;
 
+pub use commands::TestCommands;
 pub(crate) use news::{hear_people, tell_companions, tell_roster};
 pub(crate) use talk::tell;
 
@@ -33,14 +35,27 @@ pub enum Channel {
 /// can contain anything, so every value is checked.
 #[derive(Message, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SocialCommand {
-    Say { channel: Channel, text: String },
-    Invite { name: String },
-    Answer { accepts: bool },
+    Say {
+        channel: Channel,
+        text: String,
+    },
+    /// A line that starts with `/`, whole.
+    Run {
+        text: String,
+    },
+    Invite {
+        name: String,
+    },
+    Answer {
+        accepts: bool,
+    },
     LeaveParty,
     JoinBattle,
     LeaveBattle,
     ChooseTeam(Team),
-    GetReady { is_ready: bool },
+    GetReady {
+        is_ready: bool,
+    },
 }
 
 /// Who wrote a line.

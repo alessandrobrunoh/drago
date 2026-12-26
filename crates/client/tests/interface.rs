@@ -1254,10 +1254,22 @@ fn who_writes_does_not_play() {
 }
 
 #[test]
-fn there_is_no_chat_alone() {
+fn alone_one_writes_only_commands() {
     let mut game = start_playing();
-    game.press(KeyCode::Enter);
-    assert!(!game.shows("Globale:"));
+    let say = |game: &mut Game, text: &str| {
+        game.press(KeyCode::Enter);
+        assert!(game.shows("Comando: _"));
+        game.write(text);
+        game.press(KeyCode::Enter);
+        game.steps(5);
+    };
+    say(&mut game, "ciao");
+    assert!(game.shows("Da soli non ti legge nessuno"));
+    say(&mut game, "/inivte Anna");
+    assert!(game.shows("Il comando /inivte non esiste"));
+    say(&mut game, "/spawn goblin 2");
+    assert!(is_seen(&mut game, "Goblin creati: 2"));
+
     game.key(KeyCode::Tab, ButtonState::Pressed);
     assert!(!game.shows("giocando"));
 }

@@ -1,4 +1,4 @@
-# Copialo in `.env` sulla VPS e cambia i due valori. Con Komodo non serve:
+# Copialo in `.env` sulla VPS e cambia i primi due valori. Con Komodo non serve:
 # sono le variabili dello Stack.
 
 # Il nome che porta alla VPS, senza https://. Serve un nome, non l'IP: il
@@ -8,3 +8,7 @@ DRAGO_DOMAIN=gioco.example.it
 
 # Solo lettere e cifre. Per crearla: openssl rand -hex 24
 DATABASE_PASSWORD=
+
+# Con 1 tutti possono usare in chat i comandi di prova, come /spawn. Prima di
+# aprire il gioco a tutti lascia 0.
+DRAGO_TEST_COMMANDS=0

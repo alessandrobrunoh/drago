@@ -542,10 +542,30 @@ fn fits(item: Option<Item>, place: Place) -> bool {
     is_real && suits
 }
 
-/// Weapon in the hands of a player: the only part of the equipment that
-/// everybody sees.
+/// Weapon in the hands of a player, as it is drawn.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Held(pub Option<ItemId>);
+
+/// What a player wears and the spells chosen on it, for who inspects them.
+/// Nothing about the bag, the vault, or who made the items.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Worn(pub Vec<(ItemId, Vec<SpellId>)>);
+
+impl From<&Inventory> for Worn {
+    fn from(inventory: &Inventory) -> Self {
+        let worn = inventory.equipped.iter().flatten();
+        Self(
+            worn.map(|item| (item.id, item.spells().collect()))
+                .collect(),
+        )
+    }
+}
+
+pub(super) fn show_worn(mut players: Query<(&Inventory, &mut Worn), Changed<Inventory>>) {
+    for (inventory, mut worn) in &mut players {
+        worn.set_if_neq(inventory.into());
+    }
+}
 
 type Dressed = (
     &'static Inventory,

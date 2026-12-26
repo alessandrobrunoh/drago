@@ -17,7 +17,7 @@ use crate::{
     },
     dungeons::{Slot, masquerade::Guise},
     input::{Notice, Pointer},
-    items::inventory::Held,
+    items::inventory::{Held, Worn},
     keys::Action,
     online::LocalPlayer,
     render::{DrawSet, atlas::Atlas, dungeons::Unseen},
@@ -148,6 +148,7 @@ type Seen = (
     &'static Health,
     Option<&'static Mana>,
     Option<&'static Held>,
+    Option<&'static Worn>,
     &'static Statuses,
 );
 
@@ -272,7 +273,7 @@ fn spawn_line(parent: &mut ChildSpawnerCommands, atlas: &Atlas, index: usize, (t
 /// In a dungeon a player and who only looks like one are told in the same way,
 /// or this window would find the Faceless.
 fn describe(
-    (kind, player, guise, health, mana, held, statuses): <Seen as bevy::ecs::query::QueryData>::Item<'_, '_>,
+    (kind, player, guise, health, mana, held, worn, statuses): <Seen as bevy::ecs::query::QueryData>::Item<'_, '_>,
     is_in_dungeon: bool,
 ) -> Vec<Line> {
     let def = kind.def();
@@ -291,10 +292,21 @@ fn describe(
         let (current, max) = (mana.current.floor(), mana.max);
         say(Tone::Plain, format!("Mana: {current:.0} / {max:.0}"));
     }
-    if is_person {
+    if hides {
         let weapon = held.and_then(|held| held.0);
         let name = weapon.map_or("nessuna", |weapon| weapon.def().name);
         say(Tone::Plain, format!("Arma: {name}"));
+    } else if is_person {
+        say(Tone::Title, "Equipaggiamento".to_owned());
+        for (item, spells) in worn.iter().flat_map(|worn| &worn.0) {
+            let def = item.def();
+            let tier = def.tier.map(|tier| format!(" T{tier}")).unwrap_or_default();
+            say(Tone::Plain, format!("{}{tier}", def.name));
+            let names: Vec<_> = spells.iter().map(|spell| spell.def().name).collect();
+            if !names.is_empty() {
+                say(Tone::Dim, names.join(", "));
+            }
+        }
     } else {
         for (tone, text) in values(def, statuses) {
             say(tone, text);
@@ -349,7 +361,7 @@ fn values(def: &ActorDef, statuses: &Statuses) -> Vec<Line> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::items::catalog::ItemId;
+    use crate::{combat::spells::SpellId, items::catalog::ItemId};
 
     /// What one reads about somebody who holds a sword, without the values.
     fn labels(
@@ -360,6 +372,7 @@ mod tests {
     ) -> Vec<(Tone, String)> {
         let (health, mana) = (Health::full(100.0), Mana::full(100.0));
         let held = Held(Some(ItemId::Sword));
+        let worn = Worn(vec![(ItemId::Sword, vec![SpellId::Slash])]);
         let seen = (
             &kind,
             player,
@@ -367,6 +380,7 @@ mod tests {
             &health,
             Some(&mana),
             Some(&held),
+            player.is_some().then_some(&worn),
             &Statuses::default(),
         );
         describe(seen, is_in_dungeon)
@@ -387,6 +401,9 @@ mod tests {
         // Outside there is nobody to protect.
         let outside = labels(ActorKind::Player, Some(&player), None, false);
         assert!(outside.iter().any(|(_, text)| text.starts_with("Mana")));
+        let slash = SpellId::Slash.def().name;
+        assert!(outside.iter().any(|(_, text)| text == slash));
+        assert!(!person.iter().any(|(_, text)| text == slash));
     }
 
     #[test]

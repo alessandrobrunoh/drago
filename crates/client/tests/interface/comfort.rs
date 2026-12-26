@@ -471,8 +471,8 @@ fn a_wrong_order_is_not_said_to_everybody() {
     game.write("/inivte Anna");
     game.press(KeyCode::Enter);
     game.steps(3);
-    assert!(game.resource::<Asked>().0.is_empty());
-    assert!(game.shows("/inivte"));
+    let text = "/inivte Anna".to_owned();
+    assert_eq!(game.resource::<Asked>().0, [SocialCommand::Run { text }]);
 
     // The arrow brings it back, to correct it.
     game.press(KeyCode::Enter);
