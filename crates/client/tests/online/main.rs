@@ -90,9 +90,9 @@ fn two_people_see_each_other() {
     let me = net.people[anna].me().unwrap();
     let mine = net.people[anna].get::<Inventory>(me).unwrap();
     assert_eq!(mine.weapon(), Some(ItemId::Bow));
+    let expected = Worn::from(mine);
     let seen = net.people[bruno].player(1).unwrap();
-    let worn = net.people[bruno].get::<Worn>(seen).cloned();
-    assert_eq!(worn, Some(Worn::from(mine)));
+    assert_eq!(net.people[bruno].get::<Worn>(seen), Some(&expected));
     assert!(net.people[bruno].get::<Inventory>(seen).is_none());
     assert!(net.people[bruno].get::<Cooldowns>(seen).is_none());
 
