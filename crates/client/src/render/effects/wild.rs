@@ -1,9 +1,9 @@
 //! Shadow closes in; nature grows out from the ground.
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 use bevy::prelude::*;
 
-use super::{FLIGHT_HEIGHT, live::Picture, stage::Stage};
+use super::{FLIGHT_HEIGHT, Particle, live::Picture, stage::Stage};
 use crate::{
     combat::{
         cast::ActiveSpell,
@@ -14,7 +14,7 @@ use crate::{
     render::frames,
     world::{
         grid::Map,
-        iso::{LAYER_EFFECT, to_screen},
+        iso::{LAYER_EFFECT, LAYER_GROUND_SIGNAL, to_screen},
     },
 };
 
@@ -73,6 +73,49 @@ pub(super) fn circle(
             pictures.push(top);
         }
     }
+}
+
+/// Low clouds that turn slowly and swell, closer together than the bees.
+pub(super) fn mist(map: &Map, pictures: &mut Vec<Picture>, center: Vec2, radius: f32, time: f32) {
+    // It opens in a moment instead of being there at once.
+    let open = (time * 3.0).clamp(0.3, 1.0);
+    for i in 0..40 {
+        let phase = i as f32 * 2.4;
+        let spread = ((i as f32 + 0.5) / 40.0).sqrt() * radius * open;
+        let turn = phase + time * 0.5;
+        let at = map.to_screen(center + Vec2::from_angle(turn) * spread);
+        let height = 6.0 + 4.0 * (time * 1.7 + phase).sin();
+        let size = 1.3 + 0.4 * (time * 2.0 + phase).cos();
+        let cloud = &frames::ORBS[1][(i + (time * 5.0) as usize) % 4];
+        let mut puff = Picture::new(cloud, at + Vec2::Y * height, LAYER_EFFECT, size);
+        puff.transform.scale.y *= 0.6;
+        pictures.push(puff);
+    }
+}
+
+/// Tufts that grow from the middle and stay on the ground, under everyone.
+pub(super) fn moss(map: &Map, pictures: &mut Vec<Picture>, center: Vec2, radius: f32, time: f32) {
+    let tufts = &frames::SPARKS[Look::Leaf as usize];
+    for i in 0..90 {
+        let part = ((i as f32 + 0.5) / 90.0).sqrt();
+        let growth = (time * 4.0 - part * 1.5).clamp(0.2, 1.0);
+        let at = map.to_screen(center + Vec2::from_angle(i as f32 * 2.4) * part * radius);
+        let mut tuft = Picture::new(&tufts[i % 2], at, LAYER_GROUND_SIGNAL + 1.0, growth * 1.5);
+        tuft.transform.scale.y *= 0.6;
+        pictures.push(tuft);
+    }
+}
+
+/// A green spark. The common ones of [`Look::Leaf`] are golden pollen.
+fn green(stage: &mut Stage, at: Vec2, velocity: Vec2, pull: f32, life: f32) {
+    stage.spawn(Particle {
+        at,
+        velocity,
+        pull,
+        age: 0.0,
+        life,
+        frames: &frames::SPARKS[Look::Leaf as usize],
+    });
 }
 
 pub(super) fn show(
@@ -161,6 +204,112 @@ pub(super) fn show(
                     stage.burst(Look::Leaf, at, 5, 85.0);
                 }
                 stage.hit(Look::Leaf, target, 0.0);
+            }
+        }
+        (SpellId::Leech, _) => {
+            // Everything goes the wrong way: from the enemy to the caster.
+            stage.hit(Look::Dark, chest, 0.0);
+            stage.fly(Look::Dark, target, source, f32::INFINITY);
+            for _ in 0..7 {
+                let life = stage.between(0.3, 0.45);
+                stage.emit(Look::Rage, chest, (source - target) / life, 0.0, life);
+            }
+        }
+        (SpellId::BlackMist, _) => stage.rise(Look::Dark, target, 5),
+        (SpellId::Theft, _) => {
+            // The light of the enemy is torn off and closes around the caster.
+            let hands = source + Vec2::Y * FLIGHT_HEIGHT;
+            stage.hit(Look::Dark, chest, 0.0);
+            stage.fly(Look::Light, target, source, f32::INFINITY);
+            for i in 0..14 {
+                let way = Vec2::from_angle(TAU * i as f32 / 14.0);
+                stage.emit(Look::Light, chest + way * 14.0, -way * 40.0, 0.0, 0.3);
+                let shell = hands + way * Vec2::new(13.0, 18.0);
+                let sparks = &frames::SPARKS[Look::Dark as usize];
+                stage.play(sparks, shell, LAYER_EFFECT + 1.0, 0.6, 0.3);
+            }
+        }
+        (SpellId::ShadeChain, _) => {
+            // Drawn again at each beat, so the pull is seen for as long as it lasts.
+            let hands = source + Vec2::Y * FLIGHT_HEIGHT;
+            let links = (hands.distance(chest) / 9.0).clamp(1.0, 40.0) as usize;
+            for i in 0..=links {
+                let part = i as f32 / links as f32;
+                let sag = Vec2::NEG_Y * 9.0 * (part * PI).sin();
+                stage.play(
+                    &frames::SPARKS[Look::Dark as usize],
+                    hands.lerp(chest, part) + sag,
+                    LAYER_EFFECT,
+                    0.55,
+                    part * 0.12,
+                );
+            }
+            for i in 0..10 {
+                let way = Vec2::from_angle(TAU * i as f32 / 10.0) * Vec2::new(1.0, 0.5);
+                stage.emit(Look::Dark, target + way * 20.0, -way * 50.0, 0.0, 0.35);
+            }
+        }
+        (SpellId::VineWhip, Shape::Line { length, .. }) => {
+            // A wave runs along the vine and cracks at its end.
+            for i in 1..=24 {
+                let part = i as f32 / 24.0;
+                let bend = (part * TAU).sin() * 0.45 * (1.0 - part);
+                let place =
+                    area.origin + area.direction * length * part + area.direction.perp() * bend;
+                let at = stage.map.to_screen(place) + Vec2::Y * FLIGHT_HEIGHT * 0.7;
+                stage.play(
+                    &frames::SPARKS[Look::Leaf as usize],
+                    at,
+                    LAYER_EFFECT,
+                    0.35,
+                    part * 0.1,
+                );
+            }
+            let end = stage.map.to_screen(area.origin + area.direction * length);
+            stage.hit(Look::Leaf, end + Vec2::Y * FLIGHT_HEIGHT * 0.7, 0.1);
+        }
+        (SpellId::LivingSap, _) => {
+            // Two threads of sap climb around the body.
+            for side in [0.0, PI] {
+                for i in 0..12 {
+                    let part = i as f32 / 12.0;
+                    let x = (part * TAU + side).cos() * 11.0;
+                    stage.play(
+                        &frames::SPARKS[Look::Leaf as usize],
+                        target + Vec2::new(x, part * 36.0),
+                        LAYER_EFFECT,
+                        0.6,
+                        part * 0.35,
+                    );
+                }
+            }
+            stage.rise(Look::Leaf, target, 5);
+        }
+        (SpellId::Dandelion, Shape::Circle { radius }) => {
+            // White seeds, each hanging from a green stalk, blown to the rim.
+            stage.wave(Look::Leaf, target, radius);
+            for i in 0..26 {
+                let way = Vec2::from_angle(TAU * i as f32 / 26.0);
+                let edge = stage.map.to_screen(area.origin + way * radius);
+                let life = stage.between(0.55, 0.85);
+                let velocity = (edge - target) / life;
+                green(stage, chest, velocity, -12.0, life);
+                stage.spawn(Particle {
+                    at: chest + Vec2::Y * 5.0,
+                    velocity,
+                    pull: -12.0,
+                    age: 0.0,
+                    life,
+                    frames: &frames::SPARKS[Look::Slash as usize],
+                });
+            }
+        }
+        (SpellId::Moss, _) => {
+            for _ in 0..10 {
+                let point = stage.point_in(area);
+                let at = stage.map.to_screen(point);
+                let speed = Vec2::Y * stage.between(10.0, 28.0);
+                green(stage, at, speed, 0.0, 0.6);
             }
         }
         _ => return false,

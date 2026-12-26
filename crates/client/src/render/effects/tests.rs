@@ -132,6 +132,11 @@ fn every_spell_has_art_and_persistent_spells_have_live_pictures() {
                     | SpellId::StaticSteps
                     // Armorer.
                     | SpellId::Furrow
+                    // Dawn.
+                    | SpellId::Snowfall
+                    // Wild.
+                    | SpellId::BlackMist
+                    | SpellId::Moss
             )
         {
             let mut pictures = Vec::new();

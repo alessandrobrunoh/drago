@@ -6,7 +6,11 @@ use drago_macros::item;
     tier = 1,
     slot = Weapon,
     attack = bolts(15.0, 0.9, 7.0, Leaf),
-    spells = [[Sprout, Spore], [Glade, Brambles], [Swarm]],
+    spells = [
+        [Sprout, Spore, VineWhip],
+        [Glade, Brambles, LivingSap, Dandelion, Moss],
+        [Swarm],
+    ],
     recipe = [(Ore, 4), (Wood, 6)],
 )]
 pub struct Hive {}

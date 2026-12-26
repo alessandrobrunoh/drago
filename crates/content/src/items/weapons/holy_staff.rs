@@ -7,7 +7,11 @@ use drago_macros::item;
     tier = 1,
     slot = Weapon,
     attack = bolts(18.0, 1.1, 7.0, Light),
-    spells = [[HolyTouch, Light], [HolyCircle, HolyShield], [Miracle]],
+    spells = [
+        [HolyTouch, Light, Ray],
+        [HolyCircle, HolyShield, LightChain, Dazzle, Penance],
+        [Miracle],
+    ],
     recipe = [(Ore, 3), (Wood, 7)],
 )]
 pub struct HolyStaff {}

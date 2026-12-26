@@ -6,7 +6,11 @@ use drago_macros::item;
     tier = 1,
     slot = Weapon,
     attack = bolts(21.0, 1.3, 7.0, Leaf),
-    spells = [[Sprout, Spore], [Glade, Brambles], [FairyRing]],
+    spells = [
+        [Sprout, Spore, VineWhip],
+        [Glade, Brambles, LivingSap, Dandelion, Moss],
+        [FairyRing],
+    ],
     recipe = [(Ore, 3), (Wood, 8)],
 )]
 pub struct MushroomStaff {}

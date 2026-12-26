@@ -6,7 +6,11 @@ use drago_macros::item;
     tier = 1,
     slot = Weapon,
     attack = bolts(17.0, 0.9, 7.0, Dark),
-    spells = [[BlackEmber, Stain], [EvilEye, Hollow], [TornPage]],
+    spells = [
+        [BlackEmber, Stain, Leech],
+        [EvilEye, Hollow, BlackMist, Theft, ShadeChain],
+        [TornPage],
+    ],
     recipe = [(Ore, 5), (Wood, 5)],
 )]
 pub struct AshBook {}

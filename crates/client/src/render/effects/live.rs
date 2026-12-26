@@ -148,6 +148,9 @@ pub(super) fn ground(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpel
         (SpellId::Spire, _) => {
             super::dawn::fall(pictures, map.to_screen(center), step.at - time);
         }
+        (SpellId::Snowfall, Shape::Circle { radius }) => {
+            super::dawn::snow(map, pictures, center, radius, time);
+        }
         (SpellId::FireWall, Shape::Wall { length, .. }) => {
             let across = direction.perp() * length;
             for i in 0..16 {
@@ -181,6 +184,12 @@ pub(super) fn ground(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpel
         // Wild.
         (SpellId::Swarm | SpellId::FairyRing, Shape::Circle { radius }) => {
             super::wild::circle(map, pictures, active, caster, radius);
+        }
+        (SpellId::BlackMist, Shape::Circle { radius }) => {
+            super::wild::mist(map, pictures, center, radius, time);
+        }
+        (SpellId::Moss, Shape::Circle { radius }) => {
+            super::wild::moss(map, pictures, center, radius, time);
         }
         // Weight.
         (SpellId::BrokenGround, Shape::Circle { radius }) => {
@@ -268,6 +277,10 @@ pub(super) fn draw_live(
         let owner = casters.get(spell.caster).ok();
         let caster = owner.map_or(spell.aim.origin, |(drawn, _)| drawn.0);
         if let Some(head) = missile(&map, spell) {
+            // Dawn.
+            if spell.spell == SpellId::Snowball {
+                super::dawn::ball(&mut pictures, &head, spell.elapsed);
+            }
             // Wild.
             if spell.spell == SpellId::Flock {
                 super::wild::wings(&mut pictures, &head, spell);

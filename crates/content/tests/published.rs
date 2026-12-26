@@ -81,7 +81,7 @@ const MATERIALS: [&str; 10] = [
 /// Spells that a player can choose: their keys are saved with the items. One
 /// that is gone is replaced by the first of its group, so its key must not come
 /// back with another meaning.
-const CHOSEN: [&str; 111] = [
+const CHOSEN: [&str; 182] = [
     "adrenaline",
     "arcane_shield",
     "arrow_rain",
@@ -254,6 +254,24 @@ const CHOSEN: [&str; 111] = [
     "quake_leap",
     "furrow",
     "planted",
+    // Dawn.
+    "snowball",
+    "ice_cocoon",
+    "shatter",
+    "snowfall",
+    "ray",
+    "light_chain",
+    "dazzle",
+    "penance",
+    // Wild.
+    "leech",
+    "black_mist",
+    "theft",
+    "shade_chain",
+    "vine_whip",
+    "living_sap",
+    "dandelion",
+    "moss",
 ];
 
 #[test]

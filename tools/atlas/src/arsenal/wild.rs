@@ -188,6 +188,14 @@ pub const GROUP: Group = Group {
         ("GreatOak", oak),
         ("Swarm", swarm),
         ("FairyRing", ring),
+        ("Leech", leech),
+        ("BlackMist", mist),
+        ("Theft", theft),
+        ("ShadeChain", chain),
+        ("VineWhip", whip),
+        ("LivingSap", sap),
+        ("Dandelion", dandelion),
+        ("Moss", moss),
     ],
 };
 
@@ -478,5 +486,173 @@ fn ring(c: &mut Canvas) {
             &[".32.", "3222", ".54.", ".54."],
             &[INK, PETAL[0], PETAL[1], PETAL[2], BONE[1], BONE[2]],
         );
+    }
+}
+
+fn leech(c: &mut Canvas) {
+    // A fat ringed body arched on the skin, with blood under both its ends.
+    c.stamp(
+        (1, 1),
+        &[
+            "................",
+            ".....222222.....",
+            "...2333233322...",
+            "..233323332332..",
+            ".23332222223322.",
+            ".2322211112232..",
+            "23332.....23332.",
+            "22322.....22322.",
+            "23331.....23331.",
+            "22221.....22221.",
+            "12221.....12221.",
+            ".111..555..111..",
+            "4554.55665.4554.",
+            "5665555555555655",
+            "4555555555555554",
+            ".44444444444444.",
+        ],
+        &[INK, VIOLET[0], VIOLET[1], VIOLET[2], RED[0], RED[1], RED[2]],
+    );
+}
+
+fn mist(c: &mut Canvas) {
+    // Banks of fog over a mouth that is sewn shut.
+    for (x, y, r) in [(4, 5, 3), (9, 4, 4), (13, 6, 3)] {
+        c.oval((x, y), r, r - 1, VIOLET[1]);
+        c.oval((x - 1, y - 1), r - 1, r - 2, VIOLET[2]);
+    }
+    c.oval((8, 12), 8, 4, VIOLET[0]);
+    c.line((3, 12), (13, 12), BONE[2]);
+    for x in [4, 8, 12] {
+        c.line((x, 10), (x, 14), BONE[1]);
+    }
+}
+
+fn theft(c: &mut Canvas) {
+    // A dark hand closes on a golden shield.
+    c.stamp(
+        (1, 1),
+        &[
+            "......55555555..",
+            "......56666665..",
+            "......56655665..",
+            "..22..56655665..",
+            ".2332.55666655..",
+            ".23322.566665...",
+            "..23322.5665....",
+            ".2223322.55.....",
+            "2333233322......",
+            "23333333332222..",
+            ".2233333333332..",
+            "...23333322222..",
+            "..1233333333332.",
+            ".11223333222222.",
+            "11112222333332..",
+            "1111..22222222..",
+        ],
+        &[
+            INK, VIOLET[0], VIOLET[1], VIOLET[2], GOLD[0], GOLD[1], GOLD[2],
+        ],
+    );
+}
+
+fn chain(c: &mut Canvas) {
+    // Two links on the diagonal, closed on a thorn of shadow.
+    c.stamp(
+        (1, 1),
+        &[
+            ".........22222..",
+            "........2333332.",
+            ".......232...232",
+            ".......232...232",
+            "......2232...232",
+            "....223332..2332",
+            "...2333232.2332.",
+            "..2332.2322332..",
+            ".2332.233.232...",
+            ".232...23332....",
+            ".232...2322.....",
+            ".232...232......",
+            ".2332.2332......",
+            "..2333332..4....",
+            "...22222..444...",
+            "...........4....",
+        ],
+        &[INK, VIOLET[0], VIOLET[1], VIOLET[2], RED[1]],
+    );
+}
+
+fn whip(c: &mut Canvas) {
+    // A vine in one long wave, with its leaves and a cracking tip.
+    c.stamp(
+        (1, 1),
+        &[
+            "..........4.4...",
+            "...........4.4..",
+            "....2222..23....",
+            "...233332..22...",
+            "..232..232..22..",
+            "..22....22..22..",
+            ".322.33.232232..",
+            "3322.332.2222...",
+            "33.22.332.......",
+            "...22...........",
+            "...232..........",
+            "....22..33......",
+            "....2322333.....",
+            ".....22.........",
+            ".....551........",
+            ".....551........",
+        ],
+        &[INK, BARK[0], LEAF[1], LEAF[2], GOLD[2], BARK[2]],
+    );
+}
+
+fn sap(c: &mut Canvas) {
+    // A drop of light green, and the arrows of a quick step.
+    c.poly(&[(7, 1), (12, 9), (7, 15), (2, 9)], LEAF[1]);
+    c.oval((7, 10), 5, 5, LEAF[1]);
+    c.oval((7, 10), 4, 4, LEAF[2]);
+    c.rect((5, 10), 5, 1, BONE[2]);
+    c.rect((7, 8), 1, 5, BONE[2]);
+    for y in [4, 8, 12] {
+        c.line((13, y), (15, y - 2), GOLD[2]);
+        c.line((15, y - 2), (16, y), GOLD[2]);
+    }
+}
+
+fn dandelion(c: &mut Canvas) {
+    // Half of the seeds are already in the wind.
+    c.line((6, 9), (4, 16), LEAF[1]);
+    c.line((7, 9), (5, 16), LEAF[2]);
+    c.oval((6, 6), 5, 5, WHITE_BARK[1]);
+    c.oval((6, 6), 4, 4, WHITE_BARK[2]);
+    for (x, y) in [(4, 4), (8, 4), (4, 8), (8, 8)] {
+        c.rect((x, y), 1, 1, WHITE_BARK[0]);
+    }
+    c.rect((5, 5), 3, 3, GOLD[1]);
+    for (x, y) in [(13, 2), (14, 7), (12, 12)] {
+        c.rect((x - 1, y), 3, 1, WHITE_BARK[2]);
+        c.rect((x, y - 1), 1, 2, WHITE_BARK[2]);
+        c.line((x, y + 1), (x - 1, y + 2), LEAF[2]);
+    }
+}
+
+fn moss(c: &mut Canvas) {
+    // A stone under a soft green blanket.
+    c.poly(
+        &[(1, 14), (3, 8), (14, 8), (16, 14), (12, 16), (4, 16)],
+        ROCK[1],
+    );
+    c.line((3, 15), (13, 15), ROCK[0]);
+    for (x, y, r) in [(4, 8, 3), (12, 9, 3), (8, 6, 4)] {
+        c.oval((x, y), r, r - 1, LEAF[1]);
+        c.oval((x - 1, y - 1), r - 1, r - 2, LEAF[2]);
+    }
+    for (x, y) in [(3, 11), (7, 11), (13, 12)] {
+        c.rect((x, y), 2, 2, LEAF[1]);
+    }
+    for (x, y) in [(4, 4), (10, 2), (13, 5)] {
+        c.rect((x, y), 1, 2, GOLD[2]);
     }
 }

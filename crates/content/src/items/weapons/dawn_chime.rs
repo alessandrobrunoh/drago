@@ -6,7 +6,11 @@ use drago_macros::item;
     tier = 1,
     slot = Weapon,
     attack = bolts(16.0, 1.0, 7.0, Light),
-    spells = [[HolyTouch, Light], [HolyCircle, HolyShield], [FirstSong]],
+    spells = [
+        [HolyTouch, Light, Ray],
+        [HolyCircle, HolyShield, LightChain, Dazzle, Penance],
+        [FirstSong],
+    ],
     recipe = [(Ore, 8), (Wood, 2)],
 )]
 pub struct DawnChime {}

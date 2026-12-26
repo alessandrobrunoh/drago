@@ -6,7 +6,11 @@ use drago_macros::item;
     tier = 1,
     slot = Weapon,
     attack = bolts(18.0, 1.1, 7.0, Leaf),
-    spells = [[Sprout, Spore], [Glade, Brambles], [GreatOak]],
+    spells = [
+        [Sprout, Spore, VineWhip],
+        [Glade, Brambles, LivingSap, Dandelion, Moss],
+        [GreatOak],
+    ],
     recipe = [(Ore, 2), (Wood, 9)],
 )]
 pub struct RootStaff {}

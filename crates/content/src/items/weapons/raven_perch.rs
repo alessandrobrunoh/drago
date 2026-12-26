@@ -6,7 +6,11 @@ use drago_macros::item;
     tier = 1,
     slot = Weapon,
     attack = bolts(25.0, 1.3, 7.0, Dark),
-    spells = [[BlackEmber, Stain], [EvilEye, Hollow], [Flock]],
+    spells = [
+        [BlackEmber, Stain, Leech],
+        [EvilEye, Hollow, BlackMist, Theft, ShadeChain],
+        [Flock],
+    ],
     recipe = [(Ore, 3), (Wood, 9)],
 )]
 pub struct RavenPerch {}

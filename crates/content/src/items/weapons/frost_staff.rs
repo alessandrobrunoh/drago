@@ -6,7 +6,11 @@ use drago_macros::item;
     tier = 1,
     slot = Weapon,
     attack = bolts(20.0, 1.1, 7.0, Frost),
-    spells = [[IceShard, Rime], [IceSheet, WinterBreath], [Avalanche]],
+    spells = [
+        [IceShard, Rime, Snowball],
+        [IceSheet, WinterBreath, IceCocoon, Shatter, Snowfall],
+        [Avalanche],
+    ],
     recipe = [(Ore, 3), (Wood, 8)],
 )]
 pub struct FrostStaff {}

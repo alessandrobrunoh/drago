@@ -6,7 +6,11 @@ use drago_macros::item;
     tier = 1,
     slot = Weapon,
     attack = bolts(21.0, 1.1, 7.0, Dark),
-    spells = [[BlackEmber, Stain], [EvilEye, Hollow], [Eclipse]],
+    spells = [
+        [BlackEmber, Stain, Leech],
+        [EvilEye, Hollow, BlackMist, Theft, ShadeChain],
+        [Eclipse],
+    ],
     recipe = [(Ore, 4), (Wood, 7)],
 )]
 pub struct ShadowStaff {}

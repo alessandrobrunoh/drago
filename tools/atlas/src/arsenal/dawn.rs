@@ -155,6 +155,14 @@ pub const GROUP: Group = Group {
         ("Reflection", reflection),
         ("FirstSong", first_song),
         ("Vow", vow),
+        ("Snowball", snowball),
+        ("IceCocoon", ice_cocoon),
+        ("Shatter", shatter),
+        ("Snowfall", snowfall),
+        ("Ray", ray),
+        ("LightChain", light_chain),
+        ("Dazzle", dazzle),
+        ("Penance", penance),
     ],
 };
 
@@ -384,4 +392,149 @@ fn vow(c: &mut Canvas) {
     c.poly(&[(5, 5), (12, 5), (12, 10), (8, 13), (5, 10)], PETAL[0]);
     c.rect((7, 4), 3, 8, HOLY[2]);
     c.rect((5, 6), 7, 3, HOLY[2]);
+}
+
+fn snowball(c: &mut Canvas) {
+    // Three lines of speed behind a packed ball.
+    for (x, y) in [(1, 11), (2, 14), (5, 16)] {
+        c.line((x, y), (x + 4, y - 4), FROST[1]);
+    }
+    c.oval((10, 7), 6, 6, FROST[0]);
+    c.oval((10, 6), 5, 5, ICE_FUR[1]);
+    c.oval((9, 5), 4, 3, FROST[2]);
+    c.rect((11, 9), 2, 1, FROST[0]);
+    c.rect((13, 6), 1, 2, FROST[0]);
+}
+
+fn ice_cocoon(c: &mut Canvas) {
+    // Someone sleeps in an egg of ice.
+    c.stamp(
+        (1, 1),
+        &[
+            "......1111......",
+            "....11333311....",
+            "...1332222221...",
+            "..133222222221..",
+            "..132224422221..",
+            ".13222444422211.",
+            ".13222444422221.",
+            ".12222244222221.",
+            ".12222444422221.",
+            ".12224444442221.",
+            ".12224444442231.",
+            ".11222444422331.",
+            "..122222222331..",
+            "..112222223311..",
+            "...1112233111...",
+            ".....111111.....",
+        ],
+        &[INK, FROST[0], FROST[1], FROST[2], BLUE[0]],
+    );
+}
+
+fn shatter(c: &mut Canvas) {
+    // A crystal in four pieces, thrown apart by the blow in the middle.
+    c.stamp(
+        (1, 1),
+        &[
+            "333........3332.",
+            "32222.....32222.",
+            ".32221...322221.",
+            ".322221.322221..",
+            "..3221...3221...",
+            "...21..4..21....",
+            "......444.......",
+            ".....44444......",
+            "......444.......",
+            "...32..4..32....",
+            "..3221...3221...",
+            ".322221.322221..",
+            ".32221...322221.",
+            "32211.....32221.",
+            "211........2211.",
+        ],
+        &[INK, FROST[0], FROST[1], FROST[2], HOLY[2]],
+    );
+}
+
+fn snowfall(c: &mut Canvas) {
+    // A cloud, and flakes on white ground.
+    c.oval((5, 5), 4, 3, ICE_FUR[0]);
+    c.oval((11, 5), 5, 3, ICE_FUR[0]);
+    c.oval((8, 4), 4, 3, ICE_FUR[1]);
+    c.oval((11, 4), 3, 2, ICE_FUR[1]);
+    c.line((6, 2), (10, 2), ICE_FUR[2]);
+    for (x, y) in [(4, 10), (9, 11), (13, 10)] {
+        c.rect((x - 1, y), 3, 1, FROST[2]);
+        c.rect((x, y - 1), 1, 3, FROST[2]);
+    }
+    c.oval((8, 15), 7, 1, FROST[1]);
+    c.line((4, 14), (12, 14), FROST[2]);
+}
+
+fn ray(c: &mut Canvas) {
+    c.poly(&[(1, 12), (13, 1), (16, 4), (4, 16)], HOLY[0]);
+    c.poly(&[(1, 13), (13, 2), (15, 4), (4, 15)], HOLY[1]);
+    c.line((3, 14), (14, 3), HOLY[2]);
+    c.line((3, 13), (13, 3), HOLY[2]);
+    // It hurts on one side and heals on the other.
+    c.rect((2, 5), 5, 1, PETAL[1]);
+    c.rect((4, 3), 1, 5, PETAL[1]);
+    c.line((11, 14), (15, 10), RED[1]);
+    c.line((11, 10), (15, 14), RED[1]);
+}
+
+fn light_chain(c: &mut Canvas) {
+    // Three lights, each half as big as the one before.
+    c.line((5, 11), (10, 4), HOLY[0]);
+    c.line((6, 11), (11, 4), HOLY[1]);
+    c.line((11, 4), (14, 12), HOLY[0]);
+    for (x, y, r) in [(5, 11, 4), (11, 4, 3), (14, 13, 2)] {
+        c.oval((x, y), r, r, HOLY[0]);
+        c.oval((x, y), r - 1, r - 1, HOLY[1]);
+    }
+    c.rect((3, 11), 5, 1, HOLY[2]);
+    c.rect((5, 9), 1, 5, HOLY[2]);
+    c.rect((10, 4), 3, 1, HOLY[2]);
+    c.rect((11, 3), 1, 3, HOLY[2]);
+}
+
+fn dazzle(c: &mut Canvas) {
+    // Rays in front of a closed eye.
+    c.stamp(
+        (1, 1),
+        &[
+            ".......33.......",
+            "..3....33....3..",
+            "..33...22...33..",
+            "...32..22..23...",
+            "....2......2....",
+            "33............33",
+            ".332..2222..233.",
+            "....22333322....",
+            "..223333333322..",
+            ".22333333333322.",
+            "4433333333333344",
+            ".44433333333444.",
+            "..4444444444444.",
+            ".4..44444444..4.",
+            "4..4..4..4..4..4",
+            "...4..4..4..4...",
+        ],
+        &[INK, HOLY[0], HOLY[1], HOLY[2], BARK[0]],
+    );
+}
+
+fn penance(c: &mut Canvas) {
+    // A weight of gold comes down on a wound.
+    c.rect((7, 1), 3, 9, HOLY[1]);
+    c.rect((4, 3), 9, 3, HOLY[1]);
+    c.line((7, 1), (7, 9), HOLY[2]);
+    c.line((4, 3), (12, 3), HOLY[2]);
+    c.line((9, 6), (9, 9), HOLY[0]);
+    c.poly(&[(4, 9), (13, 9), (8, 14)], HOLY[0]);
+    c.poly(&[(6, 10), (11, 10), (8, 12)], HOLY[2]);
+    c.line((1, 15), (5, 13), RED[1]);
+    c.line((15, 15), (11, 13), RED[1]);
+    c.line((3, 16), (13, 16), RED[1]);
 }

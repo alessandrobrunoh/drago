@@ -122,6 +122,9 @@ pub(super) fn strike(body: Body, spell: SpellId) -> Strike {
         // Dawn.
         (_, SpellId::Reflection | SpellId::FirstSong) => Strike::new(68..75, 4, 1),
         (_, SpellId::WinterBreath) => Strike::new(21..27, 3, 2),
+        (_, SpellId::Ray) => Strike::new(21..27, 3, 1),
+        (_, SpellId::Snowball | SpellId::Shatter) => Strike::new(14..21, 3, 1),
+        (Body::OnFoot, SpellId::Dazzle) => Strike::new(68..75, 4, 1),
         // Forge.
         (_, SpellId::NailStorm) => Strike::new(62..68, 3, 3),
         (
@@ -171,7 +174,11 @@ pub(super) fn strike(body: Body, spell: SpellId) -> Strike {
         (_, SpellId::MoonTide | SpellId::Millstone | SpellId::Stump) => Strike::new(14..21, 3, 4),
         (_, SpellId::StagRush | SpellId::Onslaught) => Strike::new(21..27, 3, 1),
         // Wild.
-        (Body::OnFoot, SpellId::TornPage | SpellId::Swarm) => Strike::new(68..75, 4, 1),
+        (Body::OnFoot, SpellId::TornPage | SpellId::Swarm | SpellId::Dandelion) => {
+            Strike::new(68..75, 4, 1)
+        }
+        (_, SpellId::VineWhip) => Strike::new(14..21, 3, 1),
+        (_, SpellId::ShadeChain | SpellId::Theft) => Strike::new(21..27, 3, 1),
         // Tailor.
         (_, SpellId::Whistle) => Strike::new(33..40, 4, 1),
         // Thrown low, or swept around.
