@@ -7,7 +7,7 @@ mod mix;
 use bevy::{audio::Volume, prelude::*};
 
 use crate::{state::AppState, world::random::Rng};
-use hear::{hear_chest, hear_combat, hear_deaths, hear_interface, hear_steps};
+use hear::{hear_animals, hear_chest, hear_combat, hear_deaths, hear_interface, hear_steps};
 use mix::{REST, mix_loops, play_cues};
 
 macro_rules! sounds {
@@ -55,6 +55,8 @@ sounds! {
     StepGrass = "step_grass",
     StepStone = "step_stone",
     DragonStep = "dragon_step",
+    Hoof = "hoof",
+    MountCall = "mount_call",
     EnemyDeath = "enemy_death",
     DragonDeath = "dragon_death",
     PlayerDeath = "player_death",
@@ -149,7 +151,13 @@ impl Plugin for SoundPlugin {
             .add_systems(
                 Update,
                 (
-                    (hear_combat, hear_steps, hear_deaths, hear_chest)
+                    (
+                        hear_combat,
+                        hear_steps,
+                        hear_animals,
+                        hear_deaths,
+                        hear_chest,
+                    )
                         .run_if(in_state(AppState::Playing)),
                     hear_interface,
                     play_cues,

@@ -364,6 +364,39 @@ pub fn dragon_step() -> Clip {
     clip.drive(1.6).faded()
 }
 
+/// Two feet of a running animal, one right after the other.
+pub fn hoof() -> Clip {
+    let mut clip = thud(165.0, 62.0, 0.026);
+    clip.add(&crack(265, 720.0, 0.5, 0.012), 0.0, 0.8);
+    clip.add(&thud(140.0, 56.0, 0.03), 0.075, 0.85);
+    clip.add(&crack(266, 560.0, 0.5, 0.014), 0.075, 0.7);
+    clip.faded()
+}
+
+/// A whistle, and an animal that comes to a halt.
+pub fn mount_call() -> Clip {
+    const WHISTLE: f32 = 0.34;
+    let mut wave = Wave::default();
+    let mut rng = Rng::new(267);
+    let mut breath = Filter::default();
+    let mut clip = Clip::new(WHISTLE, |t| {
+        let part = t / WHISTLE;
+        // Down for an instant, then up to the call.
+        let note = if part < 0.35 {
+            glide(1500.0, 1150.0, part / 0.35)
+        } else {
+            glide(1150.0, 2100.0, (part - 0.35) / 0.65)
+        };
+        let air = breath.pass(rng.noise(), note, 0.8).middle;
+        (wave.sine(note) * 0.5 + air * 0.25) * swell(t, WHISTLE, 0.6)
+    });
+    for (at, gain) in [(0.2, 0.5), (0.36, 0.8), (0.55, 1.0)] {
+        clip.add(&hoof(), at, gain);
+    }
+    clip.add(&crack(268, 1500.0, 0.1, 0.05), 0.62, 0.35);
+    clip.faded()
+}
+
 pub fn enemy_death() -> Clip {
     let mut clip = growl(271, 0.36, 300.0, 90.0, 700.0);
     clip.add(&blast(272, 0.4, 2600.0, 300.0), 0.12, 0.6);

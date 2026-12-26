@@ -12,7 +12,8 @@ use crate::{
         spells::SpellId,
     },
     input::Notice,
-    items::{chest::Chest, inventory::Inventory},
+    items::{catalog::ItemId, chest::Chest, inventory::Inventory},
+    mounts::Riding,
     online::LocalPlayer,
     render::{effects::flight_time, sprites::Footstep},
     ui::{Pressed, inventory::InventoryWindow, settings::SettingsWindow},
@@ -128,6 +129,10 @@ pub(super) fn hear_steps(
             speaker.cue(Sound::DragonStep, 0.8 * near, 1.0, 0.0);
             continue;
         }
+        if step.animal == Some(ItemId::Horse) {
+            speaker.cue(Sound::Hoof, 0.42 * near, 1.0, 0.0);
+            continue;
+        }
         let is_hard = map.tile_at(step.at).is_some_and(|tile| {
             tile.ground() != Ground::Wild || matches!(tile.zone(), Zone::Rocks | Zone::Ash)
         });
@@ -142,6 +147,17 @@ pub(super) fn hear_steps(
             0.16
         };
         speaker.cue(sound, volume * near, 1.0, 0.0);
+    }
+}
+
+/// An animal has come to who called it.
+pub(super) fn hear_animals(
+    mut speaker: ResMut<Speaker>,
+    player: Single<&Position, With<LocalPlayer>>,
+    riders: Query<&Position, Added<Riding>>,
+) {
+    for at in &riders {
+        speaker.cue(Sound::MountCall, 0.6 * loudness(player.0, at.0), 1.0, 0.0);
     }
 }
 
