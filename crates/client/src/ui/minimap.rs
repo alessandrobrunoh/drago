@@ -126,6 +126,9 @@ fn color(map: &Map, at: IVec2) -> Option<[u8; 3]> {
     if tile.stairs().is_some() {
         return Some([206, 200, 184]);
     }
+    if tile.is_wall() {
+        return Some([74, 66, 96]);
+    }
     if tile.ground() == Ground::Path {
         return Some([196, 164, 116]);
     }

@@ -10,7 +10,7 @@ use super::Signal;
 use crate::{
     combat::{definition::Shape, shapes::Area},
     world::{
-        grid::Map,
+        grid::{Map, tile_of},
         iso::{STEP_HEIGHT, TILE_WIDTH, to_ground, to_screen},
     },
 };
@@ -41,8 +41,9 @@ impl<'a> Rows<'a> {
         let origin = signal.area.origin;
         let points = signal.area.outline();
         let far = points.iter().map(|point| point.distance(origin));
-        // High ground also covers the tile behind it.
-        let reach = far.fold(0.0, f32::max).ceil() as i32 + 1;
+        // High ground also covers the tile behind it, and bends the edges of the
+        // next one.
+        let reach = far.fold(0.0, f32::max).ceil() as i32 + 2;
         let is_level = self.map.is_level(origin, reach);
         self.lift = is_level.then(|| self.map.height(origin) * STEP_HEIGHT);
 
@@ -98,13 +99,42 @@ impl<'a> Rows<'a> {
             let corner = inside.floor();
             let left = Vec2::new(1.0 - (inside.x - corner.x), inside.y - corner.y);
             let end = (start + (left.min_element() * TILE_WIDTH).ceil().max(1.0)).min(to);
-            let tile = self.map.tile_at(inside).unwrap_or_default();
-            if !self.map.is_covered(inside) {
+            start = self.piece([start, end], top, color);
+        }
+    }
+
+    /// Draws a row from its start for as long as the ground does not jump, and
+    /// returns where it stops. The whole row must be on one tile.
+    fn piece(&mut self, [start, end]: [f32; 2], top: f32, color: [f32; 4]) -> f32 {
+        /// The edge of a floor could enter and leave a longer piece unseen.
+        const LONGEST: f32 = 6.0;
+        let map = self.map;
+        let ground = |x: f32| to_ground(Vec2::new(x + 0.5, top - 0.5));
+        let inside = ground(start);
+        let tile = map.tile_at(inside).unwrap_or_default();
+        if tile.stairs().is_some() {
+            if !map.is_covered(inside) {
+                let corner = inside.floor();
                 let lift = |at| tile.height_at(to_ground(at) - corner) * STEP_HEIGHT;
                 self.quad([start, end], top, lift, color);
             }
-            start = end;
+            return end;
         }
+        let look = |x: f32| (map.height(ground(x)), map.is_covered(ground(x)));
+        let mut end = end;
+        let mut seen = (f32::from(tile.height()), false);
+        if !map.is_flat(tile_of(inside)) {
+            seen = look(start);
+            end = end.min(start + LONGEST);
+            while end - start > 1.0 && look(end - 1.0) != seen {
+                end = start + ((end - start) / 2.0).ceil().min(end - start - 1.0);
+            }
+        }
+        let (height, is_covered) = seen;
+        if !is_covered {
+            self.quad([start, end], top, |_| height * STEP_HEIGHT, color);
+        }
+        end
     }
 
     /// Part of a row, with each corner lifted by the ground under it.

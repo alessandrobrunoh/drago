@@ -13,6 +13,7 @@ mod effects;
 mod icons;
 mod paint;
 mod palette;
+mod rock;
 mod scenery;
 
 use paint::Canvas;
@@ -42,14 +43,7 @@ fn group(
                     paint(&mut c, row, frame);
                     if matches!(
                         name,
-                        "EDGES"
-                            | "PROPS"
-                            | "CHEST"
-                            | "TOWER"
-                            | "FLAGS"
-                            | "BODIES"
-                            | "WEAPONS"
-                            | "DRAGON"
+                        "PROPS" | "CHEST" | "TOWER" | "FLAGS" | "BODIES" | "WEAPONS" | "DRAGON"
                     ) {
                         c.join_clusters();
                     }
@@ -74,21 +68,21 @@ fn sheets() -> [(&'static str, Vec<Group>); 4] {
     let tile = |name, draw: Painter| group(name, 10, 4, (48, 24), (0, 0), draw);
     let mut environment = vec![
         tile("TILES", scenery::tile),
-        tile("EDGES", scenery::edge),
         group("PROPS", 15, 4, (96, 108), (48, 93), scenery::prop),
         group("CHEST", 1, 5, (48, 48), (24, 35), scenery::chest),
         // Island in the sky. Towers: of nobody, then of each team.
         group("TOWER", 1, 3, (88, 152), (44, 132), scenery::tower),
         group("FLAGS", 1, 2, (72, 104), (16, 94), scenery::flag),
-        // Under the bottom left and bottom right side of a tile.
-        group("CLIFFS", 2, 4, (48, 72), (0, 0), scenery::cliff),
         group("CLOUDS", 1, 4, (190, 72), (95, 36), scenery::cloud),
-        // High ground: faces below the same two sides, and the way up.
-        group("WALLS", 8, 4, (48, 52), (0, 0), scenery::wall),
+        // Strips for the edges of the ground, cut into columns by the game.
+        group("FACES", 6, 1, (rock::STRIP, 36), (0, 0), rock::face),
+        group("HANGS", 1, 1, (rock::STRIP, 48), (0, 0), rock::hang),
+        group("SHADOW_FOOT", 1, 1, (1, 9), (0, 0), rock::foot_shadow),
+        group("RIDGES", 1, 1, (1, 3), (0, 0), rock::ridge),
+        // Under the bottom left and bottom right side of the stairs.
         group("LOW_WALLS", 2, 4, (48, 38), (0, 0), scenery::low_wall),
         group("STAIRS", 2, 4, (48, 38), (0, 12), scenery::stairs),
-        group("SHADOW_WALL", 2, 1, (48, 24), (0, 0), scenery::wall_shadow),
-        group("RIDGES", 2, 1, (48, 24), (0, 0), scenery::ridge),
+        group("RUINS", 16, 4, (48, 52), (24, 39), rock::ruin),
     ];
     for (name, w, h) in [
         ("SHADOW_SMALL", 20, 9),

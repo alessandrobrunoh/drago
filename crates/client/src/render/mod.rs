@@ -16,6 +16,7 @@ pub mod ground;
 pub mod names;
 pub mod signals;
 pub mod sprites;
+mod tiles;
 
 use crate::{
     GameSet,

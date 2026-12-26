@@ -285,6 +285,28 @@ const SCENES: &[Scene] = &[
         wait: 1.5,
     },
     Scene {
+        name: "bastion",
+        prepare: |world| place_player(world, ISLAND.center + Vec2::new(9.0, 8.0)),
+        wait: 1.2,
+    },
+    Scene {
+        name: "ruins",
+        prepare: |world| place_player(world, ISLAND.center + Vec2::new(12.5, 13.5)),
+        wait: 1.2,
+    },
+    Scene {
+        name: "shore",
+        prepare: |world| {
+            let map = world.resource::<Map>();
+            // Towards who looks, as far as the land goes.
+            let mut way = (0..80).map(|step| ISLAND.center + step as f32);
+            let is_land = |at: &Vec2| map.is_walkable(tile_of(*at));
+            let end = way.rfind(is_land).unwrap_or(ISLAND.center);
+            place_player(world, end - 1.0);
+        },
+        wait: 1.2,
+    },
+    Scene {
         name: "tower",
         prepare: |world| {
             let tower = ISLAND.center;

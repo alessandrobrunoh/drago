@@ -77,31 +77,6 @@ pub fn tile(c: &mut Canvas, row: usize, v: usize) {
     }
 }
 
-pub fn edge(c: &mut Canvas, row: usize, side: usize) {
-    let ramp = GROUND[row];
-    // Broad lobes of turf with a cut lip on the two down-sun banks.
-    let lip = [
-        6, 6, 9, 9, 8, 12, 12, 11, 6, 6, 4, 4, 7, 7, 10, 10, 8, 8, 5, 5, 7, 7, 6, 6,
-    ];
-    diamond(|p, u, w| {
-        let (depth, along) = [(u, w), (47 - u, w), (w, u), (47 - w, u)][side];
-        let width = lip[(along as usize / 2 + side * 5) % lip.len()];
-        let width = if row < 2 || row == 9 {
-            width
-        } else {
-            width / 2 + 2
-        };
-        if depth < width {
-            let tone = if depth + 2 >= width && (side == 0 || side == 2) {
-                0
-            } else {
-                1
-            };
-            c.dot(p, ramp[tone]);
-        }
-    });
-}
-
 pub fn prop(c: &mut Canvas, row: usize, v: usize) {
     match row {
         0 => oak(c, v),
@@ -953,46 +928,6 @@ pub fn flag(c: &mut Canvas, _: usize, v: usize) {
     c.outline(INK);
 }
 
-/// Rock that hangs under the edge of the island, aligned with the tile above
-/// it. Sides: bottom left, bottom right, which is in the shade.
-pub fn cliff(c: &mut Canvas, side: usize, v: usize) {
-    // Lengths of the teeth: the same at both ends, so that pictures join.
-    let teeth = [
-        [22, 27, 33, 30, 25, 22],
-        [22, 25, 28, 36, 31, 22],
-        [22, 31, 38, 33, 27, 22],
-        [22, 24, 30, 26, 29, 22],
-    ][v];
-    let [dark, mid, light] = if side == 0 {
-        ROCK
-    } else {
-        [INK, ROCK[0], ROCK[1]]
-    };
-    for step in 0..24 {
-        let (x, top) = if side == 0 {
-            (step, 11 + step / 2)
-        } else {
-            (47 - step, 11 + step / 2)
-        };
-        let tooth = step / 4;
-        let within = step % 4;
-        let length = teeth[tooth as usize] - [2, 0, 0, 2][within as usize];
-        c.line((x, top), (x, top + length), mid);
-        // Broad facets, lit on one side and dark towards the tips.
-        if tooth % 2 == v as i32 % 2 && within < 3 {
-            let lit = 6 + (tooth * 7 + v as i32 * 5) % 9;
-            c.line((x, top + 4), (x, top + 4 + lit), light);
-        }
-        let tip = length * 3 / 5 + (tooth + v as i32) % 3 * 2;
-        c.line((x, top + tip), (x, top + length), dark);
-        c.line((x, top + length), (x, top + length + 1), INK);
-        // Turf hangs over the lip.
-        let turf = [3, 5, 4, 6][((tooth + v as i32) % 4) as usize];
-        c.line((x, top), (x, top + turf), GRASS_SKY[usize::from(side == 0)]);
-        c.dot((x, top + turf), GRASS_SKY[0]);
-    }
-}
-
 /// Pixels of each step in height, as in the game.
 const STEP: i32 = 12;
 /// First row below the bottom sides of a tile, in a column of its left half.
@@ -1006,57 +941,6 @@ const fn shaded([dark, mid, light]: Ramp, side: usize) -> Ramp {
         [dark, mid, light]
     } else {
         [INK, dark, mid]
-    }
-}
-
-/// Face of the high ground, two steps tall, aligned with the tile above it.
-/// Rows: for each zone, the bottom left side and the bottom right one.
-pub fn wall(c: &mut Canvas, row: usize, v: usize) {
-    let (zone, side) = (row / 2, row % 2);
-    let (rock, turf) = [
-        (ROCK, GRASS_MEADOW),
-        (ROCK, GRASS_FOREST),
-        (ROCK, GROUND_ROCKS),
-        (CINDER, GROUND_ASH),
-    ][zone];
-    let [dark, mid, light] = shaded(rock, side);
-    let turf = [turf[0], turf[usize::from(side == 0)]];
-    // Rocks side by side, each one split in two at some height.
-    let rocks: &[(i32, i32, i32)] = [
-        &[(0, 8, 14), (8, 15, 10), (15, 24, 16)] as &[_],
-        &[(0, 6, 10), (6, 16, 15), (16, 24, 11)],
-        &[(0, 10, 12), (10, 18, 17), (18, 24, 9)],
-        &[(0, 7, 16), (7, 17, 11), (17, 24, 14)],
-    ][v];
-    for &(left, right, split) in rocks {
-        for x in left..right {
-            let top = below(x);
-            let column = if side == 0 { x } else { 47 - x };
-            let mut put = |down: i32, color| c.dot((column, top + down), color);
-            let is_lit = x < left + (right - left) / 2;
-            for down in 0..2 * STEP {
-                let (start, end) = if down < split {
-                    (3, split)
-                } else {
-                    (split, 2 * STEP)
-                };
-                let is_gap = x == right - 1 || down == end - 1;
-                let color = if is_gap || down > 2 * STEP - 3 {
-                    dark
-                } else if down < start + 2 || is_lit && down < start + (end - start) * 2 / 3 {
-                    light
-                } else {
-                    mid
-                };
-                put(down, color);
-            }
-            // Turf hangs over the lip.
-            let hang = [3, 3, 5, 5, 4, 2, 2, 4, 6, 6, 5, 3][((x / 2 + v as i32 * 5) % 12) as usize];
-            for down in -1..hang {
-                put(down, turf[1]);
-            }
-            put(hang, turf[0]);
-        }
     }
 }
 
@@ -1143,31 +1027,6 @@ pub fn stairs(c: &mut Canvas, slope: usize, v: usize) {
             c.rect(point(to - 2, 21, height), 3, 2, LEAF[1]);
         }
     }
-}
-
-/// Shade on the ground at the foot of a wall: along the top right side of the
-/// tile, or along the top left one.
-pub fn wall_shadow(c: &mut Canvas, side: usize, _: usize) {
-    diamond(|p, u, w| {
-        let distance = [w, u][side];
-        let alpha = match distance {
-            ..8 => 90,
-            8..16 => 60,
-            16..24 => 30,
-            _ => return,
-        };
-        c.alpha(p, INK, alpha);
-    });
-}
-
-/// Edge of the high ground on its top right side or on its top left one, where
-/// the wall below cannot be seen: a dark line, then grass in full light.
-pub fn ridge(c: &mut Canvas, side: usize, _: usize) {
-    diamond(|p, u, w| match [w, u][side] {
-        ..3 => c.alpha(p, INK, 190),
-        3..7 => c.alpha(p, BONE[2], 70),
-        _ => {}
-    });
 }
 
 /// Seen from the island, beyond its edge.
