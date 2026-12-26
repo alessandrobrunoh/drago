@@ -29,7 +29,11 @@ use crate::{
         atlas::{Atlas, Sheet, set_color, set_frame, set_sheet},
         frames,
     },
-    world::{grid::Map, island::is_in_the_sky, iso::to_screen},
+    world::{
+        grid::Map,
+        island::is_in_the_sky,
+        iso::{haste, to_screen},
+    },
 };
 
 /// How long a blow shows on whoever takes it.
@@ -369,7 +373,8 @@ impl Visual {
 
         let clips = clips(body);
         self.clock += running;
-        let moved = at.distance(self.last);
+        // Legs keep the same rhythm in every direction.
+        let moved = at.distance(self.last) / haste(at - self.last);
         self.last = at;
         if moved > 0.001 {
             self.since_step = 0.0;

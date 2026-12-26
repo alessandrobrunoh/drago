@@ -11,6 +11,7 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Stone,
+    threat = 250.0,
     steps = [hit(cone(3.5, 80.0), &[damage(36.0), push(2.0)])],
 )]
 pub struct Shockwave {}

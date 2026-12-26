@@ -11,7 +11,7 @@ use drago_rules::{
         damage::{Health, Shielded},
         definition::Dose,
         mana::Mana,
-        spells::StatusId,
+        spells::{SpellId, StatusId},
         status::{Given, Statuses},
     },
     world::grid::{Camp, Map},
@@ -43,12 +43,21 @@ fn an_empty_shaman_still_hits_and_taunt_changes_whom_it_hits() {
     game.steps(2);
     assert!(game.health(player) < full);
     assert_eq!(game.get::<AutoAttack>(enemy).target, Some(player));
+    game.hit(player, SpellId::Slash, &[enemy], 40.0);
     let taunt = Dose::new(StatusId::Taunted.def());
     game.give(enemy, other, taunt, 1);
     game.seconds(1.5);
     assert_eq!(game.get::<AutoAttack>(enemy).target, Some(other));
     assert!(game.health(other) < full);
     game.seconds(1.7);
+    assert_eq!(game.get::<Statuses>(enemy).taunted_by(), None);
+    assert_eq!(game.get::<AutoAttack>(enemy).target, Some(other));
+    // It goes back only to who does clearly more than the one who taunted it.
+    game.hit(player, SpellId::Slash, &[enemy], 4.0);
+    game.seconds(0.6);
+    assert_eq!(game.get::<AutoAttack>(enemy).target, Some(other));
+    game.hit(player, SpellId::Slash, &[enemy], 8.0);
+    game.seconds(0.6);
     assert_eq!(game.get::<AutoAttack>(enemy).target, Some(player));
 }
 

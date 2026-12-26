@@ -217,6 +217,13 @@ e telecamera si muovono invece di un pixel dello schermo alla volta, quattro
 volte più piccolo: con passi interi la camminata andrebbe a scatti. La telecamera
 raggiunge il giocatore con un leggero ritardo.
 
+La vista schiaccia il terreno a metà: a velocità costante, camminare in su o in giù
+sembrerebbe lento la metà che camminare di lato. Per questo tutti i personaggi, a
+piedi e in sella, percorrono più caselle in verticale (+33%) e meno in orizzontale
+(-17%); lungo i lati delle caselle la velocità è quella della scheda. Sullo schermo il
+verticale resta all'80% dell'orizzontale. Il valore è `UPRIGHT` in `world/iso.rs`.
+Proiettili, spinte e scatti non cambiano.
+
 L'ordine di disegno è: terreno, segnali a terra, personaggi e oggetti, effetti,
 interfaccia. Personaggi e oggetti sono ordinati in base al punto in cui toccano
 terra. Se un albero o una roccia copre il giocatore, diventa semitrasparente.

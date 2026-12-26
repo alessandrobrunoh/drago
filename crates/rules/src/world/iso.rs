@@ -33,6 +33,20 @@ pub fn to_ground(screen: Vec2) -> Vec2 {
     Vec2::new((down + across) / 2.0, (down - across) / 2.0)
 }
 
+/// How fast a walk up or down the screen looks, next to one from side to side.
+/// The view squeezes the ground to a half, so without [`haste`] it would be 0.5
+/// and every direction would feel different. With 1.0 they would look the same,
+/// but who runs up or down would leave every area in half of the time.
+const UPRIGHT: f32 = 0.8;
+
+/// Tiles walked in this direction in the time of one along a side of a tile.
+pub fn haste(direction: Vec2) -> f32 {
+    let felt = |ground: Vec2| (to_screen(ground) / Vec2::new(1.0, UPRIGHT)).length();
+    direction
+        .try_normalize()
+        .map_or(1.0, |direction| felt(Vec2::X) / felt(direction))
+}
+
 /// Drawing order of something that touches the ground at this position:
 /// whatever is lower on the screen covers what is above it.
 pub fn depth(ground: Vec2) -> f32 {
@@ -56,6 +70,19 @@ mod tests {
         let bottom = to_screen(Vec2::ONE);
         assert_eq!(right.x - left.x, TILE_WIDTH);
         assert_eq!(-bottom.y, TILE_HEIGHT);
+    }
+
+    #[test]
+    fn every_direction_looks_almost_as_fast() {
+        let look = |ground: Vec2| to_screen(ground.normalize() * haste(ground)).length();
+        let (side, up) = (look(Vec2::new(1.0, -1.0)), look(-Vec2::ONE));
+        assert!((up / side - UPRIGHT).abs() < 1e-4);
+        for step in 0..64 {
+            let way = Vec2::from_angle(step as f32 / 64.0 * std::f32::consts::TAU);
+            assert!((up - 1e-3..=side + 1e-3).contains(&look(way)), "{way}");
+        }
+        assert_eq!(haste(Vec2::Y * 3.0), 1.0);
+        assert_eq!(haste(Vec2::ZERO), 1.0);
     }
 
     #[test]

@@ -3,13 +3,14 @@ mod common;
 use bevy::prelude::*;
 use common::{Game, START};
 use drago_rules::{
-    actors::ActorKind,
+    actors::{ActorKind, Position, player::PlayerCommand},
     combat::{
         definition::{Dose, EffectKind, StatusDef},
         spells::{SpellId, StatusId},
         stats::{Sheet, Stat},
         status::Statuses,
     },
+    world::iso::to_screen,
 };
 
 fn close(actual: f32, expected: f32) {
@@ -84,6 +85,29 @@ fn reflection_neither_reflects_nor_steals_health() {
     game.hit(author, SpellId::Slash, &[target], 122.0);
     close(game.health(target), 400.0);
     close(game.health(author), 500.0 + 20.0 - 30.0);
+}
+
+#[test]
+fn a_walk_looks_alike_in_every_direction() {
+    let mut game = Game::new();
+    let player = game.player();
+    let speed = game.get::<Sheet>(player).0.speed;
+    // From side to side of the screen, along a tile, and up the screen.
+    let looks = [Vec2::new(1.0, -1.0), Vec2::X, -Vec2::ONE].map(|way| {
+        game.place(player, START);
+        game.command(PlayerCommand::MoveTo(START + way * 15.0));
+        game.seconds(0.2);
+        let from = game.get::<Position>(player).0;
+        game.seconds(1.0);
+        let walked = game.get::<Position>(player).0 - from;
+        if way == Vec2::X {
+            assert!((walked.length() - speed).abs() < 0.01, "{walked}");
+        }
+        to_screen(walked).length()
+    });
+    let [side, along, up] = looks;
+    assert!(side > along && along > up, "{looks:?}");
+    assert!((up / side - 0.8).abs() < 0.01, "{looks:?}");
 }
 
 #[test]

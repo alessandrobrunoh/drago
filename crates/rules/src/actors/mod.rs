@@ -9,6 +9,7 @@ pub mod dragon;
 pub mod enemies;
 pub mod movement;
 pub mod player;
+pub mod threat;
 
 pub use drago_content::{ActorKind, definition::Faction};
 pub use movement::Mover;
@@ -177,6 +178,7 @@ impl Plugin for ActorsPlugin {
                         player::follow_orders,
                         enemies::think,
                         dragon::think,
+                        threat::show_prey,
                     )
                         .chain()
                         .in_set(GameSet::Decide),
