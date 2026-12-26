@@ -1,5 +1,5 @@
 //! Measures frames per second and memory in the worst cases of the design: the
-//! whole world crossed, then the dragon with twenty enemies, then twenty people
+//! whole world crossed, then the dragon with twenty enemies, then twenty riders
 //! around a tower of the island, at 1920x1080. No window is opened, so the
 //! refresh rate of the screen does not hide the result.
 //!
@@ -33,6 +33,8 @@ use drago_client::{
         spells::SpellId,
     },
     config::{MAP_SEED, WORLD_SIZE},
+    items::catalog::ItemId,
+    mounts::Riding,
     state::AppState,
     world::{
         generate::generate,
@@ -121,6 +123,17 @@ fn prepare(
     state.set(AppState::Playing);
 }
 
+/// The three animals in turn.
+fn rider(index: usize) -> Riding {
+    let animals = [ItemId::Horse, ItemId::FrostWolf, ItemId::VharokCub];
+    let animal = animals[index % animals.len()];
+    let mount = animal.def().mount.as_ref().expect("it is a mount");
+    Riding {
+        animal,
+        health: Health::full(mount.health),
+    }
+}
+
 fn run(
     mut commands: Commands,
     mut bench: ResMut<Bench>,
@@ -184,7 +197,7 @@ fn run(
     let average = frames.iter().sum::<f32>() / frames.len() as f32;
     let slow = frames[frames.len() * 99 / 100];
     if bench.is_above {
-        println!("on the island: twenty people around a tower");
+        println!("on the island: twenty riders around a tower");
     } else {
         let near = minions
             .iter()
@@ -204,8 +217,9 @@ fn run(
         for index in 0..19 {
             let angle = index as f32 * std::f32::consts::TAU / 19.0;
             let spot = ISLAND.center + Vec2::from_angle(angle) * 3.5;
-            commands.spawn(Actor::new(ActorKind::Player, spot));
+            commands.spawn((Actor::new(ActorKind::Player, spot), rider(index)));
         }
+        commands.entity(entity).insert(rider(19));
         return;
     }
     let memory = Command::new("footprint")
