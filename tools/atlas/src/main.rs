@@ -245,6 +245,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     )?;
     writeln!(
         table,
+        "\n/// Cub's open jaws relative to the ground anchor, positive Y up.\n#[rustfmt::skip]\npub const CUB_MOUTH: [(i16, i16); 5] = {:?};",
+        mounts::MOUTH
+    )?;
+    writeln!(
+        table,
         "\n/// Width and height of each image, in the order of `Sheet`.\n#[rustfmt::skip]\npub const SHEET_SIZES: [(u16, u16); 5] = {sizes:?};"
     )?;
     fs::write("crates/client/src/render/frames.rs", table)?;
@@ -395,6 +400,9 @@ mod tests {
                     assert!(w * h > 1, "empty frame: {label}");
                     if group.name == "DRAGON" {
                         assert!(w <= 190, "{w} wide: {label}");
+                    }
+                    if group.name == "MOUNTS" {
+                        assert!(w <= 110, "{w} wide: {label}");
                     }
                     if matches!(
                         group.name,

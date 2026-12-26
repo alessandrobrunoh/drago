@@ -105,8 +105,8 @@ pietra, furia. Ancoraggio al centro salvo indicazioni diverse.
 | `DUST` | 16×16 | 1×5, polvere, base (8, 12) |
 | `PILLAR` | 32×112 | 1×6, luce sacra discendente, base (16, 104) |
 | `AURAS` | 40×24 | 5×6, luce, pietra, furia, gelo e oscurità |
-| `SPELL_ICONS` | 18×18 | 1×22, sfondo pieno, ordine e nomi in `SPELLS` di `tools/atlas/src/icons.rs` |
-| `ITEM_ICONS` | 18×18 | 1×12, sfondo trasparente, ordine e nomi in `ITEMS` dello stesso file |
+| `SPELL_ICONS` | 18×18 | 1×25, sfondo pieno, ordine e nomi in `SPELLS` di `tools/atlas/src/icons.rs` |
+| `ITEM_ICONS` | 18×18 | 1×13, sfondo trasparente, ordine e nomi in `ITEMS` dello stesso file |
 
 In `SWINGS` l'indice è `direzione * 6 + fotogramma`: sedici direzioni a passi
 di 22,5° sul terreno, partendo da +X, prima della proiezione. Scia a 9 px dal
@@ -114,7 +114,8 @@ suolo. Lama: arco di 90° e raggio 2,5 caselle. Artigli: 60° e raggio 3.
 
 ## `mounts.png`
 
-`MOUNTS`: 0 cavallo sauro, 1 lupo del gelo. Celle 176×144, punto a terra (88, 100).
+`MOUNTS`: 0 cavallo sauro, 1 lupo del gelo, 2 cucciolo di Vharok.
+Celle 176×144, punto a terra (88, 100).
 Stesse direzioni dei personaggi, indice `direzione * 45 + fotogramma`.
 Il cavaliere è l'avventuriero senza arma, disegnato insieme alla cavalcatura.
 
@@ -124,7 +125,13 @@ Il cavaliere è l'avventuriero senza arma, disegnato insieme alla cavalcatura.
 | 6–11 | Respiro con cavaliere |
 | 12–19 | Galoppo, appoggi a 12 e 16 |
 | 20–21 | Contraccolpo |
-| 22–44 | Senza abilità: ripetere il fotogramma 6 |
+| 22–28 | Q: artigliata, impatto a 25 |
+| 29–35 | W: battito d'ali, impatto a 32 |
+| 36–44 | E: inspirazione, petto luminoso, fauci aperte da 41, ciclo 42–44 |
+
+Solo il cucciolo usa le abilità; per cavallo e lupo ripetere il fotogramma 6
+da 22 a 44. `CUB_MOUTH` indica le fauci durante il soffio rispetto al punto
+a terra, come `DRAGON_MOUTH` (ordinata positiva verso l'alto).
 
 ## Sostituire una striscia
 

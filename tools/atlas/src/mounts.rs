@@ -6,7 +6,10 @@ use crate::{
     palette::*,
 };
 
-pub const NAMES: &[&str] = &["Horse", "FrostWolf"];
+pub const NAMES: &[&str] = &["Horse", "FrostWolf", "VharokCub"];
+const CUB: usize = 2;
+// The lip stays fixed through the three fire frames, only the throat pulses.
+pub const MOUTH: [(i16, i16); 5] = [(0, 8), (31, 15), (40, 25), (31, 36), (0, 49)];
 
 struct Pose {
     kind: usize,
@@ -19,13 +22,13 @@ struct Pose {
 
 impl Pose {
     fn coat(&self) -> Ramp {
-        [CHESTNUT, ICE_FUR][self.kind]
+        [CHESTNUT, ICE_FUR, SCALE][self.kind]
     }
     fn length(&self) -> i32 {
-        [11, 14][self.kind]
+        [11, 14, 12][self.kind]
     }
     fn back(&self) -> i32 {
-        [26, 22][self.kind] + self.rise
+        [26, 22, 24][self.kind] + self.rise
     }
 
     fn at(&self, a: i32, s: i32, h: i32) -> Point {
@@ -87,6 +90,13 @@ impl Pose {
             c.line((hip.0 - 2, hip.1), (knee.0 - 2, knee.1 - 1), light);
         }
         let (x, y) = foot;
+        if self.kind == CUB {
+            c.oval((x, y - 1), 4, 2, tone);
+            for i in [-3, 0, 3] {
+                c.rect((x + i, y), 2, 2, BONE[2]);
+            }
+            return;
+        }
         if self.kind == 1 {
             c.oval((x, y), 3, 2, dark);
             c.oval((x, y - 1), 3, 1, if side > 0 { light } else { mid });
@@ -99,6 +109,26 @@ impl Pose {
     }
 
     fn tail(&self, c: &mut Canvas) {
+        if self.kind == CUB {
+            let mut last = self.at(-12, 0, self.back() - 6);
+            for i in 1..=8 {
+                let (x, y) = self.at(
+                    -12 - 4 * i,
+                    i * (self.wave + 5) / 4,
+                    14 + (i - 4) * (i - 4) / 2 + if self.d >= 3 { i / 2 } else { 0 },
+                );
+                let r = 6 - i / 2;
+                link(c, last, (x, y), r, SCALE[0]);
+                link(c, last, (x, y - 1), r - 1, SCALE[1]);
+                c.poly(
+                    &[(x - 3, y - r + 2), (x - 4, y - r - 4), (x + 2, y - r + 1)],
+                    BELLY[1],
+                );
+                c.line((x - 2, y - r + 1), (x + 1, y - r + 1), SCALE[2]);
+                last = (x, y);
+            }
+            return;
+        }
         if self.kind == 1 {
             let [dark, mid, light] = ICE_FUR;
             let root = self.at(-16, 0, self.back() - 2);
@@ -151,6 +181,9 @@ impl Pose {
     }
 
     fn head(&self, c: &mut Canvas) {
+        if self.kind == CUB {
+            return self.cub(c);
+        }
         if self.kind == 1 {
             return self.wolf(c);
         }
@@ -219,6 +252,175 @@ impl Pose {
         c.line((x - 4, y - 5), (x, y - 6), NIGHT[2]);
     }
 
+    fn cub(&self, c: &mut Canvas) {
+        let open = self.f >= 41;
+        let (x, y) = self.at(22 + self.reach, 0, self.back() + 6);
+        let base = self.at(13, 0, self.back() - 6);
+        link(c, base, (x, y), 9, SCALE[0]);
+        link(c, base, (x - 1, y - 1), 8, SCALE[1]);
+        let glow = (36..=44).contains(&self.f);
+        let throat = if glow { FIRE } else { BELLY };
+        for i in 0..4 {
+            let u = base.0 + [0, 4, 5, 4, 0][self.d] + i;
+            let v = base.1 + 5 - i * 3;
+            c.oval((u, v), 6, 3, throat[0]);
+            c.oval((u, v - 1), 5, 2, throat[1]);
+            if glow {
+                c.oval((u, v - 1), 2 + (self.f as i32 % 3), 2, throat[2]);
+            }
+        }
+        for s in [-1, 1] {
+            let p = |i, j| (x + s * i, y + j);
+            c.poly(
+                &[p(4, -5), p(10, -6), p(15, -16), p(9, -12), p(5, -11)],
+                BONE[1],
+            );
+            c.poly(&[p(5, -9), p(15, -16), p(9, -9)], BONE[2]);
+            for j in [-3, 2] {
+                c.poly(
+                    &[p(5, j), p(16, j - 4), p(11, j + 4), p(6, j + 6)],
+                    SCALE[0],
+                );
+                c.poly(&[p(6, j), p(15, j - 3), p(8, j + 3)], SCALE[2]);
+            }
+        }
+        c.oval((x, y), 11, 9, SCALE[0]);
+        c.oval((x - 1, y - 1), 10, 8, SCALE[1]);
+        c.poly(
+            &[(x - 6, y - 5), (x - 3, y - 12), (x + 3, y - 6), (x, y - 2)],
+            SCALE[2],
+        );
+        c.line((x - 6, y - 6), (x - 2, y - 9), BELLY[2]);
+        let (u, v) = if open {
+            let (a, b) = MOUTH[self.d];
+            (a as i32, -(b as i32))
+        } else {
+            self.at(
+                32 + self.reach,
+                0,
+                self.back() + if self.d == 3 { -1 } else { 1 },
+            )
+        };
+        if open && self.d != 0 {
+            link(c, (x + 5, y + 2), (u, v + 3), 4, SCALE[0]);
+            link(c, (x + 6, y), (u, v - 4), 3, SCALE[1]);
+        }
+        if self.d != 4 {
+            for s in [-1, 1] {
+                if self.d != 0 && s == 1 {
+                    continue;
+                }
+                let i = x + if self.d == 0 { s * 6 } else { 2 };
+                c.oval((i, y), 4, 3, INK);
+                c.oval((i, y), 3, 2, BELLY[1]);
+                c.rect((i - 2, y - 1), 4, 2, BELLY[2]);
+                c.rect((i, y - 1), 2, 4, INK);
+                c.dot((i, y - 1), BONE[2]);
+                c.line((i - s * 3, y - 1), (i + s * 4, y - 4), INK);
+                c.line((i - s * 3, y - 3), (i + s * 4, y - 6), SCALE[2]);
+            }
+        }
+        if self.d == 4 && !open {
+            return;
+        }
+        c.oval((u, v + 2), 6, 3, BELLY[1]);
+        c.oval((u, v + 1), 6, if open { 5 } else { 1 }, INK);
+        if open {
+            c.oval((u, v + 1), 5, 3, FIRE[1]);
+            c.oval((u, v + 1), 3, 2, FIRE[2]);
+        }
+        let lip = v - if open { 4 } else { 1 };
+        c.oval((u, lip), 6, 3, SCALE[1]);
+        c.oval((u - 1, lip - 1), 4, 2, SCALE[2]);
+        for s in [-1, 1] {
+            c.rect((u + s * 3 - 1, lip - 1), 2, 1, INK);
+            c.poly(
+                &[
+                    (u + s * 5, lip + 1),
+                    (u + s * 3, lip + 1),
+                    (u + s * 4, lip + 4),
+                ],
+                BONE[2],
+            );
+        }
+    }
+
+    fn wing(&self, c: &mut Canvas, s: i32) {
+        let (span, lift, thrust) = match self.f {
+            29..=35 => [
+                (18, 13, 0),
+                (35, 25, -5),
+                (52, 36, -9),
+                (42, 5, 26),
+                (37, 1, 24),
+                (27, 7, 12),
+                (19, 12, 3),
+            ][self.f - 29],
+            _ => (18 + self.wave, 14 + self.wave, 0),
+        };
+        let root = self.at(-6, s * 5, self.back() - 2);
+        let p = |width, height, forward| {
+            let (x, y) = self.at(forward, 0, self.back() + height);
+            if self.d == 2 && thrust > 10 {
+                (x + width * 2 / 3, y + s * 8)
+            } else {
+                let side = if self.d == 2 { -1 } else { s };
+                (x + side * width, y + if self.d == 2 { s * 5 } else { 0 })
+            }
+        };
+        let wrist = p(span / 2, lift, thrust / 2);
+        let tip = p(span, lift - 7, thrust);
+        let mut last = tip;
+        for (w, h) in [(span * 4 / 5, lift / 2 - 7), (span / 2, -5), (8, -7)] {
+            let claw = p(w, h, thrust);
+            let scallop = (
+                (last.0 + claw.0 + wrist.0) / 3,
+                (last.1 + claw.1 + wrist.1) / 3,
+            );
+            c.poly(&[wrist, last, scallop, claw, root], MEMBRANE[1]);
+            c.poly(&[wrist, scallop, claw], MEMBRANE[0]);
+            c.line(wrist, claw, MEMBRANE[2]);
+            last = claw;
+        }
+        for (a, b) in [(root, wrist), (wrist, tip)] {
+            link(c, a, b, 1, SCALE[0]);
+            c.line(a, b, SCALE[2]);
+        }
+        c.oval(wrist, 2, 2, SCALE[1]);
+        c.poly(
+            &[wrist, (wrist.0 - 2, wrist.1), (wrist.0 + 1, wrist.1 - 5)],
+            BONE[2],
+        );
+    }
+
+    fn swipe(&self, c: &mut Canvas) {
+        let (reach, side, h) = [
+            (14, 9, 6),
+            (10, 13, 14),
+            (17, 16, 23),
+            (35, 10, 10),
+            (32, -4, 7),
+            (23, 1, 5),
+            (16, 4, 3),
+        ][self.f - 22];
+        let root = self.at(12, 5, self.back() - 6);
+        let paw = self.at(reach, side, h);
+        let elbow = self.at((reach + 12) / 2, side + 5, h + 2);
+        for (a, b) in [(root, elbow), (elbow, paw)] {
+            link(c, a, b, 4, SCALE[0]);
+            link(c, a, (b.0 - 1, b.1 - 1), 3, SCALE[1]);
+            c.line((a.0 - 1, a.1 - 2), (b.0 - 1, b.1 - 2), SCALE[2]);
+        }
+        for i in [-4, 0, 4] {
+            let spread = if self.d == 2 { i / 2 } else { 0 };
+            let knuckle = self.at(reach, side + i, h - spread);
+            let tip = self.at(reach + 8, side + i, h - 4 - spread);
+            c.oval(knuckle, 3, 3, SCALE[2]);
+            link(c, knuckle, tip, 1, BONE[1]);
+            c.line(knuckle, tip, BONE[2]);
+        }
+    }
+
     fn wolf(&self, c: &mut Canvas) {
         let [dark, mid, light] = ICE_FUR;
         let a = 23 + self.reach;
@@ -283,7 +485,7 @@ fn layer(c: &mut Canvas, draw: impl FnOnce(&mut Canvas)) {
 pub fn frame(c: &mut Canvas, kind: usize, index: usize) {
     let d = index / 45;
     let f = match index % 45 {
-        22.. => 6,
+        22.. if kind != CUB => 6,
         f => f,
     };
     let (rise, reach, wave) = match f {
@@ -299,6 +501,35 @@ pub fn frame(c: &mut Canvas, kind: usize, index: usize) {
         ][f - 12],
         20 => (-3, -4, 4),
         21 => (-1, -2, 2),
+        22..=28 => [
+            (0, 0, 0),
+            (1, -2, 2),
+            (2, -3, 4),
+            (-2, 4, -4),
+            (-2, 3, -3),
+            (-1, 2, -2),
+            (0, 1, -1),
+        ][f - 22],
+        29..=35 => [
+            (0, 0, 0),
+            (1, -1, 2),
+            (3, -3, 4),
+            (-3, 4, -3),
+            (-2, 3, -2),
+            (-1, 2, -1),
+            (0, 1, 0),
+        ][f - 29],
+        36..=44 => [
+            (0, 0, 0),
+            (1, -1, 1),
+            (2, -2, 2),
+            (3, -3, 3),
+            (4, -4, 4),
+            (0, 4, 1),
+            (0, 4, 0),
+            (0, 4, -2),
+            (0, 4, -3),
+        ][f - 36],
         _ => [
             (0, 0, 0),
             (0, 0, 2),
@@ -316,6 +547,12 @@ pub fn frame(c: &mut Canvas, kind: usize, index: usize) {
         reach,
         wave,
     };
+    if kind == CUB {
+        p.wing(c, -1);
+        if d != 2 {
+            p.wing(c, 1)
+        }
+    }
     if d < 3 {
         p.tail(c)
     }
@@ -324,6 +561,9 @@ pub fn frame(c: &mut Canvas, kind: usize, index: usize) {
     }
     if d >= 3 {
         layer(c, |c| p.head(c))
+    }
+    if d == 4 && (22..=28).contains(&f) {
+        layer(c, |c| p.swipe(c))
     }
     let back = p.back();
     let (x, y) = p.at(0, 0, back);
@@ -339,7 +579,9 @@ pub fn frame(c: &mut Canvas, kind: usize, index: usize) {
         mid,
     );
     for end in [-1, 1] {
-        p.leg(c, end, 1);
+        if end != 1 || !(22..=28).contains(&f) {
+            p.leg(c, end, 1);
+        }
         let (u, v) = p.at(end * p.length(), 0, back - 6);
         c.oval((u, v), 7, 7, mid);
         c.oval((u - 2, v - 4), 4, 2, light);
@@ -348,6 +590,9 @@ pub fn frame(c: &mut Canvas, kind: usize, index: usize) {
     }
     if d >= 3 {
         p.tail(c)
+    }
+    if kind == CUB && d == 2 {
+        p.wing(c, 1)
     }
     let width = if kind == 1 { 7 } else { 8 };
     c.oval((x, y + 3), width + 1, width - 1, INK);
@@ -364,8 +609,10 @@ pub fn frame(c: &mut Canvas, kind: usize, index: usize) {
     if f >= 6 {
         let lean = if p.running() {
             3
-        } else if f >= 20 {
+        } else if matches!(f, 20 | 21 | 23 | 24 | 30 | 31 | 36..=40) {
             -2
+        } else if matches!(f, 25 | 32 | 41..=44) {
+            3
         } else {
             0
         };
@@ -377,9 +624,12 @@ pub fn frame(c: &mut Canvas, kind: usize, index: usize) {
     if d < 2 {
         layer(c, |c| p.head(c))
     }
+    if (22..=28).contains(&f) && d != 4 {
+        layer(c, |c| p.swipe(c))
+    }
     if d == 1 || d == 2 {
         let start = p.at(if p.running() { 12 } else { 9 }, 5, back + 5);
-        let end = if kind == 1 {
+        let end = if kind != 0 {
             p.at(19 + reach, 5, back - 3)
         } else {
             p.at(29 + reach, 4, 27 + rise - if p.running() { 3 } else { 0 })
