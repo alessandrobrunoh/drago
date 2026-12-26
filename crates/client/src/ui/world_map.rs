@@ -25,7 +25,7 @@ use crate::{
     actors::{ActorKind, Position},
     battle::{Battle, Queued, Team},
     input::notches,
-    items::{chest::AtChest, crafting::AtCrafter},
+    items::{chest::AtChest, crafting::AtCrafter, sack::AtSack},
     online::LocalPlayer,
     render::{DrawSet, atlas::Atlas},
     social::Companions,
@@ -174,7 +174,12 @@ fn use_key(keys: Res<ButtonInput<KeyCode>>, mut window: ResMut<WorldMap>) {
     }
 }
 
-type Visiting = Or<(Added<AtChest>, Added<AtCrafter>, With<Queued>)>;
+type Visiting = Or<(
+    Added<AtChest>,
+    Added<AtCrafter>,
+    Added<AtSack>,
+    With<Queued>,
+)>;
 
 /// What opens after the map must be seen.
 fn make_room(

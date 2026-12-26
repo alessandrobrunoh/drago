@@ -150,6 +150,11 @@ pub struct ItemDef {
     pub needs_tool: Option<u8>,
     /// What the crafters ask for it. Without a recipe nobody crafts it.
     pub recipe: &'static [Ingredient],
+    /// Whether the markets accept it.
+    pub tradable: bool,
+    /// Whether it never leaves its owner. It stays in hand when they die, and it
+    /// disappears when something else takes its place.
+    pub bound: bool,
 }
 
 impl ItemDef {
@@ -167,6 +172,8 @@ impl ItemDef {
         gathers: None,
         needs_tool: None,
         recipe: &[],
+        tradable: true,
+        bound: false,
     };
 
     pub(crate) const MATERIAL: Self = Self::PLAIN;
@@ -218,6 +225,10 @@ impl ItemDef {
             },
             "a weapon needs three groups of spells, helmet, armor and shoes one, a mount three or none, the rest none"
         );
+        assert!(
+            !self.bound || (!self.tradable && self.slot.is_some() && self.recipe.is_empty()),
+            "what is `bound` is worn, nobody crafts it and it needs `tradable = false`"
+        );
         self.check_recipe();
         let mut index = 0;
         while index < self.spells.len() {
@@ -261,6 +272,15 @@ impl ItemDef {
                 other += 1;
             }
             index += 1;
+        }
+    }
+
+    /// "Spada 2", where many items are listed together. Each material has a name of
+    /// its own already.
+    pub fn full_name(&self) -> String {
+        match self.tier.filter(|_| self.slot.is_some()) {
+            Some(tier) => format!("{} {tier}", self.name),
+            None => self.name.to_owned(),
         }
     }
 

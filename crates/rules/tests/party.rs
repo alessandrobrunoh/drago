@@ -20,8 +20,8 @@ use drago_rules::{
     items::{
         catalog::{ItemId, NpcId, Slot},
         chest::{AtChest, Chest},
-        drops::GroundItem,
         inventory::{Held, Inventory, Item, Place},
+        sack::Taking,
     },
     social::{Party, SocialCommand},
     world::{
@@ -103,27 +103,6 @@ fn the_world_is_awake_around_every_player() {
     game.steps(2);
     let active = game.resource::<ActiveChunks>();
     assert!(active.contains(START) && !active.contains(far));
-}
-
-#[test]
-fn an_item_goes_to_one_player_only() {
-    let mut game = Game::new();
-    let host = game.player();
-    let guest = game.guest(7, START + Vec2::X);
-    let chest = Chest::default();
-    let item = game
-        .app
-        .world_mut()
-        .spawn((GroundItem(Item::new(ItemId::PlateHelmet)), Position(START)))
-        .id();
-    game.command(PlayerCommand::PickUp(item));
-    game.steps(1);
-    game.command_from(guest, PlayerCommand::PickUp(item));
-    game.steps(3);
-    let owners =
-        [host, guest].map(|player| game.inventory(player).get(Place::Bag(2), &chest).is_some());
-    assert_eq!(owners.iter().filter(|has| **has).count(), 1, "{owners:?}");
-    assert!(game.app.world().get_entity(item).is_err());
 }
 
 #[test]
@@ -226,7 +205,7 @@ fn players_fight_each_other() {
     assert!(game.health(guest) < wounded);
     assert!(game.has_status(guest, StatusId::Stunned.def()));
 
-    // Who dies comes back at the start with the same items.
+    // Who dies comes back at the start without the items, but never unarmed.
     game.place(guest, START + Vec2::Y * 2.0);
     game.set_health(guest, 1.0);
     game.cast(host, SpellId::Earthquake, START, None);
@@ -236,7 +215,7 @@ fn players_fight_each_other() {
     game.seconds(3.5);
     assert!(!game.has::<Dead>(guest));
     assert_eq!(game.get::<Position>(guest).0, START);
-    assert_eq!(game.weapon(guest), Some(ItemId::Sword));
+    assert_eq!(game.weapon(guest), Some(ItemId::WoodenSword));
 }
 
 #[test]
@@ -421,7 +400,8 @@ fn impossible_orders_are_ignored() {
         place: Place::Bag(usize::MAX),
         spell: SpellId::FireBreath,
     });
-    game.command(PlayerCommand::PickUp(player));
+    game.command(PlayerCommand::OpenSack(player));
+    game.command(PlayerCommand::Take(Taking::All));
     game.seconds(0.5);
 
     // There is no city here, nor anything to gather.
@@ -451,6 +431,8 @@ fn the_dead_can_only_look_at_their_items() {
     let player = game.player();
     game.set_health(player, 0.0);
     game.steps(3);
+    // What was in the bag is on the ground: this is only to have something.
+    assert!(game.inventory(player).add(Item::new(ItemId::Bow)));
     game.command(PlayerCommand::MoveTo(START + Vec2::X * 5.0));
     game.command(PlayerCommand::MoveItem {
         from: Place::Bag(0),

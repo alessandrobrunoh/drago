@@ -58,6 +58,8 @@ I dungeon sono tre, e ognuno ha una regola che gli altri non hanno.
 *   Quando il boss muore si apre la cassa. È una sola per tutti e ogni oggetto va a chi lo
     prende per primo. Contiene due pezzi a caso di tier 2, 10 unità di un materiale di
     tier 3 e, una volta su dieci, un lupo del gelo.
+*   Nemici e boss lasciano una [sacchetta](loot.md) con Gold e oggetti, decisi dalla loro
+    scheda. Quelli chiamati dal boss durante lo scontro non lasciano niente.
 *   Si va a piedi: le cavalcature restano fuori.
 *   Chi muore ricompare in città e può rientrare dallo stesso portale.
 

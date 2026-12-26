@@ -46,7 +46,7 @@ fn fifty_people_gather_for_a_minute() {
             for person in &mut people {
                 assert!(person.inventory.add(Item::new(ItemId::LightWood)));
                 number_items(&mut person.inventory);
-                let save = Work::Save(Box::new(person.clone()));
+                let save = Work::Save(Box::new(person.clone().into()));
                 assert!(work.send(save).is_ok());
             }
         }

@@ -7,7 +7,13 @@ use bevy::{platform::collections::HashMap, prelude::*, time::common_conditions::
 use drago_rules::{
     actors::{Player, Position},
     combat::damage::Health,
-    items::inventory::Inventory,
+    gold::{Gold, Ledger},
+    items::{
+        inventory::Inventory,
+        sack::{Sack, SackContent},
+    },
+    market::trade::Exchange,
+    state::AppState,
 };
 use tokio::{
     net::TcpListener,
@@ -19,12 +25,14 @@ use tokio::{
 };
 
 use crate::{
-    Ticket, accounts,
-    people::{self, Away, Character, Left, admit, is_present},
-    storage::{self, Work},
+    Ticket, accounts, market,
+    people::{self, Away, Character, Expected, Left, admit, is_present},
+    sacks::{self, Numbers},
+    storage::{self, Changes, Saved, Work},
 };
 
-/// Time between two saves of position and health.
+/// Time between two saves of position and health, and of the time that the sacks
+/// have left.
 const SAVE_EVERY: Duration = Duration::from_secs(30);
 /// Longest wait for the last saves when the server closes.
 const LAST_WAIT: Duration = Duration::from_secs(15);
@@ -41,6 +49,8 @@ pub enum News {
         id: u64,
         character: Option<Box<Character>>,
     },
+    /// The database refused a save, and writes nothing more.
+    Refused,
 }
 
 /// Login service and database, on their own threads.
@@ -50,6 +60,8 @@ pub struct Records {
     news: UnboundedReceiver<News>,
     /// Characters being read, and who waits for them.
     loading: HashMap<u64, Loading>,
+    /// What was on the ground and in the markets, until the world takes it back.
+    saved: Option<Saved>,
     http: SocketAddr,
     // Dropped last: the threads stop with it.
     _runtime: Runtime,
@@ -58,7 +70,7 @@ pub struct Records {
 #[derive(Default)]
 struct Loading {
     waiting: Vec<oneshot::Sender<Ticket>>,
-    /// The character was saved after the request: what arrives is old.
+    /// The character was saved or paid after the request: what arrives is old.
     is_stale: bool,
 }
 
@@ -71,6 +83,7 @@ impl Records {
             .enable_all()
             .build()?;
         let pool = runtime.block_on(storage::open(database))?;
+        let saved = runtime.block_on(storage::load_world(&pool))?;
         let listener = runtime.block_on(TcpListener::bind(listen))?;
         let http = listener.local_addr()?;
         let (work, to_do) = unbounded_channel();
@@ -85,6 +98,7 @@ impl Records {
             work,
             news,
             loading: HashMap::default(),
+            saved: Some(saved),
             http,
             _runtime: runtime,
         })
@@ -101,11 +115,23 @@ impl Records {
         }
     }
 
-    fn save(&mut self, character: Character) {
-        if let Some(loading) = self.loading.get_mut(&character.id) {
-            loading.is_stale = true;
+    /// What the last run left, only once.
+    pub(crate) fn take_saved(&mut self) -> Option<Saved> {
+        self.saved.take()
+    }
+
+    fn save(&mut self, changes: Changes) {
+        if changes.is_empty() {
+            return;
         }
-        self.ask(Work::Save(Box::new(character)));
+        let written = changes.characters.iter().map(|character| character.id);
+        let paid = changes.market.credits.iter().map(|(person, _)| *person);
+        for id in written.chain(paid) {
+            if let Some(loading) = self.loading.get_mut(&id) {
+                loading.is_stale = true;
+            }
+        }
+        self.ask(Work::Save(Box::new(changes)));
     }
 
     fn load(&mut self, id: u64, reply: oneshot::Sender<Ticket>) {
@@ -117,28 +143,32 @@ impl Records {
     }
 }
 
-/// Keeps characters between one visit and the next. Needs [`Records`].
+/// Keeps characters, and what is on the ground, between one visit and the next.
+/// Needs [`Records`].
 pub struct RecordsPlugin;
 
 impl Plugin for RecordsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(
-            Update,
-            (
-                // First the items: it gives a number to the new ones.
-                (save_items, save_everybody.run_if(on_real_timer(SAVE_EVERY)))
+        app.init_resource::<Numbers>()
+            .add_systems(OnEnter(AppState::Playing), sacks::put_back)
+            .add_systems(
+                Update,
+                (
+                    // First what changed: it gives a number to the new items. Who
+                    // enters now must already have what they sold.
+                    (save_changes, save_everybody.run_if(on_real_timer(SAVE_EVERY)))
+                        .chain()
+                        .before(people::welcome),
+                    (save_left, read_news).chain().after(people::leave),
+                ),
+            )
+            .add_systems(
+                Last,
+                // Items may have changed in this very step.
+                (save_changes, save_everybody, close)
                     .chain()
-                    .before(people::leave),
-                (save_left, read_news).chain().after(people::leave),
-            ),
-        )
-        .add_systems(
-            Last,
-            // Items may have changed in this very step.
-            (save_items, save_everybody, close)
-                .chain()
-                .run_if(on_message::<AppExit>),
-        );
+                    .run_if(on_message::<AppExit>),
+            );
     }
 }
 
@@ -146,37 +176,82 @@ type Changing = (
     &'static Player,
     &'static Position,
     &'static Health,
-    &'static mut Inventory,
+    (&'static mut Inventory, &'static Gold),
     Away<'static>,
 );
 
-/// Items are saved at every change.
-fn save_items(mut records: ResMut<Records>, mut players: Query<Changing, Changed<Inventory>>) {
-    for (player, position, health, mut inventory, away) in &mut players {
-        // Numbers concern only the database: they are not a change to send.
-        let inventory = inventory.bypass_change_detection();
-        storage::number_items(inventory);
-        records.save(Character::of(player, position, health, inventory, away));
-    }
+/// Items and Gold are saved at every change. All that changed since the last
+/// time goes in one piece: whoever gives, whoever takes and what is in between.
+fn save_changes(
+    mut records: ResMut<Records>,
+    mut numbers: ResMut<Numbers>,
+    mut players: Query<Changing, Or<(Changed<Inventory>, Changed<Gold>)>>,
+    mut sacks: Query<(Entity, &Sack, &Position, &mut SackContent), Changed<SackContent>>,
+    mut gone: RemovedComponents<Sack>,
+    ledger: Res<Ledger>,
+    mut exchange: ResMut<Exchange>,
+    mut expected: ResMut<Expected>,
+) {
+    // Numbers concern only the database: they are not a change to send.
+    let characters = players
+        .iter_mut()
+        .map(|(player, position, health, (mut inventory, gold), away)| {
+            let inventory = inventory.bypass_change_detection();
+            storage::number_items(inventory);
+            Character::of(player, position, health, (inventory, gold), away)
+        })
+        .collect();
+    let sacks = sacks
+        .iter_mut()
+        .map(|(entity, sack, position, mut content)| {
+            let content = content.bypass_change_detection();
+            numbers.saved(entity, sack, position, content)
+        })
+        .collect();
+    records.save(Changes {
+        characters,
+        sacks,
+        gone: gone.read().filter_map(|it| numbers.forget(it)).collect(),
+        ledger: ledger.is_changed().then_some(*ledger),
+        market: market::changes(&mut exchange, &mut expected),
+        ..default()
+    });
 }
 
 type Kept = (
     &'static Player,
     &'static Position,
     &'static Health,
-    &'static Inventory,
+    (&'static Inventory, &'static Gold),
     Away<'static>,
 );
 
-fn save_everybody(mut records: ResMut<Records>, players: Query<Kept>) {
-    for (player, position, health, inventory, away) in &players {
-        records.save(Character::of(player, position, health, inventory, away));
-    }
+fn save_everybody(
+    mut records: ResMut<Records>,
+    numbers: Res<Numbers>,
+    players: Query<Kept>,
+    sacks: Query<(Entity, &SackContent)>,
+) {
+    let characters = players
+        .iter()
+        .map(|(player, position, health, belongings, away)| {
+            Character::of(player, position, health, belongings, away)
+        })
+        .collect();
+    let clocks = sacks
+        .iter()
+        .filter_map(|(entity, content)| Some((numbers.find(entity)?, content.left())))
+        .collect();
+    records.save(Changes {
+        characters,
+        clocks,
+        ..default()
+    });
 }
 
 fn save_left(mut records: ResMut<Records>, mut left: MessageReader<Left>) {
     for character in left.read() {
-        records.save(character.0.clone());
+        records.save(character.0.clone().into());
     }
 }
 
@@ -211,6 +286,11 @@ fn read_news(world: &mut World) {
                     give_tickets(world, id, Some(*character), waiting);
                 }
             }
+            // Going on would mean playing with something that cannot be saved.
+            News::Refused => {
+                error!("il server si ferma: quello che succede non si può più salvare");
+                world.write_message(AppExit::error());
+            }
         }
     }
 }
@@ -235,7 +315,8 @@ fn close(records: Res<Records>) {
     let (done, finished) = mpsc::channel();
     records.ask(Work::Finish(done));
     match finished.recv_timeout(LAST_WAIT) {
-        Ok(()) => info!("tutti i personaggi sono salvati"),
+        Ok(true) => info!("tutto è salvato"),
+        Ok(false) => error!("ciò che è successo dopo il salvataggio rifiutato è perso"),
         Err(_) => error!("il database non ha risposto: gli ultimi secondi di gioco sono persi"),
     }
 }

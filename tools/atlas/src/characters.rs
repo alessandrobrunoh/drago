@@ -451,8 +451,18 @@ pub fn weapons() -> Vec<&'static str> {
 /// What [`weapon`] draws after all the tiers of [`weapons`]. In the hand the
 /// three tiers of a tool look the same: only the icon tells them apart.
 pub const TOOLS: [&str; 3] = ["Axe", "Mallet", "Pickaxe"];
+/// What [`weapon`] draws at the end: weapons without tiers.
+pub const GIVEN: [&str; 1] = ["WoodenSword"];
 /// Names in the game of who [`crafter`] draws.
-pub const CRAFTERS: [&str; 3] = ["Crafter", "FreeCrafter", "DungeonGuide"];
+pub const CRAFTERS: [&str; 7] = [
+    "Crafter",
+    "FreeCrafter",
+    "DungeonGuide",
+    "Merchant",
+    "GateMerchant",
+    "Smuggler",
+    "Stableman",
+];
 
 pub fn body(c: &mut Canvas, who: usize, index: usize) {
     let name = BODIES[who];
@@ -487,8 +497,9 @@ pub fn weapon(c: &mut Canvas, row: usize, index: usize) {
     let p = Pose::new(index);
     let count = WEAPONS.len() + arsenal::weapons().count();
     let (kind, tier) = (row % count, row / count);
-    if let Some(tool) = row.checked_sub(count * FITTINGS.len()) {
-        equip(c, &p, WEAPONS.len() + tool, 1);
+    // The tools, then what has no tiers.
+    if let Some(other) = row.checked_sub(count * FITTINGS.len()) {
+        equip(c, &p, WEAPONS.len() + other, 1);
     } else if let Some(other) = kind.checked_sub(WEAPONS.len()) {
         arsenal::draw(c, &p, other, FITTINGS[tier]);
     } else {
@@ -507,7 +518,11 @@ pub fn crafter(c: &mut Canvas, who: usize, index: usize) {
     match who {
         0 => bruna(c, &p),
         1 => return oreste(c, &p),
-        _ => caronte(c, &p),
+        2 => caronte(c, &p),
+        3 => ezio(c, &p),
+        4 => livia(c, &p),
+        5 => corvo(c, &p),
+        _ => tullio(c, &p),
     }
     let (source, axis) = (c.image.clone(), 2 * c.anchor.0);
     for (x, y, pixel) in c.image.enumerate_pixels_mut() {
@@ -1692,9 +1707,31 @@ fn bruna(c: &mut Canvas, p: &Pose) {
     rolled_sleeve(c, p, 1, BONE);
     legs(c, p, NIGHT[1], 2, LEATHER);
     work_clothes(c, p, 5, BONE, BRONZE);
+    tied_hair(c, p, [NIGHT[1], NIGHT[2], STEEL[0]], RED);
+    let hand = p.hands[0];
+    layer(c, |c| {
+        let at = turned(hand, -118 + p.wind);
+        let mut panel = |points: &[Point], color| {
+            c.poly(
+                &points.iter().map(|&(u, v)| at(u, v)).collect::<Vec<_>>(),
+                color,
+            );
+        };
+        panel(&[(-5, -1), (12, -1), (12, 1), (-5, 1)], BARK[1]);
+        panel(&[(-5, -1), (12, -1)], BARK[2]);
+        panel(&[(11, -6), (18, -6), (18, 6), (11, 6)], STEEL[0]);
+        panel(&[(12, -6), (18, -6), (18, 5), (13, 5)], STEEL[1]);
+        panel(&[(16, -6), (18, -6), (18, 5), (17, 5)], STEEL[2]);
+    });
+    layer(c, |c| rolled_sleeve(c, p, 0, BONE));
+    c.outline(INK);
+}
+
+/// The head of a woman with a band around her hair.
+fn tied_hair(c: &mut Canvas, p: &Pose, hair: Ramp, band: Ramp) {
     let (x, y) = p.neck;
     let colors = &[
-        INK, NIGHT[1], NIGHT[2], STEEL[0], SKIN[0], SKIN[1], SKIN[2], RED[0], RED[1], RED[2],
+        INK, hair[0], hair[1], hair[2], SKIN[0], SKIN[1], SKIN[2], band[0], band[1], band[2],
     ];
     layer(c, |c| {
         c.stamp(
@@ -1729,34 +1766,13 @@ fn bruna(c: &mut Canvas, p: &Pose) {
             c.rect((x + 5, y - 5), 2, 1, SKIN[2]);
         }
     });
-    let hand = p.hands[0];
-    layer(c, |c| {
-        let at = turned(hand, -118 + p.wind);
-        let mut panel = |points: &[Point], color| {
-            c.poly(
-                &points.iter().map(|&(u, v)| at(u, v)).collect::<Vec<_>>(),
-                color,
-            );
-        };
-        panel(&[(-5, -1), (12, -1), (12, 1), (-5, 1)], BARK[1]);
-        panel(&[(-5, -1), (12, -1)], BARK[2]);
-        panel(&[(11, -6), (18, -6), (18, 6), (11, 6)], STEEL[0]);
-        panel(&[(12, -6), (18, -6), (18, 5), (13, 5)], STEEL[1]);
-        panel(&[(16, -6), (18, -6), (18, 5), (17, 5)], STEEL[2]);
-    });
-    layer(c, |c| rolled_sleeve(c, p, 0, BONE));
-    c.outline(INK);
 }
 
-/// Asks for nothing: an old man with a white beard, dressed in the blue of his
-/// roof, who holds out a gift.
-fn oreste(c: &mut Canvas, p: &Pose) {
-    legs(c, p, BARK[0], 2, LEATHER);
-    work_clothes(c, p, 7, BLUE, BONE);
+/// The head of a man with a full beard and a soft cap.
+fn bearded_head(c: &mut Canvas, p: &Pose, beard: Ramp, cap: Ramp) {
     let (x, y) = p.neck;
-    let beard = WHITE_BARK;
     let colors = &[
-        INK, beard[0], beard[1], beard[2], SKIN[0], SKIN[1], SKIN[2], BLUE[0], BLUE[1], BLUE[2],
+        INK, beard[0], beard[1], beard[2], SKIN[0], SKIN[1], SKIN[2], cap[0], cap[1], cap[2],
     ];
     layer(c, |c| {
         c.stamp(
@@ -1799,6 +1815,15 @@ fn oreste(c: &mut Canvas, p: &Pose) {
             c.rect((x + 5, y - 6), 2, 1, SKIN[2]);
         }
     });
+}
+
+/// Asks for nothing: an old man with a white beard, dressed in the blue of his
+/// roof, who holds out a gift.
+fn oreste(c: &mut Canvas, p: &Pose) {
+    legs(c, p, BARK[0], 2, LEATHER);
+    work_clothes(c, p, 7, BLUE, BONE);
+    bearded_head(c, p, WHITE_BARK, BLUE);
+    let (x, y) = p.neck;
     let rise = p.wind.max(0) / 2;
     let gift = (x + 5, y + 8 - rise);
     let arms = Pose {
@@ -1861,6 +1886,161 @@ fn caronte(c: &mut Canvas, p: &Pose) {
             &[GOLD[0], GOLD[1], GOLD[2], FROST[0], FROST[1], FROST[2]],
         );
     });
+    c.outline(INK);
+}
+
+/// The counter in front of who sells, with a striped cloth and something on it.
+fn stall(c: &mut Canvas, cloth: [Ramp; 2], goods: &[&str], colors: &[Color]) {
+    let (x, y) = c.anchor;
+    layer(c, |c| {
+        c.rect((x - 16, y - 9), 33, 13, BARK[0]);
+        c.rect((x - 16, y - 9), 31, 12, BARK[1]);
+        for stripe in 0..4 {
+            let ramp = cloth[stripe as usize % 2];
+            let left = x - 16 + 8 * stripe;
+            c.rect((left, y - 9), 8, 6, ramp[1]);
+            c.rect((left, y - 4), 8, 1, ramp[0]);
+        }
+        let top = [
+            (x - 16, y - 9),
+            (x + 16, y - 9),
+            (x + 13, y - 14),
+            (x - 13, y - 14),
+        ];
+        c.poly(&top, BARK[2]);
+    });
+    layer(c, |c| c.stamp((x - 11, y - 19), goods, colors));
+}
+
+/// Opens the market in the middle of the city: a stout man with a red cap, and
+/// his scales.
+fn ezio(c: &mut Canvas, p: &Pose) {
+    rolled_sleeve(c, p, 1, BONE);
+    legs(c, p, NIGHT[1], 2, LEATHER);
+    work_clothes(c, p, 7, BONE, RED);
+    bearded_head(c, p, HAIR, RED);
+    layer(c, |c| rolled_sleeve(c, p, 0, BONE));
+    stall(
+        c,
+        [RED, BONE],
+        &[
+            ".....2................",
+            "..2222222.......444...",
+            "..1..1..1......45554..",
+            ".111.1.111....4555554.",
+            "..1..1..1.....3444443.",
+            "....111......333333333",
+        ],
+        &[INK, GOLD[0], GOLD[1], LEATHER[0], LEATHER[1], LEATHER[2]],
+    );
+    c.outline(INK);
+}
+
+/// Opens the same market near the south gate: a woman in green, with bread and
+/// apples for who leaves.
+fn livia(c: &mut Canvas, p: &Pose) {
+    rolled_sleeve(c, p, 1, LEAF);
+    legs(c, p, NIGHT[1], 2, LEATHER);
+    work_clothes(c, p, 5, LEAF, BONE);
+    tied_hair(c, p, CHESTNUT, GOLD);
+    layer(c, |c| rolled_sleeve(c, p, 0, LEAF));
+    stall(
+        c,
+        [LEAF, BONE],
+        &[
+            "...............22.....",
+            "..5555........2112....",
+            ".566665....22.111122..",
+            "56565665..2112.12112..",
+            "45555554..1111111111..",
+            ".444444...33333333333.",
+        ],
+        &[INK, RED[0], RED[1], BARK[0], GOLD[0], GOLD[1], GOLD[2]],
+    );
+    c.outline(INK);
+}
+
+/// Sells horses near the east gate: a red beard, a leather apron, and a
+/// horseshoe, a carrot and some hay in front of him.
+fn tullio(c: &mut Canvas, p: &Pose) {
+    rolled_sleeve(c, p, 1, TEAL);
+    legs(c, p, NIGHT[1], 2, LEATHER);
+    work_clothes(c, p, 6, TEAL, LEATHER);
+    bearded_head(c, p, CHESTNUT, BARK);
+    layer(c, |c| rolled_sleeve(c, p, 0, TEAL));
+    stall(
+        c,
+        [CHESTNUT, BONE],
+        &[
+            "...............55.....",
+            ".22..22......554455...",
+            ".11..22.3...54455545..",
+            ".11..22.3377.45554454.",
+            ".112.22.77777544554455",
+            "..1222..7777.455445544",
+        ],
+        &[
+            INK, STEEL[0], STEEL[1], LEAF[1], GOLD[1], GOLD[2], INK, FIRE[1],
+        ],
+    );
+    c.outline(INK);
+}
+
+/// Opens the black market: a wide hat, the face covered up to the eyes, and
+/// goods that are better not looked at twice.
+fn corvo(c: &mut Canvas, p: &Pose) {
+    rolled_sleeve(c, p, 1, DAMASK);
+    legs(c, p, NIGHT[0], 2, LEATHER);
+    work_clothes(c, p, 5, DAMASK, NIGHT);
+    let (x, y) = p.neck;
+    let hat = DARK_BARK;
+    layer(c, |c| {
+        c.stamp(
+            (x - 8, y - 16),
+            &[
+                "......11111......",
+                "....112222111....",
+                "...11223222111...",
+                "...11222222111...",
+                "...44444444441...",
+                "11222222222222111",
+                ".111111111111111.",
+                "...155666666651..",
+                "...155006660055..",
+                "...155006660055..",
+                "...8899999999988.",
+                "..88999999999988.",
+                "...889999999988..",
+                "....88899999988..",
+                ".....7788888877..",
+                "......77777777...",
+            ],
+            &[
+                INK, hat[0], hat[1], hat[2], GOLD[1], SKIN[0], SKIN[1], VIOLET[0], DAMASK[2],
+                VIOLET[1],
+            ],
+        );
+        if p.blinking() {
+            c.rect((x - 2, y - 8), 2, 1, SKIN[1]);
+            c.rect((x + 3, y - 8), 2, 1, SKIN[1]);
+        }
+    });
+    layer(c, |c| rolled_sleeve(c, p, 0, DAMASK));
+    stall(
+        c,
+        [DAMASK, NIGHT],
+        &[
+            "....33................",
+            "....11...........55...",
+            "...3113.........5665..",
+            "..311223.....2..5665..",
+            "..312223...22222.55...",
+            "...3333..1111111.44...",
+        ],
+        &[
+            INK, VIOLET[1], VIOLET[2], STEEL[0], GOLD[0], GOLD[1], GOLD[2],
+        ],
+    );
     c.outline(INK);
 }
 
@@ -1968,11 +2148,11 @@ fn equip(c: &mut Canvas, p: &Pose, kind: usize, tier: usize) {
             p,
             (x, y),
             angle,
-            [22, 0, 20, 30, 22, 18, 20, 19, 20][kind],
+            [22, 0, 20, 30, 22, 18, 20, 19, 20, 21][kind],
             if matches!(kind, 3 | 4) { FIRE } else { STEEL },
         );
     }
-    if p.f == 24 && matches!(kind, 0 | 3) {
+    if p.f == 24 && matches!(kind, 0 | 3 | 9) {
         let reach = if kind == 3 { 35 } else { 26 };
         c.poly(
             &[point(1, -2), point(reach, 0), point(1, 2)],
@@ -2143,6 +2323,16 @@ fn equip(c: &mut Canvas, p: &Pose, kind: usize, tier: usize) {
                 }
             }
             c.oval(point(-6, 0), 1, 1, LEATHER[1]);
+        }
+        // The wooden sword: two boards tied together, with a round tip.
+        9 => {
+            panel(&[(-4, -1), (5, -1), (5, 1), (-4, 1)], DARK_BARK[1]);
+            panel(&[(4, -2), (18, -2), (19, 0), (18, 2), (4, 2)], BARK[0]);
+            panel(&[(5, -2), (18, -2), (19, 0), (6, 0)], BARK[2]);
+            panel(&[(5, 0), (18, 0), (17, 1), (5, 1)], BARK[1]);
+            panel(&[(3, -4), (5, -4), (5, 4), (3, 4)], BARK[0]);
+            panel(&[(4, -4), (5, -4), (5, 3), (4, 3)], BARK[1]);
+            c.oval(point(4, 0), 1, 1, BONE[1]);
         }
         _ => unreachable!(),
     }

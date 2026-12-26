@@ -1,5 +1,5 @@
-//! Names over the heads of the other players, and of who looks like one, and a
-//! mark over the enemies that are after the player.
+//! Names over the heads of the other players, of who looks like one and over the
+//! sacks, and a mark over the enemies that are after the player.
 
 use bevy::prelude::*;
 
@@ -8,11 +8,14 @@ use crate::{
     actors::{ActorKind, Allegiance, Faction, Player, Stance, side_of, threat::Prey},
     combat::{damage::Dead, definition::Side},
     dungeons::masquerade::Guise,
+    items::sack::Sack,
     mounts::Riding,
     online::LocalPlayer,
 };
 
 const SIZE: f32 = 10.0;
+/// Pixels from the ground to the name of a sack.
+const SACK_RISE: f32 = 21.0;
 const NEUTRAL: Color = Color::srgb_u8(240, 226, 200);
 const FRIEND: Color = Color::srgb_u8(134, 226, 120);
 const OPPONENT: Color = Color::srgb_u8(255, 128, 112);
@@ -25,11 +28,18 @@ struct NameTag(Color, f32);
 #[derive(Component)]
 struct Danger;
 
+/// The text over a sack.
+#[derive(Component)]
+struct Named(Entity);
+
 pub struct NamesPlugin;
 
 impl Plugin for NamesPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (write_names, mark_hunters).in_set(DrawSet::Dress));
+        app.add_systems(
+            Update,
+            (write_names, mark_hunters, name_sacks).in_set(DrawSet::Dress),
+        );
     }
 }
 
@@ -124,6 +134,26 @@ fn mark_hunters(
                 .entity(enemy)
                 .with_child((Danger, line(&atlas, &zoom, "!", OPPONENT, rise)));
         }
+    }
+}
+
+/// Who left each sack, written again when the zoom changes.
+fn name_sacks(
+    mut commands: Commands,
+    atlas: Res<Atlas>,
+    zoom: Res<Zoom>,
+    sacks: Query<(Entity, &Sack, Option<&Named>)>,
+) {
+    for (entity, sack, old) in &sacks {
+        if old.is_some() && !zoom.is_changed() {
+            continue;
+        }
+        if let Some(Named(tag)) = old {
+            commands.entity(*tag).despawn();
+        }
+        let text = line(&atlas, &zoom, &sack.name, NEUTRAL, SACK_RISE);
+        let tag = commands.spawn((text, ChildOf(entity))).id();
+        commands.entity(entity).insert(Named(tag));
     }
 }
 

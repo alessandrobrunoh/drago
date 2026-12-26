@@ -13,6 +13,7 @@ pub mod inventory;
 pub mod item_card;
 pub mod lobby;
 pub mod login;
+pub mod market;
 pub mod menu;
 pub mod minimap;
 pub mod party;
@@ -54,7 +55,7 @@ impl Plugin for InterfacePlugin {
             stats::StatsPlugin,
             statuses::StatusesPlugin,
             inventory::InventoryPlugin,
-            crafting::CraftingPlugin,
+            (crafting::CraftingPlugin, market::MarketPlugin),
             settings::SettingsWindowPlugin,
             chat::ChatPlugin,
             party::PartyPlugin,
@@ -178,6 +179,19 @@ pub fn scroll(event: On<PointerScroll>, mut lists: Query<(&ComputedNode, &mut Sc
         };
         position.0.y = (position.0.y - event.y * step).clamp(0.0, end.max(0.0));
     }
+}
+
+/// "12.500 Gold", written like every large number in Italian.
+pub fn gold_text(gold: u64) -> String {
+    let digits = gold.to_string();
+    let mut text = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            text.push('.');
+        }
+        text.push(digit);
+    }
+    text + " Gold"
 }
 
 /// Changes a text only when needed, to avoid laying it out again.

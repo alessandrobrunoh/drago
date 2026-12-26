@@ -11,12 +11,15 @@ use drago_client::{
         fight::InCombat,
         spells::SpellId,
     },
+    config::START_GOLD,
+    gold::Gold,
     items::{
         catalog::{ItemId, Slot},
         chest::Chest,
-        drops::GroundItem,
         inventory::{Inventory, Item, Place, Signature, SpellKey},
+        sack::{AtSack, Fallen, Sack, SackContent, Taking},
     },
+    net::Controller,
     online::{ConnectionProblem, Entrance, ServerAddress, log_in},
     state::AppState,
     world::island::ISLAND,
@@ -24,7 +27,7 @@ use drago_client::{
 use drago_server::records::{Records, RecordsPlugin};
 
 use crate::{
-    network::{Network, Person, START, find},
+    network::{Network, START, find, only},
     postgres::Database,
     state, take_bow,
 };
@@ -39,15 +42,24 @@ fn serve(database: &Database) -> Network {
     })
 }
 
+/// The same with the city around the start.
+pub fn serve_in_city(database: &Database) -> Network {
+    let anywhere = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+    let records = Records::open(&database.url(), anywhere).expect("the database answers");
+    Network::in_city_with(|server| {
+        server.insert_resource(records).add_plugins(RecordsPlugin);
+    })
+}
+
 /// Closes the server like `Ctrl+C` does.
-fn close(mut net: Network) {
+pub fn close(mut net: Network) {
     net.server.world_mut().write_message(AppExit::Success);
     net.server.update();
 }
 
 fn ask(net: &mut Network, entrance: Entrance, name: &str, password: &str) -> usize {
     let http = net.server.world().resource::<Records>().http();
-    let mut person = Person::new();
+    let mut person = net.newcomer();
     let world = person.0.world_mut();
     let server = ServerAddress(format!("http://{http}"));
     log_in(
@@ -62,7 +74,7 @@ fn ask(net: &mut Network, entrance: Entrance, name: &str, password: &str) -> usi
     net.people.len() - 1
 }
 
-fn enter(net: &mut Network, entrance: Entrance, name: &str) -> usize {
+pub fn enter(net: &mut Network, entrance: Entrance, name: &str) -> usize {
     let person = ask(net, entrance, name, PASSWORD);
     net.until("the login ends in the world", |net| {
         net.people[person].me().is_some()
@@ -94,6 +106,30 @@ fn wound(net: &mut Network, id: u64, health: f32) {
     player.get_mut::<Health>().unwrap().current = health;
 }
 
+/// Puts a sack on the ground of the server.
+fn leave_sack(net: &mut Network, position: Vec2, gold: u64, items: Vec<Item>) {
+    let fallen = Fallen {
+        name: "Luca".to_owned(),
+        position,
+        gold,
+        items,
+    };
+    net.server.world_mut().spawn(fallen.into_bundle(100.0));
+}
+
+/// The person walks to the only sack in sight and looks inside.
+fn open_sack(net: &mut Network, person: usize) {
+    net.until("the sack is on the screen", |net| {
+        net.people[person].only::<Sack>().is_some()
+    });
+    let sack = net.people[person].only::<Sack>().unwrap();
+    net.people[person].order(PlayerCommand::OpenSack(sack));
+    net.until("the sack is open", |net| {
+        let me = net.people[person].me().unwrap();
+        net.people[person].get::<AtSack>(me).is_some()
+    });
+}
+
 #[test]
 fn everything_is_found_again_after_a_restart() {
     let database = Database::new();
@@ -103,9 +139,7 @@ fn everything_is_found_again_after_a_restart() {
 
     // Another weapon, another spell, a wound, an item found on the ground.
     let spot = START + Vec2::new(7.0, 3.0);
-    net.server
-        .world_mut()
-        .spawn((GroundItem(Item::new(ItemId::PlateHelmet)), Position(spot)));
+    leave_sack(&mut net, spot, 40, vec![Item::new(ItemId::PlateHelmet)]);
     net.people[anna].order(take_bow());
     for (slot, spell) in [
         (Slot::Helmet, SpellId::Purify),
@@ -125,19 +159,8 @@ fn everything_is_found_again_after_a_restart() {
             && inventory.spell(SpellKey::W, false) == Some(SpellId::ExplosiveArrows)
     });
     wound(&mut net, id, 500.0);
-    let world = net.server.world_mut();
-    let item = world
-        .query_filtered::<Entity, With<GroundItem>>()
-        .single(world)
-        .unwrap();
-    world
-        .entity_mut(item)
-        .insert(bevy_replicon::prelude::Replicated);
-    net.until("the item is on the screen", |net| {
-        net.people[anna].only::<GroundItem>().is_some()
-    });
-    let item = net.people[anna].only::<GroundItem>().unwrap();
-    net.people[anna].order(PlayerCommand::PickUp(item));
+    open_sack(&mut net, anna);
+    net.people[anna].order(PlayerCommand::Take(Taking::All));
     net.until("the item is in the bag", |net| {
         let (_, _, inventory) = own(net, anna);
         inventory
@@ -173,6 +196,52 @@ fn everything_is_found_again_after_a_restart() {
 }
 
 #[test]
+fn a_sack_is_still_there_after_a_restart() {
+    let database = Database::new();
+    let mut net = serve(&database);
+    let anna = enter(&mut net, Entrance::Register, "Anna");
+    let spot = START + Vec2::new(4.0, 0.0);
+    let items = vec![
+        Item::new(ItemId::PlateHelmet),
+        Item::stack(ItemId::LightWood, 12),
+    ];
+    leave_sack(&mut net, spot, 40, items);
+    open_sack(&mut net, anna);
+    // Half of it is taken before the end.
+    net.people[anna].order(PlayerCommand::Take(Taking::Gold));
+    net.people[anna].order(PlayerCommand::Take(Taking::Item(1)));
+    net.until("the wood is in the bag", |net| {
+        own(net, anna).2.count(ItemId::LightWood) == 12
+    });
+    close(net);
+
+    let mut net = serve(&database);
+    let sack = only::<Sack>(&mut net.server).expect("only one sack");
+    let content = net.server.world().get::<SackContent>(sack).unwrap();
+    let inside: Vec<ItemId> = content.items().map(|item| item.id).collect();
+    assert_eq!((content.gold(), inside), (0, vec![ItemId::PlateHelmet]));
+    assert!(content.left() < 100.0 && content.left() > 60.0);
+
+    let anna = enter(&mut net, Entrance::Login, "Anna");
+    assert_eq!(own(&mut net, anna).2.count(ItemId::LightWood), 12);
+    let me = net.people[anna].me().unwrap();
+    let gold = *net.people[anna].get::<Gold>(me).unwrap();
+    assert_eq!(gold, Gold(START_GOLD + 40));
+    open_sack(&mut net, anna);
+    net.people[anna].order(PlayerCommand::Take(Taking::All));
+    net.until("the sack is gone", |net| {
+        only::<Sack>(&mut net.server).is_none()
+    });
+    close(net);
+
+    // Empty, it does not come back.
+    let mut net = serve(&database);
+    assert!(only::<Sack>(&mut net.server).is_none());
+    let anna = enter(&mut net, Entrance::Login, "Anna");
+    assert_eq!(own(&mut net, anna).2.count(ItemId::PlateHelmet), 1);
+}
+
+#[test]
 fn who_was_here_before_the_horses_gets_one() {
     let database = Database::new();
     let mut net = serve(&database);
@@ -183,11 +252,15 @@ fn who_was_here_before_the_horses_gets_one() {
     database.execute("DELETE FROM item_log WHERE kind = 'horse'");
     database.execute(
         "ALTER TABLE items DROP COLUMN spells, DROP COLUMN quantity, DROP COLUMN created_by,
-         DROP COLUMN vault, DROP COLUMN vault_city,
+         DROP COLUMN vault, DROP COLUMN vault_city, DROP COLUMN sack, DROP COLUMN market_order,
+         DROP COLUMN collector, DROP COLUMN collect_market,
+         ALTER COLUMN owner SET NOT NULL,
          ADD CONSTRAINT items_check CHECK (num_nonnulls(bag, worn) = 1),
          ADD COLUMN choice smallint NOT NULL DEFAULT 0",
     );
     database.execute("ALTER TABLE items ALTER COLUMN choice DROP DEFAULT");
+    database.execute("ALTER TABLE characters DROP COLUMN gold");
+    database.execute("DROP TABLE sacks, gold_totals, market_orders, trades, last_addition");
     database.execute("DELETE FROM _sqlx_migrations WHERE version >= 2");
 
     let mut serials = Vec::new();
@@ -220,6 +293,44 @@ fn leaving_and_coming_back_without_a_restart() {
     });
     let anna = enter(&mut net, Entrance::Login, "Anna");
     assert_eq!(own(&mut net, anna).0, far);
+}
+
+#[test]
+fn who_dies_after_closing_the_game_loses_everything() {
+    let database = Database::new();
+    let mut net = serve(&database);
+    let anna = enter(&mut net, Entrance::Register, "Anna");
+    let id = net.people[anna].own_id();
+    let carried = own(&mut net, anna).2.items().count();
+    net.place(id, START + Vec2::Y * 20.0);
+    wound(&mut net, id, 500.0);
+    net.people.remove(anna);
+    net.until("the server notices", |net| {
+        net.on_server::<Controller>(id) == Some(Controller(None))
+    });
+    wound(&mut net, id, 0.0);
+    net.until("Anna is out of the world", |net| {
+        find(&mut net.server, id).is_none()
+    });
+    let inside = |net: &mut Network| {
+        let sack = only::<Sack>(&mut net.server).expect("one sack");
+        let content = net.server.world().get::<SackContent>(sack).unwrap();
+        content.items().count()
+    };
+    assert_eq!(inside(&mut net), carried);
+    close(net);
+
+    // Everything is in one place only, after a restart too.
+    let mut net = serve(&database);
+    assert_eq!(inside(&mut net), carried);
+    let anna = enter(&mut net, Entrance::Login, "Anna");
+    let (_, _, inventory) = own(&mut net, anna);
+    let left: Vec<_> = inventory.items().map(|(place, it)| (place, it.id)).collect();
+    let hand = Place::Equipped(Slot::Weapon);
+    assert_eq!(left, [(hand, ItemId::WoodenSword)]);
+    let me = net.people[anna].me().unwrap();
+    let gold = *net.people[anna].get::<Gold>(me).unwrap();
+    assert_eq!(gold, Gold(START_GOLD));
 }
 
 #[test]

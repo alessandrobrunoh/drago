@@ -1,44 +1,52 @@
-//! Items lying on the ground.
+//! What an enemy leaves when it dies, drawn from its card.
 
-use bevy::prelude::*;
-use serde::{Deserialize, Serialize};
+use bevy::math::Vec2;
+use drago_content::definition::Loot;
 
-use super::{catalog::ItemId, inventory::Item};
+use super::{inventory::Item, sack::Fallen};
 use crate::{
-    actors::Position,
-    config::{DROP_CHANCE, WOLF_CHANCE},
-    dungeons::Slot,
-    world::{
-        chunks::{ActiveChunks, ChunkChanged},
-        random::Rng,
-    },
+    actors::ActorKind,
+    gold::{GoldReason, Ledger},
+    world::random::Rng,
 };
 
-/// An item left by an enemy, until someone picks it up.
-#[derive(Component, Clone, Copy, Debug, Serialize, Deserialize)]
-pub struct GroundItem(pub Item);
-
-/// What a small enemy leaves: a piece of plate equipment, a frost wolf, both
-/// or, most of the time, nothing.
-pub fn loot(rng: &mut Rng) -> [Option<ItemId>; 2] {
-    let plate = (rng.unit() < DROP_CHANCE).then(|| rng.pick(&ItemId::PLATE));
-    let wolf = (rng.unit() < WOLF_CHANCE).then_some(ItemId::FrostWolf);
-    [plate, wolf]
+/// Everything that an enemy leaves this time. Often there is only Gold.
+pub fn loot(kind: ActorKind, rng: &mut Rng) -> (u64, Vec<Item>) {
+    let def = kind.def();
+    let gold = range(def.gold.least, def.gold.most, rng);
+    let items = def.loot.iter().filter_map(|loot| draw(loot, rng)).collect();
+    (gold.into(), items)
 }
 
-/// Items vanish together with their part of the map. Those in a dungeon stay
-/// until it closes.
-pub(super) fn remove_far_items(
-    mut commands: Commands,
-    mut changes: MessageReader<ChunkChanged>,
-    active: Res<ActiveChunks>,
-    items: Query<(Entity, &Position), With<GroundItem>>,
-) {
-    if changes.read().any(|change| !change.active) {
-        for (entity, position) in &items {
-            if !active.contains(position.0) && Slot::at(position.0).is_none() {
-                commands.entity(entity).despawn();
-            }
-        }
+fn draw(loot: &Loot, rng: &mut Rng) -> Option<Item> {
+    if rng.unit() * 100.0 >= loot.chance {
+        return None;
+    }
+    let mut item = Item::new(rng.pick(loot.items));
+    let count = range(loot.least.into(), loot.most.into(), rng);
+    item.count = u8::try_from(count).unwrap_or(loot.most);
+    Some(item)
+}
+
+/// A whole number, both ends included.
+fn range(least: u32, most: u32, rng: &mut Rng) -> u32 {
+    let options = most.saturating_sub(least) as usize + 1;
+    least + rng.below(options) as u32
+}
+
+/// The sack of an enemy, and the new Gold written down.
+pub(crate) fn sack_of(
+    kind: ActorKind,
+    position: Vec2,
+    rng: &mut Rng,
+    ledger: &mut Ledger,
+) -> Fallen {
+    let (gold, items) = loot(kind, rng);
+    ledger.count(GoldReason::Enemies, gold);
+    Fallen {
+        name: kind.def().name.to_owned(),
+        position,
+        gold,
+        items,
     }
 }

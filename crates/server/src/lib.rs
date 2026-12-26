@@ -8,8 +8,10 @@ use drago_rules::state::AppState;
 pub mod accounts;
 pub mod door;
 mod limits;
+mod market;
 pub mod people;
 pub mod records;
+mod sacks;
 pub mod storage;
 
 /// Lets one person enter with one character, once.

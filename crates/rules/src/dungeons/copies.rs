@@ -22,7 +22,12 @@ use crate::{
     config::{
         DUNGEON_ABANDONED, DUNGEON_END, PORTAL_DISTANCE, PORTAL_FADE, PORTAL_REST, PORTAL_SPACING,
     },
-    items::{chest::DungeonChest, drops::GroundItem},
+    gold::Ledger,
+    items::{
+        chest::DungeonChest,
+        drops::sack_of,
+        sack::{Fallen, SackContent},
+    },
     social::tell,
     state::AppState,
     world::{grid::Map, random::Rng},
@@ -192,18 +197,20 @@ pub(super) fn prepare(world: &mut World, dungeon: DungeonId) -> Option<Slot> {
 /// Takes away everything inside. The portal stays.
 fn clear(world: &mut World, slot: Slot) {
     let mut belongings = world.query::<(Entity, &Belongs, Option<&Fixture>)>();
-    let mut items = world.query_filtered::<(Entity, &Position), With<GroundItem>>();
-    let mut old: Vec<Entity> = belongings
+    let old: Vec<Entity> = belongings
         .iter(world)
         .filter(|(_, owner, fixture)| {
             owner.0 == slot && !matches!(fixture, Some(Fixture::Portal(_)))
         })
         .map(|(entity, ..)| entity)
         .collect();
-    let lost = items.iter(world).filter(|(_, at)| slot.contains(at.0));
-    old.extend(lost.map(|(entity, _)| entity));
     for entity in old {
         world.despawn(entity);
+    }
+    let mut sacks = world.query::<(&Position, &mut SackContent)>();
+    let lost = sacks.iter_mut(world).filter(|(at, _)| slot.contains(at.0));
+    for (_, mut content) in lost {
+        content.expire();
     }
 }
 
@@ -320,20 +327,23 @@ pub(super) fn count_enemies(mut dungeons: Query<&mut Dungeon>, enemies: Query<&B
     }
 }
 
-/// The boss is dead: the chest opens, and the end begins.
+/// The boss is dead: it leaves a sack, the chest opens, and the end begins.
 pub(super) fn celebrate(
     mut commands: Commands,
     mut deaths: MessageReader<Died>,
-    bosses: Query<&Boss>,
+    bosses: Query<(&Boss, &ActorKind, &Position)>,
     mut dungeons: Query<(Entity, &mut Dungeon)>,
     mut chests: Query<(&Belongs, &mut DungeonChest)>,
     people: Query<(Entity, &Inside)>,
     mut rng: ResMut<Rng>,
+    mut ledger: ResMut<Ledger>,
+    mut sacks: MessageWriter<Fallen>,
 ) {
     for death in deaths.read() {
-        let Ok(&Boss { slot, .. }) = bosses.get(death.0) else {
+        let Ok((&Boss { slot, .. }, kind, position)) = bosses.get(death.0) else {
             continue;
         };
+        sacks.write(sack_of(*kind, position.0, &mut rng, &mut ledger));
         commands.entity(death.0).insert(Corpse::lasting(BOSS_BODY));
         for (entity, mut dungeon) in &mut dungeons {
             if dungeon.slot == slot {
@@ -375,7 +385,7 @@ pub(super) fn close(
     portals: Query<(Entity, &Fixture)>,
     people: Query<(Entity, &Inside)>,
     belongings: Query<(Entity, &Belongs)>,
-    items: Query<(Entity, &Position), With<GroundItem>>,
+    mut sacks: Query<(&Position, &mut SackContent)>,
     mut vacancies: ResMut<Vacancies>,
 ) {
     let seconds = time.delta_secs();
@@ -414,8 +424,9 @@ pub(super) fn close(
             // The portal may have been removed a moment ago.
             commands.entity(thing).try_despawn();
         }
-        for (item, _) in items.iter().filter(|(_, at)| slot.contains(at.0)) {
-            commands.entity(item).despawn();
+        // Nobody can go back for what is left inside.
+        for (_, mut content) in sacks.iter_mut().filter(|(at, _)| slot.contains(at.0)) {
+            content.expire();
         }
         commands.entity(entity).despawn();
         vacancies.0[slot.index()] = Some(PORTAL_REST);

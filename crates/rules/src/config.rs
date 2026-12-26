@@ -40,10 +40,6 @@ pub const DRAGON_PAUSE: f32 = 1.5;
 
 /// Seconds before a defeated camp can fill up again.
 pub const CAMP_RESPAWN: f32 = 90.0;
-/// Chance that a small enemy drops a piece of plate equipment.
-pub const DROP_CHANCE: f32 = 0.15;
-/// Chance that a small enemy drops a frost wolf, whatever else it drops.
-pub const WOLF_CHANCE: f32 = 0.01;
 /// Chance that the dragon's chest also holds a cub of Vharok.
 pub const CUB_CHANCE: f32 = 0.1;
 
@@ -119,11 +115,28 @@ pub const VAULT_SLOTS: usize = 48;
 pub const CHEST_SLOTS: usize = 6;
 /// Dragon scales in the chest after each victory: enough for one spear.
 pub const SCALES: u8 = 5;
-/// Distance at which the player can use a chest, talk, gather or pick up an
-/// item.
+/// Gold of a new character. The database knows this number too.
+pub const START_GOLD: u64 = 1000;
+/// Seconds before a sack on the ground disappears with what is inside.
+pub const SACK_TIME: f32 = 180.0;
+/// Distance at which the player can use a chest or a sack, talk or gather.
 pub const REACH: f32 = 1.8;
 /// Walking farther than this from a chest or from a crafter closes the window.
 pub const WALK_AWAY: f32 = 4.0;
+
+/// Highest price of one piece in a market.
+pub const HIGHEST_PRICE: u32 = 1_000_000;
+/// Pieces of a material in one order, at most.
+pub const ORDER_PIECES: u16 = 999;
+/// Orders and things to collect that a person can have in each market.
+pub const ORDER_PLACES: usize = 20;
+/// Real days after which an order ends.
+pub const ORDER_DAYS: u64 = 30;
+/// Percentage of a sale asked by a merchant in the middle of the city. It goes
+/// down to zero at its border.
+pub const MERCHANT_FEE: f32 = 2.0;
+/// Requests to a market that a person can make each second.
+pub const MARKET_REQUESTS: usize = 10;
 
 /// Radius of the city around the starting point. Inside nobody can be hurt.
 pub const CITY_RADIUS: f32 = 20.0;

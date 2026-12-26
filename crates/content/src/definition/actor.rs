@@ -1,7 +1,7 @@
 use bevy::prelude::Component;
 use serde::{Deserialize, Serialize};
 
-use super::{AttackDef, Control, Stats};
+use super::{AttackDef, Control, GoldRange, Loot, Stats};
 use crate::SpellId;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,6 +24,9 @@ pub struct ActorDef {
     pub faction: Faction,
     /// Spells in order of preference. The player's depend on the equipment.
     pub spells: &'static [SpellId],
+    /// What an enemy leaves when it dies.
+    pub gold: GoldRange,
+    pub loot: &'static [Loot],
 }
 
 impl ActorDef {
@@ -35,6 +38,8 @@ impl ActorDef {
         radius: 0.35,
         faction: Faction::Player,
         spells: &[],
+        gold: GoldRange::NONE,
+        loot: &[],
     };
 
     pub(crate) const ENEMY: Self = Self {
@@ -54,6 +59,12 @@ impl ActorDef {
         );
         if let Some(attack) = &self.attack {
             attack.check();
+        }
+        self.gold.check();
+        let mut index = 0;
+        while index < self.loot.len() {
+            self.loot[index].check();
+            index += 1;
         }
     }
 }

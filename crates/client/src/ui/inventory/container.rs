@@ -6,12 +6,14 @@ use bevy::{picking::hover::HoverMap, prelude::*};
 
 use super::{
     ItemSlot,
+    sack::SackSlot,
     view::{BAG_COLUMNS, GAP, SLOT_SIZE, View, grid},
 };
 use crate::{
     items::{
         chest::Chest,
         inventory::{Inventory, Item, Place},
+        sack::AtSack,
         vault::AtVault,
     },
     online::LocalPlayer,
@@ -21,7 +23,7 @@ use crate::{
 };
 
 /// Rows that can be seen at once. The half one says that there are others.
-const ROWS: f32 = 5.5;
+pub(super) const ROWS: f32 = 5.5;
 /// Width of the window of the inventory and of the space beside it.
 const INVENTORY_WIDTH: f32 = 430.0;
 
@@ -91,20 +93,30 @@ pub(super) fn describe(
     hovered: Res<HoverMap>,
     buttons: Res<ButtonInput<MouseButton>>,
     slots: Query<&ItemSlot>,
-    player: Single<(&Inventory, Has<AtVault>), With<LocalPlayer>>,
-    mut shown: Local<Option<(Place, Item)>>,
+    sack_slots: Query<&SackSlot>,
+    player: Single<(&Inventory, Has<AtVault>, Option<&AtSack>), With<LocalPlayer>>,
+    // Whether the item is in the inventory.
+    mut shown: Local<Option<(bool, Item)>>,
     drawn: Query<Entity, With<Tip>>,
 ) {
-    let (inventory, is_at_vault) = *player;
+    let (inventory, is_at_vault, sack) = *player;
     // Whoever drags an item looks at where to put it.
-    let is_reading = is_at_vault && !buttons.pressed(MouseButton::Left);
-    let place = hovered
+    let is_reading = (is_at_vault || sack.is_some()) && !buttons.pressed(MouseButton::Left);
+    let own = |entity| {
+        let place = slots.get(entity).ok()?.0;
+        let item = inventory.get(place, &Chest::default())?;
+        Some((!place.is_in_vault(), item))
+    };
+    let found = |entity| {
+        let number = sack_slots.get(entity).ok()?.0;
+        let kept = sack?.items.iter().find(|kept| kept.number == number)?;
+        Some((false, kept.item))
+    };
+    let wanted = hovered
         .values()
         .flat_map(|entities| entities.keys())
-        .find_map(|entity| slots.get(*entity).ok())
-        .map(|slot| slot.0)
+        .find_map(|entity| own(*entity).or_else(|| found(*entity)))
         .filter(|_| is_reading);
-    let wanted = place.and_then(|place| Some((place, inventory.get(place, &Chest::default())?)));
     if *shown == wanted {
         return;
     }
@@ -112,11 +124,11 @@ pub(super) fn describe(
     for entity in &drawn {
         commands.entity(entity).despawn();
     }
-    let Some((place, item)) = wanted else {
+    let Some((is_in_inventory, item)) = wanted else {
         return;
     };
     let mut node = window_place();
-    if !place.is_in_vault()
+    if is_in_inventory
         && let Val::Px(right) = node.right
     {
         node.right = px(right + INVENTORY_WIDTH);

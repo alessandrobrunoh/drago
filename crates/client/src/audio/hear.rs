@@ -17,12 +17,14 @@ use crate::{
         spells::{SpellId, StatusId},
     },
     dungeons::{Arriving, Fixture, masquerade::Gaze},
+    gold::Gold,
     input::Notice,
     items::{
         catalog::{ItemId, Source},
         chest::{AtChest, Chest, DungeonChest},
         crafting::AtCrafter,
         inventory::{Held, Inventory},
+        sack::AtSack,
         vault::AtVault,
     },
     mounts::Riding,
@@ -585,16 +587,25 @@ pub(super) fn bag_sound(
     }
 }
 
+type Owner = (
+    Ref<'static, Inventory>,
+    Ref<'static, Gold>,
+    Option<&'static AtCrafter>,
+    Has<AtChest>,
+    Has<AtSack>,
+);
+
 pub(super) fn hear_interface(
     mut speaker: ResMut<Speaker>,
     mut pressed: MessageReader<Pressed>,
     mut notices: MessageReader<Notice>,
-    player: Query<(Ref<Inventory>, Has<AtCrafter>, Has<AtChest>), With<LocalPlayer>>,
+    player: Query<Owner, With<LocalPlayer>>,
     at_vault: Query<(), (With<LocalPlayer>, With<AtVault>)>,
     window: Res<InventoryWindow>,
     settings: Res<SettingsWindow>,
     mut were_open: Local<(bool, bool)>,
-    mut owned: Local<Option<Inventory>>,
+    mut was_at_sack: Local<bool>,
+    mut owned: Local<Option<(Inventory, Gold)>>,
 ) {
     if pressed.read().count() > 0 {
         speaker.play(Sound::Button, 0.6);
@@ -603,14 +614,27 @@ pub(super) fn hear_interface(
         speaker.play(Sound::Error, 0.45);
     }
     match player.single() {
-        Ok((inventory, is_at_crafter, is_at_chest)) => {
+        Ok((inventory, gold, at, is_at_chest, is_at_sack)) => {
+            let is_at_crafter = at.is_some_and(|at| at.0.def().is_crafter());
+            let is_at_market = at.is_some_and(|at| at.0.def().opens.is_some());
             // Whoever has just entered the world got nothing new.
-            if (inventory.is_changed() || owned.is_none())
-                && let Some(before) = owned.replace(Inventory::clone(&inventory))
-                && let Some(sound) = bag_sound(&before, &inventory, is_at_crafter, is_at_chest)
-            {
-                speaker.play(sound, 0.7);
+            let is_new = inventory.is_changed() || gold.is_changed() || owned.is_none();
+            let now = (Inventory::clone(&inventory), *gold);
+            if is_new && let Some((bag, coins)) = owned.replace(now) {
+                if *gold > coins {
+                    speaker.play(Sound::Coins, 0.7);
+                }
+                let by_hand = is_at_chest || is_at_sack || is_at_market;
+                if bag != *inventory
+                    && let Some(sound) = bag_sound(&bag, &inventory, is_at_crafter, by_hand)
+                {
+                    speaker.play(sound, 0.7);
+                }
             }
+            if is_at_sack && !*was_at_sack {
+                speaker.play(Sound::Sack, 0.7);
+            }
+            *was_at_sack = is_at_sack;
         }
         Err(_) => *owned = None,
     }

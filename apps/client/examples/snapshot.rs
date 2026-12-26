@@ -40,12 +40,14 @@ use drago_client::{
         spells::{SpellId, StatusId},
         status::{Giver, Statuses},
     },
-    config::{CITY_RADIUS, MAP_SEED, WORLD_SIZE},
+    config::{CITY_RADIUS, MAP_SEED, SACK_TIME, WORLD_SIZE},
+    gold::Gold,
     input::{Aiming, Pointer},
     items::{
         catalog::{ItemId, NpcId, Slot, Source},
         chest::Chest,
         inventory::{Inventory, Item, Place},
+        sack::Fallen,
     },
     mounts::{Parked, Riding},
     net::{Controller, Online},
@@ -446,10 +448,30 @@ const SCENES: &[Scene] = &[
         wait: 0.5,
     },
     Scene {
-        name: "dragon",
+        name: "sack",
         prepare: |world| {
             world.resource_mut::<StatsWindow>().is_open = false;
-            world.resource_mut::<InventoryWindow>().is_open = false;
+            let mut inventory = world.resource_mut::<InventoryWindow>();
+            inventory.is_open = false;
+            inventory.selected = None;
+            let position = player_position(world) + Vec2::new(1.0, 0.3);
+            let mut items = vec![Item::stack(ItemId::LightWood, 40)];
+            items.extend(ItemId::PLATE.map(Item::new));
+            let fallen = Fallen {
+                name: "Luca".to_owned(),
+                position,
+                gold: 120,
+                items,
+            };
+            let sack = world.spawn(fallen.into_bundle(SACK_TIME)).id();
+            world.write_message(PlayerCommand::OpenSack(sack));
+        },
+        wait: 1.0,
+    },
+    Scene {
+        name: "dragon",
+        prepare: |world| {
+            world.write_message(PlayerCommand::CloseSack);
             equip(world, ItemId::DragonSpear);
             let center = world.resource::<Map>().arena.center;
             place_player(world, center + Vec2::new(4.0, 2.5));
@@ -766,6 +788,7 @@ fn start_battle(world: &mut World) {
             position: spot,
             health: Some(1000.0 - index as f32 * 90.0),
             inventory: Inventory::default(),
+            gold: Gold::default(),
         };
         world.spawn((player.into_bundle(), team, Shielded));
         lines.push(Standing {

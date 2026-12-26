@@ -3,8 +3,8 @@
 use bevy::prelude::*;
 
 use super::{
-    CallBar, CallFill, CallText, DeathScreen, DeathTime, DragonBar, DragonName, DragonReturn,
-    FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime,
+    CallBar, CallFill, CallText, DeathLoss, DeathScreen, DeathTime, DragonBar, DragonName,
+    DragonReturn, FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime,
     NEWS_TIME, NOTICE_TIME, NoticeText, SpellBlock, SpellIcon, SpellShade, SpellSlot, SpellTime,
     ZoneHint, ZoneName,
 };
@@ -14,6 +14,7 @@ use crate::{
         dragon::{Dragon, DragonPhase, DragonState},
         player::Respawning,
     },
+    battle::Team,
     combat::{
         cast::{self, Cooldowns, Refusal},
         damage::{Dead, Health, Shielded},
@@ -22,7 +23,7 @@ use crate::{
         shove::Shove,
         status::{Statuses, id_of},
     },
-    config::{COMBAT_TIME, DRAGON_RESPAWN},
+    config::{COMBAT_TIME, DRAGON_RESPAWN, SACK_TIME},
     dungeons::{Boss, Closing, Dungeon, Slot, Using},
     input::{Aiming, Notice},
     items::inventory::{Inventory, SpellKey},
@@ -365,13 +366,22 @@ pub(super) fn update_notice(
 }
 
 pub(super) fn update_death(
-    player: Single<Option<&Respawning>, With<LocalPlayer>>,
+    player: Single<(Option<&Respawning>, Has<Team>), With<LocalPlayer>>,
     mut screen: Single<&mut Visibility, With<DeathScreen>>,
     mut text: Single<&mut Text, With<DeathTime>>,
+    mut loss: Single<&mut Text, (With<DeathLoss>, Without<DeathTime>)>,
 ) {
-    screen.set_if_neq(shown(player.is_some()));
-    if let Some(waiting) = *player {
+    let (waiting, is_in_battle) = *player;
+    screen.set_if_neq(shown(waiting.is_some()));
+    if let Some(waiting) = waiting {
         let left = waiting.0.max(0.0).ceil();
         set_text(&mut text, format!("Ti risvegli tra {left:.0}"));
+        let lost = if is_in_battle {
+            String::new()
+        } else {
+            let minutes = SACK_TIME / 60.0;
+            format!("Ciò che portavi resta a terra per {minutes:.0} minuti")
+        };
+        set_text(&mut loss, lost);
     }
 }

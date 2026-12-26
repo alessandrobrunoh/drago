@@ -131,8 +131,8 @@ Windows: "Ulteriori informazioni", poi "Esegui comunque".
 | R, D, F | Spell di elmo, armatura e scarpe |
 | A | Chiama la cavalcatura e sale in sella. Premuto di nuovo, scende |
 | Clic sinistro sulla propria cavalcatura a terra | Risale in sella in un secondo, finché si è nel suo cerchio. Un'icona sopra l'animale lo ricorda; è grigia quando non si può salire |
-| Clic sinistro | Apre la cassa, raccoglie un oggetto, lancia la spell in mira |
-| Clic sinistro su un artigiano o sul Deposito | Si avvicina e apre la sua finestra. Vale anche il destro |
+| Clic sinistro | Apre la cassa o una sacchetta, lancia la spell in mira |
+| Clic sinistro su un artigiano, un mercante o sul Deposito | Si avvicina e apre la sua finestra. Vale anche il destro |
 | Clic sinistro su un albero o un masso | Si avvicina e raccoglie, finché ci sono pezzi. Camminare o lanciare una spell interrompe |
 | Rotella, o due dita sul trackpad | Avvicina e allontana la telecamera |
 | S | Si ferma e annulla il lancio |
@@ -169,6 +169,23 @@ Vicino al centro della città c'è il Deposito, una cassa con 48 posti dove ognu
 trova solo i propri oggetti. Ciò che è lì resta anche dopo la morte. Con il clic
 destro un oggetto passa dalla borsa al Deposito e viceversa, e "Deposita materiali"
 svuota la borsa dai materiali.
+
+I nemici lasciano a terra una sacchetta con Gold e oggetti. Resta 3 minuti, e chi
+arriva prima prende: con il clic destro un oggetto alla volta, o tutto insieme con
+"Prendi tutto". I Gold sono la valuta del gioco: un personaggio nuovo ne ha 1000, e
+si leggono nell'inventario.
+
+Chi muore fuori dalla città lascia a terra tutto ciò che porta, cavalcatura compresa, e
+chiunque può prenderlo. Conserva i Gold e ciò che è nel Deposito. Dopo 3 secondi torna in
+città, e se non ha armi riceve una Spada di legno. Tullio, vicino alla porta est, vende
+cavalli a 200 Gold. Nelle battaglie sull'isola non si perde niente.
+
+Online i giocatori comprano e vendono nei due mercati della città. Ezio, al centro, e
+Livia, vicino alla porta sud, aprono il Mercato; Corvo, a ovest, il Mercato nero. Si
+compra e si vende subito al prezzo che c'è, oppure si mette un ordine e si aspetta: vale
+30 giorni, anche mentre non si gioca. Ciò che arriva da un ordine si prende nella scheda
+"Ritiri". Chi vende paga una fee, più bassa lontano dal centro, e la finestra mostra
+sempre quanto riceverà.
 
 Sulle alture si sale dalle scale. Le pareti fermano chi cammina e i colpi
 ravvicinati, non frecce e magie.
@@ -226,7 +243,8 @@ oggetti e raccolta sono in [docs/designs/city.md](docs/designs/city.md).
 | `crates/content/src/items` | Gli oggetti, un file ciascuno con i suoi tre tier e la ricetta |
 | `crates/content/src/items/materials` | Ciò che serve per creare |
 | `crates/content/src/items/tools` | Gli attrezzi per raccogliere |
-| `crates/content/src/npcs` | Nome e mestiere degli artigiani |
+| `crates/content/src/npcs` | Nome e mestiere di artigiani, mercanti e stalliere, con i prezzi fissi |
+| `crates/content/src/markets` | I mercati, con le loro fee |
 | `crates/content/src/actors` | Statistiche, attacco automatico e spell di giocatore, nemici e drago |
 | `crates/rules/src/config.rs` | Mappa, tempi della ricomparsa, probabilità, limiti, tempi della raccolta, valori delle battaglie |
 | `crates/rules/src/world/city.rs` | Forma della città, posizione di porte, edifici e artigiani |
@@ -269,14 +287,14 @@ gruppo. Con `like` un tier copia dal primo tutto ciò che non scrive.
 
 1.  Crea il file nella cartella giusta e la sua riga `pub mod` nel `mod.rs`
     accanto. Gli attributi sono `#[item]`, `#[material]`, `#[tool]`, `#[spell]`,
-    `#[buff]`, `#[debuff]`, `#[enemy]`, `#[player]` e `#[npc]`.
+    `#[buff]`, `#[debuff]`, `#[enemy]`, `#[player]`, `#[npc]` e `#[market]`.
 2.  Compila: gli errori dicono che cosa manca, per esempio il suono di una spell
     o un'immagine. Le immagini si aggiungono in `tools/atlas`, con il nome della
     struct.
 3.  Decidi dove compare. Un nemico va nei gruppi di
-    `crates/rules/src/world/generate.rs`; un oggetto in `ItemId::PIECES` o
-    `ItemId::PLATE`, in `crates/content/src/items/mod.rs`. Se ha una ricetta è già
-    nel menu degli artigiani.
+    `crates/rules/src/world/generate.rs`; un oggetto nel `loot` di un nemico, o in
+    `ItemId::PIECES`, in `crates/content/src/items/mod.rs`, per la cassa. Se ha una
+    ricetta è già nel menu degli artigiani.
 4.  Aggiungi la `key` di un oggetto all'elenco di `crates/content/tests/published.rs`.
 
 **Ricette.** `recipe` si scrive sul primo tier, e `like` la copia sugli altri. `Wood`,

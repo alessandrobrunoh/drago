@@ -73,7 +73,7 @@ pub(super) fn answer_requests(
     }
 }
 
-pub(super) fn find(
+pub(crate) fn find(
     world: &mut World,
     is_right: impl Fn(&Player, &Controller) -> bool,
 ) -> Option<Entity> {

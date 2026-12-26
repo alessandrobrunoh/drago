@@ -18,6 +18,8 @@ use drago_macros::enemy;
     speed = 3.7,
     attack = melee(Physical, 22.0, 1.0),
     spells = [FuriousBlade, Cleave, Adrenaline, Thrust],
+    gold = between(8, 14),
+    loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
 )]
 pub struct MaskedBlade {}
 
@@ -34,6 +36,8 @@ pub struct MaskedBlade {}
     speed = 3.4,
     attack = melee(Physical, 17.0, 1.2),
     spells = [StoneSkin, Stomp, Charge, HeavyBlow],
+    gold = between(8, 14),
+    loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
 )]
 pub struct MaskedGuard {}
 
@@ -48,6 +52,8 @@ pub struct MaskedGuard {}
     speed = 3.6,
     attack = arrows(19.0, 1.0, 8.0),
     spells = [SkyArrow, QuickHand, TripleArrow, PiercingArrow],
+    gold = between(8, 14),
+    loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
 )]
 pub struct MaskedArcher {}
 
@@ -63,6 +69,8 @@ pub struct MaskedArcher {}
     speed = 3.5,
     attack = bolts(17.0, 1.1, 7.0, Fire),
     spells = [Meteor, FireTongue, FirePool, Fireball],
+    gold = between(8, 14),
+    loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
 )]
 pub struct MaskedMage {}
 
@@ -79,6 +87,8 @@ pub struct MaskedMage {}
     speed = 3.6,
     attack = bolts(14.0, 1.1, 7.0, Light),
     spells = [HolyShield, HolyCircle, HolyTouch, Light],
+    gold = between(8, 14),
+    loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
 )]
 pub struct MaskedHealer {}
 
@@ -103,10 +113,13 @@ pub struct MaskedHealer {}
     ],
     radius = 0.45,
     spells = [VainCurse, MirrorCut],
+    gold = between(120, 200),
+    loot = [any_of(PIECES, 50.0)],
 )]
 pub struct Faceless {}
 
-/// The second face that the Faceless steals: weak, and it does not last.
+/// The second face that the Faceless steals: weak, and it does not last. Called
+/// during the fight, it leaves nothing.
 #[enemy(
     key = "reflection",
     name = "Riflesso",

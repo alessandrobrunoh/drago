@@ -8,7 +8,8 @@ use bevy::{
 };
 
 use super::{
-    BUFF, EDGE, GOLD, GREEN, INK, MUTED, SLOT, TEXT, inventory, label, settings::SettingsWindow,
+    BUFF, EDGE, GOLD, GREEN, INK, MUTED, SLOT, TEXT, inventory, label, market::MarketWindow,
+    settings::SettingsWindow,
 };
 use crate::{
     battle::Queued,
@@ -36,9 +37,10 @@ pub struct Chat {
     lines: VecDeque<(ChatLine, f32)>,
 }
 
-/// Condition of whatever else reads the keyboard.
-pub fn is_not_writing(chat: Res<Chat>) -> bool {
-    !chat.is_open
+/// Condition of whatever else reads the keyboard. The market has fields to write
+/// in too.
+pub fn is_not_writing(chat: Res<Chat>, market: Res<MarketWindow>) -> bool {
+    !chat.is_open && !market.is_writing()
 }
 
 #[derive(Component)]
@@ -68,15 +70,20 @@ fn forget(mut chat: ResMut<Chat>) {
     *chat = Chat::default();
 }
 
-fn write(
+pub(super) fn write(
     mut keys: MessageReader<KeyboardInput>,
     held: Res<ButtonInput<KeyCode>>,
     online: Option<Res<Online>>,
     settings: Res<SettingsWindow>,
+    market: Res<MarketWindow>,
     waiting: Query<(), (With<LocalPlayer>, With<Queued>)>,
     mut chat: ResMut<Chat>,
     mut commands: MessageWriter<SocialCommand>,
 ) {
+    if market.is_writing() {
+        keys.clear();
+        return;
+    }
     if online.is_none() || !waiting.is_empty() {
         keys.clear();
         // The room of the battles covers what one would be writing.

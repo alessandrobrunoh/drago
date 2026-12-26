@@ -22,7 +22,7 @@ struct Family {
     is_component: bool,
 }
 
-const FAMILIES: [Family; 7] = [
+const FAMILIES: [Family; 8] = [
     Family {
         folder: "spells",
         id: "SpellId",
@@ -49,6 +49,13 @@ const FAMILIES: [Family; 7] = [
         id: "NpcId",
         def: "NpcDef",
         attributes: &["npc"],
+        is_component: false,
+    },
+    Family {
+        folder: "markets",
+        id: "MarketId",
+        def: "MarketDef",
+        attributes: &["market"],
         is_component: false,
     },
     Family {

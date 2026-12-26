@@ -34,3 +34,4 @@ pub mod thorn;
 pub mod war_bell;
 pub mod wheel_axe;
 pub mod winter_mirror;
+pub mod wooden_sword;

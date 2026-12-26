@@ -13,8 +13,11 @@
 //! * `like` takes from another item everything that is not written;
 //! * `source`, `gathers` and `recipe` know `Wood`, `Stone` and `Ore` as sources
 //!   of materials. Any other name in a recipe is an item;
-//! * `map` holds the name of a map, `boss` that of a character, and `mobs` pairs
-//!   like `('g', Goblin)`.
+//! * `map` holds the name of a map, `boss` that of a character, `opens` that of a
+//!   market, and `mobs` pairs like `('g', Goblin)`;
+//! * `sells` holds pairs like `(Horse, 200)`, an item with its price;
+//! * `loot` holds `drop(item, chance)` and `any_of(GROUP, chance)`, both with an
+//!   optional `.times(least, most)`.
 
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;
@@ -113,7 +116,19 @@ pub fn npc(fields: TokenStream, body: TokenStream) -> TokenStream {
     let family = Family {
         def: "NpcDef",
         base: "PLAIN",
-        required: &["name", "trade", "is_free"],
+        required: &["name", "trade"],
+        has_stats: false,
+    };
+    entry(&family, fields, body)
+}
+
+/// A list of things that people sell to each other: see `MarketDef`.
+#[proc_macro_attribute]
+pub fn market(fields: TokenStream, body: TokenStream) -> TokenStream {
+    let family = Family {
+        def: "MarketDef",
+        base: "PLAIN",
+        required: &["name", "fee", "order_fee"],
         has_stats: false,
     };
     entry(&family, fields, body)
@@ -339,8 +354,17 @@ fn value(field: &MetaNameValue, fields: &Fields) -> Result<Tokens> {
     if field.path.is_ident("boss") {
         return Ok(quote!(crate::ActorKind::#value));
     }
+    if field.path.is_ident("opens") {
+        return Ok(quote!(Some(crate::MarketId::#value)));
+    }
     if field.path.is_ident("mobs") {
         return mobs(value);
+    }
+    if field.path.is_ident("sells") {
+        return sells(value);
+    }
+    if field.path.is_ident("loot") {
+        return loot(value);
     }
     if !field.path.is_ident("spells") {
         return Ok(quote!(#value));
@@ -430,6 +454,73 @@ fn mobs(value: &Expr) -> Result<Tokens> {
         })
         .collect::<Result<Vec<_>>>()?;
     Ok(quote!(&[#(#mobs),*]))
+}
+
+/// `[(Horse, 200)]` with the names as entries of `ItemId`.
+fn sells(value: &Expr) -> Result<Tokens> {
+    let wrong = |at: &Expr| Error::new_spanned(at, "expected a list like `[(Horse, 200)]`");
+    let Expr::Array(list) = value else {
+        return Err(wrong(value));
+    };
+    let goods = list
+        .elems
+        .iter()
+        .map(|good| {
+            let Expr::Tuple(pair) = good else {
+                return Err(wrong(good));
+            };
+            let (Some(Expr::Path(item)), Some(price), 2) =
+                (pair.elems.first(), pair.elems.last(), pair.elems.len())
+            else {
+                return Err(wrong(good));
+            };
+            Ok(quote!((crate::ItemId::#item, #price)))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok(quote!(&[#(#goods),*]))
+}
+
+/// `[drop(Horse, 1.0), any_of(PLATE, 15.0)]` as a list of `Loot`.
+fn loot(value: &Expr) -> Result<Tokens> {
+    let Expr::Array(list) = value else {
+        return Err(Error::new_spanned(value, "expected a list of `drop`"));
+    };
+    let drops = list.elems.iter().map(drop_of).collect::<Result<Vec<_>>>()?;
+    Ok(quote!(&[#(#drops),*]))
+}
+
+fn drop_of(value: &Expr) -> Result<Tokens> {
+    let wrong = || {
+        Error::new_spanned(
+            value,
+            "expected `drop(item, chance)` or `any_of(GROUP, chance)`, with or without \
+             `.times(least, most)`",
+        )
+    };
+    match value {
+        Expr::MethodCall(call) => {
+            let (drop, method, values) = (drop_of(&call.receiver)?, &call.method, &call.args);
+            Ok(quote!(#drop.#method(#values)))
+        }
+        Expr::Call(call) => {
+            let (Expr::Path(kind), Some(Expr::Path(what)), Some(chance), 2) = (
+                &*call.func,
+                call.args.first(),
+                call.args.last(),
+                call.args.len(),
+            ) else {
+                return Err(wrong());
+            };
+            if kind.path.is_ident("drop") {
+                Ok(quote!(any_of(&[crate::ItemId::#what], #chance)))
+            } else if kind.path.is_ident("any_of") {
+                Ok(quote!(any_of(&crate::ItemId::#what, #chance)))
+            } else {
+                Err(wrong())
+            }
+        }
+        _ => Err(wrong()),
+    }
 }
 
 /// Names of structs as entries of `SpellId`.
