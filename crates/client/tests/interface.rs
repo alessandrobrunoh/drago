@@ -31,7 +31,10 @@ use drago_client::{
     ClientPlugin, RulesPlugin,
     actors::{ActorKind, Facing, Player, Position, player::Order, threat::Prey},
     battle::{Battle, Lobby, Phase, Queued, Score, Seat, Standing, Standings, Team},
-    combat::{attack::AutoAttack, cast::Cooldowns, fight::InCombat, mana::Mana, spells::SpellId},
+    combat::{
+        attack::AutoAttack, cast::Cooldowns, damage::Dead, fight::InCombat, mana::Mana,
+        spells::SpellId,
+    },
     config::{MOUNT_RANGE, SCALES, START_GOLD, TICKS_PER_SECOND},
     gold::{Gold, Ledger},
     input::Aiming,
@@ -1628,9 +1631,12 @@ fn a_horse_is_bought_with_the_mouse() {
 fn who_falls_is_told_where_everything_is() {
     let mut game = start_playing();
     let player = game.player();
+    // Dead for good, not only knocked out.
+    game.set(player, Dead);
     game.set_health(player, 0.0);
     game.steps(5);
-    assert!(game.shows("Ti risvegli tra") && game.shows("resta a terra per 3 minuti"));
+    assert!(game.shows("Sei morto") && game.shows("resta a terra per 3 minuti"));
+    assert!(game.shows("Rinasci"));
 }
 
 #[test]

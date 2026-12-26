@@ -17,6 +17,7 @@ use crate::{
         damage::{Dead, Shielded},
         definition::{Side, SpellDef, Targeting},
         fight::InCombat,
+        knocked_out::KnockedOut,
         mana::Mana,
         shove::Shove,
         spells::SpellId,
@@ -37,11 +38,12 @@ use crate::{
         Closeness, DrawSet, Drawn,
         atlas::Frame,
         dungeons::{Unseen, picture},
-        frames, snapped,
+        frames, skull_area, snapped,
         sprites::{OwnAnimal, half_width, height},
     },
     selection::{Selection, Tracked},
     settings::{CastMode, Settings},
+    social::Party,
     state::AppState,
     ui::{
         chat::is_not_writing, item_card::needed_tool, lobby::is_waiting, party::Person,
@@ -147,6 +149,10 @@ pub struct Pointer {
     /// The animal that the player left nearby.
     pub is_on_animal: bool,
     pub harvest: Option<Harvest>,
+    /// Somebody fallen under the mouse, who can be finished.
+    pub finishable: Option<Entity>,
+    /// The mouse is over their skull: only there a click finishes them.
+    pub is_on_skull: bool,
 }
 
 impl Pointer {
@@ -363,6 +369,18 @@ struct Targets<'w, 's> {
     player: Query<'w, 's, Allegiance, With<LocalPlayer>>,
     places: Query<'w, 's, &'static Position>,
     people: Query<'w, 's, (Entity, &'static Player, Has<Dead>), Without<Unseen>>,
+    fallen: Query<
+        'w,
+        's,
+        (Entity, &'static Drawn, Option<&'static Party>),
+        (With<KnockedOut>, Without<LocalPlayer>, Without<Unseen>),
+    >,
+    finisher: Query<
+        'w,
+        's,
+        Option<&'static Party>,
+        (With<LocalPlayer>, Without<Dead>, Without<Team>),
+    >,
 }
 
 impl Targets<'_, '_> {
@@ -432,6 +450,30 @@ impl Targets<'_, '_> {
                     .then(|| (entity, mouse.distance(mouse.clamp(body.min, body.max))))
             })
             .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
+    /// The fallen person under the mouse who can be finished, and whether the
+    /// mouse is on their skull. The people of one's own party cannot.
+    fn fallen(&self, mouse: Vec2) -> Option<(Entity, bool)> {
+        let own = self.finisher.single().ok()?;
+        self.fallen
+            .iter()
+            .filter(|(.., party)| own.is_none() || *party != own)
+            .filter_map(|(entity, drawn, _)| {
+                let feet = snapped(&self.map, drawn.0);
+                let half = half_width(ActorKind::Player, false);
+                let body = Rect::from_corners(
+                    feet - Vec2::new(half, 3.0),
+                    feet + Vec2::new(half, height(ActorKind::Player, false)),
+                );
+                let skull = skull_area(&self.map, drawn.0);
+                let is_on_skull = skull.contains(mouse);
+                (is_on_skull || body.inflate(TOLERANCE).contains(mouse))
+                    .then(|| (entity, is_on_skull, skull.center().distance(mouse)))
+            })
+            // A skull under the mouse comes before the body of somebody else.
+            .min_by(|a, b| b.1.cmp(&a.1).then(a.2.total_cmp(&b.2)))
+            .map(|(entity, is_on_skull, _)| (entity, is_on_skull))
     }
 
     /// The nearest to the mouse: after a fight there can be many together.
@@ -617,6 +659,10 @@ fn read_pointer(
     // Who stands before the animal is clicked first.
     pointer.is_on_animal = pointer.character.is_none() && targets.animal.is_under(mouse);
     pointer.harvest = targets.harvest(mouse);
+    if let Some((person, is_on_skull)) = targets.fallen(mouse) {
+        pointer.finishable = Some(person);
+        pointer.is_on_skull = is_on_skull;
+    }
 }
 
 type SpellOwner<'w, 's> = Single<
@@ -985,8 +1031,11 @@ fn use_mouse(
             return;
         }
     } else if left || right {
-        // Whoever fights over a sack must be able to strike.
-        if let Some(sack) = pointer.sack.filter(|_| pointer.enemy.is_none()) {
+        // The skull is small and only shows over who lies there: it comes first.
+        if let Some(person) = pointer.finishable.filter(|_| pointer.is_on_skull) {
+            held.is_walking = false;
+            commands.write(PlayerCommand::Finish(person));
+        } else if let Some(sack) = pointer.sack.filter(|_| pointer.enemy.is_none()) {
             commands.write(PlayerCommand::OpenSack(sack));
         } else if pointer.is_on_chest {
             if chest.is_unlocked || is_at_chest {

@@ -1,7 +1,6 @@
 //! What the player reads while fighting: health, spells, statuses and dragon.
 
 mod layout;
-mod recap;
 mod tips;
 mod update;
 mod wear;
@@ -14,7 +13,7 @@ use crate::{
 };
 use layout::spawn_hud;
 use update::{
-    flash_ready, update_bag, update_call, update_danger, update_death, update_dragon, update_fight,
+    flash_ready, update_bag, update_call, update_danger, update_dragon, update_fight,
     update_health, update_mount, update_notice, update_spells, update_zone,
 };
 
@@ -89,21 +88,11 @@ struct BagText;
 struct FightText;
 #[derive(Component)]
 struct NoticeText(f32);
-#[derive(Component)]
-struct DeathScreen;
-#[derive(Component)]
-struct DeathTime;
-/// Where what the player carried is now.
-#[derive(Component)]
-struct DeathLoss;
-
 pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<recap::Recap>()
-            .add_systems(OnEnter(AppState::Playing), (spawn_hud, wear::spawn_wear))
-            .add_systems(OnExit(AppState::Playing), recap::forget)
+        app.add_systems(OnEnter(AppState::Playing), (spawn_hud, wear::spawn_wear))
             .add_systems(
                 Update,
                 wear::update_wear
@@ -113,7 +102,6 @@ impl Plugin for HudPlugin {
             .add_systems(
                 Update,
                 (
-                    (recap::remember, recap::draw).chain(),
                     (update_danger, flash_ready, tips::update_tip),
                     update_health,
                     update_fight,
@@ -124,7 +112,6 @@ impl Plugin for HudPlugin {
                     update_zone,
                     update_bag,
                     update_notice,
-                    update_death,
                 )
                     .after(DrawSet::Input)
                     .run_if(in_state(AppState::Playing)),

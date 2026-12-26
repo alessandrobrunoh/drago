@@ -9,6 +9,7 @@ pub mod chat;
 mod companions;
 pub mod condition_line;
 pub mod crafting;
+pub mod death;
 pub mod dungeon;
 pub mod durability_bar;
 mod gains;
@@ -59,6 +60,7 @@ impl Plugin for InterfacePlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
             companions::CompanionsPlugin,
+            death::DeathPlugin,
             dungeon::DungeonInterfacePlugin,
             gains::GainsPlugin,
             inspect::InspectPlugin,

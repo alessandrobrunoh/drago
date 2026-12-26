@@ -3,18 +3,16 @@
 use bevy::prelude::*;
 
 use super::{
-    BagText, CallBar, CallFill, CallText, DangerBand, DeathLoss, DeathScreen, DeathTime, DragonBar,
-    DragonName, DragonReturn, FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade,
-    MountSlot, MountTime, NEWS_TIME, NOTICE_TIME, NoticeText, SpellBlock, SpellFlash, SpellIcon,
-    SpellShade, SpellSlot, SpellTime, ZoneHint, ZoneName,
+    BagText, CallBar, CallFill, CallText, DangerBand, DragonBar, DragonName, DragonReturn,
+    FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime,
+    NEWS_TIME, NOTICE_TIME, NoticeText, SpellBlock, SpellFlash, SpellIcon, SpellShade, SpellSlot,
+    SpellTime, ZoneHint, ZoneName,
 };
 use crate::{
     actors::{
         ActorKind, Position,
         dragon::{Dragon, DragonPhase, DragonState},
-        player::Respawning,
     },
-    battle::Team,
     combat::{
         cast::{self, Cooldowns, Refusal},
         damage::{Dead, Health, Shielded},
@@ -23,7 +21,7 @@ use crate::{
         shove::Shove,
         status::{Statuses, id_of},
     },
-    config::{BAG_SLOTS, COMBAT_TIME, DRAGON_RESPAWN, SACK_TIME},
+    config::{BAG_SLOTS, COMBAT_TIME, DRAGON_RESPAWN},
     dungeons::{Boss, Closing, Dungeon, Slot, Storey, Using},
     input::{Aiming, Notice},
     items::inventory::{Inventory, Place, SpellKey},
@@ -439,27 +437,6 @@ pub(super) fn update_notice(
         if notice.0 <= 0.0 {
             set_text(&mut text, String::new());
         }
-    }
-}
-
-pub(super) fn update_death(
-    player: Single<(Option<&Respawning>, Has<Team>), With<LocalPlayer>>,
-    mut screen: Single<&mut Visibility, With<DeathScreen>>,
-    mut text: Single<&mut Text, With<DeathTime>>,
-    mut loss: Single<&mut Text, (With<DeathLoss>, Without<DeathTime>)>,
-) {
-    let (waiting, is_in_battle) = *player;
-    screen.set_if_neq(shown(waiting.is_some()));
-    if let Some(waiting) = waiting {
-        let left = waiting.0.max(0.0).ceil();
-        set_text(&mut text, format!("Ti risvegli tra {left:.0}"));
-        let lost = if is_in_battle {
-            String::new()
-        } else {
-            let minutes = SACK_TIME / 60.0;
-            format!("Ciò che portavi resta a terra per {minutes:.0} minuti")
-        };
-        set_text(&mut loss, lost);
     }
 }
 
