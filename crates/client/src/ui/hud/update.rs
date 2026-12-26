@@ -3,10 +3,10 @@
 use bevy::prelude::*;
 
 use super::{
-    CallBar, CallFill, CallText, DangerBand, DeathScreen, DeathTime, DragonBar, DragonName,
-    DragonReturn, FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot,
-    MountTime, NEWS_TIME, NOTICE_TIME, NoticeText, SpellBlock, SpellFlash, SpellIcon, SpellShade,
-    SpellSlot, SpellTime, ZoneHint, ZoneName,
+    BagText, CallBar, CallFill, CallText, DangerBand, DeathScreen, DeathTime, DragonBar,
+    DragonName, DragonReturn, FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade,
+    MountSlot, MountTime, NEWS_TIME, NOTICE_TIME, NoticeText, SpellBlock, SpellFlash, SpellIcon,
+    SpellShade, SpellSlot, SpellTime, ZoneHint, ZoneName,
 };
 use crate::{
     actors::{
@@ -22,10 +22,10 @@ use crate::{
         shove::Shove,
         status::{Statuses, id_of},
     },
-    config::{COMBAT_TIME, DRAGON_RESPAWN},
+    config::{BAG_SLOTS, COMBAT_TIME, DRAGON_RESPAWN},
     dungeons::{Boss, Closing, Dungeon, Slot, Using},
     input::{Aiming, Notice},
-    items::inventory::{Inventory, SpellKey},
+    items::inventory::{Inventory, Place, SpellKey},
     mounts::{Calling, Riding},
     online::LocalPlayer,
     render::{
@@ -33,7 +33,7 @@ use crate::{
         dungeons::Unseen,
     },
     ui::{
-        EDGE, GOLD, ICON, RED, set_text, shown,
+        EDGE, GOLD, ICON, MUTED, RED, set_text, shown,
         statuses::{Subject, Subjects},
     },
     world::{grid::Map, island::is_in_the_sky},
@@ -340,6 +340,18 @@ fn news_of(dungeon: &Dungeon, closing: Option<&Closing>) -> String {
         (None, 1) => format!("Un solo nemico prima di {boss}"),
         (None, left) => format!("Nemici rimasti prima di {boss}: {left}"),
     }
+}
+
+pub(super) fn update_bag(
+    player: Single<&Inventory, With<LocalPlayer>>,
+    text: Single<(&mut Text, &mut TextColor), With<BagText>>,
+) {
+    let is_in_bag = |(place, _): &(Place, _)| matches!(place, Place::Bag(_));
+    let taken = player.items().filter(is_in_bag).count();
+    let (mut text, mut color) = text.into_inner();
+    set_text(&mut text, format!("Borsa {taken}/{BAG_SLOTS}"));
+    let is_full = taken == BAG_SLOTS;
+    color.set_if_neq(TextColor(if is_full { RED } else { MUTED }));
 }
 
 pub(super) fn update_zone(

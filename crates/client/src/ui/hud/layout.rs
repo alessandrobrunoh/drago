@@ -3,10 +3,10 @@
 use bevy::prelude::*;
 
 use super::{
-    CallBar, CallFill, CallText, DangerBand, DeathScreen, DeathTime, DragonBar, DragonName,
-    DragonReturn, FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot,
-    MountTime, NoticeText, SpellBlock, SpellFlash, SpellIcon, SpellShade, SpellSlot, SpellTime,
-    Subject, ZoneHint, ZoneName, recap, tips,
+    BagText, CallBar, CallFill, CallText, DangerBand, DeathScreen, DeathTime, DragonBar,
+    DragonName, DragonReturn, FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade,
+    MountSlot, MountTime, NoticeText, SpellBlock, SpellFlash, SpellIcon, SpellShade, SpellSlot,
+    SpellTime, Subject, ZoneHint, ZoneName, recap, tips,
 };
 use crate::{
     actors::ActorKind,
@@ -140,6 +140,7 @@ fn spawn_zone(hud: &mut ChildSpawnerCommands, atlas: &Atlas, help: KeyText) {
         .with_children(|corner| {
             corner.spawn((ZoneName, label(atlas, "", 28.0, TEXT)));
             corner.spawn((ZoneHint, label(atlas, "", 18.0, MUTED)));
+            corner.spawn((BagText, label(atlas, "", 18.0, MUTED)));
             corner.spawn((help, label(atlas, "", 18.0, MUTED)));
         });
     });

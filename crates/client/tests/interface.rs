@@ -1041,7 +1041,8 @@ fn the_large_map_fits_in_every_window() {
         let mut game = start_in_city(size);
         game.press(KeyCode::KeyN);
         game.steps(3);
-        let help = "Rotella: ingrandisce     Trascina: sposta     N o Esc: chiude";
+        let help = "Rotella: ingrandisce     Trascina: sposta     Clic destro: segnaposto     \
+                    N o Esc: chiude";
         check_whole(&mut game, &["Mappa", "X", help, "Città"], size);
     }
 }

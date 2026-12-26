@@ -20,6 +20,7 @@ use super::{
     panel, set_text,
     settings::SettingsWindow,
     shown, stats, text_button,
+    waypoint::Waypoint,
 };
 use crate::{
     actors::{ActorKind, Position},
@@ -46,6 +47,8 @@ const NAMES_CRAFTERS: f32 = 4.0;
 /// Names shown at most.
 const NAMES: usize = 24;
 const NAME_WIDTH: f32 = 260.0;
+/// A click this close to the waypoint takes it away.
+const NEAR_MARK: f32 = 12.0;
 /// Space of the screen kept around the picture: margins, title and help.
 const AROUND: Vec2 = Vec2::new(64.0, 130.0);
 
@@ -73,11 +76,16 @@ impl View {
         (point - self.middle) * self.zoom + 0.5
     }
 
+    /// The point of the picture at a place of the frame.
+    fn point(self, spot: Vec2) -> Vec2 {
+        self.middle + (spot - 0.5) / self.zoom
+    }
+
     /// Closer, or farther below one. What is under `spot`, a place of the
     /// frame, does not move.
     fn closer(self, times: f32, spot: Vec2) -> Self {
         let away = spot - 0.5;
-        let point = self.middle + away / self.zoom;
+        let point = self.point(spot);
         let zoom = (self.zoom * times).clamp(1.0, CLOSEST);
         Self {
             middle: point - away / zoom,
@@ -238,6 +246,40 @@ fn drag(
     }
 }
 
+/// The right button puts the waypoint, or takes it away from there.
+fn mark(
+    click: On<PointerClick>,
+    map: Res<Map>,
+    scale: Res<UiScale>,
+    frame: Single<(&ComputedNode, &UiGlobalTransform), With<Frame>>,
+    window: Res<WorldMap>,
+    mut waypoint: ResMut<Waypoint>,
+) {
+    if click.button != PointerButton::Secondary {
+        return;
+    }
+    let (node, transform) = *frame;
+    let inverse = node.inverse_scale_factor();
+    let size = node.size() * inverse;
+    let corner = transform.translation * inverse - size / 2.0;
+    let mouse = click.pointer_location.position / scale.0 - corner;
+    let place = |ground: Vec2| window.view.place(window.area.part(ground)) * size;
+    if waypoint
+        .0
+        .is_some_and(|at| place(at).distance(mouse) <= NEAR_MARK)
+    {
+        waypoint.0 = None;
+        return;
+    }
+    let ground = window.area.ground_at(window.view.point(mouse / size));
+    if map
+        .tile(tile_of(ground))
+        .is_some_and(|tile| !tile.is_void())
+    {
+        waypoint.0 = Some(ground);
+    }
+}
+
 fn show_me(
     _: On<PointerClick>,
     player: Single<&Position, With<LocalPlayer>>,
@@ -292,7 +334,8 @@ fn display(
                     spawn_frame(panel, &atlas);
                     let help = KeyText::new(|keys| {
                         format!(
-                            "Rotella: ingrandisce     Trascina: sposta     {} o Esc: chiude",
+                            "Rotella: ingrandisce     Trascina: sposta     \
+                             Clic destro: segnaposto     {} o Esc: chiude",
                             keys.label(Action::Map)
                         )
                     });
@@ -341,7 +384,7 @@ fn spawn_frame(panel: &mut ChildSpawnerCommands, atlas: &Atlas) {
         },
         BackgroundColor(INK),
     ));
-    frame.observe(drag).with_children(|frame| {
+    frame.observe(drag).observe(mark).with_children(|frame| {
         frame.spawn((
             Picture,
             Node {
@@ -417,10 +460,15 @@ fn titles(map: &Map, companions: &Companions, area: Area, zoom: f32) -> Vec<Titl
 }
 
 /// What does not depend on who is near.
-type Known<'w> = (Res<'w, Map>, Res<'w, Battle>, Res<'w, Companions>);
+type Known<'w> = (
+    Res<'w, Map>,
+    Res<'w, Battle>,
+    Res<'w, Companions>,
+    Res<'w, Waypoint>,
+);
 
 fn update(
-    (map, battle, companions): Known,
+    (map, battle, companions, waypoint): Known,
     pictures: Res<Pictures>,
     window: Res<WorldMap>,
     screen: Single<&Window, With<PrimaryWindow>>,
@@ -467,7 +515,15 @@ fn update(
     });
 
     let place = |ground: Vec2| (view.place(area.part(ground)) * size).round();
-    let points = points(&map, &battle, &companions, me.0, own_team, &others);
+    let points = points(
+        &map,
+        &battle,
+        &companions,
+        me.0,
+        own_team,
+        &others,
+        &waypoint,
+    );
     let skipped = points.len().saturating_sub(MARKS);
     for (mark, mut node, mut color, mut visibility) in &mut marks {
         let point = points.get(skipped + mark.0);
@@ -512,7 +568,7 @@ mod tests {
             (0.9, Vec2::new(0.5, 0.5)),
             (2.0, Vec2::new(0.8, 0.1)),
         ] {
-            let point = view.middle + (spot - 0.5) / view.zoom;
+            let point = view.point(spot);
             let closer = view.closer(times, spot);
             assert!((closer.zoom - view.zoom * times).abs() < 1e-4);
             assert!(closer.place(point).distance(spot) < 1e-4, "{times}");

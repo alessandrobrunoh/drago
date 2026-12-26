@@ -80,6 +80,9 @@ struct ZoneName;
 /// Where to go, or that nothing can happen here; useless once arrived.
 #[derive(Component)]
 struct ZoneHint;
+/// How many places of the bag are taken.
+#[derive(Component)]
+struct BagText;
 /// Shown while spells and equipment cannot change.
 #[derive(Component)]
 struct FightText;
@@ -109,6 +112,7 @@ impl Plugin for HudPlugin {
                     update_call,
                     update_dragon,
                     update_zone,
+                    update_bag,
                     update_notice,
                     update_death,
                 )

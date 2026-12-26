@@ -7,7 +7,7 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 
-use super::{EDGE, GOLD, GREEN, INK, RED, TEXT, battle::team_color};
+use super::{BUFF, EDGE, GOLD, GREEN, INK, RED, TEXT, battle::team_color, waypoint::Waypoint};
 use crate::{
     actors::{ActorKind, Position},
     battle::{Battle, Team},
@@ -93,6 +93,11 @@ impl Area {
     /// The same as a part of the picture, from zero to one on both axes.
     pub(super) fn part(self, ground: Vec2) -> Vec2 {
         self.pixel(ground) / Vec2::new(self.width(), self.width() / 2.0)
+    }
+
+    /// The ground at a part of the picture: the opposite of [`Self::part`].
+    pub(super) fn ground_at(self, part: Vec2) -> Vec2 {
+        self.ground(part * Vec2::new(self.width(), self.width() / 2.0))
     }
 
     fn ground(self, pixel: Vec2) -> Vec2 {
@@ -349,7 +354,7 @@ fn update(
     map: Res<Map>,
     battle: Res<Battle>,
     pictures: Res<Pictures>,
-    (companions, tracked): (Res<Companions>, Res<Tracked>),
+    (companions, tracked, waypoint): (Res<Companions>, Res<Tracked>, Res<Waypoint>),
     player: Single<(&Position, Option<&Team>), With<LocalPlayer>>,
     others: Seen,
     picture: Single<(&mut Node, &mut ImageNode), With<Picture>>,
@@ -382,7 +387,15 @@ fn update(
     };
     node.set_if_neq(wanted);
 
-    let mut points = points(&map, &battle, &companions, me.0, own_team, &others);
+    let mut points = points(
+        &map,
+        &battle,
+        &companions,
+        me.0,
+        own_team,
+        &others,
+        &waypoint,
+    );
     let chosen = companions.0.iter().find(|companion| {
         tracked.name.as_ref() == Some(&companion.name) && Area::around(companion.position) == area
     });
@@ -417,6 +430,7 @@ pub(super) fn points(
     me: Vec2,
     own_team: Option<&Team>,
     others: &Seen,
+    waypoint: &Waypoint,
 ) -> Vec<Point> {
     let mut points = Vec::new();
     if is_in_the_sky(me) {
@@ -462,6 +476,10 @@ pub(super) fn points(
         };
         points.push(Point::square(companion.position, 7.0, color));
     }
+    points.extend(waypoint.0.map(|at| Point {
+        is_kept: true,
+        ..Point::round(at, 11.0, BUFF)
+    }));
     points.push(Point::square(me, 8.0, Color::WHITE));
     points
 }
@@ -475,6 +493,7 @@ mod tests {
         for area in [WORLD, SKY] {
             let point = area.from + Vec2::new(10.0, 30.0);
             assert!(area.ground(area.pixel(point)).distance(point) < 1e-3);
+            assert!(area.ground_at(area.part(point)).distance(point) < 1e-3);
             // The corners touch the borders of the picture.
             let far = area.pixel(area.from + area.side);
             assert_eq!(far, Vec2::new(area.width() / 2.0, area.width() / 2.0));

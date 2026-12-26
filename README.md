@@ -136,10 +136,11 @@ Windows: "Ulteriori informazioni", poi "Esegui comunque".
 | Clic sinistro | Apre la cassa, raccoglie un oggetto, lancia la spell in mira |
 | Clic sinistro su un artigiano o sul Deposito | Si avvicina e apre la sua finestra. Vale anche il destro |
 | Clic sinistro su un albero o un masso | Si avvicina e raccoglie, finché ci sono pezzi. Camminare o lanciare una spell interrompe |
+| Mouse fermo su un albero o un masso | Dice che cosa dà, quanti pezzi restano e se manca l'attrezzo |
 | Rotella, o due dita sul trackpad | Avvicina e allontana la telecamera |
 | S | Si ferma e annulla il lancio |
 | I | Inventario |
-| N | Mappa di tutto il mondo. La rotella ingrandisce, trascinando ci si sposta. Finché è aperta spell e attacchi non partono |
+| N | Mappa di tutto il mondo. La rotella ingrandisce, trascinando ci si sposta. Il clic destro mette un segnaposto, che si vede anche sulla mappa piccola finché si arriva; un altro clic lo toglie. Finché è aperta spell e attacchi non partono |
 | Invio | Online: apre la chat e manda il messaggio. Con la chat aperta, TAB cambia canale |
 | TAB | Online, tenuto premuto: chi sta giocando, o i risultati della battaglia |
 | Esc | Annulla la mira, chiude le finestre, apre le impostazioni, da dove si torna al menu |

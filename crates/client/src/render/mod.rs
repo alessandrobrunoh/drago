@@ -16,6 +16,7 @@ pub mod effects;
 pub mod frames;
 mod gathering;
 pub mod ground;
+mod harvest_label;
 pub mod names;
 pub mod signals;
 pub mod sprites;
@@ -169,7 +170,10 @@ impl Plugin for RenderPlugin {
                 city::CityPlugin,
                 cover::CoverPlugin,
                 dungeons::DungeonsRenderPlugin,
-                gathering::GatheringPlugin,
+                (
+                    gathering::GatheringPlugin,
+                    harvest_label::HarvestLabelPlugin,
+                ),
                 names::NamesPlugin,
                 signals::SignalsPlugin,
                 effects::EffectsPlugin,

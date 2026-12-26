@@ -5,7 +5,7 @@ use drago_client::{
     dungeons::masquerade::Guise,
     keys::{Action, Keys},
     selection::Tracked,
-    ui::settings::Tab,
+    ui::{settings::Tab, waypoint::Waypoint},
 };
 
 use super::*;
@@ -478,6 +478,94 @@ fn a_wrong_order_is_not_said_to_everybody() {
     game.press(KeyCode::Enter);
     game.press(KeyCode::ArrowUp);
     assert!(game.shows("Globale: /inivte Anna_"));
+}
+
+#[test]
+fn what_is_gathered_is_told_and_the_bag_is_counted() {
+    let mut game = start_playing();
+    let me = game.player();
+    let taken = |game: &mut Game| {
+        let inventory = game.inventory(me);
+        let bag = inventory.items();
+        bag.filter(|(place, _)| matches!(place, Place::Bag(_)))
+            .count()
+    };
+    let before = taken(&mut game);
+    assert!(game.shows(&format!("Borsa {before}/24")));
+    assert!(!game.shows("+1"), "what one starts with is no news");
+
+    let wood = Item::new(ItemId::LightWood);
+    assert!(game.inventory(me).add(wood));
+    game.steps(3);
+    assert!(is_seen(&mut game, "+1 Legno chiaro T1 (1)"));
+    assert!(game.shows(&format!("Borsa {}/24", before + 1)));
+    game.seconds(3.2);
+    assert!(!game.shows("Legno chiaro"));
+}
+
+#[test]
+fn a_tree_says_what_it_gives() {
+    let mut game = start();
+    let tree = plant(&mut game, 3, false);
+    let mut map = game.resource_mut::<Map>();
+    let tile = map.tile_mut(tree).expect("inside the map");
+    tile.set_zone(Zone::Forest);
+    game.click_text("Play");
+    game.steps(5);
+    let me = game.player();
+    game.place(me, tile_center(tree) + Vec2::splat(2.0));
+    game.seconds(0.6);
+    let name = {
+        let vein = game.resource::<Map>().vein(tree).expect("it is a tree");
+        vein.material().def().name
+    };
+
+    let trunk = game.on_screen(tile_center(tree)) - Vec2::Y * 24.0;
+    game.point(trunk);
+    assert!(!is_written(&mut game, name), "not at once");
+    game.seconds(0.5);
+    assert!(is_written(&mut game, name));
+    assert!(is_written(&mut game, "5/5"));
+    assert!(is_written(
+        &mut game,
+        "Serve un'ascia di tier 1 o superiore"
+    ));
+
+    game.point(Vec2::new(5.0, 5.0));
+    game.steps(2);
+    assert!(!is_written(&mut game, name));
+}
+
+/// In the world, not on the interface.
+fn is_written(game: &mut Game, text: &str) -> bool {
+    let world = game.app.world_mut();
+    let mut written = world.query::<&Text2d>();
+    written.iter(world).any(|written| written.contains(text))
+}
+
+#[test]
+fn the_waypoint_is_put_and_taken_away_on_the_map() {
+    let mut game = start_playing();
+    let me = game.player();
+    let before = game.get::<Position>(me).0;
+    let spot = Vec2::new(700.0, 300.0);
+    game.press(KeyCode::KeyN);
+    game.steps(3);
+    game.click(spot, MouseButton::Right);
+    let at = game.resource::<Waypoint>().0.expect("it was put");
+    assert!(at.distance(before) > 5.0);
+    game.click(spot, MouseButton::Right);
+    assert_eq!(game.resource::<Waypoint>().0, None);
+
+    // It stays with the map closed, until one arrives.
+    game.click(spot, MouseButton::Right);
+    game.press(KeyCode::KeyN);
+    game.steps(3);
+    assert_eq!(game.resource::<Waypoint>().0, Some(at));
+    assert_eq!(game.get::<Position>(me).0, before, "nobody walks there");
+    game.place(me, at + 2.0);
+    game.steps(3);
+    assert_eq!(game.resource::<Waypoint>().0, None);
 }
 
 #[test]

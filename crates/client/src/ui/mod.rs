@@ -9,6 +9,7 @@ pub mod chat;
 mod companions;
 pub mod crafting;
 pub mod dungeon;
+mod gains;
 pub mod hud;
 pub mod inspect;
 pub mod inventory;
@@ -23,6 +24,7 @@ pub mod settings;
 mod speed;
 pub mod stats;
 pub mod statuses;
+pub mod waypoint;
 pub mod world_map;
 
 use crate::render::atlas::Atlas;
@@ -51,8 +53,10 @@ impl Plugin for InterfacePlugin {
         app.add_plugins((
             companions::CompanionsPlugin,
             dungeon::DungeonInterfacePlugin,
+            gains::GainsPlugin,
             inspect::InspectPlugin,
             speed::SpeedPlugin,
+            waypoint::WaypointPlugin,
         ));
         app.add_message::<Pressed>().add_plugins((
             menu::MenuPlugin,
