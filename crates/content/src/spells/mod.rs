@@ -11,6 +11,7 @@ pub mod enemies;
 pub mod fire_staff;
 pub mod helmet;
 pub mod holy_staff;
+pub mod lighthouse;
 pub mod mace;
 pub mod masquerade;
 pub mod shoes;

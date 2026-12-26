@@ -81,6 +81,39 @@ I dungeon sono tre, e ognuno ha una regola che gli altri non hanno.
     bisogna usare un portale.
 *   Uscendo si torna accanto a lui.
 
+### Dentro il drago morto
+
+*   Sette zone, dalla gola alla stanza del cuore, con 25 nemici: la **larva di brace** salta
+    addosso in gruppo, la **sanguisuga** tira a sé e beve la vita, la **vescica ardente**
+    esplode quando sta per morire.
+*   Il Cuore avvisa per 1,4 secondi, poi batte. L'onda attraversa la stanza e chi ha una
+    costola in mezzo è salvo. Batte ogni 6,2 secondi a vita piena, ogni 2,7 alla fine.
+*   Tra un battito e l'altro cadono braci dove si trovano i giocatori. Al 60% e al 30% della
+    vita escono altre larve.
+
+### La Corte delle Maschere
+
+*   Sette stanze con 18 maschere, in gruppi da due a quattro: spada, mazza, arco, bastone di
+    fuoco e bastone sacro. Hanno corpo, armi, spell e nomi da giocatore. Li distingue solo
+    la maschera bianca. Un gruppo combatte insieme e difende chi guarisce.
+*   Il Senza Volto fissa un giocatore per 2 secondi, poi per 12 ne ha l'aspetto, il nome,
+    l'arma e le spell. È una copia: al giocatore non viene tolto niente. Appena la perde è
+    più debole per 4 secondi: è il momento di colpirlo.
+*   Sotto metà vita crea anche la copia debole di un secondo giocatore.
+
+### Il Faro Spento
+
+*   Chi è al buio si vede solo entro 2,5 caselle, o se è del proprio gruppo. Il server non lo
+    manda agli altri. Un braciere acceso mostra tutti entro 6 caselle, e chi lancia una
+    spell, attacca o viene colpito si vede per 1,5 secondi. La luce attraversa i muri.
+*   I bracieri sono 12. Si accendono in 1,5 secondi e si spengono in 0,5, anche mentre si
+    combatte: essere colpiti non interrompe. All'inizio è acceso solo quello dell'ingresso.
+*   I nemici sono 19: la **falenina** attacca chi è in luce, il **guardiano cieco** sente chi
+    cammina o combatte entro 8 caselle, lo **spegnitore** va a spegnere i bracieri.
+*   La Falena vola al braciere acceso per ultimo e ignora chi è al buio. Senza luce vaga e
+    recupera vita lentamente. Ogni tanto spegne i bracieri vicini con le ali, e a metà vita
+    comincia a chiamare falenine.
+
 ### Limiti misurabili
 
 *   Con 10 copie occupate insieme, un passo del server resta entro gli 8 ms già fissati per

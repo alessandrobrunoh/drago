@@ -39,9 +39,9 @@ l'indice è `direzione * 49 + fotogramma`, a partire da zero.
   con bocca rotonda piena di denti; 6 vescica viola su sei zampe, gonfia di bile
   ardente, che da 42 scoppia. Poi la corte delle maschere: da 7 a 12
   l'avventuriero con una maschera bianca, una lacrima d'oro e mani vuote; 13 il
-  Senza Volto, alto 45 px,
-  con tricorno e piuma rossa, volto liscio, giacca viola, mantello nero e una
-  lama di specchio.
+  Senza Volto, alto 45 px, con tricorno e piuma rossa, volto liscio, giacca
+  viola, mantello nero e una lama di specchio. Poi gli abitanti del faro: 14
+  falenina, 15 guardiano cieco, 16 spegnitore.
 * `WEAPONS`: 0 spada, 1 arco, 2 bastone sacro, 3 lancia del drago color brace,
   4 bastone di fuoco con fiamma fra due punte, 5 mazza a coste d'acciaio.
   Ripetere le sei strisce per tier: finiture in bronzo, acciaio, oro.
@@ -142,7 +142,7 @@ pietra, furia. Ancoraggio al centro salvo indicazioni diverse.
 | `DUST` | 16×16 | 1×5, polvere, base (8, 12) |
 | `PILLAR` | 32×112 | 1×6, luce sacra discendente, base (16, 104) |
 | `AURAS` | 40×24 | 5×6, luce, pietra, furia, gelo e oscurità |
-| `SPELL_ICONS` | 18×18 | 1×63, sfondo pieno, `SPELLS` di `tools/atlas/src/icons.rs`, poi `DRAWN` di `tools/atlas/src/spells.rs` |
+| `SPELL_ICONS` | 18×18 | 1×75, sfondo pieno, `SPELLS` di `tools/atlas/src/icons.rs`, poi `DRAWN` di `tools/atlas/src/spells.rs` |
 | `STATUS_ICONS` | 18×18 | 1×32, simboli senza cornice, da `STATUSES` |
 | `FOCUS_ICON` | 18×18 | 1×1, quattro punte convergono sul metallo |
 | `RESIST_ICON` | 18×18 | 1×4, stella, radici, bocca cucita e spinta, barrate in oro |
@@ -190,6 +190,8 @@ di `DungeonId`: drago morto, faro, maschere.
   `THIEF_MIRROR`: 48×56, specchio dorato in cui affiora una maschera.
   `THIEF_SHARDS`: 16×16, schegge che girano, di vetro, d'oro e una piccola
   maschera. `THIEF_BURST`: 96×96, lampo e vetro che va in pezzi.
+* `BRAZIERS`: celle 64×96, base (32, 84), otto fotogrammi in ciclo. Solo coppa e
+  fiamma dei bracieri del faro, spenti e accesi: il piedistallo è un arredo.
 * Un gruppo per ogni boss grande quanto Vharok, con celle, direzioni e
   fotogrammi di `dragon.png`.
 * `HEART`: il cuore della madre di Vharok, uguale da ogni lato. Muscolo rosso con

@@ -16,7 +16,7 @@ use crate::{
         shove::Shove,
         status::Statuses,
     },
-    config::{LOADING_TIME, PORTAL_TIME, SHELTER_TIME},
+    config::{LIGHT_TIME, LOADING_TIME, PORTAL_TIME, SHELTER_TIME, SNUFF_TIME},
     items::chest::{AtChest, DungeonChest},
     mounts::{Calling, Riding},
     social::tell,
@@ -32,6 +32,9 @@ pub enum Fixture {
     Exit(Slot),
     /// Opens for everybody when the boss falls.
     Chest,
+    /// Gives light, and whoever uses it changes its state: see
+    /// [`super::lighthouse`].
+    Brazier { is_lit: bool },
 }
 
 impl Fixture {
@@ -40,6 +43,8 @@ impl Fixture {
         match self {
             Self::Portal(_) | Self::Exit(_) => PORTAL_TIME,
             Self::Chest => 0.0,
+            Self::Brazier { is_lit: false } => LIGHT_TIME,
+            Self::Brazier { is_lit: true } => SNUFF_TIME,
         }
     }
 
@@ -72,6 +77,11 @@ impl Using {
 
     pub fn progress(&self) -> f32 {
         (self.elapsed / self.time.max(f32::EPSILON)).clamp(0.0, 1.0)
+    }
+
+    /// What the player is using. Never known on a client.
+    pub(super) fn what(&self) -> Option<Entity> {
+        self.what
     }
 }
 
@@ -217,6 +227,8 @@ pub(super) fn go_through(
                     commands.entity(by).insert(AtChest(position.0));
                 }
             }
+            // Its dungeon takes care of it.
+            Fixture::Brazier { .. } => {}
         }
     }
 }

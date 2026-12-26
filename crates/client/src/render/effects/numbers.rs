@@ -17,7 +17,7 @@ use crate::{
     },
     mounts::Riding,
     online::LocalPlayer,
-    render::{Drawn, Shake, Zoom, sprites::height},
+    render::{Drawn, Shake, Zoom, dungeons::Unseen, sprites::height},
     settings::Settings,
     state::AppState,
     world::iso::LAYER_LABEL,
@@ -29,7 +29,8 @@ pub(super) fn show_numbers(
     settings: Res<Settings>,
     mut events: MessageReader<CombatEvent>,
     mut shake: ResMut<Shake>,
-    characters: Query<(&Drawn, &ActorKind, Has<LocalPlayer>, Has<Riding>)>,
+    // Who is hidden in the dark loses its numbers too.
+    characters: Query<(&Drawn, &ActorKind, Has<LocalPlayer>, Has<Riding>), Without<Unseen>>,
     mut visible: Query<(&mut FloatingText, Entity, &Children)>,
     mut labels: Query<&mut Text2d>,
 ) {

@@ -1,6 +1,9 @@
 //! Which sound follows each event, and how loud it is.
 
-use bevy::{platform::collections::HashSet, prelude::*};
+use bevy::{
+    platform::collections::{HashMap, HashSet},
+    prelude::*,
+};
 
 use super::{Sound, Speaker};
 use crate::{
@@ -13,7 +16,7 @@ use crate::{
         projectile::{flight, front},
         spells::{SpellId, StatusId},
     },
-    dungeons::{Arriving, masquerade::Gaze},
+    dungeons::{Arriving, Fixture, masquerade::Gaze},
     input::Notice,
     items::{
         catalog::{ItemId, Source},
@@ -24,8 +27,8 @@ use crate::{
     mounts::Riding,
     online::LocalPlayer,
     render::{
-        dungeons::FaceChanged,
-        sprites::{Blow, Footstep, attack_of, is_big},
+        dungeons::{FaceChanged, Unseen},
+        sprites::{Blow, Footstep, attack_of, flies, is_big},
     },
     ui::{Pressed, inventory::InventoryWindow, settings::SettingsWindow},
     world::grid::{Ground, Map, Zone, tile_center},
@@ -115,6 +118,11 @@ fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
         SpellId::MirrorCut => (Sound::Swing, 0.9, 1.4),
         SpellId::MirrorStep => (Sound::Frost, 0.8, 1.35),
         SpellId::VainCurse => (Sound::DarkCast, 0.8, 0.85),
+        SpellId::DustPuff => (Sound::DarkCast, 0.5, 1.4),
+        SpellId::Gale => (Sound::Whirl, 0.9, 0.7),
+        SpellId::SnuffingWings => (Sound::Slam, 0.9, 0.7),
+        SpellId::Swoop => (Sound::Dash, 1.0, 0.7),
+        SpellId::WingDust => (Sound::DarkCast, 0.7, 1.3),
     }
 }
 
@@ -159,8 +167,9 @@ pub(super) fn hear_combat(
     mut speaker: ResMut<Speaker>,
     mut events: MessageReader<CombatEvent>,
     player: Single<(Entity, &Position), With<LocalPlayer>>,
-    characters: Query<&Position>,
+    characters: Query<&Position, Without<Unseen>>,
     attackers: Query<(&ActorKind, Option<&Held>, Option<&Riding>)>,
+    // Even in the dark: whoever casts is about to be seen.
     casts: Query<(&Casting, &Position), Added<Casting>>,
 ) {
     let (player, ear) = *player;
@@ -243,6 +252,13 @@ pub(super) fn hear_steps(
 ) {
     for step in steps.read() {
         let near = loudness(player.0, step.at);
+        if flies(step.kind) {
+            // Only wings as wide as a room are heard.
+            if is_big(step.kind) {
+                speaker.cue(Sound::Whirl, 0.25 * near, 0.6, 0.0);
+            }
+            continue;
+        }
         if is_big(step.kind) {
             speaker.cue(Sound::DragonStep, 0.8 * near, 1.0, 0.0);
             continue;
@@ -288,7 +304,7 @@ pub(super) fn hear_animals(
 pub(super) fn hear_deaths(
     mut speaker: ResMut<Speaker>,
     player: Single<&Position, With<LocalPlayer>>,
-    deaths: Query<(&ActorKind, &Position), Added<Dead>>,
+    deaths: Query<(&ActorKind, &Position), (Added<Dead>, Without<Unseen>)>,
 ) {
     for (kind, at) in &deaths {
         let sound = match kind {
@@ -323,7 +339,7 @@ pub(super) fn hear_chest(
 pub(super) fn hear_portals(
     mut speaker: ResMut<Speaker>,
     player: Single<&Position, With<LocalPlayer>>,
-    arriving: Query<&Position, Added<Arriving>>,
+    arriving: Query<&Position, (Added<Arriving>, Without<Unseen>)>,
 ) {
     for at in &arriving {
         speaker.cue(Sound::MountCall, 0.6 * loudness(player.0, at.0), 0.7, 0.0);
@@ -352,6 +368,34 @@ pub(super) fn hear_faces(
         let near = loudness(ear.0, change.0);
         speaker.cue(Sound::Shield, 0.9 * near, 1.5, 0.0);
         speaker.cue(Sound::Frost, 0.8 * near, 1.6, 0.05);
+    }
+}
+
+/// The braziers that somebody lights or puts out. Those just met are silent:
+/// nobody touched them now.
+pub(super) fn hear_braziers(
+    mut speaker: ResMut<Speaker>,
+    player: Single<&Position, With<LocalPlayer>>,
+    braziers: Query<(Entity, &Fixture, &Position), Changed<Fixture>>,
+    mut gone: RemovedComponents<Fixture>,
+    mut known: Local<HashMap<Entity, bool>>,
+) {
+    for entity in gone.read() {
+        known.remove(&entity);
+    }
+    for (entity, fixture, at) in &braziers {
+        let Fixture::Brazier { is_lit } = *fixture else {
+            continue;
+        };
+        if known.insert(entity, is_lit).is_none_or(|was| was == is_lit) {
+            continue;
+        }
+        let near = loudness(player.0, at.0);
+        if is_lit {
+            speaker.cue(Sound::Fire, 0.6 * near, 0.9, 0.0);
+        } else {
+            speaker.cue(Sound::Burn, 0.5 * near, 0.6, 0.0);
+        }
     }
 }
 

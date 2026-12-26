@@ -28,7 +28,10 @@ use crate::{
     items::inventory::{Inventory, SpellKey},
     mounts::{Calling, Riding},
     online::LocalPlayer,
-    render::atlas::{item_icon, spell_icon, status_icon},
+    render::{
+        atlas::{item_icon, spell_icon, status_icon},
+        dungeons::Unseen,
+    },
     ui::{
         EDGE, GOLD, ICON, set_text, shown,
         statuses::{Subject, Subjects},
@@ -227,6 +230,7 @@ type Fighting = (
     Or<(With<Dragon>, With<Boss>)>,
     Without<Shielded>,
     Without<Dead>,
+    Without<Unseen>,
 );
 
 pub(super) fn update_dragon(

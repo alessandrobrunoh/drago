@@ -15,7 +15,7 @@ use crate::{
     config::{MAP_SIZE, WORLD_SIZE},
     dungeons::{DungeonId, MAP_SIDE, Slot},
     online::LocalPlayer,
-    render::DrawSet,
+    render::{DrawSet, dungeons::Unseen},
     social::Companions,
     state::AppState,
     world::{
@@ -285,7 +285,7 @@ type Seen<'w, 's> = Query<
     'w,
     's,
     (&'static ActorKind, &'static Position, Option<&'static Team>),
-    (Without<LocalPlayer>, Without<Dead>),
+    (Without<LocalPlayer>, Without<Dead>, Without<Unseen>),
 >;
 
 fn update(

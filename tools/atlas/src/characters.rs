@@ -306,7 +306,7 @@ impl Pose {
         (6..14).contains(&self.f)
     }
 
-    fn blinking(&self) -> bool {
+    pub fn blinking(&self) -> bool {
         self.f == 4 || self.f >= 40
     }
 
@@ -334,7 +334,7 @@ impl Pose {
 }
 
 /// Names in the game of who [`body`] draws. The dragon has its own image.
-pub const BODIES: [&str; 14] = [
+pub const BODIES: [&str; 17] = [
     "Player",
     "Goblin",
     "Archer",
@@ -352,6 +352,10 @@ pub const BODIES: [&str; 14] = [
     "MaskedMage",
     "Reflection",
     "Faceless",
+    // Who lives in the dark of the lighthouse: see `dungeons/lighthouse`.
+    "Moth",
+    "Keeper",
+    "Snuffer",
 ];
 /// Names in the game of what [`weapon`] draws.
 pub const WEAPONS: [&str; 6] = [
@@ -564,7 +568,7 @@ pub(crate) fn turned((x, y): Point, angle: i32) -> impl Fn(i32, i32) -> Point {
     }
 }
 
-fn legs(c: &mut Canvas, p: &Pose, leg: Color, radius: i32, boot: Ramp) {
+pub fn legs(c: &mut Canvas, p: &Pose, leg: Color, radius: i32, boot: Ramp) {
     for i in [1, 0] {
         let (x, y) = p.feet[i];
         let toe = if p.d == 0 || p.d == 4 {
@@ -587,7 +591,7 @@ fn legs(c: &mut Canvas, p: &Pose, leg: Color, radius: i32, boot: Ramp) {
     }
 }
 
-fn shoulder(p: &Pose, i: usize) -> Point {
+pub fn shoulder(p: &Pose, i: usize) -> Point {
     let side = if i == 0 { -1 } else { 1 };
     add(p.neck, (side * [5, 4, 0, -4, -5][p.d], 4))
 }

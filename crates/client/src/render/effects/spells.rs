@@ -175,6 +175,9 @@ pub(super) fn show_steps(
             (Shape::Cone { length, angle }, Look::Stone) => {
                 raise_dust(&mut stage, &area, length, angle);
             }
+            (Shape::Cone { length, angle }, Look::Dark) => {
+                shed_dust(&mut stage, &area, length, angle);
+            }
             (Shape::Cone { length, angle }, _) => {
                 let frames = swing(spell, area.direction);
                 stage.play(frames, source, LAYER_EFFECT, 0.24, 0.0);
@@ -231,12 +234,16 @@ pub(super) fn show_steps(
             }
         }
         match spell {
-            SpellId::MeteorRain | SpellId::Meteor | SpellId::TailSweep | SpellId::Earthquake => {
+            SpellId::MeteorRain
+            | SpellId::Meteor
+            | SpellId::TailSweep
+            | SpellId::Earthquake
+            | SpellId::SnuffingWings => {
                 shake.add(0.8);
             }
             SpellId::Roar => shake.add(1.0),
             SpellId::FireBreath => shake.add(0.4),
-            SpellId::Flame | SpellId::WingBeat => shake.add(0.2),
+            SpellId::Flame | SpellId::WingBeat | SpellId::Gale => shake.add(0.2),
             SpellId::StunningBlow | SpellId::Rupture => shake.add(0.5),
             _ => {}
         }
@@ -257,6 +264,33 @@ fn raise_dust(stage: &mut Stage, area: &Area, length: f32, angle: f32) {
             &frames::SPARKS[Look::Stone as usize]
         } else {
             &frames::DUST[0]
+        };
+        stage.spawn(Particle {
+            at: start,
+            velocity: (end - start) / life,
+            pull: 0.0,
+            age: -wait,
+            life,
+            frames,
+        });
+    }
+}
+
+/// The dust of the wings of a moth: a slow cloud that hangs in the air.
+fn shed_dust(stage: &mut Stage, area: &Area, length: f32, angle: f32) {
+    for index in 0..(length * 7.0) as usize {
+        let turn = (stage.rng.0.unit() - 0.5) * angle.to_radians();
+        let way = Vec2::from_angle(turn).rotate(area.direction);
+        let life = stage.between(0.45, 0.8);
+        let end = area.origin + way * length * stage.between(0.35, 1.0);
+        let lift = Vec2::new(0.0, stage.between(4.0, 16.0));
+        let end = stage.map.to_screen(end) + lift;
+        let start = stage.map.to_screen(area.origin + way * 0.5) + Vec2::new(0.0, FLIGHT_HEIGHT);
+        let wait = stage.between(0.0, 0.2);
+        let frames: &[Frame] = if index % 3 == 0 {
+            &frames::DUST[0]
+        } else {
+            &frames::SPARKS[Look::Dark as usize]
         };
         stage.spawn(Particle {
             at: start,

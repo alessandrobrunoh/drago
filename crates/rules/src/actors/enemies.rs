@@ -92,6 +92,11 @@ pub struct Called;
 /// Seconds left to an enemy that goes away on its own.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct Fleeting(pub f32);
+/// Senses of its own, instead of the eyes of the others: an enemy that has them
+/// knows only these players, each one for some more seconds. Its dungeon writes
+/// them.
+#[derive(Component, Clone, Debug, Default)]
+pub struct Noticed(pub HashMap<Entity, f32>);
 
 /// Time since death, to remove the body after its animation.
 #[derive(Component, Debug, Default)]
@@ -186,7 +191,11 @@ type Thinking<'w, 's> = Query<
         &'static Cooldowns,
         &'static mut Statuses,
         &'static mut Mana,
-        (&'static Arms, &'static mut AutoAttack),
+        (
+            &'static Arms,
+            &'static mut AutoAttack,
+            Option<&'static Noticed>,
+        ),
         Option<&'static Shove>,
         (Has<Casting>, Has<Channeling>, Option<&'static Tactics>),
     ),
@@ -233,7 +242,7 @@ pub(super) fn think(
         cooldowns,
         mut statuses,
         mut mana,
-        (arms, mut auto),
+        (arms, mut auto, noticed),
         shove,
         (casting, channeling, tactics),
     ) in &mut minions
@@ -256,7 +265,10 @@ pub(super) fn think(
             .and_then(|who| players.iter().find(|p| p.entity == who).copied())
             .or_else(|| {
                 let near = tactics.and_then(|tactics| tactics.ward);
-                nearest(near.unwrap_or(position.0), &players)
+                let known = players
+                    .iter()
+                    .filter(|p| noticed.is_none_or(|known| known.0.contains_key(&p.entity)));
+                nearest(near.unwrap_or(position.0), known)
                     .filter(|p| position.0.distance(p.position) < sight)
             })
             // Enemies do not enter the city, not even after someone who is out.

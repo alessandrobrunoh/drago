@@ -28,6 +28,7 @@ use crate::{
     render::{
         Drawn, Focus, Glide, Zoom,
         atlas::{Atlas, Sheet, set_color, set_frame, set_sheet},
+        dungeons::Unseen,
         frames,
     },
     world::{
@@ -184,7 +185,7 @@ type Animated<'w, 's> = Query<
         Has<Dead>,
         Has<Shielded>,
         Option<&'static Riding>,
-        Has<LocalPlayer>,
+        (Has<LocalPlayer>, Has<Unseen>),
     ),
 >;
 
@@ -213,7 +214,7 @@ pub(super) fn animate(
         dead,
         shielded,
         riding,
-        is_me,
+        (is_me, is_unseen),
     ) in &mut characters
     {
         let displaced = shove.is_some() || visual.displaced;
@@ -248,7 +249,9 @@ pub(super) fn animate(
         let work = work.map(|(frame, _)| frame);
         visual.frame = visual.advance(body, drawn.0, casting, work, dead, seconds);
         visual.turn(facing.0, seconds);
-        if (visual.walked * 2.0) as usize != old_step && !dead && !displaced {
+        // The steps of who is hidden in the dark would tell where it is.
+        let is_heard = !dead && !displaced && !is_unseen;
+        if (visual.walked * 2.0) as usize != old_step && is_heard {
             footsteps.write(Footstep {
                 at: drawn.0,
                 kind: *kind,
@@ -426,7 +429,13 @@ impl Visual {
             let def = spell.def();
             let hold = match def.motion {
                 Some(Motion::Dash { time, .. }) => time,
-                _ if matches!(spell, SpellId::FireBreath | SpellId::Flame) => def.duration(),
+                _ if matches!(
+                    spell,
+                    SpellId::FireBreath | SpellId::Flame | SpellId::WingDust
+                ) =>
+                {
+                    def.duration()
+                }
                 _ => STRIKE_HOLD,
             };
             // Walking away shows the steps, even if the spell goes on alone.

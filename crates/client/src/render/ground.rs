@@ -415,7 +415,7 @@ fn ruin(map: &Map, at: IVec2, tile: Tile) -> &'static Frame {
 }
 
 /// Slightly off the middle of the tile, so that rows are not visible.
-fn prop_spot(at: IVec2, prop: Prop) -> Vec2 {
+pub(super) fn prop_spot(at: IVec2, prop: Prop) -> Vec2 {
     let reach = if prop.blocks() { 0.24 } else { 0.7 };
     let shift = Vec2::new(
         cell(MAP_SEED ^ 11, at.x, at.y) - 0.5,

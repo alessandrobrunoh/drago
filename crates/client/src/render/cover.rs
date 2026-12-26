@@ -5,6 +5,7 @@ use bevy::prelude::*;
 
 use super::{
     DrawSet, Drawn,
+    dungeons::Unseen,
     sprites::{half_width, height},
 };
 use crate::{
@@ -60,6 +61,7 @@ type Characters<'w, 's> = Query<
         Has<Dead>,
         Has<Riding>,
     ),
+    Without<Unseen>,
 >;
 
 fn reveal(

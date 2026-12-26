@@ -2,16 +2,16 @@
 //! kinds of pictures, listed in [`Look`], and maybe a boss of its own.
 
 pub mod dead_dragon;
-mod lighthouse;
+pub mod lighthouse;
 pub mod masquerade;
 
-use crate::{Painter, characters::Pose, paint::Canvas, palette::*, scenery};
+use crate::{Painter, characters::Pose, paint::Canvas};
 
 /// What a dungeon is made of. The last number is always the variant or the
 /// frame; the one before it says which picture.
 pub struct Look {
     /// 0 the usual floor, `.` in the maps, 1 the other one, `,`. A diamond of
-    /// 48×24 from the top left corner: see [`scenery::diamond`].
+    /// 48×24 from the top left corner: see [`crate::scenery::diamond`].
     tile: Painter,
     /// A piece of wall for each way to join the next ones, as `rock::ruin`: 1 on
     /// the bottom right, 2 bottom left, 4 top left, 8 top right.
@@ -71,45 +71,10 @@ pub fn is_boss(group: &str) -> bool {
 
 /// Who has the same movements as a player: see `characters::BODIES`.
 pub fn body(c: &mut Canvas, p: &Pose, name: &str) {
-    masquerade::body(c, p, name);
-}
-
-/// A quiet floor of one material, with a few marks.
-fn plain(c: &mut Canvas, ramp: Ramp, v: usize) {
-    scenery::diamond(|p, _, _| c.dot(p, ramp[1]));
-    let (a, b) = [
-        ((13, 9), (28, 14)),
-        ((22, 6), (9, 13)),
-        ((30, 8), (17, 15)),
-        ((18, 12), (31, 10)),
-    ][v];
-    c.stamp(a, &["..00", "00", ".00"], &ramp);
-    if v % 2 == 0 {
-        c.stamp(b, &["..2222", "222"], &ramp);
+    match name {
+        "Moth" => lighthouse::moth(c, p),
+        "Keeper" => lighthouse::keeper(c, p),
+        "Snuffer" => lighthouse::snuffer(c, p),
+        _ => masquerade::body(c, p, name),
     }
-}
-
-/// A round hole of light that turns, between two stones.
-fn gate(c: &mut Canvas, frame: usize, stone: Ramp, [dark, mid, light]: Ramp) {
-    for x in [-22, 16] {
-        c.rect((x, -52), 7, 54, stone[1]);
-        c.rect((x, -52), 2, 54, stone[2]);
-        c.rect((x + 5, -52), 2, 54, stone[0]);
-    }
-    c.rect((-24, -58), 49, 8, stone[1]);
-    c.rect((-24, -58), 49, 2, stone[2]);
-    c.oval((0, -24), 15, 24, dark);
-    c.oval((0, -24), 11, 19, mid);
-    c.oval((0, -24), 6, 12, dark);
-    for arm in 0..3 {
-        let turn = (frame as f32 / 24.0 + arm as f32 / 3.0) * std::f32::consts::TAU;
-        let at = |r: f32| {
-            let (y, x) = (turn + r / 12.0).sin_cos();
-            ((x * r).round() as i32, -24 + (y * r * 1.6).round() as i32)
-        };
-        for step in 2..6 {
-            c.line(at(step as f32 * 2.0), at(step as f32 * 2.0 + 2.0), light);
-        }
-    }
-    c.outline(INK);
 }

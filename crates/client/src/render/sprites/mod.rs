@@ -127,6 +127,10 @@ impl Plugin for SpritesPlugin {
 /// Height of a character, to place what floats over its head.
 pub fn height(kind: ActorKind, is_riding: bool) -> f32 {
     match kind {
+        ActorKind::GreatMoth => 78.0,
+        ActorKind::Keeper => 40.0,
+        ActorKind::Snuffer => 46.0,
+        ActorKind::Moth => 37.0,
         _ if is_big(kind) => 72.0,
         _ if is_riding => 52.0,
         ActorKind::Grub => 20.0,
@@ -167,6 +171,8 @@ fn is_masked(kind: ActorKind) -> bool {
 /// Pixels from the middle of a character to its sides.
 pub fn half_width(kind: ActorKind, is_riding: bool) -> f32 {
     match kind {
+        ActorKind::GreatMoth => 50.0,
+        ActorKind::Moth => 14.0,
         _ if is_big(kind) => 39.0,
         _ if is_riding => 16.0,
         ActorKind::Grub | ActorKind::Bloat => 13.0,
@@ -179,6 +185,11 @@ pub fn half_width(kind: ActorKind, is_riding: bool) -> f32 {
 /// it.
 pub fn is_big(kind: ActorKind) -> bool {
     frames::giant(kind).is_some()
+}
+
+/// Whether it never touches the ground: no dust under it, and no steps.
+pub fn flies(kind: ActorKind) -> bool {
+    matches!(kind, ActorKind::Moth | ActorKind::GreatMoth)
 }
 
 fn sheet_of(kind: ActorKind) -> Sheet {
@@ -216,6 +227,10 @@ pub fn portrait(kind: ActorKind) -> Portrait {
         | ActorKind::MaskedMage
         | ActorKind::Reflection => (3.0, 24.0),
         ActorKind::Faceless => (3.0, 38.0),
+        ActorKind::GreatMoth => (1.5, 62.0),
+        ActorKind::Keeper => (3.0, 30.0),
+        ActorKind::Moth => (3.0, 26.0),
+        ActorKind::Snuffer => (3.0, 18.0),
     };
     // Standing, seen from the front.
     let frame = frame_of(kind, 0, 0);

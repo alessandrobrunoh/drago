@@ -184,6 +184,15 @@ fn sheets() -> [(&'static str, Vec<Group>); 6] {
         (48, 48),
         dungeons::masquerade::shatter,
     ));
+    // The braziers of the lighthouse: dead and lit.
+    dungeons.push(group(
+        "BRAZIERS",
+        2,
+        dungeons::lighthouse::FLICKERS,
+        (64, 96),
+        (32, 84),
+        dungeons::lighthouse::brazier,
+    ));
     dungeons.extend(dungeons::bosses().map(|boss| giant(boss.group, boss.paint)));
     // The beat of the heart of the dead dragon: the veins of the floor, for each
     // light and variant, and the crest of its wave.
