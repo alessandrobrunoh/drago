@@ -10,6 +10,7 @@ use drago_macros::item;
     health = 60.0,
     physical_defence = 6.0,
     spells = [[HeavyBlow, Shockwave], [Chain, Stomp], [Earthquake]],
+    recipe = [(Ore, 9), (Wood, 3)],
 )]
 pub struct Mace {}
 

@@ -9,6 +9,7 @@ use drago_macros::item;
     physical_defence = 12.0,
     magic_defence = 8.0,
     spells = [Sprint, Charge, HeavyStep],
+    recipe = [(Ore, 6), (Stone, 2)],
 )]
 pub struct PlateBoots {}
 

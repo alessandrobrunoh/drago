@@ -9,6 +9,7 @@ use drago_macros::item;
     physical_defence = 24.0,
     magic_defence = 16.0,
     spells = [StoneSkin, Spikes, ProtectionCircle],
+    recipe = [(Ore, 12), (Stone, 4)],
 )]
 pub struct PlateArmor {}
 

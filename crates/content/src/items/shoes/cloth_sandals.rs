@@ -12,6 +12,7 @@ use drago_macros::item;
     magic_defence = 6.0,
     speed = 0.05,
     spells = [Sprint, LightStep, Tailwind],
+    recipe = [(Wood, 5), (Stone, 1)],
 )]
 pub struct ClothSandals {}
 

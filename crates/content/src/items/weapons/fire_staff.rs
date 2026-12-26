@@ -7,6 +7,7 @@ use drago_macros::item;
     slot = Weapon,
     attack = bolts(22.0, 1.1, 7.0, Fire),
     spells = [[Fireball, FirePool], [FireWall, FireTongue], [Meteor]],
+    recipe = [(Ore, 4), (Wood, 7)],
 )]
 pub struct FireStaff {}
 

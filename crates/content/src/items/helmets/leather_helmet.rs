@@ -10,6 +10,7 @@ use drago_macros::item;
     physical_defence = 3.0,
     magic_defence = 3.0,
     spells = [WarCry, Purify, ArcaneShield],
+    recipe = [(Ore, 2), (Wood, 5)],
 )]
 pub struct LeatherHelmet {}
 

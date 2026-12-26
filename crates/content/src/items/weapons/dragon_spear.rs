@@ -1,6 +1,7 @@
 use drago_macros::item;
 
-/// With the spells of the dragon, which leave no choice.
+/// With the spells of the dragon, which leave no choice. The dragon's chest
+/// gives only the scales to craft it.
 #[item(
     key = "dragon_spear",
     name = "Lancia del drago",
@@ -9,6 +10,7 @@ use drago_macros::item;
     attack = melee(Physical, 30.0, 1.1).reaching(3.0),
     damage = 0.25,
     spells = [[Claw], [Scales], [FireBreath]],
+    recipe = [(DragonScale, 5), (Ore, 8), (Wood, 4)],
 )]
 pub struct DragonSpear {}
 

@@ -11,6 +11,7 @@ use drago_macros::item;
         [SkyArrow, ExplosiveArrows, QuickHand],
         [ArrowRain],
     ],
+    recipe = [(Wood, 10)],
 )]
 pub struct Bow {}
 
