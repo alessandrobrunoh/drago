@@ -114,6 +114,54 @@ I dungeon sono tre, e ognuno ha una regola che gli altri non hanno.
     recupera vita lentamente. Ogni tanto spegne i bracieri vicini con le ali, e a metà vita
     comincia a chiamare falenine.
 
+### Vita e danni
+
+Seguono la scala di [combattimento.md](combattimento.md#valori-di-partenza): i nemici piccoli
+sono cresciuti quanto quelli dei campi, e le maschere colpiscono come le armi di tier 1. I
+boss sono pensati per tre persone di tier 2, in circa due minuti. **Sono stime da provare**:
+`balance.rs` non simula ancora questi scontri.
+
+| | Vita | Danni | Attacco automatico |
+|---|---|---|---|
+| Larva di brace | 320 | 0,75 | 38 ogni 1,1 s |
+| Sanguisuga | 520 | 0,75 | 40 ogni 1,4 s |
+| Vescica ardente | 640 | 0,85 | 36 ogni 1,6 s |
+| **Il Cuore** | 24000 | 1,0 | Nessuno |
+| Maschera con la spada | 850 | 0,65 | 39 ogni 1,0 s |
+| Maschera con la mazza | 1100 | 0,55 | 31 ogni 1,2 s |
+| Maschera con l'arco | 650 | 0,6 | 34 ogni 1,0 s |
+| Maschera con il bastone di fuoco | 650 | 0,6 | 31 ogni 1,1 s |
+| Maschera con il bastone sacro | 700 | 0,55 | 25 ogni 1,1 s |
+| **Il Senza Volto** | 16000 | 0,8 | 60 ogni 1,1 s, o l'arma rubata |
+| Riflesso | 450 | 0,4 | 45 ogni 1,2 s, o l'arma rubata |
+| Falenina | 220 | 0,75 | 25 ogni 0,9 s |
+| Guardiano cieco | 860 | 0,85 | 55 ogni 1,4 s |
+| Spegnitore | 450 | 0,75 | 28 ogni 1,2 s |
+| **La Falena** | 15000 | 1,0 | 65 ogni 1,5 s |
+
+I danni delle spell vanno moltiplicati per la colonna "Danni".
+
+| Spell e `key` | Danni |
+|---|---|
+| Balzo vorace `pounce` | 110 |
+| Suzione `drain` | 5 colpi da 50, ognuno cura di 36 |
+| Lingua vorace `grasp` | 80 |
+| Bile ardente `bile` | 140 |
+| Scoppio `rupture` | 450 |
+| Battito di fuoco `heartbeat` | 600: uno si sopporta, due di fila no |
+| Pioggia di braci `embers` | 3 cerchi da 160 |
+| Taglio di specchio `mirror_cut` | 2 colpi da 130 |
+| Passo nello specchio `mirror_step` | 110 |
+| Maledizione vanitosa `vain_curse` | 5 colpi da 60 |
+| Sbuffo di polvere `dust_puff` | 55 |
+| Picchiata `swoop` | 260 |
+| Polvere d'ali `wing_dust` | 4 colpi da 50 |
+| Folata `gale` | 80 |
+| Ali che spengono `snuffing_wings` | 140 |
+
+Il Senza Volto copia tutte le spell dei giocatori, tranne Provocazione. Non usa quelle che
+servono solo a spostarsi: Capriola, Passo di luce e Passo del cacciatore.
+
 ### Limiti misurabili
 
 *   Con 10 copie occupate insieme, un passo del server resta entro gli 8 ms già fissati per

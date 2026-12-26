@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Ground,
     range = 7.0,
     look = Fire,
-    steps = [hit(circle(1.5), &[damage(75.0), inflict(Burning)]).after(0.8)],
+    steps = [hit(circle(1.5), &[damage(140.0), inflict(Burning)]).after(0.8)],
 )]
 pub struct Bile {}

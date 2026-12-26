@@ -9,14 +9,14 @@ use drago_macros::enemy;
 #[enemy(
     key = "masked_blade",
     name = "Maschera con la spada",
-    health = 480.0,
+    health = 850.0,
     mana = 100.0,
     mana_regen = 2.5,
-    damage = 0.6,
+    damage = 0.65,
     physical_defence = 15.0,
     magic_defence = 10.0,
     speed = 3.7,
-    attack = melee(Physical, 28.0, 1.0),
+    attack = melee(Physical, 39.0, 1.0),
     spells = [FuriousBlade, Cleave, Adrenaline, Thrust],
 )]
 pub struct MaskedBlade {}
@@ -25,14 +25,14 @@ pub struct MaskedBlade {}
 #[enemy(
     key = "masked_guard",
     name = "Maschera con la mazza",
-    health = 600.0,
+    health = 1100.0,
     mana = 100.0,
     mana_regen = 2.5,
-    damage = 0.5,
+    damage = 0.55,
     physical_defence = 30.0,
     magic_defence = 20.0,
     speed = 3.4,
-    attack = melee(Physical, 22.0, 1.2),
+    attack = melee(Physical, 31.0, 1.2),
     spells = [StoneSkin, Stomp, Charge, HeavyBlow],
 )]
 pub struct MaskedGuard {}
@@ -41,12 +41,12 @@ pub struct MaskedGuard {}
 #[enemy(
     key = "masked_archer",
     name = "Maschera con l'arco",
-    health = 360.0,
+    health = 650.0,
     mana = 100.0,
     mana_regen = 2.5,
-    damage = 0.55,
+    damage = 0.6,
     speed = 3.6,
-    attack = arrows(24.0, 1.0, 8.0),
+    attack = arrows(34.0, 1.0, 8.0),
     spells = [SkyArrow, QuickHand, TripleArrow, PiercingArrow],
 )]
 pub struct MaskedArcher {}
@@ -55,13 +55,13 @@ pub struct MaskedArcher {}
 #[enemy(
     key = "masked_mage",
     name = "Maschera con il bastone di fuoco",
-    health = 360.0,
+    health = 650.0,
     mana = 130.0,
     mana_regen = 3.0,
-    damage = 0.55,
+    damage = 0.6,
     magic_defence = 15.0,
     speed = 3.5,
-    attack = bolts(22.0, 1.1, 7.0, Fire),
+    attack = bolts(31.0, 1.1, 7.0, Fire),
     spells = [Meteor, FireTongue, FirePool, Fireball],
 )]
 pub struct MaskedMage {}
@@ -70,14 +70,14 @@ pub struct MaskedMage {}
 #[enemy(
     key = "masked_healer",
     name = "Maschera con il bastone sacro",
-    health = 380.0,
+    health = 700.0,
     mana = 150.0,
     mana_regen = 3.5,
-    damage = 0.5,
+    damage = 0.55,
     healing = 0.7,
     magic_defence = 20.0,
     speed = 3.6,
-    attack = bolts(18.0, 1.1, 7.0, Light),
+    attack = bolts(25.0, 1.1, 7.0, Light),
     spells = [HolyShield, HolyCircle, HolyTouch, Light],
 )]
 pub struct MaskedHealer {}
@@ -86,7 +86,7 @@ pub struct MaskedHealer {}
 #[enemy(
     key = "faceless",
     name = "Il Senza Volto",
-    health = 3400.0,
+    health = 16_000.0,
     mana = 600.0,
     mana_regen = 12.0,
     damage = 0.8,
@@ -94,7 +94,7 @@ pub struct MaskedHealer {}
     physical_defence = 20.0,
     magic_defence = 20.0,
     speed = 3.6,
-    attack = melee(Physical, 30.0, 1.1),
+    attack = melee(Physical, 60.0, 1.1),
     immune_to = [
         Control::Stun,
         Control::Silence,
@@ -110,13 +110,13 @@ pub struct Faceless {}
 #[enemy(
     key = "reflection",
     name = "Riflesso",
-    health = 240.0,
+    health = 450.0,
     mana = 100.0,
     mana_regen = 2.0,
     damage = 0.4,
     healing = 0.4,
     speed = 3.6,
-    attack = melee(Physical, 22.0, 1.2),
+    attack = melee(Physical, 45.0, 1.2),
     spells = [MirrorCut],
 )]
 pub struct Reflection {}

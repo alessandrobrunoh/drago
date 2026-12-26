@@ -11,6 +11,6 @@ use drago_macros::spell;
     school = Magic,
     targeting = Caster,
     look = Fire,
-    steps = [hit(circle(2.8), &[damage(260.0), inflict(Burning), push(2.0)])],
+    steps = [hit(circle(2.8), &[damage(450.0), inflict(Burning), push(2.0)])],
 )]
 pub struct Rupture {}

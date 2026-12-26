@@ -5,14 +5,14 @@ use drago_macros::enemy;
 #[enemy(
     key = "great_moth",
     name = "La Falena",
-    health = 3200.0,
+    health = 15_000.0,
     mana = 1000.0,
     mana_regen = 20.0,
     damage = 1.0,
     physical_defence = 15.0,
     magic_defence = 15.0,
     speed = 3.4,
-    attack = melee(Physical, 28.0, 1.5).reaching(3.2),
+    attack = melee(Physical, 65.0, 1.5).reaching(3.2),
     immune_to = [
         Control::Stun,
         Control::Root,

@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Magic,
     targeting = Direction,
     look = Dark,
-    steps = [hit(cone(2.2, 60.0), &[damage(30.0), inflict(Hampered)])],
+    steps = [hit(cone(2.2, 60.0), &[damage(55.0), inflict(Hampered)])],
 )]
 pub struct DustPuff {}

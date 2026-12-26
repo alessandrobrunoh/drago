@@ -10,6 +10,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Stone,
-    steps = [hit(cone(7.0, 100.0), &[damage(40.0), push(4.0)])],
+    steps = [hit(cone(7.0, 100.0), &[damage(80.0), push(4.0)])],
 )]
 pub struct Gale {}

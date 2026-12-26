@@ -12,8 +12,8 @@ use drago_macros::spell;
     targeting = Direction,
     look = Slash,
     steps = [
-        hit(cone(3.0, 100.0), &[damage(70.0)]),
-        hit(cone(4.2, 60.0), &[damage(70.0), inflict(Wounded)]).after(0.45),
+        hit(cone(3.0, 100.0), &[damage(130.0)]),
+        hit(cone(4.2, 60.0), &[damage(130.0), inflict(Wounded)]).after(0.45),
     ],
 )]
 pub struct MirrorCut {}

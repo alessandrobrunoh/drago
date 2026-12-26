@@ -10,6 +10,6 @@ use drago_macros::spell;
     school = Magic,
     targeting = Direction,
     look = Dark,
-    steps = repeat::<4>(0.35, cone(6.0, 70.0), &[damage(26.0), inflict(Hampered)]),
+    steps = repeat::<4>(0.35, cone(6.0, 70.0), &[damage(50.0), inflict(Hampered)]),
 )]
 pub struct WingDust {}

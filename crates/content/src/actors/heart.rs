@@ -5,7 +5,7 @@ use drago_macros::enemy;
 #[enemy(
     key = "heart",
     name = "Il Cuore",
-    health = 5000.0,
+    health = 24_000.0,
     mana = 1000.0,
     mana_regen = 50.0,
     damage = 1.0,

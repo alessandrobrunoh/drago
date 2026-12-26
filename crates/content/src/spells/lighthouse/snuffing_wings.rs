@@ -12,6 +12,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Caster,
     look = Dark,
-    steps = [hit(circle(4.0), &[damage(70.0), push(2.0)])],
+    steps = [hit(circle(4.0), &[damage(140.0), push(2.0)])],
 )]
 pub struct SnuffingWings {}

@@ -5,7 +5,7 @@ use crate::{
     prelude::{circle, damage, hit},
 };
 
-const EMBER: Step = hit(circle(1.4), &[damage(80.0)]);
+const EMBER: Step = hit(circle(1.4), &[damage(160.0)]);
 
 /// The first one falls where the prey is, the others where it is likely to run.
 /// It does not need a cast: the heart does it between a beat and the next.

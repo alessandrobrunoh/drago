@@ -12,6 +12,6 @@ use drago_macros::spell;
     targeting = Direction,
     range = 7.0,
     look = Dark,
-    steps = [hit(Shape::Unit, &[damage(40.0), pull(7.0)])],
+    steps = [hit(Shape::Unit, &[damage(80.0), pull(7.0)])],
 )]
 pub struct Grasp {}

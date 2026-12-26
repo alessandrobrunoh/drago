@@ -6,13 +6,13 @@ use drago_macros::enemy;
 #[enemy(
     key = "bloat",
     name = "Vescica ardente",
-    health = 340.0,
+    health = 640.0,
     mana = 80.0,
     mana_regen = 3.0,
-    damage = 0.7,
+    damage = 0.85,
     physical_defence = 20.0,
     speed = 1.8,
-    attack = melee(Physical, 16.0, 1.6),
+    attack = melee(Physical, 36.0, 1.6),
     radius = 0.5,
     spells = [Bile],
 )]

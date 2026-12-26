@@ -4,12 +4,12 @@ use drago_macros::enemy;
 #[enemy(
     key = "moth",
     name = "Falenina",
-    health = 120.0,
+    health = 220.0,
     mana = 30.0,
     mana_regen = 2.0,
-    damage = 0.6,
+    damage = 0.75,
     speed = 3.9,
-    attack = melee(Physical, 11.0, 0.9),
+    attack = melee(Physical, 25.0, 0.9),
     radius = 0.3,
     spells = [DustPuff],
 )]

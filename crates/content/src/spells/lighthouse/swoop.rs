@@ -11,6 +11,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Slash,
-    steps = [first_touched(&[damage(120.0), inflict(Knocked)])],
+    steps = [first_touched(&[damage(260.0), inflict(Knocked)])],
 )]
 pub struct Swoop {}

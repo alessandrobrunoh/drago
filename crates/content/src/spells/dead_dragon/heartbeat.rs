@@ -14,6 +14,6 @@ use drago_macros::spell;
     targeting = Caster,
     range = 12.5,
     look = Fire,
-    steps = [hit(Shape::Unit, &[damage(380.0), inflict(Burning)])],
+    steps = [hit(Shape::Unit, &[damage(600.0), inflict(Burning)])],
 )]
 pub struct Heartbeat {}

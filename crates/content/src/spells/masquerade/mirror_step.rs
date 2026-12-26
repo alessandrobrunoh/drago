@@ -12,6 +12,6 @@ use drago_macros::spell;
     school = Magic,
     targeting = Direction,
     look = Dark,
-    steps = [hit(circle(2.0), &[damage(60.0), inflict(Hampered)]).after(0.6)],
+    steps = [hit(circle(2.0), &[damage(110.0), inflict(Hampered)]).after(0.6)],
 )]
 pub struct MirrorStep {}

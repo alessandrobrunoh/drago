@@ -11,6 +11,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Slash,
-    steps = [first_touched(&[damage(60.0), inflict(Hampered)])],
+    steps = [first_touched(&[damage(110.0), inflict(Hampered)])],
 )]
 pub struct Pounce {}

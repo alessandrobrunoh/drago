@@ -4,13 +4,13 @@ use drago_macros::enemy;
 #[enemy(
     key = "snuffer",
     name = "Spegnitore",
-    health = 240.0,
+    health = 450.0,
     mana = 80.0,
     mana_regen = 3.0,
-    damage = 0.6,
+    damage = 0.75,
     magic_defence = 20.0,
     speed = 3.4,
-    attack = melee(Physical, 12.0, 1.2),
+    attack = melee(Physical, 28.0, 1.2),
     spells = [Curse],
 )]
 pub struct Snuffer {}
