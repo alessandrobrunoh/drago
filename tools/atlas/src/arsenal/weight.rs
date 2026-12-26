@@ -1,6 +1,6 @@
 //! Maces and spears.
-use super::{Grip, Group, Weapon};
-use crate::{characters::Pose, icons::Icon, paint::Canvas, palette::*};
+use super::{Grip, Group, Weapon, steel::outward};
+use crate::{Point, characters::Pose, icons::Icon, paint::Canvas, palette::*};
 
 pub const GROUP: Group = Group {
     weapons: &[
@@ -116,6 +116,8 @@ fn spear_angle(p: &Pose) -> i32 {
 }
 
 fn banner(g: &mut Grip, p: &Pose, m: Ramp) {
+    let side = outward(p, g.angle);
+    let at = |(u, v): Point| (u, v * side);
     let hem = 12 + p.wind / 2;
     g.panel(
         &[
@@ -126,7 +128,8 @@ fn banner(g: &mut Grip, p: &Pose, m: Ramp) {
             (17, hem - 3),
             (12, hem + 1),
             (15, 6),
-        ],
+        ]
+        .map(at),
         RED[0],
     );
     g.panel(
@@ -138,12 +141,13 @@ fn banner(g: &mut Grip, p: &Pose, m: Ramp) {
             (17, hem - 4),
             (14, hem - 1),
             (16, 5),
-        ],
+        ]
+        .map(at),
         RED[1],
     );
-    g.line((16, 2), (15, 8), RED[2]);
-    g.line((17, 4), (19, 7), m[2]);
-    g.line((19, 7), (21, 4), m[2]);
+    g.line(at((16, 2)), at((15, 8)), RED[2]);
+    g.line(at((17, 4)), at((19, 7)), m[2]);
+    g.line(at((19, 7)), at((21, 4)), m[2]);
     shaft(g, 23, m);
     g.panel(&[(22, 0), (25, -4), (32, 0), (25, 4)], m[0]);
     g.panel(&[(22, 0), (25, -4), (32, 0)], m[2]);
@@ -152,10 +156,13 @@ fn banner(g: &mut Grip, p: &Pose, m: Ramp) {
 
 fn harpoon(g: &mut Grip, p: &Pose, m: Ramp) {
     shaft(g, 21, m);
+    // A slack loop of line, on the side away from the face.
+    let side = outward(p, g.angle);
+    let at = |(u, v): Point| (u, v * side);
     let sag = 6 + p.wind / 2;
-    g.line((6, 1), (11, sag), TEAL[0]);
-    g.line((11, sag), (19, 1), TEAL[1]);
-    g.line((6, 0), (11, sag - 1), TEAL[2]);
+    g.line(at((5, 1)), at((8, sag)), TEAL[1]);
+    g.line(at((8, sag)), at((13, sag)), TEAL[2]);
+    g.line(at((13, sag)), at((18, 1)), TEAL[1]);
     g.panel(
         &[
             (19, -1),
@@ -181,17 +188,17 @@ const BELL: Icon = (
     (
         [BARK, GOLD, TEAL],
         [
-            ".........66.....",
-            ".......66555....",
-            "......6554455...",
-            ".....665988455..",
-            ".....6597884455.",
-            ".....59875554455",
-            "....59875555444.",
-            "....487555544.9.",
-            "....44555544.98.",
-            ".....455544..87.",
-            "....321444......",
+            "................",
+            ".......6........",
+            "......566..99...",
+            ".......566.987..",
+            "......8556687...",
+            "......585566....",
+            "......6585566...",
+            ".....655585456..",
+            ".....5555474455.",
+            ".....555444744..",
+            "....32444.......",
             "...321..........",
             "..321...........",
             ".321............",
