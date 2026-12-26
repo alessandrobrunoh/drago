@@ -60,43 +60,56 @@ pub(super) struct Strike {
 }
 
 pub(super) fn strike(kind: ActorKind, spell: SpellId) -> Strike {
-    let strike = |frames, windup, looped| Strike {
-        frames,
-        windup,
-        looped,
-    };
     match (kind, spell) {
-        (ActorKind::Dragon, SpellId::Claw) => strike(14..21, 4, 1),
-        (ActorKind::Dragon, SpellId::FireBreath) => strike(21..30, 5, 3),
-        (ActorKind::Dragon, SpellId::TailSweep) => strike(30..38, 4, 1),
-        (ActorKind::Dragon, _) => strike(38..45, 3, 1),
-        // The spear is pointed forward to breathe fire.
-        (_, SpellId::FireBreath) => strike(21..27, 3, 2),
-        (_, SpellId::Whirlwind) => strike(14..21, 3, 4),
-        _ => match spell.def().look {
-            Look::Slash => strike(14..21, 3, 1),
-            Look::Arrow => strike(27..33, 4, 1),
-            _ => strike(33..40, 4, 1),
-        },
+        (ActorKind::Dragon, SpellId::FireBreath) => Strike::new(21..30, 5, 3),
+        (ActorKind::Dragon, SpellId::TailSweep) => Strike::new(30..38, 4, 1),
+        (ActorKind::Dragon, _) => attack(kind, spell.def().look),
+        (_, SpellId::FireBreath | SpellId::FireTongue) => Strike::new(21..27, 3, 2),
+        (_, SpellId::Whirlwind) => Strike::new(14..21, 3, 4),
+        (_, SpellId::Charge | SpellId::Thrust) => Strike::new(21..27, 3, 1),
+        (_, SpellId::Dodge) => Strike::new(6..14, 1, 7),
+        (_, SpellId::HeavyBlow | SpellId::Stomp) => Strike::new(14..21, 3, 1),
+        _ => attack(kind, spell.def().look),
+    }
+}
+
+pub(super) fn attack(kind: ActorKind, look: Look) -> Strike {
+    match (kind, look) {
+        (ActorKind::Dragon, Look::Slash) => Strike::new(14..21, 4, 1),
+        (ActorKind::Dragon, _) => Strike::new(38..45, 3, 1),
+        (_, Look::Slash) => Strike::new(14..21, 3, 1),
+        (_, Look::Arrow) => Strike::new(27..33, 4, 1),
+        _ => Strike::new(33..40, 4, 1),
     }
 }
 
 impl Strike {
-    /// Frame at some seconds from the start of the cast. The blow falls together
-    /// with the first step of the spell.
+    fn new(frames: Range<usize>, windup: usize, looped: usize) -> Self {
+        Self {
+            frames,
+            windup,
+            looped,
+        }
+    }
+
+    /// Delayed impacts do not delay the caster's release.
     pub(super) fn frame(&self, spell: SpellId, seconds: f32) -> usize {
-        let def = spell.def();
-        let blow = def.cast_time + def.steps.first().map_or(0.0, |step| step.at);
+        let blow = spell.def().cast_time;
         if seconds < blow {
             let index = (seconds / blow * self.windup as f32) as usize;
             return self.frames.start + index.min(self.windup - 1);
         }
+        self.released(seconds - blow)
+    }
+
+    pub(super) fn released(&self, since: f32) -> usize {
         let count = self.frames.len();
-        let index = self.windup + ((seconds - blow) / STRIKE_FRAME) as usize;
+        let index = self.windup + (since / STRIKE_FRAME) as usize;
         if index < count {
             return self.frames.start + index;
         }
-        let shift = ((seconds - blow) / BREATH_FRAME) as usize % self.looped;
+        let extra = since - (count - self.windup) as f32 * STRIKE_FRAME;
+        let shift = (extra / BREATH_FRAME) as usize % self.looped;
         self.frames.end - self.looped + shift
     }
 }

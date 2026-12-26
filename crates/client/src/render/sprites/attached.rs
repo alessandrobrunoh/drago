@@ -3,16 +3,18 @@
 use bevy::{prelude::*, sprite::Anchor};
 
 use super::{
-    Aura, BAR_WIDTH, Bar, BarFill, Shadow, Stars, WeaponSprite, animate::Visual, clips::VIEW, view,
+    Aura, BAR_WIDTH, Bar, BarFill, Shadow, Stars, WeaponSprite, animate::Visual, clips::VIEW,
+    height, view,
 };
 use crate::{
+    actors::ActorKind,
     combat::{
         damage::{Dead, Health},
         status::Statuses,
     },
     items::inventory::Held,
     render::{
-        atlas::{set_color, set_frame},
+        atlas::{Atlas, Sheet, set_color, set_frame},
         frames,
     },
     world::iso::LAYER_SHADOW,
@@ -52,21 +54,71 @@ pub(super) fn show_weapon(
     }
 }
 
-pub(super) fn update_bars(
-    owners: Query<(&Health, Has<Dead>, &Children)>,
-    mut bars: Query<(&mut Visibility, &Children), With<Bar>>,
-    mut fills: Query<&mut Sprite, With<BarFill>>,
+#[derive(Component)]
+pub(super) struct ShieldFill;
+
+#[derive(Component)]
+pub(super) struct Sign(usize);
+
+pub(super) fn add_details(
+    mut commands: Commands,
+    bars: Query<Entity, Added<Bar>>,
+    actors: Query<(Entity, &ActorKind), Added<Visual>>,
+    atlas: Res<Atlas>,
 ) {
-    for (health, dead, parts) in &owners {
+    for bar in &bars {
+        commands.entity(bar).with_child((
+            BarFill,
+            ShieldFill,
+            Sprite {
+                color: Color::WHITE,
+                custom_size: Some(Vec2::ZERO),
+                ..default()
+            },
+            Anchor::CENTER_LEFT,
+            Transform::from_xyz(0.0, 0.0, 0.01),
+        ));
+    }
+
+    for (actor, kind) in &actors {
+        for (index, sign) in frames::CONTROL_SIGNS.iter().enumerate() {
+            commands.entity(actor).with_child((
+                Sign(index),
+                Visibility::Hidden,
+                atlas.sprite(Sheet::Effects, &sign[0]),
+                Transform::from_xyz(0.0, height(*kind) + 26.0, 0.05),
+            ));
+        }
+    }
+}
+
+pub(super) fn widths(health: &Health, shield: f32) -> (f32, f32) {
+    let scale = BAR_WIDTH / health.max.max(health.current + shield);
+    let white = (shield * scale).ceil().min(BAR_WIDTH);
+    let life = (health.current * scale).ceil().clamp(0.0, BAR_WIDTH - white);
+    (life, white)
+}
+
+pub(super) fn update_bars(
+    owners: Query<(&Health, &Statuses, Has<Dead>, &Children)>,
+    mut bars: Query<(&mut Visibility, &Children), With<Bar>>,
+    mut fills: Query<(&mut Sprite, &mut Transform, Has<ShieldFill>), With<BarFill>>,
+) {
+    for (health, statuses, dead, parts) in &owners {
         for part in parts {
             let Ok((mut visibility, inner)) = bars.get_mut(*part) else {
                 continue;
             };
-            let is_shown = !dead && health.current < health.max;
+            let (life, white) = widths(health, statuses.shield());
+            let is_shown = !dead && (health.current < health.max || white > 0.0);
             visibility.set_if_neq(shown(is_shown));
             for fill in inner {
-                if let Ok(mut sprite) = fills.get_mut(*fill) {
-                    let width = (health.fraction() * BAR_WIDTH).ceil();
+                if let Ok((mut sprite, mut transform, shield)) = fills.get_mut(*fill) {
+                    let width = if shield { white } else { life };
+                    let x = if shield { life } else { 0.0 } - BAR_WIDTH / 2.0;
+                    if transform.translation.x != x {
+                        transform.translation.x = x;
+                    }
                     let size = Some(Vec2::new(width, 2.0));
                     if sprite.custom_size != size {
                         sprite.custom_size = size;
@@ -87,16 +139,44 @@ fn shown(is_shown: bool) -> Visibility {
 
 pub(super) fn update_stars(
     time: Res<Time>,
-    owners: Query<(&Statuses, Has<Dead>)>,
-    mut stars: Query<(&ChildOf, &mut Visibility, &mut Sprite, &mut Anchor), With<Stars>>,
+    owners: Query<(&Statuses, &ActorKind, Has<Dead>)>,
+    mut stars: Query<
+        (&ChildOf, &mut Visibility, &mut Sprite, &mut Anchor, &mut Transform),
+        With<Stars>,
+    >,
+    mut signs: Query<(&ChildOf, &Sign, &mut Visibility, &mut Transform), Without<Stars>>,
 ) {
     let index = (time.elapsed_secs() * 8.0) as usize % 4;
-    for (owner, mut visibility, mut sprite, mut anchor) in &mut stars {
-        let is_shown = owners
-            .get(owner.parent())
-            .is_ok_and(|(statuses, dead)| statuses.is_stunned() && !dead);
+    for (owner, mut visibility, mut sprite, mut anchor, mut transform) in &mut stars {
+        let Ok((statuses, kind, dead)) = owners.get(owner.parent()) else {
+            continue;
+        };
+        let is_shown = statuses.is_stunned() && !dead;
         visibility.set_if_neq(shown(is_shown));
-        set_frame(&mut sprite, &mut anchor, &frames::STARS[0][index], false);
+        if is_shown {
+            transform.translation.y = height(*kind) + 26.0;
+            set_frame(&mut sprite, &mut anchor, &frames::STARS[0][index], false);
+        }
+    }
+    for (owner, sign, mut visibility, mut transform) in &mut signs {
+        let Ok((statuses, kind, dead)) = owners.get(owner.parent()) else {
+            continue;
+        };
+        let active = [
+            statuses.is_rooted(),
+            statuses.is_silenced(),
+            // The author of a taunt is not replicated.
+            statuses.iter().any(|status| status.def.taunt),
+        ];
+        let visible = !dead && active[sign.0];
+        visibility.set_if_neq(shown(visible));
+        if visible {
+            let count = active.iter().filter(|&&on| on).count();
+            let slot = active[..sign.0].iter().filter(|&&on| on).count();
+            transform.translation.x = slot as f32 * 12.0 - (count - 1) as f32 * 6.0;
+            let lift = if statuses.is_stunned() { 38.0 } else { 26.0 };
+            transform.translation.y = height(*kind) + lift;
+        }
     }
 }
 
@@ -108,13 +188,13 @@ fn aura(statuses: &Statuses) -> Option<usize> {
     const DARK: usize = 4;
     statuses.iter().find_map(|status| {
         let def = status.def;
-        if def.taken < 0.0 {
+        if def.taken < 0.0 || def.physical_defence > 0.0 || def.magic_defence > 0.0 {
             Some(STONE)
-        } else if def.dealt > 0.0 || def.speed > 0.0 {
+        } else if def.dealt > 0.0 || def.speed > 0.0 || def.attack_speed > 0.0 {
             Some(RAGE)
         } else if def.speed < 0.0 {
             Some(FROST)
-        } else if def.taken > 0.0 {
+        } else if def.taken > 0.0 || def.physical_defence < 0.0 || def.magic_defence < 0.0 {
             Some(DARK)
         } else {
             None

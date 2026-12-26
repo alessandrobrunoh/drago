@@ -17,14 +17,24 @@ use super::{
     atlas::{Frame, Sheet},
     frames,
 };
-use crate::{actors::ActorKind, state::AppState};
-use animate::{animate, read_events};
-use attached::{place_shadows, show_weapon, update_auras, update_bars, update_stars};
+use crate::{
+    actors::ActorKind, combat::definition::AttackDef, items::inventory::Held, net::Online,
+    state::AppState,
+};
+use animate::{animate, glide_shoves, read_events};
+use attached::{add_details, place_shadows, show_weapon, update_auras, update_bars, update_stars};
 use clips::VIEW;
 use dress::dress_characters;
 use items::{dress_items, float_items, spawn_chest, update_chest};
 
 const BAR_WIDTH: f32 = 20.0;
+
+/// Remote players replicate the weapon, not their full equipment sheet.
+pub(crate) fn attack_of(kind: ActorKind, held: Option<&Held>) -> Option<AttackDef> {
+    held.and_then(|held| held.0)
+        .and_then(|item| item.def().attack)
+        .or(kind.def().attack)
+}
 
 /// A step on the ground, to raise some dust and to be heard.
 #[derive(Message, Clone, Copy, Debug)]
@@ -56,9 +66,15 @@ impl Plugin for SpritesPlugin {
             .add_systems(
                 Update,
                 (
-                    (dress_characters, dress_items).in_set(DrawSet::Dress),
+                    (dress_characters, dress_items, add_details)
+                        .chain()
+                        .in_set(DrawSet::Dress),
+                    (read_events, glide_shoves.run_if(resource_exists::<Online>))
+                        .chain()
+                        .before(super::interpolate)
+                        .before(super::follow_updates)
+                        .in_set(DrawSet::Place),
                     (
-                        read_events,
                         animate,
                         place_shadows,
                         show_weapon,

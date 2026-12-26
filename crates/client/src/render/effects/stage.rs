@@ -7,7 +7,7 @@ use bevy::{ecs::system::SystemParam, prelude::*};
 use super::{Animation, FLIGHT_HEIGHT, FLIGHT_SPEED, Particle, Projectile, VisualRng, WAVE_FRAMES};
 use crate::{
     combat::{
-        definition::{Look, Shape, Side, Targeting},
+        definition::{Delivery, Look, Shape, Side, Targeting},
         shapes::Area,
         spells::SpellId,
     },
@@ -19,11 +19,11 @@ use crate::{
     world::iso::{LAYER_EFFECT, LAYER_GROUND_SIGNAL},
 };
 
-/// Seconds between a step and its arrow or orb reaching the target. The rules
-/// hit at once: numbers and blows wait only on the screen.
+/// Only instant unit hits need a cosmetic delay. Real missiles already flew.
 pub fn flight_time(spell: SpellId, from: Vec2, to: Vec2) -> f32 {
     let def = spell.def();
-    let flies = matches!(def.look, Look::Arrow | Look::Light | Look::Dark)
+    let flies = def.delivery == Delivery::Area
+        && matches!(def.look, Look::Arrow | Look::Light | Look::Dark)
         && def.targeting == Targeting::Unit(Side::Hostile);
     if flies {
         from.distance(to) / FLIGHT_SPEED
@@ -38,6 +38,22 @@ pub(super) struct Stage<'w, 's> {
     pub(super) commands: Commands<'w, 's>,
     pub(super) atlas: Res<'w, Atlas>,
     pub(super) rng: Local<'s, VisualRng>,
+    budget: ResMut<'w, Budget>,
+}
+
+#[derive(Resource, Default)]
+pub(super) struct Budget {
+    particles: usize,
+    animations: usize,
+}
+
+pub(super) fn count_effects(
+    particles: Query<(), With<Particle>>,
+    animations: Query<(), With<Animation>>,
+    mut budget: ResMut<Budget>,
+) {
+    budget.particles = particles.iter().len();
+    budget.animations = animations.iter().len();
 }
 
 impl Stage<'_, '_> {
@@ -59,6 +75,15 @@ impl Stage<'_, '_> {
         life: f32,
         delay: f32,
     ) {
+        let transform = Transform::from_translation(at.round().extend(layer));
+        self.animate(frames, transform, life, delay);
+    }
+
+    fn animate(&mut self, frames: &'static [Frame], transform: Transform, life: f32, delay: f32) {
+        if self.budget.animations >= 256 {
+            return;
+        }
+        self.budget.animations += 1;
         self.commands.spawn((
             Animation {
                 frames,
@@ -66,7 +91,7 @@ impl Stage<'_, '_> {
                 life,
             },
             self.atlas.sprite(Sheet::Effects, &frames[0]),
-            Transform::from_translation(at.round().extend(layer)),
+            transform,
             Visibility::Hidden,
             DespawnOnExit(AppState::Playing),
         ));
@@ -80,16 +105,9 @@ impl Stage<'_, '_> {
             Look::Light => 3,
             _ => 0,
         };
-        let frames = &frames::SHOCKWAVES[row];
-        let part = (radius / WAVE_FRAMES).min(1.0);
-        let count = ((frames.len() as f32 * part).round() as usize).max(1);
-        self.play(
-            &frames[..count],
-            at,
-            LAYER_GROUND_SIGNAL + 2.0,
-            0.07 * count as f32,
-            0.0,
-        );
+        let transform = Transform::from_translation(at.round().extend(LAYER_GROUND_SIGNAL + 2.0))
+            .with_scale(Vec3::splat(radius / WAVE_FRAMES));
+        self.animate(&frames::SHOCKWAVES[row], transform, 0.42, 0.0);
     }
 
     pub(super) fn emit(&mut self, look: Look, at: Vec2, velocity: Vec2, pull: f32, life: f32) {
@@ -106,6 +124,10 @@ impl Stage<'_, '_> {
     }
 
     pub(super) fn spawn(&mut self, particle: Particle) {
+        if self.budget.particles >= 512 {
+            return;
+        }
+        self.budget.particles += 1;
         self.commands.spawn((
             self.atlas.sprite(Sheet::Effects, &particle.frames[0]),
             Transform::from_translation(particle.at.round().extend(LAYER_EFFECT)),
@@ -145,7 +167,12 @@ impl Stage<'_, '_> {
     pub(super) fn point_in(&mut self, area: &Area) -> Vec2 {
         let part = self.rng.0.unit();
         match area.shape {
-            Shape::Unit => area.origin,
+            Shape::Unit | Shape::Contact => area.origin,
+            Shape::Wall { length, width } => {
+                area.origin
+                    + area.direction.perp() * length * (part - 0.5)
+                    + area.direction * width * (self.rng.0.unit() - 0.5)
+            }
             Shape::Circle { radius } => area.origin + self.direction() * radius * part.sqrt(),
             Shape::Cone { length, angle } => {
                 let turn = (self.rng.0.unit() - 0.5) * angle.to_radians();
@@ -158,20 +185,17 @@ impl Stage<'_, '_> {
         }
     }
 
-    pub(super) fn fly(&mut self, look: Look, from: Vec2, to: Vec2) {
+    pub(super) fn fly(&mut self, look: Look, from: Vec2, to: Vec2, limit: f32) {
         let lift = Vec2::new(0.0, FLIGHT_HEIGHT);
         let (from, to) = (from + lift, to + lift);
         let way = to - from;
-        let frame = match look {
-            Look::Arrow => &frames::ARROWS[0][arrow_frame(way)],
-            _ => &orb(look)[0],
-        };
+        let frame = &flight_frames(look, way)[0];
         self.commands.spawn((
             Projectile {
                 from,
                 to,
                 age: 0.0,
-                life: (way.length() / FLIGHT_SPEED).max(0.03),
+                life: (way.length() / FLIGHT_SPEED).max(0.03).min(limit),
                 look,
             },
             self.atlas.sprite(Sheet::Effects, frame),
@@ -181,8 +205,21 @@ impl Stage<'_, '_> {
     }
 }
 
+pub(super) fn flight_frames(look: Look, way: Vec2) -> &'static [Frame] {
+    if look == Look::Arrow {
+        let index = arrow_frame(way);
+        &frames::ARROWS[0][index..=index]
+    } else {
+        orb(look)
+    }
+}
+
 pub(super) fn orb(look: Look) -> &'static [Frame] {
-    &frames::ORBS[usize::from(look == Look::Dark)]
+    &frames::ORBS[match look {
+        Look::Dark => 1,
+        Look::Fire => 2,
+        _ => 0,
+    }]
 }
 
 /// Frames go clockwise from the right; on the screen Y points up.

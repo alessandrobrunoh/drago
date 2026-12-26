@@ -200,6 +200,8 @@ pub fn connect(world: &mut World, ticket: ConnectToken) -> Result<(), BevyError>
 }
 
 fn enter_world(mut next: ResMut<NextState<AppState>>) {
+    // Late joins get ActiveSpell and Channeling with elapsed time intact.
+    // Rules advance both clocks; drawing must not depend on a Released event.
     next.set(AppState::Playing);
 }
 
