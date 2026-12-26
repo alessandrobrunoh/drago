@@ -52,6 +52,12 @@ pub fn lock_aim(def: &SpellDef, from: Vec2, facing: Vec2, aim: Aim) -> LockedAim
     }
 }
 
+/// Whether a cliff or a wall keeps the spell away from who stands on the other
+/// side.
+pub fn is_walled(map: &Map, def: &SpellDef, from: Vec2, to: Vec2) -> bool {
+    def.is_close() && map.has_barrier(from, to)
+}
+
 type Caster<'w, 's> = Query<
     'w,
     's,
@@ -110,7 +116,9 @@ pub(in crate::combat) fn start_casts(
             let (Some(target), Some(radius)) = (field.position(unit), field.radius(unit)) else {
                 continue;
             };
-            if field.side(own, unit) != Some(side) || from.distance(target) > def.range + radius {
+            let in_range =
+                from.distance(target) <= def.range + radius && !is_walled(&map, def, from, target);
+            if field.side(own, unit) != Some(side) || !in_range {
                 continue;
             }
             aim.point = target;

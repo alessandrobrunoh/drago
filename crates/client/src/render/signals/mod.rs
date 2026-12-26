@@ -127,6 +127,7 @@ impl Plugin for SignalsPlugin {
 
 fn spawn_mesh(
     mut commands: Commands,
+    map: Res<Map>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
@@ -140,7 +141,7 @@ fn spawn_mesh(
     ] {
         commands.spawn((
             kind,
-            Mesh2d(meshes.add(Rows::default().into_mesh())),
+            Mesh2d(meshes.add(Rows::new(&map).into_mesh())),
             MeshMaterial2d(material.clone()),
             Transform::from_xyz(0.0, 0.0, layer),
             // The mesh changes in every frame, its old bounds would hide it.
@@ -228,7 +229,7 @@ fn draw_signals(
     };
     add_ring(target, TARGET, 0.8);
     add_ring(selection.0.filter(|_| selection.0 != target), SELECTED, 0.7);
-    let mut bars = Rows::default();
+    let mut bars = Rows::new(&map);
     for (channel, drawn) in &channels {
         bars.bar(drawn.0, Bar::channel(channel));
     }
@@ -277,15 +278,18 @@ fn draw_signals(
         add_preview(&mut signals, spell.def(), my_place.0, ground, unit);
     }
 
-    let mut rows = Rows::default();
+    let mut rows = Rows::new(&map);
     for signal in &signals {
         rows.push(signal);
     }
+    let (mut rows, mut bars) = (Some(rows), Some(bars));
     for (layer, mesh) in &layers {
         let data = match layer {
-            SignalMesh::Ground => std::mem::take(&mut rows),
-            SignalMesh::Bars => std::mem::take(&mut bars),
+            SignalMesh::Ground => rows.take(),
+            SignalMesh::Bars => bars.take(),
         };
-        let _ = meshes.insert(&mesh.0, data.into_mesh());
+        if let Some(data) = data {
+            let _ = meshes.insert(&mesh.0, data.into_mesh());
+        }
     }
 }

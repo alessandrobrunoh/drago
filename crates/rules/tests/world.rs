@@ -8,7 +8,8 @@ use drago_rules::{
     config::{BASE_RADIUS, CHUNK_SIZE, MAP_SEED, MAP_SIZE, PATH_RADIUS, TOWER_RADIUS, WORLD_SIZE},
     world::{
         generate::generate,
-        grid::{Ground, Map, Zone, tile_center, tile_of},
+        grid::{Ground, Map, Slope, Zone, tile_center, tile_of},
+        heights::{FLOOR, HIGHEST},
         island::{ISLAND, is_in_the_sky},
         pathfinding::find_path,
     },
@@ -34,7 +35,8 @@ fn reachable(from: Vec2, allowed: impl Fn(IVec2) -> bool) -> HashSet<IVec2> {
     while let Some(at) = queue.pop_front() {
         for step in [IVec2::X, IVec2::Y, IVec2::NEG_X, IVec2::NEG_Y] {
             let next = at + step;
-            if MAP.is_walkable(next) && allowed(next) && seen.insert(next) {
+            let is_open = MAP.is_walkable(next) && MAP.is_joined(at, next);
+            if is_open && allowed(next) && seen.insert(next) {
                 queue.push_back(next);
             }
         }
@@ -48,8 +50,8 @@ fn the_same_seed_gives_the_same_map() {
     assert_ne!(*MAP, generate(MAP_SEED + 1));
 }
 
-/// Saved characters stand on this map: if it changed, some would wake up inside
-/// a tree. The number comes from the map as it was before the island.
+/// Client and server build this map on their own, and must get the same one.
+/// Whoever changes it on purpose changes this number and `net::PROTOCOL`.
 #[test]
 fn the_open_world_never_changes() {
     let mut print: u64 = 0xCBF2_9CE4_8422_2325;
@@ -63,6 +65,8 @@ fn the_open_world_never_changes() {
         add(tile.variant() as u64);
         add(tile.prop().map_or(99, |prop| prop as u64));
         add(u64::from(tile.is_blocked()));
+        add(tile.height().into());
+        add(tile.stairs().map_or(99, |slope| slope as u64));
     }
     for camp in &MAP.camps {
         add(camp.position.x.to_bits().into());
@@ -77,20 +81,28 @@ fn the_open_world_never_changes() {
             });
         }
     }
-    assert_eq!(print, 0x8543_7D20_D4C6_6E82);
+    assert_eq!(print, 0xF7A8_F2CF_5CAA_7F34);
 }
 
 #[test]
-fn the_map_takes_about_one_megabyte_and_a_half() {
-    assert!(MAP.memory() < 1_600_000);
+fn the_map_takes_little_more_than_two_megabytes() {
+    let memory = MAP.memory();
+    assert!(memory < 2_400_000, "{memory}");
 }
 
 #[test]
 fn the_island_is_the_same_for_both_teams() {
-    let opposite = |at: IVec2| (ISLAND.center * 2.0).as_ivec2() - IVec2::ONE - at;
+    // Each team sees the island of the other in a mirror.
     let mut land = 0;
     for at in square(MAP_SIZE).filter(|at| is_in_the_sky(tile_center(*at))) {
-        let (one, other) = (MAP.tile(at).unwrap(), MAP.tile(opposite(at)).unwrap());
+        let (one, other) = (MAP.tile(at).unwrap(), MAP.tile(at.yx()).unwrap());
+        assert_eq!(one.height(), other.height(), "{at}");
+        assert_eq!(one.is_wall(), other.is_wall(), "{at}");
+        let turned = other.stairs().map(|slope| match slope {
+            Slope::X => Slope::Y,
+            Slope::Y => Slope::X,
+        });
+        assert_eq!(one.stairs(), turned, "{at}");
         assert_eq!(one.is_void(), other.is_void(), "{at}");
         assert_eq!(one.ground(), other.ground(), "{at}");
         assert_eq!(one.prop(), other.prop(), "{at}");
@@ -116,6 +128,49 @@ fn each_tower_can_be_reached_from_both_bases() {
             }
         }
     }
+}
+
+#[test]
+fn the_tower_in_the_middle_is_captured_only_from_above() {
+    let middle = ISLAND.towers[1];
+    for angle in 0..32 {
+        let way = Vec2::from_angle(angle as f32 * std::f32::consts::TAU / 32.0);
+        let edge = MAP.height(middle + way * TOWER_RADIUS);
+        assert_eq!(edge, f32::from(FLOOR), "{way}");
+    }
+    for tower in [ISLAND.towers[0], ISLAND.towers[2]] {
+        assert_eq!(MAP.height(tower), 0.0);
+    }
+    // Each team climbs its own stairs, both in the same time.
+    let length = |base: Vec2| {
+        let mut from = base;
+        let mut length = 0.0;
+        while from.distance(middle) > TOWER_RADIUS {
+            let path = find_path(&MAP, from, middle + (base - middle).normalize() * 3.0);
+            assert!(!path.is_empty(), "stuck at {from}");
+            for to in path {
+                length += from.distance(to);
+                from = to;
+            }
+        }
+        length
+    };
+    let [blue, red] = ISLAND.bases.map(length);
+    assert!((blue - red).abs() < 1.5, "{blue} {red}");
+}
+
+#[test]
+fn ruins_leave_the_whole_island_open() {
+    let is_sky = |at: &IVec2| is_in_the_sky(tile_center(*at));
+    let tiles = reachable(ISLAND.bases[0], |_| true);
+    let walls = square(MAP_SIZE).filter(|at| MAP.tile(*at).unwrap().is_wall());
+    assert!((40..120).contains(&walls.count()));
+    let closed = square(MAP_SIZE)
+        .filter(is_sky)
+        .filter(|at| MAP.is_walkable(*at) && !tiles.contains(at));
+    // A tile or two may be behind trees, on the shore.
+    let closed: Vec<IVec2> = closed.collect();
+    assert!(closed.len() < 6, "{closed:?}");
 }
 
 #[test]
@@ -232,6 +287,86 @@ fn paths_never_cross_an_obstacle() {
             from = to;
         }
     }
+}
+
+/// Middle of the lowest step of each flight of stairs, one tile below it.
+fn landings() -> impl Iterator<Item = (IVec2, IVec2)> {
+    all_tiles().filter_map(|at| {
+        let tile = MAP.tile(at).unwrap();
+        let (down, side) = match tile.stairs()? {
+            Slope::X => (IVec2::X, IVec2::Y),
+            Slope::Y => (IVec2::Y, IVec2::X),
+        };
+        let is_stairs = |at: IVec2| MAP.tile(at).unwrap().stairs().is_some();
+        let is_foot = is_stairs(at + side) && is_stairs(at - side) && !is_stairs(at + down);
+        is_foot.then(|| (at + down, -down))
+    })
+}
+
+#[test]
+fn mountains_rise_in_the_open_world() {
+    let mut tiles = [0usize; HIGHEST as usize + 1];
+    for at in all_tiles() {
+        let tile = MAP.tile(at).unwrap();
+        tiles[usize::from(tile.height())] += 1;
+        if tile.ground() != Ground::Wild {
+            assert!(!tile.is_uneven(), "{at}");
+        }
+    }
+    let total = WORLD_SIZE * WORLD_SIZE;
+    let high = tiles[1..].iter().sum::<usize>();
+    assert!((total / 40..total / 4).contains(&high), "{high} high tiles");
+    for floor in 1..=HIGHEST / FLOOR {
+        let tiles = tiles[usize::from(floor * FLOOR)];
+        assert!(tiles > 200, "floor {floor}: {tiles} tiles");
+    }
+    let near = |at: &(IVec2, IVec2)| tile_center(at.0).distance(MAP.start) < 25.0;
+    assert!(landings().any(|at| near(&at)), "no hill near the start");
+}
+
+#[test]
+fn round_edges_leave_the_middle_of_each_tile_where_it_was() {
+    let moved = square(MAP_SIZE).filter(|at| {
+        let tile = MAP.tile(*at).unwrap();
+        let height = f32::from(tile.height());
+        let middle = tile_center(*at);
+        tile.stairs().is_none() && (MAP.height(middle) != height || !MAP.is_whole(middle, 0.24))
+    });
+    assert_eq!(moved.collect::<Vec<_>>(), []);
+}
+
+#[test]
+fn all_the_high_ground_can_be_reached() {
+    let tiles = reachable(MAP.start, |_| true);
+    for at in all_tiles() {
+        let tile = MAP.tile(at).unwrap();
+        if tile.is_uneven() && !tile.is_blocked() {
+            assert!(tiles.contains(&at), "{at}");
+        }
+    }
+}
+
+#[test]
+fn characters_climb_the_stairs_and_go_around_the_cliffs() {
+    let mut climbed = 0;
+    for (foot, up) in landings() {
+        let from = tile_center(foot);
+        let height = i32::from(FLOOR);
+        let top = tile_center(foot + up * (height + 1));
+        let path = find_path(&MAP, from, top);
+        assert!(
+            path.last().is_some_and(|end| end.distance(top) < 0.1),
+            "{foot}"
+        );
+        // Beside the stairs there is a wall: the way up is still the stairs.
+        let mut last = from;
+        for to in path {
+            assert!(!MAP.has_barrier(last, to), "{last} {to}");
+            last = to;
+        }
+        climbed += 1;
+    }
+    assert!(climbed > 50, "{climbed} flights of stairs");
 }
 
 #[test]

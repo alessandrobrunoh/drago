@@ -63,7 +63,6 @@ use drago_client::{
     world::{
         generate::generate,
         grid::{Map, Prop, tile_of},
-        iso::to_screen,
     },
 };
 
@@ -619,11 +618,11 @@ impl Film {
             }
         };
         let world = self.app.world_mut();
+        let at = world.resource::<Map>().to_screen(ground) + Vec2::new(0.0, lift);
         let (camera, transform) = world
             .query_filtered::<(&Camera, &Transform), With<Camera2d>>()
             .single(world)
             .expect("the game has a camera");
-        let at = to_screen(ground) + Vec2::new(0.0, lift);
         camera
             .world_to_viewport(&GlobalTransform::from(*transform), at.extend(0.0))
             .unwrap_or(self.hand)

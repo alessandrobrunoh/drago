@@ -162,6 +162,7 @@ pub(super) fn move_shoved(
                 .filter(|(other, _, _, health)| {
                     health.current > 0.0 && side_of(own.into(), (*other).into()) == Side::Hostile
                 })
+                .filter(|(_, at, ..)| !map.has_barrier(from, at.0))
                 .filter_map(|(other, at, radius, _)| {
                     let distance = contact(from, end, at.0, body.0 + radius.0)?;
                     Some((distance, other.0))

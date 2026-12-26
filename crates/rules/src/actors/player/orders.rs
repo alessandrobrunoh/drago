@@ -7,7 +7,7 @@ use crate::{
     actors::{Allegiance, Body, Mover, Position, side_of},
     combat::{
         attack::{Arms, AutoAttack},
-        cast::{Aim, CastRequest, Casting, Channeling, Cooldowns},
+        cast::{Aim, CastRequest, Casting, Channeling, Cooldowns, is_walled},
         damage::Dead,
         definition::Side,
     },
@@ -105,7 +105,14 @@ pub(in crate::actors) fn follow_orders(
             continue;
         };
 
-        if position.0.distance(target) > reach {
+        // Hands do not go up or down a cliff either.
+        let is_out_of_reach = position.0.distance(target) > reach
+            || match *order {
+                Order::Cast { spell, .. } => is_walled(&map, spell.def(), position.0, target),
+                Order::Attack(_) if arms.0.is_some_and(|attack| !attack.is_close()) => false,
+                _ => map.has_barrier(position.0, target),
+            };
+        if is_out_of_reach {
             let is_going = mover
                 .destination()
                 .is_some_and(|end| end.distance(target) < reach.min(1.6));

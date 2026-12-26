@@ -77,31 +77,6 @@ pub fn tile(c: &mut Canvas, row: usize, v: usize) {
     }
 }
 
-pub fn edge(c: &mut Canvas, row: usize, side: usize) {
-    let ramp = GROUND[row];
-    // Broad lobes of turf with a cut lip on the two down-sun banks.
-    let lip = [
-        6, 6, 9, 9, 8, 12, 12, 11, 6, 6, 4, 4, 7, 7, 10, 10, 8, 8, 5, 5, 7, 7, 6, 6,
-    ];
-    diamond(|p, u, w| {
-        let (depth, along) = [(u, w), (47 - u, w), (w, u), (47 - w, u)][side];
-        let width = lip[(along as usize / 2 + side * 5) % lip.len()];
-        let width = if row < 2 || row == 9 {
-            width
-        } else {
-            width / 2 + 2
-        };
-        if depth < width {
-            let tone = if depth + 2 >= width && (side == 0 || side == 2) {
-                0
-            } else {
-                1
-            };
-            c.dot(p, ramp[tone]);
-        }
-    });
-}
-
 pub fn prop(c: &mut Canvas, row: usize, v: usize) {
     match row {
         0 => oak(c, v),
@@ -953,43 +928,104 @@ pub fn flag(c: &mut Canvas, _: usize, v: usize) {
     c.outline(INK);
 }
 
-/// Rock that hangs under the edge of the island, aligned with the tile above
-/// it. Sides: bottom left, bottom right, which is in the shade.
-pub fn cliff(c: &mut Canvas, side: usize, v: usize) {
-    // Lengths of the teeth: the same at both ends, so that pictures join.
-    let teeth = [
-        [22, 27, 33, 30, 25, 22],
-        [22, 25, 28, 36, 31, 22],
-        [22, 31, 38, 33, 27, 22],
-        [22, 24, 30, 26, 29, 22],
-    ][v];
-    let [dark, mid, light] = if side == 0 {
-        ROCK
+/// Pixels of each step in height, as in the game.
+const STEP: i32 = 12;
+/// First row below the bottom sides of a tile, in a column of its left half.
+const fn below(x: i32) -> i32 {
+    13 + (x - 1) / 2
+}
+
+/// The colors of a wall on one of its two sides: the right one is in the shade.
+const fn shaded([dark, mid, light]: Ramp, side: usize) -> Ramp {
+    if side == 0 {
+        [dark, mid, light]
     } else {
-        [INK, ROCK[0], ROCK[1]]
-    };
-    for step in 0..24 {
-        let (x, top) = if side == 0 {
-            (step, 11 + step / 2)
-        } else {
-            (47 - step, 11 + step / 2)
-        };
-        let tooth = step / 4;
-        let within = step % 4;
-        let length = teeth[tooth as usize] - [2, 0, 0, 2][within as usize];
-        c.line((x, top), (x, top + length), mid);
-        // Broad facets, lit on one side and dark towards the tips.
-        if tooth % 2 == v as i32 % 2 && within < 3 {
-            let lit = 6 + (tooth * 7 + v as i32 * 5) % 9;
-            c.line((x, top + 4), (x, top + 4 + lit), light);
+        [INK, dark, mid]
+    }
+}
+
+/// Masonry one step tall, under the sides of the stairs.
+pub fn low_wall(c: &mut Canvas, side: usize, v: usize) {
+    let [dark, mid, light] = shaded(ROCK, side);
+    for x in 0..24 {
+        let column = if side == 0 { x } else { 47 - x };
+        for down in -1..STEP {
+            let row = (down + 1) / 6;
+            let joint = (x + row * 5 + v as i32 * 3) % 11 == 0;
+            let color = match (down + 1) % 6 {
+                _ if joint => dark,
+                5 => dark,
+                0 => light,
+                _ => mid,
+            };
+            c.dot((column, below(x) + down), color);
         }
-        let tip = length * 3 / 5 + (tooth + v as i32) % 3 * 2;
-        c.line((x, top + tip), (x, top + length), dark);
-        c.line((x, top + length), (x, top + length + 1), INK);
-        // Turf hangs over the lip.
-        let turf = [3, 5, 4, 6][((tooth + v as i32) % 4) as usize];
-        c.line((x, top), (x, top + turf), GRASS_SKY[usize::from(side == 0)]);
-        c.dot((x, top + turf), GRASS_SKY[0]);
+    }
+}
+
+/// A tile that climbs one step, in three smaller ones. It goes down to the
+/// right, or to the left. The anchor is the corner of the picture of the tile
+/// at the bottom.
+pub fn stairs(c: &mut Canvas, slope: usize, v: usize) {
+    const TREADS: i32 = 3;
+    const RISE: i32 = STEP / TREADS;
+    // Where a point is drawn: along the stairs and across, up to 24 for a whole
+    // tile, then its height.
+    let point = |along: i32, across: i32, height: i32| -> Point {
+        let x = along - across;
+        let x = if slope == 0 { 24 + x } else { 24 - x };
+        (x.min(47), (along + across) / 2 - height)
+    };
+    let front = shaded(ROCK, 1 - slope);
+    let flank = shaded(ROCK, slope);
+    // From the ground above to the first step.
+    c.poly(
+        &[
+            point(0, 0, STEP),
+            point(0, 24, STEP),
+            point(0, 24, STEP - RISE / 2),
+            point(0, 0, STEP - RISE / 2),
+        ],
+        front[1],
+    );
+    for tread in 0..TREADS {
+        let (from, to) = (tread * 24 / TREADS, (tread + 1) * 24 / TREADS);
+        let height = STEP - RISE / 2 - tread * RISE;
+        let mut quad = |a: Point, b: Point, c_: Point, d: Point, color| {
+            c.poly(&[a, b, c_, d], color);
+        };
+        // The side, down to the ground.
+        quad(
+            point(from, 24, height),
+            point(to, 24, height),
+            point(to, 24, 0),
+            point(from, 24, 0),
+            flank[1],
+        );
+        quad(
+            point(to, 0, height),
+            point(to, 24, height),
+            point(to, 24, height - RISE),
+            point(to, 0, height - RISE),
+            front[1],
+        );
+        quad(
+            point(from, 0, height),
+            point(to, 0, height),
+            point(to, 24, height),
+            point(from, 24, height),
+            ROCK[2],
+        );
+        // Worn edge and the shade of the step behind.
+        c.line(point(to, 0, height), point(to, 24, height), BONE[2]);
+        c.line(point(from, 0, height), point(from, 24, height), ROCK[1]);
+        // Cracks and moss.
+        let across = [5, 17, 11, 20][v] - tread * 3;
+        let (x, y) = point(from + 4, across, height);
+        c.line((x, y), (x + 2, y + 1), ROCK[1]);
+        if v as i32 == tread {
+            c.rect(point(to - 2, 21, height), 3, 2, LEAF[1]);
+        }
     }
 }
 

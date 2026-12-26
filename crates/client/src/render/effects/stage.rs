@@ -16,7 +16,10 @@ use crate::{
         frames,
     },
     state::AppState,
-    world::iso::{LAYER_EFFECT, LAYER_GROUND_SIGNAL},
+    world::{
+        grid::Map,
+        iso::{LAYER_EFFECT, LAYER_GROUND_SIGNAL},
+    },
 };
 
 /// Only instant unit hits need a cosmetic delay. Real missiles already flew.
@@ -37,6 +40,7 @@ pub fn flight_time(spell: SpellId, from: Vec2, to: Vec2) -> f32 {
 pub(super) struct Stage<'w, 's> {
     pub(super) commands: Commands<'w, 's>,
     pub(super) atlas: Res<'w, Atlas>,
+    pub(super) map: Res<'w, Map>,
     pub(super) rng: Local<'s, VisualRng>,
     budget: ResMut<'w, Budget>,
 }

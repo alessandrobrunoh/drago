@@ -2,16 +2,20 @@
 
 use bevy::prelude::*;
 
-use super::{ActiveSpell, CombatEvent, step_area};
-use crate::combat::{
-    action,
-    definition::{Motion, Shape, Targeting},
-    effects::Field,
-    projectile::Missile,
+use super::{ActiveSpell, CombatEvent, is_walled, step_area};
+use crate::{
+    combat::{
+        action,
+        definition::{Motion, Shape, Side, Targeting},
+        effects::Field,
+        projectile::Missile,
+    },
+    world::grid::Map,
 };
 
 pub(in crate::combat) fn run_spells(
     time: Res<Time>,
+    map: Res<Map>,
     mut spells: Query<(Entity, &mut ActiveSpell), Without<Missile>>,
     mut field: Field,
 ) {
@@ -43,7 +47,11 @@ pub(in crate::combat) fn run_spells(
                 .and_then(|unit| field.position(unit))
                 .unwrap_or(active.aim.point);
             let area = step_area(def, step, &active.aim, strike.from, at);
-            let touched = field.touched(own, &area, single);
+            let mut touched = field.touched(own, &area, single);
+            touched.retain(|&(who, side)| {
+                let at = field.position(who).unwrap_or(strike.from);
+                side == Side::Allied || !is_walled(&map, def, strike.from, at)
+            });
             field.tell(CombatEvent::Step {
                 caster,
                 spell,

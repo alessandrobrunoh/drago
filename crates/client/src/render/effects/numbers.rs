@@ -19,7 +19,7 @@ use crate::{
     render::{Drawn, Shake, Zoom, sprites::height},
     settings::Settings,
     state::AppState,
-    world::iso::{LAYER_LABEL, to_screen},
+    world::iso::LAYER_LABEL,
 };
 
 pub(super) fn show_numbers(
@@ -59,7 +59,7 @@ pub(super) fn show_numbers(
         let Ok((drawn, kind, is_me)) = characters.get(target) else {
             continue;
         };
-        let feet = to_screen(drawn.0);
+        let feet = stage.map.to_screen(drawn.0);
         let mut delay = 0.0;
         let place = feet + Vec2::new(0.0, height(*kind) * 0.45);
         let (amount, color) = match *event {
@@ -102,7 +102,7 @@ pub(super) fn show_numbers(
             } => {
                 let from = source
                     .and_then(|entity| characters.get(entity).ok())
-                    .map_or(feet, |(drawn, ..)| to_screen(drawn.0));
+                    .map_or(feet, |(drawn, ..)| stage.map.to_screen(drawn.0));
                 match cause {
                     Cause::Spell(spell) => {
                         delay = flight_time(spell, from, feet);
@@ -182,7 +182,7 @@ pub(super) fn show_numbers(
         } else {
             0.0
         };
-        let at = to_screen(drawn.0) + Vec2::new(x, height(*kind) * 0.85 + y);
+        let at = stage.map.to_screen(drawn.0) + Vec2::new(x, height(*kind) * 0.85 + y);
         let drift = stage.between(-9.0, 9.0);
         let font = stage.atlas.font(size / zoom.scale);
         let shadow = stage.atlas.text_shadow(text.clone(), size, zoom.scale);

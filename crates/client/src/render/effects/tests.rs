@@ -15,8 +15,22 @@ use crate::{
     },
     items::catalog::{ItemId, Slot},
     render::frames,
-    world::iso::to_screen,
+    world::{
+        grid::{Arena, Map},
+        iso::to_screen,
+    },
 };
+
+/// Flat ground, without mountains.
+fn plain() -> Map {
+    let arena = Arena {
+        center: Vec2::splat(100.0),
+        radius: 10.0,
+        chest: Vec2::splat(100.0),
+        exits: [Vec2::ZERO; 2],
+    };
+    Map::open(Vec2::splat(50.0), arena)
+}
 
 #[test]
 fn arrows_turn_clockwise_from_the_right() {
@@ -62,6 +76,7 @@ fn active(spell: SpellId, direction: Vec2) -> ActiveSpell {
 
 #[test]
 fn each_projectile_follows_the_rules_and_stops_at_range() {
+    let map = plain();
     for spell in SpellId::ALL {
         let def = spell.def();
         let Some((speed, _)) = projectile::flight(def) else {
@@ -72,19 +87,20 @@ fn each_projectile_follows_the_rules_and_stops_at_range() {
             assert_eq!(flight_time(spell, Vec2::ZERO, Vec2::X), 0.0);
             for part in [0.0, 0.4, 0.95] {
                 active.elapsed = part * def.range / speed;
-                let picture = live::missile(&active).unwrap();
+                let picture = live::missile(&map, &active).unwrap();
                 let at = picture.transform.translation.truncate();
                 let ground = projectile::position_at(&active, active.elapsed);
                 assert_eq!(at, to_screen(ground) + Vec2::Y * FLIGHT_HEIGHT);
             }
             active.elapsed = def.range / speed + 0.01;
-            assert!(live::missile(&active).is_none());
+            assert!(live::missile(&map, &active).is_none());
         }
     }
 }
 
 #[test]
 fn every_spell_has_art_and_persistent_spells_have_live_pictures() {
+    let map = plain();
     for spell in SpellId::ALL {
         let def = spell.def();
         for frame in &frames::IMPACTS[def.look as usize] {
@@ -100,7 +116,7 @@ fn every_spell_has_art_and_persistent_spells_have_live_pictures() {
             )
         {
             let mut pictures = Vec::new();
-            live::ground(&mut pictures, &active(spell, Vec2::X), Vec2::ZERO);
+            live::ground(&map, &mut pictures, &active(spell, Vec2::X), Vec2::ZERO);
             assert!(!pictures.is_empty(), "{spell:?}");
         }
     }

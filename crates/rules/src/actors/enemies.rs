@@ -21,7 +21,7 @@ use crate::{
     state::AppState,
     world::{
         chunks::{ActiveChunks, ChunkChanged},
-        grid::{Map, chunk_of},
+        grid::{Map, chunk_of, tile_center, tile_of},
         random::Rng,
     },
 };
@@ -113,11 +113,11 @@ pub(super) fn update_camps(
     }
 }
 
-/// Members stand in a circle around the camp, on free tiles.
+/// Members stand in a circle around the camp, on free tiles of the same floor.
 fn home(map: &Map, camp: Vec2, slot: usize) -> Vec2 {
-    let spot = camp + Vec2::from_angle(slot as f32 * 2.1) * 1.4;
-    if slot > 0 && map.is_walkable(crate::world::grid::tile_of(spot)) {
-        spot.floor() + 0.5
+    let spot = tile_center(tile_of(camp + Vec2::from_angle(slot as f32 * 2.1) * 1.4));
+    if slot > 0 && map.is_walkable(tile_of(spot)) && !map.has_barrier(camp, spot) {
+        spot
     } else {
         camp
     }
@@ -222,7 +222,7 @@ pub(super) fn think(
             shove,
         };
         if minion.pause <= 0.0
-            && let Some((spell, aim)) = choose_spell(spells, position.0, ready, foe, &allies)
+            && let Some((spell, aim)) = choose_spell(&map, spells, position.0, ready, foe, &allies)
         {
             mover.stop();
             requests.write(CastRequest {
@@ -234,7 +234,10 @@ pub(super) fn think(
             continue;
         }
         let wanted = arms.0.map_or(1.5, |attack| attack.range);
-        if gap <= wanted + foe.radius {
+        // At the foot of a cliff it looks for the stairs instead of waiting.
+        let is_walled = arms.0.is_none_or(|attack| attack.is_close())
+            && map.has_barrier(position.0, foe.position);
+        if gap <= wanted + foe.radius && !is_walled {
             mover.stop();
         } else if minion.repath <= 0.0 {
             minion.repath = REPATH;

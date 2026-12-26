@@ -1,5 +1,9 @@
 use super::{Look, School};
 
+/// Within this distance people strike with their hands. Those blows do not go up
+/// or down a cliff, while arrows and magic do.
+pub(super) const ARMS: f32 = 3.0;
+
 /// The blow a character repeats on its own, without spending mana. For players
 /// it comes from the weapon.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -18,6 +22,10 @@ impl AttackDef {
     /// The same attack, from farther away.
     pub const fn reaching(self, range: f32) -> Self {
         Self { range, ..self }
+    }
+
+    pub fn is_close(&self) -> bool {
+        self.range <= ARMS
     }
 
     pub(crate) const fn check(&self) {

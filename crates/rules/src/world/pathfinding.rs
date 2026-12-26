@@ -12,7 +12,7 @@ const SIDE: usize = (PATH_RADIUS * 2 + 1) as usize;
 const STRAIGHT: u32 = 10;
 const DIAGONAL: u32 = 14;
 /// Room a walking character needs around its center.
-const CLEARANCE: f32 = 0.24;
+pub(super) const CLEARANCE: f32 = 0.24;
 
 const NEIGHBORS: [IVec2; 8] = [
     IVec2::new(1, 0),
@@ -45,10 +45,28 @@ pub fn find_path(map: &Map, from: Vec2, to: Vec2) -> Vec<Vec2> {
     straighten(map, from, &points)
 }
 
+/// Whether the tiles under a character are free, and no cliff runs among them.
 fn has_room(map: &Map, at: Vec2) -> bool {
-    [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)]
+    let from = tile_of(at - CLEARANCE);
+    let to = tile_of(at + CLEARANCE);
+    [from, IVec2::new(to.x, from.y), IVec2::new(from.x, to.y), to]
         .into_iter()
-        .all(|(x, y)| map.is_walkable(tile_of(at + Vec2::new(x, y) * CLEARANCE)))
+        .all(|tile| map.is_walkable(tile))
+        && map.is_whole(at, CLEARANCE)
+}
+
+/// Whether a character can step from a tile to one of its eight neighbors.
+pub fn can_step(map: &Map, at: IVec2, next: IVec2) -> bool {
+    let step = next - at;
+    let goes = |from: IVec2, to: IVec2| map.is_walkable(to) && map.is_joined(from, to);
+    if step.x == 0 || step.y == 0 {
+        return goes(at, next);
+    }
+    // Diagonal steps need both sides free, or characters would cut corners.
+    let sides = [IVec2::new(step.x, 0), IVec2::new(0, step.y)];
+    sides
+        .into_iter()
+        .all(|side| goes(at, at + side) && goes(at + side, next))
 }
 
 /// Whether a character can walk straight between two points.
@@ -93,13 +111,9 @@ fn search(map: &Map, start: IVec2, goal: IVec2) -> Option<Vec<IVec2>> {
         for step in NEIGHBORS {
             let next = current + step;
             let Some(index) = slot(next) else { continue };
-            // Diagonal steps need both sides free, or characters would cut corners.
-            let free = map.is_walkable(next)
-                && map.is_walkable(current + IVec2::new(step.x, 0))
-                && map.is_walkable(current + IVec2::new(0, step.y));
             let diagonal = step.x != 0 && step.y != 0;
             let next_cost = cost + if diagonal { DIAGONAL } else { STRAIGHT };
-            if free && next_cost < costs[index] {
+            if next_cost < costs[index] && can_step(map, current, next) {
                 costs[index] = next_cost;
                 previous[index] = current;
                 open.push(Reverse((

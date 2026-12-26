@@ -13,7 +13,7 @@ use super::{
     shove::Shove,
     stats::Stat,
 };
-use crate::actors::Mover;
+use crate::{actors::Mover, world::grid::Map};
 
 /// Weapon with which the character strikes: that in the hands of a player, or
 /// the claws of an enemy. Without it there is no auto attack.
@@ -32,6 +32,7 @@ pub struct AutoAttack {
 /// Strikes the chosen targets that are within reach.
 pub(super) fn strike(
     time: Res<Time>,
+    map: Res<Map>,
     mut field: Field,
     mut attackers: Query<
         (
@@ -92,7 +93,8 @@ pub(super) fn strike(
         ) else {
             continue;
         };
-        if from.distance(at) > attack.range + radius {
+        let is_walled = attack.is_close() && map.has_barrier(from, at);
+        if from.distance(at) > attack.range + radius || is_walled {
             continue;
         }
         let direction = (at - from).try_normalize().unwrap_or(Vec2::X);

@@ -26,7 +26,7 @@ use crate::{
         frames,
         sprites::{Visual, attack_of},
     },
-    world::iso::{LAYER_EFFECT, depth, to_screen},
+    world::iso::{LAYER_EFFECT, to_screen},
 };
 
 pub(super) fn attack_picture(attack: AttackDef, direction: Vec2) -> &'static [Frame] {
@@ -56,11 +56,13 @@ pub(super) fn show_attacks(
         // Leave room for equipment bonuses, private to the wearer.
         let speed = statuses.map_or(1.0, |s| s.multiplier(Stat::AttackSpeed));
         let life = (attack.every * 0.6 / speed.max(1.0)).min(0.24);
+        let source = stage.map.to_screen(from.0);
         if attack.look == Look::Slash {
             let frames = attack_picture(attack, to.0 - from.0);
-            stage.play(frames, to_screen(from.0), LAYER_EFFECT, life, 0.0);
+            stage.play(frames, source, LAYER_EFFECT, life, 0.0);
         } else {
-            stage.fly(attack.look, to_screen(from.0), to_screen(to.0), life);
+            let target = stage.map.to_screen(to.0);
+            stage.fly(attack.look, source, target, life);
         }
     }
 }
@@ -82,10 +84,14 @@ pub(super) fn show_movements(
             Some(Motion::Blink { .. }) => {
                 let from = previous.get(&caster).copied().unwrap_or(drawn.0);
                 for at in [from, drawn.0] {
-                    stage.play(&frames::PILLAR[0], to_screen(at), LAYER_EFFECT, 0.32, 0.0);
+                    let at = stage.map.to_screen(at);
+                    stage.play(&frames::PILLAR[0], at, LAYER_EFFECT, 0.32, 0.0);
                 }
             }
-            Some(Motion::Dash { .. }) => stage.burst(Look::Stone, to_screen(drawn.0), 6, 50.0),
+            Some(Motion::Dash { .. }) => {
+                let at = stage.map.to_screen(drawn.0);
+                stage.burst(Look::Stone, at, 6, 50.0);
+            }
             None => {}
         }
     }
@@ -101,8 +107,9 @@ pub(super) fn show_steps(
 ) {
     for event in events.read() {
         if let CombatEvent::Burst { at, radius, .. } = *event {
-            stage.wave(Look::Rage, to_screen(at), radius);
-            stage.burst(Look::Fire, to_screen(at), 10, 85.0);
+            let at = stage.map.to_screen(at);
+            stage.wave(Look::Rage, at, radius);
+            stage.burst(Look::Fire, at, 10, 85.0);
             continue;
         }
         let CombatEvent::Step {
@@ -117,8 +124,8 @@ pub(super) fn show_steps(
         };
         let def = spell.def();
         let look = def.look;
-        let source = to_screen(from);
-        let target = to_screen(at);
+        let source = stage.map.to_screen(from);
+        let target = stage.map.to_screen(at);
         let chest = Vec2::new(0.0, FLIGHT_HEIGHT);
         if projectile::flight(def).is_some() {
             stage.hit(look, target + chest, 0.0);
@@ -144,7 +151,7 @@ pub(super) fn show_steps(
             }
             (Shape::Unit, _) => {
                 if matches!(spell, SpellId::Heal | SpellId::HolyTouch | SpellId::Purify) {
-                    let layer = depth(at) + 0.05;
+                    let layer = stage.map.depth(at) + 0.05;
                     stage.play(&frames::PILLAR[0], target, layer, 0.5, 0.0);
                 } else {
                     stage.wave(look, target, 1.6);
@@ -163,7 +170,8 @@ pub(super) fn show_steps(
                 for _ in 0..7 {
                     let turn = (stage.rng.0.unit() - 0.5) * angle.to_radians();
                     let way = Vec2::from_angle(turn).rotate(area.direction);
-                    let place = to_screen(area.origin + way * length * 0.85) + chest * 0.6;
+                    let end = area.origin + way * length * 0.85;
+                    let place = stage.map.to_screen(end) + chest * 0.6;
                     let life = stage.between(0.16, 0.32);
                     stage.emit(look, place, to_screen(way * 1.8), 0.0, life);
                 }
@@ -176,7 +184,7 @@ pub(super) fn show_steps(
                 let count = (radius * 6.0) as usize;
                 for step in 0..count {
                     let way = Vec2::from_angle(step as f32 / count as f32 * TAU);
-                    let place = to_screen(area.origin + way * radius * 0.25);
+                    let place = stage.map.to_screen(area.origin + way * radius * 0.25);
                     let speed = to_screen(way * radius * 1.5);
                     let life = stage.between(0.25, 0.45);
                     let pull = if look == Look::Stone { -45.0 } else { 0.0 };
@@ -195,7 +203,8 @@ pub(super) fn show_steps(
                     continue;
                 }
                 for _ in 0..(radius * 6.0) as usize {
-                    let place = to_screen(stage.point_in(&area));
+                    let point = stage.point_in(&area);
+                    let place = stage.map.to_screen(point);
                     let speed = Vec2::new(0.0, stage.between(8.0, 32.0));
                     let life = stage.between(0.4, 0.8);
                     stage.emit(look, place, speed, 0.0, life);
@@ -203,7 +212,8 @@ pub(super) fn show_steps(
             }
             (Shape::Line { .. } | Shape::Wall { .. }, _) => {
                 for _ in 0..24 {
-                    let place = to_screen(stage.point_in(&area)) + chest * 0.7;
+                    let point = stage.point_in(&area);
+                    let place = stage.map.to_screen(point) + chest * 0.7;
                     let speed = to_screen(area.direction) * 1.5;
                     stage.emit(look, place, speed, 0.0, 0.35);
                 }
@@ -227,7 +237,8 @@ fn breathe_fire(stage: &mut Stage, area: &Area, mouth: Vec2, length: f32, angle:
         let turn = (stage.rng.0.unit() - 0.5) * angle.to_radians();
         let way = Vec2::from_angle(turn).rotate(area.direction);
         let life = stage.between(0.35, 0.6);
-        let end = to_screen(area.origin + way * length * stage.between(0.7, 1.05));
+        let end = area.origin + way * length * stage.between(0.7, 1.05);
+        let end = stage.map.to_screen(end);
         let wait = stage.between(0.0, 0.4);
         // Big flames in the middle of a cloud of sparks.
         let frames: &[Frame] = if index % 3 == 0 {

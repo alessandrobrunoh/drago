@@ -19,7 +19,10 @@ use crate::{
         frames,
     },
     state::AppState,
-    world::iso::{LAYER_EFFECT, LAYER_GROUND_SIGNAL, to_screen},
+    world::{
+        grid::Map,
+        iso::{LAYER_EFFECT, LAYER_GROUND_SIGNAL, STEP_HEIGHT, to_screen},
+    },
 };
 
 #[derive(Component)]
@@ -39,13 +42,26 @@ impl Picture {
     }
 }
 
-pub(super) fn missile(active: &ActiveSpell) -> Option<Picture> {
+/// Where something that flies is drawn. It takes the average height of the
+/// ground along its way, or it would jump over every cliff.
+fn in_flight(map: &Map, at: Vec2, way: Vec2) -> Vec2 {
+    let around = [-1.0, -0.5, 0.0, 0.5, 1.0];
+    let height = around
+        .map(|step| map.height(at + way * step))
+        .iter()
+        .sum::<f32>()
+        / 5.0;
+    to_screen(at) + Vec2::Y * (height * STEP_HEIGHT + FLIGHT_HEIGHT)
+}
+
+pub(super) fn missile(map: &Map, active: &ActiveSpell) -> Option<Picture> {
     let def = active.spell.def();
     let (speed, _) = projectile::flight(def)?;
     if speed * active.elapsed >= def.range {
         return None;
     }
-    let at = to_screen(projectile::position_at(active, active.elapsed)) + Vec2::Y * FLIGHT_HEIGHT;
+    let place = projectile::position_at(active, active.elapsed);
+    let at = in_flight(map, place, active.aim.direction);
     let frame = match def.look {
         Look::Arrow => &frames::ARROWS[0][arrow_frame(to_screen(active.aim.direction))],
         Look::Stone => &frames::IMPACTS[Look::Stone as usize][1],
@@ -67,7 +83,7 @@ fn links(pictures: &mut Vec<Picture>, from: Vec2, to: Vec2) {
 }
 
 /// The same offsets before and after release keep the first volley continuous.
-fn rain(pictures: &mut Vec<Picture>, spell: SpellId, aim: &LockedAim, elapsed: f32) {
+fn rain(map: &Map, pictures: &mut Vec<Picture>, spell: SpellId, aim: &LockedAim, elapsed: f32) {
     let count = match spell {
         SpellId::ArrowRain => 8,
         SpellId::SkyArrow | SpellId::Meteor | SpellId::MeteorRain => 1,
@@ -91,7 +107,7 @@ fn rain(pictures: &mut Vec<Picture>, spell: SpellId, aim: &LockedAim, elapsed: f
                 Vec2::from_angle(angle) * radius * ((i as f32 + 0.5) / count as f32).sqrt()
             };
             let up = Vec2::Y * FALL_HEIGHT * (remaining / FALL_TIME);
-            let at = to_screen(area.origin + offset) + up;
+            let at = map.to_screen(area.origin + offset) + up;
             let frame = if def.look == Look::Arrow {
                 &frames::ARROWS[0][4]
             } else {
@@ -102,20 +118,21 @@ fn rain(pictures: &mut Vec<Picture>, spell: SpellId, aim: &LockedAim, elapsed: f
     }
 }
 
-pub(super) fn ground(pictures: &mut Vec<Picture>, active: &ActiveSpell, caster: Vec2) {
+pub(super) fn ground(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpell, caster: Vec2) {
     let def = active.spell.def();
     let Some(step) = def.steps.first() else {
         return;
     };
     let time = active.elapsed;
     let direction = active.aim.direction;
-    let center = to_screen(active.aim.point);
+    let center = active.aim.point;
     let layer = LAYER_GROUND_SIGNAL + 1.0;
     match (active.spell, step.shape) {
         (SpellId::FireWall, Shape::Wall { length, .. }) => {
-            let across = to_screen(direction.perp() * length);
+            let across = direction.perp() * length;
             for i in 0..16 {
-                let at = center + across * (i as f32 / 15.0 - 0.5) + Vec2::Y * 9.0;
+                let place = center + across * (i as f32 / 15.0 - 0.5);
+                let at = map.to_screen(place) + Vec2::Y * 9.0;
                 let frame = &frames::FLAMES[0][((time * 13.0) as usize + i * 3) % 5];
                 pictures.push(Picture::new(frame, at, LAYER_EFFECT, 1.4));
             }
@@ -130,25 +147,29 @@ pub(super) fn ground(pictures: &mut Vec<Picture>, active: &ActiveSpell, caster: 
                 _ => 2,
             };
             let frame = &frames::CIRCLES[row][(time * 8.0) as usize % 4];
-            pictures.push(Picture::new(frame, center, layer, radius / 3.0));
+            let at = map.to_screen(center);
+            pictures.push(Picture::new(frame, at, layer, radius / 3.0));
         }
         (SpellId::Whirlwind, _) => {
             let frame = &frames::WHIRL[0][(time * 12.0) as usize % 6];
-            pictures.push(Picture::new(frame, to_screen(caster), LAYER_EFFECT, 1.0));
+            let at = map.to_screen(caster);
+            pictures.push(Picture::new(frame, at, LAYER_EFFECT, 1.0));
         }
         (SpellId::FireTongue, Shape::Cone { length, angle }) => {
             for i in 0..24 {
                 let part = (time * 2.8 + i as f32 / 24.0).fract();
                 let turn = ((i * 3 % 7) as f32 / 6.0 - 0.5) * angle.to_radians();
                 let way = Vec2::from_angle(turn).rotate(direction);
-                let at = to_screen(caster + way * length * part) + Vec2::Y * (15.0 - 9.0 * part);
+                let place = map.to_screen(caster + way * length * part);
+                let at = place + Vec2::Y * (15.0 - 9.0 * part);
                 let frame = &frames::FLAMES[0][(part * 6.0) as usize];
                 pictures.push(Picture::new(frame, at, LAYER_EFFECT, 0.7 + part));
             }
         }
         (SpellId::Earthquake, Shape::Circle { radius }) if def.is_channelled() => {
             let frame = &frames::SHOCKWAVES[0][(time * 12.0) as usize % 6];
-            pictures.push(Picture::new(frame, to_screen(caster), layer, radius / 4.0));
+            let at = map.to_screen(caster);
+            pictures.push(Picture::new(frame, at, layer, radius / 4.0));
         }
         _ => {}
     }
@@ -157,7 +178,7 @@ pub(super) fn ground(pictures: &mut Vec<Picture>, active: &ActiveSpell, caster: 
 pub(super) fn draw_live(
     mut commands: Commands,
     atlas: Res<Atlas>,
-    zoom: Res<Zoom>,
+    (map, zoom): (Res<Map>, Res<Zoom>),
     mut events: MessageReader<CombatEvent>,
     active: Query<(Entity, &ActiveSpell)>,
     casts: Query<&Casting>,
@@ -193,7 +214,13 @@ pub(super) fn draw_live(
 
     pictures.clear();
     for cast in &casts {
-        rain(&mut pictures, cast.spell, &cast.aim, -cast.remaining());
+        rain(
+            &map,
+            &mut pictures,
+            cast.spell,
+            &cast.aim,
+            -cast.remaining(),
+        );
     }
     for (entity, spell) in &active {
         if stopped.contains(&entity) {
@@ -201,9 +228,9 @@ pub(super) fn draw_live(
         }
         let owner = casters.get(spell.caster).ok();
         let caster = owner.map_or(spell.aim.origin, |(drawn, _)| drawn.0);
-        if let Some(head) = missile(spell) {
+        if let Some(head) = missile(&map, spell) {
             if spell.spell == SpellId::Chain {
-                let from = to_screen(caster) + Vec2::Y * FLIGHT_HEIGHT;
+                let from = map.to_screen(caster) + Vec2::Y * FLIGHT_HEIGHT;
                 links(&mut pictures, from, head.transform.translation.truncate());
             }
             pictures.push(head);
@@ -212,8 +239,8 @@ pub(super) fn draw_live(
                 .and_then(|(_, channel)| channel)
                 .is_some_and(|c| c.cast == spell.cast)
         {
-            ground(&mut pictures, spell, caster);
-            rain(&mut pictures, spell.spell, &spell.aim, spell.elapsed);
+            ground(&map, &mut pictures, spell, caster);
+            rain(&map, &mut pictures, spell.spell, &spell.aim, spell.elapsed);
         }
     }
 

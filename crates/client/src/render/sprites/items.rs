@@ -12,10 +12,10 @@ use crate::{
     render::{
         Zoom,
         atlas::{Atlas, Sheet, item_icon, set_frame},
-        frames, snapped,
+        frames, snapped, standing,
     },
     state::AppState,
-    world::{grid::Map, iso::depth},
+    world::grid::Map,
 };
 
 const CHEST_TIME: f32 = 0.4;
@@ -25,12 +25,11 @@ const CHEST_TIME: f32 = 0.4;
 pub(super) struct ChestSprite(f32);
 
 pub(super) fn spawn_chest(mut commands: Commands, atlas: Res<Atlas>, map: Res<Map>) {
-    let at = map.arena.chest;
     commands
         .spawn((
             ChestSprite(0.0),
             atlas.sprite(Sheet::Environment, &frames::CHEST[0][0]),
-            Transform::from_translation(snapped(at).extend(depth(at))),
+            standing(&map, map.arena.chest),
             DespawnOnExit(AppState::Playing),
         ))
         .with_child((
@@ -57,17 +56,14 @@ pub(super) fn update_chest(
 pub(super) fn dress_items(
     mut commands: Commands,
     atlas: Res<Atlas>,
+    map: Res<Map>,
     items: Query<(Entity, &GroundItem, &Position), Without<Sprite>>,
 ) {
     for (entity, item, position) in &items {
         let (sprite, _) = atlas.sprite(Sheet::Effects, item_icon(item.0.id));
         commands
             .entity(entity)
-            .insert((
-                sprite,
-                Anchor::BOTTOM_CENTER,
-                Transform::from_translation(snapped(position.0).extend(depth(position.0))),
-            ))
+            .insert((sprite, Anchor::BOTTOM_CENTER, standing(&map, position.0)))
             .with_child((
                 Shadow,
                 atlas.sprite(Sheet::Environment, &frames::SHADOW_SMALL[0][0]),
@@ -78,11 +74,12 @@ pub(super) fn dress_items(
 pub(super) fn float_items(
     time: Res<Time>,
     zoom: Res<Zoom>,
+    map: Res<Map>,
     mut items: Query<(&Position, &mut Transform), With<GroundItem>>,
 ) {
     let lift = (time.elapsed_secs() * 3.0).sin() * 1.5 + 3.0;
     for (position, mut transform) in &mut items {
-        let at = snapped(position.0) + Vec2::new(0.0, lift);
+        let at = snapped(&map, position.0) + Vec2::new(0.0, lift);
         transform.translation.y = zoom.fit(at).y;
     }
 }

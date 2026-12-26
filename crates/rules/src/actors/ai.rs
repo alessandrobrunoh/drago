@@ -3,14 +3,17 @@
 use bevy::prelude::*;
 
 use super::{Body, Player, Position};
-use crate::combat::{
-    cast::{self, Aim, Cooldowns},
-    damage::{Dead, Health, Shielded},
-    definition::{EffectKind, Side, Targeting},
-    mana::Mana,
-    shove::Shove,
-    spells::SpellId,
-    status::Statuses,
+use crate::{
+    combat::{
+        cast::{self, Aim, Cooldowns, is_walled},
+        damage::{Dead, Health, Shielded},
+        definition::{EffectKind, Side, Targeting},
+        mana::Mana,
+        shove::Shove,
+        spells::SpellId,
+        status::Statuses,
+    },
+    world::grid::Map,
 };
 
 /// Allies below this share of health deserve a healing spell.
@@ -68,6 +71,7 @@ pub struct Readiness<'a> {
 
 /// First spell of the list that is ready and useful right now.
 pub fn choose_spell(
+    map: &Map,
     spells: &[SpellId],
     from: Vec2,
     ready: Readiness,
@@ -83,6 +87,9 @@ pub fn choose_spell(
             ready.shove,
         )
         .ok()?;
+        if is_walled(map, spell.def(), from, foe.position) {
+            return None;
+        }
         Some((spell, aim(spell, from, foe, allies)?))
     })
 }

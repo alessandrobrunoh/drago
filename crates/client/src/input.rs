@@ -32,10 +32,7 @@ use crate::{
     settings::{CastMode, Settings},
     state::AppState,
     ui::{chat::is_not_writing, settings::SettingsWindow},
-    world::{
-        grid::Map,
-        iso::{TILE_WIDTH, to_ground},
-    },
+    world::{grid::Map, iso::TILE_WIDTH},
 };
 
 /// Seconds between two orders while the right button is held down.
@@ -141,6 +138,7 @@ fn stop_aiming(mut aiming: ResMut<Aiming>) {
 /// Things in the world that can be clicked.
 #[derive(SystemParam)]
 struct Targets<'w, 's> {
+    map: Res<'w, Map>,
     characters: Query<'w, 's, (Allegiance, &'static ActorKind, &'static Drawn), Without<Dead>>,
     items: Query<'w, 's, (Entity, &'static Transform), With<GroundItem>>,
     player: Query<'w, 's, Allegiance, With<LocalPlayer>>,
@@ -173,7 +171,7 @@ impl Targets<'_, '_> {
                 } else {
                     8.0
                 };
-                let feet = snapped(drawn.0);
+                let feet = snapped(&self.map, drawn.0);
                 let body = Rect::from_corners(
                     feet - Vec2::new(half, 3.0),
                     feet + Vec2::new(half, height(*kind)),
@@ -200,7 +198,6 @@ fn read_pointer(
     camera: Single<(&Camera, &Transform), With<Camera2d>>,
     hovered: Res<HoverMap>,
     interface: Query<(), With<Node>>,
-    map: Res<Map>,
     settings: Res<Settings>,
     targets: Targets,
     mut pointer: ResMut<Pointer>,
@@ -217,7 +214,8 @@ fn read_pointer(
         return;
     };
     let view = Rect::from_corners(a, b);
-    pointer.ground = Some(to_ground(mouse));
+    let map = &targets.map;
+    pointer.ground = Some(map.to_ground(mouse));
 
     let within = |found: Option<(Entity, f32)>, reach: f32| {
         found
@@ -248,7 +246,7 @@ fn read_pointer(
     pointer.item = targets.item(mouse);
     let chest: &Frame = &frames::CHEST[0][0];
     pointer.is_on_chest = chest
-        .bounds(snapped(map.arena.chest))
+        .bounds(snapped(map, map.arena.chest))
         .inflate(3.0)
         .contains(mouse);
 }

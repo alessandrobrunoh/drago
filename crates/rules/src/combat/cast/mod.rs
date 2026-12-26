@@ -9,7 +9,7 @@ pub(crate) use channel::cancel_channel;
 pub(super) use channel::progress_channels;
 pub(super) use run::run_spells;
 pub(crate) use start::{follow_casts, follow_spells, tick_cooldowns};
-pub use start::{lock_aim, step_area};
+pub use start::{is_walled, lock_aim, step_area};
 pub(super) use start::{progress_casts, start_casts};
 
 use bevy::{ecs::entity::MapEntities, platform::collections::HashMap, prelude::*};

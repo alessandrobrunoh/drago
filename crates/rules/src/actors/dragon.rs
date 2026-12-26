@@ -166,7 +166,7 @@ pub(super) fn think(
         shove,
     };
     if dragon.pause <= 0.0
-        && let Some((spell, aim)) = choose_spell(spells(&health), position.0, ready, foe, &[])
+        && let Some((spell, aim)) = choose_spell(&map, spells(&health), position.0, ready, foe, &[])
     {
         mover.stop();
         requests.write(CastRequest {
