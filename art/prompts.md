@@ -34,7 +34,10 @@ l'indice è `direzione * 49 + fotogramma`, a partire da zero.
   tunica verde acqua, mani vuote; 1 goblin verde con lunghe orecchie, bandana
   rossa e clava; 2 arciere scheletro con cappuccio blu, occhi luminosi e arco;
   3 sciamano in veste viola con orlo d'oro, maschera d'osso, piume e bastone
-  con teschio.
+  con teschio. Poi la corte delle maschere: da 4 a 9 l'avventuriero con una
+  maschera bianca, una lacrima d'oro e mani vuote; 10 il Senza Volto, alto 45 px,
+  con tricorno e piuma rossa, volto liscio, giacca viola, mantello nero e una
+  lama di specchio.
 * `WEAPONS`: 0 spada, 1 arco, 2 bastone sacro, 3 lancia del drago color brace,
   4 bastone di fuoco con fiamma fra due punte, 5 mazza a coste d'acciaio.
   Ripetere le sei strisce per tier: finiture in bronzo, acciaio, oro.
@@ -135,8 +138,8 @@ pietra, furia. Ancoraggio al centro salvo indicazioni diverse.
 | `DUST` | 16×16 | 1×5, polvere, base (8, 12) |
 | `PILLAR` | 32×112 | 1×6, luce sacra discendente, base (16, 104) |
 | `AURAS` | 40×24 | 5×6, luce, pietra, furia, gelo e oscurità |
-| `SPELL_ICONS` | 18×18 | 1×60, sfondo pieno, `SPELLS` di `tools/atlas/src/icons.rs`, poi `DRAWN` di `tools/atlas/src/spells.rs` |
-| `STATUS_ICONS` | 18×18 | 1×31, simboli senza cornice, da `STATUSES` |
+| `SPELL_ICONS` | 18×18 | 1×63, sfondo pieno, `SPELLS` di `tools/atlas/src/icons.rs`, poi `DRAWN` di `tools/atlas/src/spells.rs` |
+| `STATUS_ICONS` | 18×18 | 1×32, simboli senza cornice, da `STATUSES` |
 | `FOCUS_ICON` | 18×18 | 1×1, quattro punte convergono sul metallo |
 | `RESIST_ICON` | 18×18 | 1×4, stella, radici, bocca cucita e spinta, barrate in oro |
 | `ITEM_ICONS` | 18×18 | 1×67, sfondo trasparente, `ITEMS` ripetuto per i tre tier, poi `ANIMALS` e `MATERIALS` |
@@ -179,6 +182,10 @@ di `DungeonId`: drago morto, faro, maschere.
 
 * `PORTALS`: celle 128×128, base (64, 104), otto fotogrammi in ciclo. Per ogni
   dungeon il portale nel mondo aperto, poi quello per uscire.
+* Il furto del Senza Volto, otto fotogrammi al centro della cella.
+  `THIEF_MIRROR`: 48×56, specchio dorato in cui affiora una maschera.
+  `THIEF_SHARDS`: 16×16, schegge che girano, di vetro, d'oro e una piccola
+  maschera. `THIEF_BURST`: 96×96, lampo e vetro che va in pezzi.
 * Un gruppo per ogni boss grande quanto Vharok, con celle, direzioni e
   fotogrammi di `dragon.png`.
 

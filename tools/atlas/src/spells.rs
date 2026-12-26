@@ -40,6 +40,9 @@ pub const DRAWN: &[(&str, Draw)] = &[
     ("LightStep", light_step),
     ("Dodge", dodge),
     ("Tailwind", tailwind),
+    ("MirrorCut", mirror_cut),
+    ("MirrorStep", mirror_step),
+    ("VainCurse", vain_curse),
 ];
 
 /// The field stays clear along the rim, like in the stamped icons.
@@ -829,4 +832,71 @@ fn tailwind(c: &mut Canvas) {
     arc(c, (9, 15), 1.5, 0.75, 1.3, FROST[1]);
     c.poly(&[(3, 3), (5, 1), (6, 3), (4, 4)], LEAF[2]);
     c.line((3, 4), (5, 2), LEAF[1]);
+}
+
+/// Two crossed cuts, the second longer, and what is left of a mirror.
+fn mirror_cut(c: &mut Canvas) {
+    c.rect((1, 1), 16, 16, BLUE[0]);
+    for (from, to, wide) in [((2, 4), (13, 15), 1), ((15, 2), (2, 15), 2)] {
+        c.poly(
+            &[from, (to.0, to.1 - wide), to, (to.0 - wide, to.1)],
+            CRYSTAL[1],
+        );
+        c.line(from, to, MARBLE[2]);
+        c.line((from.0, from.1 + 1), (to.0, to.1 + 1), CRYSTAL[0]);
+    }
+    star(c, (8, 9), 3, [CRYSTAL[0], CRYSTAL[2], MARBLE[2]]);
+    for [a, b, d] in [
+        [(8, 1), (11, 3), (8, 4)],
+        [(1, 8), (4, 9), (2, 11)],
+        [(13, 7), (16, 9), (13, 11)],
+        [(7, 14), (10, 14), (8, 16)],
+    ] {
+        c.poly(&[a, b, d], CRYSTAL[1]);
+        c.line(a, b, CRYSTAL[2]);
+    }
+}
+
+/// A gilded mirror and who runs out of it.
+fn mirror_step(c: &mut Canvas) {
+    c.oval((10, 8), 6, 7, GOLD[0]);
+    c.oval((9, 7), 5, 6, GOLD[2]);
+    c.oval((10, 8), 5, 6, GOLD[1]);
+    c.oval((10, 8), 4, 6, BLUE[0]);
+    c.oval((9, 7), 3, 4, BLUE[1]);
+    c.line((11, 3), (13, 6), CRYSTAL[2]);
+    // Its cloak is still in the glass, its face is already out.
+    c.poly(
+        &[(6, 8), (9, 8), (13, 14), (10, 16), (2, 16), (4, 12)],
+        VELVET[0],
+    );
+    c.poly(&[(6, 8), (8, 8), (8, 16), (2, 16), (4, 12)], VELVET[1]);
+    c.line((5, 11), (3, 16), VELVET[2]);
+    c.oval((7, 6), 3, 4, INK);
+    c.oval((7, 6), 2, 3, MARBLE[1]);
+    c.oval((6, 6), 1, 3, MARBLE[2]);
+    c.dot((6, 6), INK);
+    c.dot((8, 6), INK);
+    for (y, to) in [(4, 3), (7, 2), (10, 3)] {
+        c.line((1, y), (to, y), CRYSTAL[1]);
+        c.dot((to, y), CRYSTAL[2]);
+    }
+}
+
+/// A white mask that cries over a ring of dark light.
+fn vain_curse(c: &mut Canvas) {
+    c.oval((8, 13), 7, 3, VIOLET[0]);
+    arc(c, (8, 13), 0.0, 0.0, 1.0, VIOLET[1]);
+    for (x, y) in [(1, 13), (4, 16), (12, 16), (15, 13)] {
+        c.rect((x, y - 1), 1, 2, VIOLET[2]);
+    }
+    c.oval((8, 7), 6, 6, INK);
+    c.oval((8, 7), 5, 6, MARBLE[1]);
+    c.oval((7, 6), 4, 5, MARBLE[2]);
+    c.rect((4, 6), 3, 2, INK);
+    c.rect((9, 6), 3, 2, INK);
+    c.rect((5, 8), 1, 4, VIOLET[1]);
+    c.rect((10, 8), 1, 3, VIOLET[1]);
+    c.rect((7, 11), 3, 1, VELVET[1]);
+    c.rect((4, 1), 9, 1, GOLD[1]);
 }
