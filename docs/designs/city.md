@@ -150,12 +150,7 @@ artigiani sono due.
 
 ## Open Questions
 
-L'ha aperta il controllo di questo documento. La decide l'autore, prima della fase
-indicata.
-
-1.  **Gli oggetti gratuiti si devono riconoscere?** (fase 1) Un segno va scritto dal primo
-    giorno, perché dopo non si ricostruisce. Le alternative: cancellare tutti gli oggetti
-    prima di aprire a giocatori veri, oppure lasciarli.
+Nessuna.
 
 ## Critical User Journeys (CUJs)
 
@@ -459,8 +454,16 @@ possono sceglierlo né ferirlo. Il limite: non cammina e non combatte.
 
 L'artigiano gratuito esiste anche sul server pubblico. Finché c'è, chiunque può avere
 subito ogni oggetto della lista, quindi raccolta, scaglie e drago non servono più per
-ottenerli. Per toglierlo si cancella una riga nella mappa e si cambia `PROTOCOL`, ma gli
-oggetti già creati gratis restano a chi li ha (vedi Open Questions).
+ottenerli.
+
+Un oggetto gratuito non si distingue da uno pagato. Prima di aprire il gioco a giocatori
+veri si fanno quindi due cose insieme:
+
+*   Si toglie l'artigiano gratuito: si cancella una riga nella mappa e si cambia
+    `PROTOCOL`.
+*   Si cancellano gli oggetti di tutti, anche quelli guadagnati, e ogni personaggio
+    riceve di nuovo quelli iniziali. Prima si fa una copia del database. Account e
+    personaggi restano.
 
 ### Menu dell'artigiano
 
@@ -579,7 +582,7 @@ riquadro. `#[tool]` lo occupa da solo, senza doverlo scrivere nella definizione.
 | Rischio | Che cosa si fa | Quando riparlarne |
 |---|---|---|
 | Chi perde uno scontro vicino alla città si salva con un passo, oppure esce, colpisce e rientra | Accettato. Il cerchio è piccolo e i tier 2 e 3 sono lontani | Se nelle partite di prova succede in più di uno scontro su dieci vicino alla città |
-| L'artigiano gratuito toglie valore a raccolta e drago | Accettato finché si prova il gioco | Prima di aprire il server a giocatori veri |
+| L'artigiano gratuito toglie valore a raccolta e drago | Accettato finché si prova il gioco. Poi si toglie, e gli oggetti di tutti ripartono da quelli iniziali | Prima di aprire il server a giocatori veri |
 | Il tier 3 si trova solo accanto al drago | Voluto. Si può spostare il confine delle zone solo per i materiali | Se nessuno riesce a raccoglierne 10 pezzi in una partita di prova |
 | Molte persone nello stesso cerchio di 20 caselle | Una misura del tempo del server e dei fotogrammi in città | Se un passo del server supera il limite di `crowd.rs` |
 | Ogni pezzo raccolto è un salvataggio | Prova con 50 persone | Se la coda non si svuota entro 2 secondi |
@@ -690,8 +693,17 @@ motivo riportato è lo svantaggio dell'opzione scartata.
     ricordarsi di spegnere.
 *   **Reason for Rejection**: Rejected by author. Motivo suo: vuole provare entrambi gli
     artigiani.
-*   **Quando riconsiderarla**: Prima di aprire il server pubblico a giocatori veri, perché
-    gli oggetti creati gratis restano a chi li ha.
+*   **Quando riconsiderarla**: Prima di aprire il server pubblico a giocatori veri, come
+    scritto in [NPC](#npc).
+
+### Oggetti gratuiti: un segno per riconoscerli
+
+*   **Pros**: Un giorno si cancellano solo quelli gratuiti, e chi ha guadagnato i suoi
+    oggetti li tiene.
+*   **Cons**: Un campo in più nell'oggetto, in rete e nel database, da scrivere fin dal
+    primo giorno. Ciò che si vince usando oggetti gratuiti resterebbe comunque.
+*   **Reason for Rejection**: Rejected by author: finché si gioca solo per provare,
+    ripartire da zero costa poco.
 
 ## Detailed Implementation Plan
 
