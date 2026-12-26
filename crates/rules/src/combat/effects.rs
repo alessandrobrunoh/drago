@@ -249,7 +249,8 @@ impl Field<'_, '_> {
             .copied()
             .filter(|(who, side)| {
                 let is_safe = strike.is_harmless || self.is_shielded(*who);
-                (*side == Side::Allied || !is_safe)
+                self.health(*who).is_some_and(|health| health > 0.0)
+                    && (*side == Side::Allied || !is_safe)
                     && effects.iter().any(|effect| effect.side == *side)
             })
             .collect();
@@ -314,7 +315,10 @@ impl Field<'_, '_> {
         let mut victims = Vec::new();
         for at in foes.iter().filter_map(|who| self.position(*who)).collect::<Vec<_>>() {
             for victim in self.around(own, at, burst.radius, Side::Hostile) {
-                if !victims.contains(&victim) {
+                if !self.is_shielded(victim)
+                    && self.health(victim).is_some_and(|health| health > 0.0)
+                    && !victims.contains(&victim)
+                {
                     victims.push(victim);
                 }
             }
@@ -324,9 +328,10 @@ impl Field<'_, '_> {
                 radius: burst.radius,
             });
         }
+        let people = victims.iter().filter(|who| self.is_player(**who)).count();
         let strike = Strike {
             burst: None,
-            escalation: 1.0,
+            escalation: escalation_multiplier(people),
             ..strike.clone()
         };
         for victim in victims {
@@ -336,6 +341,10 @@ impl Field<'_, '_> {
 
     /// What a status does by itself.
     pub(super) fn tick(&mut self, who: Entity, tick: &Tick) {
+        // Death is marked later. A second level must not take the kill.
+        if self.health(who).is_none_or(|health| health <= 0.0) {
+            return;
+        }
         let Some(id) = id_of(tick.def) else {
             return;
         };
@@ -396,7 +405,7 @@ impl Field<'_, '_> {
     ) -> Toll {
         let mut toll = Toll::default();
         // A character killed by the same blow receives nothing more.
-        if !self.health(who).is_some_and(|health| health > 0.0) {
+        if self.health(who).is_none_or(|health| health <= 0.0) {
             return toll;
         }
         match effect {
@@ -456,7 +465,7 @@ impl Field<'_, '_> {
         }
         let lost = take(&mut target.health, &mut target.statuses, amount);
         let reflected = if is_direct {
-            target.statuses.reflect() * amount
+            target.statuses.reflect() * lost.health
         } else {
             0.0
         };

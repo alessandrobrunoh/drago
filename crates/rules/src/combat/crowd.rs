@@ -54,7 +54,7 @@ pub fn escalation_multiplier(people: usize) -> f32 {
 
 /// The person number `from` is the first that adds something.
 fn share(people: usize, from: usize, step: f32, most: f32) -> f32 {
-    ((people + 1).saturating_sub(from) as f32 * step).min(most)
+    (people.saturating_sub(from - 1) as f32 * step).min(most)
 }
 
 pub(super) fn forget_assailants(
@@ -65,7 +65,7 @@ pub(super) fn forget_assailants(
         if !assailants.0.is_empty() {
             assailants.0.retain_mut(|(_, left)| {
                 *left -= time.delta_secs();
-                *left > 0.0
+                *left > 0.001
             });
         }
         focused.set_if_neq(Focused(assailants.count() as u8));

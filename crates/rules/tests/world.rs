@@ -4,7 +4,7 @@ use std::{collections::VecDeque, sync::LazyLock};
 
 use bevy::{platform::collections::HashSet, prelude::*};
 use drago_rules::{
-    actors::ActorKind,
+    actors::{ActorKind, Faction},
     config::{BASE_RADIUS, CHUNK_SIZE, MAP_SEED, MAP_SIZE, PATH_RADIUS, TOWER_RADIUS, WORLD_SIZE},
     world::{
         generate::generate,
@@ -203,6 +203,16 @@ fn camps_are_reachable_and_away_from_the_start() {
         assert!(camp.position.distance(MAP.start) > 15.0);
         assert!(!MAP.arena.contains(camp.position));
         assert!(!camp.members.contains(&ActorKind::Dragon));
+        for kind in &camp.members {
+            let def = kind.def();
+            assert_eq!(def.faction, Faction::Enemies);
+            assert!(def.stats.mana_regen > 0.0);
+            assert!(
+                def.spells
+                    .iter()
+                    .all(|spell| spell.def().mana <= def.stats.mana)
+            );
+        }
     }
 }
 

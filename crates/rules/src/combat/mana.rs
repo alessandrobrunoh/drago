@@ -56,6 +56,10 @@ type Thirsty<'w, 's> = Query<
 /// Mana always comes back, faster in peace. Like the cooldowns it does so on
 /// each computer, without marking a change: see [`crate::net`].
 pub(crate) fn recover_mana(time: Res<Time>, mut characters: Thirsty) {
+    let now = time.elapsed();
+    if now.as_secs() == (now - time.delta()).as_secs() {
+        return;
+    }
     for (mut mana, kind, sheet, is_fighting) in &mut characters {
         // A client does not know what the others wear: it is a little behind
         // until the next cast.
@@ -65,7 +69,6 @@ pub(crate) fn recover_mana(time: Res<Time>, mut characters: Thirsty) {
         } else {
             stats.mana_regen * PEACE_MANA
         };
-        mana.bypass_change_detection()
-            .restore(speed * time.delta_secs());
+        mana.bypass_change_detection().restore(speed);
     }
 }

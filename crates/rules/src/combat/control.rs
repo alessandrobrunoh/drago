@@ -37,15 +37,22 @@ impl Resistance {
         let share = *SHARES.get(usize::from(self.counts[place]))?;
         self.counts[place] += 1;
         // Seconds without this control, so they start when it ends.
-        self.clocks[place] = seconds * share + CONTROL_MEMORY;
+        self.clocks[place] = self.clocks[place].max(seconds * share + CONTROL_MEMORY);
         Some(share)
+    }
+
+    /// Cleansing ends the control early, not the memory of it.
+    pub(super) fn cleansed(&mut self, control: Control) {
+        if let Some(place) = COUNTED.iter().position(|other| *other == control) {
+            self.clocks[place] = self.clocks[place].min(CONTROL_MEMORY);
+        }
     }
 
     pub(super) fn tick(&mut self, seconds: f32) {
         for (count, clock) in self.counts.iter_mut().zip(&mut self.clocks) {
             if *count > 0 {
                 *clock -= seconds;
-                if *clock <= 0.0 {
+                if *clock <= 0.001 {
                     (*count, *clock) = (0, 0.0);
                 }
             }

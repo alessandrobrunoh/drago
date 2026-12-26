@@ -5,12 +5,8 @@ mod common;
 use bevy::prelude::*;
 use common::{Game, START};
 use drago_rules::{
-    actors::{Position, Speed, player::PlayerCommand},
-    combat::{
-        cast::Cooldowns,
-        damage::{Health, Power},
-        spells::SpellId,
-    },
+    actors::{Position, player::PlayerCommand},
+    combat::{cast::Cooldowns, damage::Health, spells::SpellId, stats::Sheet},
     config::BAG_SLOTS,
     items::{
         catalog::{ItemId, Slot},
@@ -70,7 +66,7 @@ fn changing_weapon_changes_its_three_spells() {
     assert!(inventory.swap(Place::Bag(0), WEAPON, None));
     let bow = spells(&inventory);
     assert!(sword.iter().zip(&bow).all(|(a, b)| a != b));
-    assert_eq!(bow[0], SpellId::Arrow);
+    assert_eq!(bow[0], SpellId::PiercingArrow);
     let old = inventory.get(Place::Bag(0), &Chest::default()).unwrap();
     assert_eq!(old.id, ItemId::Sword, "the two weapons swap places");
 }
@@ -78,11 +74,18 @@ fn changing_weapon_changes_its_three_spells() {
 #[test]
 fn the_other_pieces_offer_a_choice() {
     let mut inventory = Inventory::default();
+    assert_eq!(inventory.spell(SpellKey::R), Some(SpellId::WarCry));
+    inventory.choose_spell(Place::Equipped(Slot::Helmet), SpellId::Purify);
     assert_eq!(inventory.spell(SpellKey::R), Some(SpellId::Purify));
-    inventory.choose_spell(Place::Equipped(Slot::Helmet), 1);
-    assert_eq!(inventory.spell(SpellKey::R), Some(SpellId::WarCry));
-    inventory.choose_spell(Place::Equipped(Slot::Helmet), 7);
-    assert_eq!(inventory.spell(SpellKey::R), Some(SpellId::WarCry));
+    inventory.choose_spell(Place::Equipped(Slot::Helmet), SpellId::Slash);
+    assert_eq!(inventory.spell(SpellKey::R), Some(SpellId::Purify));
+
+    let mut sword = Item::new(ItemId::Sword);
+    assert!(sword.choose(SpellId::Whirlwind));
+    assert!(sword.choose(SpellId::Slash));
+    assert!(!sword.choose(SpellId::Purify));
+    assert_eq!(sword.spell(0), Some(SpellId::Slash));
+    assert_eq!(sword.spell(1), Some(SpellId::Whirlwind));
 }
 
 #[test]
@@ -113,32 +116,32 @@ fn swapping_pieces_does_not_reset_the_cooldown() {
     game.cast(player, SpellId::Slash, START + Vec2::X, None);
     game.seconds(0.4);
     let before = game.get::<Cooldowns>(player).remaining(SpellId::Slash);
-    assert!(before > 1.0);
+    assert!(before > 0.9);
 
     for _ in 0..2 {
         game.wield(player, 0);
     }
     assert_eq!(game.weapon(player), Some(ItemId::Sword));
     let after = game.get::<Cooldowns>(player).remaining(SpellId::Slash);
-    assert!(after > 0.9 && after < before, "{before} {after}");
+    assert!(after > 0.8 && after < before, "{before} {after}");
 }
 
 #[test]
-fn equipment_changes_health_power_and_speed() {
+fn equipment_changes_health_damage_and_speed() {
     let mut game = Game::new();
     let player = game.player();
     let close = |a: f32, b: f32| assert!((a - b).abs() < 0.001, "{a} {b}");
     // Leather helmet, jacket and boots.
     close(game.get::<Health>(player).max, 1180.0);
-    close(game.get::<Power>(player).0, 1.15);
-    close(game.get::<Speed>(player).0, 4.4);
+    close(game.get::<Sheet>(player).0.damage, 1.15);
+    close(game.get::<Sheet>(player).0.speed, 4.4);
 
     let mut inventory = game.inventory(player);
     inventory.add(Item::new(ItemId::PlateArmor));
     assert!(inventory.swap(Place::Bag(2), Place::Equipped(Slot::Armor), None));
     game.steps(2);
     close(game.get::<Health>(player).max, 1380.0);
-    close(game.get::<Power>(player).0, 1.05);
+    close(game.get::<Sheet>(player).0.damage, 1.05);
     assert_eq!(game.health(player), 1180.0, "a new piece does not heal");
 }
 

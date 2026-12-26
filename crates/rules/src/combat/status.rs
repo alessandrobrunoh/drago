@@ -212,12 +212,18 @@ impl Statuses {
             return Given::Refused;
         }
         let mut duration = dose.duration;
+        // A refused combination must not spend any of the other counts.
+        let mut resistance = self.resistance;
         for control in def.controls().filter(|control| *control != Control::Slow) {
-            match self.resist(control, duration) {
-                Some(share) => duration *= share,
-                None => return Given::Refused,
+            if self.is_immune_to(control) {
+                return Given::Refused;
             }
+            let Some(share) = resistance.resist(control, dose.duration) else {
+                return Given::Refused;
+            };
+            duration = duration.min(dose.duration * share);
         }
+        self.resistance = resistance;
         let new = Level::new(&dose, &giver);
         let Some(status) = self.active.iter_mut().find(|it| it.def.name == def.name) else {
             self.active.push(ActiveStatus {
@@ -244,12 +250,7 @@ impl Statuses {
         }
         if status.levels.len() < usize::from(def.max_stacks) {
             status.levels.push(new);
-            // A status without levels is the same when it is given again.
-            return if def.max_stacks > 1 {
-                Given::Added
-            } else {
-                Given::Renewed
-            };
+            return Given::Added;
         }
         let weakest = status
             .levels
@@ -257,7 +258,7 @@ impl Statuses {
             .min_by(|a, b| a.strength().total_cmp(&b.strength()));
         if let Some(weakest) = weakest
             // With equal strength the last author takes the place, for taunts.
-            && weakest.strength() <= new.strength()
+            && (def.taunt || weakest.strength() < new.strength())
         {
             *weakest = new;
         }
@@ -266,7 +267,15 @@ impl Statuses {
 
     /// Removes the debuffs that can be removed. Returns whether there were any.
     pub fn cleanse(&mut self) -> bool {
-        self.remove(|status| status.def.is_debuff && status.def.cleansable)
+        let removed = self.remove(|status| status.def.is_debuff && status.def.cleansable);
+        if removed {
+            for control in [Control::Stun, Control::Root, Control::Silence] {
+                if !self.active.iter().any(|s| s.def.controls().any(|c| c == control)) {
+                    self.resistance.cleansed(control);
+                }
+            }
+        }
+        removed
     }
 
     /// Removes the buffs that can be removed. Returns whether there were any.
@@ -283,30 +292,29 @@ impl Statuses {
         self.resistance.tick(seconds);
         self.refused.retain_mut(|(_, left)| {
             *left -= seconds;
-            *left > 0.0
+            *left > ALMOST
         });
         let mut ticks = Vec::new();
         for status in &mut self.active {
+            let elapsed = seconds.min(status.remaining);
             status.remaining -= seconds;
             if status.def.tick.is_empty() {
                 continue;
             }
-            status.wait -= seconds;
-            if status.wait > ALMOST {
-                continue;
+            status.wait -= elapsed;
+            while status.wait <= ALMOST {
+                status.wait += status.def.every;
+                ticks.extend(status.levels.iter().filter_map(|level| {
+                    Some(Tick {
+                        def: status.def,
+                        author: level.author?,
+                        damage: level.damage,
+                        healing: level.healing,
+                    })
+                }));
             }
-            status.wait += status.def.every;
-            let levels = status.levels.iter();
-            ticks.extend(levels.filter_map(|level| {
-                Some(Tick {
-                    def: status.def,
-                    author: level.author?,
-                    damage: level.damage,
-                    healing: level.healing,
-                })
-            }));
         }
-        self.remove(|status| status.remaining <= 0.0);
+        self.remove(|status| status.remaining <= ALMOST);
         ticks
     }
 

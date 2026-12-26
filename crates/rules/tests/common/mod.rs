@@ -233,4 +233,56 @@ impl Game {
     pub fn resource_mut<T: Resource<Mutability = Mutable>>(&mut self) -> Mut<'_, T> {
         self.app.world_mut().resource_mut::<T>()
     }
+
+    /// Resolve a blow without waiting for aiming, movement or a cast.
+    pub fn hit(&mut self, author: Entity, spell: SpellId, targets: &[Entity], amount: f32) {
+        use bevy::ecs::system::RunSystemOnce;
+        use drago_rules::combat::{
+            definition::{Effect, EffectKind, Shape, Side},
+            effects::Field,
+            shapes::Area,
+        };
+
+        let targets = targets.to_vec();
+        self.app
+            .world_mut()
+            .run_system_once(move |mut field: Field| {
+                let strike = field.spell_strike(author, spell, 1).unwrap();
+                let own = field.stance(author).unwrap();
+                let touched: Vec<_> = targets
+                    .iter()
+                    .map(|&who| (who, field.side(own, who).unwrap()))
+                    .collect();
+                let area = Area {
+                    shape: Shape::Circle { radius: 3.0 },
+                    origin: strike.from,
+                    direction: Vec2::X,
+                };
+                let effect = Effect {
+                    side: Side::Hostile,
+                    kind: EffectKind::Damage(amount),
+                    on_caster: false,
+                };
+                field.hit(&strike, &area, &touched, &[effect]);
+            })
+            .unwrap();
+    }
+
+    pub fn affect(
+        &mut self,
+        author: Entity,
+        target: Entity,
+        effect: drago_rules::combat::definition::EffectKind,
+    ) {
+        use bevy::ecs::system::RunSystemOnce;
+        use drago_rules::combat::effects::Field;
+
+        self.app
+            .world_mut()
+            .run_system_once(move |mut field: Field| {
+                let strike = field.spell_strike(author, SpellId::Slash, 1).unwrap();
+                field.affect(&strike, target, effect);
+            })
+            .unwrap();
+    }
 }

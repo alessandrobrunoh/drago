@@ -42,7 +42,7 @@ pub struct Fight {
 pub(super) fn remember_blows(
     mut commands: Commands,
     mut blows: MessageReader<Blow>,
-    mut characters: Query<(&mut Fight, Has<InCombat>)>,
+    mut characters: Query<(&mut Fight, Has<InCombat>), Without<Dead>>,
 ) {
     for blow in blows.read().filter(|blow| blow.side == Side::Hostile) {
         for (who, foe) in [(blow.author, None), (blow.target, Some(blow.author))] {
@@ -86,7 +86,7 @@ pub(super) fn recover_health(
         }
         fight.rest += time.delta_secs();
         // Once per second: every change of health is sent to the clients.
-        if fight.rest >= 1.0 {
+        if fight.rest >= 1.0 - 0.0001 {
             fight.rest -= 1.0;
             if health.current < health.max && sheet.0.health_regen > 0.0 {
                 let amount = health.max * sheet.0.health_regen;

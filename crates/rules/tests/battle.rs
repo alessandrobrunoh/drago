@@ -95,7 +95,7 @@ fn old_orders_do_not_follow_to_the_battle() {
     let (mut game, people) = queue(2);
     game.seconds(f64::from(GATHERING_TIME) - 0.1);
     // The walk waits for the end of the cast, which the battle interrupts.
-    game.cast(people[0], SpellId::Slash, home(1) + Vec2::X, None);
+    game.cast(people[0], SpellId::Cleave, home(1) + Vec2::X, None);
     game.steps(1);
     assert!(game.has::<Casting>(people[0]));
     game.command_from(
@@ -194,7 +194,7 @@ fn the_base_protects_and_stays_closed() {
     game.command_from(
         blue,
         PlayerCommand::Cast {
-            spell: SpellId::Slash,
+            spell: SpellId::Cleave,
             aim: drago_rules::combat::cast::Aim {
                 point: at(&game, red),
                 unit: None,
@@ -216,7 +216,7 @@ fn the_base_protects_and_stays_closed() {
     game.place(blue, base + way * (BASE_RADIUS + 1.0));
     game.steps(2);
     assert!(!game.has::<Shielded>(blue));
-    game.cast(red, SpellId::Whirlwind, base, None);
+    game.cast(red, SpellId::Earthquake, base, None);
     game.seconds(1.0);
     assert!(game.health(blue) < full);
 }
@@ -313,7 +313,7 @@ fn healing_counts_only_what_was_needed() {
     let max = game.get::<Health>(blue).max;
     game.set_health(blue, max - 7.0);
     game.set(blue, InCombat);
-    game.cast(blue, SpellId::Heal, ISLAND.center, Some(blue));
+    game.cast(blue, SpellId::HolyTouch, ISLAND.center, Some(blue));
     game.seconds(1.0);
     assert_eq!(game.get::<Score>(blue).healing, 7.0);
 }
@@ -333,7 +333,7 @@ fn only_the_team_counts_during_a_battle() {
     game.place(red, middle - Vec2::X);
     game.steps(2);
     let full = game.health(mates[1]);
-    game.cast(mates[0], SpellId::Whirlwind, middle, None);
+    game.cast(mates[0], SpellId::Earthquake, middle, None);
     game.seconds(1.0);
     assert_eq!(game.health(mates[1]), full);
     assert!(game.health(red) < full);
