@@ -13,6 +13,6 @@ use drago_macros::spell;
     targeting = Direction,
     range = 8.5,
     look = Arrow,
-    steps = [hit(Shape::Unit, &[damage(40.0), inflict(Pierced)])],
+    steps = [hit(Shape::Unit, &[damage(65.0), inflict(Pierced)])],
 )]
 pub struct PiercingArrow {}

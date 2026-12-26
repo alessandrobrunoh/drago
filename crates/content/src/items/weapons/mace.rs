@@ -6,7 +6,7 @@ use drago_macros::item;
     name = "Mazza",
     tier = 1,
     slot = Weapon,
-    attack = melee(Physical, 22.0, 1.2),
+    attack = melee(Physical, 31.0, 1.2),
     health = 60.0,
     physical_defence = 6.0,
     threat = 0.2,
@@ -23,7 +23,7 @@ pub struct Mace {}
     key = "mace_2",
     tier = 2,
     like = Mace,
-    attack = melee(Physical, 27.0, 1.2),
+    attack = melee(Physical, 38.0, 1.2),
     health = 90.0,
     physical_defence = 9.0
 )]
@@ -33,7 +33,7 @@ pub struct Mace2 {}
     key = "mace_3",
     tier = 3,
     like = Mace,
-    attack = melee(Physical, 33.0, 1.2),
+    attack = melee(Physical, 46.0, 1.2),
     health = 130.0,
     physical_defence = 13.0
 )]

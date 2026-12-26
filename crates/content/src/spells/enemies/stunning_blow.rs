@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Unit(Hostile),
     range = 2.5,
     look = Slash,
-    steps = [hit(Shape::Unit, &[damage(80.0), inflict(Stunned)])],
+    steps = [hit(Shape::Unit, &[damage(140.0), inflict(Stunned)])],
 )]
 pub struct StunningBlow {}

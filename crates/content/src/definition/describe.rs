@@ -296,7 +296,7 @@ mod tests {
                 SpellId::FireBreath,
                 vec![
                     "cono di 60 gradi lungo 8",
-                    "4 volte 90 danni magici",
+                    "4 volte 110 danni magici",
                     "6 danni magici al secondo",
                     "per 4 s",
                 ],
@@ -315,7 +315,7 @@ mod tests {
             ),
             (SpellId::Charge, vec!["Su di te, se colpisci: Pietra"]),
             (SpellId::Light, vec!["alleato ferito più vicino"]),
-            (SpellId::HolyShield, vec!["assorbe 180 danni per 6 s"]),
+            (SpellId::HolyShield, vec!["assorbe 130 danni per 6 s"]),
         ] {
             let text = spell.def().describe();
             for part in texts {

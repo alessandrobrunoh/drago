@@ -9,6 +9,6 @@ use drago_macros::spell;
     targeting = Unit(Allied),
     range = 7.0,
     look = Light,
-    steps = [hit(Shape::Unit, &[heal(200.0)])],
+    steps = [hit(Shape::Unit, &[heal(150.0)])],
 )]
 pub struct Heal {}

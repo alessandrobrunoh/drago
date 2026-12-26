@@ -4,14 +4,14 @@ use drago_macros::enemy;
 #[enemy(
     key = "dragon",
     name = "Vharok, il Drago di Cenere",
-    health = 10_000.0,
+    health = 110_000.0,
     mana = 1000.0,
     mana_regen = 20.0,
-    damage = 1.2,
+    damage = 1.8,
     physical_defence = 30.0,
     magic_defence = 30.0,
     speed = 2.5,
-    attack = melee(Physical, 30.0, 1.5).reaching(3.0),
+    attack = melee(Physical, 60.0, 1.5).reaching(3.0),
     immune_to = [
         Control::Stun,
         Control::Root,
@@ -20,6 +20,6 @@ use drago_macros::enemy;
         Control::Shove,
     ],
     radius = 1.4,
-    spells = [FireBreath, TailSweep, Claw],
+    spells = [Roar, FireBreath, TailSweep, Claw],
 )]
 pub struct Dragon {}

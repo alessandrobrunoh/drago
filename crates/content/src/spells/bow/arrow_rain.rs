@@ -11,6 +11,6 @@ use drago_macros::spell;
     targeting = Ground,
     range = 8.0,
     look = Arrow,
-    steps = repeat::<6>(0.4, circle(3.0), &[damage(70.0)]),
+    steps = repeat::<6>(0.4, circle(3.0), &[damage(125.0)]),
 )]
 pub struct ArrowRain {}

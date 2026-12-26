@@ -572,7 +572,7 @@ fn a_click_on_an_enemy_attacks_it_until_it_falls() {
     game.click(spot, MouseButton::Right);
     game.seconds(4.0);
     // At least two blows of the sword, after the walk.
-    assert!(game.health(enemy) < 280.0, "{}", game.health(enemy));
+    assert!(game.health(enemy) < 550.0, "{}", game.health(enemy));
 }
 
 #[test]
@@ -628,7 +628,7 @@ fn a_left_click_selects_without_attacking() {
     let spot = game.on_screen(place) - body;
     game.click(spot, MouseButton::Left);
     assert_eq!(game.resource::<Selection>().0, Some(enemy));
-    assert!(game.shows("Goblin") && game.shows("320 / 320"));
+    assert!(game.shows("Goblin") && game.shows("600 / 600"));
     game.seconds(1.0);
     assert_eq!(game.get::<Order>(me), Order::None);
     assert_eq!(game.get::<Position>(me).0, START);
@@ -2221,8 +2221,8 @@ mod combat_hud {
         }
         assert!(game.shows("Base 100%") && game.shows("Elmo di cuoio T1 +5%"));
         assert!(game.shows("Giacca di cuoio T1 +10%"));
-        assert!(game.shows("Effetti +20% (Lama furiosa +35%, Indebolito -15%)"));
-        assert!(game.shows("Danni: 138%"));
+        assert!(game.shows("Effetti +35% (Lama furiosa +50%, Indebolito -15%)"));
+        assert!(game.shows("Danni: 155%"));
         game.set(me, Statuses::default());
         game.steps(2);
         assert!(game.shows("Danni: 115%"));

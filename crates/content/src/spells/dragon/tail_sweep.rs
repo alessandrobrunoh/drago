@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Caster,
     look = Stone,
-    steps = [hit(circle(4.0), &[damage(150.0), inflict(Knocked)]).after(0.8)],
+    steps = [hit(circle(4.0), &[damage(260.0), inflict(Knocked)]).after(0.8)],
 )]
 pub struct TailSweep {}

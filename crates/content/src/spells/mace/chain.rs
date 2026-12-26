@@ -11,7 +11,7 @@ use drago_macros::spell;
     targeting = Direction,
     range = 8.0,
     look = Stone,
-    threat = 200.0,
-    steps = [hit(Shape::Unit, &[damage(65.0), pull(8.0)])],
+    threat = 400.0,
+    steps = [hit(Shape::Unit, &[damage(120.0), pull(8.0), inflict(Pierced)])],
 )]
 pub struct Chain {}

@@ -60,5 +60,5 @@ fn escalation_only_counts_and_benefits_players() {
     }
     let before = game.health(targets[1]);
     game.hit(goblin, SpellId::Slash, &targets[1..], 122.0);
-    assert!((before - game.health(targets[1]) - 60.0).abs() < 0.001);
+    assert!((before - game.health(targets[1]) - 75.0).abs() < 0.001);
 }

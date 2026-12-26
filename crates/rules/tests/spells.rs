@@ -26,25 +26,25 @@ fn area_spells_pay_once_and_deal_their_full_damage() {
 
     // Include the first burn and any ticks up to the end of the spell.
     for (spell, cost, cooldown, damage) in [
-        (Thrust, 0.0, 1.2, 55.0),
-        (Slash, 0.0, 1.2, 48.0),
-        (Cleave, 15.0, 10.0, 130.0),
+        (Thrust, 0.0, 1.2, 95.0),
+        (Slash, 0.0, 1.2, 85.0),
+        (Cleave, 15.0, 10.0, 215.0),
         (FuriousBlade, 35.0, 25.0, 0.0),
-        (SkyArrow, 20.0, 12.0, 110.0),
+        (SkyArrow, 20.0, 12.0, 200.0),
         (ExplosiveArrows, 25.0, 20.0, 0.0),
         (QuickHand, 20.0, 18.0, 0.0),
-        (ArrowRain, 40.0, 25.0, 420.0),
-        (FirePool, 0.0, 4.0, 80.0 + 5.0 + 12.0),
-        (FireTongue, 30.0, 12.0, 230.0 + 5.0 + 12.0),
-        (Meteor, 45.0, 28.0, 365.0),
+        (ArrowRain, 40.0, 25.0, 750.0),
+        (FirePool, 0.0, 4.0, 160.0 + 5.0 + 12.0),
+        (FireTongue, 30.0, 12.0, 300.0 + 5.0 + 12.0),
+        (Meteor, 45.0, 28.0, 755.0),
         (HolyTouch, 4.0, 1.2, 0.0),
-        (Light, 0.0, 1.2, 52.0),
+        (Light, 0.0, 1.2, 75.0),
         (HolyCircle, 35.0, 14.0, 0.0),
         (HolyShield, 25.0, 10.0, 0.0),
         (Miracle, 60.0, 35.0, 0.0),
-        (HeavyBlow, 0.0, 1.2, 36.0),
-        (Stomp, 25.0, 14.0, 70.0),
-        (Earthquake, 50.0, 35.0, 160.0),
+        (HeavyBlow, 0.0, 1.2, 60.0),
+        (Stomp, 25.0, 14.0, 130.0),
+        (Earthquake, 50.0, 35.0, 320.0),
         (ArcaneShield, -40.0, 25.0, 0.0),
         (Taunt, 15.0, 18.0, 0.0),
         (BattleRoar, 25.0, 25.0, 0.0),
@@ -63,16 +63,16 @@ fn area_spells_pay_once_and_deal_their_full_damage() {
         (HeavyStep, 15.0, 20.0, 0.0),
         (FrostField, 20.0, 18.0, 0.0),
         (Tailwind, 20.0, 22.0, 0.0),
-        (Claw, 0.0, 1.6, 54.0),
+        (Claw, 0.0, 1.6, 75.0),
         (Scales, 15.0, 14.0, 0.0),
-        (FireBreath, 40.0, 25.0, 360.0 + 5.0 + 6.0),
-        (Arrow, 0.0, 1.2, 34.0),
-        (Curse, 15.0, 6.0, 40.0),
+        (FireBreath, 40.0, 25.0, 440.0 + 5.0 + 6.0),
+        (Arrow, 0.0, 1.2, 70.0),
+        (Curse, 15.0, 6.0, 100.0),
         (Heal, 20.0, 10.0, 0.0),
-        (StunningBlow, 15.0, 10.0, 80.0),
-        (TailSweep, 20.0, 12.0, 150.0),
-        (MeteorRain, 40.0, 18.0, 120.0),
-        (Roar, 20.0, 20.0, 0.0),
+        (StunningBlow, 15.0, 10.0, 140.0),
+        (TailSweep, 20.0, 12.0, 260.0),
+        (MeteorRain, 40.0, 18.0, 170.0),
+        (Roar, 20.0, 10.0, 200.0),
     ] {
         let mut game = Game::new();
         let from = START + Vec2::X * 30.0;
@@ -116,12 +116,12 @@ fn arrow_rain_stays_put_but_uses_the_casters_current_damage() {
     let enemy = game.dummy(ActorKind::Goblin, START + Vec2::X * 9.0);
     game.cast(caster, SpellId::ArrowRain, START + Vec2::X * 9.0, None);
     game.seconds(0.5);
-    let first = 320.0 - game.health(enemy);
+    let first = 600.0 - game.health(enemy);
     assert!(first > 0.0);
     game.place(caster, START + Vec2::Y * 10.0);
     game.cast(caster, SpellId::WarCry, START, None);
     game.seconds(0.4);
-    let second = 320.0 - game.health(enemy) - first;
+    let second = 600.0 - game.health(enemy) - first;
     assert!((second - first * 1.25).abs() < 0.01);
 }
 
@@ -149,7 +149,7 @@ fn light_heals_only_the_wounded_ally_nearest_the_target() {
     game.seconds(0.5);
     assert_eq!(game.health(caster), 100.0);
     let healing = game.get::<Sheet>(caster).0.healing;
-    assert_eq!(game.health(ally), 100.0 + 15.0 * healing);
+    assert_eq!(game.health(ally), 100.0 + 10.0 * healing);
 }
 
 /// Damage that a Fire Breath aimed to the right deals to targets placed around
@@ -204,7 +204,7 @@ fn dragon_and_player_share_the_same_breath() {
 fn breath_only_adds_one_burn() {
     let (damage, power) = breath(ActorKind::Player, Faction::Player, Faction::Enemies);
     // The third tick may fall on the boundary of the fourth second.
-    let direct = (4.0 * 90.0 + 5.0) * power / 1.1;
+    let direct = (4.0 * 110.0 + 5.0) * power / 1.1;
     assert!((10.0..17.0).contains(&(damage[0] - direct)));
 }
 
@@ -221,7 +221,7 @@ fn a_unit_out_of_range_cannot_be_hit() {
     let far = game.dummy(ActorKind::Goblin, START + Vec2::X * 12.0);
     game.cast(player, SpellId::Thrust, START, Some(far));
     game.seconds(1.0);
-    assert_eq!(game.health(far), 320.0);
+    assert_eq!(game.health(far), 600.0);
     assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Thrust));
 }
 
@@ -238,7 +238,7 @@ fn the_player_walks_close_enough_to_cast() {
         },
     });
     game.seconds(3.0);
-    assert!(game.health(far) < 320.0);
+    assert!(game.health(far) < 600.0);
     let walked = game.get::<Position>(player).0.distance(START);
     assert!((9.0..11.0).contains(&walked), "{walked}");
 }
@@ -379,7 +379,7 @@ fn an_attack_order_chases_and_repeats_until_the_enemy_falls() {
     game.command(PlayerCommand::Attack(enemy));
     game.seconds(3.0);
     let first = game.health(enemy);
-    assert!(first < 320.0);
+    assert!(first < 600.0);
     // Another spell does not make the character forget its enemy.
     game.command(PlayerCommand::Cast {
         spell: SpellId::Cleave,
@@ -421,7 +421,7 @@ fn the_holy_circle_heals_only_allies() {
     game.cast(player, SpellId::HolyCircle, START + Vec2::X, None);
     game.seconds(6.0);
     assert!(game.health(player) > 500.0);
-    assert_eq!(game.health(enemy), 320.0);
+    assert_eq!(game.health(enemy), 600.0);
 }
 
 #[test]

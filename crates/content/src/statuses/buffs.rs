@@ -6,7 +6,7 @@ use drago_macros::buff;
     key = "furious",
     name = "Lama furiosa",
     duration = 8.0,
-    dealt = 0.35,
+    dealt = 0.5,
     attack_speed = 0.5
 )]
 pub struct Furious {}
@@ -75,7 +75,7 @@ pub struct Thrilled {}
     key = "regenerating",
     name = "Rigenerazione",
     duration = 5.0,
-    tick = [heal(35.0)],
+    tick = [heal(25.0)],
 )]
 pub struct Regenerating {}
 

@@ -12,6 +12,6 @@ use drago_macros::spell;
     targeting = Direction,
     range = 7.0,
     look = Arrow,
-    steps = [hit(Shape::Unit, &[damage(36.0), inflict(Hampered)])],
+    steps = [hit(Shape::Unit, &[damage(80.0), inflict(Hampered)])],
 )]
 pub struct TripleArrow {}

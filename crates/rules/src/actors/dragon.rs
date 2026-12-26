@@ -25,8 +25,8 @@ use crate::{
 
 /// Spells below half health. Above it, those in [`ActorKind::def`].
 pub const ENRAGED_SPELLS: &[SpellId] = &[
-    SpellId::MeteorRain,
     SpellId::Roar,
+    SpellId::MeteorRain,
     SpellId::FireBreath,
     SpellId::TailSweep,
     SpellId::Claw,
