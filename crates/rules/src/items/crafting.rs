@@ -43,10 +43,8 @@ pub fn craft(
             }
         }
     }
-    let crafted = Item {
-        created_by: signature,
-        ..Item::new(item)
-    };
+    let mut crafted = Item::new(item);
+    crafted.created_by = signature;
     // The materials may have left the only free slot.
     if after.add(crafted) {
         Ok(after)
