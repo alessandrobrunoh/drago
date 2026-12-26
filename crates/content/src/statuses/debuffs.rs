@@ -70,3 +70,14 @@ pub struct Terrified {}
 
 #[debuff(key = "blinded", name = "Accecato", duration = 3.0, dealt = -0.4)]
 pub struct Blinded {}
+
+// Ambush.
+#[debuff(
+    key = "bleeding",
+    name = "Sanguinante",
+    duration = 4.0,
+    school = Physical,
+    tick = [damage(5.0)],
+    max_stacks = 3,
+)]
+pub struct Bleeding {}

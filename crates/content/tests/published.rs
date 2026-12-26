@@ -211,6 +211,23 @@ const CHOSEN: [&str; 111] = [
     "javelin",
     "spear_ring",
     "skewer",
+    // Ambush.
+    "drip",
+    "knife_fan",
+    "emerge",
+    "acid_vial",
+    "heavy_arrow",
+    "tether_arrow",
+    "hunter_step",
+    // Forge.
+    "double_latch",
+    "flare_bolt",
+    "pavise",
+    "hot_oil",
+    "spark",
+    "ember_mantle",
+    "flare_up",
+    "fire_leap",
 ];
 
 #[test]

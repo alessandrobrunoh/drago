@@ -102,6 +102,7 @@ impl Plugin for EffectsPlugin {
                     live::draw_live,
                     spells::show_attacks,
                     spells::show_movements,
+                    forge::show_flare_ups,
                     show_numbers,
                     mark_clicks,
                     raise_dust,

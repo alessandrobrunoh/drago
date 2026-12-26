@@ -155,6 +155,13 @@ pub const GROUP: Group = Group {
         ("CleanCut", clean_cut),
         ("RibShot", rib_shot),
         ("Chord", chord),
+        ("Drip", drip),
+        ("KnifeFan", knife_fan),
+        ("Emerge", emerge),
+        ("AcidVial", acid_vial),
+        ("HeavyArrow", heavy_arrow),
+        ("TetherArrow", tether_arrow),
+        ("HunterStep", hunter_step),
     ],
 };
 
@@ -382,5 +389,105 @@ fn chord(c: &mut Canvas) {
         );
         c.line((x, 1), (x + 5, 7), GOLD[2]);
         c.line((x + 5, 10), (x, 16), TEAL[2]);
+    }
+}
+
+fn drip(c: &mut Canvas) {
+    // The edge above, and three drops that grow while they fall.
+    c.poly(&[(1, 1), (16, 1), (16, 3), (6, 6), (1, 4)], STEEL[1]);
+    c.line((1, 5), (6, 6), STEEL[2]);
+    c.line((6, 6), (16, 3), STEEL[2]);
+    c.rect((13, 6), 2, 3, RED[1]);
+    c.rect((3, 8), 2, 4, RED[1]);
+    c.dot((3, 10), RED[2]);
+    c.poly(&[(9, 7), (12, 13), (6, 13)], RED[1]);
+    c.oval((9, 13), 3, 3, RED[1]);
+    c.line((7, 12), (7, 14), RED[2]);
+    c.line((8, 10), (8, 11), RED[2]);
+}
+
+fn knife_fan(c: &mut Canvas) {
+    // Already flying apart, each one with its own handle.
+    for (tip, neck, end) in [
+        ((1, 12), (4, 13), (6, 14)),
+        ((2, 4), (5, 8), (7, 11)),
+        ((8, 1), (8, 6), (8, 9)),
+        ((14, 4), (11, 8), (9, 11)),
+        ((15, 12), (12, 13), (10, 14)),
+    ] {
+        for shift in [0, 1] {
+            let ramp = if shift == 0 { 2 } else { 1 };
+            c.line((neck.0 + shift, neck.1), (end.0 + shift, end.1), RED[ramp]);
+            c.line(
+                (tip.0 + shift, tip.1),
+                (neck.0 + shift, neck.1),
+                STEEL[ramp],
+            );
+        }
+    }
+}
+
+fn emerge(c: &mut Canvas) {
+    c.oval((8, 13), 7, 3, VIOLET[0]);
+    c.oval((8, 13), 5, 2, VIOLET[1]);
+    // A hood and two eyes come out of the shadow.
+    c.poly(&[(8, 1), (13, 6), (13, 13), (4, 13), (4, 6)], NIGHT[2]);
+    c.line((8, 1), (4, 6), VIOLET[2]);
+    c.line((4, 6), (4, 12), VIOLET[2]);
+    c.oval((9, 8), 3, 3, INK);
+    c.rect((7, 8), 2, 1, GOLD[2]);
+    c.rect((10, 8), 2, 1, GOLD[2]);
+}
+
+fn acid_vial(c: &mut Canvas) {
+    c.oval((8, 15), 7, 1, LEAF[1]);
+    c.rect((7, 1), 4, 2, BARK[2]);
+    c.rect((7, 3), 4, 3, FROST[1]);
+    c.oval((8, 10), 5, 4, FROST[1]);
+    c.oval((8, 11), 4, 3, LEAF[1]);
+    c.rect((5, 9), 7, 1, LEAF[2]);
+    c.rect((9, 11), 2, 2, LEAF[2]);
+    c.dot((6, 12), LEAF[2]);
+    c.line((4, 8), (4, 11), FROST[2]);
+    c.rect((7, 3), 1, 3, FROST[2]);
+}
+
+fn heavy_arrow(c: &mut Canvas) {
+    c.line((3, 13), (9, 7), BARK[2]);
+    c.line((3, 14), (10, 7), BARK[1]);
+    c.line((4, 14), (10, 8), BARK[1]);
+    c.poly(&[(1, 12), (4, 10), (7, 13), (5, 16)], RED[1]);
+    // A square head, as heavy as a hammer.
+    c.poly(&[(7, 5), (12, 1), (16, 5), (12, 10)], STEEL[0]);
+    c.poly(&[(8, 5), (12, 2), (15, 5), (12, 8)], STEEL[1]);
+    c.line((8, 5), (12, 2), STEEL[2]);
+    c.line((13, 12), (16, 9), GOLD[2]);
+    c.line((13, 15), (16, 12), GOLD[1]);
+}
+
+fn tether_arrow(c: &mut Canvas) {
+    c.line((8, 9), (15, 2), BARK[2]);
+    c.line((9, 9), (15, 3), BARK[1]);
+    c.poly(&[(11, 2), (16, 1), (15, 6)], STEEL[1]);
+    c.line((11, 2), (16, 1), STEEL[2]);
+    // The cord goes from the arrow to its own noose.
+    c.oval((6, 11), 5, 5, GOLD[0]);
+    c.oval((6, 11), 4, 4, GOLD[1]);
+    c.oval((6, 11), 2, 2, INK);
+    c.line((2, 10), (5, 7), GOLD[2]);
+    c.rect((8, 7), 3, 3, GOLD[2]);
+}
+
+fn hunter_step(c: &mut Canvas) {
+    c.poly(
+        &[(7, 2), (12, 2), (12, 9), (16, 12), (16, 14), (7, 14)],
+        LEATHER[1],
+    );
+    c.line((8, 3), (8, 12), LEATHER[2]);
+    c.rect((7, 2), 6, 2, LEAF[2]);
+    c.rect((7, 14), 10, 2, LEATHER[0]);
+    for (y, x) in [(5, 2), (8, 1), (11, 3)] {
+        c.rect((x, y), 5, 1, LEAF[2]);
+        c.rect((x + 1, y + 1), 4, 1, LEAF[1]);
     }
 }

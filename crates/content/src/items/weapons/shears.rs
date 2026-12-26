@@ -6,7 +6,11 @@ use drago_macros::item;
     tier = 1,
     slot = Weapon,
     attack = melee(Physical, 25.0, 0.9),
-    spells = [[Prick, TwinCut], [SmokeStep, DustThrow], [CleanCut]],
+    spells = [
+        [Prick, TwinCut, Drip],
+        [SmokeStep, DustThrow, KnifeFan, Emerge, AcidVial],
+        [CleanCut],
+    ],
     recipe = [(Ore, 9), (Wood, 1)],
 )]
 pub struct Shears {}

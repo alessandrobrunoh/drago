@@ -176,6 +176,8 @@ pub const STATUSES: &[Sign] = &[
     ("Feverish", LEAF, RED, "...33... ..3366.. .336665. .366655. .266555. .22655.. ..2255.. ...1...."),
     // Weight.
     ("Ironclad", STEEL, GOLD, ".333..6. 33322..6 3222.6.6 3111.6.6 3222.6.6 33322..6 .222..6. ........"),
+    // Ambush.
+    ("Bleeding", RED, BONE, "......3. ..3..322 ..3..221 .332.... .3222... 332221.3 362221.2 .2211..."),
 ];
 
 /// Ink between the effects doubles as a keyline against the HUD.

@@ -7,8 +7,8 @@ use drago_macros::item;
     slot = Weapon,
     attack = arrows(24.0, 1.0, 8.0),
     spells = [
-        [PiercingArrow, TripleArrow],
-        [SkyArrow, ExplosiveArrows, QuickHand],
+        [PiercingArrow, TripleArrow, HeavyArrow],
+        [SkyArrow, ExplosiveArrows, QuickHand, TetherArrow, HunterStep],
         [RibShot],
     ],
     recipe = [(Wood, 6), (Stone, 4)],

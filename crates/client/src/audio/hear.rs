@@ -51,6 +51,13 @@ fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
         SpellId::CleanCut => (Sound::Swing, 0.95, 0.9),
         SpellId::RibShot => (Sound::Shot, 1.0, 0.85),
         SpellId::Chord => (Sound::LightCast, 0.95, 0.75),
+        SpellId::Drip => (Sound::Claw, 0.6, 1.5),
+        SpellId::KnifeFan => (Sound::Swing, 0.9, 1.5),
+        SpellId::Emerge => (Sound::DarkCast, 0.85, 1.35),
+        SpellId::AcidVial => (Sound::Burn, 0.4, 1.4),
+        SpellId::HeavyArrow => (Sound::Shot, 0.9, 0.65),
+        SpellId::TetherArrow => (Sound::Chain, 0.7, 1.45),
+        SpellId::HunterStep => (Sound::Dash, 0.65, 1.4),
         SpellId::Slash => (Sound::Swing, 0.7, 1.0),
         SpellId::Thrust => (Sound::Swing, 0.65, 1.25),
         SpellId::Cleave => (Sound::Swing, 0.85, 0.8),
@@ -166,6 +173,14 @@ fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
         SpellId::ForgeGust => (Sound::Fire, 1.0, 0.7),
         SpellId::EmberShower => (Sound::Burn, 0.6, 1.15),
         SpellId::BrokenLantern => (Sound::Explosion, 0.95, 1.1),
+        SpellId::DoubleLatch => (Sound::Shot, 0.85, 1.25),
+        SpellId::FlareBolt => (Sound::Fire, 0.75, 1.5),
+        SpellId::Pavise => (Sound::Slam, 0.8, 1.35),
+        SpellId::HotOil => (Sound::Burn, 0.85, 0.7),
+        SpellId::Spark => (Sound::Fire, 0.5, 1.6),
+        SpellId::EmberMantle => (Sound::Burn, 0.45, 1.0),
+        SpellId::FlareUp => (Sound::Explosion, 0.85, 1.35),
+        SpellId::FireLeap => (Sound::Fire, 0.95, 0.9),
         // Wild.
         SpellId::BlackEmber => (Sound::DarkCast, 0.6, 1.25),
         SpellId::Stain => (Sound::DarkHit, 0.55, 0.85),
@@ -185,9 +200,12 @@ fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
 }
 
 fn on_release(spell: SpellId) -> bool {
-    // A projectile may miss or hit several times. Walls pulse every 0.1 s.
+    // A projectile may miss or hit several times. Walls pulse every 0.1 s, and a
+    // pavise is planted only once.
     let def = spell.def();
-    flight(def).is_some() || def.motion.is_some() || spell == SpellId::FireWall
+    flight(def).is_some()
+        || def.motion.is_some()
+        || matches!(spell, SpellId::FireWall | SpellId::Pavise)
 }
 
 fn attack_sound(look: Look) -> (Sound, f32, f32) {

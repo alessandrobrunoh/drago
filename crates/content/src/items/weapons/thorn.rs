@@ -6,7 +6,11 @@ use drago_macros::item;
     tier = 1,
     slot = Weapon,
     attack = melee(Physical, 22.0, 0.8),
-    spells = [[Prick, TwinCut], [SmokeStep, DustThrow], [SideThorn]],
+    spells = [
+        [Prick, TwinCut, Drip],
+        [SmokeStep, DustThrow, KnifeFan, Emerge, AcidVial],
+        [SideThorn],
+    ],
     recipe = [(Ore, 7), (Wood, 3)],
 )]
 pub struct Thorn {}
