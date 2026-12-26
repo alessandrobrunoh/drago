@@ -1,7 +1,8 @@
 //! Combat flourishes. Angles on the ground are measured from +X, before projection.
 use crate::{Point, paint::Canvas, palette::*};
 
-const LOOKS: [Ramp; 8] = [STEEL, BONE, HOLY, FIRE, FROST, VIOLET, ROCK, RED];
+/// In the order of `Look` in the game.
+const LOOKS: [Ramp; 9] = [STEEL, BONE, HOLY, FIRE, FROST, VIOLET, ROCK, RED, LEAF];
 
 fn rotate((x, y): Point, angle: f32, along: f32, across: f32) -> Point {
     let (s, c) = angle.to_radians().sin_cos();

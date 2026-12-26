@@ -103,16 +103,42 @@ fn every_spell_has_art_and_persistent_spells_have_live_pictures() {
     let map = plain();
     for spell in SpellId::ALL {
         let def = spell.def();
-        for frame in &frames::IMPACTS[def.look as usize] {
+        // Wild.
+        for frame in &frames::IMPACTS[super::stage::effect_row(def.look)] {
             assert!(frame.w > 0 && frame.h > 0);
         }
-        if def.is_channelled()
+        // Each cut of the tide and each volley of nails is drawn by its own step.
+        let is_beaten = matches!(spell, SpellId::MoonTide | SpellId::NailStorm);
+        if def.is_channelled() && !is_beaten
             || matches!(
                 spell,
                 SpellId::FireWall
                     | SpellId::FirePool
                     | SpellId::HolyCircle
                     | SpellId::ProtectionCircle
+                    | SpellId::Glade
+                    | SpellId::Swarm
+                    | SpellId::FairyRing
+                    // Weight.
+                    | SpellId::BrokenGround
+                    // Ambush.
+                    | SpellId::AcidVial
+                    // Forge.
+                    | SpellId::Pavise
+                    | SpellId::EmberMantle
+                    // Tailor.
+                    | SpellId::RuneLining
+                    | SpellId::Caltrops
+                    | SpellId::SmokeScreen
+                    | SpellId::DewTrail
+                    | SpellId::StaticSteps
+                    // Armorer.
+                    | SpellId::Furrow
+                    // Dawn.
+                    | SpellId::Snowfall
+                    // Wild.
+                    | SpellId::BlackMist
+                    | SpellId::Moss
             )
         {
             let mut pictures = Vec::new();

@@ -5,7 +5,7 @@ use crate::{
     prelude::{circle, damage, hit},
 };
 
-const METEOR: Step = hit(circle(2.0), &[damage(120.0)]);
+const METEOR: Step = hit(circle(2.0), &[damage(170.0)]);
 
 /// One meteor every 0.4 seconds, at this distance from the aimed point.
 const fn meteor(index: usize, x: f32, y: f32) -> Step {

@@ -25,6 +25,7 @@ use crate::{
         chest::{AtChest, Chest, DungeonChest},
         crafting::{AtCrafter, craft},
         inventory::{Inventory, Signature},
+        vault::AtVault,
     },
     mounts::{Calling, Riding},
     net::Controller,
@@ -53,7 +54,11 @@ type Commanded<'w, 's> = Query<
             Option<&'static Channeling>,
             Option<&'static Shove>,
         ),
-        (Option<&'static AtChest>, Option<&'static AtCrafter>),
+        (
+            Option<&'static AtChest>,
+            Has<AtVault>,
+            Option<&'static AtCrafter>,
+        ),
         (Has<Dead>, Option<&'static Arriving>),
         Has<InCombat>,
         Has<Riding>,
@@ -119,7 +124,7 @@ pub(crate) fn handle_commands(
             cooldowns,
             mana,
             (casting, channel, shove),
-            (at_chest, at_crafter),
+            (at_chest, is_at_vault, at_crafter),
             (is_dead, arriving),
             is_fighting,
             is_riding,
@@ -139,6 +144,9 @@ pub(crate) fn handle_commands(
         match command.message {
             // Changing weapon would be another way to change spells.
             message if is_fighting && message.changes_equipment() => {}
+            // Nobody reaches into the vault from far away.
+            PlayerCommand::MoveItem { from, to }
+                if !is_at_vault && [from, to].iter().any(|place| place.is_in_vault()) => {}
             PlayerCommand::MoveItem { from, to } => {
                 let uses_chest = [from, to].iter().any(|place| place.is_in_chest());
                 if !uses_chest {
@@ -168,6 +176,16 @@ pub(crate) fn handle_commands(
             PlayerCommand::ChooseSpell { place, spell } => inventory.choose_spell(place, spell),
             PlayerCommand::CloseChest => {
                 commands.entity(entity).remove::<AtChest>();
+            }
+            PlayerCommand::DepositMaterials => {
+                if is_at_vault {
+                    let mut after = inventory.clone();
+                    after.deposit_materials();
+                    inventory.set_if_neq(after);
+                }
+            }
+            PlayerCommand::CloseVault => {
+                commands.entity(entity).remove::<AtVault>();
             }
             PlayerCommand::CloseCrafter => {
                 commands.entity(entity).remove::<AtCrafter>();
@@ -241,6 +259,10 @@ pub(crate) fn handle_commands(
             }
             PlayerCommand::OpenChest => {
                 order.set_if_neq(Order::OpenChest);
+            }
+            PlayerCommand::OpenVault => {
+                queue.walk = None;
+                order.set_if_neq(Order::OpenVault);
             }
             PlayerCommand::Use(fixture) => {
                 queue.walk = None;

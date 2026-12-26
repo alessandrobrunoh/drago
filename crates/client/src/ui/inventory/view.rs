@@ -4,14 +4,15 @@ use bevy::prelude::*;
 
 use super::{
     InventoryWindow, ItemSlot, close,
+    container::Container,
     hands::{
-        choose_spell, click_slot, drop_on_slot, drop_outside, paint_on_out, paint_on_over,
-        start_drag,
+        choose_spell, click_slot, deposit_materials, drop_on_slot, drop_outside, paint_on_out,
+        paint_on_over, start_drag,
     },
 };
 use crate::{
     actors::player::PlayerCommand,
-    config::{BAG_SLOTS, CHEST_SLOTS},
+    config::{BAG_SLOTS, CHEST_SLOTS, VAULT_SLOTS},
     items::{
         catalog::Slot,
         chest::Chest,
@@ -24,11 +25,11 @@ use crate::{
     },
 };
 
-const SLOT_SIZE: f32 = ICON + 6.0;
+pub(super) const SLOT_SIZE: f32 = ICON + 6.0;
 
-const GAP: f32 = 5.0;
+pub(super) const GAP: f32 = 5.0;
 
-const BAG_COLUMNS: usize = 6;
+pub(super) const BAG_COLUMNS: usize = 6;
 
 const CHEST_COLUMNS: usize = 3;
 
@@ -40,9 +41,10 @@ pub(super) struct View<'a> {
     /// Title of the window of the chest.
     pub(super) owner: &'static str,
     pub(super) selected: Option<Place>,
+    pub(super) is_at_vault: bool,
 }
 
-fn grid(columns: usize) -> Node {
+pub(super) fn grid(columns: usize) -> Node {
     Node {
         display: Display::Grid,
         grid_template_columns: RepeatedGridTrack::px(columns, SLOT_SIZE),
@@ -55,7 +57,7 @@ fn grid(columns: usize) -> Node {
 impl View<'_> {
     pub(super) fn chest(&self, parent: &mut ChildSpawnerCommands) {
         parent.spawn(panel(Node::default())).with_children(|panel| {
-            self.header(panel, self.owner, false);
+            self.header(panel, self.owner, None, false);
             panel
                 .spawn((grid(CHEST_COLUMNS), Pickable::IGNORE))
                 .with_children(|slots| {
@@ -72,9 +74,23 @@ impl View<'_> {
         });
     }
 
+    pub(super) fn vault(&self, parent: &mut ChildSpawnerCommands, at: ScrollPosition) {
+        let vault = Container {
+            title: "Deposito",
+            slots: VAULT_SLOTS,
+            used: self.inventory.vault_used(),
+            place: Place::Vault,
+            hint: "Clic destro: ritira    Rotella: scorri",
+            at,
+        };
+        self.container(parent, vault, |buttons| {
+            text_button(buttons, self.atlas, "Deposita materiali", SLOT).observe(deposit_materials);
+        });
+    }
+
     pub(super) fn inventory(&self, parent: &mut ChildSpawnerCommands) {
         parent.spawn(panel(Node::default())).with_children(|panel| {
-            self.header(panel, "Inventario", true);
+            self.header(panel, "Inventario", None, true);
             // As wide as the bag.
             panel
                 .spawn((
@@ -112,16 +128,24 @@ impl View<'_> {
                         self.slot(slots, Place::Bag(index));
                     }
                 });
-            for line in [
-                "Clic: scheda    Trascina: sposta    Clic destro: indossa",
-                "Trascina fuori dalla finestra: distruggi",
-            ] {
+            let clicks = if self.is_at_vault {
+                "Trascina: sposta    Clic destro: deposita"
+            } else {
+                "Clic: scheda    Trascina: sposta    Clic destro: indossa"
+            };
+            for line in [clicks, "Trascina fuori dalla finestra: distruggi"] {
                 panel.spawn(label(self.atlas, line, 18.0, MUTED));
             }
         });
     }
 
-    fn header(&self, parent: &mut ChildSpawnerCommands, title: &str, has_stats: bool) {
+    pub(super) fn header(
+        &self,
+        parent: &mut ChildSpawnerCommands,
+        title: &str,
+        note: Option<String>,
+        has_stats: bool,
+    ) {
         parent
             .spawn((
                 Node {
@@ -139,6 +163,9 @@ impl View<'_> {
                     },
                     label(self.atlas, title, 30.0, GOLD),
                 ));
+                if let Some(note) = note {
+                    header.spawn(label(self.atlas, note, 22.0, TEXT));
+                }
                 if has_stats {
                     text_button(header, self.atlas, "i", SLOT).observe(
                         |_: On<PointerClick>, mut stats: ResMut<StatsWindow>| {
@@ -170,7 +197,7 @@ impl View<'_> {
             });
     }
 
-    fn slot(&self, parent: &mut ChildSpawnerCommands, place: Place) {
+    pub(super) fn slot(&self, parent: &mut ChildSpawnerCommands, place: Place) {
         let item = self.inventory.get(place, self.chest);
         let border = if self.selected == Some(place) && item.is_some() {
             GOLD
@@ -211,7 +238,9 @@ impl View<'_> {
     }
 
     pub(super) fn details(&self, parent: &mut ChildSpawnerCommands, is_at_chest: bool) {
-        let Some(place) = self.selected else {
+        // At the vault there is a card for what is under the mouse instead.
+        let is_shown = |place: &Place| !self.is_at_vault && !place.is_in_vault();
+        let Some(place) = self.selected.filter(is_shown) else {
             return;
         };
         let Some(item) = self.inventory.get(place, self.chest) else {

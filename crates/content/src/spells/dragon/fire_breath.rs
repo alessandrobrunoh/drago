@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Magic,
     targeting = Direction,
     look = Fire,
-    steps = repeat::<4>(0.4, cone(8.0, 60.0), &[damage(90.0), inflict(Burning)]),
+    steps = repeat::<4>(0.4, cone(8.0, 60.0), &[damage(110.0), inflict(Burning)]),
 )]
 pub struct FireBreath {}

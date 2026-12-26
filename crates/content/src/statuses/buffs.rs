@@ -6,7 +6,7 @@ use drago_macros::buff;
     key = "furious",
     name = "Lama furiosa",
     duration = 8.0,
-    dealt = 0.35,
+    dealt = 0.5,
     attack_speed = 0.5
 )]
 pub struct Furious {}
@@ -75,7 +75,7 @@ pub struct Thrilled {}
     key = "regenerating",
     name = "Rigenerazione",
     duration = 5.0,
-    tick = [heal(35.0)],
+    tick = [heal(25.0)],
 )]
 pub struct Regenerating {}
 
@@ -96,3 +96,89 @@ pub struct Unstoppable {}
 
 #[buff(key = "scaled", name = "Scaglie", duration = 5.0, taken = -0.3)]
 pub struct Scaled {}
+
+// Steel.
+
+/// Shorter than [`Thorny`] and stronger, for who can tell when the blow comes.
+#[buff(
+    key = "parrying",
+    name = "Guardia",
+    duration = 2.5,
+    reflect = 0.5,
+    immune_to = [Control::Shove],
+)]
+pub struct Parrying {}
+
+#[buff(
+    key = "feverish",
+    name = "Febbre",
+    duration = 6.0,
+    dealt = 0.3,
+    taken = 0.15
+)]
+pub struct Feverish {}
+
+// Weight.
+
+/// Weaker than [`Guarded`], but it goes wherever the allies go.
+#[buff(
+    key = "ironclad",
+    name = "Voce di ferro",
+    duration = 5.0,
+    physical_defence = 0.3,
+    magic_defence = 0.3
+)]
+pub struct Ironclad {}
+
+// Tailor.
+#[buff(
+    key = "kindled",
+    name = "Mente accesa",
+    duration = 6.0,
+    dealt = 0.2,
+    heal_dealt = 0.2
+)]
+pub struct Kindled {}
+
+/// Nothing takes the control away. Slows still work.
+#[buff(
+    key = "lucid",
+    name = "Lucido",
+    duration = 1.5,
+    immune_to = [Control::Stun, Control::Root, Control::Silence, Control::Shove],
+)]
+pub struct Lucid {}
+
+/// Who hears the whistle runs as if nothing slowed it down.
+#[buff(
+    key = "called",
+    name = "Richiamato",
+    duration = 3.0,
+    immune_to = [Control::Slow],
+)]
+pub struct Called {}
+
+/// Inside the chrysalis. It lasts a little more than one of its beats, and is as
+/// strong as the rules allow.
+#[buff(key = "enclosed", name = "Crisalide", duration = 0.7, taken = -0.75)]
+pub struct Enclosed {}
+
+#[buff(
+    key = "runic",
+    name = "Fodera di rune",
+    duration = 4.0,
+    magic_defence = 0.8
+)]
+pub struct Runic {}
+
+// Armorer.
+
+/// The slow is the weight of who wears it: nothing removes it alone.
+#[buff(
+    key = "visored",
+    name = "Visiera calata",
+    duration = 3.0,
+    speed = -0.25,
+    immune_to = [Control::Stun, Control::Silence],
+)]
+pub struct Visored {}

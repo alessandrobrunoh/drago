@@ -94,7 +94,11 @@ pub(super) fn show_movements(
                 let from = previous.get(&caster).copied().unwrap_or(drawn.0);
                 for at in [from, drawn.0] {
                     let at = stage.map.to_screen(at);
-                    stage.play(&frames::PILLAR[0], at, LAYER_EFFECT, 0.32, 0.0);
+                    match spell {
+                        SpellId::Emerge => super::ambush::vanish(&mut stage, at),
+                        SpellId::FireLeap => super::forge::vanish(&mut stage, at),
+                        _ => stage.play(&frames::PILLAR[0], at, LAYER_EFFECT, 0.32, 0.0),
+                    }
                 }
             }
             Some(Motion::Dash { .. }) => {
@@ -136,10 +140,25 @@ pub(super) fn show_steps(
         let source = stage.map.to_screen(from);
         let target = stage.map.to_screen(at);
         let chest = Vec2::new(0.0, FLIGHT_HEIGHT);
+        // Each branch of weapons draws its own spells, and so does the armor.
+        if super::weight::show(&mut stage, spell, &area, source, target)
+            || super::tailor::show(&mut stage, spell, &area, source, target)
+            || super::armorer::show(&mut stage, spell, &area, source, target)
+            || super::forge::show(&mut stage, spell, &area, source, target)
+            || super::ambush::show(&mut stage, spell, &area, source + chest, target + chest)
+            || super::wild::show(&mut stage, spell, &area, source, target)
+        {
+            continue;
+        }
         // Whoever a wave reaches is told on its own, as with projectiles.
         if projectile::flight(def).is_some() || projectile::front(def, 0.0).is_some() {
             stage.hit(look, target + chest, 0.0);
             stage.burst(look, target + chest, 5, 65.0);
+            continue;
+        }
+        if super::dawn::step(&mut stage, spell, &area, target)
+            || super::steel::show(&mut stage, spell, &area)
+        {
             continue;
         }
         // The persistent picture already covers each tick, including empty ones.
@@ -160,7 +179,10 @@ pub(super) fn show_steps(
                 stage.burst(look, target + chest, 12, 80.0);
             }
             (Shape::Unit, _) => {
-                if matches!(spell, SpellId::Heal | SpellId::HolyTouch | SpellId::Purify) {
+                if matches!(
+                    spell,
+                    SpellId::Heal | SpellId::HolyTouch | SpellId::Purify | SpellId::Sprout
+                ) {
                     let layer = stage.map.depth(at) + 0.05;
                     stage.play(&frames::PILLAR[0], target, layer, 0.5, 0.0);
                 } else {

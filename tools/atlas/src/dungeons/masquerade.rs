@@ -3,7 +3,7 @@
 use super::Look;
 use crate::{
     Point,
-    characters::{Pose, add, figure, layer, link, smear, turned},
+    characters::{Pose, VIEW, add, figure, layer, link, smear, turned},
     paint::Canvas,
     palette::*,
     scenery,
@@ -1171,7 +1171,7 @@ fn stretched(p: &Pose) -> Pose {
             (x, y.max(-39))
         }),
         feet: p.feet,
-        ..Pose::new(p.d * 49 + p.f)
+        ..Pose::new(p.d * VIEW + p.f)
     }
 }
 

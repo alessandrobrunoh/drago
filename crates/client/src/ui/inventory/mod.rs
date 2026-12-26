@@ -1,8 +1,9 @@
-//! Inventory, chest and item details, with drag and drop.
+//! Inventory, chest, vault and item details, with drag and drop.
 //!
 //! The windows are built again whenever their content changes. It happens a few
 //! times per minute, and it keeps every slot equal to what the rules say.
 
+mod container;
 mod discard;
 mod hands;
 mod view;
@@ -17,11 +18,13 @@ use crate::{
         chest::{AtChest, Chest, Chests},
         crafting::AtCrafter,
         inventory::{Inventory, Place},
+        vault::AtVault,
     },
     online::LocalPlayer,
     render::{DrawSet, atlas::Atlas},
     state::AppState,
 };
+use container::SlotList;
 pub use discard::Discarding;
 use hands::follow_mouse;
 use view::View;
@@ -57,6 +60,7 @@ impl Plugin for InventoryPlugin {
                     use_keys.run_if(is_not_writing),
                     make_room,
                     rebuild,
+                    container::describe,
                     discard::ask,
                     follow_mouse,
                 )
@@ -77,7 +81,7 @@ pub(super) fn use_keys(
     keys: Res<ButtonInput<KeyCode>>,
     mut window: ResMut<InventoryWindow>,
     mut discarding: ResMut<Discarding>,
-    player: Single<(Has<AtChest>, Has<AtCrafter>), With<LocalPlayer>>,
+    player: Single<(Has<AtChest>, Has<AtVault>, Has<AtCrafter>), With<LocalPlayer>>,
     mut orders: MessageWriter<PlayerCommand>,
 ) {
     let is_leaving = keys.just_pressed(KeyCode::Escape);
@@ -85,10 +89,10 @@ pub(super) fn use_keys(
     if !is_leaving && !is_asking_bag {
         return;
     }
-    let (is_at_chest, is_at_crafter) = *player;
+    let (is_at_chest, is_at_vault, is_at_crafter) = *player;
     if is_leaving && discarding.0.is_some() {
         discarding.0 = None;
-    } else if window.is_open || is_at_chest {
+    } else if window.is_open || is_at_chest || is_at_vault {
         close(&mut window, &mut orders);
     } else {
         if is_asking_bag {
@@ -118,6 +122,7 @@ fn close(window: &mut InventoryWindow, orders: &mut MessageWriter<PlayerCommand>
     window.is_open = false;
     window.selected = None;
     orders.write(PlayerCommand::CloseChest);
+    orders.write(PlayerCommand::CloseVault);
 }
 
 fn rebuild(
@@ -126,15 +131,17 @@ fn rebuild(
     window: Res<InventoryWindow>,
     chests: Chests,
     buttons: Res<ButtonInput<MouseButton>>,
-    player: Single<(Ref<Inventory>, Option<&AtChest>), With<LocalPlayer>>,
-    (mut was_at_chest, mut is_stale): (Local<bool>, Local<bool>),
+    player: Single<(Ref<Inventory>, Option<&AtChest>, Has<AtVault>), With<LocalPlayer>>,
+    (mut last_visit, mut is_stale): (Local<(bool, bool)>, Local<bool>),
     mut last_chest: Local<Chest>,
+    lists: Query<&ScrollPosition, With<SlotList>>,
     drawn: Query<Entity, With<Windows>>,
 ) {
-    let (inventory, at_chest) = player.into_inner();
+    let (inventory, at_chest, is_at_vault) = player.into_inner();
     let is_at_chest = at_chest.is_some();
     let chest = chests.open(at_chest);
-    let is_another = window.is_changed() || *was_at_chest != is_at_chest;
+    let visit = (is_at_chest, is_at_vault);
+    let is_another = window.is_changed() || *last_visit != visit;
     *is_stale |= inventory.is_changed();
     if *last_chest != *chest {
         *last_chest = chest.clone();
@@ -147,11 +154,13 @@ fn rebuild(
         return;
     }
     *is_stale = false;
-    *was_at_chest = is_at_chest;
+    *last_visit = visit;
+    // The new list starts from where the player had moved the old one.
+    let list_at = lists.iter().next().cloned().unwrap_or_default();
     for entity in &drawn {
         commands.entity(entity).despawn();
     }
-    if !window.is_open && !is_at_chest {
+    if !window.is_open && !is_at_chest && !is_at_vault {
         return;
     }
     let view = View {
@@ -164,6 +173,7 @@ fn rebuild(
             "Cassa del drago"
         },
         selected: window.selected,
+        is_at_vault,
     };
     commands
         .spawn((
@@ -175,6 +185,9 @@ fn rebuild(
         .with_children(|windows| {
             if is_at_chest {
                 view.chest(windows);
+            }
+            if is_at_vault {
+                view.vault(windows, list_at);
             }
             view.details(windows, is_at_chest);
             view.inventory(windows);

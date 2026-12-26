@@ -1,5 +1,5 @@
 //! The 16-pixel designs leave a one-pixel margin for the field or silhouette.
-use crate::{paint::Canvas, palette::*, spells};
+use crate::{arsenal, paint::Canvas, palette::*, spells};
 
 // Dots preserve the background, 0 is ink. Each material runs shadow to light:
 // 123, 456 and 789. Keeping the cuts in the stamps lets adjacent facets share edges.
@@ -9,7 +9,7 @@ fn stamp(canvas: &mut Canvas, [a, b, c]: [Ramp; 3], rows: [&str; 16]) {
 }
 
 /// Name of the spell or item in the game, materials and dots.
-type Icon = (&'static str, ([Ramp; 3], [&'static str; 16]));
+pub type Icon = (&'static str, ([Ramp; 3], [&'static str; 16]));
 
 pub const TIERS: [&str; 3] = ["", "2", "3"];
 
@@ -18,6 +18,14 @@ pub fn spell_names() -> impl Iterator<Item = &'static str> {
         .iter()
         .map(|icon| icon.0)
         .chain(spells::DRAWN.iter().map(|icon| icon.0))
+        .chain(arsenal::spells().map(|icon| icon.0))
+}
+
+/// What has a look for each tier.
+fn tiered() -> impl Iterator<Item = &'static Icon> {
+    ITEMS
+        .iter()
+        .chain(arsenal::weapons().map(|weapon| &weapon.icon))
 }
 
 pub fn spell(c: &mut Canvas, _: usize, index: usize) {
@@ -34,21 +42,22 @@ pub fn spell(c: &mut Canvas, _: usize, index: usize) {
 pub fn item_names() -> impl Iterator<Item = String> {
     TIERS
         .iter()
-        .flat_map(|tier| ITEMS.iter().map(move |icon| format!("{}{tier}", icon.0)))
+        .flat_map(|tier| tiered().map(move |icon| format!("{}{tier}", icon.0)))
         .chain(ANIMALS.iter().map(|icon| icon.0.to_owned()))
         .chain(MATERIALS.iter().map(|icon| icon.0.to_owned()))
 }
 
 pub fn item(c: &mut Canvas, _: usize, index: usize) {
-    let tier = index / ITEMS.len();
-    if let Some(alone) = index.checked_sub(ITEMS.len() * TIERS.len()) {
+    let count = tiered().count();
+    let tier = index / count;
+    if let Some(alone) = index.checked_sub(count * TIERS.len()) {
         let mut icons = ANIMALS.iter().chain(MATERIALS);
         let &(_, (materials, rows)) = icons.nth(alone).expect("one for each name");
         stamp(c, materials, rows);
         c.outline(INK);
         return;
     }
-    let (_, (mut materials, rows)) = ITEMS[index % ITEMS.len()];
+    let &(_, (mut materials, rows)) = tiered().nth(index % count).expect("one for each name");
     let metal = FITTINGS[tier];
     materials[1] = metal;
     stamp(c, materials, rows);
@@ -162,6 +171,22 @@ pub const STATUSES: &[Sign] = &[
     ("Cursed", VIOLET, BONE, "...33... .333333. .366663. .6.66.6. .655556. ..5..5.. .22..22. ........"),
     ("Terrified", VIOLET, FROST, "..3333.. .336633. .6.66.6. .666666. .66..66. .65..56. .55..55. .5....5."),
     ("Unmasked", STEEL, RED, ".3333... 333.33.. 3.33.36. 333.3.66 32.23.66 .222.56. ..2.55.. ...55..."),
+    ("Blinded", BONE, RED, "6......6 .633336. 33622633 3.2662.3 .326623. ..6336.. .6....6. 6......6"),
+    // Steel.
+    ("Parrying", STEEL, GOLD, "3......3 33....33 .33..33. ..3333.. ...22... .53..35. 55....55 6......6"),
+    ("Feverish", LEAF, RED, "...33... ..3366.. .336665. .366655. .266555. .22655.. ..2255.. ...1...."),
+    // Weight.
+    ("Ironclad", STEEL, GOLD, ".333..6. 33322..6 3222.6.6 3111.6.6 3222.6.6 33322..6 .222..6. ........"),
+    // Ambush.
+    ("Bleeding", RED, BONE, "......3. ..3..322 ..3..221 .332.... .3222... 332221.3 362221.2 .2211..."),
+    // Tailor.
+    ("Kindled", FIRE, BONE, "...3.... ..33.3.. ..2332.. ..1221.. .666666. 66555566 65.55.56 .555555."),
+    ("Lucid", CRYSTAL, HOLY, "...66... .3....3. 3.3333.3 .336633. .336633. 2.2222.2 .2....2. ...55..."),
+    ("Called", GOLD, TEAL, "......6. .333..6. 33333.6. 3223333. 32232222 2222.... .22...6. ......6."),
+    ("Enclosed", LEAF, GOLD, "...55... ..3333.. .336622. .366222. .332266. .226621. ..2211.. ...11..."),
+    ("Runic", VIOLET, FROST, "33333333 3..66..3 3.6..6.3 3.6666.3 2.6..6.2 2.6..6.2 .2....2. ..2222.."),
+    // Armorer.
+    ("Visored", STEEL, GOLD, "...66... ..3663.. .333332. 33333322 3......2 22266222 .2.66.1. ..2211.."),
 ];
 
 /// Ink between the effects doubles as a keyline against the HUD.

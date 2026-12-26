@@ -9,7 +9,7 @@ use drago_content::{
 
 /// First tier of the items in the saved games, with their place. The other two
 /// tiers have the same key with `_2` and `_3`.
-const PUBLISHED: [(&str, &str); 18] = [
+const PUBLISHED: [(&str, &str); 48] = [
     ("sword", "weapon"),
     ("bow", "weapon"),
     ("holy_staff", "weapon"),
@@ -28,6 +28,36 @@ const PUBLISHED: [(&str, &str); 18] = [
     ("axe", "tool"),
     ("mallet", "tool"),
     ("pickaxe", "tool"),
+    ("war_bell", "weapon"),
+    ("anvil", "weapon"),
+    ("banner_spear", "weapon"),
+    ("harpoon", "weapon"),
+    ("frost_staff", "weapon"),
+    ("icicle", "weapon"),
+    ("winter_mirror", "weapon"),
+    ("dawn_chime", "weapon"),
+    ("reliquary", "weapon"),
+    ("crossbow", "weapon"),
+    ("nailer", "weapon"),
+    ("bellows", "weapon"),
+    ("brazier", "weapon"),
+    ("lava_lantern", "weapon"),
+    ("fangs", "weapon"),
+    ("thorn", "weapon"),
+    ("shears", "weapon"),
+    ("bone_bow", "weapon"),
+    ("hunting_harp", "weapon"),
+    ("crescent_blade", "weapon"),
+    ("lava_blade", "weapon"),
+    ("log_axe", "weapon"),
+    ("wheel_axe", "weapon"),
+    ("stag_axe", "weapon"),
+    ("shadow_staff", "weapon"),
+    ("ash_book", "weapon"),
+    ("raven_perch", "weapon"),
+    ("root_staff", "weapon"),
+    ("hive", "weapon"),
+    ("mushroom_staff", "weapon"),
 ];
 
 /// Animals in the saved games. They have no tiers.
@@ -51,7 +81,7 @@ const MATERIALS: [&str; 10] = [
 /// Spells that a player can choose: their keys are saved with the items. One
 /// that is gone is replaced by the first of its group, so its key must not come
 /// back with another meaning.
-const CHOSEN: [&str; 53] = [
+const CHOSEN: [&str; 182] = [
     "adrenaline",
     "arcane_shield",
     "arrow_rain",
@@ -105,6 +135,143 @@ const CHOSEN: [&str; 53] = [
     "war_cry",
     "whirlwind",
     "wing_beat",
+    "big_catch",
+    "forging",
+    "picket",
+    "shaft_sweep",
+    "spear_tip",
+    "standard",
+    "toll",
+    "vault",
+    "avalanche",
+    "first_song",
+    "ice_shard",
+    "ice_sheet",
+    "reflection",
+    "rime",
+    "spire",
+    "vow",
+    "winter_breath",
+    "barbed_quarrel",
+    "broken_lantern",
+    "ember_shower",
+    "forge_gust",
+    "nail_storm",
+    "quarrel",
+    "recoil",
+    "siege_quarrel",
+    "snare",
+    "chord",
+    "clean_cut",
+    "double_bite",
+    "dust_throw",
+    "prick",
+    "rib_shot",
+    "side_thorn",
+    "smoke_step",
+    "twin_cut",
+    "fell",
+    "lava_flow",
+    "millstone",
+    "moon_tide",
+    "notch",
+    "rolling_log",
+    "sap",
+    "splinter",
+    "stag_rush",
+    "black_ember",
+    "stain",
+    "evil_eye",
+    "hollow",
+    "eclipse",
+    "torn_page",
+    "flock",
+    "sprout",
+    "spore",
+    "glade",
+    "brambles",
+    "great_oak",
+    "swarm",
+    "fairy_ring",
+    // Steel.
+    "riposte",
+    "onslaught",
+    "crossed_guard",
+    "thrown_blade",
+    "stump",
+    "bark",
+    "low_cut",
+    "wood_fever",
+    // Weight.
+    "dent",
+    "broken_ground",
+    "iron_voice",
+    "rebound",
+    "double_tip",
+    "javelin",
+    "spear_ring",
+    "skewer",
+    // Ambush.
+    "drip",
+    "knife_fan",
+    "emerge",
+    "acid_vial",
+    "heavy_arrow",
+    "tether_arrow",
+    "hunter_step",
+    // Forge.
+    "double_latch",
+    "flare_bolt",
+    "pavise",
+    "hot_oil",
+    "spark",
+    "ember_mantle",
+    "flare_up",
+    "fire_leap",
+    // Tailor.
+    "kindled_mind",
+    "life_thread",
+    "quarry",
+    "cold_blood",
+    "whistle",
+    "chrysalis",
+    "rune_lining",
+    "patch_up",
+    "caltrops",
+    "smoke_screen",
+    "gust",
+    "dew_trail",
+    "static_steps",
+    "trip",
+    "on_the_trail",
+    // Armorer.
+    "headbutt",
+    "lowered_visor",
+    "rally",
+    "lodestone",
+    "plate_burst",
+    "bulwark",
+    "quake_leap",
+    "furrow",
+    "planted",
+    // Dawn.
+    "snowball",
+    "ice_cocoon",
+    "shatter",
+    "snowfall",
+    "ray",
+    "light_chain",
+    "dazzle",
+    "penance",
+    // Wild.
+    "leech",
+    "black_mist",
+    "theft",
+    "shade_chain",
+    "vine_whip",
+    "living_sap",
+    "dandelion",
+    "moss",
 ];
 
 #[test]
@@ -149,6 +316,32 @@ fn the_spells_to_choose_never_change() {
                 "add {} to the list of what is published",
                 spell.key()
             );
+        }
+    }
+}
+
+#[test]
+fn weapons_and_armor_leave_enough_to_choose() {
+    let mut worn: Vec<(SpellId, ItemId)> = Vec::new();
+    for item in ItemId::ALL {
+        let def = item.def();
+        if def.tier != Some(1) {
+            continue;
+        }
+        match def.slot {
+            Some(Slot::Weapon) => {
+                assert!(def.spells[0].len() >= 3, "Q of {}", item.key());
+                assert!(def.spells[1].len() >= 5, "W of {}", item.key());
+            }
+            Some(Slot::Helmet | Slot::Armor | Slot::Shoes) => {
+                assert!(def.spells[0].len() >= 4, "{}", item.key());
+                for &spell in def.spells[0] {
+                    let other = worn.iter().find(|(seen, _)| *seen == spell);
+                    assert_eq!(other, None, "{} is also on {}", spell.key(), item.key());
+                    worn.push((spell, item));
+                }
+            }
+            _ => {}
         }
     }
 }

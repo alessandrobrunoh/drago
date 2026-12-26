@@ -9,6 +9,6 @@ use drago_macros::spell;
     targeting = Caster,
     look = Light,
     // First the debuffs, because some of them weaken the healing.
-    steps = [hit(circle(7.0), &[cleanse(), heal(300.0)])],
+    steps = [hit(circle(7.0), &[cleanse(), heal(250.0)])],
 )]
 pub struct Miracle {}

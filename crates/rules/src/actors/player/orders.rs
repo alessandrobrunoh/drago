@@ -19,6 +19,7 @@ use crate::{
         crafting::AtCrafter,
         drops::GroundItem,
         inventory::Inventory,
+        vault::AtVault,
     },
     mounts::{Riding, Wounds, get_off},
     world::grid::{Map, tile_center},
@@ -102,6 +103,10 @@ pub(crate) fn follow_orders(
                 .get(fixture)
                 .ok()
                 .map(|(target, _)| (target.0, REACH)),
+            Order::OpenVault => map
+                .city
+                .and_then(|city| city.nearest_vault(position.0))
+                .map(|place| (place, REACH)),
             Order::PickUp(item) => items
                 .get(item)
                 .ok()
@@ -194,8 +199,19 @@ pub(crate) fn follow_orders(
                 }
                 Order::None
             }
+            // One window at a time.
+            Order::OpenVault => {
+                commands
+                    .entity(entity)
+                    .insert(AtVault)
+                    .remove::<AtCrafter>();
+                Order::None
+            }
             Order::Talk(npc) => {
-                commands.entity(entity).insert(AtCrafter(npc));
+                commands
+                    .entity(entity)
+                    .insert(AtCrafter(npc))
+                    .remove::<AtVault>();
                 Order::None
             }
             Order::Gather(at) => {

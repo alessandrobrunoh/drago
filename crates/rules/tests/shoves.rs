@@ -108,7 +108,7 @@ fn a_charge_stops_on_the_first_enemy_and_runs_contact_once() {
     assert!((x(&game, player) + gap - 2.0).abs() < 0.001);
     assert!(game.has_status(near, StatusId::Rooted.def()));
     assert!(game.has_status(player, StatusId::Hardened.def()));
-    assert!(game.health(near) < full && game.health(near) > full - 45.0);
+    assert!(game.health(near) < full && game.health(near) > full - 70.0);
     assert_eq!(game.health(far), full);
 }
 

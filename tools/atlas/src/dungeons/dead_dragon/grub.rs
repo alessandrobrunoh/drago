@@ -1,6 +1,6 @@
 //! The larva: a fat worm with a hard head, and embers in its belly.
 use super::{EMBER, RIB, Skin, Turn, ball, cord, edge, lump, skin, tube};
-use crate::{paint::Canvas, palette::INK};
+use crate::{characters::VIEW, paint::Canvas, palette::INK};
 use std::f32::consts::TAU;
 
 const BODY: Skin = skin([0x6a3a52, 0xa8706c, 0xdcae88, 0xf6d9a8, 0xfff6d8]);
@@ -85,7 +85,7 @@ impl Pose {
 }
 
 pub fn paint(c: &mut Canvas, index: usize) {
-    let (turn, f) = (Turn::new(index / 49), index % 49);
+    let (turn, f) = (Turn::new(index / VIEW), index % VIEW);
     let pose = Pose::new(f);
     let is_dead = f >= 42;
     let ring = |i: usize| {

@@ -54,6 +54,7 @@ pub fn look_color(look: Look) -> LinearRgba {
         Look::Dark => LinearRgba::new(0.35, 0.05, 0.6, 1.0),
         Look::Stone => LinearRgba::new(0.4, 0.36, 0.33, 1.0),
         Look::Rage => LinearRgba::new(1.0, 0.12, 0.08, 1.0),
+        Look::Leaf => LinearRgba::new(0.2, 0.75, 0.15, 1.0),
     }
 }
 

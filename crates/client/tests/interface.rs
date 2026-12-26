@@ -49,6 +49,7 @@ use drago_client::{
     ui::{
         crafting::CraftingWindow,
         inventory::{InventoryWindow, ItemSlot},
+        item_card::SpellButton,
         minimap::Minimap,
         party::PartyWindow,
         settings::SettingsWindow,
@@ -571,7 +572,7 @@ fn a_click_on_an_enemy_attacks_it_until_it_falls() {
     game.click(spot, MouseButton::Right);
     game.seconds(4.0);
     // At least two blows of the sword, after the walk.
-    assert!(game.health(enemy) < 280.0, "{}", game.health(enemy));
+    assert!(game.health(enemy) < 550.0, "{}", game.health(enemy));
 }
 
 #[test]
@@ -627,7 +628,7 @@ fn a_left_click_selects_without_attacking() {
     let spot = game.on_screen(place) - body;
     game.click(spot, MouseButton::Left);
     assert_eq!(game.resource::<Selection>().0, Some(enemy));
-    assert!(game.shows("Goblin") && game.shows("320 / 320"));
+    assert!(game.shows("Goblin") && game.shows("600 / 600"));
     game.seconds(1.0);
     assert_eq!(game.get::<Order>(me), Order::None);
     assert_eq!(game.get::<Position>(me).0, START);
@@ -1441,6 +1442,23 @@ fn text_entity(game: &mut Game, text: &str) -> Entity {
         .0
 }
 
+/// Where a spell can be chosen, on the card of its item.
+fn spell_button(game: &mut Game, spell: SpellId) -> Vec2 {
+    let world = game.app.world_mut();
+    world
+        .query::<(&SpellButton, &UiGlobalTransform)>()
+        .iter(world)
+        .find(|(button, _)| button.0 == spell)
+        .unwrap_or_else(|| panic!("{spell:?} can be chosen"))
+        .1
+        .translation
+}
+
+fn click_spell(game: &mut Game, spell: SpellId) {
+    let at = spell_button(game, spell);
+    game.click(at, MouseButton::Left);
+}
+
 /// Clicks exactly this text, when others contain it.
 fn click_word(game: &mut Game, text: &str) {
     let entity = text_entity(game, text);
@@ -1472,8 +1490,15 @@ fn a_free_item_is_made_with_the_mouse() {
     let bow = text_entity(&mut game, "Arco");
     let list = area(&game, bow).center();
     game.point(list);
-    game.wheel(-3);
     let helmet = ItemId::PlateHelmet;
+    // The helmets come after all the weapons.
+    for _ in 0..30 {
+        let name = text_entity(&mut game, helmet.def().name);
+        if area(&game, name).max.y < 500.0 {
+            break;
+        }
+        game.wheel(-3);
+    }
     click_word(&mut game, helmet.def().name);
     game.steps(3);
     assert_eq!(game.resource::<CraftingWindow>().chosen, helmet);
@@ -1740,7 +1765,7 @@ fn equip_by_dragging_and_choose_a_spell() {
     let helmet = game.slot(head);
     game.click(helmet, MouseButton::Left);
     game.steps(3);
-    game.click_text("Purificazione");
+    click_spell(&mut game, SpellId::Purify);
     let player = game.player();
     let inventory = game.get::<Inventory>(player);
     let chosen = inventory.get(head, &Chest::default()).unwrap().spell(0);
@@ -1890,7 +1915,7 @@ fn bow_choices_follow_the_item_and_are_locked_in_combat() {
     let bow = game.slot(Place::Bag(0));
     game.click(bow, MouseButton::Right);
     game.steps(3);
-    game.click_text("Tripla freccia");
+    click_spell(&mut game, SpellId::TripleArrow);
     let inventory = game.get::<Inventory>(player);
     assert_eq!(
         inventory.spell(SpellKey::Q, false),
@@ -1898,7 +1923,7 @@ fn bow_choices_follow_the_item_and_are_locked_in_combat() {
     );
     assert_eq!(inventory.spell(SpellKey::W, false), Some(SpellId::SkyArrow));
     game.steps(3);
-    game.click_text("Frecce esplosive");
+    click_spell(&mut game, SpellId::ExplosiveArrows);
     let inventory = game.get::<Inventory>(player);
     assert_eq!(
         inventory.spell(SpellKey::Q, false),
@@ -1929,24 +1954,18 @@ fn bow_choices_follow_the_item_and_are_locked_in_combat() {
     assert_eq!(game.resource::<Chest>().items[0], Some(chosen));
     game.steps(3);
     check_tier_mark(&mut game, Place::Chest(0), 1);
-    let world = game.app.world_mut();
-    let at = world
-        .query::<(&Text, &UiGlobalTransform)>()
-        .iter(world)
-        .find(|(text, _)| text.0 == SpellId::SkyArrow.def().name)
-        .unwrap()
-        .1
-        .translation;
+    let at = spell_button(&mut game, SpellId::SkyArrow);
     game.point(at);
+    assert!(game.shows(SpellId::SkyArrow.def().name));
     assert!(game.shows(&SpellId::SkyArrow.def().describe()));
-    game.click_text("Freccia perforante");
+    click_spell(&mut game, SpellId::PiercingArrow);
     assert_eq!(game.resource::<Chest>().items[0], Some(chosen));
 
     let (from, to) = (game.slot(Place::Chest(0)), game.slot(hand));
     game.drag(from, to);
     game.set(player, InCombat::default());
     game.steps(3);
-    game.click_text("Freccia perforante");
+    click_spell(&mut game, SpellId::PiercingArrow);
     assert!(game.shows("In combattimento non puoi cambiare spell"));
     assert_eq!(game.inventory(player).equipped(Slot::Weapon), Some(chosen));
 }
@@ -1992,10 +2011,12 @@ fn every_item_has_a_card_and_a_tier_mark() {
         if let Some(attack) = def.attack {
             assert!(game.shows(&attack.describe()));
         }
-        for spell in def.all_spells() {
-            assert!(game.shows(spell.def().name));
-        }
         let world = game.app.world_mut();
+        let buttons: Vec<(SpellId, Entity)> = world
+            .query::<(&SpellButton, Entity)>()
+            .iter(world)
+            .map(|(button, entity)| (button.0, entity))
+            .collect();
         let card = world
             .query::<(&Text, &ChildOf)>()
             .iter(world)
@@ -2009,6 +2030,21 @@ fn every_item_has_a_card_and_a_tier_mark() {
             screen.contains(bounds.min) && screen.contains(bounds.max),
             "{id:?}"
         );
+        // Every spell can be chosen, however many there are in a row.
+        for spell in def.all_spells() {
+            let (_, button) = buttons
+                .iter()
+                .find(|(shown, _)| *shown == spell)
+                .unwrap_or_else(|| panic!("{id:?} offers {spell:?}"));
+            let button = area(&game, *button);
+            assert!(
+                bounds.contains(button.min) && bounds.contains(button.max) && button.width() > 40.0,
+                "{spell:?} of {id:?}"
+            );
+        }
+        if let Some(first) = def.all_spells().next() {
+            assert!(game.shows(first.def().name));
+        }
     }
 }
 
@@ -2185,8 +2221,8 @@ mod combat_hud {
         }
         assert!(game.shows("Base 100%") && game.shows("Elmo di cuoio T1 +5%"));
         assert!(game.shows("Giacca di cuoio T1 +10%"));
-        assert!(game.shows("Effetti +20% (Lama furiosa +35%, Indebolito -15%)"));
-        assert!(game.shows("Danni: 138%"));
+        assert!(game.shows("Effetti +35% (Lama furiosa +50%, Indebolito -15%)"));
+        assert!(game.shows("Danni: 155%"));
         game.set(me, Statuses::default());
         game.steps(2);
         assert!(game.shows("Danni: 115%"));

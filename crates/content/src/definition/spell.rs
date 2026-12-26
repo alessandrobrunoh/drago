@@ -172,6 +172,7 @@ pub enum Look {
     Dark,
     Stone,
     Rage,
+    Leaf,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

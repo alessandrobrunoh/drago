@@ -16,7 +16,7 @@ use drago_rules::{
     },
     dungeons::{Inside, Using},
     gathering::Gathering,
-    items::{chest::AtChest, crafting::AtCrafter, inventory::Inventory},
+    items::{chest::AtChest, crafting::AtCrafter, inventory::Inventory, vault::AtVault},
     mounts::Calling,
     net::Controller,
     world::grid::{Map, tile_of},
@@ -161,7 +161,7 @@ fn set_aside(commands: &mut Commands, player: Entity, time: Duration) {
             Order::None,
             Queue::default(),
         ))
-        .remove::<(AtChest, AtCrafter, Calling, Gathering, Using)>();
+        .remove::<(AtChest, AtCrafter, AtVault, Calling, Gathering, Using)>();
 }
 
 pub(crate) fn welcome(

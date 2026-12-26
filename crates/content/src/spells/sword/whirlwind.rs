@@ -15,6 +15,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Slash,
-    steps = repeat::<3>(0.5, circle(2.5), &[damage(85.0)]),
+    steps = repeat::<3>(0.5, circle(2.5), &[damage(100.0)]),
 )]
 pub struct Whirlwind {}

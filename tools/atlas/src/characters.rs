@@ -1,26 +1,31 @@
 //! Cut-out rig. The grip and blade use the same local coordinates as the hands.
 use crate::{
-    Point,
+    Point, arsenal,
     dungeons::{self, dead_dragon},
     paint::Canvas,
     palette::*,
 };
 use image::imageops;
 
-pub(crate) struct Pose {
-    /// Direction, from the front to the back.
-    pub(crate) d: usize,
-    /// Frame inside the direction.
-    pub(crate) f: usize,
-    pub(crate) hip: Point,
-    pub(crate) neck: Point,
-    pub(crate) feet: [Point; 2],
-    pub(crate) hands: [Point; 2],
-    pub(crate) wind: i32,
-    pub(crate) hair: i32,
-    pub(crate) blade: i32,
-    pub(crate) behind: bool,
+pub struct Pose {
+    /// Direction, from the front to the back, and frame inside it.
+    pub d: usize,
+    pub f: usize,
+    pub hip: Point,
+    pub neck: Point,
+    pub feet: [Point; 2],
+    /// The one with the weapon, then the free one.
+    pub hands: [Point; 2],
+    pub wind: i32,
+    pub hair: i32,
+    pub blade: i32,
+    pub behind: bool,
 }
+
+/// Frames of a character in each direction.
+pub const VIEW: usize = 75;
+/// The movements that everybody has. After them come those of the arsenal.
+const SHARED: usize = 49;
 
 pub(crate) fn add((x, y): Point, (u, v): Point) -> Point {
     (x + u, y + v)
@@ -28,8 +33,8 @@ pub(crate) fn add((x, y): Point, (u, v): Point) -> Point {
 
 impl Pose {
     pub(crate) fn new(index: usize) -> Self {
-        let d = index / 49;
-        let f = index % 49;
+        let d = index / VIEW;
+        let f = index % VIEW;
         let (sin, cos) = [(0, 10), (8, 6), (10, 0), (8, -6), (0, -10)][d];
         let project = |side: i32, forward: i32, height: i32| {
             (
@@ -148,6 +153,74 @@ impl Pose {
                 blade = aim - 28;
                 (0, if f == 40 { -6 } else { -3 }, -1)
             }
+            // Both hands over the head, then down to the ground.
+            49..=55 => {
+                let i = f - 49;
+                grip = [
+                    (-6, 2, 12),
+                    (-4, 0, 18),
+                    (-2, -4, 24),
+                    (-2, -5, 26),
+                    (-1, 13, 10),
+                    (-1, 12, 8),
+                    (-4, 5, 10),
+                ][i];
+                free = (grip.0 + 5, grip.1 - 1, grip.2 - 1);
+                let high = [-100, -130, -145, -165, -60][d];
+                let low = [95, 50, 30, 0, -110][d];
+                blade = [rest, high + 20, high, high - 10, low, low + 6, rest][i];
+                wind = [0, -1, -3, -4, 6, 4, 1][i];
+                (
+                    [0, 0, 1, 2, -3, -3, -1][i],
+                    [0, -2, -5, -6, 8, 7, 2][i],
+                    [0, 0, -1, -1, 2, 2, 0][i],
+                )
+            }
+            // One hand, then the other.
+            56..=61 => {
+                let i = f - 56;
+                grip = (-5, [0, -4, 15, 3, -2, 2][i], 12);
+                free = (5, [2, 6, -3, -4, 15, 4][i], 12);
+                blade = aim;
+                wind = [0, -1, 4, 1, 5, 2][i];
+                (
+                    [-1, -2, -1, -2, -1, 0][i],
+                    [0, -2, 5, 1, 6, 2][i],
+                    [0, 0, 1, 0, 1, 0][i],
+                )
+            }
+            // Stock against the shoulder, thrown back by the shot.
+            62..=67 => {
+                let i = f - 62;
+                let forward = [5, 8, 9, 4, 6, 7][i];
+                let height = [12, 14, 15, 17, 16, 14][i];
+                grip = (-3, forward, height);
+                free = (2, forward + 4, height);
+                blade = aim + [10, 4, 0, -12, -6, 0][i];
+                wind = [0, 0, 0, -5, -3, -1][i];
+                (
+                    [0, -1, -1, 0, 0, 0][i],
+                    [0, 1, 2, -5, -3, 0][i],
+                    [0, 1, 1, -1, 0, 0][i],
+                )
+            }
+            // Something held high and shaken.
+            68..=74 => {
+                let i = f - 68;
+                grip = (
+                    [-9, -8, -7, -5, -7, -5, -9][i],
+                    [3, 4, 5, 5, 6, 5, 3][i],
+                    [12, 16, 22, 25, 27, 24, 15][i],
+                );
+                free = (8, 3, [10, 11, 13, 14, 16, 14, 11][i]);
+                blade = rest + [0, 8, -12, 14, -16, 10, 0][i];
+                wind = [0, 1, -2, 3, -4, 3, 1][i];
+                (
+                    [0, -1, 0, 1, 2, 1, 0][i],
+                    [0, 1, 0, -1, -2, -1, 0][i],
+                    [0, 0, 0, -1, -1, -1, 0][i],
+                )
+            }
             _ => {
                 grip = (-9, 4, if f < 45 { 14 } else { 9 });
                 free = (9, 3, 9);
@@ -155,7 +228,7 @@ impl Pose {
                 (0, 0, 0)
             }
         };
-        if (14..=26).contains(&f) {
+        if (14..=26).contains(&f) || (49..=61).contains(&f) {
             feet = if d == 1 {
                 [project(-4, -4, 1), project(4, 4, 1)]
             } else {
@@ -216,7 +289,7 @@ impl Pose {
             hands[0] = add(hands[0], (13, -3));
             hands[1] = add(hands[1], (12, -1));
         }
-        if f >= 42 {
+        if (42..49).contains(&f) {
             blade = 85;
         }
         if d == 1 && f == 17 {
@@ -232,7 +305,7 @@ impl Pose {
             wind,
             hair,
             blade,
-            behind: d >= 3 && !(14..=16).contains(&f),
+            behind: d >= 3 && !matches!(f, 14..=16 | 50..=52),
         }
     }
 
@@ -306,12 +379,16 @@ impl Pose {
         (6..14).contains(&self.f)
     }
 
-    pub fn blinking(&self) -> bool {
-        self.f == 4 || self.f >= 40
+    pub(crate) fn blinking(&self) -> bool {
+        matches!(self.f, 4 | 40..=48)
+    }
+
+    fn falling(&self) -> bool {
+        (42..49).contains(&self.f)
     }
 
     fn fall(&self, c: &mut Canvas) {
-        if self.f < 42 {
+        if !self.falling() {
             return;
         }
         let i = self.f - 42;
@@ -357,8 +434,8 @@ pub const BODIES: [&str; 17] = [
     "Keeper",
     "Snuffer",
 ];
-/// Names in the game of what [`weapon`] draws.
-pub const WEAPONS: [&str; 6] = [
+/// Names in the game of what [`equip`] draws. The others are in [`arsenal`].
+const WEAPONS: [&str; 6] = [
     "Sword",
     "Bow",
     "HolyStaff",
@@ -366,14 +443,28 @@ pub const WEAPONS: [&str; 6] = [
     "FireStaff",
     "Mace",
 ];
-/// What [`weapon`] draws after all the tiers of [`WEAPONS`]. In the hand the
+/// Names in the game of what [`weapon`] draws for each tier.
+pub fn weapons() -> Vec<&'static str> {
+    let others = arsenal::weapons().map(|weapon| weapon.icon.0);
+    WEAPONS.into_iter().chain(others).collect()
+}
+/// What [`weapon`] draws after all the tiers of [`weapons`]. In the hand the
 /// three tiers of a tool look the same: only the icon tells them apart.
 pub const TOOLS: [&str; 3] = ["Axe", "Mallet", "Pickaxe"];
 /// Names in the game of who [`crafter`] draws.
 pub const CRAFTERS: [&str; 3] = ["Crafter", "FreeCrafter", "DungeonGuide"];
 
 pub fn body(c: &mut Canvas, who: usize, index: usize) {
-    match BODIES[who] {
+    let name = BODIES[who];
+    // Only the player has the movements of the arsenal, and who steals the
+    // player's face along with the weapon.
+    let has_all = matches!(name, "Player" | "Reflection");
+    let index = if !has_all && index % VIEW >= SHARED {
+        index - index % VIEW
+    } else {
+        index
+    };
+    match name {
         "Grub" => return dead_dragon::grub::paint(c, index),
         "Leech" => return dead_dragon::leech::paint(c, index),
         "Bloat" => return dead_dragon::bloat::paint(c, index),
@@ -388,17 +479,23 @@ pub fn body(c: &mut Canvas, who: usize, index: usize) {
         1 => goblin(c, &p),
         2 => archer(c, &p),
         3 => shaman(c, &p),
-        _ => dungeons::body(c, &p, BODIES[who]),
+        _ => dungeons::body(c, &p, name),
     }
     p.fall(c);
 }
 pub fn weapon(c: &mut Canvas, row: usize, index: usize) {
     let p = Pose::new(index);
-    let (kind, tier) = match row.checked_sub(WEAPONS.len() * FITTINGS.len()) {
-        Some(tool) => (WEAPONS.len() + tool, 1),
-        None => (row % WEAPONS.len(), row / WEAPONS.len()),
-    };
-    equip(c, &p, kind, tier);
+    let count = WEAPONS.len() + arsenal::weapons().count();
+    let (kind, tier) = (row % count, row / count);
+    if let Some(tool) = row.checked_sub(count * FITTINGS.len()) {
+        equip(c, &p, WEAPONS.len() + tool, 1);
+    } else if let Some(other) = kind.checked_sub(WEAPONS.len()) {
+        arsenal::draw(c, &p, other, FITTINGS[tier]);
+    } else {
+        equip(c, &p, kind, tier);
+    }
+    c.outline(INK);
+    hide(c, &p);
     p.fall(c);
 }
 
@@ -406,7 +503,7 @@ pub fn weapon(c: &mut Canvas, row: usize, index: usize) {
 /// the front of their shop: the first to the bottom left, the other to the
 /// bottom right.
 pub fn crafter(c: &mut Canvas, who: usize, index: usize) {
-    let p = Pose::new(49 + index);
+    let p = Pose::new(VIEW + index);
     match who {
         0 => bruna(c, &p),
         1 => return oreste(c, &p),
@@ -503,7 +600,7 @@ pub(crate) fn figure(c: &mut Canvas, p: &Pose, who: usize) {
 
 /// Hip at the saddle; the far boot is hidden by the barrel in profile.
 pub fn seated(c: &mut Canvas, d: usize, f: usize, seat: Point, lean: i32) {
-    let mut p = Pose::new(d * 49 + f);
+    let mut p = Pose::new(d * VIEW + f);
     let forward = [0, 8, 10, 8, 0][d];
     let side = [10, 6, 0, -6, -10][d];
     let at = |s: i32, a: i32, h: i32| {
@@ -1409,7 +1506,7 @@ fn scarf(c: &mut Canvas, p: &Pose) {
     let running = (6..14).contains(&p.f);
     let length = if running {
         23
-    } else if p.f >= 42 {
+    } else if p.falling() {
         9
     } else {
         16
@@ -1419,7 +1516,7 @@ fn scarf(c: &mut Canvas, p: &Pose) {
     for j in 1..=length {
         let t = j as f32 / length as f32;
         let wave = (t * 7. + p.f as f32 * 0.8).sin() * 2.2;
-        let end = if p.f >= 42 {
+        let end = if p.falling() {
             (x + side * j, y + j + 2)
         } else {
             (
@@ -1706,7 +1803,7 @@ fn oreste(c: &mut Canvas, p: &Pose) {
     let gift = (x + 5, y + 8 - rise);
     let arms = Pose {
         hands: [add(gift, (-8, 4)), add(gift, (5, 3))],
-        ..Pose::new(49 + p.f)
+        ..Pose::new(VIEW + p.f)
     };
     layer(c, |c| rolled_sleeve(c, &arms, 1, BLUE));
     layer(c, |c| {
@@ -2049,12 +2146,15 @@ fn equip(c: &mut Canvas, p: &Pose, kind: usize, tier: usize) {
         }
         _ => unreachable!(),
     }
-    c.outline(INK);
+}
+
+/// Cuts from a weapon what the body or the fist covers.
+fn hide(c: &mut Canvas, p: &Pose) {
     let mut mask = Canvas::new((112, 112), c.anchor);
     if p.behind {
         figure(&mut mask, p, 0);
     } else {
-        fist(&mut mask, (x, y), 0);
+        fist(&mut mask, p.hands[0], 0);
     }
     for (px, cover) in c.image.pixels_mut().zip(mask.image.pixels()) {
         if cover[3] > 0 {

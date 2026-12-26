@@ -6,8 +6,12 @@ use drago_macros::item;
     name = "Bastone sacro",
     tier = 1,
     slot = Weapon,
-    attack = bolts(18.0, 1.1, 7.0, Light),
-    spells = [[HolyTouch, Light], [HolyCircle, HolyShield], [Miracle]],
+    attack = bolts(25.0, 1.1, 7.0, Light),
+    spells = [
+        [HolyTouch, Light, Ray],
+        [HolyCircle, HolyShield, LightChain, Dazzle, Penance],
+        [Miracle],
+    ],
     recipe = [(Ore, 3), (Wood, 7)],
 )]
 pub struct HolyStaff {}
@@ -16,7 +20,7 @@ pub struct HolyStaff {}
     key = "holy_staff_2",
     tier = 2,
     like = HolyStaff,
-    attack = bolts(22.0, 1.1, 7.0, Light),
+    attack = bolts(31.0, 1.1, 7.0, Light),
     healing = 0.1
 )]
 pub struct HolyStaff2 {}
@@ -25,7 +29,7 @@ pub struct HolyStaff2 {}
     key = "holy_staff_3",
     tier = 3,
     like = HolyStaff,
-    attack = bolts(27.0, 1.1, 7.0, Light),
+    attack = bolts(38.0, 1.1, 7.0, Light),
     healing = 0.22
 )]
 pub struct HolyStaff3 {}

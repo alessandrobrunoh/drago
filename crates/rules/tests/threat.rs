@@ -185,7 +185,7 @@ fn the_threat_of_a_spell_is_added_as_it_is() {
     game.hit(tank, SpellId::HeavyBlow, &[enemy], 26.0);
     game.steps(1);
     assert_eq!(lost(&game, enemy), 0.0);
-    assert_close(threat(&game, enemy, tank), 100.0);
+    assert_close(threat(&game, enemy, tank), 200.0);
 
     game.seconds(5.5);
     assert!(!game.has_status(enemy, StatusId::Warded.def()));
@@ -193,7 +193,7 @@ fn the_threat_of_a_spell_is_added_as_it_is() {
     game.steps(1);
     let damage = lost(&game, enemy);
     assert!(damage > 0.0);
-    assert_close(threat(&game, enemy, tank), 200.0 + damage * 1.5);
+    assert_close(threat(&game, enemy, tank), 400.0 + damage * 1.5);
 }
 
 #[test]

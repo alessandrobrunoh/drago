@@ -10,6 +10,6 @@ use drago_macros::spell;
     range = 7.0,
     look = Light,
     // The blessing comes first, so it works on the first healing too.
-    steps = repeat::<6>(1.0, circle(3.0), &[grant(Blessed), heal(40.0)]),
+    steps = repeat::<6>(1.0, circle(3.0), &[grant(Blessed), heal(30.0)]),
 )]
 pub struct HolyCircle {}

@@ -1,6 +1,6 @@
 //! The leech: it stands on its tail, with a round mouth full of teeth on top.
 use super::{EMBER, RIB, Skin, Spot, Turn, ball, bent, cord, edge, lump, skin, tube};
-use crate::{paint::Canvas, palette::INK};
+use crate::{characters::VIEW, paint::Canvas, palette::INK};
 use std::f32::consts::TAU;
 
 const BODY: Skin = skin([0x122a42, 0x1c5064, 0x2f8288, 0x58b8a2, 0xb2ead0]);
@@ -110,7 +110,7 @@ impl Pose {
 }
 
 pub fn paint(c: &mut Canvas, index: usize) {
-    let (turn, f) = (Turn::new(index / 49), index % 49);
+    let (turn, f) = (Turn::new(index / VIEW), index % VIEW);
     let pose = Pose::new(f);
     let (forward, high, side) = pose.head;
     let thick = pose.thick;

@@ -52,6 +52,7 @@ pub enum Sheet {
     Effects,
     Mounts,
     Dungeons,
+    Weapons,
 }
 
 /// Handles of the images and of the only font.
@@ -81,6 +82,7 @@ impl FromWorld for Atlas {
                 load("effects"),
                 load("mounts"),
                 load("dungeons"),
+                load("weapons"),
             ],
             font: assets.load("fonts/Jersey10-Regular.ttf"),
         }

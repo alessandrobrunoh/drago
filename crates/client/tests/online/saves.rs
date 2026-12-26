@@ -183,6 +183,8 @@ fn who_was_here_before_the_horses_gets_one() {
     database.execute("DELETE FROM item_log WHERE kind = 'horse'");
     database.execute(
         "ALTER TABLE items DROP COLUMN spells, DROP COLUMN quantity, DROP COLUMN created_by,
+         DROP COLUMN vault, DROP COLUMN vault_city,
+         ADD CONSTRAINT items_check CHECK (num_nonnulls(bag, worn) = 1),
          ADD COLUMN choice smallint NOT NULL DEFAULT 0",
     );
     database.execute("ALTER TABLE items ALTER COLUMN choice DROP DEFAULT");

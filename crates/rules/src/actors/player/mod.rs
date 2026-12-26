@@ -62,6 +62,11 @@ pub enum PlayerCommand {
     CloseChest,
     /// Walks to a portal, or to something of a dungeon, and uses it.
     Use(#[entities] Entity),
+    /// Walks to the vault of the city and opens it.
+    OpenVault,
+    CloseVault,
+    /// Moves the materials of the bag to the open vault.
+    DepositMaterials,
     PickUp(#[entities] Entity),
     MoveItem {
         from: Place,
@@ -123,6 +128,7 @@ pub enum Order {
     OpenChest,
     /// See [`crate::dungeons::Fixture`].
     Use(#[entities] Entity),
+    OpenVault,
     PickUp(#[entities] Entity),
     Talk(NpcId),
     /// The tile of a tree or of a rock.

@@ -1,6 +1,6 @@
 //! The bloat: a bag of burning bile on short legs. It swells before it bursts.
 use super::{EMBER, RIB, Skin, Turn, ball, cord, crack, edge, lump, skin};
-use crate::{paint::Canvas, palette::INK};
+use crate::{characters::VIEW, paint::Canvas, palette::INK};
 use std::f32::consts::TAU;
 
 const BODY: Skin = skin([0x2e1a4c, 0x542a70, 0x86429a, 0xb96cb6, 0xecaed2]);
@@ -71,7 +71,7 @@ impl Pose {
 }
 
 pub fn paint(c: &mut Canvas, index: usize) {
-    let (turn, f) = (Turn::new(index / 49), index % 49);
+    let (turn, f) = (Turn::new(index / VIEW), index % VIEW);
     if f >= 42 {
         burst(c, f - 42);
         return edge(c);

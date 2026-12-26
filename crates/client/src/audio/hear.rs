@@ -23,6 +23,7 @@ use crate::{
         chest::{AtChest, Chest, DungeonChest},
         crafting::AtCrafter,
         inventory::{Held, Inventory},
+        vault::AtVault,
     },
     mounts::Riding,
     online::LocalPlayer,
@@ -48,6 +49,23 @@ pub(super) fn loudness(ear: Vec2, at: Vec2) -> f32 {
 /// Sound of a spell, with volume and speed.
 fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
     match spell {
+        // Ambush.
+        SpellId::Prick => (Sound::Swing, 0.6, 1.4),
+        SpellId::TwinCut => (Sound::Claw, 0.7, 1.3),
+        SpellId::SmokeStep => (Sound::Dash, 0.85, 1.1),
+        SpellId::DustThrow => (Sound::Silence, 0.7, 1.2),
+        SpellId::DoubleBite => (Sound::Claw, 0.95, 0.85),
+        SpellId::SideThorn => (Sound::ArrowHit, 0.9, 1.25),
+        SpellId::CleanCut => (Sound::Swing, 0.95, 0.9),
+        SpellId::RibShot => (Sound::Shot, 1.0, 0.85),
+        SpellId::Chord => (Sound::LightCast, 0.95, 0.75),
+        SpellId::Drip => (Sound::Claw, 0.6, 1.5),
+        SpellId::KnifeFan => (Sound::Swing, 0.9, 1.5),
+        SpellId::Emerge => (Sound::DarkCast, 0.85, 1.35),
+        SpellId::AcidVial => (Sound::Burn, 0.4, 1.4),
+        SpellId::HeavyArrow => (Sound::Shot, 0.9, 0.65),
+        SpellId::TetherArrow => (Sound::Chain, 0.7, 1.45),
+        SpellId::HunterStep => (Sound::Dash, 0.65, 1.4),
         SpellId::Slash => (Sound::Swing, 0.7, 1.0),
         SpellId::Thrust => (Sound::Swing, 0.65, 1.25),
         SpellId::Cleave => (Sound::Swing, 0.85, 0.8),
@@ -55,6 +73,24 @@ fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
         SpellId::FuriousBlade => (Sound::Rage, 0.65, 1.2),
         SpellId::StunningBlow => (Sound::HeavyHit, 0.9, 1.0),
         SpellId::Whirlwind => (Sound::Whirl, 0.8, 1.0),
+        // Steel.
+        SpellId::MoonTide => (Sound::Whirl, 0.85, 1.25),
+        SpellId::LavaFlow => (Sound::Fire, 0.95, 0.75),
+        SpellId::Splinter => (Sound::Swing, 0.7, 0.95),
+        SpellId::Notch => (Sound::HeavyHit, 0.75, 1.2),
+        SpellId::RollingLog => (Sound::Quake, 0.7, 1.3),
+        SpellId::Sap => (Sound::Heal, 0.7, 0.85),
+        SpellId::Fell => (Sound::Slam, 1.0, 0.7),
+        SpellId::Millstone => (Sound::Whirl, 0.9, 0.75),
+        SpellId::StagRush => (Sound::Dash, 0.95, 0.9),
+        SpellId::Riposte => (Sound::Swing, 0.7, 1.35),
+        SpellId::Onslaught => (Sound::Dash, 0.9, 1.2),
+        SpellId::CrossedGuard => (Sound::Shield, 0.8, 1.5),
+        SpellId::ThrownBlade => (Sound::Whirl, 0.85, 1.4),
+        SpellId::Stump => (Sound::Chop, 0.8, 0.8),
+        SpellId::Bark => (Sound::Stone, 0.7, 0.75),
+        SpellId::LowCut => (Sound::Swing, 0.85, 0.7),
+        SpellId::WoodFever => (Sound::Rage, 0.85, 0.75),
         SpellId::Arrow => (Sound::Shot, 0.7, 1.0),
         SpellId::TripleArrow => (Sound::Shot, 0.9, 1.15),
         SpellId::SkyArrow => (Sound::ArrowHit, 0.95, 0.7),
@@ -73,12 +109,47 @@ fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
         SpellId::FirePool => (Sound::Burn, 0.45, 0.85),
         SpellId::FireWall => (Sound::Fire, 0.6, 0.8),
         SpellId::Meteor => (Sound::Explosion, 1.0, 0.8),
+        // Dawn.
+        SpellId::IceShard => (Sound::Frost, 0.65, 1.4),
+        SpellId::Rime => (Sound::Frost, 0.5, 0.95),
+        SpellId::IceSheet => (Sound::Stone, 0.75, 1.4),
+        SpellId::WinterBreath => (Sound::Whirl, 0.7, 0.85),
+        SpellId::Avalanche => (Sound::Quake, 0.95, 0.75),
+        SpellId::Spire => (Sound::Slam, 0.9, 1.3),
+        SpellId::Reflection => (Sound::Shield, 0.9, 0.85),
+        SpellId::FirstSong => (Sound::Holy, 0.85, 1.3),
+        SpellId::Vow => (Sound::Purify, 1.0, 0.8),
+        SpellId::Snowball => (Sound::Frost, 0.55, 1.2),
+        SpellId::IceCocoon => (Sound::Shield, 0.8, 1.4),
+        SpellId::Shatter => (Sound::Stone, 0.9, 1.55),
+        SpellId::Snowfall => (Sound::Frost, 0.35, 0.75),
+        SpellId::Ray => (Sound::LightHit, 0.6, 1.2),
+        SpellId::LightChain => (Sound::Heal, 0.75, 1.2),
+        SpellId::Dazzle => (Sound::LightCast, 0.9, 1.5),
+        SpellId::Penance => (Sound::LightHit, 0.9, 0.75),
         SpellId::HeavyBlow => (Sound::HeavyHit, 0.85, 0.8),
         SpellId::Shockwave => (Sound::Slam, 0.8, 1.2),
         SpellId::Chain => (Sound::Chain, 0.85, 1.0),
         SpellId::Earthquake => (Sound::Quake, 0.8, 0.85),
         SpellId::Taunt => (Sound::Rage, 0.8, 0.85),
         SpellId::Stomp => (Sound::Quake, 0.85, 1.15),
+        // Weight.
+        SpellId::BigCatch => (Sound::Chain, 0.95, 0.75),
+        SpellId::Forging => (Sound::HeavyHit, 1.0, 0.7),
+        SpellId::Picket => (Sound::Stone, 0.8, 1.3),
+        SpellId::ShaftSweep => (Sound::Swing, 0.75, 0.85),
+        SpellId::SpearTip => (Sound::Swing, 0.6, 1.35),
+        SpellId::Standard => (Sound::Rage, 0.9, 1.1),
+        SpellId::Toll => (Sound::Shield, 1.0, 0.6),
+        SpellId::Vault => (Sound::Dash, 0.8, 1.15),
+        SpellId::Dent => (Sound::Mine, 0.8, 0.8),
+        SpellId::BrokenGround => (Sound::Quake, 0.6, 1.4),
+        SpellId::IronVoice => (Sound::Roar, 0.5, 1.5),
+        SpellId::Rebound => (Sound::HeavyHit, 0.9, 1.35),
+        SpellId::DoubleTip => (Sound::Swing, 0.6, 1.5),
+        SpellId::Javelin => (Sound::Shot, 0.9, 0.7),
+        SpellId::SpearRing => (Sound::Slam, 0.8, 1.35),
+        SpellId::Skewer => (Sound::Claw, 0.85, 0.8),
         SpellId::Claw => (Sound::Claw, 0.8, 1.0),
         SpellId::Scales => (Sound::Stone, 0.8, 1.15),
         SpellId::FireBreath => (Sound::Fire, 0.9, 1.0),
@@ -123,6 +194,73 @@ fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
         SpellId::SnuffingWings => (Sound::Slam, 0.9, 0.7),
         SpellId::Swoop => (Sound::Dash, 1.0, 0.7),
         SpellId::WingDust => (Sound::DarkCast, 0.7, 1.3),
+        // Forge.
+        SpellId::Quarrel => (Sound::Shot, 0.8, 0.85),
+        SpellId::BarbedQuarrel => (Sound::ArrowHit, 0.8, 1.1),
+        SpellId::Recoil => (Sound::Slam, 0.85, 1.1),
+        SpellId::Snare => (Sound::Chain, 0.8, 1.3),
+        SpellId::SiegeQuarrel => (Sound::Shot, 1.0, 0.6),
+        SpellId::NailStorm => (Sound::Shot, 0.55, 1.35),
+        SpellId::ForgeGust => (Sound::Fire, 1.0, 0.7),
+        SpellId::EmberShower => (Sound::Burn, 0.6, 1.15),
+        SpellId::BrokenLantern => (Sound::Explosion, 0.95, 1.1),
+        SpellId::DoubleLatch => (Sound::Shot, 0.85, 1.25),
+        SpellId::FlareBolt => (Sound::Fire, 0.75, 1.5),
+        SpellId::Pavise => (Sound::Slam, 0.8, 1.35),
+        SpellId::HotOil => (Sound::Burn, 0.85, 0.7),
+        SpellId::Spark => (Sound::Fire, 0.5, 1.6),
+        SpellId::EmberMantle => (Sound::Burn, 0.45, 1.0),
+        SpellId::FlareUp => (Sound::Explosion, 0.85, 1.35),
+        SpellId::FireLeap => (Sound::Fire, 0.95, 0.9),
+        // Wild.
+        SpellId::BlackEmber => (Sound::DarkCast, 0.6, 1.25),
+        SpellId::Stain => (Sound::DarkHit, 0.55, 0.85),
+        SpellId::EvilEye => (Sound::DarkCast, 0.75, 0.9),
+        SpellId::Hollow => (Sound::Whirl, 0.8, 0.65),
+        SpellId::Eclipse => (Sound::DarkHit, 0.8, 0.65),
+        SpellId::TornPage => (Sound::Silence, 0.9, 0.8),
+        SpellId::Flock => (Sound::Whirl, 0.85, 1.15),
+        SpellId::Sprout => (Sound::Heal, 0.45, 1.3),
+        SpellId::Spore => (Sound::LightCast, 0.5, 0.85),
+        SpellId::Glade => (Sound::Heal, 0.4, 1.1),
+        SpellId::Brambles => (Sound::Claw, 0.7, 0.75),
+        SpellId::GreatOak => (Sound::Quake, 0.8, 1.2),
+        SpellId::Swarm => (Sound::Whirl, 0.4, 1.45),
+        SpellId::FairyRing => (Sound::Holy, 0.75, 1.2),
+        SpellId::Leech => (Sound::DarkHit, 0.5, 1.3),
+        SpellId::BlackMist => (Sound::Silence, 0.4, 0.65),
+        SpellId::Theft => (Sound::Dash, 0.75, 0.75),
+        SpellId::ShadeChain => (Sound::Chain, 0.7, 0.85),
+        SpellId::VineWhip => (Sound::Swing, 0.7, 1.45),
+        SpellId::LivingSap => (Sound::Heal, 0.7, 0.85),
+        SpellId::Dandelion => (Sound::Whirl, 0.75, 1.35),
+        SpellId::Moss => (Sound::Purify, 0.4, 0.75),
+        // Tailor.
+        SpellId::KindledMind => (Sound::Burn, 0.7, 1.35),
+        SpellId::LifeThread => (Sound::Heal, 0.85, 1.2),
+        SpellId::Quarry => (Sound::DarkCast, 0.7, 1.35),
+        SpellId::ColdBlood => (Sound::Frost, 0.7, 0.8),
+        SpellId::Whistle => (Sound::LightCast, 0.9, 1.6),
+        SpellId::Chrysalis => (Sound::Heal, 0.45, 0.75),
+        SpellId::RuneLining => (Sound::Shield, 0.45, 1.45),
+        SpellId::PatchUp => (Sound::Heal, 0.85, 0.85),
+        SpellId::Caltrops => (Sound::Chain, 0.4, 1.5),
+        SpellId::SmokeScreen => (Sound::Silence, 0.4, 0.7),
+        SpellId::Gust => (Sound::Whirl, 0.9, 1.05),
+        SpellId::DewTrail => (Sound::LightHit, 0.4, 1.4),
+        SpellId::StaticSteps => (Sound::LightHit, 0.55, 0.75),
+        SpellId::Trip => (Sound::Hit, 0.85, 0.8),
+        SpellId::OnTheTrail => (Sound::Dash, 0.85, 0.85),
+        // Armorer.
+        SpellId::Headbutt => (Sound::HeavyHit, 0.85, 1.35),
+        SpellId::LoweredVisor => (Sound::Shield, 0.6, 1.5),
+        SpellId::Rally => (Sound::Rage, 0.95, 0.7),
+        SpellId::Lodestone => (Sound::Chain, 0.85, 0.6),
+        SpellId::PlateBurst => (Sound::Explosion, 0.8, 1.45),
+        SpellId::Bulwark => (Sound::Shield, 0.85, 1.0),
+        SpellId::QuakeLeap => (Sound::Dash, 0.9, 0.65),
+        SpellId::Furrow => (Sound::Quake, 0.7, 1.45),
+        SpellId::Planted => (Sound::Stone, 0.6, 0.75),
     }
 }
 
@@ -131,12 +269,12 @@ const KNOCKS: [(f32, f32, f32); 2] = [(1.0, 0.75, 0.0), (0.8, 0.6, 0.28)];
 
 fn on_release(spell: SpellId) -> bool {
     // A projectile or a wave may miss or hit several times. Walls pulse every
-    // 0.1 s.
+    // 0.1 s, and a pavise is planted only once.
     let def = spell.def();
     flight(def).is_some()
         || front(def, 0.0).is_some()
         || def.motion.is_some()
-        || spell == SpellId::FireWall
+        || matches!(spell, SpellId::FireWall | SpellId::Pavise | SpellId::Furrow)
 }
 
 fn attack_sound(look: Look) -> (Sound, f32, f32) {
@@ -149,6 +287,7 @@ fn attack_sound(look: Look) -> (Sound, f32, f32) {
         Look::Frost => (Sound::Frost, 0.5, 1.2),
         Look::Stone => (Sound::HeavyHit, 0.55, 1.15),
         Look::Rage => (Sound::Claw, 0.55, 1.1),
+        Look::Leaf => (Sound::LightCast, 0.45, 0.9),
     }
 }
 
@@ -159,7 +298,7 @@ fn hit_sound(look: Look) -> (Sound, f32, f32) {
         Look::Light => (Sound::LightHit, 0.6, 1.0),
         Look::Dark => (Sound::DarkHit, 0.7, 1.0),
         Look::Fire => (Sound::Burn, 0.45, 1.2),
-        Look::Frost | Look::Stone | Look::Rage => (Sound::Hit, 0.4, 0.85),
+        Look::Frost | Look::Stone | Look::Rage | Look::Leaf => (Sound::Hit, 0.4, 0.85),
     }
 }
 
@@ -451,6 +590,7 @@ pub(super) fn hear_interface(
     mut pressed: MessageReader<Pressed>,
     mut notices: MessageReader<Notice>,
     player: Query<(Ref<Inventory>, Has<AtCrafter>, Has<AtChest>), With<LocalPlayer>>,
+    at_vault: Query<(), (With<LocalPlayer>, With<AtVault>)>,
     window: Res<InventoryWindow>,
     settings: Res<SettingsWindow>,
     mut were_open: Local<(bool, bool)>,
@@ -474,7 +614,7 @@ pub(super) fn hear_interface(
         }
         Err(_) => *owned = None,
     }
-    let are_open = (window.is_open, settings.is_open);
+    let are_open = (window.is_open || !at_vault.is_empty(), settings.is_open);
     if are_open != *were_open {
         *were_open = are_open;
         speaker.play(Sound::Window, 0.5);

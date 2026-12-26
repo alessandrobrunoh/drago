@@ -473,13 +473,13 @@ separato dall'animale.
 
 | Struct e `key` | Nome | Ricarica | Lancio | Mana | Area | Effetto |
 |---|---|---|---|---|---|---|
-| `CubClaw`, `cub_claw` | Artigliata del cucciolo | 1,6 s | 0,2 s | 0 | Cono 2,6 caselle, 70° | 52 danni |
-| `WingBeat`, `wing_beat` | Colpo d'ala | 10 s | 0,35 s | 15 | Cono 4 caselle, 100° | 40 danni e `Staggered` |
-| `Flame`, `flame` | Fiammata | 20 s | 1 s | 25 | Cono 6 caselle, 55° | 4 ondate da 60 danni, una ogni 0,4 s |
+| `CubClaw`, `cub_claw` | Artigliata del cucciolo | 1,6 s | 0,2 s | 0 | Cono 2,6 caselle, 70° | 75 danni |
+| `WingBeat`, `wing_beat` | Colpo d'ala | 10 s | 0,35 s | 15 | Cono 4 caselle, 100° | 80 danni e `Staggered` |
+| `Flame`, `flame` | Fiammata | 20 s | 1 s | 25 | Cono 6 caselle, 55° | 4 ondate da 90 danni, una ogni 0,4 s |
 
 *   `Staggered`, `staggered`, "Sbilanciato": velocità -35% per 2,5 secondi.
-*   Per confronto, il Soffio di fuoco fa 4 ondate da 90 danni, arriva a 8 caselle
-    e aggiunge Ustione.
+*   Per confronto, il Soffio di fuoco fa 4 ondate da 110 danni, che la Lancia del
+    drago aumenta del 65%, arriva a 8 caselle e aggiunge Bruciatura.
 
 **Valori comuni**, in `crates/rules/src/config.rs`:
 

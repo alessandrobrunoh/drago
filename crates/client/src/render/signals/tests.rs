@@ -121,7 +121,16 @@ fn warnings_match_every_spell() {
             Delivery::Wave { .. } => {}
             Delivery::Area => {
                 for step in def.steps {
-                    let mut area = step_area(def, step, &aim, from, point);
+                    // A step after a movement hits where the caster arrives.
+                    let moved = match def.motion {
+                        Some(Motion::Blink { distance }) => distance,
+                        Some(Motion::Dash { distance, time }) => {
+                            distance * (step.at / time).min(1.0)
+                        }
+                        None => 0.0,
+                    };
+                    let caster = from + aim.direction * moved;
+                    let mut area = step_area(def, step, &aim, caster, point);
                     match area.shape {
                         Shape::Contact => continue,
                         Shape::Unit => area.shape = Shape::Circle { radius: RING },

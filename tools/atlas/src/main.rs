@@ -6,6 +6,7 @@ use image::{
 };
 use std::{error::Error, fmt::Write as _, fs, path::Path};
 
+mod arsenal;
 mod characters;
 mod city;
 mod convert;
@@ -17,6 +18,7 @@ mod icons;
 mod mounts;
 mod paint;
 mod palette;
+mod preview;
 mod raw;
 mod rock;
 mod scenery;
@@ -55,6 +57,7 @@ fn group(
                             | "GIANTS"
                             | "PALISADE"
                             | "BUILDINGS"
+                            | "VAULT"
                             | "CHEST"
                             | "TOWER"
                             | "FLAGS"
@@ -96,9 +99,11 @@ fn tile(c: &mut Canvas, row: usize, v: usize) {
 
 /// Kinds of ground, those of the dungeons included.
 const TILES: usize = scenery::GROUNDS + dungeons::COUNT * 2;
+/// Frames in the strip of a character: five directions.
+const STRIP: usize = characters::VIEW * 5;
 
-fn sheets() -> [(&'static str, Vec<Group>); 6] {
-    let actor = |name, rows, draw: Painter| group(name, rows, 245, (112, 112), (56, 68), draw);
+fn sheets() -> [(&'static str, Vec<Group>); 7] {
+    let actor = |name, rows, draw: Painter| group(name, rows, STRIP, (112, 112), (56, 68), draw);
     let icons = |name, count, draw: Painter| group(name, 1, count, (18, 18), (0, 0), draw);
     let mut environment = vec![
         group("TILES", TILES, 4, (48, 24), (0, 0), tile),
@@ -107,6 +112,7 @@ fn sheets() -> [(&'static str, Vec<Group>); 6] {
         group("GIANTS", 4, 4, (176, 240), (88, 222), giants::giant),
         group("PALISADE", 1, 4, (64, 60), (32, 48), city::palisade),
         group("BUILDINGS", 3, 1, (176, 160), (88, 116), city::building),
+        group("VAULT", 1, 1, (56, 60), (28, 42), city::vault),
         group("CHEST", 1, 5, (48, 48), (24, 35), scenery::chest),
         // Island in the sky. Towers: of nobody, then of each team.
         group("TOWER", 1, 3, (88, 152), (44, 132), scenery::tower),
@@ -205,11 +211,6 @@ fn sheets() -> [(&'static str, Vec<Group>); 6] {
             "characters.png",
             vec![
                 actor("BODIES", characters::BODIES.len(), characters::body),
-                actor(
-                    "WEAPONS",
-                    characters::WEAPONS.len() * icons::TIERS.len() + characters::TOOLS.len(),
-                    characters::weapon,
-                ),
                 group(
                     "CRAFTERS",
                     characters::CRAFTERS.len(),
@@ -225,7 +226,7 @@ fn sheets() -> [(&'static str, Vec<Group>); 6] {
         (
             "effects.png",
             vec![
-                effect("SPARKS", 8, 4, 12, 12, effects::spark),
+                effect("SPARKS", 9, 4, 12, 12, effects::spark),
                 effect("ARROWS", 1, 16, 24, 24, effects::arrow),
                 effect("ORBS", 3, 4, 16, 16, effects::orb),
                 effect("LINK", 1, 1, 12, 8, effects::link),
@@ -237,7 +238,7 @@ fn sheets() -> [(&'static str, Vec<Group>); 6] {
                 group("MOUNT_SIGN", 1, 3, (33, 28), (16, 24), effects::mount_sign),
                 group("SWINGS", 2, 96, (224, 136), (112, 80), effects::swing),
                 group("WHIRL", 1, 6, (224, 160), (112, 100), effects::whirl),
-                effect("IMPACTS", 8, 5, 32, 32, effects::impact),
+                effect("IMPACTS", 9, 5, 32, 32, effects::impact),
                 group("EXPLOSION", 1, 8, (160, 160), (80, 112), effects::explosion),
                 effect("SHOCKWAVES", 4, 6, 288, 160, effects::shockwave),
                 effect("FLAMES", 1, 8, 24, 24, effects::flame),
@@ -263,6 +264,14 @@ fn sheets() -> [(&'static str, Vec<Group>); 6] {
             )],
         ),
         ("dungeons.png", dungeons),
+        (
+            "weapons.png",
+            vec![actor(
+                "WEAPONS",
+                characters::weapons().len() * icons::TIERS.len() + characters::TOOLS.len(),
+                characters::weapon,
+            )],
+        ),
     ]
 }
 
@@ -301,7 +310,7 @@ fn lookups() -> String {
         let names = names.iter().enumerate();
         names.map(|(row, name)| (name.to_string(), row)).collect()
     };
-    let (weapons, tools) = (characters::WEAPONS, characters::TOOLS);
+    let (weapons, tools) = (characters::weapons(), characters::TOOLS);
     let mut held = Vec::new();
     for (tier, suffix) in icons::TIERS.iter().enumerate() {
         for (base, name) in weapons.iter().enumerate() {
@@ -329,9 +338,9 @@ fn lookups() -> String {
             "ActorKind",
             rows(&characters::BODIES),
             bodiless.as_str(),
-            245,
+            STRIP,
         ),
-        ("weapon", "WEAPONS", "ItemId", held, "_", 245),
+        ("weapon", "WEAPONS", "ItemId", held, "_", STRIP),
         ("mount", "MOUNTS", "ItemId", rows(mounts::NAMES), "_", 225),
     ] {
         text += &format!(
@@ -361,6 +370,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     if !Path::new("crates/client/src/render").exists() {
         return Err("run this tool from the game's folder".into());
     }
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    if let Some((mode, rest)) = args.split_first() {
+        return match mode.as_str() {
+            "preview" => preview::save(rest),
+            _ => Err("only `preview` can follow".into()),
+        };
+    }
     let output = Path::new("apps/client/assets/atlas");
     fs::create_dir_all(output)?;
     let mut table = String::from(
@@ -386,7 +402,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }
             }
         }
-        let image = pack(&groups, &mut table)?;
+        // All the weapons together would be too tall for some graphics cards.
+        let width = if name == "weapons.png" { 4096 } else { 2048 };
+        let image = pack(&groups, width, &mut table)?;
         // Flat clusters compress well directly, without filtering neighboring pixels.
         let file = std::io::BufWriter::new(fs::File::create(output.join(name))?);
         PngEncoder::new_with_quality(file, CompressionType::Default, FilterType::NoFilter)
@@ -442,7 +460,7 @@ fn trim(image: &RgbaImage) -> (u32, u32, u32, u32) {
 }
 
 /// Sort into shelves by height, then restore strip order for the frame table.
-fn pack(groups: &[Group], table: &mut String) -> Result<RgbaImage, Box<dyn Error>> {
+fn pack(groups: &[Group], width: u32, table: &mut String) -> Result<RgbaImage, Box<dyn Error>> {
     let mut order = Vec::new();
     for group in groups {
         for frame in group.frames.iter().flatten() {
@@ -456,7 +474,7 @@ fn pack(groups: &[Group], table: &mut String) -> Result<RgbaImage, Box<dyn Error
     }
     order.sort_by_key(|(_, _, (_, _, _, height), _)| std::cmp::Reverse(*height));
     let mut places = vec![String::new(); order.len()];
-    let mut sheet = RgbaImage::new(2048, 4096);
+    let mut sheet = RgbaImage::new(width, 8192);
     let (mut x, mut y, mut row) = (1, 1, 0);
     // In particular a weapon can move between frames without changing its shape.
     let mut placed = std::collections::BTreeMap::new();
@@ -506,7 +524,7 @@ fn pack(groups: &[Group], table: &mut String) -> Result<RgbaImage, Box<dyn Error
         }
         table.push_str("];\n");
     }
-    Ok(imageops::crop_imm(&sheet, 0, 0, 2048, (y + row + 1).next_multiple_of(4)).to_image())
+    Ok(imageops::crop_imm(&sheet, 0, 0, width, (y + row + 1).next_multiple_of(4)).to_image())
 }
 
 #[cfg(test)]
@@ -522,7 +540,7 @@ mod tests {
             c.rect((4, 4), 2, 2, palette::GOLD[2]);
         });
         let mut table = String::new();
-        let sheet = pack(&[marks, icons], &mut table).unwrap();
+        let sheet = pack(&[marks, icons], 2048, &mut table).unwrap();
         assert_eq!(sheet.dimensions(), (2048, 20));
         assert!(table.contains("f(1, 1, 18, 18, 0, 0)"));
         assert!(table.contains("f(20, 1, 3, 2, 2, -1)"));
@@ -562,6 +580,11 @@ mod tests {
                 for (i, image) in group.frames.iter().flatten().enumerate() {
                     let (x, y, w, h) = trim(image);
                     let label = format!("{} {i}", group.name);
+                    // From behind, the body can cover the whole of a short weapon.
+                    let is_behind = i % STRIP >= STRIP - characters::VIEW;
+                    if group.name == "WEAPONS" && is_behind && w * h == 1 {
+                        continue;
+                    }
                     assert!(w * h > 1, "empty frame: {label}");
                     if group.name == "DRAGON" {
                         assert!(w <= 190, "{w} wide: {label}");
@@ -581,6 +604,7 @@ mod tests {
                             | "GIANTS"
                             | "PALISADE"
                             | "BUILDINGS"
+                            | "VAULT"
                             | "CHEST"
                             | "TOWER"
                             | "FLAGS"

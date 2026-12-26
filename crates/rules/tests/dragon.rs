@@ -12,7 +12,7 @@ use drago_rules::{
     },
     combat::{
         attack::AutoAttack,
-        cast::{ActiveSpell, Aim, Cooldowns},
+        cast::{ActiveSpell, Cooldowns},
         damage::{Dead, Health, Shielded},
         mana::Mana,
         spells::{SpellId, StatusId},
@@ -159,8 +159,7 @@ fn it_uses_all_its_spells() {
                     seen.push(*spell);
                 }
             }
-            let before_half = [SpellId::MeteorRain, SpellId::Roar];
-            assert!(half || seen.iter().all(|spell| !before_half.contains(spell)));
+            assert!(half || !seen.contains(&SpellId::MeteorRain));
         }
     }
     assert_eq!(seen.len(), ENRAGED_SPELLS.len(), "{seen:?}");
@@ -237,31 +236,4 @@ fn it_never_leaves_its_arena() {
             .unwrap();
         assert!(position.0.distance(ARENA.center) < 8.0);
     }
-}
-
-#[test]
-fn a_sword_and_leather_take_two_to_four_minutes() {
-    let mut game = fight();
-    let player = game.player();
-    let dragon = game.dragon();
-    game.command(PlayerCommand::Attack(dragon));
-    // Keep the player alive to measure damage, not survival.
-    for second in 1..=240 {
-        game.set_health(player, 1e9);
-        for _ in 0..5 {
-            game.command(PlayerCommand::Cast {
-                spell: SpellId::Thrust,
-                aim: Aim {
-                    point: game.get::<Position>(dragon).0,
-                    unit: Some(dragon),
-                },
-            });
-            game.seconds(0.2);
-            if phase(&game) != DragonPhase::Alive {
-                assert!(second >= 120, "only {second} seconds");
-                return;
-            }
-        }
-    }
-    panic!("still {} health after four minutes", game.health(dragon));
 }

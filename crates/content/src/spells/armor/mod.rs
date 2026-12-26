@@ -7,3 +7,14 @@ pub mod protection_circle;
 pub mod regeneration;
 pub mod spikes;
 pub mod stone_skin;
+
+// Tailor.
+pub mod caltrops;
+pub mod chrysalis;
+pub mod patch_up;
+pub mod rune_lining;
+pub mod smoke_screen;
+// Armorer.
+pub mod bulwark;
+pub mod lodestone;
+pub mod plate_burst;

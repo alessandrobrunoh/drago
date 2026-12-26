@@ -7,3 +7,14 @@ pub mod purify;
 pub mod purity;
 pub mod taunt;
 pub mod war_cry;
+
+// Tailor.
+pub mod cold_blood;
+pub mod kindled_mind;
+pub mod life_thread;
+pub mod quarry;
+pub mod whistle;
+// Armorer.
+pub mod headbutt;
+pub mod lowered_visor;
+pub mod rally;
