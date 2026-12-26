@@ -1,5 +1,6 @@
 //! The city around the starting point: paving, palisade, buildings, crafters,
-//! vault and a few trees and rocks to begin with. It is built on top of the map.
+//! merchants, vault and a few trees and rocks to begin with. It is built on top
+//! of the map.
 //!
 //! Tiles have no room for one more kind of ground, so the paving is a path
 //! inside the city: see [`City::is_paved`]. In the same way nothing on a tile
@@ -57,12 +58,17 @@ impl Building {
     }
 }
 
-/// Where each crafter stands, from the center. Whoever removes one changes
-/// `net::PROTOCOL` too.
-const CRAFTERS: [(NpcId, IVec2); 3] = [
+/// Where each one stands, from the center. Whoever moves or removes one changes
+/// `net::PROTOCOL` too. The merchants ask for less when they are farther.
+const PEOPLE: [(NpcId, IVec2); 7] = [
     (NpcId::FreeCrafter, IVec2::new(-6, 0)),
     (NpcId::Crafter, IVec2::new(0, -6)),
     (NpcId::DungeonGuide, IVec2::new(5, -5)),
+    (NpcId::Merchant, IVec2::new(-3, 3)),
+    (NpcId::GateMerchant, IVec2::new(5, 11)),
+    (NpcId::Smuggler, IVec2::new(-11, 5)),
+    // On the way out to the trail.
+    (NpcId::Stableman, IVec2::new(11, 4)),
 ];
 const BUILDINGS: [(BuildingKind, IVec2); 4] = [
     (BuildingKind::FreeShop, IVec2::new(-9, 0)),
@@ -116,7 +122,7 @@ impl City {
     /// Everybody who lives here, with the middle of their tile.
     pub fn npcs(&self) -> impl Iterator<Item = (NpcId, Vec2)> {
         let middle = tile_of(self.center);
-        CRAFTERS
+        PEOPLE
             .into_iter()
             .map(move |(npc, offset)| (npc, tile_center(middle + offset)))
     }

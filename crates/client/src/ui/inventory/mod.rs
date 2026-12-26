@@ -1,4 +1,4 @@
-//! Inventory, chest, vault and item details, with drag and drop.
+//! Inventory, chest, vault, sacks and item details, with drag and drop.
 //!
 //! The windows are built again whenever their content changes. It happens a few
 //! times per minute, and it keeps every slot equal to what the rules say.
@@ -6,6 +6,7 @@
 mod container;
 mod discard;
 mod hands;
+mod sack;
 mod view;
 
 use bevy::prelude::*;
@@ -14,20 +15,26 @@ use super::{chat::is_not_writing, window_place};
 use crate::{
     actors::player::PlayerCommand,
     dungeons::Slot,
+    gold::Gold,
     items::{
         chest::{AtChest, Chest, Chests},
         crafting::AtCrafter,
         inventory::{Inventory, Place},
+        sack::AtSack,
         vault::AtVault,
     },
+    keys::Action,
     online::LocalPlayer,
     render::{DrawSet, atlas::Atlas},
+    settings::Settings,
     state::AppState,
 };
 use container::SlotList;
 pub use discard::Discarding;
 use hands::follow_mouse;
+pub use sack::{SackSlot, title as sack_title};
 use view::View;
+pub use view::{BAG_COLUMNS, SLOT_SIZE, draw_item, grid};
 
 #[derive(Resource, Default, Debug)]
 pub struct InventoryWindow {
@@ -60,6 +67,7 @@ impl Plugin for InventoryPlugin {
                     use_keys.run_if(is_not_writing),
                     make_room,
                     rebuild,
+                    sack::count_down,
                     container::describe,
                     discard::ask,
                     follow_mouse,
@@ -79,20 +87,21 @@ fn forget(mut window: ResMut<InventoryWindow>) {
 /// The keys of the crafter are here too: only one of the two windows is open.
 pub(super) fn use_keys(
     keys: Res<ButtonInput<KeyCode>>,
+    settings: Res<Settings>,
     mut window: ResMut<InventoryWindow>,
     mut discarding: ResMut<Discarding>,
-    player: Single<(Has<AtChest>, Has<AtVault>, Has<AtCrafter>), With<LocalPlayer>>,
+    player: Single<(Has<AtChest>, Has<AtVault>, Has<AtSack>, Has<AtCrafter>), With<LocalPlayer>>,
     mut orders: MessageWriter<PlayerCommand>,
 ) {
     let is_leaving = keys.just_pressed(KeyCode::Escape);
-    let is_asking_bag = keys.just_pressed(KeyCode::KeyI);
+    let is_asking_bag = keys.just_pressed(settings.keys.of(Action::Bag));
     if !is_leaving && !is_asking_bag {
         return;
     }
-    let (is_at_chest, is_at_vault, is_at_crafter) = *player;
+    let (is_at_chest, is_at_vault, is_at_sack, is_at_crafter) = *player;
     if is_leaving && discarding.0.is_some() {
         discarding.0 = None;
-    } else if window.is_open || is_at_chest || is_at_vault {
+    } else if window.is_open || is_at_chest || is_at_vault || is_at_sack {
         close(&mut window, &mut orders);
     } else {
         if is_asking_bag {
@@ -123,7 +132,19 @@ fn close(window: &mut InventoryWindow, orders: &mut MessageWriter<PlayerCommand>
     window.selected = None;
     orders.write(PlayerCommand::CloseChest);
     orders.write(PlayerCommand::CloseVault);
+    orders.write(PlayerCommand::CloseSack);
 }
+
+type Owner = (
+    Ref<'static, Inventory>,
+    Ref<'static, Gold>,
+    Option<&'static AtChest>,
+    Has<AtVault>,
+    Option<Ref<'static, AtSack>>,
+);
+
+/// What the player is looking into: the chest, the vault or a sack.
+type Visit = (bool, bool, Option<Entity>);
 
 fn rebuild(
     mut commands: Commands,
@@ -131,18 +152,23 @@ fn rebuild(
     window: Res<InventoryWindow>,
     chests: Chests,
     buttons: Res<ButtonInput<MouseButton>>,
-    player: Single<(Ref<Inventory>, Option<&AtChest>, Has<AtVault>), With<LocalPlayer>>,
-    (mut last_visit, mut is_stale): (Local<(bool, bool)>, Local<bool>),
+    player: Single<Owner, With<LocalPlayer>>,
+    (mut last_visit, mut is_stale): (Local<Visit>, Local<bool>),
     mut last_chest: Local<Chest>,
     lists: Query<&ScrollPosition, With<SlotList>>,
     drawn: Query<Entity, With<Windows>>,
 ) {
-    let (inventory, at_chest, is_at_vault) = player.into_inner();
+    let (inventory, gold, at_chest, is_at_vault, sack) = player.into_inner();
     let is_at_chest = at_chest.is_some();
     let chest = chests.open(at_chest);
-    let visit = (is_at_chest, is_at_vault);
+    let visit = (
+        is_at_chest,
+        is_at_vault,
+        sack.as_ref().map(|open| open.sack),
+    );
     let is_another = window.is_changed() || *last_visit != visit;
-    *is_stale |= inventory.is_changed();
+    *is_stale |= inventory.is_changed() || gold.is_changed();
+    *is_stale |= sack.as_ref().is_some_and(|open| open.is_changed());
     if *last_chest != *chest {
         *last_chest = chest.clone();
         *is_stale = true;
@@ -160,12 +186,13 @@ fn rebuild(
     for entity in &drawn {
         commands.entity(entity).despawn();
     }
-    if !window.is_open && !is_at_chest && !is_at_vault {
+    if !window.is_open && !is_at_chest && !is_at_vault && sack.is_none() {
         return;
     }
     let view = View {
         atlas: &atlas,
         inventory: &inventory,
+        gold: *gold,
         chest,
         owner: if at_chest.is_some_and(|at| Slot::at(at.0).is_some()) {
             "Cassa del dungeon"
@@ -174,6 +201,7 @@ fn rebuild(
         },
         selected: window.selected,
         is_at_vault,
+        is_at_sack: sack.is_some(),
     };
     commands
         .spawn((
@@ -187,7 +215,10 @@ fn rebuild(
                 view.chest(windows);
             }
             if is_at_vault {
-                view.vault(windows, list_at);
+                view.vault(windows, list_at.clone());
+            }
+            if let Some(sack) = &sack {
+                view.sack(windows, sack, list_at);
             }
             view.details(windows, is_at_chest);
             view.inventory(windows);

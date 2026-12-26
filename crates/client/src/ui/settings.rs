@@ -3,6 +3,7 @@
 //! whenever something changes.
 
 use bevy::{
+    input::InputSystems,
     prelude::*,
     window::{MonitorSelection, PrimaryWindow, WindowMode},
 };
@@ -18,7 +19,8 @@ use super::{
 use crate::{
     battle::Team,
     input::Aiming,
-    items::{chest::AtChest, crafting::AtCrafter, vault::AtVault},
+    items::{chest::AtChest, crafting::AtCrafter, sack::AtSack, vault::AtVault},
+    keys::{Action, Keys, is_known},
     net::Online,
     online::{LeaveGame, LocalPlayer},
     render::{DrawSet, atlas::Atlas},
@@ -26,11 +28,37 @@ use crate::{
     state::AppState,
 };
 
+/// All the choices together are taller than the screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tab {
+    #[default]
+    Game,
+    Keys,
+    Screen,
+}
+
+impl Tab {
+    const ALL: [Self; 3] = [Self::Game, Self::Keys, Self::Screen];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Game => "Gioco",
+            Self::Keys => "Tasti",
+            Self::Screen => "Audio e schermo",
+        }
+    }
+}
+
 #[derive(Resource, Default, Debug)]
 pub struct SettingsWindow {
     pub is_open: bool,
     /// The way back to the menu waits for a second click.
     pub is_leaving: bool,
+    pub tab: Tab,
+    /// The next key is for this action.
+    pub waiting: Option<Action>,
+    /// The last key pressed cannot be chosen.
+    is_refused: bool,
 }
 
 #[derive(Component)]
@@ -62,9 +90,13 @@ enum Change {
     Mode(CastMode),
     FirstClick(bool),
     Assistance,
+    Selected,
     Numbers,
     Fullscreen,
+    Background,
+    Speed,
     Level(Level, u8),
+    UsualKeys,
 }
 
 #[derive(Clone, Copy)]
@@ -90,9 +122,13 @@ impl Change {
             Self::Mode(mode) => settings.cast_mode = mode,
             Self::FirstClick(first) => settings.attacks_on_first_click = first,
             Self::Assistance => settings.assists_aim ^= true,
+            Self::Selected => settings.aims_at_selected ^= true,
             Self::Numbers => settings.shows_numbers ^= true,
             Self::Fullscreen => settings.is_fullscreen ^= true,
+            Self::Background => settings.mutes_in_background ^= true,
+            Self::Speed => settings.shows_speed ^= true,
             Self::Level(level, value) => *level.of(settings) = value.min(LEVELS),
+            Self::UsualKeys => settings.keys = Keys::default(),
         }
     }
 }
@@ -101,22 +137,52 @@ pub struct SettingsWindowPlugin;
 
 impl Plugin for SettingsWindowPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<SettingsWindow>().add_systems(
-            Update,
-            (
-                // Before the others close what they have open with the same key.
-                use_escape
-                    .run_if(is_not_writing)
-                    .before(DrawSet::Input)
-                    .before(login::type_text),
-                (pause, rebuild).after(DrawSet::Input),
-                fill_screen,
-            ),
-        );
+        app.init_resource::<SettingsWindow>()
+            .add_systems(PreUpdate, take_key.after(InputSystems))
+            .add_systems(
+                Update,
+                (
+                    // Before the others close what they have open with the same key.
+                    use_escape
+                        .run_if(is_not_writing)
+                        .before(DrawSet::Input)
+                        .before(login::type_text),
+                    (pause, rebuild).after(DrawSet::Input),
+                    fill_screen,
+                ),
+            );
     }
 }
 
-type Visiting = Or<(With<AtChest>, With<AtVault>, With<AtCrafter>)>;
+/// The key pressed while an action waits for one. Nobody else sees it.
+fn take_key(
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    mut window: ResMut<SettingsWindow>,
+    mut settings: ResMut<Settings>,
+) {
+    let Some(action) = window.waiting else {
+        return;
+    };
+    if !window.is_open {
+        window.waiting = None;
+        return;
+    }
+    let Some(code) = keys.get_just_pressed().next().copied() else {
+        return;
+    };
+    keys.clear();
+    window.is_refused = false;
+    if code == KeyCode::Escape {
+        window.waiting = None;
+    } else if is_known(code) {
+        window.waiting = None;
+        settings.keys.set(action, code);
+    } else {
+        window.is_refused = true;
+    }
+}
+
+type Visiting = Or<(With<AtChest>, With<AtVault>, With<AtSack>, With<AtCrafter>)>;
 
 fn use_escape(
     keys: Res<ButtonInput<KeyCode>>,
@@ -218,7 +284,13 @@ fn rebuild(
                     ..default()
                 }))
                 .with_children(|panel| {
-                    spawn_rows(panel, &atlas, *settings);
+                    spawn_header(panel, &atlas);
+                    spawn_tabs(panel, &atlas, window.tab);
+                    match window.tab {
+                        Tab::Game => spawn_game(panel, &atlas, &settings),
+                        Tab::Keys => spawn_keys(panel, &atlas, &settings.keys, &window),
+                        Tab::Screen => spawn_screen(panel, &atlas, *settings),
+                    }
                     if is_playing {
                         spawn_exit(panel, &atlas, is_leaving.then_some(farewell));
                     }
@@ -267,9 +339,29 @@ fn spawn_exit(panel: &mut ChildSpawnerCommands, atlas: &Atlas, asked: Option<Far
     });
 }
 
-fn spawn_rows(panel: &mut ChildSpawnerCommands, atlas: &Atlas, mut settings: Settings) {
-    spawn_header(panel, atlas);
+fn spawn_tabs(panel: &mut ChildSpawnerCommands, atlas: &Atlas, open: Tab) {
+    panel
+        .spawn((line(), Pickable::IGNORE))
+        .with_children(|line| {
+            for tab in Tab::ALL {
+                let node = Node {
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    height: px(38),
+                    ..default()
+                };
+                control(line, atlas, tab.name(), tab == open, node).observe(
+                    move |_: On<PointerClick>, mut window: ResMut<SettingsWindow>| {
+                        window.tab = tab;
+                        window.waiting = None;
+                        window.is_refused = false;
+                    },
+                );
+            }
+        });
+}
 
+fn spawn_game(panel: &mut ChildSpawnerCommands, atlas: &Atlas, settings: &Settings) {
     title(panel, atlas, "Lancio delle spell");
     let mode = settings.cast_mode;
     panel
@@ -282,14 +374,8 @@ fn spawn_rows(panel: &mut ChildSpawnerCommands, atlas: &Atlas, mut settings: Set
                     height: px(42),
                     ..default()
                 };
-                control(
-                    line,
-                    atlas,
-                    choice.name(),
-                    choice == mode,
-                    node,
-                    Change::Mode(choice),
-                );
+                control(line, atlas, choice.name(), choice == mode, node)
+                    .observe(on_click(Change::Mode(choice)));
             }
         });
     hint(panel, atlas, mode.help());
@@ -306,14 +392,9 @@ fn spawn_rows(panel: &mut ChildSpawnerCommands, atlas: &Atlas, mut settings: Set
                 height: px(36),
                 ..default()
             };
-            control(
-                controls,
-                atlas,
-                text,
-                settings.attacks_on_first_click == first,
-                node,
-                Change::FirstClick(first),
-            );
+            let is_chosen = settings.attacks_on_first_click == first;
+            control(controls, atlas, text, is_chosen, node)
+                .observe(on_click(Change::FirstClick(first)));
         }
     });
     switch(
@@ -331,16 +412,142 @@ fn spawn_rows(panel: &mut ChildSpawnerCommands, atlas: &Atlas, mut settings: Set
     switch(
         panel,
         atlas,
+        "Mira al selezionato",
+        settings.aims_at_selected,
+        Change::Selected,
+    );
+    hint(
+        panel,
+        atlas,
+        "Le spell vanno su chi hai selezionato, tranne scatti e salti.",
+    );
+    switch(
+        panel,
+        atlas,
         "Numeri dei danni",
         settings.shows_numbers,
         Change::Numbers,
     );
+}
+
+/// Every action with its key, and what never changes.
+fn spawn_keys(
+    panel: &mut ChildSpawnerCommands,
+    atlas: &Atlas,
+    keys: &Keys,
+    window: &SettingsWindow,
+) {
+    let (help, color) = match window.waiting {
+        Some(_) if window.is_refused => ("Questo tasto non si può usare: provane un altro.", RED),
+        Some(_) => ("Premi il nuovo tasto. Esc annulla.", GOLD),
+        None => ("Clicca un tasto per cambiarlo.", MUTED),
+    };
+    panel.spawn(label(atlas, help, 20.0, color));
+    let half = Action::ALL.len().div_ceil(2);
+    let columns = Node {
+        column_gap: px(24),
+        ..default()
+    };
+    panel
+        .spawn((columns, Pickable::IGNORE))
+        .with_children(|columns| {
+            for actions in Action::ALL.chunks(half) {
+                let column = Node {
+                    flex_direction: FlexDirection::Column,
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    ..default()
+                };
+                columns
+                    .spawn((column, Pickable::IGNORE))
+                    .with_children(|column| {
+                        for action in actions {
+                            spawn_key(column, atlas, *action, keys, window.waiting);
+                        }
+                    });
+            }
+        });
+    for text in [
+        "Clic destro: cammina, attacca, annulla la mira",
+        "Clic sinistro: seleziona, raccoglie, usa, lancia la spell in mira",
+        "Alt e il tasto di una spell: su te stesso     Rotella: avvicina",
+        "Invio: chat, online     Esc: chiude le finestre, apre le impostazioni",
+    ] {
+        hint(panel, atlas, text);
+    }
+    let node = Node {
+        width: px(130),
+        height: px(34),
+        ..default()
+    };
+    control(panel, atlas, "Ripristina", false, node).observe(on_click(Change::UsualKeys));
+}
+
+fn spawn_key(
+    column: &mut ChildSpawnerCommands,
+    atlas: &Atlas,
+    action: Action,
+    keys: &Keys,
+    waiting: Option<Action>,
+) {
+    let node = Node {
+        justify_content: JustifyContent::SpaceBetween,
+        height: px(36),
+        ..line()
+    };
+    column.spawn((node, Pickable::IGNORE)).with_children(|row| {
+        row.spawn(label(atlas, action.name(), 22.0, TEXT));
+        let is_waiting = waiting == Some(action);
+        let text = if is_waiting {
+            "..."
+        } else {
+            keys.label(action)
+        };
+        let node = Node {
+            width: px(84),
+            height: px(32),
+            ..default()
+        };
+        control(row, atlas, text, is_waiting, node).observe(
+            move |_: On<PointerClick>, mut window: ResMut<SettingsWindow>| {
+                window.waiting = Some(action);
+                window.is_refused = false;
+            },
+        );
+    });
+}
+
+fn spawn_screen(panel: &mut ChildSpawnerCommands, atlas: &Atlas, mut settings: Settings) {
     switch(
         panel,
         atlas,
         "Schermo intero",
         settings.is_fullscreen,
         Change::Fullscreen,
+    );
+    switch(
+        panel,
+        atlas,
+        "Fotogrammi e ping",
+        settings.shows_speed,
+        Change::Speed,
+    );
+    hint(
+        panel,
+        atlas,
+        "In alto a sinistra. Il ping solo quando giochi online.",
+    );
+    switch(
+        panel,
+        atlas,
+        "Silenzio in secondo piano",
+        settings.mutes_in_background,
+        Change::Background,
+    );
+    hint(
+        panel,
+        atlas,
+        "Niente musica ed effetti con un'altra finestra davanti.",
     );
     for (name, level) in [
         ("Scossa dello schermo", Level::Shake),
@@ -395,15 +602,14 @@ fn hint(panel: &mut ChildSpawnerCommands, atlas: &Atlas, text: &str) {
     panel.spawn(label(atlas, text, 20.0, MUTED));
 }
 
-/// A button that applies a change; the chosen one is lit.
-fn control(
-    parent: &mut ChildSpawnerCommands,
+/// A button for a choice; the chosen one is lit.
+fn control<'a>(
+    parent: &'a mut ChildSpawnerCommands,
     atlas: &Atlas,
     text: &str,
     is_chosen: bool,
     node: Node,
-    change: Change,
-) {
+) -> EntityCommands<'a> {
     let (back, edge, ink) = if is_chosen {
         (RED, GOLD, TEXT)
     } else {
@@ -419,9 +625,8 @@ fn control(
         BorderColor::all(edge),
     ));
     button(&mut control, back);
+    control.with_child(label(atlas, text, 24.0, ink));
     control
-        .with_child(label(atlas, text, 24.0, ink))
-        .observe(on_click(change));
 }
 
 fn on_click(change: Change) -> impl Fn(On<PointerClick>, ResMut<Settings>) + Send + Sync + 'static {
@@ -461,7 +666,7 @@ fn switch(
             ..default()
         };
         let text = if is_on { "Sì" } else { "No" };
-        control(controls, atlas, text, is_on, node, change);
+        control(controls, atlas, text, is_on, node).observe(on_click(change));
     });
 }
 
@@ -473,7 +678,7 @@ fn slider(panel: &mut ChildSpawnerCommands, atlas: &Atlas, name: &str, level: Le
     };
     row(panel, atlas, name, |controls| {
         let less = Change::Level(level, value.saturating_sub(1));
-        control(controls, atlas, "-", false, end(), less);
+        control(controls, atlas, "-", false, end()).observe(on_click(less));
         controls
             .spawn((
                 Node {
@@ -494,6 +699,6 @@ fn slider(panel: &mut ChildSpawnerCommands, atlas: &Atlas, name: &str, level: Le
                 }
             });
         let more = Change::Level(level, value + 1);
-        control(controls, atlas, "+", false, end(), more);
+        control(controls, atlas, "+", false, end()).observe(on_click(more));
     });
 }

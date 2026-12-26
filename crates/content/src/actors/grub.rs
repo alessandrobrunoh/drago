@@ -12,5 +12,7 @@ use drago_macros::enemy;
     speed = 3.6,
     attack = melee(Physical, 21.0, 1.1).reaching(1.5),
     spells = [Pounce],
+    gold = between(2, 5),
+    loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
 )]
 pub struct Grub {}

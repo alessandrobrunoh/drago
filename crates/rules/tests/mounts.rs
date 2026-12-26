@@ -338,7 +338,8 @@ fn one_small_enemy_in_a_hundred_leaves_a_wolf() {
     let mut rng = Rng::new(7);
     let rolls = 100_000;
     let wolves = (0..rolls)
-        .filter(|_| loot(&mut rng).contains(&Some(ItemId::FrostWolf)))
+        .flat_map(|_| loot(ActorKind::Goblin, &mut rng).1)
+        .filter(|item| item.id == ItemId::FrostWolf)
         .count();
     assert!((900..1100).contains(&wolves), "{wolves}");
 }

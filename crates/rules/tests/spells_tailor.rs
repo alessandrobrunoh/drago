@@ -8,6 +8,7 @@ use drago_rules::{
     actors::{ActorKind, Position, player::PlayerCommand},
     combat::{
         cast::Channeling,
+        damage::Health,
         definition::School,
         mana::Mana,
         spells::{SpellId, StatusId},
@@ -79,10 +80,10 @@ fn cold_blood_hastens_the_healthy_and_heals_the_wounded() {
 
 #[test]
 fn a_patch_closes_more_of_a_larger_wound() {
-    // The goblin has 600 of health.
     for (health, healed) in [(300.0, 105.0), (60.0, 153.0)] {
         let mut game = Game::new();
         let caster = goblin(&mut game, 0.0);
+        game.set(caster, Health::full(600.0));
         game.set_health(caster, health);
         game.cast(caster, SpellId::PatchUp, FIELD, None);
         game.steps(3);
@@ -101,6 +102,7 @@ fn the_trail_lasts_when_a_wounded_enemy_is_near() {
         let mut game = Game::new();
         let caster = person(&mut game, 0.0);
         let prey = goblin(&mut game, away);
+        game.set(prey, Health::full(600.0));
         game.set_health(prey, health);
         game.cast(caster, SpellId::OnTheTrail, FIELD, None);
         game.steps(3);

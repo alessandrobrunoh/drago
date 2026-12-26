@@ -6,21 +6,27 @@ use bevy::{input::mouse::MouseScrollUnit, prelude::*};
 pub mod badges;
 pub mod battle;
 pub mod chat;
+mod companions;
 pub mod crafting;
 pub mod dungeon;
+mod gains;
 pub mod hud;
+pub mod inspect;
 pub mod inventory;
 pub mod item_card;
 pub mod lobby;
 pub mod login;
+pub mod market;
 pub mod menu;
 pub mod minimap;
 pub mod party;
 pub mod runic;
 pub mod scoreboard;
 pub mod settings;
+mod speed;
 pub mod stats;
 pub mod statuses;
+pub mod waypoint;
 pub mod world_map;
 
 use crate::render::atlas::Atlas;
@@ -46,7 +52,14 @@ pub struct InterfacePlugin;
 
 impl Plugin for InterfacePlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(dungeon::DungeonInterfacePlugin);
+        app.add_plugins((
+            companions::CompanionsPlugin,
+            dungeon::DungeonInterfacePlugin,
+            gains::GainsPlugin,
+            inspect::InspectPlugin,
+            speed::SpeedPlugin,
+            waypoint::WaypointPlugin,
+        ));
         app.add_message::<Pressed>().add_plugins((
             menu::MenuPlugin,
             login::LoginPlugin,
@@ -56,7 +69,7 @@ impl Plugin for InterfacePlugin {
             statuses::StatusesPlugin,
             inventory::InventoryPlugin,
             runic::RunicUiPlugin,
-            crafting::CraftingPlugin,
+            (crafting::CraftingPlugin, market::MarketPlugin),
             settings::SettingsWindowPlugin,
             chat::ChatPlugin,
             party::PartyPlugin,
@@ -180,6 +193,19 @@ pub fn scroll(event: On<PointerScroll>, mut lists: Query<(&ComputedNode, &mut Sc
         };
         position.0.y = (position.0.y - event.y * step).clamp(0.0, end.max(0.0));
     }
+}
+
+/// "12.500 Gold", written like every large number in Italian.
+pub fn gold_text(gold: u64) -> String {
+    let digits = gold.to_string();
+    let mut text = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            text.push('.');
+        }
+        text.push(digit);
+    }
+    text + " Gold"
 }
 
 /// Changes a text only when needed, to avoid laying it out again.

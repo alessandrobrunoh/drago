@@ -1,7 +1,6 @@
 //! Small enemies: camps, chase, choice of the spell and return.
 
 use bevy::{platform::collections::HashMap, prelude::*};
-use bevy_replicon::prelude::Replicated;
 
 use super::{
     Actor, ActorKind, Mover, Player, Position,
@@ -19,11 +18,9 @@ use crate::{
         status::Statuses,
     },
     config::CAMP_RESPAWN,
-    dungeons::Boss,
-    items::{
-        drops::{GroundItem, loot},
-        inventory::Item,
-    },
+    dungeons::{Belongs, Boss, Storey, floors::busy_floors},
+    gold::Ledger,
+    items::{drops::sack_of, sack::Fallen},
     state::AppState,
     world::{
         chunks::{ActiveChunks, ChunkChanged},
@@ -89,7 +86,8 @@ pub struct Tactics {
     pub is_busy: bool,
 }
 
-/// Called by a boss during its fight. It leaves nothing behind.
+/// Called by a boss during its fight, or by a person with a command. It leaves
+/// nothing behind.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Called;
 
@@ -231,6 +229,8 @@ pub(super) fn think(
     mut requests: MessageWriter<CastRequest>,
 ) {
     let players = see_players(&players);
+    // The dungeons are full of enemies that nobody can meet yet.
+    let busy = busy_floors(players.iter().map(|player| player.position));
     let allies: Vec<Seen> = minions
         .iter()
         .map(|(entity, kind, position, _, health, ..)| {
@@ -253,6 +253,14 @@ pub(super) fn think(
         (casting, channeling, tactics),
     ) in &mut minions
     {
+        let is_resting = auto.target.is_none()
+            && !minion.is_returning
+            && health.current >= health.max
+            && position.0.distance(minion.home) < 0.5
+            && statuses.iter().next().is_none();
+        if is_resting && Storey::at(minion.home).is_some_and(|floor| !busy.contains(&floor)) {
+            continue;
+        }
         minion.repath -= time.delta_secs();
         minion.pause -= time.delta_secs();
         threat.forget_missing(&players);
@@ -363,18 +371,34 @@ pub(super) fn think(
     }
 }
 
+/// Those of the dungeons are counted by their own modules.
+pub(super) fn fade(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut fleeting: Query<(Entity, &mut Fleeting), (Without<Dead>, Without<Belongs>)>,
+) {
+    for (entity, mut fleeting) in &mut fleeting {
+        fleeting.0 -= time.delta_secs();
+        if fleeting.0 <= 0.0 {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
 pub(super) fn remove_dead(
     mut commands: Commands,
     time: Res<Time>,
     mut deaths: MessageReader<Died>,
-    // What a boss had is in its chest.
-    fallen: Query<(&Position, &Minion, Has<Called>), Without<Boss>>,
+    // Those of the dungeons are in `dungeons/copies.rs`.
+    fallen: Query<(&ActorKind, &Position, &Minion, Has<Called>), Without<Boss>>,
     mut bodies: Query<(Entity, &mut Corpse)>,
     mut camps: ResMut<CampStates>,
     mut rng: ResMut<Rng>,
+    mut ledger: ResMut<Ledger>,
+    mut sacks: MessageWriter<Fallen>,
 ) {
     for death in deaths.read() {
-        let Ok((position, minion, is_called)) = fallen.get(death.0) else {
+        let Ok((kind, position, minion, is_called)) = fallen.get(death.0) else {
             continue;
         };
         commands.entity(death.0).insert(Corpse::default());
@@ -388,16 +412,8 @@ pub(super) fn remove_dead(
             }
         }
         // Or one could make a boss call them again and again.
-        if is_called {
-            continue;
-        }
-        for id in loot(&mut rng).into_iter().flatten() {
-            commands.spawn((
-                GroundItem(Item::new(id)),
-                Position(position.0),
-                Replicated,
-                DespawnOnExit(AppState::Playing),
-            ));
+        if !is_called {
+            sacks.write(sack_of(*kind, position.0, &mut rng, &mut ledger));
         }
     }
     for (entity, mut corpse) in &mut bodies {

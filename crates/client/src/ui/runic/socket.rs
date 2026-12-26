@@ -2,6 +2,7 @@
 
 use bevy::prelude::*;
 
+use super::rune_name;
 use crate::{
     actors::player::PlayerCommand,
     combat::fight::InCombat,
@@ -14,12 +15,8 @@ use crate::{
     online::LocalPlayer,
     render::atlas::{Atlas, Sheet, rune_color, rune_icon},
     state::AppState,
-    ui::{
-        GOLD, INK, MUTED, SLOT, TEXT, label, panel, text_button,
-        inventory::InventoryWindow,
-    },
+    ui::{GOLD, INK, MUTED, SLOT, TEXT, inventory::InventoryWindow, label, panel, text_button},
 };
-use super::rune_name;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SocketMode {
@@ -69,10 +66,7 @@ pub(super) fn reset(mut dialog: ResMut<SocketDialog>) {
 pub(super) fn update_dialog(
     keys: Res<ButtonInput<KeyCode>>,
     window: Res<InventoryWindow>,
-    player: Single<
-        (&Inventory, Has<InCombat>, Option<&AtCrafter>),
-        With<LocalPlayer>,
-    >,
+    player: Single<(&Inventory, Has<InCombat>, Option<&AtCrafter>), With<LocalPlayer>>,
     mut dialog: ResMut<SocketDialog>,
 ) {
     if keys.just_pressed(KeyCode::Escape) && dialog.pending.is_some() {

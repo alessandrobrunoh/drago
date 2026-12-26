@@ -2,6 +2,8 @@
 
 use bevy::{prelude::*, window::PrimaryWindow};
 
+use crate::settings::Settings;
+
 /// Rows of art pixels that must fit in the window, at most, before the wheel is used.
 const VIEW_HEIGHT: f32 = 270.0;
 /// Art pixels that the wheel can show at most: enemies do not exist much farther.
@@ -44,6 +46,41 @@ impl Zoom {
 /// pixel. Below zero it is farther than usual.
 #[derive(Resource, Default, Debug)]
 pub struct Closeness(f32);
+
+/// Seconds of rest of the wheel before its choice is saved: not at every notch.
+const REST: f32 = 1.0;
+
+/// Starts from the distance of the last game.
+pub(super) fn recall(settings: Res<Settings>, mut closeness: ResMut<Closeness>) {
+    closeness.0 = settings.zoom as f32;
+}
+
+pub(super) fn remember(
+    time: Res<Time<Real>>,
+    closeness: Res<Closeness>,
+    mut settings: ResMut<Settings>,
+    mut last: Local<Option<f32>>,
+    mut rest: Local<Option<f32>>,
+) {
+    // Compared, because fitting the window touches it in every frame.
+    let is_turned = last
+        .replace(closeness.0)
+        .is_some_and(|it| it != closeness.0);
+    if is_turned {
+        *rest = Some(0.0);
+    }
+    let Some(waited) = &mut *rest else {
+        return;
+    };
+    *waited += time.delta_secs();
+    if *waited >= REST {
+        *rest = None;
+        let zoom = closeness.0.round() as i32;
+        if settings.zoom != zoom {
+            settings.zoom = zoom;
+        }
+    }
+}
 
 impl Closeness {
     pub fn add(&mut self, steps: f32) {

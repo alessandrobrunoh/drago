@@ -244,25 +244,21 @@ impl Inventory {
     /// Puts an item in the bag: first on the pieces of the same material, then
     /// in the first free slot. When it does not fit whole it returns false, and
     /// nothing changes.
-    pub fn add(&mut self, mut item: Item) -> bool {
-        if !self.has_room(item) {
-            return false;
-        }
-        if item.def().stacks() {
-            let same = self.bag.iter_mut().flatten();
-            for pile in same.filter(|pile| pile.id == item.id) {
-                let moved = item.count.min(STACK.saturating_sub(pile.count));
-                pile.count += moved;
-                item.count -= moved;
-                if item.count == 0 {
-                    return true;
-                }
+    pub fn add(&mut self, item: Item) -> bool {
+        self.has_room(item) && self.add_some(item).is_none()
+    }
+
+    /// Like [`Self::add`], but takes the pieces that fit and gives back the
+    /// others.
+    pub fn add_some(&mut self, item: Item) -> Option<Item> {
+        let left = join(self.bag.iter_mut().flatten(), item)?;
+        match self.bag.iter_mut().find(|slot| slot.is_none()) {
+            Some(slot) => {
+                *slot = Some(left);
+                None
             }
+            None => Some(left),
         }
-        if let Some(slot) = self.bag.iter_mut().find(|slot| slot.is_none()) {
-            *slot = Some(item);
-        }
-        true
     }
 
     /// Whether [`Self::add`] would take this item.
@@ -325,40 +321,64 @@ impl Inventory {
     /// Removes pieces from the bag. If there are not enough it returns false, and
     /// nothing changes.
     pub fn take(&mut self, id: ItemId, count: u32) -> bool {
-        if self.count(id) < count {
-            return false;
-        }
-        let mut left = count;
-        // The last ones first: the piles at the start stay full.
-        for slot in self.bag.iter_mut().rev() {
-            let Some(pile) = slot.as_mut().filter(|pile| pile.id == id) else {
-                continue;
-            };
-            let taken = left.min(pile.count.into());
-            pile.count -= taken as u8;
-            left -= taken;
-            if pile.count == 0 {
-                *slot = None;
-            }
-        }
-        true
+        self.take_pieces(id, count).is_some()
     }
 
-    /// Destroys what is in a place of the bag or worn, if it is still the item
-    /// that the player saw there.
-    pub fn discard(&mut self, place: Place, id: ItemId) -> bool {
+    /// Like [`Self::take`], for who puts the pieces somewhere else.
+    pub fn take_pieces(&mut self, id: ItemId, count: u32) -> Option<Vec<Item>> {
+        if self.count(id) < count {
+            return None;
+        }
+        let mut left = count;
+        let mut taken = Vec::new();
+        // The last ones first: the piles at the start stay full.
+        for slot in self.bag.iter_mut().rev() {
+            if left == 0 {
+                break;
+            }
+            let is_right = slot.is_some_and(|pile| pile.id == id);
+            if is_right && let Some(pieces) = split(slot, left) {
+                left -= u32::from(pieces.count);
+                taken.push(pieces);
+            }
+        }
+        Some(taken)
+    }
+
+    /// Takes away what is in a place of the bag or worn, if it is still the item
+    /// that the player saw there. What is bound stays.
+    pub fn take_from(&mut self, place: Place, id: ItemId) -> Option<Item> {
         let slot = match place {
             Place::Bag(index) => self.bag.get_mut(index),
             Place::Equipped(slot) => self.equipped.get_mut(slot as usize),
             Place::Chest(_) | Place::Vault(_) => None,
         };
-        match slot {
-            Some(slot) if slot.is_some_and(|item| item.id == id) => {
-                *slot = None;
-                true
-            }
-            _ => false,
+        slot?.take_if(|item| item.id == id && !item.def().bound)
+    }
+
+    /// Empties equipment and bag, for who dies. The vault is not touched, and
+    /// what is bound stays in hand.
+    pub fn lose_all(&mut self) -> Vec<Item> {
+        let carried = self.equipped.iter_mut().chain(&mut self.bag);
+        carried
+            .filter_map(|slot| slot.take_if(|item| !item.def().bound))
+            .collect()
+    }
+
+    /// Puts a wooden sword in the hand of who has no weapon left, neither there
+    /// nor in the bag. Returns whether it was needed.
+    pub fn arm(&mut self) -> bool {
+        let mut carried = self.equipped.iter().chain(&self.bag).flatten();
+        if carried.any(|item| item.def().slot == Some(Slot::Weapon)) {
+            return false;
         }
+        self.equipped[Slot::Weapon as usize] = Some(Item::new(ItemId::WoodenSword));
+        true
+    }
+
+    /// Destroys an item: see [`Self::take_from`].
+    pub fn discard(&mut self, place: Place, id: ItemId) -> bool {
+        self.take_from(place, id).is_some()
     }
 
     pub fn first_free(&self) -> Option<Place> {
@@ -567,7 +587,8 @@ impl Inventory {
         true
     }
 
-    /// The item to move and the one it takes the place of.
+    /// The item to move and the one it takes the place of. A bound one is not
+    /// there: it has nowhere to go, so it disappears.
     fn find_swap(
         &self,
         from: Place,
@@ -582,7 +603,7 @@ impl Inventory {
             _ => self.get(place, &Chest::default()),
         };
         let item = get(from)?;
-        let other = get(to);
+        let other = get(to).filter(|other| !other.def().bound);
         (fits(Some(item), to) && fits(other, from)).then_some((item, other))
     }
 
@@ -596,6 +617,39 @@ impl Inventory {
         }
         stats
     }
+}
+
+/// Puts the pieces of a material on the piles of the same one, and gives back
+/// those that do not fit. Anything else comes back as it is.
+pub(crate) fn join<'a>(piles: impl Iterator<Item = &'a mut Item>, mut item: Item) -> Option<Item> {
+    if !item.def().stacks() {
+        return Some(item);
+    }
+    for pile in piles.filter(|pile| pile.id == item.id) {
+        let moved = item.count.min(STACK.saturating_sub(pile.count));
+        pile.count += moved;
+        item.count -= moved;
+        if item.count == 0 {
+            return None;
+        }
+    }
+    Some(item)
+}
+
+/// Takes at most so many pieces of a pile. A pile taken whole keeps its number,
+/// and one that is split leaves it to the pieces that stay.
+pub(crate) fn split(slot: &mut Option<Item>, most: u32) -> Option<Item> {
+    let pile = slot.as_mut()?;
+    if u32::from(pile.count) <= most {
+        return slot.take();
+    }
+    let count = most as u8;
+    pile.count -= count;
+    Some(Item {
+        count,
+        serial: None,
+        ..*pile
+    })
 }
 
 /// First slot with a pile of the same material that is not full, or first free
@@ -617,15 +671,37 @@ fn fits(item: Option<Item>, place: Place) -> bool {
     };
     let suits = match (item, place) {
         (Some(item), Place::Equipped(slot)) => item.def().slot == Some(slot),
-        _ => true,
+        // It would leave its owner, or fill a slot of the bag for ever.
+        (Some(item), _) => !item.def().bound,
+        (None, _) => true,
     };
     is_real && suits
 }
 
-/// Weapon in the hands of a player: the only part of the equipment that
-/// everybody sees.
+/// Weapon in the hands of a player, as it is drawn.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Held(pub Option<ItemId>);
+
+/// What a player wears, its rune and the spells chosen on it, for who inspects
+/// them. Nothing about the bag, the vault, or who made the items.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Worn(pub Vec<(ItemId, Option<Rune>, Vec<SpellId>)>);
+
+impl From<&Inventory> for Worn {
+    fn from(inventory: &Inventory) -> Self {
+        let worn = inventory.equipped.iter().flatten();
+        Self(
+            worn.map(|item| (item.id, item.rune, item.spells().collect()))
+                .collect(),
+        )
+    }
+}
+
+pub(super) fn show_worn(mut players: Query<(&Inventory, &mut Worn), Changed<Inventory>>) {
+    for (inventory, mut worn) in &mut players {
+        worn.set_if_neq(inventory.into());
+    }
+}
 
 type Dressed = (
     &'static Inventory,

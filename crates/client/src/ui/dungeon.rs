@@ -10,7 +10,7 @@ use super::{
 };
 use crate::{
     actors::player::PlayerCommand,
-    dungeons::{Arriving, DungeonId, Slot},
+    dungeons::{Arriving, DungeonId, Storey},
     items::crafting::AtCrafter,
     online::LocalPlayer,
     render::{DrawSet, atlas::Atlas},
@@ -64,9 +64,15 @@ fn draw_curtain(
     }
 }
 
-fn spawn_curtain(commands: &mut Commands, atlas: &Atlas, place: Option<Slot>) {
-    let (name, hint) = place.map_or(("Mondo aperto", "Torni da dove sei venuto"), |slot| {
-        let def = slot.dungeon().def();
+/// Which floor it is, and how many there are.
+pub(super) fn floor_text(storey: Storey) -> String {
+    let count = storey.slot.dungeon().def().floors.len();
+    format!("Piano {} di {count}", storey.level + 1)
+}
+
+fn spawn_curtain(commands: &mut Commands, atlas: &Atlas, place: Option<Storey>) {
+    let (name, hint) = place.map_or(("Mondo aperto", "Torni da dove sei venuto"), |storey| {
+        let def = storey.slot.dungeon().def();
         (def.name, def.hint)
     });
     commands
@@ -89,6 +95,9 @@ fn spawn_curtain(commands: &mut Commands, atlas: &Atlas, place: Option<Slot>) {
         ))
         .with_children(|screen| {
             screen.spawn(label(atlas, name, 64.0, GOLD));
+            if let Some(storey) = place {
+                screen.spawn(label(atlas, &floor_text(storey), 34.0, TEXT));
+            }
             screen.spawn((
                 Node {
                     max_width: px(HINT_WIDTH),
@@ -180,7 +189,7 @@ fn draw_guide(
                         });
                     panel.spawn(label(
                         &atlas,
-                        "Scegli un dungeon: ti porto dentro una copia nuova.",
+                        "Scegli un piano: se il tuo gruppo è già dentro, ti porto da loro.",
                         20.0,
                         MUTED,
                     ));
@@ -196,8 +205,8 @@ fn spawn_choice(parent: &mut ChildSpawnerCommands, atlas: &Atlas, dungeon: Dunge
     parent
         .spawn((
             Node {
-                align_items: AlignItems::Center,
-                column_gap: px(12),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(6),
                 padding: px(8).all(),
                 border: px(2).all(),
                 ..default()
@@ -205,27 +214,31 @@ fn spawn_choice(parent: &mut ChildSpawnerCommands, atlas: &Atlas, dungeon: Dunge
             BackgroundColor(SLOT),
             BorderColor::all(EDGE),
         ))
-        .with_children(|row| {
-            row.spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    flex_grow: 1.0,
-                    flex_basis: px(0),
-                    min_width: px(0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .with_children(|texts| {
-                texts.spawn(label(atlas, def.name, 24.0, TEXT));
-                texts.spawn(label(atlas, def.hint, 18.0, MUTED));
-            });
-            text_button(row, atlas, "Entra", RED).observe(
-                move |click: On<PointerClick>, mut orders: MessageWriter<PlayerCommand>| {
-                    if click.button == PointerButton::Primary {
-                        orders.write(PlayerCommand::Explore(dungeon));
+        .with_children(|choice| {
+            choice.spawn(label(atlas, def.name, 24.0, TEXT));
+            choice.spawn(label(atlas, def.hint, 18.0, MUTED));
+            choice
+                .spawn((
+                    Node {
+                        align_items: AlignItems::Center,
+                        column_gap: px(6),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .with_children(|floors| {
+                    floors.spawn(label(atlas, "Piano", 20.0, TEXT));
+                    for level in 0..def.floors.len() as u8 {
+                        let name = (level + 1).to_string();
+                        text_button(floors, atlas, &name, RED).observe(
+                            move |click: On<PointerClick>,
+                                  mut orders: MessageWriter<PlayerCommand>| {
+                                if click.button == PointerButton::Primary {
+                                    orders.write(PlayerCommand::Explore(dungeon, level));
+                                }
+                            },
+                        );
                     }
-                },
-            );
+                });
         });
 }

@@ -1,6 +1,11 @@
 //! Names that every attribute knows without importing them.
 
-use crate::definition::{AttackDef, Dose, Effect, EffectKind, Look, MountDef, School, Side, Step};
+use crate::{
+    ItemId,
+    definition::{
+        AttackDef, Dose, Effect, EffectKind, GoldRange, Look, Loot, MountDef, School, Side, Step,
+    },
+};
 pub use crate::{
     Rune,
     definition::{
@@ -31,6 +36,23 @@ pub const fn steed(speed: f32, health: f32, call: f32) -> Option<MountDef> {
         health,
         call,
     })
+}
+
+/// Gold that an enemy leaves, both ends included.
+pub const fn between(least: u32, most: u32) -> GoldRange {
+    GoldRange { least, most }
+}
+
+/// One item of a group, with a chance out of a hundred. In a card it is written
+/// `any_of(PLATE, 15.0)`, or `drop(Horse, 1.0)` for a single item.
+/// [`Loot::times`] says how many pieces.
+pub const fn any_of(items: &'static [ItemId], chance: f32) -> Loot {
+    Loot {
+        items,
+        chance,
+        least: 1,
+        most: 1,
+    }
 }
 
 const fn to(side: Side, kind: EffectKind) -> Effect {

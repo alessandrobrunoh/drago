@@ -4,6 +4,7 @@ mod common;
 
 use bevy::prelude::*;
 use common::Game;
+use drago_content::definition::MOST_FLOORS;
 use drago_rules::{
     actors::{
         Actor, ActorKind, Position,
@@ -38,12 +39,13 @@ fn court() -> Slot {
 fn ballroom() -> (Game, Entity) {
     let mut game = Game::new();
     let slot = court();
-    let home = slot.layout().boss;
+    let home = slot.lair().boss;
     let world = game.app.world_mut();
     world.spawn(Dungeon {
         slot,
         phase: Phase::Open,
-        left: 0,
+        left: [0; MOST_FLOORS],
+        reached: slot.last().level,
     });
     let boss = world.spawn((
         Actor::new(ActorKind::Faceless, home),
@@ -63,7 +65,7 @@ fn ballroom() -> (Game, Entity) {
 /// Somebody in the ballroom who does not fall during the test.
 fn dancer(game: &mut Game, id: u64, offset: Vec2) -> Entity {
     let slot = court();
-    let dancer = game.guest(id, slot.layout().boss + offset);
+    let dancer = game.guest(id, slot.lair().boss + offset);
     game.set(
         dancer,
         Inside {
@@ -91,7 +93,7 @@ fn wait(game: &mut Game, seconds: f64, people: &[Entity]) {
 fn a_mask_has_the_weapon_and_the_name_of_a_player() {
     let mut game = Game::new();
     let slot = court();
-    let (kind, home) = slot.layout().mobs[0];
+    let (kind, home) = slot.first().layout().mobs[0];
     let mask = (
         Actor::new(kind, home),
         Minion::new(None, home),

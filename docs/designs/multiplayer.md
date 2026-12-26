@@ -23,7 +23,9 @@ punto con gli stessi oggetti.
 *   Cure e potenziamenti ad area aiutano anche gli alleati, che non si possono
     ferire.
 *   Le spell degli avversari si vedono in rosso a terra, come quelle dei nemici.
-*   Chi muore torna al punto di partenza dopo 3 secondi, con tutti i suoi oggetti.
+*   Chi muore torna al punto di partenza dopo 3 secondi. Ciò che portava resta a terra
+    in una sacchetta che chiunque può svuotare; conserva i Gold e ciò che è nel Deposito.
+    In una battaglia non si perde niente. I dettagli sono in [loot.md](loot.md).
 *   Chi è alleato lo decide `side_of` (`crates/rules/src/actors/mod.rs`), e solo
     lei: la squadra durante una battaglia, il gruppo nel mondo aperto.
 
@@ -178,31 +180,39 @@ PostgreSQL. Lo schema è in `crates/server/migrations`.
 | Tabella | Contenuto |
 |---|---|
 | `accounts` | Nome, impronta della password, data di creazione |
-| `characters` | Account, nome, posizione, vita |
-| `items` | Numero unico, tipo, proprietario, posto, spell scelte, quantità, firma di chi l'ha creato |
+| `characters` | Account, nome, posizione, vita, Gold |
+| `items` | Numero unico, tipo, proprietario o sacchetta, posto, spell scelte, quantità, firma di chi l'ha creato |
 | `item_log` | Chi ha ottenuto o ceduto un oggetto, e quando |
+| `sacks` | Le sacchette a terra: nome, posizione, Gold, secondi rimasti |
+| `market_orders` | Gli ordini aperti nei [mercati](mercato.md): proprietario, oggetto, prezzo, pezzi rimasti, Gold bloccati, fee |
+| `trades` | Ogni vendita conclusa: chi, che cosa, a quanto, quando |
+| `gold_totals` | Tutti i Gold creati e tolti dal gioco, divisi per motivo |
 
 *   Ogni oggetto è una sola riga con un solo proprietario. Lo è anche un mucchio di
     materiali, da 1 a 99 pezzi: `item_log` registra quando nasce o sparisce, non
     ogni pezzo aggiunto.
-*   Il posto è nella borsa, addosso o nel [Deposito](deposito.md) di una città: uno
-    solo dei tre. Borsa e Deposito si salvano nella stessa operazione, quindi un
-    server che si ferma a metà non duplica e non perde ciò che si sposta.
+*   Il posto è nella borsa, addosso, nel [Deposito](deposito.md) di una città, in una
+    [sacchetta](loot.md), in un ordine o nei Ritiri di un [mercato](mercato.md): uno solo.
+    Lo controlla anche il database.
+*   Tutto ciò che cambia in un passo si scrive in un'unica operazione, che riesce per
+    intero o non lascia traccia. Un server che si ferma a metà di uno scambio non duplica
+    e non perde niente.
 *   La firma è il nome del personaggio che ha creato l'oggetto. La scrive il server e
     non cambia più. Materiali e oggetti trovati non ce l'hanno.
 *   Le statistiche restano nel codice. Il database conosce solo il nome fisso
     dell'oggetto (`ItemId::key`), che non deve mai cambiare.
-*   Gli oggetti si salvano a ogni cambiamento. Posizione e vita ogni 30 secondi,
-    all'uscita e quando il server si spegne.
-*   Nemici, drago, la sua cassa, oggetti a terra, gruppi e battaglie non si salvano, e
+*   Oggetti, Gold, ordini e sacchette si salvano a ogni cambiamento. Posizione, vita e tempo
+    rimasto alle sacchette ogni 30 secondi, all'uscita e quando il server si spegne.
+*   Nemici, drago, la sua cassa, gruppi e battaglie non si salvano, e
     nemmeno i pezzi presi da alberi e massi: dopo un riavvio sono tutti pieni. Di
     chi è in battaglia si salva il posto in cui era prima, con la vita piena: un
     riavvio non lascia nessuno sull'isola.
 *   Dell'animale si salva solo l'oggetto. Chi rientra è a piedi, e la vita
     dell'animale riparte da piena.
 *   Il mondo non aspetta mai il database: lascia il lavoro in una coda, e un solo
-    esecutore lo svolge in ordine. Se il database non risponde, riprova.
+    esecutore lo svolge in ordine. Se il database non risponde, riprova. Se rifiuta una
+    scrittura per un errore, il server si ferma: continuare vorrebbe dire giocare con
+    qualcosa che non si può più salvare.
 
-**Scelta da rivedere con gli scambi tra giocatori:** un oggetto raccolto compare
-subito nella borsa, senza aspettare la conferma del database. Se il server si
-interrompe in quell'istante l'oggetto si perde, ma non si duplica.
+Un oggetto preso compare subito nella borsa, senza aspettare la conferma del database.
+Se il server si interrompe si torna a un istante prima, con l'oggetto ancora dov'era.

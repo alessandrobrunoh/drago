@@ -26,6 +26,7 @@ pub const LOOK: Look = Look {
     wall,
     prop: props::prop,
     portal: portals::portal,
+    ways: super::passages::CARCASS,
     boss: Some(Boss {
         actor: "Heart",
         group: "HEART",

@@ -1,6 +1,7 @@
 //! Several people on the same server, through real network packets.
 
 mod crowd;
+mod market;
 mod network;
 #[path = "../../../server/tests/common/mod.rs"]
 mod postgres;
@@ -28,7 +29,7 @@ use drago_client::{
     items::{
         catalog::{ItemId, NpcId, Slot, Source},
         crafting::AtCrafter,
-        inventory::{Held, Inventory, Place},
+        inventory::{Held, Inventory, Place, Worn},
     },
     mounts::{Calling, Near, Parked, Riding},
     net::{Controller, Online},
@@ -77,16 +78,21 @@ fn two_people_see_each_other() {
         START + Vec2::X * 3.0
     );
 
-    // The weapon is seen by everybody, the bag only by its owner.
+    // What one wears is seen by everybody, the bag only by its owner.
     net.people[anna].order(take_bow());
     net.until("Bruno sees the bow", |net| {
         let seen = net.people[bruno].player(1).unwrap();
-        net.people[bruno].get::<Held>(seen) == Some(&Held(Some(ItemId::Bow)))
+        let bruno = &net.people[bruno];
+        let has_bow = |worn: &Worn| worn.0.iter().any(|(item, ..)| *item == ItemId::Bow);
+        bruno.get::<Held>(seen) == Some(&Held(Some(ItemId::Bow)))
+            && bruno.get::<Worn>(seen).is_some_and(has_bow)
     });
     let me = net.people[anna].me().unwrap();
     let mine = net.people[anna].get::<Inventory>(me).unwrap();
     assert_eq!(mine.weapon(), Some(ItemId::Bow));
+    let expected = Worn::from(mine);
     let seen = net.people[bruno].player(1).unwrap();
+    assert_eq!(net.people[bruno].get::<Worn>(seen), Some(&expected));
     assert!(net.people[bruno].get::<Inventory>(seen).is_none());
     assert!(net.people[bruno].get::<Cooldowns>(seen).is_none());
 

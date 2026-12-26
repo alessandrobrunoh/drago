@@ -5,8 +5,8 @@ pub const MAP_SEED: u64 = 0x00D2_A607;
 /// Side of the open world, the square where everybody lives.
 pub const WORLD_SIZE: usize = 704;
 /// Side of the whole map: beyond the open world there is the void, with the
-/// island of the battles in the last corner.
-pub const MAP_SIZE: usize = 864;
+/// floors of the dungeons, and the island of the battles in the last corner.
+pub const MAP_SIZE: usize = 1088;
 /// Side of a map chunk, the unit in which scenery and enemies are activated.
 pub const CHUNK_SIZE: usize = 16;
 /// Chunks kept active on each side of a player's chunk.
@@ -40,10 +40,6 @@ pub const DRAGON_PAUSE: f32 = 1.5;
 
 /// Seconds before a defeated camp can fill up again.
 pub const CAMP_RESPAWN: f32 = 90.0;
-/// Chance that a small enemy drops a piece of plate equipment.
-pub const DROP_CHANCE: f32 = 0.15;
-/// Chance that a small enemy drops a frost wolf, whatever else it drops.
-pub const WOLF_CHANCE: f32 = 0.01;
 /// Chance that the dragon's chest also holds a cub of Vharok.
 pub const CUB_CHANCE: f32 = 0.1;
 
@@ -84,6 +80,12 @@ pub const MESSAGES_TIME: f32 = 10.0;
 pub const PARTY_SIZE: usize = 5;
 /// Seconds to answer an invitation.
 pub const INVITATION_TIME: f32 = 30.0;
+/// Enemies that a person creates with a single `/spawn`.
+pub const SUMMONED_AT_ONCE: usize = 10;
+/// Those of the same person alive together.
+pub const MOST_SUMMONED: usize = 30;
+/// Seconds before they go away.
+pub const SUMMONED_TIME: f32 = 300.0;
 
 /// People in each team of a battle, at most.
 pub const TEAM_SIZE: usize = 10;
@@ -119,11 +121,28 @@ pub const VAULT_SLOTS: usize = 48;
 pub const CHEST_SLOTS: usize = 6;
 /// Dragon scales in the chest after each victory: enough for one spear.
 pub const SCALES: u8 = 5;
-/// Distance at which the player can use a chest, talk, gather or pick up an
-/// item.
+/// Gold of a new character. The database knows this number too.
+pub const START_GOLD: u64 = 1000;
+/// Seconds before a sack on the ground disappears with what is inside.
+pub const SACK_TIME: f32 = 180.0;
+/// Distance at which the player can use a chest or a sack, talk or gather.
 pub const REACH: f32 = 1.8;
 /// Walking farther than this from a chest or from a crafter closes the window.
 pub const WALK_AWAY: f32 = 4.0;
+
+/// Highest price of one piece in a market.
+pub const HIGHEST_PRICE: u32 = 1_000_000;
+/// Pieces of a material in one order, at most.
+pub const ORDER_PIECES: u16 = 999;
+/// Orders and things to collect that a person can have in each market.
+pub const ORDER_PLACES: usize = 20;
+/// Real days after which an order ends.
+pub const ORDER_DAYS: u64 = 30;
+/// Percentage of a sale asked by a merchant in the middle of the city. It goes
+/// down to zero at its border.
+pub const MERCHANT_FEE: f32 = 2.0;
+/// Requests to a market that a person can make each second.
+pub const MARKET_REQUESTS: usize = 10;
 
 /// Radius of the city around the starting point. Inside nobody can be hurt.
 pub const CITY_RADIUS: f32 = 20.0;
@@ -144,6 +163,8 @@ pub const TOOL_FACTORS: [f32; 3] = [0.6, 0.4, 0.25];
 
 /// Seconds to stand still at a portal before going through.
 pub const PORTAL_TIME: f32 = 3.0;
+/// The same at the ways between the floors of a dungeon.
+pub const STAIRS_TIME: f32 = 1.0;
 /// Seconds of the loading screen after a portal. Who plays gives no orders.
 pub const LOADING_TIME: f32 = 1.5;
 /// Seconds after the loading during which nobody can hurt who arrived.
@@ -164,6 +185,14 @@ pub const DUNGEON_ABANDONED: f32 = 30.0 * 60.0;
 pub const DUNGEON_PIECES: u8 = 10;
 /// Chance that the chest of a dungeon also holds a frost wolf.
 pub const DUNGEON_WOLF: f32 = 0.1;
+/// Enemies left on a floor when the map starts to show them.
+pub const STRAGGLERS: u16 = 3;
+/// A small chest is closed while somebody who lives this close to it is alive.
+pub const CHEST_GUARD: f32 = 10.0;
+/// Pieces of a material of the second tier in a small chest.
+pub const SMALL_PIECES: u8 = 4;
+/// Chance that a small chest also holds a piece of equipment.
+pub const SMALL_LUCK: f32 = 0.25;
 
 /// Seconds to stand still at a brazier to light it, and to put it out.
 pub const LIGHT_TIME: f32 = 1.5;

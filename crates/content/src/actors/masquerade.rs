@@ -9,15 +9,17 @@ use drago_macros::enemy;
 #[enemy(
     key = "masked_blade",
     name = "Maschera con la spada",
-    health = 850.0,
+    health = 570.0,
     mana = 100.0,
     mana_regen = 2.5,
-    damage = 0.65,
+    damage = 0.45,
     physical_defence = 15.0,
     magic_defence = 10.0,
     speed = 3.7,
-    attack = melee(Physical, 39.0, 1.0),
+    attack = melee(Physical, 22.0, 1.0),
     spells = [FuriousBlade, Cleave, Adrenaline, Thrust],
+    gold = between(8, 14),
+    loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
 )]
 pub struct MaskedBlade {}
 
@@ -25,15 +27,17 @@ pub struct MaskedBlade {}
 #[enemy(
     key = "masked_guard",
     name = "Maschera con la mazza",
-    health = 1100.0,
+    health = 740.0,
     mana = 100.0,
     mana_regen = 2.5,
-    damage = 0.55,
+    damage = 0.4,
     physical_defence = 30.0,
     magic_defence = 20.0,
     speed = 3.4,
-    attack = melee(Physical, 31.0, 1.2),
+    attack = melee(Physical, 17.0, 1.2),
     spells = [StoneSkin, Stomp, Charge, HeavyBlow],
+    gold = between(8, 14),
+    loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
 )]
 pub struct MaskedGuard {}
 
@@ -41,13 +45,15 @@ pub struct MaskedGuard {}
 #[enemy(
     key = "masked_archer",
     name = "Maschera con l'arco",
-    health = 650.0,
+    health = 430.0,
     mana = 100.0,
     mana_regen = 2.5,
-    damage = 0.6,
+    damage = 0.4,
     speed = 3.6,
-    attack = arrows(34.0, 1.0, 8.0),
+    attack = arrows(19.0, 1.0, 8.0),
     spells = [SkyArrow, QuickHand, TripleArrow, PiercingArrow],
+    gold = between(8, 14),
+    loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
 )]
 pub struct MaskedArcher {}
 
@@ -55,14 +61,16 @@ pub struct MaskedArcher {}
 #[enemy(
     key = "masked_mage",
     name = "Maschera con il bastone di fuoco",
-    health = 650.0,
+    health = 430.0,
     mana = 130.0,
     mana_regen = 3.0,
-    damage = 0.6,
+    damage = 0.4,
     magic_defence = 15.0,
     speed = 3.5,
-    attack = bolts(31.0, 1.1, 7.0, Fire),
+    attack = bolts(17.0, 1.1, 7.0, Fire),
     spells = [Meteor, FireTongue, FirePool, Fireball],
+    gold = between(8, 14),
+    loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
 )]
 pub struct MaskedMage {}
 
@@ -70,15 +78,17 @@ pub struct MaskedMage {}
 #[enemy(
     key = "masked_healer",
     name = "Maschera con il bastone sacro",
-    health = 700.0,
+    health = 470.0,
     mana = 150.0,
     mana_regen = 3.5,
-    damage = 0.55,
-    healing = 0.7,
+    damage = 0.4,
+    healing = 0.5,
     magic_defence = 20.0,
     speed = 3.6,
-    attack = bolts(25.0, 1.1, 7.0, Light),
+    attack = bolts(14.0, 1.1, 7.0, Light),
     spells = [HolyShield, HolyCircle, HolyTouch, Light],
+    gold = between(8, 14),
+    loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
 )]
 pub struct MaskedHealer {}
 
@@ -103,10 +113,13 @@ pub struct MaskedHealer {}
     ],
     radius = 0.45,
     spells = [VainCurse, MirrorCut],
+    gold = between(120, 200),
+    loot = [any_of(PIECES, 50.0)],
 )]
 pub struct Faceless {}
 
-/// The second face that the Faceless steals: weak, and it does not last.
+/// The second face that the Faceless steals: weak, and it does not last. Called
+/// during the fight, it leaves nothing.
 #[enemy(
     key = "reflection",
     name = "Riflesso",

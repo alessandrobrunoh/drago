@@ -7,6 +7,7 @@ use bevy_replicon::prelude::*;
 
 use super::{
     Channel, ChatLine, Party, SocialCommand, Voice,
+    commands::run,
     party::{answer, invite, leave_party},
 };
 use crate::{
@@ -62,7 +63,12 @@ pub(super) fn answer_requests(
         };
         match message {
             SocialCommand::Say { channel, text } => say(world, player, channel, &text),
-            SocialCommand::Invite { name } => invite(world, player, &name),
+            SocialCommand::Run { text } => run(world, player, &text),
+            SocialCommand::Invite { name } => {
+                if may_talk(world, player) {
+                    invite(world, player, &name);
+                }
+            }
             SocialCommand::Answer { accepts } => answer(world, player, accepts),
             SocialCommand::LeaveParty => leave_party(world, player),
             SocialCommand::JoinBattle => battle::join(world, player),
@@ -73,7 +79,7 @@ pub(super) fn answer_requests(
     }
 }
 
-pub(super) fn find(
+pub(crate) fn find(
     world: &mut World,
     is_right: impl Fn(&Player, &Controller) -> bool,
 ) -> Option<Entity> {
@@ -135,6 +141,11 @@ pub(super) fn may_talk(world: &mut World, player: Entity) -> bool {
     is_allowed
 }
 
+/// Whether the chat of the game could have written it.
+pub(super) fn is_readable(text: &str) -> bool {
+    text.chars().count() <= LONGEST_MESSAGE && !text.chars().any(char::is_control)
+}
+
 fn say(world: &mut World, player: Entity, channel: Channel, text: &str) {
     if !may_talk(world, player) {
         return;
@@ -143,7 +154,7 @@ fn say(world: &mut World, player: Entity, channel: Channel, text: &str) {
     if text.is_empty() {
         return;
     }
-    if text.chars().count() > LONGEST_MESSAGE || text.chars().any(char::is_control) {
+    if !is_readable(text) {
         tell(world, player, "Messaggio non valido");
         return;
     }

@@ -11,7 +11,7 @@ use super::{
 use crate::{
     actors::{ActorKind, Position},
     combat::damage::Dead,
-    items::drops::GroundItem,
+    items::sack::Sack,
     mounts::{Parked, Riding},
     online::LocalPlayer,
     world::grid::Map,
@@ -68,7 +68,7 @@ fn reveal(
     time: Res<Time>,
     map: Res<Map>,
     characters: Characters,
-    items: Query<&Position, With<GroundItem>>,
+    sacks: Query<&Position, With<Sack>>,
     animals: Query<&Position, With<Parked>>,
     mut pictures: Query<(&Cover, &Transform, &mut Sprite)>,
     mut rims: Query<
@@ -100,7 +100,7 @@ fn reveal(
             let opacity = if is_me { OVER_ME } else { OVER_OTHERS };
             body(drawn.0, half, height(*kind, is_riding), opacity)
         })
-        .chain(items.iter().map(|at| body(at.0, 6.0, 14.0, OVER_OTHERS)))
+        .chain(sacks.iter().map(|at| body(at.0, 6.0, 14.0, OVER_OTHERS)))
         .chain(animals.iter().map(|at| body(at.0, 16.0, 30.0, OVER_OTHERS)))
         .collect();
     let step = time.delta_secs() / FADE_TIME;

@@ -17,6 +17,7 @@ use drago_rules::{
         BASE_RADIUS, BATTLE_POINTS, BATTLE_RESPAWN, COUNTDOWN_TIME, DEATH_POINTS, RESULT_TIME,
         TEAM_SIZE,
     },
+    items::{inventory::Inventory, sack::Sack},
     mounts::Riding,
     social::SocialCommand,
     world::island::{ISLAND, is_in_the_sky},
@@ -524,6 +525,23 @@ fn the_time_ends_too() {
     game.resource_mut::<Battle>().clock = 0.5;
     game.seconds(0.6);
     assert_eq!(phase(&game), Phase::Over(Some(Team::Red)));
+}
+
+#[test]
+fn nothing_is_lost_in_a_battle() {
+    let (mut game, people) = fight(2);
+    let (blue, _) = rivals(&game, &people);
+    let before = game.get::<Inventory>(blue);
+    game.place(blue, ISLAND.center + Vec2::X * 8.0);
+    game.steps(2);
+    game.set_health(blue, 0.0);
+    game.steps(3);
+    assert!(game.has::<Dead>(blue));
+    let world = game.app.world_mut();
+    assert_eq!(world.query::<&Sack>().iter(world).count(), 0);
+    game.seconds(f64::from(BATTLE_RESPAWN) + 0.2);
+    assert!(!game.has::<Dead>(blue));
+    assert_eq!(game.get::<Inventory>(blue), before);
 }
 
 #[test]

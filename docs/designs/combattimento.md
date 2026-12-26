@@ -57,6 +57,12 @@ combinazione sensata deve funzionare senza scrivere codice apposta.
 
 *   **Mira:** su un personaggio, in una direzione, su un punto a terra, oppure
     attorno a sé senza mirare.
+*   **Chi colpisce:** il personaggio giusto sotto il mouse, altrimenti quello
+    selezionato, altrimenti come prima: il più vicino al mouse, se stessi per le
+    cure, il punto del mouse. Una spell a terra o in una direzione mira a dove si
+    trova il selezionato, se è a tiro. Scatti e teletrasporti seguono sempre il
+    mouse. La scelta è del client: il server riceve solo punto e bersaglio.
+*   **Alt e il tasto:** la spell va subito su se stessi, se può.
 *   **Arrivo:** colpo immediato su un'area, proiettile che vola e si può schivare,
     zona che resta a terra e agisce nel tempo.
 *   **Tempo:** istantanea, con lancio (cast time), oppure canalizzata (channeling),
@@ -222,8 +228,9 @@ tabella, il Bastone sacro e la mazza sono proposte.
 
 ## Non-Goals
 
-*   **Scambio tra giocatori e perdita degli oggetti alla morte.** Arriveranno in
-    futuro. Qui si prepara solo ciò che serve: oggetti unici con le loro scelte.
+*   **Scambio tra giocatori e perdita degli oggetti alla morte.** Sono nei documenti
+    del [mercato](mercato.md) e del [loot](loot.md). Qui si prepara solo ciò che serve:
+    oggetti unici con le loro scelte.
 *   **Classi fisse.** Il ruolo dipende solo da ciò che si indossa.
 *   **Livelli di esperienza e talenti.**
 *   **Colpi critici, schivata casuale e resistenze a singoli elementi** come fuoco
@@ -1057,7 +1064,7 @@ Le tabelle qui sotto hanno i valori di oggi.
 | Pioggia di meteore `meteor_rain` | 18 | 5 cerchi di raggio 2, 170 magici l'uno |
 | Ruggito `roar` | 10 | 200 magici, danni subiti +25% per 6 s, cerchio 12 |
 
-*   Le cure dello sciamano sono moltiplicate per 0,6. Per il giocatore partono da
+*   Le cure dello sciamano sono moltiplicate per 0,4. Per il giocatore partono da
     1,0.
 *   La vita del giocatore torna come oggi: 3% al secondo, solo fuori dal
     combattimento. Il mana torna sempre, 3,5 volte più in fretta fuori dal

@@ -1,6 +1,6 @@
 //! Plays the sounds, with few voices, and blends music and wind.
 
-use bevy::{audio::Volume, prelude::*};
+use bevy::{audio::Volume, ecs::system::SystemParam, prelude::*, window::PrimaryWindow};
 
 use super::{Loop, Sound, Speaker, Voice};
 use crate::{
@@ -25,11 +25,12 @@ pub(super) fn play_cues(
     mut commands: Commands,
     time: Res<Time<Real>>,
     settings: Res<Settings>,
+    silence: Silence,
     mut speaker: ResMut<Speaker>,
     voices: Query<(), With<Voice>>,
 ) {
     let seconds = time.delta_secs();
-    let level = gain(settings.effects);
+    let level = silence.gain(settings.effects);
     let mut free = VOICES.saturating_sub(voices.iter().len());
     let speaker = &mut *speaker;
     for silence in &mut speaker.silence {
@@ -58,6 +59,24 @@ pub(super) fn play_cues(
     });
 }
 
+/// Whether the person looks at another window and wants silence meanwhile.
+#[derive(SystemParam)]
+pub(super) struct Silence<'w, 's> {
+    settings: Res<'w, Settings>,
+    window: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
+}
+
+impl Silence<'_, '_> {
+    fn is_wanted(&self) -> bool {
+        self.settings.mutes_in_background && self.window.iter().any(|window| !window.focused)
+    }
+
+    /// How loud something with this level is now.
+    fn gain(&self, level: u8) -> f32 {
+        if self.is_wanted() { 0.0 } else { gain(level) }
+    }
+}
+
 /// Ears are not linear: half the level must sound half as loud.
 fn gain(level: u8) -> f32 {
     (f32::from(level) / f32::from(LEVELS)).powi(2)
@@ -66,6 +85,7 @@ fn gain(level: u8) -> f32 {
 pub(super) fn mix_loops(
     time: Res<Time<Real>>,
     settings: Res<Settings>,
+    silence: Silence,
     state: Res<State<AppState>>,
     map: Res<Map>,
     player: Query<&Position, With<LocalPlayer>>,
@@ -93,9 +113,9 @@ pub(super) fn mix_loops(
     for (mut track, mut sink) in &mut loops {
         let is_music = matches!(track.sound, Sound::MusicExplore | Sound::MusicBoss);
         let target = if track.sound == music {
-            gain(settings.music)
+            silence.gain(settings.music)
         } else if Some(track.sound) == wind {
-            0.5 * gain(settings.effects)
+            0.5 * silence.gain(settings.effects)
         } else {
             0.0
         };

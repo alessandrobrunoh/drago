@@ -13,23 +13,24 @@ use super::{
 use crate::{
     actors::player::PlayerCommand,
     config::{BAG_SLOTS, CHEST_SLOTS, VAULT_SLOTS},
+    gold::Gold,
     items::{
         catalog::{Rune, Slot},
         chest::Chest,
-        inventory::{Inventory, Place},
+        inventory::{Inventory, Item, Place},
     },
     render::atlas::{Atlas, Sheet, item_icon, rune_color, rune_icon},
     ui::{
-        EDGE, GOLD, ICON, INK, MUTED, SLOT, TEXT, item_card, label, panel, stats::StatsWindow,
-        text_button,
+        EDGE, GOLD, ICON, INK, MUTED, SLOT, TEXT, gold_text, item_card, label, panel,
+        stats::StatsWindow, text_button,
     },
 };
 
-pub(super) const SLOT_SIZE: f32 = ICON + 6.0;
+pub const SLOT_SIZE: f32 = ICON + 6.0;
 
 pub(super) const GAP: f32 = 5.0;
 
-pub(super) const BAG_COLUMNS: usize = 6;
+pub const BAG_COLUMNS: usize = 6;
 
 const CHEST_COLUMNS: usize = 3;
 
@@ -37,14 +38,16 @@ const CHEST_COLUMNS: usize = 3;
 pub(super) struct View<'a> {
     pub(super) atlas: &'a Atlas,
     pub(super) inventory: &'a Inventory,
+    pub(super) gold: Gold,
     pub(super) chest: &'a Chest,
     /// Title of the window of the chest.
     pub(super) owner: &'static str,
     pub(super) selected: Option<Place>,
     pub(super) is_at_vault: bool,
+    pub(super) is_at_sack: bool,
 }
 
-pub(super) fn grid(columns: usize) -> Node {
+pub fn grid(columns: usize) -> Node {
     Node {
         display: Display::Grid,
         grid_template_columns: RepeatedGridTrack::px(columns, SLOT_SIZE),
@@ -90,7 +93,7 @@ impl View<'_> {
 
     pub(super) fn inventory(&self, parent: &mut ChildSpawnerCommands) {
         parent.spawn(panel(Node::default())).with_children(|panel| {
-            self.header(panel, "Inventario", None, true);
+            self.header(panel, "Inventario", Some(gold_text(self.gold.0)), true);
             // As wide as the bag.
             panel
                 .spawn((
@@ -216,35 +219,7 @@ impl View<'_> {
             BorderColor::all(border),
         ));
         if let Some(item) = item {
-            slot.with_child((
-                icon_node(),
-                self.atlas.picture(Sheet::Effects, item_icon(item.id)),
-                Pickable::IGNORE,
-            ));
-            if let Some(rune) = item.rune.or_else(|| Rune::from_item(item.id)) {
-                slot.with_child((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        top: px(1),
-                        right: px(1),
-                        width: px(22),
-                        height: px(22),
-                        border: px(2).all(),
-                        ..default()
-                    },
-                    BackgroundColor(SLOT),
-                    BorderColor::all(rune_color(rune)),
-                    self.atlas.picture(Sheet::Runes, rune_icon(rune)),
-                    Pickable::IGNORE,
-                ));
-            }
-            if let Some(tier) = item.def().tier {
-                let color = item_card::tier_color(tier);
-                slot.with_child(mark(self.atlas, tier, color, px(0), Val::Auto));
-            }
-            if item.count > 1 {
-                slot.with_child(mark(self.atlas, item.count, GOLD, Val::Auto, px(0)));
-            }
+            draw_item(&mut slot, self.atlas, item);
         }
         slot.observe(paint_on_over)
             .observe(paint_on_out)
@@ -255,8 +230,10 @@ impl View<'_> {
     }
 
     pub(super) fn details(&self, parent: &mut ChildSpawnerCommands, is_at_chest: bool) {
-        // At the vault there is a card for what is under the mouse instead.
-        let is_shown = |place: &Place| !self.is_at_vault && !place.is_in_vault();
+        // At the vault, and at a sack, there is a card for what is under the
+        // mouse instead.
+        let has_tip = self.is_at_vault || self.is_at_sack;
+        let is_shown = |place: &Place| !has_tip && !place.is_in_vault();
         let Some(place) = self.selected.filter(is_shown) else {
             return;
         };
@@ -270,6 +247,39 @@ impl View<'_> {
         } else {
             item_card::draw(parent, self.atlas, item, Some(&choose_spell(place)));
         }
+    }
+}
+
+/// What is in a square: the item, its tier and how many pieces they are.
+pub fn draw_item(slot: &mut EntityCommands, atlas: &Atlas, item: Item) {
+    slot.with_child((
+        icon_node(),
+        atlas.picture(Sheet::Effects, item_icon(item.id)),
+        Pickable::IGNORE,
+    ));
+    if let Some(rune) = item.rune.or_else(|| Rune::from_item(item.id)) {
+        slot.with_child((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(1),
+                right: px(1),
+                width: px(22),
+                height: px(22),
+                border: px(2).all(),
+                ..default()
+            },
+            BackgroundColor(SLOT),
+            BorderColor::all(rune_color(rune)),
+            atlas.picture(Sheet::Runes, rune_icon(rune)),
+            Pickable::IGNORE,
+        ));
+    }
+    if let Some(tier) = item.def().tier {
+        let color = item_card::tier_color(tier);
+        slot.with_child(mark(atlas, tier, color, px(0), Val::Auto));
+    }
+    if item.count > 1 {
+        slot.with_child(mark(atlas, item.count, GOLD, Val::Auto, px(0)));
     }
 }
 

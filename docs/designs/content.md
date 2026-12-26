@@ -46,7 +46,8 @@ spell che la scheda non basta a descrivere, sono in
 | `#[item]` | Ciò che si impugna, si indossa o si cavalca | `ItemId` |
 | `#[material]` | Ciò che serve solo per creare. Non si indossa e si somma in mucchi | `ItemId` |
 | `#[tool]` | Un attrezzo, che fa raccogliere più in fretta. Occupa da solo il posto `Tool` | `ItemId` |
-| `#[npc]` | Chi abita in città: nome, mestiere, se crea gratis e se porta nei dungeon | `NpcId` |
+| `#[npc]` | Chi abita in città: nome, mestiere, se crea gratis, se porta nei dungeon, quale mercato apre o che cosa vende a prezzo fisso | `NpcId` |
+| `#[market]` | Un mercato: nome e fee | `MarketId` |
 | `#[player]`, `#[enemy]` | Un personaggio | `ActorKind` |
 | `#[dungeon]` | Un dungeon: nome, frase del caricamento, mappa, boss e stanza del boss | `DungeonId` |
 | `#[map]` | La mappa di un dungeon, disegnata a lettere: vedi [dungeon.md](dungeon.md) | `MapId` |
@@ -86,11 +87,77 @@ pub struct Copper {}
 
 Il perché di materiali, attrezzi e ricette è in [city.md](city.md).
 
+### Bottino di un nemico
+
+```rust
+#[enemy(
+    key = "goblin",
+    name = "Goblin",
+    // vita, attacco e spell
+    gold = between(4, 8),
+    loot = [
+        any_of(PLATE, 15.0),
+        drop(DragonScale, 5.0).times(1, 3),
+        drop(FrostWolf, 1.0),
+    ],
+)]
+```
+
+* `gold` dice quanti Gold lascia, estremi compresi.
+* Ogni riga di `loot` si estrae per conto suo, con una probabilità su cento.
+  `drop` è un oggetto, `any_of` uno a caso di un gruppo di `ItemId`, `times` la quantità.
+* Senza questi campi il nemico non lascia niente.
+
+Il perché è in [loot.md](loot.md).
+
+### Mercati
+
+```rust
+#[market(key = "market", name = "Mercato", fee = 3.0, order_fee = 1.0)]
+pub struct Market {}
+
+#[npc(key = "merchant", name = "Ezio", trade = "Mercato", opens = Market)]
+pub struct Merchant {}
+```
+
+* `fee` è la percentuale di una vendita, `order_fee` quella per mettere un ordine. Vanno
+  da 0 a 50.
+* `opens` dice quale mercato apre un NPC. Più NPC possono aprire lo stesso, e vedono gli
+  stessi ordini. La fee dell'NPC non si scrive: dipende da quanto è lontano dal centro.
+* Un oggetto che non si può vendere ha `tradable = false`. Senza il campo si vende.
+* Un NPC nuovo ha bisogno di un posto, in `crates/rules/src/world/city.rs`, e della sua
+  figura, in `tools/atlas/src/characters.rs`.
+
+Il perché è in [mercato.md](mercato.md).
+
+### Prezzi fissi e oggetti che restano al personaggio
+
+```rust
+#[npc(key = "stableman", name = "Tullio", trade = "Stalliere", sells = [(Horse, 200)])]
+pub struct Stableman {}
+
+#[item(
+    key = "wooden_sword",
+    // nome, tier, attacco e spell
+    tradable = false,
+    bound = true,
+)]
+pub struct WoodenSword {}
+```
+
+* `sells` elenca ciò che un NPC vende, con il prezzo in Gold. Non finisce mai. Chi vende
+  non fa altri mestieri, e non vende materiali né tier dopo il primo.
+* `bound = true` vuol dire che l'oggetto non lascia mai chi lo ha. Non va nella
+  sacchetta di chi muore, nella borsa, nel Deposito o in una cassa, e sparisce quando se
+  ne indossa un altro. Vuole anche `tradable = false`, e non può avere una ricetta.
+
+Il perché è in [loot.md](loot.md).
+
 ### Come nasce l'elenco
 
 1. `crates/content/build.rs` legge le cartelle dei contenuti e trova gli
    attributi.
-2. Scrive gli enum `SpellId`, `StatusId`, `ItemId`, `NpcId` e `ActorKind`, con
+2. Scrive gli enum `SpellId`, `StatusId`, `ItemId`, `NpcId`, `MarketId` e `ActorKind`, con
    `ALL`, `def()`, `key()` e `from_key()`, in ordine alfabetico di `key`.
 3. L'attributo, in `crates/macros`, crea la scheda e la controlla.
 
@@ -114,6 +181,15 @@ Il resto del gioco usa `SpellId::FireBreath` come un enum normale.
 | Più di quattro ingredienti | `too many ingredients` |
 | Ricetta su un materiale | `a material cannot be crafted` |
 | Ingrediente che non è un materiale | `a recipe can ask only for materials` |
+| Probabilità di un bottino sbagliata | ``  `loot`: the chance goes from more than 0 to 100  `` |
+| Quantità su ciò che non si somma | ``  `loot`: only materials have `times`  `` |
+| Gold con il minimo sopra il massimo | ``  `gold`: the least is over the most  `` |
+| Fee di un mercato sbagliata | `` `fee` is a percentage from 0 to 50 `` |
+| NPC con un mercato e un altro mestiere | ``who `opens` a market does nothing else`` |
+| NPC che vende e fa un altro mestiere | ``who `sells` does nothing else`` |
+| Prezzo scritto male | ``expected a list like `[(Horse, 200)]` `` |
+| Prezzo zero | `something on sale for nothing` |
+| Oggetto che resta al personaggio ma si può vendere o creare | ``what is `bound` is worn, nobody crafts it and it needs `tradable = false` `` |
 | Oggetto al posto di una spell | ``no variant … named `Sword` found for enum `SpellId` `` |
 | Spell senza passi né movimento | `a spell needs at least one step` |
 | Danno senza tipo | ``a spell that deals damage needs a `school` `` |
@@ -151,7 +227,7 @@ dipendenze in cerchio. Si possono dividere sciogliendo prima quei legami.
 
 ## Regole per i personaggi già salvati
 
-* Le `key` degli oggetti e gli slot pubblicati non cambiano, e nemmeno le `key`
+* Le `key` di oggetti e mercati e gli slot pubblicati non cambiano, e nemmeno le `key`
   delle spell che si possono scegliere: la scelta è salvata per nome. L'ordine
   invece è libero. Lo controlla `crates/content/tests/published.rs`.
 * Una spell tolta da un oggetto non blocca nessuno: chi l'aveva scelta trova la
@@ -168,8 +244,6 @@ dipendenze in cerchio. Si possono dividere sciogliendo prima quei legami.
 * Il generatore legge il testo dei file: un contenuto creato da un'altra macro o
   acceso con `#[cfg]` non viene visto.
 * Fasi, arena e seconda metà dello scontro con il drago restano codice suo.
-* Il bottino resta un solo tiro uguale per tutti i nemici: una probabilità per
-  ogni nemico cambierebbe il gioco.
 * Un tipo nuovo di effetto richiede codice nuovo in `rules`. Scatti, spinte,
   proiettili e canalizzazioni ci sono già.
 

@@ -3,10 +3,10 @@
 
 use bevy::prelude::*;
 use bevy_replicon::prelude::Replicated;
-use drago_content::DungeonId;
+use drago_content::{DungeonId, definition::MOST_FLOORS};
 use serde::{Deserialize, Serialize};
 
-use super::{Fixture, Inside, SLOTS, Slot, doors::bring_back};
+use super::{Fixture, Inside, SLOTS, Slot, Stragglers, doors::bring_back, floors};
 use crate::{
     actors::{
         Actor, ActorKind, Mover, Player, Position,
@@ -22,7 +22,12 @@ use crate::{
     config::{
         DUNGEON_ABANDONED, DUNGEON_END, PORTAL_DISTANCE, PORTAL_FADE, PORTAL_REST, PORTAL_SPACING,
     },
-    items::{chest::DungeonChest, drops::GroundItem},
+    gold::Ledger,
+    items::{
+        chest::DungeonChest,
+        drops::sack_of,
+        sack::{Fallen, SackContent},
+    },
     social::tell,
     state::AppState,
     world::{grid::Map, random::Rng},
@@ -46,9 +51,31 @@ pub enum Phase {
 pub struct Dungeon {
     pub slot: Slot,
     pub phase: Phase,
-    /// Enemies still alive before the boss. Those that come later, called by the
-    /// boss itself, do not count.
-    pub left: u16,
+    /// Enemies still alive on each floor, without the boss. Once a floor is free
+    /// it stays so: those that the boss calls do not count.
+    pub left: [u16; MOST_FLOORS],
+    /// The deepest floor where somebody has been.
+    pub reached: u8,
+}
+
+impl Dungeon {
+    fn sealed(slot: Slot) -> Self {
+        Self {
+            slot,
+            phase: Phase::Sealed,
+            left: [0; MOST_FLOORS],
+            reached: 0,
+        }
+    }
+
+    pub fn left_on(&self, level: u8) -> u16 {
+        self.left.get(usize::from(level)).copied().unwrap_or(0)
+    }
+
+    /// Whether all the enemies of a floor are dead: then one can go on.
+    pub fn is_clear(&self, level: u8) -> bool {
+        self.phase != Phase::Sealed && self.left_on(level) == 0
+    }
 }
 
 /// Seconds before a finished copy closes. They run on each computer.
@@ -63,8 +90,8 @@ pub(super) struct Quiet(f32);
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Belongs(pub Slot);
 
-/// Guards the chest. It is [`Shielded`] and does nothing while another enemy is
-/// alive, or nobody is in its room.
+/// Guards the chest. It is [`Shielded`] and does nothing while another enemy of
+/// the last floor is alive, or nobody is in its room.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Boss {
     pub slot: Slot,
@@ -136,11 +163,8 @@ pub(super) fn open_portals(
             DespawnOnExit(AppState::Playing),
         ));
         commands.spawn((
-            Dungeon {
-                slot,
-                phase: Phase::Sealed,
-                left: 0,
-            },
+            Dungeon::sealed(slot),
+            Stragglers::default(),
             Quiet::default(),
             Replicated,
             DespawnOnExit(AppState::Playing),
@@ -148,8 +172,9 @@ pub(super) fn open_portals(
     }
 }
 
-/// Whether somebody can go in. The first one finds everything in its place.
-pub(super) fn admit(world: &mut World, slot: Slot) -> bool {
+/// Whether somebody can go in. The first one finds everything in its place, from
+/// the floor where they arrive on.
+pub(super) fn admit(world: &mut World, slot: Slot, level: u8) -> bool {
     let mut dungeons = world.query::<&mut Dungeon>();
     let Some(mut dungeon) = dungeons
         .iter_mut(world)
@@ -159,10 +184,18 @@ pub(super) fn admit(world: &mut World, slot: Slot) -> bool {
     };
     if dungeon.phase == Phase::Sealed {
         dungeon.phase = Phase::Open;
-        dungeon.left = slot.layout().mobs.len() as u16;
-        furnish(world, slot);
+        dungeon.left = floors::enemies_from(slot, level);
+        dungeon.reached = level;
+        furnish(world, slot, level);
     }
     true
+}
+
+/// The deepest floor of a copy where somebody has been.
+pub(super) fn reached(world: &mut World, slot: Slot) -> u8 {
+    let mut dungeons = world.query::<&Dungeon>();
+    let copy = dungeons.iter(world).find(|copy| copy.slot == slot);
+    copy.map_or(0, |copy| copy.reached)
 }
 
 /// A copy of a dungeon where nobody is, as it was at the beginning: the enemies
@@ -182,8 +215,7 @@ pub(super) fn prepare(world: &mut World, dungeon: DungeonId) -> Option<Slot> {
         .min_by_key(|copy| copy.phase == Phase::Open)?;
     let slot = copy.slot;
     if copy.phase == Phase::Open {
-        copy.phase = Phase::Sealed;
-        copy.left = 0;
+        *copy = Dungeon::sealed(slot);
         clear(world, slot);
     }
     Some(slot)
@@ -192,47 +224,57 @@ pub(super) fn prepare(world: &mut World, dungeon: DungeonId) -> Option<Slot> {
 /// Takes away everything inside. The portal stays.
 fn clear(world: &mut World, slot: Slot) {
     let mut belongings = world.query::<(Entity, &Belongs, Option<&Fixture>)>();
-    let mut items = world.query_filtered::<(Entity, &Position), With<GroundItem>>();
-    let mut old: Vec<Entity> = belongings
+    let old: Vec<Entity> = belongings
         .iter(world)
         .filter(|(_, owner, fixture)| {
             owner.0 == slot && !matches!(fixture, Some(Fixture::Portal(_)))
         })
         .map(|(entity, ..)| entity)
         .collect();
-    let lost = items.iter(world).filter(|(_, at)| slot.contains(at.0));
-    old.extend(lost.map(|(entity, _)| entity));
     for entity in old {
         world.despawn(entity);
     }
+    let mut sacks = world.query::<(&Position, &mut SackContent)>();
+    let lost = sacks.iter_mut(world).filter(|(at, _)| slot.contains(at.0));
+    for (_, mut content) in lost {
+        content.expire();
+    }
 }
 
-fn furnish(world: &mut World, slot: Slot) {
-    let layout = slot.layout();
+/// The enemies are only from a certain floor on.
+fn furnish(world: &mut World, slot: Slot, level: u8) {
+    for storey in slot.storeys() {
+        let layout = storey.layout();
+        floors::furnish(world, storey, &layout);
+        if storey.level < level {
+            continue;
+        }
+        for (kind, home) in layout.mobs {
+            world.spawn((
+                Actor::new(kind, home),
+                Minion::new(None, home),
+                Belongs(slot),
+                DespawnOnExit(AppState::Playing),
+            ));
+        }
+    }
+    let lair = slot.lair();
     let def = slot.dungeon().def();
-    let common = || (Belongs(slot), Replicated, DespawnOnExit(AppState::Playing));
-    world.spawn((Fixture::Exit(slot), Position(layout.exit), common()));
     world.spawn((
         Fixture::Chest,
         DungeonChest::default(),
-        Position(layout.chest),
-        common(),
+        Position(lair.chest),
+        Belongs(slot),
+        Replicated,
+        DespawnOnExit(AppState::Playing),
     ));
-    for (kind, home) in layout.mobs {
-        world.spawn((
-            Actor::new(kind, home),
-            Minion::new(None, home),
-            Belongs(slot),
-            DespawnOnExit(AppState::Playing),
-        ));
-    }
     world.spawn((
-        Actor::new(def.boss, layout.boss),
+        Actor::new(def.boss, lair.boss),
         // Until its own module says otherwise, it thinks as any enemy.
-        Minion::new(None, layout.boss),
+        Minion::new(None, lair.boss),
         Boss {
             slot,
-            home: layout.boss,
+            home: lair.boss,
             arena: def.arena,
         },
         Shielded,
@@ -282,7 +324,7 @@ pub(super) fn guard_bosses(
     {
         let is_last = dungeons
             .iter()
-            .any(|dungeon| dungeon.slot == boss.slot && dungeon.left == 0);
+            .any(|dungeon| dungeon.slot == boss.slot && dungeon.is_clear(boss.slot.last().level));
         let is_challenged = players.iter().any(|(inside, player)| {
             inside.slot == boss.slot && player.0.distance(boss.home) <= boss.arena
         });
@@ -304,36 +346,24 @@ pub(super) fn guard_bosses(
     }
 }
 
-type Alive = (With<ActorKind>, Without<Boss>, Without<Dead>);
-
-pub(super) fn count_enemies(mut dungeons: Query<&mut Dungeon>, enemies: Query<&Belongs, Alive>) {
-    for mut dungeon in &mut dungeons {
-        // Once the way to the boss is open it stays so.
-        if dungeon.phase != Phase::Open || dungeon.left == 0 {
-            continue;
-        }
-        let here = enemies.iter().filter(|owner| owner.0 == dungeon.slot);
-        let left = here.count() as u16;
-        if dungeon.left != left {
-            dungeon.left = left;
-        }
-    }
-}
-
-/// The boss is dead: the chest opens, and the end begins.
+/// The boss is dead: it leaves a sack, its chest opens, a portal to get out
+/// appears, and the end begins.
 pub(super) fn celebrate(
     mut commands: Commands,
     mut deaths: MessageReader<Died>,
-    bosses: Query<&Boss>,
+    bosses: Query<(&Boss, &ActorKind, &Position)>,
     mut dungeons: Query<(Entity, &mut Dungeon)>,
-    mut chests: Query<(&Belongs, &mut DungeonChest)>,
+    mut chests: Query<(&Belongs, &Fixture, &mut DungeonChest)>,
     people: Query<(Entity, &Inside)>,
     mut rng: ResMut<Rng>,
+    mut ledger: ResMut<Ledger>,
+    mut sacks: MessageWriter<Fallen>,
 ) {
     for death in deaths.read() {
-        let Ok(&Boss { slot, .. }) = bosses.get(death.0) else {
+        let Ok((&Boss { slot, .. }, kind, position)) = bosses.get(death.0) else {
             continue;
         };
+        sacks.write(sack_of(*kind, position.0, &mut rng, &mut ledger));
         commands.entity(death.0).insert(Corpse::lasting(BOSS_BODY));
         for (entity, mut dungeon) in &mut dungeons {
             if dungeon.slot == slot {
@@ -341,10 +371,19 @@ pub(super) fn celebrate(
                 commands.entity(entity).insert(Closing(DUNGEON_END));
             }
         }
-        for (_, mut chest) in chests.iter_mut().filter(|(owner, _)| owner.0 == slot) {
-            chest.0.fill_for_a_dungeon(&mut rng);
-            chest.0.is_unlocked = true;
+        for (owner, fixture, mut chest) in &mut chests {
+            if owner.0 == slot && *fixture == Fixture::Chest {
+                chest.0.fill_for_a_dungeon(&mut rng);
+                chest.0.is_unlocked = true;
+            }
         }
+        commands.spawn((
+            Fixture::Exit(slot),
+            Position(slot.lair().exit),
+            Belongs(slot),
+            Replicated,
+            DespawnOnExit(AppState::Playing),
+        ));
         let name = slot.dungeon().def().boss.def().name;
         let minutes = (DUNGEON_END / 60.0).round();
         let news = format!(
@@ -375,7 +414,7 @@ pub(super) fn close(
     portals: Query<(Entity, &Fixture)>,
     people: Query<(Entity, &Inside)>,
     belongings: Query<(Entity, &Belongs)>,
-    items: Query<(Entity, &Position), With<GroundItem>>,
+    mut sacks: Query<(&Position, &mut SackContent)>,
     mut vacancies: ResMut<Vacancies>,
 ) {
     let seconds = time.delta_secs();
@@ -414,8 +453,9 @@ pub(super) fn close(
             // The portal may have been removed a moment ago.
             commands.entity(thing).try_despawn();
         }
-        for (item, _) in items.iter().filter(|(_, at)| slot.contains(at.0)) {
-            commands.entity(item).despawn();
+        // Nobody can go back for what is left inside.
+        for (_, mut content) in sacks.iter_mut().filter(|(at, _)| slot.contains(at.0)) {
+            content.expire();
         }
         commands.entity(entity).despawn();
         vacancies.0[slot.index()] = Some(PORTAL_REST);

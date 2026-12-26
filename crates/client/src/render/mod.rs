@@ -16,6 +16,7 @@ pub mod effects;
 pub mod frames;
 mod gathering;
 pub mod ground;
+mod harvest_label;
 pub mod names;
 pub mod signals;
 pub mod sprites;
@@ -139,8 +140,13 @@ impl Plugin for RenderPlugin {
                     .chain()
                     .run_if(in_state(AppState::Playing)),
             )
-            .add_systems(Startup, spawn_camera)
-            .add_systems(Update, zoom::fit_window.before(DrawSet::Dress))
+            .add_systems(Startup, (spawn_camera, zoom::recall))
+            .add_systems(
+                Update,
+                (zoom::fit_window, zoom::remember)
+                    .chain()
+                    .before(DrawSet::Dress),
+            )
             .add_systems(FixedUpdate, remember_positions.before(GameSet::World))
             .add_systems(
                 Update,
@@ -164,7 +170,10 @@ impl Plugin for RenderPlugin {
                 city::CityPlugin,
                 cover::CoverPlugin,
                 dungeons::DungeonsRenderPlugin,
-                gathering::GatheringPlugin,
+                (
+                    gathering::GatheringPlugin,
+                    harvest_label::HarvestLabelPlugin,
+                ),
                 names::NamesPlugin,
                 signals::SignalsPlugin,
                 effects::EffectsPlugin,

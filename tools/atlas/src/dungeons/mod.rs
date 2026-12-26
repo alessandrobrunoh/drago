@@ -4,6 +4,7 @@
 pub mod dead_dragon;
 pub mod lighthouse;
 pub mod masquerade;
+pub mod passages;
 
 use crate::{Painter, characters::Pose, paint::Canvas};
 
@@ -22,6 +23,8 @@ pub struct Look {
     /// 0 the portal in the open world, 1 the way back. Both of eight frames that
     /// go round.
     portal: Painter,
+    /// What the ways between its floors are made of.
+    ways: passages::Style,
     boss: Option<Boss>,
 }
 
@@ -59,6 +62,12 @@ pub fn prop(c: &mut Canvas, row: usize, v: usize) {
 
 pub fn portal(c: &mut Canvas, row: usize, frame: usize) {
     (LOOKS[row / 2].portal)(c, row % 2, frame);
+}
+
+/// For each dungeon its ways, each one closed and then open.
+pub fn passage(c: &mut Canvas, row: usize, frame: usize) {
+    let look = &LOOKS[row / passages::ROWS];
+    passages::paint(c, &look.ways, row % passages::ROWS, frame);
 }
 
 pub fn bosses() -> impl Iterator<Item = &'static Boss> {

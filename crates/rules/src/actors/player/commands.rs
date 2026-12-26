@@ -18,17 +18,20 @@ use crate::{
         mana::Mana,
         shove::Shove,
     },
-    config::CAST_BUFFER,
+    config::{CAST_BUFFER, WALK_AWAY},
     dungeons::{Arriving, Using, doors::explore},
     gathering::Gathering,
+    gold::{Gold, GoldReason, Ledger},
     items::{
         chest::{AtChest, Chest, DungeonChest},
         crafting::{AtCrafter, craft},
         inventory::{Inventory, Signature},
+        sack::{AtSack, SackContent, Taking},
         vault::AtVault,
     },
     mounts::{Calling, Riding},
     net::Controller,
+    social::tell,
     world::grid::Map,
 };
 
@@ -46,7 +49,7 @@ type Commanded<'w, 's> = Query<
         &'static mut Mover,
         &'static mut Order,
         &'static mut Queue,
-        &'static mut Inventory,
+        (&'static mut Inventory, &'static mut Gold),
         &'static Cooldowns,
         &'static Mana,
         (
@@ -58,6 +61,7 @@ type Commanded<'w, 's> = Query<
             Option<&'static AtChest>,
             Has<AtVault>,
             Option<&'static AtCrafter>,
+            Option<&'static AtSack>,
         ),
         (Has<Dead>, Option<&'static Arriving>),
         Has<InCombat>,
@@ -76,6 +80,8 @@ pub(crate) fn handle_commands(
     spells: Query<(Entity, &ActiveSpell)>,
     mut chest: ResMut<Chest>,
     mut dungeon_chests: Query<(&Position, &mut DungeonChest)>,
+    mut sacks: Query<(&Position, &mut SackContent)>,
+    mut ledger: ResMut<Ledger>,
 ) {
     if inbox.is_empty() {
         return;
@@ -120,11 +126,11 @@ pub(crate) fn handle_commands(
             mut mover,
             mut order,
             mut queue,
-            mut inventory,
+            (mut inventory, mut gold),
             cooldowns,
             mana,
             (casting, channel, shove),
-            (at_chest, is_at_vault, at_crafter),
+            (at_chest, is_at_vault, at_crafter, at_sack),
             (is_dead, arriving),
             is_fighting,
             is_riding,
@@ -139,8 +145,9 @@ pub(crate) fn handle_commands(
         }
         let casting = casting.filter(|_| !cancelled.contains(&entity));
         let channel = channel.filter(|_| !cancelled.contains(&entity));
-        let still = casting.is_some_and(|cast| cast.spell.def().walk() == Walk::Still)
-            || channel.is_some_and(|cast| cast.spell.def().walk() == Walk::Still);
+        let still = casting
+            .is_some_and(|cast| cast.spell.runic_def(cast.rune).walk() == Walk::Still)
+            || channel.is_some_and(|cast| cast.spell.runic_def(cast.rune).walk() == Walk::Still);
         match command.message {
             // Changing weapon would be another way to change spells.
             message if is_fighting && message.changes_equipment() => {}
@@ -177,7 +184,6 @@ pub(crate) fn handle_commands(
             message @ (PlayerCommand::SocketRune { .. } | PlayerCommand::ReplaceRune { .. }) => {
                 super::runic::handle_command(&mut inventory, message, at_crafter);
             }
-            PlayerCommand::Inspect(_) => {}
             PlayerCommand::CloseChest => {
                 commands.entity(entity).remove::<AtChest>();
             }
@@ -193,6 +199,9 @@ pub(crate) fn handle_commands(
             }
             PlayerCommand::CloseCrafter => {
                 commands.entity(entity).remove::<AtCrafter>();
+            }
+            PlayerCommand::CloseSack => {
+                commands.entity(entity).remove::<AtSack>();
             }
             // A bag that did not change is neither sent nor saved.
             PlayerCommand::Discard { place, item } => {
@@ -272,8 +281,39 @@ pub(crate) fn handle_commands(
                 queue.walk = None;
                 order.set_if_neq(Order::Use(fixture));
             }
-            PlayerCommand::PickUp(item) => {
-                order.set_if_neq(Order::PickUp(item));
+            PlayerCommand::OpenSack(sack) => {
+                queue.walk = None;
+                order.set_if_neq(Order::OpenSack(sack));
+            }
+            // In the order they arrive: who comes first, takes.
+            PlayerCommand::Take(what) => {
+                let near = at_sack
+                    .and_then(|open| sacks.get_mut(open.sack).ok())
+                    .filter(|(place, _)| position.0.distance(place.0) <= WALK_AWAY);
+                let Some((_, mut content)) = near else {
+                    continue;
+                };
+                let numbers = match what {
+                    Taking::Item(number) => vec![number],
+                    Taking::Gold => Vec::new(),
+                    Taking::All => content.numbers(),
+                };
+                if !matches!(what, Taking::Item(_)) && content.gold() > 0 {
+                    content.give_gold(&mut gold);
+                }
+                for number in numbers {
+                    match content.find(number) {
+                        // What does not fit stays there, and nothing changes.
+                        Some(item) if inventory.has_room(item) => {
+                            content.give(number, player.id, &mut inventory);
+                        }
+                        Some(_) => {}
+                        None if content.was_taken_by(number, player.id) => {}
+                        None => commands.queue(move |world: &mut World| {
+                            tell(world, entity, "Già preso da qualcun altro");
+                        }),
+                    }
+                }
             }
             PlayerCommand::Talk(npc) => {
                 queue.walk = None;
@@ -283,14 +323,21 @@ pub(crate) fn handle_commands(
                 // The name is the one the server knows: nobody signs for others.
                 let signature = Signature::new(&player.name);
                 if let Some(AtCrafter(crafter)) = at_crafter
-                    && let Ok(after) = craft(&inventory, item, *crafter, signature)
+                    && let Ok((after, left)) = craft(&inventory, *gold, item, *crafter, signature)
                 {
                     *inventory = after;
+                    let paid = gold.0 - left.0;
+                    if paid > 0 {
+                        *gold = left;
+                        ledger.count(GoldReason::Shops, paid);
+                    }
                 }
             }
-            PlayerCommand::Explore(dungeon) => {
+            PlayerCommand::Explore(dungeon, level) => {
                 if at_crafter.is_some_and(|at| at.0.def().opens_dungeons) {
-                    commands.queue(move |world: &mut World| explore(world, entity, dungeon));
+                    commands.queue(move |world: &mut World| {
+                        explore(world, entity, dungeon, level);
+                    });
                 }
             }
             PlayerCommand::Gather(at) => {

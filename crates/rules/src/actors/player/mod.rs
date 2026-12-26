@@ -25,9 +25,11 @@ use crate::{
     },
     config::MAP_SIZE,
     dungeons::DungeonId,
+    gold::Gold,
     items::{
-        catalog::{ItemId, NpcId, Rune, Slot},
-        inventory::{Held, Inventory, Place},
+        catalog::{ItemId, NpcId},
+        inventory::{Held, Inventory, Place, Worn},
+        sack::Taking,
     },
     mounts::Wounds,
     net::Controller,
@@ -68,7 +70,11 @@ pub enum PlayerCommand {
     CloseVault,
     /// Moves the materials of the bag to the open vault.
     DepositMaterials,
-    PickUp(#[entities] Entity),
+    /// Walks to a sack on the ground and opens it.
+    OpenSack(#[entities] Entity),
+    CloseSack,
+    /// Takes something from the open sack.
+    Take(Taking),
     MoveItem {
         from: Place,
         to: Place,
@@ -86,8 +92,8 @@ pub enum PlayerCommand {
     CloseCrafter,
     /// Asks the crafter of the open window for an item, of this very tier.
     Craft(ItemId),
-    /// Asks the guide of the open window for a dungeon.
-    Explore(DungeonId),
+    /// Asks the guide of the open window for a floor of a dungeon, from zero.
+    Explore(DungeonId, u8),
     /// Walks to a tree or a rock and gathers from it.
     Gather(IVec2),
     /// Destroys the item in a place, if it is still this one.
@@ -105,8 +111,6 @@ pub enum PlayerCommand {
         weapon: Place,
         rune: Place,
     },
-    /// Requests the public equipment and spell loadout of a visible player.
-    Inspect(#[entities] Entity),
 }
 
 impl PlayerCommand {
@@ -121,23 +125,6 @@ impl PlayerCommand {
             _ => false,
         }
     }
-}
-
-/// One equipped item and only the spells it provides.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct InspectedItem {
-    pub slot: Slot,
-    pub item: ItemId,
-    pub rune: Option<Rune>,
-    pub spells: Vec<SpellId>,
-}
-
-/// Public response to [`PlayerCommand::Inspect`].
-#[derive(Message, Clone, Debug, MapEntities, Serialize, Deserialize)]
-pub struct PublicInspection {
-    #[entities]
-    pub target: Entity,
-    pub equipment: Vec<InspectedItem>,
 }
 
 /// Something to do after walking close enough. Its player sees it too, to draw
@@ -159,7 +146,7 @@ pub enum Order {
     /// See [`crate::dungeons::Fixture`].
     Use(#[entities] Entity),
     OpenVault,
-    PickUp(#[entities] Entity),
+    OpenSack(#[entities] Entity),
     Talk(NpcId),
     /// The tile of a tree or of a rock.
     Gather(IVec2),
@@ -187,6 +174,7 @@ pub struct NewPlayer {
     /// Full health when missing.
     pub health: Option<f32>,
     pub inventory: Inventory,
+    pub gold: Gold,
 }
 
 impl NewPlayer {
@@ -203,7 +191,9 @@ impl NewPlayer {
             self.player,
             self.controller,
             Held(self.inventory.weapon()),
+            Worn::from(&self.inventory),
             self.inventory,
+            self.gold,
             Order::None,
             Queue::default(),
             Assailants::default(),
@@ -221,6 +211,7 @@ pub(crate) fn spawn_solo(mut commands: Commands, map: Res<Map>) {
         position: map.start,
         health: None,
         inventory: Inventory::default(),
+        gold: Gold::default(),
     };
     commands.spawn(player.into_bundle());
 }

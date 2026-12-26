@@ -19,8 +19,10 @@ use crate::{
         status::Statuses,
     },
     config::{DRAGON_DEATH, DRAGON_PAUSE, DRAGON_RESPAWN, DRAGON_WARNING},
+    gold::Ledger,
+    items::{drops::sack_of, sack::Fallen},
     state::AppState,
-    world::grid::Map,
+    world::{grid::Map, random::Rng},
 };
 
 /// Spells below half health. Above it, those in [`ActorKind::def`].
@@ -208,10 +210,19 @@ pub(super) fn update(
     time: Res<Time>,
     map: Res<Map>,
     mut state: ResMut<DragonState>,
-    fallen: Query<Entity, (With<Dragon>, With<Dead>)>,
+    fallen: Query<(Entity, &Position), (With<Dragon>, With<Dead>)>,
+    mut rng: ResMut<Rng>,
+    mut ledger: ResMut<Ledger>,
+    mut sacks: MessageWriter<Fallen>,
 ) {
     if state.phase == DragonPhase::Alive {
-        if !fallen.is_empty() {
+        if let Some((_, position)) = fallen.iter().next() {
+            sacks.write(sack_of(
+                ActorKind::Dragon,
+                position.0,
+                &mut rng,
+                &mut ledger,
+            ));
             *state = DragonState {
                 phase: DragonPhase::Dying,
                 since_death: 0.0,
@@ -230,7 +241,7 @@ pub(super) fn update(
         return;
     }
     if state.phase == DragonPhase::Dying {
-        for entity in &fallen {
+        for (entity, _) in &fallen {
             commands.entity(entity).despawn();
         }
     }

@@ -98,6 +98,10 @@ Una cavalcatura crea a sua volta due rischi, che guidano le regole qui sotto:
 | Lupo di brina | +100% | 150 | - | Lasciato di rado dai nemici piccoli |
 | Cucciolo di Vharok | +50% | 500 | Q, W, E | Di rado nella cassa di Vharok, quella che si apre alla sua morte |
 
+Chi muore fuori da una battaglia perde anche la cavalcatura, come il resto
+dell'equipaggiamento: vedi [loot.md](loot.md). Il cavallo si ricompra in città da
+Tullio, lo stalliere, per 200 Gold.
+
 Le spell del cucciolo sono nuove, con ricariche separate da quelle delle armi:
 
 | Tasto | Nome | Effetto |
@@ -126,7 +130,8 @@ Le spell del cucciolo sono nuove, con ricariche separate da quelle delle armi:
 *   **Animali che seguono o combattono da soli.** Agiscono solo quando il
     giocatore li cavalca.
 *   **Volare.** Il cucciolo cammina, e muri e dislivelli lo fermano come tutti.
-*   **Livelli, cibo, aspetti alternativi e scambio tra giocatori.**
+*   **Livelli, cibo e aspetti alternativi.** Tra giocatori le cavalcature si vendono al
+    [mercato](mercato.md), come gli altri oggetti.
 *   **Spell per cavallo e lupo.** Il sistema le permette, ma per ora non ne hanno.
 *   **Più spazio nella borsa** grazie all'animale.
 
@@ -321,7 +326,7 @@ Quando entra nel cerchio, legge "Smonta per conquistare la torre".
 
 | Cavalcatura | Regola |
 |---|---|
-| Lupo di brina | 1% per ogni nemico piccolo ucciso, oltre al normale 15% di un pezzo di piastre |
+| Lupo di brina | 1% per ogni nemico piccolo ucciso, scritto nella scheda di ciascuno. È nella [sacchetta](loot.md) che lascia |
 | Cucciolo di Vharok | 10% a ogni apertura della cassa, in un posto in più rispetto a lancia e due pezzi |
 
 La cassa resta condivisa: il cucciolo va a chi lo prende per primo.
@@ -487,7 +492,6 @@ separato dall'animale.
 |---|---|
 | `MOUNT_RANGE`, raggio del cerchio | 8 caselle |
 | `REMOUNT_TIME`, chiamata con l'animale nel cerchio | 1 s |
-| `WOLF_CHANCE` | 0,01 |
 | `CUB_CHANCE` | 0,1 |
 
 ### Regole precise

@@ -490,14 +490,26 @@ fn raid(name: &str, build: &'static Build, tier: u8, members: &[ActorKind]) -> f
     left
 }
 
+/// Who has no spell ready, or does not use them: a person is never as quick as
+/// the others here, that begin with everything they have.
+static PLAIN_SWORD: Build = build(ItemId::Sword, LEATHER, &[]);
+static PLAIN_BOW: Build = build(ItemId::Bow, LEATHER, &[]);
+
 #[test]
-fn camps_are_dangerous_for_someone_alone_at_the_start() {
+fn a_goblin_falls_without_spells() {
+    for (name, build) in [("plain sword", &PLAIN_SWORD), ("plain bow", &PLAIN_BOW)] {
+        assert!(raid(name, build, 1, &[ActorKind::Goblin]) > 0.3);
+        assert!(raid(name, build, 3, &[ActorKind::Goblin]) > 0.7);
+        assert!(raid(name, build, 3, &[ActorKind::Goblin; 2]) > 0.1);
+    }
+}
+
+#[test]
+fn the_camps_near_the_arena_need_spells() {
     use ActorKind::{Archer, Goblin, Shaman};
-    let near_the_start = raid("sword", &SWORD, 1, &[Goblin]);
-    assert!(near_the_start > 0.6);
     let near_the_arena = [Goblin, Archer, Shaman, Goblin];
-    assert!(raid("sword", &SWORD, 1, &near_the_arena) < 0.25);
-    assert!(raid("sword", &SWORD, 3, &near_the_arena) > 0.25);
+    assert_eq!(raid("plain sword", &PLAIN_SWORD, 3, &near_the_arena), 0.0);
+    assert!(raid("sword", &SWORD, 1, &near_the_arena) > 0.25);
 }
 
 #[test]

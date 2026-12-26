@@ -14,5 +14,7 @@ use drago_macros::enemy;
     speed = 2.7,
     attack = melee(Physical, 22.0, 1.4),
     spells = [Drain, Grasp],
+    gold = between(5, 10),
+    loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
 )]
 pub struct Leech {}

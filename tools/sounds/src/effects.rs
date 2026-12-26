@@ -490,6 +490,37 @@ pub fn chest_open() -> Clip {
     clip.echo(0.9, 0.5).faded()
 }
 
+/// Cloth that opens, and something moves inside.
+pub fn sack() -> Clip {
+    let mut clip = whoosh(295, 0.2, 700.0, 1900.0, 0.4);
+    clip.add(&crack(296, 620.0, 0.6, 0.03), 0.06, 0.6);
+    clip.add(&thud(180.0, 95.0, 0.03), 0.12, 0.5);
+    clip.faded()
+}
+
+/// A few coins that fall on each other.
+pub fn coins() -> Clip {
+    let mut clip = Clip::silence(0.1);
+    for (at, pitch, gain) in [
+        (0.0, 1.0, 0.8),
+        (0.07, 1.19, 1.0),
+        (0.13, 0.94, 0.7),
+        (0.21, 1.33, 0.6),
+    ] {
+        let coin = ring(
+            &[
+                (2640.0 * pitch, 0.5),
+                (4110.0 * pitch, 0.35),
+                (5870.0 * pitch, 0.2),
+            ],
+            0.05,
+        );
+        clip.add(&coin, at, gain);
+        clip.add(&crack(297, 3200.0, 0.3, 0.004), at, 0.4 * gain);
+    }
+    clip.faded()
+}
+
 pub fn equip() -> Clip {
     let mut clip = crack(291, 900.0, 0.3, 0.02);
     let metal = ring(&[(1870.0, 0.5), (2710.0, 0.35), (4130.0, 0.2)], 0.05);

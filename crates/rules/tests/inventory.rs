@@ -5,13 +5,12 @@ mod common;
 use bevy::prelude::*;
 use common::{Game, START};
 use drago_rules::{
-    actors::{Position, player::PlayerCommand},
+    actors::player::PlayerCommand,
     combat::{cast::Cooldowns, damage::Health, fight::InCombat, spells::SpellId, stats::Sheet},
     config::{BAG_SLOTS, STACK},
     items::{
         catalog::{ItemId, Slot},
         chest::Chest,
-        drops::GroundItem,
         inventory::{Inventory, Item, Place, SpellKey, source_of},
     },
 };
@@ -107,6 +106,36 @@ fn a_full_bag_refuses_items() {
     }
     assert!(!inventory.add(Item::new(ItemId::PlateBoots)));
     assert_eq!(count(&inventory, &Chest::default()), BAG_SLOTS + 5);
+}
+
+#[test]
+fn a_wooden_sword_never_leaves_its_owner() {
+    let sword = Item::new(ItemId::WoodenSword);
+    let mut inventory = Inventory::empty();
+    assert!(inventory.arm() && !inventory.arm());
+    assert_eq!(inventory.weapon(), Some(ItemId::WoodenSword));
+    let mut chest = Chest {
+        is_unlocked: true,
+        ..default()
+    };
+    for to in [Place::Bag(0), Place::Vault(0), Place::Chest(0)] {
+        assert!(!inventory.swap(WEAPON, to, Some(&mut chest)), "{to:?}");
+    }
+    assert!(!inventory.put(Place::Bag(0), sword));
+    assert!(!inventory.discard(WEAPON, ItemId::WoodenSword));
+    assert!(inventory.lose_all().is_empty());
+
+    // Another weapon takes its place, and it is gone.
+    assert!(inventory.add(Item::new(ItemId::Bow)));
+    assert!(!inventory.swap(WEAPON, Place::Bag(0), None));
+    assert!(inventory.swap(Place::Bag(0), WEAPON, None));
+    let left: Vec<_> = inventory.items().collect();
+    assert_eq!(left, [(WEAPON, Item::new(ItemId::Bow))]);
+
+    // A weapon in the bag is enough not to get another one.
+    assert!(inventory.swap(WEAPON, Place::Bag(3), None));
+    assert!(!inventory.arm());
+    assert_eq!(inventory.weapon(), None);
 }
 
 /// Pieces in each pile of wood of the bag.
@@ -299,40 +328,4 @@ fn equipment_changes_health_damage_and_speed() {
     close(game.get::<Health>(player).max, 1310.0);
     close(game.get::<Sheet>(player).0.damage, 1.05);
     assert_eq!(game.health(player), 1180.0, "a new piece does not heal");
-}
-
-#[test]
-fn an_item_on_the_ground_is_reached_and_picked_up() {
-    let mut game = Game::new();
-    let player = game.player();
-    let item = game
-        .app
-        .world_mut()
-        .spawn((
-            GroundItem(Item::new(ItemId::PlateHelmet)),
-            Position(START + Vec2::X * 6.0),
-        ))
-        .id();
-    game.command(PlayerCommand::PickUp(item));
-    game.seconds(2.0);
-    let chest = Chest::default();
-    let picked = game.inventory(player).get(Place::Bag(2), &chest);
-    assert_eq!(picked.map(|item| item.id), Some(ItemId::PlateHelmet));
-    assert!(game.app.world().get_entity(item).is_err());
-}
-
-#[test]
-fn an_item_stays_on_the_ground_when_the_bag_is_full() {
-    let mut game = Game::new();
-    let player = game.player();
-    let mut inventory = game.inventory(player);
-    while inventory.add(Item::new(ItemId::PlateBoots)) {}
-    let item = game
-        .app
-        .world_mut()
-        .spawn((GroundItem(Item::new(ItemId::PlateHelmet)), Position(START)))
-        .id();
-    game.command(PlayerCommand::PickUp(item));
-    game.seconds(0.5);
-    assert!(game.app.world().get_entity(item).is_ok());
 }

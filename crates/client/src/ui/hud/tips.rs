@@ -1,0 +1,87 @@
+//! What a spell of the bar does, with the mouse over it.
+
+use bevy::{prelude::*, ui::UiGlobalTransform, window::PrimaryWindow};
+
+use super::SpellIcon;
+use crate::{
+    input::Pointer,
+    items::inventory::Inventory,
+    keys::Action,
+    mounts::Riding,
+    online::LocalPlayer,
+    render::atlas::Atlas,
+    settings::Settings,
+    ui::{GOLD, TEXT, label, panel, set_text, shown},
+};
+
+const WIDTH: f32 = 340.0;
+/// Right above the bar of the health.
+const BOTTOM: f32 = 118.0;
+
+#[derive(Component)]
+pub(super) struct Tip;
+#[derive(Component)]
+pub(super) struct TipTitle;
+#[derive(Component)]
+pub(super) struct TipText;
+
+pub(super) fn spawn(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
+    hud.spawn((
+        Tip,
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: px(BOTTOM),
+            width: percent(100),
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        Visibility::Hidden,
+        GlobalZIndex(3),
+        Pickable::IGNORE,
+    ))
+    .with_children(|place| {
+        place
+            .spawn((
+                panel(Node {
+                    width: px(WIDTH),
+                    ..default()
+                }),
+                Pickable::IGNORE,
+            ))
+            .with_children(|tip| {
+                tip.spawn((TipTitle, label(atlas, "", 24.0, GOLD)));
+                tip.spawn((TipText, label(atlas, "", 18.0, TEXT)));
+            });
+    });
+}
+
+/// The slots let the clicks through to the world, so nobody tells when the mouse
+/// is over them: here it is compared with their place.
+pub(super) fn update_tip(
+    window: Single<&Window, With<PrimaryWindow>>,
+    pointer: Res<Pointer>,
+    settings: Res<Settings>,
+    player: Single<(&Inventory, Has<Riding>), With<LocalPlayer>>,
+    icons: Query<(&SpellIcon, &ComputedNode, &UiGlobalTransform)>,
+    mut tip: Single<&mut Visibility, With<Tip>>,
+    mut title: Single<&mut Text, With<TipTitle>>,
+    mut text: Single<&mut Text, (With<TipText>, Without<TipTitle>)>,
+) {
+    let (inventory, is_riding) = *player;
+    let mouse = window
+        .physical_cursor_position()
+        .filter(|_| !pointer.is_on_interface);
+    let spell = mouse.and_then(|mouse| {
+        let (icon, ..) = icons
+            .iter()
+            .find(|(_, node, place)| node.contains_point(**place, mouse))?;
+        Some((icon.0, inventory.spell(icon.0, is_riding)?))
+    });
+    tip.set_if_neq(shown(spell.is_some()));
+    if let Some((key, spell)) = spell {
+        let key = settings.keys.label(Action::Spell(key));
+        let def = spell.def();
+        set_text(&mut title, format!("{key}   {}", def.name));
+        set_text(&mut text, def.describe());
+    }
+}

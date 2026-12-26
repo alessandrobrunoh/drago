@@ -116,12 +116,12 @@ fn arrow_rain_stays_put_but_uses_the_casters_current_damage() {
     let enemy = game.dummy(ActorKind::Goblin, START + Vec2::X * 9.0);
     game.cast(caster, SpellId::ArrowRain, START + Vec2::X * 9.0, None);
     game.seconds(0.5);
-    let first = 600.0 - game.health(enemy);
+    let first = game.full_health(enemy) - game.health(enemy);
     assert!(first > 0.0);
     game.place(caster, START + Vec2::Y * 10.0);
     game.cast(caster, SpellId::WarCry, START, None);
     game.seconds(0.4);
-    let second = 600.0 - game.health(enemy) - first;
+    let second = game.full_health(enemy) - game.health(enemy) - first;
     assert!((second - first * 1.25).abs() < 0.01);
 }
 
@@ -221,7 +221,7 @@ fn a_unit_out_of_range_cannot_be_hit() {
     let far = game.dummy(ActorKind::Goblin, START + Vec2::X * 12.0);
     game.cast(player, SpellId::Thrust, START, Some(far));
     game.seconds(1.0);
-    assert_eq!(game.health(far), 600.0);
+    assert_eq!(game.health(far), game.full_health(far));
     assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Thrust));
 }
 
@@ -239,7 +239,7 @@ fn the_player_walks_close_enough_to_cast() {
         },
     });
     game.seconds(3.0);
-    assert!(game.health(far) < 600.0);
+    assert!(game.health(far) < game.full_health(far));
     let walked = game.get::<Position>(player).0.distance(START);
     assert!((9.0..11.0).contains(&walked), "{walked}");
 }
@@ -382,7 +382,7 @@ fn an_attack_order_chases_and_repeats_until_the_enemy_falls() {
     game.command(PlayerCommand::Attack(enemy));
     game.seconds(3.0);
     let first = game.health(enemy);
-    assert!(first < 600.0);
+    assert!(first < game.full_health(enemy));
     // Another spell does not make the character forget its enemy.
     game.command(PlayerCommand::Cast {
         spell: SpellId::Cleave,
@@ -425,7 +425,7 @@ fn the_holy_circle_heals_only_allies() {
     game.cast(player, SpellId::HolyCircle, START + Vec2::X, None);
     game.seconds(6.0);
     assert!(game.health(player) > 500.0);
-    assert_eq!(game.health(enemy), 600.0);
+    assert_eq!(game.health(enemy), game.full_health(enemy));
 }
 
 #[test]

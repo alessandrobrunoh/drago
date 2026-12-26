@@ -22,10 +22,12 @@ use drago_rules::{
         status::{Given, Giver, Statuses},
     },
     config::TICKS_PER_SECOND,
+    gold::Gold,
     items::{
         catalog::{ItemId, Slot},
         inventory::{Inventory, Place},
     },
+    market::MarketCommand,
     net::Controller,
     social::SocialCommand,
     state::AppState,
@@ -134,6 +136,10 @@ impl Game {
         self.get::<Health>(entity).current
     }
 
+    pub fn full_health(&self, entity: Entity) -> f32 {
+        self.get::<Health>(entity).max
+    }
+
     pub fn set_health(&mut self, entity: Entity, value: f32) {
         let mut health = self.app.world_mut().get_mut::<Health>(entity).unwrap();
         health.current = value;
@@ -200,6 +206,7 @@ impl Game {
             position,
             health: None,
             inventory: Inventory::default(),
+            gold: Gold::default(),
         };
         world.spawn(player.into_bundle()).id()
     }
@@ -214,6 +221,14 @@ impl Game {
 
     /// Any player asks something, as if it came from the network.
     pub fn ask(&mut self, player: Entity, message: SocialCommand) {
+        let client_id = self.get::<Controller>(player).0.expect("someone plays");
+        self.app
+            .world_mut()
+            .write_message(FromClient { client_id, message });
+    }
+
+    /// Any player asks something at a market, as if it came from the network.
+    pub fn trade(&mut self, player: Entity, message: MarketCommand) {
         let client_id = self.get::<Controller>(player).0.expect("someone plays");
         self.app
             .world_mut()
@@ -289,7 +304,9 @@ impl Game {
         self.app
             .world_mut()
             .run_system_once(move |mut field: Field| {
-                let strike = field.spell_strike(author, SpellId::Slash, None, 0, 1).unwrap();
+                let strike = field
+                    .spell_strike(author, SpellId::Slash, None, 0, 1)
+                    .unwrap();
                 field.affect(&strike, target, effect);
             })
             .unwrap();

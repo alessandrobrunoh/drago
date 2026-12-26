@@ -73,8 +73,8 @@ le scelte di questo documento:
     ultimi due casi vede prima gittata e area. Se manca il bersaglio, un avviso lo
     dice e la spell non parte.
 *   Le spell su se stessi partono subito e non fermano chi le lancia.
-*   Se il giocatore muore, rinasce al punto di partenza con il suo
-    equipaggiamento, e il drago recupera tutta la vita.
+*   Se il giocatore muore, rinasce al punto di partenza e il drago recupera tutta la
+    vita. Il suo equipaggiamento resta a terra dov'è caduto: vedi [loot.md](loot.md).
 
 ### Nemici e boss
 
@@ -235,8 +235,9 @@ fisso.
 
 *   **Dimensione:** 704x704 caselle. A 4 caselle al secondo servono circa 176
     secondi per andare da un lato all'altro in linea retta. Oltre il bordo la
-    mappa continua fino a 864x864 caselle, vuote tranne l'isola delle battaglie:
-    vedi [multiplayer.md](multiplayer.md).
+    mappa continua fino a 1088x1088 caselle, vuote tranne l'isola delle battaglie
+    e i piani dei dungeon: vedi [multiplayer.md](multiplayer.md) e
+    [dungeon.md](dungeon.md).
 *   **Zone:** quattro aree con colori, vegetazione e nemici propri: prato, bosco,
     rocce e terra bruciata vicino al drago. Servono a rendere riconoscibili
     luoghi creati con le stesse poche immagini.
@@ -275,8 +276,7 @@ tornano al punto di partenza con la vita piena.
 *   **S:** ferma il personaggio e annulla il lancio.
 *   **I:** apre l'inventario.
 *   **Esc:** chiude ciò che è aperto, altrimenti apre le impostazioni.
-*   **Clic sinistro su cassa o oggetto a terra:** il personaggio si avvicina e lo
-    apre o lo raccoglie.
+*   **Clic sinistro su cassa o sacchetta:** il personaggio si avvicina e la apre.
 *   **Clic sinistro su un artigiano, un albero o un masso:** il personaggio si
     avvicina e apre il menu, o comincia a raccogliere.
 
@@ -453,8 +453,8 @@ intrappolato.
 *   I materiali stanno in mucchi, fino a 99 pezzi per spazio.
 *   Togliere o cambiare un pezzo non azzera la ricarica della sua spell.
     Altrimenti basterebbe scambiare due pezzi per lanciare senza attendere.
-*   I pezzi lasciati dai nemici cadono a terra. Se l'inventario è pieno restano
-    lì, e scompaiono quando il loro blocco di mappa viene rimosso.
+*   I nemici lasciano a terra una sacchetta, che dura 3 minuti. Ciò che non entra
+    nell'inventario resta lì: vedi [loot.md](loot.md).
 *   La cassa si chiude quando il drago ricompare. Se è già aperta, resta
     utilizzabile finché il giocatore non chiude la finestra. Alla nuova uccisione
     il contenuto viene sostituito.
@@ -771,8 +771,9 @@ sono le stesse definizioni usate dalla Lancia del drago.
 | Lupo di brina | in sella: velocità +100%, vita 150 | nemici |
 | Cucciolo di Vharok | in sella: velocità +50%, vita 500, tre spell | cassa |
 
-Ogni nemico piccolo lascia un pezzo di piastre casuale nel 15% dei casi e, a parte,
-il lupo nell'1%. La cassa contiene sempre 5 scaglie di drago e due pezzi casuali tra
+La scheda di ogni nemico dice quanti Gold lascia e quali oggetti. Per ora tutti i
+piccoli lasciano un pezzo di piastre casuale nel 15% dei casi e, a parte, il lupo
+nell'1%. La cassa contiene sempre 5 scaglie di drago e due pezzi casuali tra
 i nove di cuoio, di piastre e di stoffa. Nel 10% dei casi c'è anche il cucciolo. Con
 le scaglie si crea la Lancia del drago: vedi [city.md](city.md).
 
@@ -862,7 +863,8 @@ Tutti i file sono da creare.
 | `src/items/catalog.rs` | I 10 oggetti della tabella | Unico file da modificare per ritoccarli |
 | `src/items/inventory.rs` | 24 spazi, equipaggiamento, scelta della spell, ricariche conservate | Regole provabili senza interfaccia |
 | `src/items/chest.rs` | Apertura, riempimento e chiusura della cassa | Segue gli stati del drago |
-| `src/items/drops.rs` | Oggetti a terra e raccolta | Ricompense dei nemici piccoli |
+| `src/items/drops.rs` | Ciò che lascia un nemico, dalla sua scheda | Ricompense dei nemici |
+| `src/items/sack.rs` | Sacchette a terra | Vedi [loot.md](loot.md) |
 
 #### Comandi, disegno e interfaccia
 

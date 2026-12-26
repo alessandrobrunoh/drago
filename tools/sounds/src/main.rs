@@ -56,6 +56,8 @@ const SOUNDS: &[Entry] = &[
     ("dragon_death", effects::dragon_death, 0.95),
     ("player_death", effects::player_death, 0.75),
     ("chest_open", effects::chest_open, 0.75),
+    ("sack", effects::sack, 0.55),
+    ("coins", effects::coins, 0.55),
     ("equip", effects::equip, 0.6),
     ("chop", effects::chop, 0.7),
     ("mine", effects::mine, 0.65),

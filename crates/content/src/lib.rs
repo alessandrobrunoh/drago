@@ -1,5 +1,6 @@
 //! What the game is made of: spells, statuses, items, characters, the people of
-//! the city and the dungeons with their maps.
+//! the city, its markets, the dungeons with their maps and the commands of the
+//! chat.
 //!
 //! Each one is a struct with an attribute that holds its values:
 //!
@@ -25,9 +26,11 @@
 
 pub mod actors;
 pub mod categories;
+pub mod commands;
 pub mod definition;
 pub mod dungeons;
 pub mod items;
+pub mod markets;
 pub mod npcs;
 pub mod prelude;
 pub mod runes;
@@ -52,10 +55,12 @@ pub fn fingerprint() -> u64 {
     let runes = Rune::ALL.map(|id| (id.key(), id.def()));
     let actors = ActorKind::ALL.map(|id| (id.key(), id.def()));
     let npcs = NpcId::ALL.map(|id| (id.key(), id.def()));
+    let markets = MarketId::ALL.map(|id| (id.key(), id.def()));
     let dungeons = DungeonId::ALL.map(|id| (id.key(), id.def()));
     let maps = MapId::ALL.map(|id| (id.key(), id.def()));
+    let commands = CommandId::ALL.map(|id| (id.key(), id.def()));
     let text = format!(
-        "{spells:?}{statuses:?}{items:?}{categories:?}{runes:?}{actors:?}{npcs:?}{dungeons:?}{maps:?}"
+        "{spells:?}{statuses:?}{items:?}{categories:?}{runes:?}{actors:?}{npcs:?}{markets:?}{dungeons:?}{maps:?}{commands:?}"
     );
     // FNV-1a: the same on every system.
     text.bytes().fold(0xCBF2_9CE4_8422_2325, |hash, byte| {

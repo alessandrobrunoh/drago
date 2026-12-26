@@ -9,7 +9,7 @@ use drago_rules::{
         BASE_RADIUS, CHUNK_SIZE, CITY_RADIUS, MAP_SEED, MAP_SIZE, PATH_RADIUS, REACH, TOWER_RADIUS,
         WORLD_SIZE,
     },
-    dungeons::Slot,
+    dungeons::{MAP_SIDE, Slot},
     items::catalog::Source,
     world::{
         city::City,
@@ -58,7 +58,7 @@ fn the_same_seed_gives_the_same_map() {
 
 /// Prints of the open world, on the two sides of the border of the city.
 const OUTSIDE: u64 = 0x1A68_6948_04E6_149B;
-const INSIDE: u64 = 0xA147_C07B_61F9_0C23;
+const INSIDE: u64 = 0x7E18_CAB1_DB00_33F6;
 
 /// Changes completely with any of the values added to it.
 struct Print(u64);
@@ -141,9 +141,34 @@ fn the_open_world_never_changes() {
 }
 
 #[test]
-fn the_map_takes_little_more_than_two_megabytes() {
+fn the_map_takes_less_than_four_megabytes() {
     let memory = MAP.memory();
-    assert!(memory < 2_400_000, "{memory}");
+    assert!(memory < 3_700_000, "{memory}");
+}
+
+#[test]
+fn nobody_sees_a_floor_from_somewhere_else() {
+    /// Players see the chunks up to this one from theirs.
+    const VIEW: i32 = 2;
+    // First and last chunk of each place, on both axes.
+    let chunks = |from: IVec2, side: i32| {
+        let size = CHUNK_SIZE as i32;
+        (from / size, (from + side - 1) / size)
+    };
+    let floors = Slot::all().flat_map(Slot::storeys);
+    let mut places: Vec<_> = floors
+        .map(|storey| chunks(storey.corner(), MAP_SIDE as i32))
+        .collect();
+    places.push(chunks(IVec2::ZERO, WORLD_SIZE as i32));
+    let island = square(MAP_SIZE).filter(|at| is_in_the_sky(tile_center(*at)));
+    let start = island.reduce(IVec2::min).unwrap();
+    places.push(chunks(start, MAP_SIZE as i32 - start.x));
+    for (index, (from, to)) in places.iter().enumerate() {
+        for (other_from, other_to) in &places[..index] {
+            let gap = (*from - *other_to).max(*other_from - *to).max_element();
+            assert!(gap > VIEW, "{from} and {other_from}: {gap} chunks");
+        }
+    }
 }
 
 #[test]

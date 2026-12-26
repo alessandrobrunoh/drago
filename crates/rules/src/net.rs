@@ -1,7 +1,7 @@
 //! What travels between server and clients, and who can see it.
 //!
-//! The server sends the state of the world and clients send [`PlayerCommand`]s
-//! and [`SocialCommand`]s.
+//! The server sends the state of the world and clients send [`PlayerCommand`]s,
+//! [`SocialCommand`]s and [`MarketCommand`]s.
 //! Client and server must register the same things in the same order, so all the
 //! registrations are here.
 //!
@@ -14,13 +14,13 @@ use bevy_replicon::{
     server::{increment_tick, server_tick::ServerTick},
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, time::Duration};
+use std::time::Duration;
 
 use crate::{
     actors::{
         ActorKind, Facing, Faction, Player, Position,
         dragon::{Dragon, DragonState},
-        player::{InspectedItem, Order, PlayerCommand, PublicInspection, Respawning},
+        player::{Order, PlayerCommand, Respawning},
         threat::Prey,
     },
     battle::{self, Battle, Lobby, Queued, Standings, Team},
@@ -36,19 +36,20 @@ use crate::{
     },
     config::STEPS_PER_UPDATE,
     dungeons::{
-        Arriving, Boss, Closing, Dungeon, Fixture, Using, copies, doors,
+        Arriving, Boss, Closing, Dungeon, Fixture, Stragglers, Using, copies, doors,
         lighthouse::{Shade, light::Glowing},
         masquerade::{Gaze, Guise},
     },
     gathering::{self, Deposit, Gathering},
+    gold::Gold,
     items::{
-        catalog::Slot,
         chest::{AtChest, Chest, DungeonChest},
         crafting::AtCrafter,
-        drops::GroundItem,
-        inventory::{Held, Inventory},
+        inventory::{Held, Inventory, Worn},
+        sack::{self, AtSack, Sack},
         vault::AtVault,
     },
+    market::{MarketCommand, MarketNews},
     mounts::{self, Calling, Near, Parked, Riding},
     social::{self, ChatLine, Companions, Invitation, Party, Roster, SocialCommand},
     state::AppState,
@@ -61,7 +62,7 @@ use crate::{
 /// city, who lives in it and where, and the rules of `world/sources.rs` that say
 /// what each tile gives. The maps of the dungeons are content, and compared as
 /// such, but where their copies are is a rule: see `dungeons/slots.rs`.
-pub const PROTOCOL: u64 = 0x0D2A_7006;
+pub const PROTOCOL: u64 = 0x0D2A_700B;
 
 /// Chunks around a player whose content is sent to them. One more than those
 /// that are drawn, so that things exist before they enter the screen.
@@ -76,9 +77,10 @@ pub struct Online;
 #[component(immutable)]
 pub struct Controller(pub Option<ClientId>);
 
-/// Bag, equipment, vault, values, cooldowns and orders of a player are nobody
-/// else's business, and neither is the wait for an animal, the talk with a
-/// crafter or the visit to the vault.
+/// Bag, vault, Gold, values, cooldowns and orders of a player are nobody else's
+/// business, and neither is the wait for an animal, the talk with a crafter, the
+/// visit to the vault or what is in the sack that they opened. What is worn is
+/// told apart, in [`Worn`].
 impl VisibilityFilter for Controller {
     type ClientComponent = AuthorizedClient;
     type Scope = (
@@ -90,6 +92,8 @@ impl VisibilityFilter for Controller {
         Near,
         AtCrafter,
         AtVault,
+        AtSack,
+        Gold,
     );
 
     fn is_visible(&self, client: Entity, _: Option<&Self::ClientComponent>) -> bool {
@@ -186,6 +190,7 @@ impl Plugin for NetPlugin {
             .replicate::<Gathering>()
             .replicate::<Deposit>()
             .replicate::<Held>()
+            .replicate::<Worn>()
             .replicate::<Inventory>()
             .replicate::<Order>()
             .replicate_filtered::<Cooldowns, With<Player>>()
@@ -198,7 +203,9 @@ impl Plugin for NetPlugin {
             .replicate::<Party>()
             .replicate::<Team>()
             .replicate::<Queued>()
-            .replicate_once::<GroundItem>()
+            .replicate_once::<Sack>()
+            .replicate::<AtSack>()
+            .replicate::<Gold>()
             .replicate_once::<ActiveSpell>()
             // The braziers change.
             .replicate::<Fixture>()
@@ -206,6 +213,7 @@ impl Plugin for NetPlugin {
             .replicate::<Using>()
             .replicate::<Arriving>()
             .replicate::<Dungeon>()
+            .replicate::<Stragglers>()
             .replicate::<Closing>()
             .replicate::<DungeonChest>()
             .replicate::<Guise>()
@@ -217,7 +225,6 @@ impl Plugin for NetPlugin {
             .add_mapped_client_message::<PlayerCommand>(Channel::Ordered)
             .add_mapped_server_message::<CombatEvent>(Channel::Ordered)
             .add_server_message::<ArenaNews>(Channel::Ordered)
-            .add_mapped_server_message::<PublicInspection>(Channel::Ordered)
             .add_client_message::<SocialCommand>(Channel::Ordered)
             .add_server_message::<ChatLine>(Channel::Ordered)
             .add_server_message::<Invitation>(Channel::Ordered)
@@ -226,6 +233,8 @@ impl Plugin for NetPlugin {
             .add_server_message::<Battle>(Channel::Ordered)
             .add_server_message::<Standings>(Channel::Ordered)
             .add_server_message::<Lobby>(Channel::Ordered)
+            .add_client_message::<MarketCommand>(Channel::Ordered)
+            .add_server_message::<MarketNews>(Channel::Ordered)
             .add_systems(
                 FixedPostUpdate,
                 increment_tick
@@ -238,7 +247,6 @@ impl Plugin for NetPlugin {
                     place_things,
                     veil_characters.run_if(resource_changed::<ServerTick>),
                     tell_events,
-                    inspect_players,
                     tell_arena,
                     social::tell_roster,
                     battle::tell_battle,
@@ -266,6 +274,7 @@ impl Plugin for NetPlugin {
                     cast::follow_spells,
                     doors::follow_doors,
                     copies::follow_closing,
+                    sack::follow_sacks,
                     follow_clocks,
                 )
                     .chain()
@@ -432,69 +441,6 @@ fn tell_events(
                 });
             }
         }
-    }
-}
-
-/// Sends only equipped items and their selected spells, to a nearby viewer at
-/// most twice per second. Bags, cooldowns and other private state stay private.
-fn inspect_players(
-    mut inbox: MessageReader<FromClient<PlayerCommand>>,
-    players: Query<(Entity, &Controller, &Position, &Inventory), With<Player>>,
-    views: Query<&View>,
-    veils: Query<&Veil>,
-    time: Res<Time>,
-    mut last_request: Local<HashMap<ClientId, f32>>,
-    mut outbox: MessageWriter<ToClients<PublicInspection>>,
-) {
-    let now = time.elapsed_secs();
-    for request in inbox.read() {
-        let PlayerCommand::Inspect(target) = request.message else {
-            continue;
-        };
-        let client_id = request.client_id;
-        let Some(viewer) = client_id.entity() else {
-            continue;
-        };
-        let Ok(view) = views.get(viewer) else {
-            continue;
-        };
-        let Some((_, _, viewer_position, _)) = players
-            .iter()
-            .find(|(_, controller, _, _)| controller.0 == Some(client_id))
-        else {
-            continue;
-        };
-        let Ok((_, _, target_position, inventory)) = players.get(target) else {
-            continue;
-        };
-        if !view.sees(chunk_of(viewer_position.0))
-            || !view.sees(chunk_of(target_position.0))
-            || veils
-                .get(target)
-                .is_ok_and(|veil| !veil.is_visible(viewer, None))
-            || last_request
-                .get(&client_id)
-                .is_some_and(|last| now - *last < 0.5)
-        {
-            continue;
-        }
-        last_request.insert(client_id, now);
-        let equipment = Slot::ALL
-            .into_iter()
-            .filter_map(|slot| {
-                let item = inventory.equipped_item(slot)?;
-                Some(InspectedItem {
-                    slot,
-                    item: item.id,
-                    rune: item.rune,
-                    spells: item.spells().collect(),
-                })
-            })
-            .collect();
-        outbox.write(ToClients {
-            targets: SendTargets::Single(client_id.into()),
-            message: PublicInspection { target, equipment },
-        });
     }
 }
 

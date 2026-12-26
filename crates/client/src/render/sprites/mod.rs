@@ -34,7 +34,7 @@ use animate::{animate, glide_shoves, read_events};
 use attached::{add_details, place_shadows, show_weapon, update_auras, update_bars, update_stars};
 use clips::VIEW;
 use dress::dress_characters;
-use items::{dress_items, float_items, spawn_chest, update_chest};
+use items::{dress_sacks, spawn_chest, update_chest};
 use mounts::{animate_animals, dress_animals, show_sign};
 
 const BAR_WIDTH: f32 = 20.0;
@@ -98,7 +98,7 @@ impl Plugin for SpritesPlugin {
             .add_systems(
                 Update,
                 (
-                    (dress_characters, dress_animals, dress_items, add_details)
+                    (dress_characters, dress_animals, dress_sacks, add_details)
                         .chain()
                         .in_set(DrawSet::Dress),
                     (read_events, glide_shoves.run_if(resource_exists::<Online>))
@@ -115,7 +115,6 @@ impl Plugin for SpritesPlugin {
                         update_stars,
                         update_auras,
                         update_chest,
-                        float_items,
                     )
                         .chain()
                         .in_set(DrawSet::Place)

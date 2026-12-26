@@ -3,13 +3,18 @@
 
 use bevy::prelude::*;
 
-use super::{GOLD, MUTED, SLOT, TEXT, battle::team_color, chat, label, panel, text_button};
+use super::{
+    GOLD, MUTED, SLOT, TEXT, battle::team_color, chat, label, market::MarketWindow, panel,
+    text_button,
+};
 use crate::{
     actors::Player,
     battle::{Battle, Phase, Standing, Standings, Team},
+    keys::Action,
     net::Online,
     online::LocalPlayer,
     render::{DrawSet, atlas::Atlas},
+    settings::Settings,
     social::{Companions, Party, Roster, SocialCommand},
     state::AppState,
 };
@@ -58,8 +63,8 @@ fn forget(
 fn rebuild(
     mut commands: Commands,
     atlas: Res<Atlas>,
-    keys: Res<ButtonInput<KeyCode>>,
-    chat: Res<chat::Chat>,
+    (keys, settings): (Res<ButtonInput<KeyCode>>, Res<Settings>),
+    (chat, market): (Res<chat::Chat>, Res<MarketWindow>),
     battle: Res<Battle>,
     standings: Res<Standings>,
     roster: Res<Roster>,
@@ -70,7 +75,8 @@ fn rebuild(
 ) {
     let (me, is_fighting, has_party) = *player;
     let is_over = is_fighting && matches!(battle.phase, Phase::Over(_));
-    let is_held = keys.pressed(KeyCode::Tab) && chat::is_not_writing(chat);
+    let is_held =
+        keys.pressed(settings.keys.of(Action::People)) && chat::is_not_writing(chat, market);
     let state = (is_held || is_over, is_fighting);
     let is_stale = if is_fighting {
         standings.is_changed()

@@ -9,6 +9,9 @@ publish = false
 bevy.workspace = true
 drago-client.workspace = true
 
+[dev-dependencies]
+bevy_replicon.workspace = true
+
 [features]
 # Faster rebuilds during development. Never enable it for a release build.
 dev = ["bevy/dynamic_linking"]

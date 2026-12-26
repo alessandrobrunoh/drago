@@ -1,4 +1,4 @@
-//! The dragon's chest and the items on the ground.
+//! The dragon's chest and the sacks on the ground.
 
 use bevy::{prelude::*, sprite::Anchor};
 
@@ -7,12 +7,11 @@ use crate::{
     actors::Position,
     items::{
         chest::{AtChest, Chest},
-        drops::GroundItem,
+        sack::Sack,
     },
     render::{
-        Zoom,
-        atlas::{Atlas, Sheet, item_icon, set_frame},
-        frames, snapped, standing,
+        atlas::{Atlas, Sheet, set_frame},
+        frames, standing,
     },
     state::AppState,
     world::grid::Map,
@@ -55,33 +54,22 @@ pub(super) fn update_chest(
     set_frame(&mut sprite, &mut anchor, &frames[index], false);
 }
 
-pub(super) fn dress_items(
+pub(super) fn dress_sacks(
     mut commands: Commands,
     atlas: Res<Atlas>,
     map: Res<Map>,
-    items: Query<(Entity, &GroundItem, &Position), Without<Sprite>>,
+    sacks: Query<(Entity, &Position), (With<Sack>, Without<Sprite>)>,
 ) {
-    for (entity, item, position) in &items {
-        let (sprite, _) = atlas.sprite(Sheet::Effects, item_icon(item.0.id));
+    for (entity, position) in &sacks {
         commands
             .entity(entity)
-            .insert((sprite, Anchor::BOTTOM_CENTER, standing(&map, position.0)))
+            .insert((
+                atlas.sprite(Sheet::Environment, &frames::SACK[0][0]),
+                standing(&map, position.0),
+            ))
             .with_child((
                 Shadow,
                 atlas.sprite(Sheet::Environment, &frames::SHADOW_SMALL[0][0]),
             ));
-    }
-}
-
-pub(super) fn float_items(
-    time: Res<Time>,
-    zoom: Res<Zoom>,
-    map: Res<Map>,
-    mut items: Query<(&Position, &mut Transform), With<GroundItem>>,
-) {
-    let lift = (time.elapsed_secs() * 3.0).sin() * 1.5 + 3.0;
-    for (position, mut transform) in &mut items {
-        let at = snapped(&map, position.0) + Vec2::new(0.0, lift);
-        transform.translation.y = zoom.fit(at).y;
     }
 }

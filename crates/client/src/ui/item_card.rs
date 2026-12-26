@@ -10,6 +10,7 @@ use crate::{
         catalog::{ItemDef, ItemId, Rune, Slot, Source},
         inventory::{Item, SpellKey},
     },
+    keys::{Action, KeyText},
     render::atlas::{Atlas, Sheet, rune_color, rune_icon, spell_icon},
 };
 
@@ -109,6 +110,12 @@ pub fn draw(
                 };
                 card.spawn(label(atlas, format!("Creato da {author}"), 18.0, MUTED));
             }
+            if def.bound {
+                let line = "Resta con te finché non la sostituisci";
+                card.spawn(label(atlas, line, 18.0, MUTED));
+            } else if !def.tradable {
+                card.spawn(label(atlas, "Non si può vendere", 18.0, MUTED));
+            }
             // Tools, materials and the animals that only run have no spells.
             let Some(first) = item.spell(0) else {
                 return;
@@ -156,7 +163,10 @@ pub fn draw(
                             ..default()
                         })
                         .with_children(|row| {
-                            row.spawn(label(atlas, key.label(), 21.0, GOLD));
+                            row.spawn((
+                                KeyText::of(Action::Spell(key)),
+                                label(atlas, key.label(), 21.0, GOLD),
+                            ));
                             for &spell in def.spells[group] {
                                 let chosen = item.spell(group) == Some(spell);
                                 spell_button(

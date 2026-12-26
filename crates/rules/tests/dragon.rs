@@ -21,7 +21,7 @@ use drago_rules::{
     items::{
         catalog::ItemId,
         chest::{AtChest, Chest},
-        inventory::{Item, Place, SpellKey},
+        inventory::{Item, SpellKey},
     },
 };
 
@@ -198,12 +198,10 @@ fn it_cannot_be_hit_from_outside_the_arena() {
 }
 
 #[test]
-fn dying_returns_to_the_start_with_the_same_items() {
+fn dying_returns_to_the_start_without_the_items() {
     let mut game = fight();
     let player = game.player();
     let dragon = game.dragon();
-    let chest = Chest::default();
-    let bow = game.inventory(player).get(Place::Bag(0), &chest);
     game.set_health(dragon, 4000.0);
     game.apply(player, StatusId::Burning.def());
     game.set_health(player, 0.0);
@@ -216,8 +214,12 @@ fn dying_returns_to_the_start_with_the_same_items() {
     assert_eq!(game.get::<Position>(player).0, START);
     assert_eq!(game.get::<Health>(player).fraction(), 1.0);
     assert!(!game.has_status(player, StatusId::Burning.def()));
-    let after = game.inventory(player).get(Place::Bag(0), &chest);
-    assert_eq!(bow, after);
+    let left: Vec<ItemId> = game
+        .inventory(player)
+        .items()
+        .map(|(_, item)| item.id)
+        .collect();
+    assert_eq!(left, [ItemId::WoodenSword]);
 }
 
 #[test]

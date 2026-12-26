@@ -4,7 +4,15 @@
 //!   for each direction. The frames are numbers and ranges, as in `0,14-20`.
 //! * `preview <file.png> icons [text]`: weapons in their three tiers, then spells.
 //!   With a text, only the names that contain it.
-use crate::{Point, arsenal, characters, icons, paint::Canvas, palette::GRASS_MEADOW};
+//! * `preview <file.png> passages`: the ways between the floors, a row for each
+//!   dungeon.
+use crate::{
+    Point, arsenal, characters,
+    dungeons::{self, passages},
+    icons,
+    paint::Canvas,
+    palette::GRASS_MEADOW,
+};
 use image::{Rgba, RgbaImage, imageops};
 use std::error::Error;
 
@@ -19,11 +27,28 @@ pub fn save(args: &[String]) -> Result<(), Box<dyn Error>> {
         [file, "weapon", name, frames] => (file, weapon(name, &numbers(frames)?)?),
         [file, "icons"] => (file, signs("")),
         [file, "icons", text] => (file, signs(text)),
-        _ => return Err("preview <file.png> weapon <name> <frames> | icons [text]".into()),
+        [file, "passages"] => (file, passages()),
+        _ => {
+            let usage = "preview <file.png> weapon <name> <frames> | icons [text] | passages";
+            return Err(usage.into());
+        }
     };
     let (w, h) = (image.width() * SCALE, image.height() * SCALE);
     imageops::resize(&image, w, h, imageops::Nearest).save(file)?;
     Ok(())
+}
+
+fn passages() -> RgbaImage {
+    let size = passages::SIZE;
+    let mut sheet = meadow(size.0 * passages::ROWS as i32, size.1 * 3);
+    for row in 0..dungeons::COUNT * passages::ROWS {
+        let mut c = Canvas::new(size, passages::ANCHOR);
+        dungeons::passage(&mut c, row, 2);
+        let (line, column) = (row / passages::ROWS, row % passages::ROWS);
+        let at = (column as i64 * size.0 as i64, line as i64 * size.1 as i64);
+        imageops::overlay(&mut sheet, &c.image, at.0, at.1);
+    }
+    sheet
 }
 
 fn numbers(text: &str) -> Result<Vec<usize>, Box<dyn Error>> {

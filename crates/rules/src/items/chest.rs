@@ -15,7 +15,10 @@ use crate::{
         Position,
         dragon::{DragonPhase, DragonState},
     },
-    config::{CHEST_SLOTS, CUB_CHANCE, DUNGEON_PIECES, DUNGEON_WOLF, SCALES, WALK_AWAY},
+    config::{
+        CHEST_SLOTS, CUB_CHANCE, DUNGEON_PIECES, DUNGEON_WOLF, SCALES, SMALL_LUCK, SMALL_PIECES,
+        WALK_AWAY,
+    },
     world::{grid::Map, random::Rng},
 };
 
@@ -77,6 +80,16 @@ impl Chest {
         self.items[2] = ItemId::material(source, TIERS).map(|id| Item::stack(id, DUNGEON_PIECES));
         if rng.unit() < DUNGEON_WOLF {
             self.items[3] = Some(Item::new(ItemId::FrostWolf));
+        }
+    }
+
+    /// Some material of the second tier and, with some luck, a piece of it.
+    pub fn fill_a_small_one(&mut self, rng: &mut Rng) {
+        self.items = [None; CHEST_SLOTS];
+        let source = rng.pick(&Source::ALL);
+        self.items[0] = ItemId::material(source, 2).map(|id| Item::stack(id, SMALL_PIECES));
+        if rng.unit() < SMALL_LUCK {
+            self.items[1] = rng.pick(&ItemId::PIECES).tiers().nth(1).map(Item::new);
         }
     }
 }

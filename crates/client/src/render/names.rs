@@ -1,5 +1,5 @@
-//! Names over the heads of the other players, and of who looks like one, and a
-//! mark over the enemies that are after the player.
+//! Names over the heads of the other players, of who looks like one and over the
+//! sacks, and a mark over the enemies that are after the player.
 
 use bevy::prelude::*;
 
@@ -8,28 +8,45 @@ use crate::{
     actors::{ActorKind, Allegiance, Faction, Player, Stance, side_of, threat::Prey},
     combat::{damage::Dead, definition::Side},
     dungeons::masquerade::Guise,
+    items::sack::Sack,
     mounts::Riding,
     online::LocalPlayer,
+    social::Companions,
 };
 
 const SIZE: f32 = 10.0;
+/// A companion is easier to find in a crowd.
+const COMPANION_SIZE: f32 = 13.0;
+/// Pixels from the ground to the name of a sack.
+const SACK_RISE: f32 = 21.0;
 const NEUTRAL: Color = Color::srgb_u8(240, 226, 200);
 const FRIEND: Color = Color::srgb_u8(134, 226, 120);
 const OPPONENT: Color = Color::srgb_u8(255, 128, 112);
 
-/// With the color and the height it was written in.
-#[derive(Component, PartialEq)]
-struct NameTag(Color, f32);
+/// How it was written.
+#[derive(Component, Clone, Copy, PartialEq)]
+struct NameTag {
+    color: Color,
+    rise: f32,
+    size: f32,
+}
 
 /// Over an enemy that attacks this player.
 #[derive(Component)]
 struct Danger;
 
+/// The text over a sack.
+#[derive(Component)]
+struct Named(Entity);
+
 pub struct NamesPlugin;
 
 impl Plugin for NamesPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (write_names, mark_hunters).in_set(DrawSet::Dress));
+        app.add_systems(
+            Update,
+            (write_names, mark_hunters, name_sacks).in_set(DrawSet::Dress),
+        );
     }
 }
 
@@ -46,11 +63,12 @@ pub fn name_color(me: Option<Stance>, other: Stance) -> Color {
 }
 
 /// Names are written again when the zoom changes, to stay sharp, and when
-/// somebody changes side or gets on an animal.
+/// somebody changes side, joins the party or gets on an animal.
 fn write_names(
     mut commands: Commands,
     atlas: Res<Atlas>,
     zoom: Res<Zoom>,
+    companions: Res<Companions>,
     me: Query<Allegiance, With<LocalPlayer>>,
     players: Query<(Entity, &Player, Allegiance, Has<Riding>), Without<LocalPlayer>>,
     guises: Query<(Entity, &Guise), Without<Player>>,
@@ -64,6 +82,14 @@ fn write_names(
         }
     }
     let me = me.single().ok().map(Stance::from);
+    let size_of = |name: &str| {
+        let mut names = companions.0.iter().map(|companion| &companion.name);
+        if names.any(|other| other == name) {
+            COMPANION_SIZE
+        } else {
+            SIZE
+        }
+    };
     let players = players
         .iter()
         .filter(|(_, player, ..)| !player.name.is_empty())
@@ -72,6 +98,7 @@ fn write_names(
                 entity,
                 &player.name,
                 name_color(me, other.into()),
+                size_of(&player.name),
                 is_riding,
             )
         });
@@ -79,11 +106,11 @@ fn write_names(
     // would know.
     let guises = guises
         .iter()
-        .map(|(entity, guise)| (entity, &guise.0, NEUTRAL, false));
-    for (entity, name, color, is_riding) in players.chain(guises) {
+        .map(|(entity, guise)| (entity, &guise.0, NEUTRAL, SIZE, false));
+    for (entity, name, color, size, is_riding) in players.chain(guises) {
         // Over the bars, which are two in the saddle.
         let rise = height(ActorKind::Player, is_riding) + if is_riding { 19.0 } else { 14.0 };
-        let new = NameTag(color, rise);
+        let new = NameTag { color, rise, size };
         let tag = old.iter().find(|(_, owner, _)| owner.parent() == entity);
         if let Some((tag, _, written)) = tag {
             if *written == new && !zoom.is_changed() {
@@ -93,7 +120,7 @@ fn write_names(
         }
         commands
             .entity(entity)
-            .with_child((new, line(&atlas, &zoom, name, color, rise)));
+            .with_child((new, line_of(size, &atlas, &zoom, name, color, rise)));
     }
 }
 
@@ -127,13 +154,44 @@ fn mark_hunters(
     }
 }
 
+/// Who left each sack, written again when the zoom changes.
+fn name_sacks(
+    mut commands: Commands,
+    atlas: Res<Atlas>,
+    zoom: Res<Zoom>,
+    sacks: Query<(Entity, &Sack, Option<&Named>)>,
+) {
+    for (entity, sack, old) in &sacks {
+        if old.is_some() && !zoom.is_changed() {
+            continue;
+        }
+        if let Some(Named(tag)) = old {
+            commands.entity(*tag).despawn();
+        }
+        let text = line(&atlas, &zoom, &sack.name, NEUTRAL, SACK_RISE);
+        let tag = commands.spawn((text, ChildOf(entity))).id();
+        commands.entity(entity).insert(Named(tag));
+    }
+}
+
 /// A line of text over something, sharp at this zoom.
 pub(super) fn line(atlas: &Atlas, zoom: &Zoom, text: &str, color: Color, rise: f32) -> impl Bundle {
+    line_of(SIZE, atlas, zoom, text, color, rise)
+}
+
+fn line_of(
+    size: f32,
+    atlas: &Atlas,
+    zoom: &Zoom,
+    text: &str,
+    color: Color,
+    rise: f32,
+) -> impl Bundle {
     (
         Text2d::new(text),
-        atlas.font(SIZE / zoom.scale),
+        atlas.font(size / zoom.scale),
         TextColor(color),
         Transform::from_xyz(0.0, rise, 0.04).with_scale(Vec3::splat(zoom.scale)),
-        children![atlas.text_shadow(text.to_owned(), SIZE, zoom.scale)],
+        children![atlas.text_shadow(text.to_owned(), size, zoom.scale)],
     )
 }

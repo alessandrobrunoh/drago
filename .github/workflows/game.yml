@@ -1,4 +1,5 @@
-# Builds the game to send to the players. It starts only by hand, from "Actions".
+# Builds the game to send to the players, for Windows and macOS. It starts only
+# by hand, from "Actions".
 name: Gioco per i giocatori
 
 on:
@@ -28,4 +29,21 @@ jobs:
         with:
           name: drago-windows
           path: dist/drago-windows.zip
+          if-no-files-found: error
+
+  # Only for Apple Silicon, like the machine it runs on: Macs with an Intel chip
+  # cannot open it.
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: sh tools/package.sh game "$SERVER"
+        env:
+          SERVER: ${{ inputs.server }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: drago-mac
+          path: dist/drago-mac.zip
           if-no-files-found: error

@@ -5,7 +5,7 @@ use bevy_replicon::prelude::*;
 
 use super::{
     ChatLine, Invitation, Party, Voice,
-    talk::{find, may_talk, members, name, tell, tell_party},
+    talk::{find, members, name, tell, tell_party},
 };
 use crate::{
     config::{INVITATION_TIME, PARTY_SIZE},
@@ -23,9 +23,6 @@ pub(super) struct Invited {
 pub(super) struct LastParty(u32);
 
 pub(super) fn invite(world: &mut World, player: Entity, wanted: &str) {
-    if !may_talk(world, player) {
-        return;
-    }
     // Names are unique without looking at capital letters.
     let lower = wanted.trim().to_lowercase();
     let guest = find(world, |other, controller| {

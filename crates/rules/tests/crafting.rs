@@ -11,6 +11,7 @@ use drago_rules::{
     },
     combat::damage::Dead,
     config::{SCALES, WALK_AWAY},
+    gold::{Gold, GoldReason, Ledger},
     items::{
         catalog::{ItemId, NpcId},
         chest::Chest,
@@ -131,7 +132,7 @@ fn a_full_bag_loses_nothing() {
         inventory
     };
     let helmet = ItemId::PlateHelmet;
-    let refusal = |bag: &Inventory, crafter| craft(bag, helmet, crafter, None).err();
+    let refusal = |bag: &Inventory, crafter| craft(bag, Gold(0), helmet, crafter, None).err();
     // Something is left of both piles.
     let full = with(9, 3);
     assert_eq!(refusal(&full, NpcId::Crafter), Some(Refusal::FullBag));
@@ -166,6 +167,38 @@ fn only_the_free_crafter_gives_the_animals() {
     }
     let cub = owned(&game, anna, ItemId::VharokCub);
     assert_eq!(cub.created_by, None);
+}
+
+#[test]
+fn the_stableman_sells_horses_for_gold() {
+    let (mut game, anna) = customer(NpcId::Stableman, &[]);
+    let spent = |game: &Game| game.resource::<Ledger>().total(GoldReason::Shops);
+    *game.inventory(anna) = Inventory::empty();
+    game.set(anna, Gold(399));
+    assert!(ask(&mut game, anna, ItemId::Horse));
+    assert_eq!(owned(&game, anna, ItemId::Horse).created_by, None);
+    assert_eq!(game.get::<Gold>(anna), Gold(199));
+    assert_eq!(spent(&game), 200, "it left the game");
+    assert!(!ask(&mut game, anna, ItemId::Horse), "one is missing");
+    assert_eq!(game.get::<Gold>(anna), Gold(199));
+
+    // He has nothing else, not even for who has a lot.
+    game.set(anna, Gold(5000));
+    for item in [ItemId::FrostWolf, ItemId::VharokCub, ItemId::Axe] {
+        assert!(!ask(&mut game, anna, item), "{item:?}");
+    }
+
+    // Who has no room for it does not pay.
+    while game.inventory(anna).add(Item::new(ItemId::PlateBoots)) {}
+    assert!(!ask(&mut game, anna, ItemId::Horse));
+    assert_eq!(game.get::<Gold>(anna), Gold(5000));
+    assert_eq!(spent(&game), 200);
+    let refusal =
+        |bag: &Inventory, gold| craft(bag, Gold(gold), ItemId::Horse, NpcId::Stableman, None).err();
+    let full = game.get::<Inventory>(anna);
+    assert_eq!(refusal(&full, 200), Some(Refusal::FullBag));
+    assert_eq!(refusal(&Inventory::empty(), 199), Some(Refusal::NoGold));
+    assert_eq!(refusal(&Inventory::empty(), 200), None);
 }
 
 #[test]
@@ -205,11 +238,13 @@ fn the_signature_stays_when_the_item_changes_hands() {
     let signature = Signature::new("Anna");
     let crafted = craft(
         &Inventory::empty(),
+        Gold(0),
         ItemId::Axe,
         NpcId::FreeCrafter,
         signature,
     );
-    let (mut anna, mut bruno) = (crafted.unwrap(), Inventory::empty());
+    let (mut anna, _) = crafted.unwrap();
+    let mut bruno = Inventory::empty();
     let mut chest = Chest::default();
     let (bag, inside) = (Place::Bag(0), Place::Chest(0));
     assert!(anna.swap(bag, inside, Some(&mut chest)));

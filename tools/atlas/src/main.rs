@@ -59,6 +59,7 @@ fn group(
                             | "BUILDINGS"
                             | "VAULT"
                             | "CHEST"
+                            | "SACK"
                             | "TOWER"
                             | "FLAGS"
                             | "BODIES"
@@ -114,6 +115,7 @@ fn sheets() -> [(&'static str, Vec<Group>); 7] {
         group("BUILDINGS", 3, 1, (176, 160), (88, 116), city::building),
         group("VAULT", 1, 1, (56, 60), (28, 42), city::vault),
         group("CHEST", 1, 5, (48, 48), (24, 35), scenery::chest),
+        group("SACK", 1, 1, (26, 28), (13, 21), scenery::sack),
         // Island in the sky. Towers: of nobody, then of each team.
         group("TOWER", 1, 3, (88, 152), (44, 132), scenery::tower),
         group("FLAGS", 1, 2, (72, 104), (16, 94), scenery::flag),
@@ -165,6 +167,14 @@ fn sheets() -> [(&'static str, Vec<Group>); 7] {
         (64, 104),
         dungeons::portal,
     )];
+    dungeons.push(group(
+        "PASSAGES",
+        dungeons::COUNT * dungeons::passages::ROWS,
+        dungeons::passages::FRAMES,
+        dungeons::passages::SIZE,
+        dungeons::passages::ANCHOR,
+        dungeons::passage,
+    ));
     // How the Faceless steals a face.
     dungeons.push(group(
         "THIEF_MIRROR",
@@ -249,6 +259,7 @@ fn sheets() -> [(&'static str, Vec<Group>); 7] {
                 icons("STATUS_ICONS", icons::STATUSES.len(), icons::status),
                 icons("FOCUS_ICON", 1, icons::focus),
                 icons("RESIST_ICON", 4, icons::resist),
+                icons("GOLD_ICON", 1, icons::gold),
                 icons("ITEM_ICONS", icons::item_names().count(), icons::item),
             ],
         ),
@@ -268,7 +279,9 @@ fn sheets() -> [(&'static str, Vec<Group>); 7] {
             "weapons.png",
             vec![actor(
                 "WEAPONS",
-                characters::weapons().len() * icons::TIERS.len() + characters::TOOLS.len(),
+                characters::weapons().len() * icons::TIERS.len()
+                    + characters::TOOLS.len()
+                    + characters::GIVEN.len(),
                 characters::weapon,
             )],
         ),
@@ -322,6 +335,10 @@ fn lookups() -> String {
             let row = icons::TIERS.len() * weapons.len() + base;
             held.push((format!("{name}{suffix}"), row));
         }
+    }
+    for (base, name) in characters::GIVEN.iter().enumerate() {
+        let row = icons::TIERS.len() * weapons.len() + tools.len() + base;
+        held.push((name.to_string(), row));
     }
     // Those with a group of their own instead of a row.
     let mut giants = vec![("Dragon", "DRAGON")];
@@ -620,12 +637,14 @@ mod tests {
                             | "BUILDINGS"
                             | "VAULT"
                             | "CHEST"
+                            | "SACK"
                             | "TOWER"
                             | "FLAGS"
                             | "CLOUDS"
                             | "DUNGEON_PROPS"
                             | "DUNGEON_WALLS"
                             | "PORTALS"
+                            | "PASSAGES"
                     ) || dungeons::is_boss(group.name);
                     let fits = x > 0 && y > 0 && x + w < image.width() && y + h < image.height();
                     if must_fit && !fits {

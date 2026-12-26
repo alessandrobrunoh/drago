@@ -3,7 +3,8 @@
 use bevy::{input::InputSystems, prelude::*};
 
 use super::{
-    GOLD, MUTED, SLOT, TEXT, chat::is_not_writing, label, panel, scroll, set_text, text_button,
+    GOLD, MUTED, SLOT, TEXT, chat::is_not_writing, gold_text, label, panel, scroll, set_text,
+    text_button,
 };
 use crate::{
     actors::ActorKind,
@@ -12,6 +13,7 @@ use crate::{
         stats::{Sheet, Stat},
         status::Statuses,
     },
+    gold::Gold,
     items::{catalog::Slot, inventory::Inventory},
     mounts::Riding,
     online::LocalPlayer,
@@ -29,6 +31,7 @@ struct WindowFrame;
 
 #[derive(Component)]
 enum Line {
+    Gold,
     Value(Stat),
     Sources(Stat),
 }
@@ -126,6 +129,14 @@ fn display(
                 ))
                 .observe(scroll)
                 .with_children(|list| {
+                    list.spawn((
+                        Line::Gold,
+                        Node {
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                        label(&atlas, "", 21.0, GOLD),
+                    ));
                     for stat in Stat::ALL {
                         list.spawn((
                             Line::Value(stat),
@@ -196,21 +207,30 @@ fn sources(
     parts.join("   ")
 }
 
+type Owner = (
+    Ref<'static, Inventory>,
+    Ref<'static, Sheet>,
+    &'static Statuses,
+    Option<&'static Riding>,
+    Ref<'static, Gold>,
+);
+
 fn update(
     window: Res<StatsWindow>,
-    player: Single<(Ref<Inventory>, Ref<Sheet>, &Statuses, Option<&Riding>), With<LocalPlayer>>,
+    player: Single<Owner, With<LocalPlayer>>,
     mut last: Local<Vec<(&'static str, u8)>>,
     mut lines: Query<(&Line, &mut Text)>,
 ) {
     if !window.is_open {
         return;
     }
-    let (inventory, sheet, statuses, riding) = player.into_inner();
+    let (inventory, sheet, statuses, riding, gold) = player.into_inner();
     // Expiration runs without marking Statuses changed, even online.
     let active = || statuses.iter().map(|s| (s.def.name, s.level()));
     if !window.is_changed()
         && !inventory.is_changed()
         && !sheet.is_changed()
+        && !gold.is_changed()
         && last.iter().copied().eq(active())
     {
         return;
@@ -219,6 +239,7 @@ fn update(
     last.extend(active());
     for (line, mut text) in &mut lines {
         let value = match *line {
+            Line::Gold => gold_text(gold.0),
             Line::Value(stat) => {
                 let value = stat.show(stat.now(&sheet, statuses));
                 format!("{}: {value}", stat.name())

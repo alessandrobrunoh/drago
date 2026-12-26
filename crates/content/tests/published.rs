@@ -2,10 +2,13 @@
 //! does not know, so what is here can grow but never change.
 
 use drago_content::{
-    ActorKind, ItemId, NpcId, SpellId, StatusId,
+    ActorKind, ItemId, MarketId, NpcId, SpellId, StatusId,
     definition::{Slot, Source},
     items::TIERS,
 };
+
+/// Markets in the saved orders.
+const MARKETS: [&str; 2] = ["market", "black_market"];
 
 /// First tier of the items in the saved games, with their place. The other two
 /// tiers have the same key with `_2` and `_3`.
@@ -70,6 +73,9 @@ const RUNIC: [&str; 6] = [
     "runic_rod",
     "runic_crook",
 ];
+
+/// Weapon of who has none: it never gets a second tier.
+const GIVEN: &str = "wooden_sword";
 
 /// Animals in the saved games. They have no tiers.
 const ANIMALS: [&str; 3] = ["horse", "frost_wolf", "vharok_cub"];
@@ -329,6 +335,10 @@ fn published_items_never_change() {
             assert_eq!(item.first_tier().key(), first, "{key}");
         }
     }
+    let given = ItemId::from_key(GIVEN).expect("the wooden sword is gone");
+    assert_eq!(given.def().slot, Some(Slot::Weapon));
+    assert_eq!(given.tiers().count(), 1);
+    assert!(given.def().bound && !given.def().tradable);
     for key in ANIMALS {
         let item = ItemId::from_key(key).unwrap_or_else(|| panic!("{key} is gone"));
         assert_eq!(item.def().slot, Some(Slot::Mount), "{key}");
@@ -339,9 +349,29 @@ fn published_items_never_change() {
     }
     assert_eq!(
         ItemId::ALL.len(),
-        (PUBLISHED.len() + RUNIC.len()) * 3 + ANIMALS.len() + MATERIALS.len(),
+        // And the wooden sword.
+        (PUBLISHED.len() + RUNIC.len()) * 3 + ANIMALS.len() + MATERIALS.len() + 1,
         "add the new items to the list of what is published"
     );
+}
+
+#[test]
+fn published_markets_never_change() {
+    for key in MARKETS {
+        assert!(MarketId::from_key(key).is_some(), "{key} is gone");
+    }
+    assert_eq!(
+        MarketId::ALL.len(),
+        MARKETS.len(),
+        "add the new markets to the list of what is published"
+    );
+    // Without somebody who opens it, nobody could take back what is there.
+    for market in MarketId::ALL {
+        let is_open = NpcId::ALL
+            .into_iter()
+            .any(|npc| npc.def().opens == Some(market));
+        assert!(is_open, "nobody opens {}", market.key());
+    }
 }
 
 #[test]
@@ -450,7 +480,9 @@ fn a_higher_tier_is_the_same_item_but_better() {
 fn every_tier_of_weapons_clothes_and_tools_has_a_recipe() {
     for item in ItemId::ALL {
         // Runic weapons are only given away, to try them.
-        let is_crafted = !matches!(item.def().slot, None | Some(Slot::Mount)) && !item.is_runic();
+        let is_crafted = !item.def().bound
+            && !matches!(item.def().slot, None | Some(Slot::Mount))
+            && !item.is_runic();
         assert_eq!(item.is_craftable(), is_crafted, "{}", item.key());
         for (material, count) in item.recipe() {
             assert!(count > 0, "{}", item.key());
@@ -474,6 +506,15 @@ fn every_tier_of_weapons_clothes_and_tools_has_a_recipe() {
             (ItemId::DarkWood, 4)
         ]
     );
+}
+
+#[test]
+fn the_stableman_sells_only_the_horse() {
+    let sold: Vec<_> = ItemId::made_by(NpcId::Stableman).collect();
+    assert_eq!(sold, [ItemId::Horse]);
+    assert_eq!(NpcId::Stableman.def().price(ItemId::Horse), Some(200));
+    assert_eq!(NpcId::Stableman.def().price(ItemId::FrostWolf), None);
+    assert_eq!(NpcId::Crafter.def().price(ItemId::Horse), None);
 }
 
 #[test]

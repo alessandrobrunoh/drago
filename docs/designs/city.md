@@ -20,6 +20,13 @@ si possono creare:
 Un terzo abitante, **Caronte**, porta subito dentro un dungeon a scelta. Serve solo per
 provarli: vedi [dungeon.md](dungeon.md).
 
+Altri tre abitanti aprono i [mercati](mercato.md), dove i giocatori comprano e vendono tra
+loro: **Ezio** al centro e **Livia** vicino alla porta sud aprono il Mercato, **Corvo**, a
+ovest, il Mercato nero.
+
+Vicino alla porta est **Tullio**, lo stalliere, vende cavalli a 200 Gold: chi muore perde
+anche il proprio. Vedi [loot.md](loot.md).
+
 I materiali si raccolgono da alberi e massi lungo la strada. Ognuno ha un numero
 limitato di pezzi. Alcuni oggetti, gli attrezzi, fanno raccogliere più in fretta un
 determinato materiale.
@@ -145,8 +152,9 @@ artigiani sono due.
 
 ## Non-Goals
 
-*   **Monete, mercato e scambi tra giocatori.** Un giorno gli oggetti si potranno
-    scambiare o perdere alla morte. Qui si prepara solo la firma di chi li ha creati.
+*   **Valuta e mercato.** Sono arrivati dopo, in [loot.md](loot.md) e
+    [mercato.md](mercato.md). Qui si prepara solo la firma di chi ha creato un oggetto.
+*   **Perdere gli oggetti alla morte.** Anche questo è in [loot.md](loot.md).
 *   **Livelli di esperienza** nella raccolta o nella creazione. Conta solo
     l'attrezzo.
 *   **Materiali lavorati in più passaggi**, come legno che diventa assi.
@@ -795,6 +803,8 @@ Tutte le misure sono in caselle, contate dal punto di partenza, che resta dov'è
 | Porte | Tre, larghe 5: a est sul sentiero, a nord e a sud |
 | Artigiano gratuito | (-6, 0), con la sua bottega di 3x3 caselle a (-9, 0) |
 | Artigiano normale | (0, -6), con la sua bottega a (0, -9) |
+| Mercanti | Ezio (-3, 3), Livia (5, 11), Corvo (-11, 5), ognuno con il suo banco |
+| Stalliere | Tullio (11, 4), vicino alla porta est |
 | Due case | (-8, -8) e (8, -8), 3x3 caselle |
 | Punti di raccolta | 5 per materiale tra 16,5 e 19, a est, fuori dal sentiero |
 

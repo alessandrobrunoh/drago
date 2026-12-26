@@ -5,7 +5,7 @@ use bevy::{platform::collections::HashSet, prelude::*};
 use drago_content::DungeonId;
 use serde::{Deserialize, Serialize};
 
-use super::{Slot, copies};
+use super::{Slot, Storey, Way, copies, floors};
 use crate::{
     actors::{Mover, Position, player::Order},
     battle::{Queued, Team, halt},
@@ -16,10 +16,13 @@ use crate::{
         shove::Shove,
         status::Statuses,
     },
-    config::{LIGHT_TIME, LOADING_TIME, PORTAL_TIME, SHELTER_TIME, SNUFF_TIME},
-    items::chest::{AtChest, DungeonChest},
+    config::{LIGHT_TIME, LOADING_TIME, PORTAL_TIME, SHELTER_TIME, SNUFF_TIME, STAIRS_TIME},
+    items::{
+        chest::{AtChest, DungeonChest},
+        sack::AtSack,
+    },
     mounts::{Calling, Riding},
-    social::tell,
+    social::{Party, tell},
     world::grid::Map,
 };
 
@@ -30,8 +33,17 @@ pub enum Fixture {
     Portal(Slot),
     /// Leads out of it, to where each one came from.
     Exit(Slot),
+    /// Leads to another place of the same copy: see [`floors`].
+    Passage {
+        /// For its look.
+        dungeon: DungeonId,
+        way: Way,
+        is_open: bool,
+    },
     /// Opens for everybody when the boss falls.
     Chest,
+    /// Opens when the enemies around it are dead, and holds little.
+    SmallChest,
     /// Gives light, and whoever uses it changes its state: see
     /// [`super::lighthouse`].
     Brazier { is_lit: bool },
@@ -42,7 +54,8 @@ impl Fixture {
     pub fn time(self) -> f32 {
         match self {
             Self::Portal(_) | Self::Exit(_) => PORTAL_TIME,
-            Self::Chest => 0.0,
+            Self::Passage { .. } => STAIRS_TIME,
+            Self::Chest | Self::SmallChest => 0.0,
             Self::Brazier { is_lit: false } => LIGHT_TIME,
             Self::Brazier { is_lit: true } => SNUFF_TIME,
         }
@@ -50,7 +63,7 @@ impl Fixture {
 
     /// Whether it leads somewhere else: not a way out of a fight.
     pub fn is_passage(self) -> bool {
-        matches!(self, Self::Portal(_) | Self::Exit(_))
+        matches!(self, Self::Portal(_) | Self::Exit(_) | Self::Passage { .. })
     }
 }
 
@@ -104,13 +117,13 @@ pub struct Inside {
 /// to look around, in which nobody can hurt them.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Arriving {
-    /// The copy, or the open world when missing.
-    pub place: Option<Slot>,
+    /// The floor of a copy, or the open world when missing.
+    pub place: Option<Storey>,
     elapsed: f32,
 }
 
 impl Arriving {
-    fn at(place: Option<Slot>) -> Self {
+    fn at(place: Option<Storey>) -> Self {
         Self {
             place,
             elapsed: 0.0,
@@ -219,51 +232,83 @@ pub(super) fn go_through(
         };
         match *fixture {
             Fixture::Portal(slot) => commands.queue(move |world: &mut World| {
-                enter(world, by, slot);
+                enter(world, by, slot.first());
             }),
             Fixture::Exit(_) => commands.queue(move |world: &mut World| bring_back(world, by)),
-            Fixture::Chest => {
+            Fixture::Chest | Fixture::SmallChest => {
                 if chest.is_some_and(|chest| chest.0.is_unlocked) {
-                    commands.entity(by).insert(AtChest(position.0));
+                    commands
+                        .entity(by)
+                        .insert(AtChest(position.0))
+                        .remove::<AtSack>();
                 }
             }
-            // Its dungeon takes care of it.
-            Fixture::Brazier { .. } => {}
+            // The floors, or their dungeon, take care of them.
+            Fixture::Passage { .. } | Fixture::Brazier { .. } => {}
         }
     }
 }
 
-fn enter(world: &mut World, player: Entity, slot: Slot) {
+fn enter(world: &mut World, player: Entity, storey: Storey) {
     let Some(from) = world.get::<Position>(player).copied() else {
         return;
     };
     if world.get::<Dead>(player).is_some() || world.get::<Team>(player).is_some() {
         return;
     }
-    if !copies::admit(world, slot) {
+    if !copies::admit(world, storey.slot, storey.level) {
         tell(world, player, "Il portale si è appena chiuso");
         return;
     }
     world.entity_mut(player).insert(Inside {
-        slot,
+        slot: storey.slot,
         way_back: from.0,
     });
-    carry(world, player, slot.layout().arrival, Some(slot));
+    carry(world, player, storey.layout().arrival, Some(storey));
 }
 
-/// Straight into a dungeon, without a portal: the guide of the city does it.
-pub(crate) fn explore(world: &mut World, player: Entity, dungeon: DungeonId) {
-    if world.get::<Inside>(player).is_some() || world.get::<Queued>(player).is_some() {
+/// Straight to a floor of a dungeon, without a portal: the guide of the city does
+/// it. Whoever is in a party finds the others, everybody else is alone.
+pub(crate) fn explore(world: &mut World, player: Entity, dungeon: DungeonId, level: u8) {
+    // The number comes from a client.
+    if !floors::has_floor(dungeon, level)
+        || world.get::<Inside>(player).is_some()
+        || world.get::<Queued>(player).is_some()
+    {
         return;
     }
-    match copies::prepare(world, dungeon) {
-        Some(slot) => enter(world, player, slot),
+    let storey = match copy_of_the_party(world, player, dungeon) {
+        // Not beyond the others: the floors in between are full of enemies.
+        Some(slot) => slot.storey(level.min(copies::reached(world, slot))),
+        None => copies::prepare(world, dungeon).and_then(|slot| slot.storey(level)),
+    };
+    match storey {
+        Some(storey) => enter(world, player, storey),
         None => tell(
             world,
             player,
             "Tutte le copie di questo dungeon sono occupate: riprova tra poco",
         ),
     }
+}
+
+/// The copy of a dungeon where the party of a player already is. It takes nobody
+/// else once its portal is gone, as for who comes from the open world.
+fn copy_of_the_party(world: &mut World, player: Entity, dungeon: DungeonId) -> Option<Slot> {
+    let party = *world.get::<Party>(player)?;
+    let mut fixtures = world.query::<&Fixture>();
+    let open: Vec<Slot> = fixtures
+        .iter(world)
+        .filter_map(|fixture| match fixture {
+            Fixture::Portal(slot) if slot.dungeon() == dungeon => Some(*slot),
+            _ => None,
+        })
+        .collect();
+    let mut people = world.query::<(&Party, &Inside)>();
+    people
+        .iter(world)
+        .find(|(other, inside)| **other == party && open.contains(&inside.slot))
+        .map(|(_, inside)| inside.slot)
 }
 
 /// Takes a player out of a copy.
@@ -279,7 +324,7 @@ pub(super) fn bring_back(world: &mut World, player: Entity) {
 }
 
 /// Health, mana and spells stay as they are.
-fn carry(world: &mut World, player: Entity, to: Vec2, place: Option<Slot>) {
+pub(super) fn carry(world: &mut World, player: Entity, to: Vec2, place: Option<Storey>) {
     halt(world, player);
     world
         .entity_mut(player)

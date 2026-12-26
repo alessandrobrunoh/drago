@@ -57,7 +57,7 @@ impl ItemId {
         while index < Self::ALL.len() {
             let item = Self::ALL[index];
             if let (Some(own), Some(level)) = (item.def().source, item.def().tier)
-                && own == source
+                && own as u16 == source as u16
                 && level == tier
             {
                 return Some(item);
@@ -73,10 +73,13 @@ impl ItemId {
     }
 
     /// Whether this crafter can make it. Who asks for nothing gives the animals
-    /// too, to try them: they have no recipe.
+    /// too, to try them: they have no recipe. Who sells has only what it sells.
     pub fn is_made_by(self, crafter: NpcId) -> bool {
         let crafter = crafter.def();
-        !crafter.opens_dungeons
+        if !crafter.sells.is_empty() {
+            return crafter.price(self).is_some();
+        }
+        crafter.is_crafter()
             && (self.is_craftable() || (crafter.is_free && self.def().mount.is_some()))
     }
 
@@ -114,7 +117,7 @@ const _: () = {
         let mut place = 0;
         while place < item.def().recipe.len() {
             if let Need::Exact(other) = item.def().recipe[place].need {
-                assert!(other != item, "an item asks for itself");
+                assert!(other as u16 != item as u16, "an item asks for itself");
                 assert!(other.def().stacks(), "a recipe can ask only for materials");
             }
             place += 1;
@@ -125,6 +128,22 @@ const _: () = {
         gathered == Source::ALL.len() * TIERS as usize,
         "one material for each source and tier"
     );
+    let mut npc = 0;
+    while npc < NpcId::ALL.len() {
+        let sells = NpcId::ALL[npc].def().sells;
+        let mut place = 0;
+        while place < sells.len() {
+            let item = sells[place].0.def();
+            assert!(!item.bound, "nobody sells what is `bound`");
+            assert!(!item.stacks(), "nobody sells materials at a fixed price");
+            assert!(
+                item.like.is_none(),
+                "only the first tier can be sold at a fixed price"
+            );
+            place += 1;
+        }
+        npc += 1;
+    }
     let mut source = 0;
     while source < Source::ALL.len() {
         let mut tier = 1;

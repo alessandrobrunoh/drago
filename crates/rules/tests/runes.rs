@@ -3,6 +3,7 @@ mod common;
 use common::Game;
 use drago_rules::{
     actors::player::PlayerCommand,
+    gold::Gold,
     items::{
         catalog::{ItemId, NpcId, Rune, Slot},
         crafting::{AtCrafter, Refusal, craft},
@@ -81,7 +82,13 @@ fn oreste_provides_trial_runes_and_weapons_only_in_debug_builds() {
         .filter(|item| item.is_runic())
         .chain([Rune::Fire.item(), Rune::Stone.item(), Rune::Holy.item()]);
     for item in items {
-        let result = craft(&Inventory::empty(), item, NpcId::FreeCrafter, None);
+        let result = craft(
+            &Inventory::empty(),
+            Gold::default(),
+            item,
+            NpcId::FreeCrafter,
+            None,
+        );
         if cfg!(debug_assertions) {
             assert!(result.is_ok(), "{item:?}");
         } else {

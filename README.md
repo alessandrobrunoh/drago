@@ -102,17 +102,20 @@ il repository, se è privato.
 
 Se il package su GitHub Packages è privato, lo stesso accesso a `ghcr.io` serve
 anche al server Komodo per scaricarlo.
+
 ## Mandare il gioco agli altri
 
 Il gioco preparato così conosce già l'indirizzo del server. Chi lo riceve apre lo
 zip, avvia il programma, preme "Online" e crea il personaggio.
 
 *   **Mac con Apple Silicon:** su un Mac, `tools/package.sh game
-    https://gioco.example.it` crea `dist/drago-mac.zip`.
+    https://gioco.example.it` crea `dist/drago-mac.zip`. Sui Mac con processore
+    Intel non si apre.
 *   **Windows:** con Rust installato, in Git Bash, `tools/package.sh game
-    https://gioco.example.it` crea `dist/drago-windows.zip`. Oppure su GitHub,
-    in "Actions", avvia "Gioco per i giocatori" e scrivi l'indirizzo: alla fine
-    scarica `drago-windows`. Il file deve prima essere nel ramo principale.
+    https://gioco.example.it` crea `dist/drago-windows.zip`.
+*   **Tutti e due, da GitHub:** in "Actions" avvia "Gioco per i giocatori" e
+    scrivi l'indirizzo: alla fine scarica `drago-mac` e `drago-windows`. Il file
+    deve prima essere nel ramo principale.
 
 Il programma non è firmato, quindi la prima volta il sistema avvisa. Su Mac: prova
 ad aprirlo, poi Impostazioni di Sistema, Privacy e sicurezza, "Apri comunque". Su
@@ -127,28 +130,52 @@ Windows: "Ulteriori informazioni", poi "Esegui comunque".
 | Clic sinistro su un personaggio | Lo seleziona: volto, nome, vita, mana ed effetti compaiono accanto ai tuoi |
 | Due clic sinistri su un nemico | Lo attacca. Nelle impostazioni ne può bastare uno |
 | Spazio | Attacca il nemico selezionato, o quello più vicino al mouse |
-| Q, W, E | Spell dell'arma |
-| R, D, F | Spell di elmo, armatura e scarpe |
+| Q, W, E | Spell dell'arma. Vanno su chi è selezionato, se il mouse non è su un altro |
+| R, D, F | Spell di elmo, armatura e scarpe. Il mouse sopra un'icona dice che cosa fa la spell |
+| Alt con il tasto di una spell | La lancia subito su se stessi, o ai propri piedi |
+| Y | Ispeziona chi è selezionato, o chi è sotto il mouse: vita, effetti e, per i nemici, difese e spell; per i giocatori, ciò che indossano e le spell scelte. Nei dungeon dice solo vita e arma |
 | A | Chiama la cavalcatura e sale in sella. Premuto di nuovo, scende |
 | Clic sinistro sulla propria cavalcatura a terra | Risale in sella in un secondo, finché si è nel suo cerchio. Un'icona sopra l'animale lo ricorda; è grigia quando non si può salire |
-| Clic sinistro | Apre la cassa, raccoglie un oggetto, lancia la spell in mira |
-| Clic sinistro su un artigiano o sul Deposito | Si avvicina e apre la sua finestra. Vale anche il destro |
+| Clic sinistro | Apre la cassa o una sacchetta, lancia la spell in mira |
+| Clic sinistro su un artigiano, un mercante o sul Deposito | Si avvicina e apre la sua finestra. Vale anche il destro |
 | Clic sinistro su un albero o un masso | Si avvicina e raccoglie, finché ci sono pezzi. Camminare o lanciare una spell interrompe |
+| Mouse fermo su un albero o un masso | Dice che cosa dà, quanti pezzi restano e se manca l'attrezzo |
 | Rotella, o due dita sul trackpad | Avvicina e allontana la telecamera |
 | S | Si ferma e annulla il lancio |
 | I | Inventario |
-| N | Mappa di tutto il mondo. La rotella ingrandisce, trascinando ci si sposta. Finché è aperta spell e attacchi non partono |
-| Invio | Online: apre la chat e manda il messaggio. Con la chat aperta, TAB cambia canale |
+| N | Mappa di tutto il mondo. La rotella ingrandisce, trascinando ci si sposta. Il clic destro mette un segnaposto, che si vede anche sulla mappa piccola finché si arriva; un altro clic lo toglie. Finché è aperta spell e attacchi non partono |
+| Invio | Apre la chat e manda il messaggio. Con la chat aperta, TAB cambia canale. Da soli serve per i comandi |
 | TAB | Online, tenuto premuto: chi sta giocando, o i risultati della battaglia |
 | Esc | Annulla la mira, chiude le finestre, apre le impostazioni, da dove si torna al menu |
 
-Nelle impostazioni si sceglie come partono le spell da mirare: appena si preme il
-tasto, lasciandolo (predefinito) o confermando con un clic. Ci sono anche mira
-assistita, volumi, scossa dello schermo, numeri dei danni e schermo intero.
+Le impostazioni hanno tre schede:
 
-In chat `/invite Nome` invita nel gruppo e `/leave` lo lascia. La finestra del
-gruppo mostra le persone e la loro vita: si trascina dove si vuole e il gioco
-ricorda il posto.
+*   **Gioco:** come partono le spell da mirare, cioè appena si preme il tasto,
+    lasciandolo (predefinito) o confermando con un clic. Poi mira assistita, mira al
+    selezionato e numeri dei danni.
+*   **Tasti:** l'elenco dei comandi. Un clic su un tasto, poi quello nuovo, lo cambia.
+    Se era già usato, le due azioni si scambiano. Esc e Invio sono fissi. I tasti
+    scritti nella tabella sono quelli di partenza.
+*   **Audio e schermo:** volumi, silenzio con un'altra finestra davanti, scossa,
+    schermo intero, fotogrammi al secondo e ping.
+
+Il gioco ricorda le scelte, la distanza della telecamera e il nome dell'ultimo
+accesso online. Mai la password.
+
+In chat `/aiuto` elenca i comandi, `/invite Nome` invita nel gruppo e `/leave` lo
+lascia; le frecce su e giù richiamano i messaggi già scritti. Si invita anche con il
+pulsante che compare accanto a un giocatore selezionato.
+
+Per provare il gioco, `/spawn` riporta alla partenza e `/spawn goblin 3` crea tre
+goblin, che non lasciano oggetti e se ne vanno dopo cinque minuti. Un nome sbagliato
+risponde con l'elenco dei nemici. Da soli funziona sempre; un server lo permette solo
+con `DRAGO_TEST_COMMANDS=1`.
+
+La finestra del gruppo mostra le persone e la loro vita: si trascina dove si vuole e
+il gioco ricorda il posto. Un clic su un nome seleziona quel compagno, un altro lo
+lascia. Una spell per alleati lanciata con il mouse su un nome va a lui. I compagni
+fuori dallo schermo hanno il nome sul bordo entro 30 caselle, quello scelto a
+qualunque distanza.
 
 Il pulsante "Arena", in alto a destra, mette in coda per "Cattura i punti" e apre la
 sala d'attesa: lì si sceglie la squadra e si dice quando si è pronti. Quando lo sono
@@ -169,6 +196,23 @@ Vicino al centro della città c'è il Deposito, una cassa con 48 posti dove ognu
 trova solo i propri oggetti. Ciò che è lì resta anche dopo la morte. Con il clic
 destro un oggetto passa dalla borsa al Deposito e viceversa, e "Deposita materiali"
 svuota la borsa dai materiali.
+
+I nemici lasciano a terra una sacchetta con Gold e oggetti. Resta 3 minuti, e chi
+arriva prima prende: con il clic destro un oggetto alla volta, o tutto insieme con
+"Prendi tutto". I Gold sono la valuta del gioco: un personaggio nuovo ne ha 1000, e
+si leggono nell'inventario.
+
+Chi muore fuori dalla città lascia a terra tutto ciò che porta, cavalcatura compresa, e
+chiunque può prenderlo. Conserva i Gold e ciò che è nel Deposito. Dopo 3 secondi torna in
+città, e se non ha armi riceve una Spada di legno. Tullio, vicino alla porta est, vende
+cavalli a 200 Gold. Nelle battaglie sull'isola non si perde niente.
+
+Online i giocatori comprano e vendono nei due mercati della città. Ezio, al centro, e
+Livia, vicino alla porta sud, aprono il Mercato; Corvo, a ovest, il Mercato nero. Si
+compra e si vende subito al prezzo che c'è, oppure si mette un ordine e si aspetta: vale
+30 giorni, anche mentre non si gioca. Ciò che arriva da un ordine si prende nella scheda
+"Ritiri". Chi vende paga una fee, più bassa lontano dal centro, e la finestra mostra
+sempre quanto riceverà.
 
 Sulle alture si sale dalle scale. Le pareti fermano chi cammina e i colpi
 ravvicinati, non frecce e magie.
@@ -211,7 +255,7 @@ oggetti e raccolta sono in [docs/designs/city.md](docs/designs/city.md).
 |---|---|
 | `apps/client`, `apps/server` | I due programmi: solo l'avvio, più immagini e suoni del gioco |
 | `crates/macros` | Gli attributi `#[item]`, `#[spell]` e gli altri |
-| `crates/content` | Oggetti, ricette, spell, stati, personaggi e artigiani |
+| `crates/content` | Oggetti, ricette, spell, stati, personaggi, artigiani e comandi della chat |
 | `crates/rules` | Le regole, uguali per server e partita in solitaria |
 | `crates/client` | Disegno, interfaccia, suoni, comandi, collegamento al server |
 | `crates/server` | Accessi, personaggi salvati, database |
@@ -226,7 +270,9 @@ oggetti e raccolta sono in [docs/designs/city.md](docs/designs/city.md).
 | `crates/content/src/items` | Gli oggetti, un file ciascuno con i suoi tre tier e la ricetta |
 | `crates/content/src/items/materials` | Ciò che serve per creare |
 | `crates/content/src/items/tools` | Gli attrezzi per raccogliere |
-| `crates/content/src/npcs` | Nome e mestiere degli artigiani |
+| `crates/content/src/npcs` | Nome e mestiere di artigiani, mercanti e stalliere, con i prezzi fissi |
+| `crates/content/src/markets` | I mercati, con le loro fee |
+| `crates/content/src/commands` | I comandi della chat |
 | `crates/content/src/actors` | Statistiche, attacco automatico e spell di giocatore, nemici e drago |
 | `crates/rules/src/config.rs` | Mappa, tempi della ricomparsa, probabilità, limiti, tempi della raccolta, valori delle battaglie |
 | `crates/rules/src/world/city.rs` | Forma della città, posizione di porte, edifici e artigiani |
@@ -269,15 +315,21 @@ gruppo. Con `like` un tier copia dal primo tutto ciò che non scrive.
 
 1.  Crea il file nella cartella giusta e la sua riga `pub mod` nel `mod.rs`
     accanto. Gli attributi sono `#[item]`, `#[material]`, `#[tool]`, `#[spell]`,
-    `#[buff]`, `#[debuff]`, `#[enemy]`, `#[player]` e `#[npc]`.
+    `#[buff]`, `#[debuff]`, `#[enemy]`, `#[player]`, `#[npc]`, `#[market]` e
+    `#[command]`.
 2.  Compila: gli errori dicono che cosa manca, per esempio il suono di una spell
     o un'immagine. Le immagini si aggiungono in `tools/atlas`, con il nome della
     struct.
 3.  Decidi dove compare. Un nemico va nei gruppi di
-    `crates/rules/src/world/generate.rs`; un oggetto in `ItemId::PIECES` o
-    `ItemId::PLATE`, in `crates/content/src/items/mod.rs`. Se ha una ricetta è già
-    nel menu degli artigiani.
+    `crates/rules/src/world/generate.rs`; un oggetto nel `loot` di un nemico, o in
+    `ItemId::PIECES`, in `crates/content/src/items/mod.rs`, per la cassa. Se ha una
+    ricetta è già nel menu degli artigiani.
 4.  Aggiungi la `key` di un oggetto all'elenco di `crates/content/tests/published.rs`.
+
+**Comandi della chat.** Nome, altri nomi e aiuto stanno in `#[command]`, ciò che fa
+il comando nel `match` di `crates/rules/src/social/commands.rs`. Finché manca lì, non
+compila. `/aiuto` lo elenca da solo. Con `is_test = true` serve il permesso del
+server.
 
 **Ricette.** `recipe` si scrive sul primo tier, e `like` la copia sugli altri. `Wood`,
 `Stone` e `Ore` sono legno, pietra e metallo dello stesso tier dell'oggetto; ogni

@@ -107,3 +107,4 @@ pub mod wheel_axe_3;
 pub mod winter_mirror;
 pub mod winter_mirror_2;
 pub mod winter_mirror_3;
+pub mod wooden_sword;
