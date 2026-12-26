@@ -171,6 +171,8 @@ pub const STATUSES: &[Sign] = &[
     ("Cursed", VIOLET, BONE, "...33... .333333. .366663. .6.66.6. .655556. ..5..5.. .22..22. ........"),
     ("Terrified", VIOLET, FROST, "..3333.. .336633. .6.66.6. .666666. .66..66. .65..56. .55..55. .5....5."),
     ("Blinded", BONE, RED, "6......6 .633336. 33622633 3.2662.3 .326623. ..6336.. .6....6. 6......6"),
+    // Armorer.
+    ("Visored", STEEL, GOLD, "...66... ..3663.. .333332. 33333322 3......2 22266222 .2.66.1. ..2211.."),
 ];
 
 /// Ink between the effects doubles as a keyline against the HUD.

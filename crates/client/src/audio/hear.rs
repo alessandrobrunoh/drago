@@ -165,13 +165,27 @@ fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
         SpellId::GreatOak => (Sound::Quake, 0.8, 1.2),
         SpellId::Swarm => (Sound::Whirl, 0.4, 1.45),
         SpellId::FairyRing => (Sound::Holy, 0.75, 1.2),
+        // Armorer.
+        SpellId::Headbutt => (Sound::HeavyHit, 0.85, 1.35),
+        SpellId::LoweredVisor => (Sound::Shield, 0.6, 1.5),
+        SpellId::Rally => (Sound::Rage, 0.95, 0.7),
+        SpellId::Lodestone => (Sound::Chain, 0.85, 0.6),
+        SpellId::PlateBurst => (Sound::Explosion, 0.8, 1.45),
+        SpellId::Bulwark => (Sound::Shield, 0.85, 1.0),
+        SpellId::QuakeLeap => (Sound::Dash, 0.9, 0.65),
+        SpellId::Furrow => (Sound::Quake, 0.7, 1.45),
+        SpellId::Planted => (Sound::Stone, 0.6, 0.75),
     }
 }
 
 fn on_release(spell: SpellId) -> bool {
     // A projectile may miss or hit several times. Walls pulse every 0.1 s.
     let def = spell.def();
-    flight(def).is_some() || def.motion.is_some() || spell == SpellId::FireWall
+    flight(def).is_some()
+        || def.motion.is_some()
+        || spell == SpellId::FireWall
+        // Armorer. The earth is dug once.
+        || spell == SpellId::Furrow
 }
 
 fn attack_sound(look: Look) -> (Sound, f32, f32) {

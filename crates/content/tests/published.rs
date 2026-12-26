@@ -193,6 +193,16 @@ const CHOSEN: [&str; 111] = [
     "great_oak",
     "swarm",
     "fairy_ring",
+    // Armorer.
+    "headbutt",
+    "lowered_visor",
+    "rally",
+    "lodestone",
+    "plate_burst",
+    "bulwark",
+    "quake_leap",
+    "furrow",
+    "planted",
 ];
 
 #[test]

@@ -154,6 +154,13 @@ pub(super) fn strike(body: Body, spell: SpellId) -> Strike {
         (_, SpellId::StagRush) => Strike::new(21..27, 3, 1),
         // Wild.
         (Body::OnFoot, SpellId::TornPage | SpellId::Swarm) => Strike::new(68..75, 4, 1),
+        // Armorer.
+        (_, SpellId::Headbutt) => Strike::new(21..27, 3, 1),
+        (_, SpellId::Rally) => Strike::new(68..75, 4, 1),
+        (_, SpellId::PlateBurst) => Strike::new(14..21, 3, 1),
+        (_, SpellId::Furrow) => Strike::new(49..56, 4, 1),
+        // Raised in flight, down on landing.
+        (_, SpellId::QuakeLeap) => Strike::new(49..56, 1, 1),
         _ => attack(body, spell.def().look),
     }
 }

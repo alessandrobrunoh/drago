@@ -8,7 +8,7 @@ use drago_macros::item;
     health = 115.0,
     physical_defence = 12.0,
     magic_defence = 8.0,
-    spells = [Taunt, BattleRoar, ArcaneShield],
+    spells = [Taunt, BattleRoar, Headbutt, LoweredVisor, Rally],
     recipe = [(Ore, 8), (Wood, 2)],
 )]
 pub struct PlateHelmet {}
