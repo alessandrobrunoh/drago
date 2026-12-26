@@ -153,12 +153,9 @@ artigiani sono due.
 Le ha aperte il controllo di questo documento. Le decide l'autore, prima della fase
 indicata.
 
-1.  **Da dentro la città si può curare chi combatte fuori?** (fase 2) Oggi il testo dice
-    di sì. Chi cura dal confine non può essere colpito. L'alternativa è che cure e
-    potenziamenti lanciati da dentro valgano solo per chi è dentro.
-2.  **I tier di armi e vestiti escono prima di questo lavoro?** (fase 1) Se escono dopo,
+1.  **I tier di armi e vestiti escono prima di questo lavoro?** (fase 1) Se escono dopo,
     i materiali di tier 2 e 3 servono per un po' solo agli attrezzi.
-3.  **Gli oggetti gratuiti si devono riconoscere?** (fase 1) Un segno va scritto dal primo
+2.  **Gli oggetti gratuiti si devono riconoscere?** (fase 1) Un segno va scritto dal primo
     giorno, perché dopo non si ricostruisce. Le alternative: cancellare tutti gli oggetti
     prima di aprire a giocatori veri, oppure lasciarli.
 
@@ -430,7 +427,11 @@ alla porta est. Sostituisce la regola "Non ci sono zone sicure" di
 *   **Chi è dentro non può essere ferito.** Danni ed effetti negativi non si applicano.
 *   **Chi è dentro non può ferire.** Le sue spell partono, ma non fanno nulla agli
     avversari, nemmeno a chi sta fuori. Così si può vedere com'è la spell di un oggetto
-    appena creato. Cure e potenziamenti funzionano (vedi la domanda 1 in Open Questions).
+    appena creato.
+*   **Chi è dentro aiuta solo chi è dentro.** Cure e potenziamenti lanciati dalla città
+    non hanno effetto su chi sta fuori. Altrimenti si potrebbe tenere in vita un compagno
+    che combatte senza poter essere colpiti. Al contrario, chi è fuori può aiutare chi è
+    dentro. Un potenziamento già ricevuto resta anche uscendo.
 *   **Conta dove si trova ognuno quando il colpo arriva**, non quando la spell parte. Chi
     lancia da fuori e poi entra non ferisce più. Chi lancia da dentro e poi esce ferisce
     con i colpi che arrivano dopo l'uscita.
@@ -461,7 +462,7 @@ possono sceglierlo né ferirlo. Il limite: non cammina e non combatte.
 L'artigiano gratuito esiste anche sul server pubblico. Finché c'è, chiunque può avere
 subito ogni oggetto della lista, quindi raccolta, scaglie e drago non servono più per
 ottenerli. Per toglierlo si cancella una riga nella mappa e si cambia `PROTOCOL`, ma gli
-oggetti già creati gratis restano a chi li ha (vedi la domanda 3 in Open Questions).
+oggetti già creati gratis restano a chi li ha (vedi la domanda 2 in Open Questions).
 
 ### Menu dell'artigiano
 
@@ -659,6 +660,14 @@ motivo riportato è lo svantaggio dell'opzione scartata.
 *   **Reason for Rejection**: Rejected by author: chi inizia non avrebbe un posto dove
     fermarsi.
 
+### Città: cure anche verso chi è fuori
+
+*   **Pros**: Una regola in meno. Chi è appena fuori riceve la cura di un amico che è
+    dentro.
+*   **Cons**: Chi cura dal confine aiuta uno scontro e nessuno può colpirlo.
+*   **Reason for Rejection**: Rejected by author: la città non deve dare un vantaggio in
+    uno scontro.
+
 ### Lancia del drago: non si crea, o la crea solo l'artigiano gratuito
 
 *   **Pros**: Nessun materiale nuovo.
@@ -773,7 +782,7 @@ Ogni fase si chiude quando il criterio indicato è soddisfatto.
 
 *   `tier`, `like` e le cifre nelle chiavi servono anche al combattimento. Li scrive chi
     comincia per primo. Se si parte da qui, le armi e i vestiti hanno solo il tier 1, e
-    i materiali di tier 2 e 3 servono solo agli attrezzi (vedi la domanda 2 in Open
+    i materiali di tier 2 e 3 servono solo agli attrezzi (vedi la domanda 1 in Open
     Questions).
 *   `docs/designs/drago.md` e `crates/client/tests/online/crowd.rs` hanno già modifiche di
     un altro lavoro, non ancora salvate in Git. Non vanno perse.
@@ -826,7 +835,7 @@ Ogni fase si chiude quando il criterio indicato è soddisfatto.
 | `crates/rules/src/actors/player/commands.rs` | Modificare | Controlla e obbedisce ai comandi nuovi. |
 | `crates/rules/src/actors/player/orders.rs` | Modificare | Cammina fino all'artigiano o al punto, poi mette `AtCrafter` o `Gathering`. Se il punto non si raggiunge, l'ordine cade come già per la cassa. |
 | `crates/rules/src/actors/mod.rs` | Modificare | `Stance`, che dice da che parte sta un personaggio, riceve una funzione che dice se è un giocatore. La fazione c'è già. Serve a `run.rs`. |
-| `crates/rules/src/combat/cast/run.rs` | Modificare | Le spell di un giocatore protetto non fanno nulla agli avversari. Oggi vale solo in battaglia. Il drago protetto resta com'è. |
+| `crates/rules/src/combat/cast/run.rs` | Modificare | Le spell di un giocatore protetto non fanno nulla agli avversari. Oggi vale solo in battaglia. Fuori dalle battaglie non fanno nulla nemmeno agli alleati che non sono protetti. Nelle basi le cure restano come oggi. Il drago protetto resta com'è. |
 | `crates/rules/src/actors/enemies.rs` | Modificare | Chi è al sicuro non è un bersaglio. Un nemico arrivato al confine torna indietro. |
 | `crates/rules/src/battle/people.rs` | Modificare | Entrare in battaglia toglie `AtCrafter` e `Gathering`. |
 | `crates/rules/src/net.rs` | Modificare | Invia `AtCrafter`, `Gathering` e `Deposit`. Il tempo parte dal server e scorre sul client, come le ricariche. `PROTOCOL` aumenta di uno, e il suo commento dice di cambiarlo insieme a città, NPC e regole di `sources.rs`. |
@@ -888,7 +897,7 @@ Ogni fase si chiude quando il criterio indicato è soddisfatto.
 | `crates/rules/tests/common/mod.rs` | Modificare | Una partita di prova con `Map::open_with_city`, accanto a quella senza città. |
 | `crates/rules/tests/crafting.rs` | Creare | CUJ 1, 3, 5 e 8: gratis e no, da lontano, senza materiali, borsa piena, posto della borsa liberato dai materiali consumati. Firma con entrambi gli artigiani, uguale dopo un passaggio dalla cassa a un'altra persona. Nessuna firma su materiali e oggetti trovati. |
 | `crates/rules/tests/gathering.rs` | Creare | CUJ 2, 4 e 5: tempi della tabella, interruzioni, due persone sull'ultimo pezzo, ritorno, cambio di attrezzo a metà. |
-| `crates/rules/tests/city.rs` | Creare | CUJ 6: colpi da dentro, da fuori e già partiti, chi lancia e poi attraversa il confine nei due versi, nemico al confine, drago e basi invariati. |
+| `crates/rules/tests/city.rs` | Creare | CUJ 6: colpi da dentro, da fuori e già partiti, chi lancia e poi attraversa il confine nei due versi, cure da dentro a dentro, da dentro a fuori e da fuori a dentro, nemico al confine, drago e basi invariati. |
 | `crates/rules/tests/world.rs` | Modificare | Impronta divisa tra fuori e dentro la città, con un'impronta anche per NPC e punti di raccolta. Se una cambia, il messaggio dice di aumentare `PROTOCOL`. Caselle tutte raggiungibili, quantità minime di punti per materiale e tier. |
 | `crates/rules/tests/inventory.rs` | Modificare | Mucchi: somma, limite di 99, unione con il resto che rimane al suo posto, conteggio. Nessun pezzo si crea o si perde. CUJ 9: distruggere dalla borsa, da ciò che si indossa, durante uno scontro, dalla cassa, e quando nel posto c'è ormai un altro oggetto. |
 | `crates/rules/tests/dragon.rs`, `crates/rules/tests/party.rs` | Modificare | Si aspettano la Lancia nella cassa: ora le scaglie. |
