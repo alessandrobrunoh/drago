@@ -27,10 +27,10 @@ use bevy_replicon::prelude::FromClient;
 use common::{ARENA, Game, START};
 use drago_client::{
     ClientPlugin, RulesPlugin,
-    actors::{ActorKind, Facing, Player, Position, player::Order},
+    actors::{ActorKind, Facing, Player, Position, player::Order, threat::Prey},
     battle::{Battle, Lobby, Phase, Queued, Score, Seat, Standing, Standings, Team},
-    combat::{cast::Cooldowns, fight::InCombat, mana::Mana, spells::SpellId},
-    config::{SCALES, TICKS_PER_SECOND},
+    combat::{attack::AutoAttack, cast::Cooldowns, fight::InCombat, mana::Mana, spells::SpellId},
+    config::{MOUNT_RANGE, SCALES, TICKS_PER_SECOND},
     input::Aiming,
     items::{
         catalog::{ItemId, NpcId, Slot},
@@ -41,7 +41,7 @@ use drago_client::{
     mounts::{Calling, Near, Riding},
     net::Online,
     online::ServerAddress,
-    render::Zoom,
+    render::{Zoom, frames::MOUNT_SIGN},
     selection::Selection,
     settings::{CastMode, Settings},
     social::{Channel, Companion, Companions, Party, Roster, SocialCommand},
@@ -575,6 +575,45 @@ fn a_click_on_an_enemy_attacks_it_until_it_falls() {
 }
 
 #[test]
+fn a_mark_is_only_over_the_enemies_that_attack_the_player() {
+    let mut game = start_playing();
+    let me = game.player();
+    let other = game.guest(7, START + Vec2::new(0.0, 4.0));
+    let mut chasing = |x: f32, target: Entity| {
+        let enemy = game.dummy(ActorKind::Goblin, START + Vec2::new(x, 0.0));
+        let mut attack = AutoAttack::default();
+        attack.target = Some(target);
+        game.set(enemy, attack);
+        game.set(enemy, Prey::default());
+        enemy
+    };
+    let (mine, not_mine) = (chasing(6.0, me), chasing(8.0, other));
+    let is_marked = |game: &mut Game, enemy: Entity| {
+        let world = game.app.world_mut();
+        world
+            .query::<(&Text2d, &ChildOf)>()
+            .iter(world)
+            .any(|(text, owner)| text.0 == "!" && owner.parent() == enemy)
+    };
+    game.steps(3);
+    assert!(is_marked(&mut game, mine));
+    assert!(!is_marked(&mut game, not_mine));
+
+    // It changes its mind.
+    game.app
+        .world_mut()
+        .get_mut::<AutoAttack>(not_mine)
+        .unwrap()
+        .target = Some(me);
+    game.steps(3);
+    assert!(is_marked(&mut game, not_mine));
+
+    game.set_health(mine, 0.0);
+    game.steps(3);
+    assert!(!is_marked(&mut game, mine));
+}
+
+#[test]
 fn a_left_click_selects_without_attacking() {
     let mut game = start_playing();
     let me = game.player();
@@ -669,6 +708,71 @@ fn the_key_of_the_animal_gets_on_and_off() {
     for key in SpellKey::ALL {
         assert!(is_seen(&mut game, key.label()));
     }
+}
+
+#[test]
+fn a_left_click_gets_on_the_animal_left_nearby() {
+    /// Which of its pictures the sign over the animal shows.
+    fn sign(game: &mut Game) -> Option<usize> {
+        let world = game.app.world_mut();
+        let shown: Vec<_> = world
+            .query::<&Sprite>()
+            .iter(world)
+            .filter_map(|sprite| sprite.rect)
+            .collect();
+        MOUNT_SIGN[0]
+            .iter()
+            .position(|frame| shown.contains(&frame.rect()))
+    }
+
+    let mut game = start_playing();
+    let me = game.player();
+    let get_off_here = |game: &mut Game| {
+        game.press(KeyCode::KeyA);
+        game.steps(3);
+        assert!(!game.has::<Riding>(me));
+    };
+    game.press(KeyCode::KeyA);
+    game.seconds(3.2);
+    assert_eq!(sign(&mut game), None);
+    get_off_here(&mut game);
+    let spot = game.get::<Near>(me).0;
+    game.place(me, spot + Vec2::new(2.0, -2.0));
+    game.seconds(0.6);
+    assert_eq!(sign(&mut game), Some(0));
+
+    let animal = game.on_screen(spot) - Vec2::Y * 30.0;
+    game.point(animal);
+    assert_eq!(sign(&mut game), Some(1));
+    // The other button walks, as everywhere.
+    game.click(animal, MouseButton::Right);
+    assert!(!game.has::<Calling>(me));
+    game.press(KeyCode::KeyS);
+
+    game.set(me, InCombat::default());
+    game.click(animal, MouseButton::Left);
+    assert!(game.shows("Non puoi salire in combattimento"));
+    assert_eq!(sign(&mut game), Some(2));
+    game.app.world_mut().entity_mut(me).remove::<InCombat>();
+
+    // The second click does not change idea.
+    let animal = game.on_screen(spot) - Vec2::Y * 30.0;
+    game.click(animal, MouseButton::Left);
+    game.click(animal, MouseButton::Left);
+    assert!(game.has::<Calling>(me));
+    assert_eq!(sign(&mut game), None);
+    game.seconds(1.1);
+    assert!(game.has::<Riding>(me));
+
+    // Out of the circle there is nothing to click.
+    get_off_here(&mut game);
+    let spot = game.get::<Near>(me).0;
+    game.place(me, spot + Vec2::X * (MOUNT_RANGE + 1.0));
+    game.seconds(0.6);
+    assert_eq!(sign(&mut game), None);
+    let animal = game.on_screen(spot) - Vec2::Y * 30.0;
+    game.click(animal, MouseButton::Left);
+    assert!(!game.has::<Calling>(me));
 }
 
 #[test]
@@ -1534,6 +1638,33 @@ fn the_left_button_gathers_and_the_right_one_walks() {
     game.click(trunk, MouseButton::Left);
     assert!(game.shows("Questo albero è troppo grande"));
     assert_eq!(game.get::<Order>(player), Order::None);
+}
+
+#[test]
+fn a_better_tree_asks_for_an_axe() {
+    let mut game = start();
+    let tree = plant(&mut game, 3, false);
+    let mut map = game.resource_mut::<Map>();
+    let tile = map.tile_mut(tree).expect("inside the map");
+    tile.set_zone(Zone::Forest);
+    game.click_text("Play");
+    game.steps(5);
+    let player = game.player();
+    game.place(player, tile_center(tree) + Vec2::splat(2.0));
+    game.seconds(0.6);
+    let trunk = game.on_screen(tile_center(tree)) - Vec2::Y * 24.0;
+
+    game.click(trunk, MouseButton::Left);
+    assert!(game.shows("Serve un'ascia di tier 1 o superiore"));
+    assert_eq!(game.get::<Order>(player), Order::None);
+
+    let mut inventory = Inventory::default();
+    assert!(inventory.put(Place::Equipped(Slot::Tool), Item::new(ItemId::Axe)));
+    game.set(player, inventory);
+    game.steps(2);
+    game.click(trunk, MouseButton::Left);
+    game.seconds(1.5);
+    assert!(game.has::<Gathering>(player));
 }
 
 #[test]

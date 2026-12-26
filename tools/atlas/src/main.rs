@@ -160,6 +160,7 @@ fn sheets() -> [(&'static str, Vec<Group>); 5] {
                 effect("STARS", 1, 4, 24, 12, effects::stars),
                 effect("CONTROL_SIGNS", 3, 1, 12, 10, effects::control_sign),
                 effect("CLICK", 1, 5, 24, 12, effects::click),
+                group("MOUNT_SIGN", 1, 3, (33, 28), (16, 24), effects::mount_sign),
                 group("SWINGS", 2, 96, (224, 136), (112, 80), effects::swing),
                 group("WHIRL", 1, 6, (224, 160), (112, 100), effects::whirl),
                 effect("IMPACTS", 8, 5, 32, 32, effects::impact),
