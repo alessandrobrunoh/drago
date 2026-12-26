@@ -86,7 +86,14 @@ impl Stage<'_, '_> {
         self.animate(frames, transform, life, delay);
     }
 
-    fn animate(&mut self, frames: &'static [Frame], transform: Transform, life: f32, delay: f32) {
+    /// Like [`Self::play`], for pictures that are not in their own size.
+    pub(super) fn animate(
+        &mut self,
+        frames: &'static [Frame],
+        transform: Transform,
+        life: f32,
+        delay: f32,
+    ) {
         if self.budget.animations >= 256 {
             return;
         }

@@ -94,7 +94,11 @@ pub(super) fn show_movements(
                 let from = previous.get(&caster).copied().unwrap_or(drawn.0);
                 for at in [from, drawn.0] {
                     let at = stage.map.to_screen(at);
-                    stage.play(&frames::PILLAR[0], at, LAYER_EFFECT, 0.32, 0.0);
+                    match spell {
+                        SpellId::Emerge => super::ambush::vanish(&mut stage, at),
+                        SpellId::FireLeap => super::forge::vanish(&mut stage, at),
+                        _ => stage.play(&frames::PILLAR[0], at, LAYER_EFFECT, 0.32, 0.0),
+                    }
                 }
             }
             Some(Motion::Dash { .. }) => {

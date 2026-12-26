@@ -155,6 +155,14 @@ pub const GROUP: Group = Group {
         ("ForgeGust", gust),
         ("EmberShower", shower),
         ("BrokenLantern", broken),
+        ("DoubleLatch", latch),
+        ("FlareBolt", flare),
+        ("Pavise", pavise),
+        ("HotOil", oil),
+        ("Spark", spark),
+        ("EmberMantle", mantle),
+        ("FlareUp", flare_up),
+        ("FireLeap", leap),
     ],
 };
 
@@ -461,4 +469,141 @@ fn broken(c: &mut Canvas) {
     c.poly(&[(8, 10), (12, 10), (16, 14), (16, 16), (9, 16)], FIRE[1]);
     c.line((8, 11), (12, 11), FIRE[2]);
     c.line((12, 11), (15, 14), FIRE[2]);
+}
+
+fn latch(c: &mut Canvas) {
+    field(c, TEAL);
+    // Two quarrels from the same string, a little apart.
+    for (tail, head, side) in [((3, 12), (7, 2), -1), ((5, 14), (15, 10), 1)] {
+        c.line(tail, head, BARK[2]);
+        c.line((tail.0 + 1, tail.1), (head.0 + 1, head.1), BARK[1]);
+        let (x, y) = head;
+        if side < 0 {
+            c.poly(&[(x + 1, y - 1), (x - 2, y + 4), (x + 4, y + 5)], STEEL[1]);
+            c.line((x + 1, y - 1), (x - 2, y + 4), STEEL[2]);
+        } else {
+            c.poly(&[(x + 1, y), (x - 5, y - 3), (x - 4, y + 4)], STEEL[1]);
+            c.line((x + 1, y), (x - 5, y - 3), STEEL[2]);
+        }
+    }
+    c.rect((2, 13), 4, 3, GOLD[1]);
+    c.rect((2, 13), 4, 1, GOLD[2]);
+}
+
+fn flare(c: &mut Canvas) {
+    field(c, BLUE);
+    c.line((2, 15), (7, 10), FIRE[0]);
+    c.line((3, 15), (8, 10), FIRE[1]);
+    // A star that lights up everything.
+    c.poly(
+        &[
+            (10, 1),
+            (12, 5),
+            (16, 7),
+            (12, 9),
+            (10, 14),
+            (8, 9),
+            (4, 7),
+            (8, 5),
+        ],
+        FIRE[1],
+    );
+    c.oval((10, 7), 2, 2, FIRE[2]);
+    c.dot((4, 3), FIRE[2]);
+    c.dot((15, 13), FIRE[2]);
+    c.rect((14, 2), 2, 1, FIRE[2]);
+}
+
+fn pavise(c: &mut Canvas) {
+    field(c, GRANITE);
+    c.poly(
+        &[(3, 3), (8, 1), (14, 3), (14, 14), (8, 16), (3, 14)],
+        STEEL[1],
+    );
+    c.poly(
+        &[(5, 4), (8, 3), (12, 4), (12, 13), (8, 14), (5, 13)],
+        BARK[1],
+    );
+    c.rect((8, 3), 2, 12, STEEL[2]);
+    c.line((3, 3), (3, 14), STEEL[2]);
+    c.line((5, 5), (5, 12), BARK[2]);
+    for y in [6, 11] {
+        c.rect((5, y), 8, 1, BARK[0]);
+    }
+    c.rect((7, 7), 4, 3, GOLD[1]);
+    c.rect((7, 7), 4, 1, GOLD[2]);
+}
+
+fn oil(c: &mut Canvas) {
+    field(c, MEMBRANE);
+    // A tilted pot, with its handle.
+    c.poly(&[(1, 5), (7, 1), (11, 7), (4, 10)], STEEL[0]);
+    c.line((1, 5), (7, 1), STEEL[1]);
+    c.poly(&[(7, 1), (9, 2), (12, 7), (10, 8)], STEEL[1]);
+    c.line((2, 7), (5, 10), STEEL[1]);
+    c.poly(
+        &[(9, 5), (13, 7), (14, 12), (16, 16), (6, 16), (10, 12)],
+        GOLD[1],
+    );
+    c.line((11, 6), (12, 13), GOLD[2]);
+    c.rect((7, 15), 9, 1, FIRE[0]);
+    c.oval((4, 14), 1, 1, GOLD[1]);
+}
+
+fn spark(c: &mut Canvas) {
+    field(c, OBSIDIAN);
+    // One crooked thread, and the point where it bites.
+    c.poly(
+        &[(1, 14), (5, 8), (8, 11), (12, 5), (9, 13), (6, 11)],
+        FIRE[0],
+    );
+    c.line((1, 14), (5, 9), FIRE[1]);
+    c.line((5, 9), (8, 12), FIRE[1]);
+    c.line((8, 12), (12, 5), FIRE[1]);
+    c.oval((12, 5), 3, 3, FIRE[1]);
+    c.oval((12, 5), 1, 1, FIRE[2]);
+    for (x, y) in [(8, 2), (15, 9), (16, 1)] {
+        c.dot((x, y), FIRE[2]);
+    }
+}
+
+fn mantle(c: &mut Canvas) {
+    field(c, OBSIDIAN);
+    // A cloak whose hem is on fire.
+    c.poly(&[(6, 2), (11, 2), (15, 13), (2, 13)], MEMBRANE[1]);
+    c.poly(&[(8, 4), (10, 4), (11, 13), (6, 13)], INK);
+    c.line((6, 3), (3, 12), MEMBRANE[2]);
+    c.rect((6, 2), 6, 2, GOLD[1]);
+    for x in [1, 5, 9, 13] {
+        c.poly(&[(x, 16), (x + 1, 9), (x + 3, 16)], FIRE[1]);
+        c.line((x + 1, 13), (x + 1, 15), FIRE[2]);
+    }
+}
+
+fn flare_up(c: &mut Canvas) {
+    field(c, MEMBRANE);
+    // Three bodies that burst together.
+    for (x, y, r) in [(5, 5, 3), (13, 6, 2), (9, 12, 4)] {
+        for (dx, dy) in [(0, 1), (1, 0), (0, -1), (-1, 0)] {
+            let tip = (x + dx * (r + 1), y + dy * (r + 1));
+            c.line((x, y), tip, FIRE[1]);
+        }
+        c.oval((x, y), r, r, FIRE[0]);
+        c.oval((x, y), r - 1, r - 1, FIRE[1]);
+        c.oval((x, y), r - 2, r - 2, FIRE[2]);
+    }
+}
+
+fn leap(c: &mut Canvas) {
+    field(c, OBSIDIAN);
+    // An arc of fire that comes down inside a burning ring.
+    c.oval((11, 13), 5, 3, FIRE[0]);
+    c.oval((11, 13), 3, 1, INK);
+    c.poly(
+        &[(1, 12), (3, 5), (8, 1), (13, 4), (12, 8), (8, 4), (5, 7)],
+        FIRE[1],
+    );
+    c.line((3, 7), (8, 2), FIRE[2]);
+    c.poly(&[(8, 7), (16, 7), (12, 13)], FIRE[1]);
+    c.line((10, 8), (12, 11), FIRE[2]);
 }

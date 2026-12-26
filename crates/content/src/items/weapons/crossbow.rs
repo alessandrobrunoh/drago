@@ -6,7 +6,11 @@ use drago_macros::item;
     tier = 1,
     slot = Weapon,
     attack = arrows(36.0, 1.5, 8.0),
-    spells = [[Quarrel, BarbedQuarrel], [Recoil, Snare], [SiegeQuarrel]],
+    spells = [
+        [Quarrel, BarbedQuarrel, DoubleLatch],
+        [Recoil, Snare, FlareBolt, Pavise, HotOil],
+        [SiegeQuarrel],
+    ],
     recipe = [(Wood, 8), (Ore, 4)],
 )]
 pub struct Crossbow {}

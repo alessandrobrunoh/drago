@@ -63,6 +63,8 @@ pub(super) fn missile(map: &Map, active: &ActiveSpell) -> Option<Picture> {
     let place = projectile::position_at(active, active.elapsed);
     let at = in_flight(map, place, active.aim.direction);
     let frame = match def.look {
+        // Ambush.
+        _ if active.spell == SpellId::KnifeFan => super::ambush::knife(active.elapsed),
         Look::Arrow => &frames::ARROWS[0][arrow_frame(to_screen(active.aim.direction))],
         Look::Stone => &frames::IMPACTS[Look::Stone as usize][1],
         look => &orb(look)[(active.elapsed * 16.0) as usize % 4],
@@ -157,6 +159,14 @@ pub(super) fn ground(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpel
             let at = map.to_screen(center);
             pictures.push(Picture::new(frame, at, layer, radius / 3.0));
         }
+        // Ambush.
+        (SpellId::AcidVial, Shape::Circle { radius }) => {
+            super::ambush::acid(map, pictures, active, radius);
+        }
+        // Forge.
+        (SpellId::Pavise | SpellId::EmberMantle, shape) => {
+            super::forge::lasting(map, pictures, active, caster, shape);
+        }
         // Wild.
         (SpellId::Swarm | SpellId::FairyRing, Shape::Circle { radius }) => {
             super::wild::circle(map, pictures, active, caster, radius);
@@ -246,6 +256,10 @@ pub(super) fn draw_live(
             // Wild.
             if spell.spell == SpellId::Flock {
                 super::wild::wings(&mut pictures, &head, spell);
+            }
+            // Forge.
+            if spell.spell == SpellId::FlareBolt {
+                super::forge::tail(&mut pictures, &head, spell);
             }
             if spell.spell == SpellId::Chain {
                 let from = map.to_screen(caster) + Vec2::Y * FLIGHT_HEIGHT;

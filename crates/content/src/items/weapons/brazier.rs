@@ -6,7 +6,11 @@ use drago_macros::item;
     tier = 1,
     slot = Weapon,
     attack = bolts(22.0, 1.1, 7.0, Fire),
-    spells = [[Fireball, FirePool], [FireWall, FireTongue], [EmberShower]],
+    spells = [
+        [Fireball, FirePool, Spark],
+        [FireWall, FireTongue, EmberMantle, FlareUp, FireLeap],
+        [EmberShower],
+    ],
     recipe = [(Ore, 8), (Wood, 3)],
 )]
 pub struct Brazier {}

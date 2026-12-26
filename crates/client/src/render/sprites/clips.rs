@@ -126,9 +126,17 @@ pub(super) fn strike(body: Body, spell: SpellId) -> Strike {
             | SpellId::Recoil
             | SpellId::Snare
             | SpellId::SiegeQuarrel
-            | SpellId::ForgeGust,
+            | SpellId::ForgeGust
+            | SpellId::DoubleLatch
+            | SpellId::FlareBolt
+            | SpellId::HotOil,
         ) => crossbow(),
-        (_, SpellId::EmberShower | SpellId::BrokenLantern) => Strike::new(68..75, 4, 1),
+        (_, SpellId::EmberShower | SpellId::BrokenLantern | SpellId::FlareUp) => {
+            Strike::new(68..75, 4, 1)
+        }
+        // Planted in front with both hands.
+        (_, SpellId::Pavise) => Strike::new(49..56, 4, 1),
+        (_, SpellId::Spark) => Strike::new(21..27, 3, 1),
         // Ambush.
         (
             Body::OnFoot,
@@ -138,8 +146,13 @@ pub(super) fn strike(body: Body, spell: SpellId) -> Strike {
             | SpellId::DustThrow
             | SpellId::DoubleBite
             | SpellId::SideThorn
-            | SpellId::CleanCut,
+            | SpellId::CleanCut
+            | SpellId::Drip
+            | SpellId::Emerge,
         ) => Strike::new(56..62, 2, 1),
+        (_, SpellId::KnifeFan) => Strike::new(14..21, 3, 1),
+        // It runs, with the bow in its hand.
+        (_, SpellId::HunterStep) => Strike::new(6..14, 1, 7),
         // Steel.
         (
             _,

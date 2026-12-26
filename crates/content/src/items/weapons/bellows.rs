@@ -6,7 +6,11 @@ use drago_macros::item;
     tier = 1,
     slot = Weapon,
     attack = arrows(36.0, 1.5, 8.0),
-    spells = [[Quarrel, BarbedQuarrel], [Recoil, Snare], [ForgeGust]],
+    spells = [
+        [Quarrel, BarbedQuarrel, DoubleLatch],
+        [Recoil, Snare, FlareBolt, Pavise, HotOil],
+        [ForgeGust],
+    ],
     recipe = [(Wood, 6), (Ore, 6)],
 )]
 pub struct Bellows {}
