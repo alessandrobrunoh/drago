@@ -136,7 +136,7 @@ scarpe.
 | `crates/content/src/items` | Gli oggetti, un file ciascuno |
 | `crates/content/src/actors` | Vita, potenza, velocità e spell di giocatore, nemici e drago |
 | `crates/rules/src/config.rs` | Mappa, tempi della ricomparsa, probabilità, limiti, valori delle battaglie |
-| `crates/rules/src/world/island.rs` | Forma dell'isola, posizione di basi e torri |
+| `crates/rules/src/world/island.rs` | Forma dell'isola, posizione di basi, torri, bastione e muri |
 | `crates/rules/src/world/mountains.rs` | Quante montagne ci sono, dove, quanto larghe e alte |
 | `crates/client/src/render/cover.rs` | Quanto diventa trasparente ciò che copre qualcuno |
 
