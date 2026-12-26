@@ -180,6 +180,19 @@ pub fn scroll(event: On<PointerScroll>, mut lists: Query<(&ComputedNode, &mut Sc
     }
 }
 
+/// "12.500 Gold", written like every large number in Italian.
+pub fn gold_text(gold: u64) -> String {
+    let digits = gold.to_string();
+    let mut text = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            text.push('.');
+        }
+        text.push(digit);
+    }
+    text + " Gold"
+}
+
 /// Changes a text only when needed, to avoid laying it out again.
 pub fn set_text(text: &mut Mut<Text>, value: String) {
     if text.0 != value {

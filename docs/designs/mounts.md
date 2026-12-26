@@ -321,7 +321,7 @@ Quando entra nel cerchio, legge "Smonta per conquistare la torre".
 
 | Cavalcatura | Regola |
 |---|---|
-| Lupo di brina | 1% per ogni nemico piccolo ucciso, oltre al normale 15% di un pezzo di piastre |
+| Lupo di brina | 1% per ogni nemico piccolo ucciso, scritto nella scheda di ciascuno. È nella [sacchetta](loot.md) che lascia |
 | Cucciolo di Vharok | 10% a ogni apertura della cassa, in un posto in più rispetto a lancia e due pezzi |
 
 La cassa resta condivisa: il cucciolo va a chi lo prende per primo.
@@ -487,7 +487,6 @@ separato dall'animale.
 |---|---|
 | `MOUNT_RANGE`, raggio del cerchio | 8 caselle |
 | `REMOUNT_TIME`, chiamata con l'animale nel cerchio | 1 s |
-| `WOLF_CHANCE` | 0,01 |
 | `CUB_CHANCE` | 0,1 |
 
 ### Regole precise

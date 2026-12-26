@@ -27,8 +27,8 @@ use crate::{
     items::{
         catalog::NpcId,
         chest::{AtChest, Chest, DungeonChest},
-        drops::GroundItem,
         inventory::{Inventory, Item, SpellKey},
+        sack::Sack,
     },
     mounts::{Calling, Riding},
     online::LocalPlayer,
@@ -73,6 +73,10 @@ const TREE_TILES: std::ops::RangeInclusive<i32> = -2..=10;
 const TREE_MARGIN: f32 = 0.15;
 /// Pixels above the ground of what is left of a tree or of a rock.
 const REST_HEIGHT: f32 = 16.0;
+/// Pixels around a sack that still count as pointing at it: sacks are small, and
+/// the name over them can be clicked too.
+const SACK_MARGIN: f32 = 3.0;
+const SACK_ABOVE: f32 = 14.0;
 
 /// The bag has no place for one more thing.
 pub const FULL_BAG: Notice = Notice("La borsa è piena");
@@ -117,7 +121,7 @@ pub struct Pointer {
     /// Characters that a spell cast now would take.
     hostile: Option<Entity>,
     allied: Option<Entity>,
-    pub item: Option<Entity>,
+    pub sack: Option<Entity>,
     pub is_on_chest: bool,
     /// A portal, or something else to use in a dungeon.
     pub fixture: Option<Entity>,
@@ -241,7 +245,7 @@ fn is_safe(kind: &ActorKind, is_shielded: bool) -> bool {
 struct Targets<'w, 's> {
     map: Res<'w, Map>,
     characters: Query<'w, 's, Clickable, (Without<Dead>, Without<Unseen>)>,
-    items: Query<'w, 's, (Entity, &'static Transform), With<GroundItem>>,
+    sacks: Query<'w, 's, (Entity, &'static Position), With<Sack>>,
     deposits: Query<'w, 's, &'static Deposit>,
     fixtures: Query<'w, 's, (Entity, &'static Fixture, &'static Position)>,
     animal: OwnAnimal<'w, 's>,
@@ -287,13 +291,19 @@ impl Targets<'_, '_> {
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
-    fn item(&self, mouse: Vec2) -> Option<Entity> {
-        self.items
+    /// The nearest to the mouse: after a fight there can be many together.
+    fn sack(&self, mouse: Vec2) -> Option<Entity> {
+        let picture: &Frame = &frames::SACK[0][0];
+        self.sacks
             .iter()
-            .find(|(_, transform)| {
-                let middle = transform.translation.truncate() + Vec2::new(0.0, 9.0);
-                middle.distance(mouse) < 12.0
+            .filter_map(|(entity, position)| {
+                let body = picture.bounds(snapped(&self.map, position.0));
+                let mut area = body.inflate(SACK_MARGIN);
+                area.max.y += SACK_ABOVE;
+                area.contains(mouse)
+                    .then(|| (entity, body.center().distance(mouse)))
             })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(entity, _)| entity)
     }
 
@@ -435,7 +445,7 @@ fn read_pointer(
     }
     pointer.enemy = within(enemy, TOLERANCE);
     pointer.character = within(targets.nearest_other(mouse, view), TOLERANCE);
-    pointer.item = targets.item(mouse);
+    pointer.sack = targets.sack(mouse);
     let chest: &Frame = &frames::CHEST[0][0];
     pointer.is_on_chest = chest
         .bounds(snapped(map, map.arena.chest))
@@ -753,8 +763,9 @@ fn use_mouse(
             return;
         }
     } else if left || right {
-        if let Some(item) = pointer.item {
-            commands.write(PlayerCommand::PickUp(item));
+        // Whoever fights over a sack must be able to strike.
+        if let Some(sack) = pointer.sack.filter(|_| pointer.enemy.is_none()) {
+            commands.write(PlayerCommand::OpenSack(sack));
         } else if pointer.is_on_chest {
             if chest.is_unlocked || is_at_chest {
                 commands.write(PlayerCommand::OpenChest);

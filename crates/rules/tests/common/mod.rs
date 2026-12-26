@@ -22,6 +22,7 @@ use drago_rules::{
         status::{Given, Giver, Statuses},
     },
     config::TICKS_PER_SECOND,
+    gold::Gold,
     items::{
         catalog::{ItemId, Slot},
         inventory::{Inventory, Place},
@@ -196,6 +197,7 @@ impl Game {
             position,
             health: None,
             inventory: Inventory::default(),
+            gold: Gold::default(),
         };
         world.spawn(player.into_bundle()).id()
     }

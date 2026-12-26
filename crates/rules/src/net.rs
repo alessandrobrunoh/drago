@@ -41,11 +41,12 @@ use crate::{
         masquerade::{Gaze, Guise},
     },
     gathering::{self, Deposit, Gathering},
+    gold::Gold,
     items::{
         chest::{AtChest, Chest, DungeonChest},
         crafting::AtCrafter,
-        drops::GroundItem,
         inventory::{Held, Inventory},
+        sack::{self, AtSack, Sack},
         vault::AtVault,
     },
     mounts::{self, Calling, Near, Parked, Riding},
@@ -60,7 +61,7 @@ use crate::{
 /// city, who lives in it and where, and the rules of `world/sources.rs` that say
 /// what each tile gives. The maps of the dungeons are content, and compared as
 /// such, but where their copies are is a rule: see `dungeons/slots.rs`.
-pub const PROTOCOL: u64 = 0x0D2A_7005;
+pub const PROTOCOL: u64 = 0x0D2A_7006;
 
 /// Chunks around a player whose content is sent to them. One more than those
 /// that are drawn, so that things exist before they enter the screen.
@@ -75,9 +76,9 @@ pub struct Online;
 #[component(immutable)]
 pub struct Controller(pub Option<ClientId>);
 
-/// Bag, equipment, vault, values, cooldowns and orders of a player are nobody
-/// else's business, and neither is the wait for an animal, the talk with a
-/// crafter or the visit to the vault.
+/// Bag, equipment, vault, Gold, values, cooldowns and orders of a player are
+/// nobody else's business, and neither is the wait for an animal, the talk with
+/// a crafter, the visit to the vault or what is in the sack that they opened.
 impl VisibilityFilter for Controller {
     type ClientComponent = AuthorizedClient;
     type Scope = (
@@ -89,6 +90,8 @@ impl VisibilityFilter for Controller {
         Near,
         AtCrafter,
         AtVault,
+        AtSack,
+        Gold,
     );
 
     fn is_visible(&self, client: Entity, _: Option<&Self::ClientComponent>) -> bool {
@@ -197,7 +200,9 @@ impl Plugin for NetPlugin {
             .replicate::<Party>()
             .replicate::<Team>()
             .replicate::<Queued>()
-            .replicate_once::<GroundItem>()
+            .replicate_once::<Sack>()
+            .replicate::<AtSack>()
+            .replicate::<Gold>()
             .replicate_once::<ActiveSpell>()
             // The braziers change.
             .replicate::<Fixture>()
@@ -263,6 +268,7 @@ impl Plugin for NetPlugin {
                     cast::follow_spells,
                     doors::follow_doors,
                     copies::follow_closing,
+                    sack::follow_sacks,
                     follow_clocks,
                 )
                     .chain()

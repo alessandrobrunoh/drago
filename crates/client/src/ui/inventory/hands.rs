@@ -2,14 +2,18 @@
 
 use bevy::{ecs::system::SystemParam, picking::hover::HoverMap, prelude::*, window::PrimaryWindow};
 
-use super::{Ghost, InventoryWindow, ItemSlot, Windows, discard::Discarding, view::icon_node};
+use super::{
+    Ghost, InventoryWindow, ItemSlot, Windows, discard::Discarding, sack::SackSlot, view::icon_node,
+};
 use crate::{
     actors::player::PlayerCommand,
     combat::{fight::InCombat, spells::SpellId},
     input::{FULL_BAG, FULL_VAULT, Notice},
     items::{
+        catalog::ItemId,
         chest::{AtChest, Chests},
         inventory::{Inventory, Item, Place},
+        sack::{AtSack, Taking},
         vault::AtVault,
     },
     online::LocalPlayer,
@@ -34,6 +38,7 @@ type Owner = (
     &'static Inventory,
     Option<&'static AtChest>,
     Has<AtVault>,
+    Option<&'static AtSack>,
     Has<InCombat>,
 );
 
@@ -45,10 +50,19 @@ pub(super) struct Hands<'w, 's> {
     window: ResMut<'w, InventoryWindow>,
     discarding: ResMut<'w, Discarding>,
     orders: MessageWriter<'w, PlayerCommand>,
-    notices: MessageWriter<'w, Notice>,
+    pub(super) notices: MessageWriter<'w, Notice>,
 }
 
 impl Hands<'_, '_> {
+    pub(super) fn inventory(&self) -> &Inventory {
+        self.player.0
+    }
+
+    /// The sack that is open.
+    pub(super) fn sack(&self) -> Option<&AtSack> {
+        self.player.3
+    }
+
     fn item(&self, place: Place) -> Option<Item> {
         let (inventory, at_chest, ..) = *self.player;
         inventory.get(place, self.chests.open(at_chest))
@@ -66,7 +80,7 @@ impl Hands<'_, '_> {
     }
 
     /// Returns whether the order was given.
-    fn order(&mut self, order: PlayerCommand) -> bool {
+    pub(super) fn order(&mut self, order: PlayerCommand) -> bool {
         let can_order = self.can_order(order);
         if can_order {
             self.orders.write(order);
@@ -123,7 +137,7 @@ pub(super) fn click_slot(click: On<PointerClick>, slots: Query<&ItemSlot>, mut h
     let Ok(&ItemSlot(place)) = slots.get(click.event_target()) else {
         return;
     };
-    let (inventory, _, is_at_vault, _) = *hands.player;
+    let (inventory, _, is_at_vault, ..) = *hands.player;
     let Some(item) = hands.item(place) else {
         return;
     };
@@ -179,27 +193,43 @@ pub(super) fn start_drag(
         return;
     };
     if drag.button == PointerButton::Primary {
-        commands.spawn((
-            Ghost,
-            Node {
-                position_type: PositionType::Absolute,
-                ..icon_node()
-            },
-            atlas.picture(Sheet::Effects, item_icon(item.id)),
-            GlobalZIndex(10),
-            Visibility::Hidden,
-            Pickable::IGNORE,
-            DespawnOnExit(AppState::Playing),
-        ));
+        spawn_ghost(&mut commands, &atlas, item.id);
     }
 }
 
-pub(super) fn drop_on_slot(drop: On<PointerDragDrop>, slots: Query<&ItemSlot>, mut hands: Hands) {
-    let (Ok(from), Ok(to)) = (slots.get(drop.dropped), slots.get(drop.event_target())) else {
+/// The icon that follows the mouse until the button is let go.
+pub(super) fn spawn_ghost(commands: &mut Commands, atlas: &Atlas, item: ItemId) {
+    commands.spawn((
+        Ghost,
+        Node {
+            position_type: PositionType::Absolute,
+            ..icon_node()
+        },
+        atlas.picture(Sheet::Effects, item_icon(item)),
+        GlobalZIndex(10),
+        Visibility::Hidden,
+        Pickable::IGNORE,
+        DespawnOnExit(AppState::Playing),
+    ));
+}
+
+pub(super) fn drop_on_slot(
+    drop: On<PointerDragDrop>,
+    slots: Query<&ItemSlot>,
+    sack_slots: Query<&SackSlot>,
+    mut hands: Hands,
+) {
+    if drop.button != PointerButton::Primary {
+        return;
+    }
+    let Ok(to) = slots.get(drop.event_target()) else {
         return;
     };
-    if drop.button == PointerButton::Primary {
+    if let Ok(from) = slots.get(drop.dropped) {
         hands.move_item(from.0, to.0);
+    } else if let Ok(from) = sack_slots.get(drop.dropped) {
+        // Whatever the slot, it goes where the bag has room.
+        hands.take(Taking::Item(from.0));
     }
 }
 

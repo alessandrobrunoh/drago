@@ -1,6 +1,6 @@
 //! What a player does on its own until told otherwise: walk, chase, attack.
 
-use bevy::{platform::collections::HashSet, prelude::*};
+use bevy::prelude::*;
 
 use super::{Order, Player};
 use crate::{
@@ -17,8 +17,8 @@ use crate::{
     items::{
         chest::{AtChest, Chest},
         crafting::AtCrafter,
-        drops::GroundItem,
         inventory::Inventory,
+        sack::{AtSack, Sack, SackContent},
         vault::AtVault,
     },
     mounts::{Riding, Wounds, get_off},
@@ -38,7 +38,7 @@ type Ordered<'w, 's> = Query<
         &'static mut AutoAttack,
         &'static mut Mover,
         &'static mut Order,
-        &'static mut Inventory,
+        &'static Inventory,
         &'static Cooldowns,
         Has<Casting>,
         Has<Channeling>,
@@ -54,13 +54,11 @@ pub(crate) fn follow_orders(
     chest: Res<Chest>,
     mut players: Ordered,
     characters: Query<(Allegiance, &Position, &Body), Without<Dead>>,
-    items: Query<(&Position, &GroundItem)>,
+    sacks: Query<(&Position, &Sack, &SackContent)>,
     fixtures: Query<(&Position, &Fixture)>,
     deposits: Query<&Deposit>,
     mut requests: MessageWriter<CastRequest>,
 ) {
-    // Two players can reach the same item in the same step.
-    let mut taken = HashSet::new();
     for (
         own,
         (position, mut facing),
@@ -68,7 +66,7 @@ pub(crate) fn follow_orders(
         mut auto,
         mut mover,
         mut order,
-        mut inventory,
+        inventory,
         cooldowns,
         casting,
         channeling,
@@ -107,11 +105,10 @@ pub(crate) fn follow_orders(
                 .city
                 .and_then(|city| city.nearest_vault(position.0))
                 .map(|place| (place, REACH)),
-            Order::PickUp(item) => items
-                .get(item)
+            Order::OpenSack(sack) => sacks
+                .get(sack)
                 .ok()
-                .filter(|_| !taken.contains(&item))
-                .map(|(target, _)| (target.0, REACH)),
+                .map(|(target, ..)| (target.0, REACH)),
             Order::Talk(npc) => map
                 .city
                 .and_then(|city| city.place_of(npc))
@@ -172,7 +169,10 @@ pub(crate) fn follow_orders(
             }
             Order::OpenChest => {
                 if chest.is_unlocked {
-                    commands.entity(entity).insert(AtChest(target));
+                    commands
+                        .entity(entity)
+                        .insert(AtChest(target))
+                        .remove::<AtSack>();
                 }
                 Order::None
             }
@@ -190,28 +190,28 @@ pub(crate) fn follow_orders(
                 }
                 Order::None
             }
-            Order::PickUp(item) => {
-                if let Ok((_, ground)) = items.get(item)
-                    && inventory.add(ground.0)
-                {
-                    taken.insert(item);
-                    commands.entity(item).despawn();
+            // One window at a time.
+            Order::OpenSack(what) => {
+                if let Ok((_, sack, content)) = sacks.get(what) {
+                    commands
+                        .entity(entity)
+                        .insert(AtSack::new(what, sack, content))
+                        .remove::<(AtChest, AtCrafter, AtVault)>();
                 }
                 Order::None
             }
-            // One window at a time.
             Order::OpenVault => {
                 commands
                     .entity(entity)
                     .insert(AtVault)
-                    .remove::<AtCrafter>();
+                    .remove::<(AtCrafter, AtSack)>();
                 Order::None
             }
             Order::Talk(npc) => {
                 commands
                     .entity(entity)
                     .insert(AtCrafter(npc))
-                    .remove::<AtVault>();
+                    .remove::<(AtSack, AtVault)>();
                 Order::None
             }
             Order::Gather(at) => {

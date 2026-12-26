@@ -18,7 +18,7 @@ use super::{
 use crate::{
     battle::Team,
     input::Aiming,
-    items::{chest::AtChest, crafting::AtCrafter, vault::AtVault},
+    items::{chest::AtChest, crafting::AtCrafter, sack::AtSack, vault::AtVault},
     net::Online,
     online::{LeaveGame, LocalPlayer},
     render::{DrawSet, atlas::Atlas},
@@ -116,7 +116,7 @@ impl Plugin for SettingsWindowPlugin {
     }
 }
 
-type Visiting = Or<(With<AtChest>, With<AtVault>, With<AtCrafter>)>;
+type Visiting = Or<(With<AtChest>, With<AtVault>, With<AtSack>, With<AtCrafter>)>;
 
 fn use_escape(
     keys: Res<ButtonInput<KeyCode>>,

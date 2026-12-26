@@ -1,6 +1,7 @@
 //! Measures frames per second and memory in the worst cases of the design: the
 //! whole world crossed, then the dragon with twenty enemies, then twenty people
-//! in the city, then twenty riders around a tower of the island, at 1920x1080.
+//! in the city, then twenty riders and two hundred sacks around a tower of the
+//! island, at 1920x1080.
 //! No window is opened, so the refresh rate of the screen does not hide the
 //! result.
 //!
@@ -37,8 +38,13 @@ use drago_client::{
         mana::Mana,
         spells::SpellId,
     },
-    config::{CITY_RADIUS, MAP_SEED, WORLD_SIZE},
-    items::{catalog::ItemId, inventory::Inventory},
+    config::{CITY_RADIUS, MAP_SEED, SACK_TIME, WORLD_SIZE},
+    gold::Gold,
+    items::{
+        catalog::ItemId,
+        inventory::{Inventory, Item},
+        sack::Fallen,
+    },
     mounts::Riding,
     net::Controller,
     online::LocalPlayer,
@@ -57,6 +63,8 @@ const STRIDE: usize = 24;
 const STOP: usize = 3;
 const WARM_UP: Duration = Duration::from_secs(3);
 const MEASURE: Duration = Duration::from_secs(12);
+/// Sacks on the ground in the last measure.
+const SACKS: usize = 200;
 
 /// Where the measures are taken, in order.
 #[derive(Clone, Copy, Default)]
@@ -188,8 +196,24 @@ fn fill_city(commands: &mut Commands, map: &Map) {
             position,
             health: None,
             inventory: Inventory::default(),
+            gold: Gold::default(),
         };
         commands.spawn(person.into_bundle()).insert(order);
+    }
+}
+
+/// Around the tower, all on the screen together.
+fn leave_sacks(commands: &mut Commands) {
+    for index in 0..SACKS {
+        let (row, column) = (index / 20, index % 20);
+        let angle = column as f32 / 20.0 * std::f32::consts::TAU;
+        let fallen = Fallen {
+            name: format!("Persona {index}"),
+            position: ISLAND.center + Vec2::from_angle(angle) * (4.5 + row as f32 * 0.8),
+            gold: 10,
+            items: vec![Item::new(ItemId::Sword); 30],
+        };
+        commands.spawn(fallen.into_bundle(SACK_TIME));
     }
 }
 
@@ -261,7 +285,7 @@ fn run(
             println!("enemies in the arena: {near}, plus the dragon");
         }
         Stage::City => println!("in the city: twenty people, most of them gathering"),
-        Stage::Island => println!("on the island: twenty riders around a tower"),
+        Stage::Island => println!("on the island: twenty riders and {SACKS} sacks"),
     }
     println!(
         "average frame: {average:.2} ms, {:.0} fps",
@@ -287,6 +311,7 @@ fn run(
                 commands.spawn((Actor::new(ActorKind::Player, spot), rider(index)));
             }
             commands.entity(entity).insert(rider(19));
+            leave_sacks(&mut commands);
             return;
         }
         Stage::Island => {}

@@ -5,13 +5,12 @@ mod common;
 use bevy::prelude::*;
 use common::{Game, START};
 use drago_rules::{
-    actors::{Position, player::PlayerCommand},
+    actors::player::PlayerCommand,
     combat::{cast::Cooldowns, damage::Health, fight::InCombat, spells::SpellId, stats::Sheet},
     config::{BAG_SLOTS, STACK},
     items::{
         catalog::{ItemId, Slot},
         chest::Chest,
-        drops::GroundItem,
         inventory::{Inventory, Item, Place, SpellKey},
     },
 };
@@ -246,40 +245,4 @@ fn equipment_changes_health_damage_and_speed() {
     close(game.get::<Health>(player).max, 1310.0);
     close(game.get::<Sheet>(player).0.damage, 1.05);
     assert_eq!(game.health(player), 1180.0, "a new piece does not heal");
-}
-
-#[test]
-fn an_item_on_the_ground_is_reached_and_picked_up() {
-    let mut game = Game::new();
-    let player = game.player();
-    let item = game
-        .app
-        .world_mut()
-        .spawn((
-            GroundItem(Item::new(ItemId::PlateHelmet)),
-            Position(START + Vec2::X * 6.0),
-        ))
-        .id();
-    game.command(PlayerCommand::PickUp(item));
-    game.seconds(2.0);
-    let chest = Chest::default();
-    let picked = game.inventory(player).get(Place::Bag(2), &chest);
-    assert_eq!(picked.map(|item| item.id), Some(ItemId::PlateHelmet));
-    assert!(game.app.world().get_entity(item).is_err());
-}
-
-#[test]
-fn an_item_stays_on_the_ground_when_the_bag_is_full() {
-    let mut game = Game::new();
-    let player = game.player();
-    let mut inventory = game.inventory(player);
-    while inventory.add(Item::new(ItemId::PlateBoots)) {}
-    let item = game
-        .app
-        .world_mut()
-        .spawn((GroundItem(Item::new(ItemId::PlateHelmet)), Position(START)))
-        .id();
-    game.command(PlayerCommand::PickUp(item));
-    game.seconds(0.5);
-    assert!(game.app.world().get_entity(item).is_ok());
 }

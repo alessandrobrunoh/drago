@@ -21,5 +21,7 @@ use drago_macros::enemy;
     ],
     radius = 1.4,
     spells = [Roar, FireBreath, TailSweep, Claw],
+    // Its items are in the chest.
+    gold = between(300, 500),
 )]
 pub struct Dragon {}

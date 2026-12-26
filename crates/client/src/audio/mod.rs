@@ -69,6 +69,8 @@ sounds! {
     DragonDeath = "dragon_death",
     PlayerDeath = "player_death",
     ChestOpen = "chest_open",
+    Sack = "sack",
+    Coins = "coins",
     Equip = "equip",
     Chop = "chop",
     Mine = "mine",

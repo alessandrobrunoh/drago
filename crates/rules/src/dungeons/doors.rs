@@ -17,7 +17,10 @@ use crate::{
         status::Statuses,
     },
     config::{LIGHT_TIME, LOADING_TIME, PORTAL_TIME, SHELTER_TIME, SNUFF_TIME},
-    items::chest::{AtChest, DungeonChest},
+    items::{
+        chest::{AtChest, DungeonChest},
+        sack::AtSack,
+    },
     mounts::{Calling, Riding},
     social::tell,
     world::grid::Map,
@@ -224,7 +227,10 @@ pub(super) fn go_through(
             Fixture::Exit(_) => commands.queue(move |world: &mut World| bring_back(world, by)),
             Fixture::Chest => {
                 if chest.is_some_and(|chest| chest.0.is_unlocked) {
-                    commands.entity(by).insert(AtChest(position.0));
+                    commands
+                        .entity(by)
+                        .insert(AtChest(position.0))
+                        .remove::<AtSack>();
                 }
             }
             // Its dungeon takes care of it.

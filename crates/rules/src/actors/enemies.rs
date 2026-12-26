@@ -1,7 +1,6 @@
 //! Small enemies: camps, chase, choice of the spell and return.
 
 use bevy::{platform::collections::HashMap, prelude::*};
-use bevy_replicon::prelude::Replicated;
 
 use super::{
     Actor, ActorKind, Mover, Player, Position,
@@ -20,10 +19,8 @@ use crate::{
     },
     config::CAMP_RESPAWN,
     dungeons::Boss,
-    items::{
-        drops::{GroundItem, loot},
-        inventory::Item,
-    },
+    gold::Ledger,
+    items::{drops::sack_of, sack::Fallen},
     state::AppState,
     world::{
         chunks::{ActiveChunks, ChunkChanged},
@@ -367,14 +364,16 @@ pub(super) fn remove_dead(
     mut commands: Commands,
     time: Res<Time>,
     mut deaths: MessageReader<Died>,
-    // What a boss had is in its chest.
-    fallen: Query<(&Position, &Minion, Has<Called>), Without<Boss>>,
+    // Those of the dungeons are in `dungeons/copies.rs`.
+    fallen: Query<(&ActorKind, &Position, &Minion, Has<Called>), Without<Boss>>,
     mut bodies: Query<(Entity, &mut Corpse)>,
     mut camps: ResMut<CampStates>,
     mut rng: ResMut<Rng>,
+    mut ledger: ResMut<Ledger>,
+    mut sacks: MessageWriter<Fallen>,
 ) {
     for death in deaths.read() {
-        let Ok((position, minion, is_called)) = fallen.get(death.0) else {
+        let Ok((kind, position, minion, is_called)) = fallen.get(death.0) else {
             continue;
         };
         commands.entity(death.0).insert(Corpse::default());
@@ -388,16 +387,8 @@ pub(super) fn remove_dead(
             }
         }
         // Or one could make a boss call them again and again.
-        if is_called {
-            continue;
-        }
-        for id in loot(&mut rng).into_iter().flatten() {
-            commands.spawn((
-                GroundItem(Item::new(id)),
-                Position(position.0),
-                Replicated,
-                DespawnOnExit(AppState::Playing),
-            ));
+        if !is_called {
+            sacks.write(sack_of(*kind, position.0, &mut rng, &mut ledger));
         }
     }
     for (entity, mut corpse) in &mut bodies {

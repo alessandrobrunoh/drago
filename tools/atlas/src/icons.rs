@@ -106,6 +106,12 @@ pub fn focus(c: &mut Canvas, _: usize, _: usize) {
     sign(c, ("Focus", GOLD, STEEL, rows));
 }
 
+/// A coin with a cut in the middle.
+pub fn gold(c: &mut Canvas, _: usize, _: usize) {
+    let rows = "..2222.. .233332. 23311332 23312332 23312332 23311332 .222221. ..1111..";
+    sign(c, ("Gold", GOLD, GOLD, rows));
+}
+
 pub fn resist(c: &mut Canvas, _: usize, index: usize) {
     let mut glyph = [STUN, ROOT, SILENCE, SHOVE][index];
     glyph.1 = STEEL;

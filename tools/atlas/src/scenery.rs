@@ -839,6 +839,23 @@ pub fn chest(c: &mut Canvas, _: usize, v: usize) {
     c.outline(INK);
 }
 
+/// What the fallen leave: a leather sack tied with a cord.
+pub fn sack(c: &mut Canvas, _: usize, _: usize) {
+    c.oval((0, -4), 9, 6, LEATHER[0]);
+    c.oval((-1, -5), 8, 5, LEATHER[1]);
+    c.oval((-3, -7), 4, 2, LEATHER[2]);
+    // The folds that go up to the neck.
+    c.poly(&[(-6, -8), (-3, -13), (3, -13), (6, -8)], LEATHER[1]);
+    c.line((-1, -12), (-4, -7), LEATHER[2]);
+    c.line((2, -12), (4, -7), LEATHER[0]);
+    c.rect((-3, -13), 7, 2, GOLD[0]);
+    c.rect((-3, -13), 4, 1, GOLD[1]);
+    // The cloth over the cord.
+    c.poly(&[(-3, -14), (-5, -17), (0, -16), (5, -17), (3, -14)], LEATHER[1]);
+    c.line((-4, -17), (-1, -15), LEATHER[2]);
+    c.outline(INK);
+}
+
 pub fn shadow(c: &mut Canvas, _: usize, _: usize) {
     let (w, h) = c.image.dimensions();
     let [r, g, b] = INK;

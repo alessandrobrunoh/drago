@@ -30,13 +30,15 @@ use drago_client::{
     actors::{ActorKind, Facing, Player, Position, player::Order, threat::Prey},
     battle::{Battle, Lobby, Phase, Queued, Score, Seat, Standing, Standings, Team},
     combat::{attack::AutoAttack, cast::Cooldowns, fight::InCombat, mana::Mana, spells::SpellId},
-    config::{MOUNT_RANGE, SCALES, TICKS_PER_SECOND},
+    config::{MOUNT_RANGE, SCALES, START_GOLD, TICKS_PER_SECOND},
+    gold::Gold,
     input::Aiming,
     items::{
         catalog::{ItemId, NpcId, Slot},
         chest::{AtChest, Chest},
         crafting::AtCrafter,
         inventory::{Inventory, Item, Place, SpellKey},
+        sack::{AtSack, Fallen},
     },
     mounts::{Calling, Near, Riding},
     net::Online,
@@ -48,7 +50,7 @@ use drago_client::{
     state::AppState,
     ui::{
         crafting::CraftingWindow,
-        inventory::{InventoryWindow, ItemSlot},
+        inventory::{InventoryWindow, ItemSlot, SackSlot},
         item_card::SpellButton,
         minimap::Minimap,
         party::PartyWindow,
@@ -1818,6 +1820,57 @@ fn take_the_scales_from_the_chest() {
     game.click(from, MouseButton::Right);
     assert_eq!(item(&mut game, Place::Bag(2)), piece);
     assert_eq!(item(&mut game, Place::Chest(1)), None);
+}
+
+#[test]
+fn a_sack_is_opened_and_emptied_with_the_mouse() {
+    let mut game = start_playing();
+    let player = game.player();
+    let at = START + Vec2::X * 3.0;
+    let fallen = Fallen {
+        name: "Luca".to_owned(),
+        position: at,
+        gold: 1234,
+        items: vec![
+            Item::new(ItemId::PlateHelmet),
+            Item::new(ItemId::PlateBoots),
+            Item::stack(ItemId::LightWood, 8),
+        ],
+    };
+    let bundle = fallen.into_bundle(65.0);
+    let sack = game.app.world_mut().spawn(bundle).id();
+    game.steps(5);
+    let on_ground = game.on_screen(at) - Vec2::Y * 10.0;
+    game.click(on_ground, MouseButton::Left);
+    game.seconds(1.5);
+    assert!(game.has::<AtSack>(player));
+    assert!(game.shows("Sacchetta di Luca") && game.shows("1.234 Gold"));
+    // The bag is beside it, and the time goes down by itself.
+    assert!(game.shows("Inventario") && game.shows("Sparisce tra 1:0"));
+    game.seconds(5.0);
+    assert!(game.shows("Sparisce tra 0:5"));
+
+    // The right button takes one thing.
+    let world = game.app.world_mut();
+    let first = world
+        .query::<(&SackSlot, &UiGlobalTransform)>()
+        .iter(world)
+        .find(|(slot, _)| slot.0 == 0)
+        .expect("the slot is on the screen")
+        .1
+        .translation;
+    game.click(first, MouseButton::Right);
+    game.steps(3);
+    assert_eq!(game.inventory(player).count(ItemId::PlateHelmet), 1);
+    assert_eq!(game.inventory(player).count(ItemId::PlateBoots), 0);
+
+    game.click_text("Prendi tutto");
+    game.steps(3);
+    assert_eq!(game.inventory(player).count(ItemId::PlateBoots), 1);
+    assert_eq!(game.inventory(player).count(ItemId::LightWood), 8);
+    assert_eq!(game.get::<Gold>(player).0, START_GOLD + 1234);
+    assert!(game.app.world().get_entity(sack).is_err());
+    assert!(!game.shows("Sacchetta di Luca"));
 }
 
 #[test]

@@ -131,7 +131,7 @@ Windows: "Ulteriori informazioni", poi "Esegui comunque".
 | R, D, F | Spell di elmo, armatura e scarpe |
 | A | Chiama la cavalcatura e sale in sella. Premuto di nuovo, scende |
 | Clic sinistro sulla propria cavalcatura a terra | Risale in sella in un secondo, finché si è nel suo cerchio. Un'icona sopra l'animale lo ricorda; è grigia quando non si può salire |
-| Clic sinistro | Apre la cassa, raccoglie un oggetto, lancia la spell in mira |
+| Clic sinistro | Apre la cassa o una sacchetta, lancia la spell in mira |
 | Clic sinistro su un artigiano o sul Deposito | Si avvicina e apre la sua finestra. Vale anche il destro |
 | Clic sinistro su un albero o un masso | Si avvicina e raccoglie, finché ci sono pezzi. Camminare o lanciare una spell interrompe |
 | Rotella, o due dita sul trackpad | Avvicina e allontana la telecamera |
@@ -169,6 +169,11 @@ Vicino al centro della città c'è il Deposito, una cassa con 48 posti dove ognu
 trova solo i propri oggetti. Ciò che è lì resta anche dopo la morte. Con il clic
 destro un oggetto passa dalla borsa al Deposito e viceversa, e "Deposita materiali"
 svuota la borsa dai materiali.
+
+I nemici lasciano a terra una sacchetta con Gold e oggetti. Resta 3 minuti, e chi
+arriva prima prende: con il clic destro un oggetto alla volta, o tutto insieme con
+"Prendi tutto". I Gold sono la valuta del gioco: un personaggio nuovo ne ha 1000, e
+si leggono nell'inventario.
 
 Sulle alture si sale dalle scale. Le pareti fermano chi cammina e i colpi
 ravvicinati, non frecce e magie.
@@ -274,9 +279,9 @@ gruppo. Con `like` un tier copia dal primo tutto ciò che non scrive.
     o un'immagine. Le immagini si aggiungono in `tools/atlas`, con il nome della
     struct.
 3.  Decidi dove compare. Un nemico va nei gruppi di
-    `crates/rules/src/world/generate.rs`; un oggetto in `ItemId::PIECES` o
-    `ItemId::PLATE`, in `crates/content/src/items/mod.rs`. Se ha una ricetta è già
-    nel menu degli artigiani.
+    `crates/rules/src/world/generate.rs`; un oggetto nel `loot` di un nemico, o in
+    `ItemId::PIECES`, in `crates/content/src/items/mod.rs`, per la cassa. Se ha una
+    ricetta è già nel menu degli artigiani.
 4.  Aggiungi la `key` di un oggetto all'elenco di `crates/content/tests/published.rs`.
 
 **Ricette.** `recipe` si scrive sul primo tier, e `like` la copia sugli altri. `Wood`,

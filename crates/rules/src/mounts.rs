@@ -368,7 +368,7 @@ impl PlayerCommand {
                 | Self::Attack(_)
                 | Self::Stop
                 | Self::OpenChest
-                | Self::PickUp(_)
+                | Self::OpenSack(_)
                 | Self::Talk(_)
                 | Self::Gather(_)
                 | Self::Use(_)

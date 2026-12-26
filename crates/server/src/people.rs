@@ -16,7 +16,10 @@ use drago_rules::{
     },
     dungeons::{Inside, Using},
     gathering::Gathering,
-    items::{chest::AtChest, crafting::AtCrafter, inventory::Inventory, vault::AtVault},
+    gold::Gold,
+    items::{
+        chest::AtChest, crafting::AtCrafter, inventory::Inventory, sack::AtSack, vault::AtVault,
+    },
     mounts::Calling,
     net::Controller,
     world::grid::{Map, tile_of},
@@ -42,6 +45,7 @@ pub struct Character {
     /// Full when missing.
     pub health: Option<f32>,
     pub inventory: Inventory,
+    pub gold: Gold,
 }
 
 /// A character left the world: this is how it was.
@@ -58,7 +62,7 @@ impl Character {
         player: &Player,
         position: &Position,
         health: &Health,
-        inventory: &Inventory,
+        (inventory, gold): (&Inventory, &Gold),
         (battle, dungeon): Away,
     ) -> Self {
         let is_alive = health.current > 0.0;
@@ -79,6 +83,7 @@ impl Character {
             position,
             health,
             inventory: inventory.clone(),
+            gold: *gold,
         }
     }
 
@@ -97,6 +102,7 @@ impl Character {
             position,
             health: self.health,
             inventory: self.inventory,
+            gold: self.gold,
         }
         .into_bundle()
     }
@@ -161,7 +167,15 @@ fn set_aside(commands: &mut Commands, player: Entity, time: Duration) {
             Order::None,
             Queue::default(),
         ))
-        .remove::<(AtChest, AtCrafter, AtVault, Calling, Gathering, Using)>();
+        .remove::<(
+            AtChest,
+            AtCrafter,
+            AtSack,
+            AtVault,
+            Calling,
+            Gathering,
+            Using,
+        )>();
 }
 
 pub(crate) fn welcome(
@@ -228,7 +242,7 @@ type Departing<'w, 's> = Query<
         &'static Player,
         &'static Position,
         &'static Health,
-        &'static Inventory,
+        (&'static Inventory, &'static Gold),
         Away<'static>,
         &'static mut Leaving,
     ),
@@ -242,11 +256,11 @@ pub(crate) fn leave(
     mut players: Departing,
     mut left: MessageWriter<Left>,
 ) {
-    for (entity, player, position, health, inventory, away, mut leaving) in &mut players {
+    for (entity, player, position, health, belongings, away, mut leaving) in &mut players {
         leaving.0 = leaving.0.saturating_sub(time.delta());
         if leaving.0.is_zero() {
             info!("{} esce", player.name);
-            let character = Character::of(player, position, health, inventory, away);
+            let character = Character::of(player, position, health, belongings, away);
             left.write(Left(character));
             commands.entity(entity).despawn();
         }

@@ -18,6 +18,7 @@ use drago_client::{
     actors::{Mover, Player, Position, player::PlayerCommand},
     battle::{Battle, Lobby, Phase},
     config::{CITY_RADIUS, TICKS_PER_SECOND},
+    gold::Gold,
     items::{catalog::Source, inventory::Inventory},
     online::{LocalPlayer, OnlinePlugin, connect},
     social::{Channel, ChatLine, SocialCommand},
@@ -222,6 +223,7 @@ impl Network {
             position: Some(position),
             health: None,
             inventory: Inventory::default(),
+            gold: Gold::default(),
         };
         let ticket = admit(self.server.world_mut(), id, Some(character)).expect("a ticket");
         self.people.push(Person::on(self.map).connected(ticket));

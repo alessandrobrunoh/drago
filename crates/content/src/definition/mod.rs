@@ -6,6 +6,7 @@ mod attack;
 mod describe;
 mod dungeon;
 mod item;
+mod loot;
 mod npc;
 mod spell;
 mod stats;
@@ -17,6 +18,7 @@ pub use attack::AttackDef;
 pub use describe::number;
 pub use dungeon::{DungeonDef, MAP_SIDE, MapDef};
 pub use item::{Ingredient, ItemDef, MOST_GROUPS, MountDef, Need, Slot, Source, SpellGroups};
+pub use loot::{GoldRange, Loot};
 pub use npc::NpcDef;
 pub use spell::{
     Delivery, Effect, EffectKind, Look, Motion, School, Shape, Side, SpellDef, Step, Targeting,

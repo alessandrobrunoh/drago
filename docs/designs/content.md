@@ -86,6 +86,29 @@ pub struct Copper {}
 
 Il perché di materiali, attrezzi e ricette è in [city.md](city.md).
 
+### Bottino di un nemico
+
+```rust
+#[enemy(
+    key = "goblin",
+    name = "Goblin",
+    // vita, attacco e spell
+    gold = between(4, 8),
+    loot = [
+        any_of(PLATE, 15.0),
+        drop(DragonScale, 5.0).times(1, 3),
+        drop(FrostWolf, 1.0),
+    ],
+)]
+```
+
+* `gold` dice quanti Gold lascia, estremi compresi.
+* Ogni riga di `loot` si estrae per conto suo, con una probabilità su cento.
+  `drop` è un oggetto, `any_of` uno a caso di un gruppo di `ItemId`, `times` la quantità.
+* Senza questi campi il nemico non lascia niente.
+
+Il perché è in [loot.md](loot.md).
+
 ### Come nasce l'elenco
 
 1. `crates/content/build.rs` legge le cartelle dei contenuti e trova gli
@@ -114,6 +137,9 @@ Il resto del gioco usa `SpellId::FireBreath` come un enum normale.
 | Più di quattro ingredienti | `too many ingredients` |
 | Ricetta su un materiale | `a material cannot be crafted` |
 | Ingrediente che non è un materiale | `a recipe can ask only for materials` |
+| Probabilità di un bottino sbagliata | ``  `loot`: the chance goes from more than 0 to 100  `` |
+| Quantità su ciò che non si somma | ``  `loot`: only materials have `times`  `` |
+| Gold con il minimo sopra il massimo | ``  `gold`: the least is over the most  `` |
 | Oggetto al posto di una spell | ``no variant … named `Sword` found for enum `SpellId` `` |
 | Spell senza passi né movimento | `a spell needs at least one step` |
 | Danno senza tipo | ``a spell that deals damage needs a `school` `` |
@@ -168,8 +194,6 @@ dipendenze in cerchio. Si possono dividere sciogliendo prima quei legami.
 * Il generatore legge il testo dei file: un contenuto creato da un'altra macro o
   acceso con `#[cfg]` non viene visto.
 * Fasi, arena e seconda metà dello scontro con il drago restano codice suo.
-* Il bottino resta un solo tiro uguale per tutti i nemici: una probabilità per
-  ogni nemico cambierebbe il gioco.
 * Un tipo nuovo di effetto richiede codice nuovo in `rules`. Scatti, spinte,
   proiettili e canalizzazioni ci sono già.
 

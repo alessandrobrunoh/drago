@@ -12,6 +12,7 @@ pub mod combat;
 pub mod config;
 pub mod dungeons;
 pub mod gathering;
+pub mod gold;
 pub mod items;
 pub mod mounts;
 pub mod net;

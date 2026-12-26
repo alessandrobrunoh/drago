@@ -6,14 +6,24 @@ use bevy::math::Vec2;
 use common::Database;
 use drago_rules::{
     combat::spells::SpellId,
+    config::START_GOLD,
+    gold::{Gold, GoldReason, Ledger},
     items::{
         catalog::{ItemId, Slot},
         chest::Chest,
         inventory::{Inventory, Item, Place, Signature},
+        sack::Fallen,
     },
 };
-use drago_server::storage::{create_account, find_account, load, number_items, open, save};
+use drago_server::{
+    people::Character,
+    storage::{
+        Changes, SavedSack, create_account, find_account, load, load_world, number_items, open,
+        write,
+    },
+};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 const HAND: Place = Place::Equipped(Slot::Weapon);
 const HELMET: Place = Place::Equipped(Slot::Helmet);
@@ -35,6 +45,11 @@ fn with_database<F: Future<Output = ()>>(test: impl FnOnce(PgPool) -> F) {
         test(pool.clone()).await;
         pool.close().await;
     });
+}
+
+/// Writes only this character.
+async fn save(pool: &PgPool, character: &Character) -> Result<(), sqlx::Error> {
+    write(pool, &character.clone().into()).await
 }
 
 async fn count(pool: &PgPool, question: &'static str) -> i64 {
@@ -165,6 +180,200 @@ async fn stop_saves(pool: &PgPool, name: &str, trigger: &str) {
     .await;
 }
 
+/// Every number of an item, wherever it is.
+async fn serials(pool: &PgPool) -> Vec<Uuid> {
+    sqlx::query_scalar("SELECT id FROM items ORDER BY id")
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+/// What people and sacks hold must be what is new less what is gone.
+async fn check_gold(pool: &PgPool) {
+    let held = "SELECT ((SELECT coalesce(sum(gold), 0) FROM characters)
+                      + (SELECT coalesce(sum(gold), 0) FROM sacks))::bigint";
+    let ledger = load_world(pool).await.unwrap().ledger;
+    let sum = |is_new: bool| -> u64 {
+        GoldReason::ALL
+            .into_iter()
+            .filter(|reason| reason.is_new() == is_new)
+            .map(|reason| ledger.total(reason))
+            .sum()
+    };
+    assert_eq!(count(pool, held).await as u64, sum(true) - sum(false));
+}
+
+/// The database stops this save at each write, and at the very end. Each time
+/// everything must be as before, and then the save goes through.
+async fn cut_short(pool: &PgPool, changes: &Changes) {
+    let before = snapshot(pool).await;
+    for (name, table, moment) in [
+        ("sack_written", "sacks", "BEFORE INSERT OR UPDATE"),
+        ("person_written", "characters", "AFTER UPDATE"),
+        ("item_logged", "item_log", "AFTER INSERT"),
+        ("item_deleted", "items", "AFTER DELETE"),
+        ("item_written", "items", "AFTER INSERT OR UPDATE"),
+        ("sack_deleted", "sacks", "AFTER DELETE"),
+        ("total_written", "gold_totals", "AFTER INSERT OR UPDATE"),
+    ] {
+        stop_saves(pool, name, &format!("TRIGGER {name} {moment} ON {table}")).await;
+        let result = write(pool, changes).await;
+        run(pool, format!("DROP TRIGGER {name} ON {table}")).await;
+        assert!(result.is_err(), "{name} never happened");
+        assert_eq!(snapshot(pool).await, before, "{name}");
+        check_gold(pool).await;
+    }
+    stop_saves(
+        pool,
+        "all_written",
+        "CONSTRAINT TRIGGER all_written AFTER UPDATE ON characters
+         DEFERRABLE INITIALLY DEFERRED",
+    )
+    .await;
+    assert!(write(pool, changes).await.is_err());
+    run(pool, "DROP TRIGGER all_written ON characters".to_owned()).await;
+    assert_eq!(snapshot(pool).await, before, "at the end");
+    write(pool, changes).await.unwrap();
+    check_gold(pool).await;
+}
+
+/// Everything that can be owned, as text.
+async fn snapshot(pool: &PgPool) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT items::text FROM items
+         UNION ALL SELECT concat(id, gold) FROM characters
+         UNION ALL SELECT concat(id, gold) FROM sacks
+         UNION ALL SELECT concat(reason, amount) FROM gold_totals
+         ORDER BY 1",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+fn sack(gold: u64, mut items: Vec<Item>) -> SavedSack {
+    for item in &mut items {
+        item.serial.get_or_insert_with(|| Uuid::new_v4().as_u128());
+    }
+    SavedSack {
+        id: Uuid::new_v4(),
+        left: 90.0,
+        fallen: Fallen {
+            name: "Luca".to_owned(),
+            position: Vec2::new(10.5, 20.5),
+            gold,
+            items,
+        },
+    }
+}
+
+fn ledger(enemies: u64, expired: u64) -> Option<Ledger> {
+    let mut ledger = Ledger::default();
+    ledger.count(GoldReason::Enemies, enemies);
+    ledger.count(GoldReason::Expired, expired);
+    Some(ledger)
+}
+
+#[test]
+fn an_exchange_cut_in_half_never_happened() {
+    with_database(|pool| async move {
+        let anna = create_account(&pool, "Anna", "impronta").await.unwrap();
+        let bruno = create_account(&pool, "Bruno", "impronta").await.unwrap();
+        let mut anna = load(&pool, anna).await.unwrap();
+        let mut bruno = load(&pool, bruno).await.unwrap();
+        assert_eq!(anna.gold, Gold(START_GOLD));
+        check_gold(&pool).await;
+
+        // Two sacks: one is emptied, the other one keeps something.
+        let wood = Item::stack(ItemId::LightWood, 40);
+        let emptied = sack(30, vec![Item::new(ItemId::PlateHelmet), wood]);
+        let mut halved = sack(
+            50,
+            vec![Item::new(ItemId::PlateArmor), Item::new(ItemId::PlateBoots)],
+        );
+        let first = Changes {
+            sacks: vec![emptied.clone(), halved.clone()],
+            ledger: ledger(80, 0),
+            ..Changes::default()
+        };
+        write(&pool, &first).await.unwrap();
+        check_gold(&pool).await;
+        let all = serials(&pool).await;
+
+        // In the same step: Anna and Bruno share a sack, Anna drops her sword in
+        // a new one, a pile goes over another, and somebody leaves new Gold.
+        anna.gold.add(30);
+        assert!(anna.inventory.add(emptied.fallen.items[0]));
+        assert!(bruno.inventory.add(emptied.fallen.items[1]));
+        bruno.gold.add(20);
+        halved.fallen.gold = 30;
+        assert!(bruno.inventory.add(halved.fallen.items.remove(0)));
+        let sword = anna.inventory.items().find(|(place, _)| *place == HAND);
+        let (_, sword) = sword.expect("a sword in the hand");
+        let bow = anna.inventory.items().find(|(_, it)| it.id == ItemId::Bow);
+        let (bow_at, bow) = bow.expect("a bow in the bag");
+        assert!(anna.inventory.discard(HAND, sword.id));
+        assert!(anna.inventory.discard(bow_at, bow.id));
+        // The bow is lost for good, the sword is on the ground.
+        let dropped = sack(5, vec![sword]);
+        let changes = Changes {
+            characters: vec![anna.clone(), bruno.clone()],
+            sacks: vec![halved.clone(), dropped.clone()],
+            gone: vec![emptied.id],
+            ledger: ledger(85, 0),
+            ..Changes::default()
+        };
+        cut_short(&pool, &changes).await;
+
+        for person in [&anna, &bruno] {
+            assert_eq!(&load(&pool, person.id).await.unwrap(), person);
+        }
+        let mut saved = load_world(&pool).await.unwrap().sacks;
+        let mut expected = vec![halved, dropped];
+        saved.sort_by_key(|sack| sack.id);
+        expected.sort_by_key(|sack| sack.id);
+        assert_eq!(saved, expected);
+        // Every item is still there, once: only the bow is gone.
+        let bow = Uuid::from_u128(bow.serial.unwrap());
+        let left: Vec<Uuid> = all.into_iter().filter(|id| *id != bow).collect();
+        assert_eq!(serials(&pool).await, left);
+        // Writing the same moment again changes nothing.
+        let now = snapshot(&pool).await;
+        write(&pool, &changes).await.unwrap();
+        assert_eq!(snapshot(&pool).await, now);
+    });
+}
+
+#[test]
+fn a_sack_keeps_its_time_and_goes_with_what_is_inside() {
+    with_database(|pool| async move {
+        let mut old = sack(12, vec![Item::new(ItemId::PlateHelmet)]);
+        let first = Changes {
+            sacks: vec![old.clone()],
+            ledger: ledger(12, 0),
+            ..Changes::default()
+        };
+        write(&pool, &first).await.unwrap();
+        let clocks = Changes {
+            clocks: vec![(old.id, 41.5), (Uuid::new_v4(), 3.0)],
+            ..Changes::default()
+        };
+        write(&pool, &clocks).await.unwrap();
+        old.left = 41.5;
+        assert_eq!(load_world(&pool).await.unwrap().sacks, [old.clone()]);
+
+        let expired = Changes {
+            gone: vec![old.id],
+            ledger: ledger(12, 12),
+            ..Changes::default()
+        };
+        write(&pool, &expired).await.unwrap();
+        assert!(load_world(&pool).await.unwrap().sacks.is_empty());
+        assert_eq!(count(&pool, "SELECT count(*) FROM items").await, 0);
+        check_gold(&pool).await;
+    });
+}
+
 #[test]
 fn an_item_is_never_in_two_places() {
     with_database(|pool| async move {
@@ -179,6 +388,10 @@ fn an_item_is_never_in_two_places() {
             "UPDATE items SET bag = NULL, vault = 48, vault_city = 'start' WHERE kind = 'bow'",
             // Two items in the same slot.
             "UPDATE items SET bag = NULL, vault = 0, vault_city = 'start' WHERE bag IS NOT NULL",
+            // Of nobody, and in a sack that is not there.
+            "UPDATE items SET owner = NULL WHERE kind = 'bow'",
+            "UPDATE items SET owner = NULL, bag = NULL, sack = gen_random_uuid()
+             WHERE kind = 'bow'",
         ] {
             let result = sqlx::query(change).execute(&pool).await;
             assert!(result.is_err(), "{change}");
