@@ -17,6 +17,7 @@ mod icons;
 mod mounts;
 mod paint;
 mod palette;
+mod preview;
 mod raw;
 mod rock;
 mod scenery;
@@ -277,6 +278,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     if !Path::new("crates/client/src/render").exists() {
         return Err("run this tool from the game's folder".into());
     }
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    if let Some((mode, rest)) = args.split_first() {
+        return match mode.as_str() {
+            "preview" => preview::save(rest),
+            _ => Err("only `preview` can follow".into()),
+        };
+    }
     let output = Path::new("apps/client/assets/atlas");
     fs::create_dir_all(output)?;
     let mut table = String::from(
@@ -359,11 +367,7 @@ fn trim(image: &RgbaImage) -> (u32, u32, u32, u32) {
 }
 
 /// Sort into shelves by height, then restore strip order for the frame table.
-fn pack(
-    groups: &[Group],
-    width: u32,
-    table: &mut String,
-) -> Result<RgbaImage, Box<dyn Error>> {
+fn pack(groups: &[Group], width: u32, table: &mut String) -> Result<RgbaImage, Box<dyn Error>> {
     let mut order = Vec::new();
     for group in groups {
         for frame in group.frames.iter().flatten() {
