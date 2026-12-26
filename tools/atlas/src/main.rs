@@ -485,6 +485,11 @@ mod tests {
                 for (i, image) in group.frames.iter().flatten().enumerate() {
                     let (x, y, w, h) = trim(image);
                     let label = format!("{} {i}", group.name);
+                    // From behind, the body can cover the whole of a short weapon.
+                    let is_behind = i % STRIP >= STRIP - characters::VIEW;
+                    if group.name == "WEAPONS" && is_behind && w * h == 1 {
+                        continue;
+                    }
                     assert!(w * h > 1, "empty frame: {label}");
                     if group.name == "DRAGON" {
                         assert!(w <= 190, "{w} wide: {label}");

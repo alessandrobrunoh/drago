@@ -18,6 +18,8 @@ mod tailor;
 mod weight;
 mod wild;
 
+type Draw = fn(&mut Canvas);
+
 pub struct Weapon {
     /// Name in the game, materials and dots. The second material becomes the
     /// metal of the tier.
@@ -32,7 +34,7 @@ pub struct Weapon {
 pub struct Group {
     pub weapons: &'static [Weapon],
     /// Name in the game, and a painter that fills the cell from 1 to 16.
-    pub spells: &'static [(&'static str, fn(&mut Canvas))],
+    pub spells: &'static [(&'static str, Draw)],
 }
 
 const GROUPS: [Group; 8] = [
@@ -50,7 +52,7 @@ pub fn weapons() -> impl Iterator<Item = &'static Weapon> {
     GROUPS.iter().flat_map(|group| group.weapons)
 }
 
-pub fn spells() -> impl Iterator<Item = &'static (&'static str, fn(&mut Canvas))> {
+pub fn spells() -> impl Iterator<Item = &'static (&'static str, Draw)> {
     GROUPS.iter().flat_map(|group| group.spells)
 }
 
