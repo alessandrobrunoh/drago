@@ -235,8 +235,9 @@ fisso.
 
 *   **Dimensione:** 704x704 caselle. A 4 caselle al secondo servono circa 176
     secondi per andare da un lato all'altro in linea retta. Oltre il bordo la
-    mappa continua fino a 864x864 caselle, vuote tranne l'isola delle battaglie:
-    vedi [multiplayer.md](multiplayer.md).
+    mappa continua fino a 1088x1088 caselle, vuote tranne l'isola delle battaglie
+    e i piani dei dungeon: vedi [multiplayer.md](multiplayer.md) e
+    [dungeon.md](dungeon.md).
 *   **Zone:** quattro aree con colori, vegetazione e nemici propri: prato, bosco,
     rocce e terra bruciata vicino al drago. Servono a rendere riconoscibili
     luoghi creati con le stesse poche immagini.
