@@ -154,8 +154,9 @@ fn everything_is_found_again_after_a_restart() {
     let mut net = serve(&database);
     let anna = enter(&mut net, Entrance::Login, "anna");
     let after = own(&mut net, anna);
-    assert_eq!(after.2.spell(SpellKey::Q), Some(SpellId::TripleArrow));
-    assert_eq!(after.2.spell(SpellKey::W), Some(SpellId::ExplosiveArrows));
+    let spell = |key| after.2.spell(key, false);
+    assert_eq!(spell(SpellKey::Q), Some(SpellId::TripleArrow));
+    assert_eq!(spell(SpellKey::W), Some(SpellId::ExplosiveArrows));
     assert_eq!(after, before);
 }
 
