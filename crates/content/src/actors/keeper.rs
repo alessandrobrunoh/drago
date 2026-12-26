@@ -5,13 +5,13 @@ use drago_macros::enemy;
 #[enemy(
     key = "keeper",
     name = "Guardiano cieco",
-    health = 860.0,
+    health = 575.0,
     mana = 80.0,
     mana_regen = 2.0,
-    damage = 0.85,
+    damage = 0.55,
     physical_defence = 25.0,
     speed = 2.7,
-    attack = melee(Physical, 55.0, 1.4).reaching(2.3),
+    attack = melee(Physical, 30.0, 1.4).reaching(2.3),
     spells = [StunningBlow, Chain, HeavyBlow],
 )]
 pub struct Keeper {}

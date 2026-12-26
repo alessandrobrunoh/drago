@@ -1012,8 +1012,9 @@ se la si prende tutta. Le E più forti si vedono arrivare e si possono schivare.
 *   **Il drago chiede un gruppo con chi cura.** Il suo Ruggito ferisce tutti ogni 10
     secondi circa e non si può evitare. Il resto si schiva. Il tier 1 non
     basta, il tier 2 basta a chi schiva, il tier 3 perdona qualche errore.
-*   **I nemici piccoli fanno male.** Un goblin da solo è alla portata di chi inizia.
-    Un gruppo di quattro vicino all'arena no.
+*   **I nemici piccoli si battono anche senza spell.** Con il solo attacco automatico
+    chi inizia batte un goblin, e chi ha il tier 3 ne batte due. Un gruppo di quattro
+    vicino all'arena chiede di usare bene le spell.
 
 Tempi misurati con persone simulate, che non esitano mai:
 
@@ -1035,9 +1036,9 @@ Le tabelle qui sotto hanno i valori di oggi.
 | | Vita | Danni | Difesa fisica / magica | Velocità | Mana / rigenerazione | Attacco automatico | Spell |
 |---|---|---|---|---|---|---|---|
 | Giocatore | 1000 | 1,0 | 10 / 10 | 4,0 | 200 / 3,5 | Dall'arma | Dagli oggetti |
-| Goblin | 600 | 0,75 | 30 / 10 | 3,2 | 60 / 2 | 45 ogni 1,2 s, a 2 | Colpo stordente, Colpo pesante, Fendente |
-| Arciere | 420 | 0,75 | 10 / 10 | 3,0 | 80 / 2 | 40 ogni 1,2 s, a 8 | Mano veloce, Tripla freccia, Freccia |
-| Sciamano | 550 | 0,75 | 10 / 25 | 2,8 | 100 / 3 | 35 ogni 1,3 s, a 6 | Cura, Scudo sacro, Maledizione |
+| Goblin | 400 | 0,5 | 30 / 10 | 3,2 | 60 / 2 | 25 ogni 1,2 s, a 2 | Colpo stordente, Colpo pesante, Fendente |
+| Arciere | 300 | 0,5 | 10 / 10 | 3,0 | 80 / 2 | 22 ogni 1,2 s, a 8 | Mano veloce, Tripla freccia, Freccia |
+| Sciamano | 380 | 0,5 | 10 / 25 | 2,8 | 100 / 3 | 20 ogni 1,3 s, a 6 | Cura, Scudo sacro, Maledizione |
 | Drago | 110000 | 1,8 | 30 / 30 | 2,5 | 1000 / 20 | 60 ogni 1,5 s, a 3 | Ruggito, Soffio di fuoco, Colpo di coda, Artiglio. Sotto metà vita anche Pioggia di meteore |
 
 **Spell di nemici e drago.** I danni vanno moltiplicati per la colonna "Danni".
@@ -1054,7 +1055,7 @@ Le tabelle qui sotto hanno i valori di oggi.
 | Pioggia di meteore `meteor_rain` | 18 | 5 cerchi di raggio 2, 170 magici l'uno |
 | Ruggito `roar` | 10 | 200 magici, danni subiti +25% per 6 s, cerchio 12 |
 
-*   Le cure dello sciamano sono moltiplicate per 0,6. Per il giocatore partono da
+*   Le cure dello sciamano sono moltiplicate per 0,4. Per il giocatore partono da
     1,0.
 *   La vita del giocatore torna come oggi: 3% al secondo, solo fuori dal
     combattimento. Il mana torna sempre, 3,5 volte più in fretta fuori dal

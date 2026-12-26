@@ -116,27 +116,27 @@ I dungeon sono tre, e ognuno ha una regola che gli altri non hanno.
 
 ### Vita e danni
 
-Seguono la scala di [combattimento.md](combattimento.md#valori-di-partenza): i nemici piccoli
-sono cresciuti quanto quelli dei campi, e le maschere colpiscono come le armi di tier 1. I
+Seguono la scala di [combattimento.md](combattimento.md#valori-di-partenza): nemici piccoli e
+maschere sono stati abbassati quanto i nemici dei campi, perché vengono sempre in gruppo. I
 boss sono pensati per tre persone di tier 2, in circa due minuti. **Sono stime da provare**:
 `balance.rs` non simula ancora questi scontri.
 
 | | Vita | Danni | Attacco automatico |
 |---|---|---|---|
-| Larva di brace | 320 | 0,75 | 38 ogni 1,1 s |
-| Sanguisuga | 520 | 0,75 | 40 ogni 1,4 s |
-| Vescica ardente | 640 | 0,85 | 36 ogni 1,6 s |
+| Larva di brace | 215 | 0,5 | 21 ogni 1,1 s |
+| Sanguisuga | 350 | 0,5 | 22 ogni 1,4 s |
+| Vescica ardente | 430 | 0,55 | 20 ogni 1,6 s |
 | **Il Cuore** | 24000 | 1,0 | Nessuno |
-| Maschera con la spada | 850 | 0,65 | 39 ogni 1,0 s |
-| Maschera con la mazza | 1100 | 0,55 | 31 ogni 1,2 s |
-| Maschera con l'arco | 650 | 0,6 | 34 ogni 1,0 s |
-| Maschera con il bastone di fuoco | 650 | 0,6 | 31 ogni 1,1 s |
-| Maschera con il bastone sacro | 700 | 0,55 | 25 ogni 1,1 s |
+| Maschera con la spada | 570 | 0,45 | 22 ogni 1,0 s |
+| Maschera con la mazza | 740 | 0,4 | 17 ogni 1,2 s |
+| Maschera con l'arco | 430 | 0,4 | 19 ogni 1,0 s |
+| Maschera con il bastone di fuoco | 430 | 0,4 | 17 ogni 1,1 s |
+| Maschera con il bastone sacro | 470 | 0,4 | 14 ogni 1,1 s |
 | **Il Senza Volto** | 16000 | 0,8 | 60 ogni 1,1 s, o l'arma rubata |
 | Riflesso | 450 | 0,4 | 45 ogni 1,2 s, o l'arma rubata |
-| Falenina | 220 | 0,75 | 25 ogni 0,9 s |
-| Guardiano cieco | 860 | 0,85 | 55 ogni 1,4 s |
-| Spegnitore | 450 | 0,75 | 28 ogni 1,2 s |
+| Falenina | 150 | 0,5 | 14 ogni 0,9 s |
+| Guardiano cieco | 575 | 0,55 | 30 ogni 1,4 s |
+| Spegnitore | 300 | 0,5 | 15 ogni 1,2 s |
 | **La Falena** | 15000 | 1,0 | 65 ogni 1,5 s |
 
 I danni delle spell vanno moltiplicati per la colonna "Danni".

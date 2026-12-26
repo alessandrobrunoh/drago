@@ -4,13 +4,13 @@ use drago_macros::enemy;
 #[enemy(
     key = "goblin",
     name = "Goblin",
-    health = 600.0,
+    health = 400.0,
     mana = 60.0,
     mana_regen = 2.0,
-    damage = 0.75,
+    damage = 0.5,
     physical_defence = 30.0,
     speed = 3.2,
-    attack = melee(Physical, 45.0, 1.2),
+    attack = melee(Physical, 25.0, 1.2),
     spells = [StunningBlow, HeavyBlow, Slash],
 )]
 pub struct Goblin {}
