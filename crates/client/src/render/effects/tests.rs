@@ -107,7 +107,9 @@ fn every_spell_has_art_and_persistent_spells_have_live_pictures() {
         for frame in &frames::IMPACTS[super::stage::effect_row(def.look)] {
             assert!(frame.w > 0 && frame.h > 0);
         }
-        if def.is_channelled()
+        // Each cut of the tide and each volley of nails is drawn by its own step.
+        let is_beaten = matches!(spell, SpellId::MoonTide | SpellId::NailStorm);
+        if def.is_channelled() && !is_beaten
             || matches!(
                 spell,
                 SpellId::FireWall

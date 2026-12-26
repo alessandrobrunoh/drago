@@ -64,9 +64,8 @@ pub(super) fn show(stage: &mut Stage, spell: SpellId, area: &Area) -> bool {
             }
         }
         (SpellId::Millstone, Shape::Circle { radius }) => {
-            let center = stage.map.to_screen(area.origin);
-            stage.play(&frames::WHIRL[0], center, LAYER_EFFECT, 0.5, 0.0);
-            // Two grinding teeth trace opposite halves of the rim.
+            // Two grinding teeth trace opposite halves of the rim. The wheel between
+            // them is a live picture, and follows who turns it.
             for i in 0..24 {
                 let ray = Vec2::from_angle(TAU * i as f32 / 24.0);
                 let at = stage.map.to_screen(area.origin + ray * radius);

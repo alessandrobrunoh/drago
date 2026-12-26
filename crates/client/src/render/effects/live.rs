@@ -195,7 +195,8 @@ pub(super) fn ground(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpel
         (SpellId::BrokenGround, Shape::Circle { radius }) => {
             super::weight::slabs(map, pictures, active, layer, radius);
         }
-        (SpellId::Whirlwind, _) => {
+        // Both reach as far as the picture. The second is of Steel.
+        (SpellId::Whirlwind | SpellId::Millstone, _) => {
             let frame = &frames::WHIRL[0][(time * 12.0) as usize % 6];
             let at = map.to_screen(caster);
             pictures.push(Picture::new(frame, at, LAYER_EFFECT, 1.0));
