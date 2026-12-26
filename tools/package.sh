@@ -35,7 +35,9 @@ game() {
         # The game looks for the images next to the program.
         ln -s ../Resources/assets "$app/Contents/MacOS/assets"
         codesign --force --sign - "$app"
-        ditto -c -k --keepParent "$app" dist/drago-mac.zip
+        # Without the hidden files with the attributes of macOS: unpacked with a
+        # double click, one stays in the app and breaks its signature.
+        ditto -c -k --norsrc --keepParent "$app" dist/drago-mac.zip
         echo "pronto: dist/drago-mac.zip"
         ;;
     MINGW* | MSYS*)
