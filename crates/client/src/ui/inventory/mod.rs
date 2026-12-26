@@ -63,8 +63,12 @@ impl Plugin for InventoryPlugin {
                     .after(DrawSet::Input)
                     .run_if(in_state(AppState::Playing)),
             )
-            .add_systems(OnExit(AppState::Playing), discard::forget);
+            .add_systems(OnExit(AppState::Playing), (forget, discard::forget));
     }
+}
+
+fn forget(mut window: ResMut<InventoryWindow>) {
+    *window = InventoryWindow::default();
 }
 
 /// The keys of the crafter are here too: only one of the two windows is open.

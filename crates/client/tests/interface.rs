@@ -939,6 +939,82 @@ fn the_large_map_fits_in_every_window() {
 }
 
 #[test]
+fn the_way_back_to_the_menu_asks_first() {
+    let mut game = start();
+    let state = |game: &Game| *game.resource::<State<AppState>>().get();
+    game.press(KeyCode::Escape);
+    assert!(game.shows("Lancio delle spell") && !game.shows("Torna al menu"));
+    game.press(KeyCode::Escape);
+    game.click_text("Play");
+    game.steps(5);
+
+    game.press(KeyCode::Escape);
+    game.click_text("Torna al menu");
+    game.steps(3);
+    assert!(game.shows("ricomincerai da capo"));
+    game.click_text("Resta");
+    game.steps(3);
+    assert!(!game.shows("ricomincerai da capo"));
+    // Closing the window is a no.
+    game.click_text("Torna al menu");
+    game.press(KeyCode::Escape);
+    game.press(KeyCode::Escape);
+    game.steps(3);
+    assert!(game.shows("Torna al menu") && !game.shows("ricomincerai da capo"));
+    assert_eq!(state(&game), AppState::Playing);
+
+    game.press(KeyCode::KeyI);
+    game.click_text("Torna al menu");
+    game.steps(3);
+    game.click_text("Sì, esci");
+    game.steps(3);
+    assert_eq!(state(&game), AppState::Menu);
+    assert!(!game.resource::<SettingsWindow>().is_open);
+    assert!(!game.shows("Password"));
+    let world = game.app.world_mut();
+    assert_eq!(world.query::<&Position>().iter(world).count(), 0);
+
+    // Another game starts clean, and goes on.
+    game.click_text("Play");
+    game.steps(5);
+    assert!(!game.resource::<InventoryWindow>().is_open);
+    game.dragon();
+    let player = game.player();
+    let spot = game.on_screen(START + Vec2::new(4.0, -4.0));
+    game.click(spot, MouseButton::Right);
+    game.seconds(0.5);
+    assert!(game.get::<Position>(player).0.distance(START) > 0.5);
+}
+
+#[test]
+fn leaving_the_others_says_what_happens_and_fits() {
+    for (x, y) in [(1280, 720), (1440, 900)] {
+        let size = UVec2::new(x, y);
+        let mut game = start_on(Map::open(START, ARENA), size);
+        game.click_text("Play");
+        game.steps(5);
+        game.app.world_mut().insert_resource(Online);
+        game.press(KeyCode::Escape);
+        game.click_text("Torna al menu");
+        game.steps(3);
+        let saved = "Il personaggio è salvato. In combattimento resta nel mondo per un po'.";
+        check_whole(
+            &mut game,
+            &["Impostazioni", saved, "Sì, esci", "Resta"],
+            size,
+        );
+        game.press(KeyCode::Escape);
+
+        let me = game.player();
+        game.set(me, Team::Blue);
+        game.press(KeyCode::Escape);
+        game.click_text("Torna al menu");
+        game.steps(3);
+        assert!(game.shows("Se non torni in tempo lasci la battaglia"));
+    }
+}
+
+#[test]
 fn aim_at_another_player() {
     let mut game = start_playing();
     game.resource_mut::<Settings>().cast_mode = CastMode::Confirm;

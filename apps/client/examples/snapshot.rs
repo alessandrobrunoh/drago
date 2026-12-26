@@ -321,8 +321,19 @@ const SCENES: &[Scene] = &[
         wait: 0.4,
     },
     Scene {
+        name: "leaving",
+        prepare: |world| {
+            world.resource_mut::<WorldMap>().is_open = false;
+            let mut window = world.resource_mut::<SettingsWindow>();
+            window.is_open = true;
+            window.is_leaving = true;
+        },
+        wait: 0.4,
+    },
+    Scene {
         name: "border",
         prepare: |world| {
+            world.resource_mut::<SettingsWindow>().is_open = false;
             let start = world.resource::<Map>().start;
             place_player(world, start + Vec2::new(18.0, 0.0));
         },
