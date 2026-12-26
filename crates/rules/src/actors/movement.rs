@@ -132,6 +132,26 @@ pub(super) fn walk(
     }
 }
 
+/// Where a straight move that nobody walks ends, when a wall is on the way.
+pub(crate) fn stopped_by_walls(
+    walls: &Query<(&RunicArea, &ActiveSpell)>,
+    stances: &Query<Allegiance>,
+    walker: Entity,
+    from: Vec2,
+    to: Vec2,
+    radius: f32,
+) -> Vec2 {
+    if !is_denied(walls, stances, walker, from, to, radius) {
+        return to;
+    }
+    let steps = (from.distance(to) / 0.1).ceil().max(1.0) as usize;
+    (1..=steps)
+        .map(|step| from.lerp(to, step as f32 / steps as f32))
+        .take_while(|&at| !is_denied(walls, stances, walker, from, at, radius))
+        .last()
+        .unwrap_or(from)
+}
+
 /// Whether a wall stops this step. Who is already inside one can walk out.
 fn is_denied(
     walls: &Query<(&RunicArea, &ActiveSpell)>,

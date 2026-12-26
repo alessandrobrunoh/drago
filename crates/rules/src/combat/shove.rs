@@ -9,10 +9,11 @@ use super::{
     damage::{Dead, Health, Shielded},
     definition::{DodgeDirection, Motion, Shape, Side},
     effects::Field,
+    runic::RunicArea,
     shapes::{Area, contact},
 };
 use crate::{
-    actors::{Allegiance, Body, Mover, Position, side_of},
+    actors::{Allegiance, Body, Mover, Position, movement::stopped_by_walls, side_of},
     world::{grid::Map, pathfinding::is_line_clear},
 };
 
@@ -71,7 +72,17 @@ pub(super) fn leap(
         actor.insert(Shove::dash(direction, distance, time, cast));
     } else if let Some(end) = arrival(map, from, direction, facing, motion) {
         actor.insert(Position(end));
+        // A teleport passes the walls of the spells, a jump does not.
+        if matches!(motion, Motion::Dodge { .. }) {
+            actor.insert(Jumped { from });
+        }
     }
+}
+
+/// Where a jump left from, until the walls on its way are looked at.
+#[derive(Component)]
+pub(super) struct Jumped {
+    from: Vec2,
 }
 
 /// Where a jump ends, so that the preview shows the same place. `None` for a
@@ -143,7 +154,8 @@ fn landing(map: &Map, from: Vec2, to: Vec2, blink: bool) -> Vec2 {
 #[derive(Component)]
 pub(super) struct Contact(Entity);
 
-/// Moves who is pushed, pulled or dashing, up to the first obstacle.
+/// Moves who is pushed, pulled or dashing, up to the first obstacle, and stops
+/// at a wall of a spell who jumped over it.
 pub(super) fn move_shoved(
     mut commands: Commands,
     time: Res<Time>,
@@ -159,7 +171,17 @@ pub(super) fn move_shoved(
     )>,
     targets: Query<(Allegiance, &Position, &Body, &Health), (Without<Dead>, Without<Shielded>)>,
     spells: Query<(Entity, &ActiveSpell)>,
+    jumpers: Query<(Entity, &Jumped, &Position, &Body)>,
+    walls: Query<(&RunicArea, &ActiveSpell)>,
+    stances: Query<Allegiance>,
 ) {
+    for (who, jump, position, body) in &jumpers {
+        let end = stopped_by_walls(&walls, &stances, who, jump.from, position.0, body.0);
+        commands
+            .entity(who)
+            .insert(Position(end))
+            .remove::<Jumped>();
+    }
     for (own, position, body, health, dead, mut mover, mut shove) in &mut moving {
         let who = own.0;
         mover.stop();
@@ -170,7 +192,8 @@ pub(super) fn move_shoved(
         let dt = shove.left.min(time.delta_secs());
         let from = position.0;
         let to = from + shove.velocity * dt;
-        let mut end = landing(&map, from, to, false);
+        let free = landing(&map, from, to, false);
+        let mut end = stopped_by_walls(&walls, &stances, who, from, free, body.0);
         shove.left -= dt;
         let mut done = end != to || shove.left <= 0.00001;
         if let Some(cast) = shove.dash
