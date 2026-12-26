@@ -244,6 +244,16 @@ const CHOSEN: [&str; 111] = [
     "static_steps",
     "trip",
     "on_the_trail",
+    // Armorer.
+    "headbutt",
+    "lowered_visor",
+    "rally",
+    "lodestone",
+    "plate_burst",
+    "bulwark",
+    "quake_leap",
+    "furrow",
+    "planted",
 ];
 
 #[test]

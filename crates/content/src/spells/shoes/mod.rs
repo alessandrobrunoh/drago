@@ -14,3 +14,7 @@ pub mod gust;
 pub mod on_the_trail;
 pub mod static_steps;
 pub mod trip;
+// Armorer.
+pub mod furrow;
+pub mod planted;
+pub mod quake_leap;

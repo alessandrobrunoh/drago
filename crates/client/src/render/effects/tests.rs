@@ -130,6 +130,8 @@ fn every_spell_has_art_and_persistent_spells_have_live_pictures() {
                     | SpellId::SmokeScreen
                     | SpellId::DewTrail
                     | SpellId::StaticSteps
+                    // Armorer.
+                    | SpellId::Furrow
             )
         {
             let mut pictures = Vec::new();

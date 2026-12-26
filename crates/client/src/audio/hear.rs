@@ -212,6 +212,16 @@ fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
         SpellId::StaticSteps => (Sound::LightHit, 0.55, 0.75),
         SpellId::Trip => (Sound::Hit, 0.85, 0.8),
         SpellId::OnTheTrail => (Sound::Dash, 0.85, 0.85),
+        // Armorer.
+        SpellId::Headbutt => (Sound::HeavyHit, 0.85, 1.35),
+        SpellId::LoweredVisor => (Sound::Shield, 0.6, 1.5),
+        SpellId::Rally => (Sound::Rage, 0.95, 0.7),
+        SpellId::Lodestone => (Sound::Chain, 0.85, 0.6),
+        SpellId::PlateBurst => (Sound::Explosion, 0.8, 1.45),
+        SpellId::Bulwark => (Sound::Shield, 0.85, 1.0),
+        SpellId::QuakeLeap => (Sound::Dash, 0.9, 0.65),
+        SpellId::Furrow => (Sound::Quake, 0.7, 1.45),
+        SpellId::Planted => (Sound::Stone, 0.6, 0.75),
     }
 }
 
@@ -221,7 +231,7 @@ fn on_release(spell: SpellId) -> bool {
     let def = spell.def();
     flight(def).is_some()
         || def.motion.is_some()
-        || matches!(spell, SpellId::FireWall | SpellId::Pavise)
+        || matches!(spell, SpellId::FireWall | SpellId::Pavise | SpellId::Furrow)
 }
 
 fn attack_sound(look: Look) -> (Sound, f32, f32) {
