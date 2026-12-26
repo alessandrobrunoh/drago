@@ -1,18 +1,18 @@
 //! Cut-out rig. The grip and blade use the same local coordinates as the hands.
-use crate::{Point, paint::Canvas, palette::*};
+use crate::{Point, dungeons::lighthouse, paint::Canvas, palette::*};
 use image::imageops;
 
-struct Pose {
-    d: usize,
-    f: usize,
-    hip: Point,
-    neck: Point,
-    feet: [Point; 2],
-    hands: [Point; 2],
-    wind: i32,
+pub struct Pose {
+    pub d: usize,
+    pub f: usize,
+    pub hip: Point,
+    pub neck: Point,
+    pub feet: [Point; 2],
+    pub hands: [Point; 2],
+    pub wind: i32,
     hair: i32,
-    blade: i32,
-    behind: bool,
+    pub blade: i32,
+    pub behind: bool,
 }
 
 fn add((x, y): Point, (u, v): Point) -> Point {
@@ -295,11 +295,11 @@ impl Pose {
         }
     }
 
-    fn running(&self) -> bool {
+    pub fn running(&self) -> bool {
         (6..14).contains(&self.f)
     }
 
-    fn blinking(&self) -> bool {
+    pub fn blinking(&self) -> bool {
         self.f == 4 || self.f >= 40
     }
 
@@ -327,7 +327,9 @@ impl Pose {
 }
 
 /// Names in the game of who [`body`] draws. The dragon has its own image.
-pub const BODIES: [&str; 4] = ["Player", "Goblin", "Archer", "Shaman"];
+pub const BODIES: [&str; 7] = [
+    "Player", "Goblin", "Archer", "Shaman", "Moth", "Keeper", "Snuffer",
+];
 /// Names in the game of what [`weapon`] draws.
 pub const WEAPONS: [&str; 6] = [
     "Sword",
@@ -350,7 +352,10 @@ pub fn body(c: &mut Canvas, who: usize, index: usize) {
         0 => figure(c, &p, 0),
         1 => goblin(c, &p),
         2 => archer(c, &p),
-        _ => shaman(c, &p),
+        3 => shaman(c, &p),
+        4 => lighthouse::moth(c, &p),
+        5 => lighthouse::keeper(c, &p),
+        _ => lighthouse::snuffer(c, &p),
     }
     p.fall(c);
 }
@@ -512,7 +517,7 @@ fn fist(c: &mut Canvas, (x, y): Point, who: usize) {
 }
 
 /// Paints a part with its own outline, so that it stands out from what is below.
-fn layer(c: &mut Canvas, draw: impl FnOnce(&mut Canvas)) {
+pub fn layer(c: &mut Canvas, draw: impl FnOnce(&mut Canvas)) {
     let mut part = Canvas::new((112, 112), c.anchor);
     draw(&mut part);
     part.outline(INK);
@@ -520,7 +525,7 @@ fn layer(c: &mut Canvas, draw: impl FnOnce(&mut Canvas)) {
 }
 
 /// Local coordinates of a held object, X along its length.
-fn turned((x, y): Point, angle: i32) -> impl Fn(i32, i32) -> Point {
+pub fn turned((x, y): Point, angle: i32) -> impl Fn(i32, i32) -> Point {
     let (s, k) = (angle as f32).to_radians().sin_cos();
     move |u, v| {
         (
@@ -530,7 +535,7 @@ fn turned((x, y): Point, angle: i32) -> impl Fn(i32, i32) -> Point {
     }
 }
 
-fn legs(c: &mut Canvas, p: &Pose, leg: Color, radius: i32, boot: Ramp) {
+pub fn legs(c: &mut Canvas, p: &Pose, leg: Color, radius: i32, boot: Ramp) {
     for i in [1, 0] {
         let (x, y) = p.feet[i];
         let toe = if p.d == 0 || p.d == 4 {
@@ -553,7 +558,7 @@ fn legs(c: &mut Canvas, p: &Pose, leg: Color, radius: i32, boot: Ramp) {
     }
 }
 
-fn shoulder(p: &Pose, i: usize) -> Point {
+pub fn shoulder(p: &Pose, i: usize) -> Point {
     let side = if i == 0 { -1 } else { 1 };
     add(p.neck, (side * [5, 4, 0, -4, -5][p.d], 4))
 }
@@ -1730,7 +1735,7 @@ fn caronte(c: &mut Canvas, p: &Pose) {
 }
 
 /// Trail of a swing that ends at the given angle.
-fn smear(c: &mut Canvas, p: &Pose, (x, y): Point, angle: i32, reach: i32, ramp: Ramp) {
+pub fn smear(c: &mut Canvas, p: &Pose, (x, y): Point, angle: i32, reach: i32, ramp: Ramp) {
     let (s, k) = (angle as f32).to_radians().sin_cos();
     let turn = if p.d == 0 { 1. } else { -1. };
     for (width, shade) in [(9, 1), (3, 2)] {

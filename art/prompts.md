@@ -34,7 +34,7 @@ l'indice è `direzione * 49 + fotogramma`, a partire da zero.
   tunica verde acqua, mani vuote; 1 goblin verde con lunghe orecchie, bandana
   rossa e clava; 2 arciere scheletro con cappuccio blu, occhi luminosi e arco;
   3 sciamano in veste viola con orlo d'oro, maschera d'osso, piume e bastone
-  con teschio.
+  con teschio. Poi gli abitanti del faro: falenina, guardiano cieco, spegnitore.
 * `WEAPONS`: 0 spada, 1 arco, 2 bastone sacro, 3 lancia del drago color brace,
   4 bastone di fuoco con fiamma fra due punte, 5 mazza a coste d'acciaio.
   Ripetere le sei strisce per tier: finiture in bronzo, acciaio, oro.
@@ -179,6 +179,8 @@ di `DungeonId`: drago morto, faro, maschere.
 
 * `PORTALS`: celle 128×128, base (64, 104), otto fotogrammi in ciclo. Per ogni
   dungeon il portale nel mondo aperto, poi quello per uscire.
+* `BRAZIERS`: celle 64×96, base (32, 84), otto fotogrammi in ciclo. Solo coppa e
+  fiamma dei bracieri del faro, spenti e accesi: il piedistallo è un arredo.
 * Un gruppo per ogni boss grande quanto Vharok, con celle, direzioni e
   fotogrammi di `dragon.png`.
 

@@ -2,7 +2,7 @@
 //! kinds of pictures, listed in [`Look`], and maybe a boss of its own.
 
 mod dead_dragon;
-mod lighthouse;
+pub mod lighthouse;
 mod masquerade;
 
 use crate::{Painter, paint::Canvas, palette::*, scenery};

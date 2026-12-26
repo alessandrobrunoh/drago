@@ -158,6 +158,15 @@ fn sheets() -> [(&'static str, Vec<Group>); 6] {
         (64, 104),
         dungeons::portal,
     )];
+    // The braziers of the lighthouse: dead and lit.
+    dungeons.push(group(
+        "BRAZIERS",
+        2,
+        dungeons::lighthouse::FLICKERS,
+        (64, 96),
+        (32, 84),
+        dungeons::lighthouse::brazier,
+    ));
     dungeons.extend(dungeons::bosses().map(|boss| giant(boss.group, boss.paint)));
     [
         (
