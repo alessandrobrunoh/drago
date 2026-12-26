@@ -32,41 +32,76 @@ Come funziona è descritto in [docs/designs/multiplayer.md](docs/designs/multipl
 
 ## Server pubblico
 
-Servono una VPS Linux a 64 bit Intel o AMD, con Docker installato, e un nome di
-dominio.
+Servono una VPS Linux a 64 bit Intel o AMD, con Docker, e un nome di dominio:
+l'IP non basta, perché il certificato HTTPS lo chiede Traefik, e Let's Encrypt
+non gliene dà per gli indirizzi. Il server arriva già compilato, come immagine
+su GitHub Packages (<https://github.com/alessandrobrunoh?tab=packages>): la
+compila Komodo con `deploy/Dockerfile`, vedi "Con Komodo". Sulla VPS non si
+compila niente.
+
+Davanti al gioco c'è [Traefik](https://traefik.io), già acceso sulla VPS, che
+risponde in HTTPS sul nome del gioco e passa il login al server: la compose lo
+trova sulla rete `proxy` e usa il resolver `le` e l'entrypoint `websecure`. Se i
+tuoi si chiamano diverso, cambia `TRAEFIK_ENTRYPOINT` e `TRAEFIK_RESOLVER` nelle
+variabili dello Stack; la rete invece è scritta in `deploy/compose.yml`.
+
+| Programma | Raggiungibile da fuori | Compito |
+|---|---|---|
+| Traefik | 80 e 443, TCP | Risponde al login in HTTPS, con il certificato del nome |
+| Server | 4700, UDP | Mondo di gioco. Il suo traffico è già cifrato |
+| PostgreSQL | No | Account, personaggi, oggetti |
 
 1.  Fai puntare il nome alla VPS con un record DNS di tipo A. Se il gestore offre
     un proxy, come la nuvola arancione di Cloudflare, lascialo spento: il gioco
     non ci passa.
-2.  Apri sulla VPS le porte 80 e 443 in TCP e la 4700 in UDP. Nient'altro.
-3.  Sul tuo computer prepara la cartella e copiala:
-
-    ```sh
-    tools/package.sh server
-    ssh utente@gioco.example.it mkdir -p drago
-    scp -r dist/server/. utente@gioco.example.it:drago/
-    ```
-
-4.  Sulla VPS, nella cartella `drago`, scrivi il nome e una password per il
+2.  Apri sulla VPS la porta 4700 in UDP. Le porte 80 e 443 sono già di Traefik.
+3.  Sulla VPS prendi la cartella `deploy`, scrivi il nome e una password per il
     database, poi avvia tutto:
 
     ```sh
+    git clone https://github.com/alessandrobrunoh/drago
+    cd drago/deploy
     cp settings.example .env
     nano .env
-    docker compose up -d --build
+    docker compose up -d
     docker compose logs -f server      # "i giocatori possono entrare da ..."
     ```
 
-Il certificato HTTPS si crea e si rinnova da solo. Dopo un riavvio della VPS il
+Il certificato HTTPS lo chiede e rinnova Traefik. Dopo un riavvio della VPS il
 server riparte da sé.
 
-*   **Aggiornare:** ripeti i passi 3 e `docker compose up -d --build`. Chi gioca
-    viene salvato e scollegato. Se cambiano le regole o i dati in rete, i
-    giocatori hanno bisogno anche della nuova versione del gioco.
+*   **Aggiornare:** `docker compose pull`, poi `docker compose up -d`, scarica
+    l'immagine nuova e la avvia. Chi gioca viene salvato e scollegato. Se
+    cambiano le regole o i dati in rete, i giocatori hanno bisogno anche della
+    nuova versione del gioco.
 *   **Copia dei personaggi:** `docker compose exec -T database pg_dump -U drago
     drago > copia.sql`. Falla spesso e conservala fuori dalla VPS.
+*   **Tornare alla versione precedente:** un server vecchio non parte se il
+    database è già stato aggiornato, e rifiuta chi possiede oggetti che non
+    conosce. Serve la copia fatta prima dell'aggiornamento: falla sempre, in
+    particolare prima di `0002_horses.sql`, che dà un cavallo a chi già gioca, e di
+    `0003_item_spells.sql`, che cambia come sono salvate le spell scelte.
 *   **Attenzione:** `docker compose down -v` cancella tutti i personaggi.
 
+### Con Komodo
+
+Stessa cosa, gestita da [Komodo](https://komo.do): è lui che compila l'immagine,
+la pubblica e tiene acceso il server. Su Komodo serve un accesso a `ghcr.io`
+con un token di GitHub che possa scrivere i package (`write:packages`) e leggere
+il repository, se è privato.
+
+1.  **Build**: il repository, ramo `main`, cartella `.` e `deploy/Dockerfile`.
+    Come nome dell'immagine `drago-server`, e come registry `ghcr.io` con
+    l'account `alessandrobrunoh`. Compila circa quattro minuti. Il risultato è
+    `ghcr.io/alessandrobrunoh/drago-server`, con i tag `latest` e il numero di
+    versione: è quello che la compose scarica.
+2.  **Stack**: lo stesso repository, cartella `deploy`, file `compose.yml`. Nelle
+    variabili dello Stack scrivi `DRAGO_DOMAIN` (il nome, senza `https://`) e
+    `DATABASE_PASSWORD`, come nel file `.env`. A ogni *Deploy* Komodo scarica
+    l'immagine e riavvia il server.
+
+Se il package su GitHub Packages è privato, lo stesso accesso a `ghcr.io` serve
+anche al server Komodo per scaricarlo.
 ## Mandare il gioco agli altri
 
 Il gioco preparato così conosce già l'indirizzo del server. Chi lo riceve apre lo
@@ -74,9 +109,10 @@ zip, avvia il programma, preme "Online" e crea il personaggio.
 
 *   **Mac con Apple Silicon:** su un Mac, `tools/package.sh game
     https://gioco.example.it` crea `dist/drago-mac.zip`.
-*   **Windows:** su GitHub, in "Actions", avvia "Gioco per i giocatori" e scrivi
-    l'indirizzo. Alla fine scarica `drago-windows`. Il file deve prima essere nel
-    ramo principale.
+*   **Windows:** con Rust installato, in Git Bash, `tools/package.sh game
+    https://gioco.example.it` crea `dist/drago-windows.zip`. Oppure su GitHub,
+    in "Actions", avvia "Gioco per i giocatori" e scrivi l'indirizzo: alla fine
+    scarica `drago-windows`. Il file deve prima essere nel ramo principale.
 
 Il programma non è firmato, quindi la prima volta il sistema avvisa. Su Mac: prova
 ad aprirlo, poi Impostazioni di Sistema, Privacy e sicurezza, "Apri comunque". Su
@@ -87,10 +123,15 @@ Windows: "Ulteriori informazioni", poi "Esegui comunque".
 | Comando | Azione |
 |---|---|
 | Clic destro | Cammina. Tenuto premuto, segue il mouse. Annulla una spell in mira |
-| Clic su un nemico | Lo insegue e lo attacca con la spell Q finché cade |
+| Clic destro su un nemico | Lo seleziona, lo insegue e lo attacca con l'arma finché cade |
+| Clic sinistro su un personaggio | Lo seleziona: volto, nome, vita, mana ed effetti compaiono accanto ai tuoi |
+| Due clic sinistri su un nemico | Lo attacca. Nelle impostazioni ne può bastare uno |
+| Spazio | Attacca il nemico selezionato, o quello più vicino al mouse |
 | Q, W, E | Spell dell'arma |
-| R, D, F | Spell di elmo, armatura e scarpe. Partono subito, anche camminando |
+| R, D, F | Spell di elmo, armatura e scarpe |
+| A | Chiama la cavalcatura e sale in sella. Premuto di nuovo, scende |
 | Clic sinistro | Apre la cassa, raccoglie un oggetto, lancia la spell in mira |
+| Rotella, o due dita sul trackpad | Avvicina e allontana la telecamera |
 | S | Si ferma e annulla il lancio |
 | I | Inventario |
 | Invio | Online: apre la chat e manda il messaggio. Con la chat aperta, TAB cambia canale |
@@ -101,16 +142,38 @@ Nelle impostazioni si sceglie come partono le spell da mirare: appena si preme i
 tasto, lasciandolo (predefinito) o confermando con un clic. Ci sono anche mira
 assistita, volumi, scossa dello schermo, numeri dei danni e schermo intero.
 
-In chat `/invita Nome` invita nel gruppo e `/esci` lo lascia. Il pulsante
-"Battaglia", in alto a destra, mette in coda per "Cattura i punti": servono almeno
-due persone collegate.
+In chat `/invite Nome` invita nel gruppo e `/leave` lo lascia. La finestra del
+gruppo mostra le persone e la loro vita: si trascina dove si vuole e il gioco
+ricorda il posto. Il pulsante "Battaglia", in alto a destra, mette in coda per
+"Cattura i punti": servono almeno due persone collegate.
 
-In combattimento non si cambiano spell ed equipaggiamento. Dopo 10 secondi senza
-colpi la vita torna da sola.
+Sulle alture si sale dalle scale. Le pareti fermano chi cammina e i colpi
+ravvicinati, non frecce e magie.
+
+Le spell costano mana, tranne quasi tutte le Q. Il mana torna da solo, più in
+fretta fuori dal combattimento. L'attacco automatico non ne costa. In
+combattimento non si cambiano spell ed equipaggiamento. Dopo 10 secondi senza
+colpi torna da sola anche la vita.
+
+In sella si corre e i colpi li prende l'animale, che ha una vita sua. Le spell
+dell'equipaggiamento non ci sono: solo il cucciolo di Vharok ha le proprie. Chi
+scende vede un cerchio: finché resta dentro, l'animale lo aspetta e A lo fa
+risalire in un secondo. Fuori dal cerchio l'animale va via e bisogna chiamarlo da
+capo. In combattimento si scende ma non si sale. Il cavallo c'è dall'inizio, il
+lupo di brina lo lasciano di rado i nemici, il cucciolo sta a volte nella cassa del
+drago.
 
 Nell'inventario gli oggetti si trascinano. Un clic destro li indossa o li toglie,
-un clic sinistro mostra la scheda. Lì si sceglie la spell di elmo, armatura e
-scarpe.
+un clic sinistro mostra la scheda. Lì si scelgono le spell: Q, W ed E dell'arma e
+quella di elmo, armatura e scarpe. La scelta resta nell'oggetto. Il pulsante "i"
+apre le statistiche, con la provenienza di ogni valore.
+
+Sotto il proprio volto, sotto quello di chi è selezionato e sotto la barra del
+drago ci sono le icone degli effetti: bordo rosso per i debuff, verde per i buff,
+grigio se non si possono togliere. Con il mouse sopra si leggono i dettagli.
+
+Ruoli, armi e tutte le regole del combattimento sono in
+[docs/designs/combattimento.md](docs/designs/combattimento.md).
 
 ## Com'è diviso il codice
 
@@ -130,10 +193,15 @@ scarpe.
 |---|---|
 | `crates/content/src/spells` | Le spell, un file ciascuna |
 | `crates/content/src/statuses` | Buff e debuff |
-| `crates/content/src/items` | Gli oggetti, un file ciascuno |
-| `crates/content/src/actors` | Vita, potenza, velocità e spell di giocatore, nemici e drago |
+| `crates/content/src/items` | Gli oggetti, un file ciascuno con i suoi tre tier |
+| `crates/content/src/actors` | Statistiche, attacco automatico e spell di giocatore, nemici e drago |
 | `crates/rules/src/config.rs` | Mappa, tempi della ricomparsa, probabilità, limiti, valori delle battaglie |
-| `crates/rules/src/world/island.rs` | Forma dell'isola, posizione di basi e torri |
+| `crates/rules/src/world/island.rs` | Forma dell'isola, posizione di basi, torri, bastione e muri |
+| `crates/rules/src/world/mountains.rs` | Quante montagne ci sono, dove, quanto larghe e alte |
+| `crates/client/src/render/cover.rs` | Quanto diventa trasparente ciò che copre qualcuno |
+
+Altezze, scale e trasparenza sono descritte in
+[docs/designs/heights.md](docs/designs/heights.md).
 
 ### Aggiungere un oggetto, una spell o un nemico
 
@@ -145,12 +213,20 @@ use drago_macros::item;
 #[item(
     key = "dragon_spear",
     name = "Lancia del drago",
+    tier = 1,
     slot = Weapon,
-    power = 0.25,
-    spells = [Claw, Scales, FireBreath],
+    attack = melee(Physical, 30.0, 1.1).reaching(3.0),
+    damage = 0.25,
+    spells = [[Claw], [Scales], [FireBreath]],
 )]
 pub struct DragonSpear {}
+
+#[item(key = "dragon_spear_2", tier = 2, like = DragonSpear, damage = 0.33)]
+pub struct DragonSpear2 {}
 ```
+
+Un'arma ha tre gruppi di spell, per Q, W ed E: il giocatore ne sceglie una per
+gruppo. Con `like` un tier copia dal primo tutto ciò che non scrive.
 
 1.  Crea il file nella cartella giusta e la sua riga `pub mod` nel `mod.rs`
     accanto. Gli attributi sono `#[item]`, `#[spell]`, `#[buff]`, `#[debuff]`,

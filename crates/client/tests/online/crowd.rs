@@ -1,6 +1,6 @@
 //! How much work a full battle is for the server.
 //!
-//! `cargo test --release --test online -- --ignored --nocapture full_battle`
+//! `cargo test --release -p drago-client --test online -- --ignored --nocapture full_battle`
 
 use std::time::{Duration, Instant};
 
@@ -11,8 +11,14 @@ use drago_client::{
     combat::{
         cast::{Aim, Cooldowns},
         damage::Health,
+        mana::Mana,
         spells::SpellId,
     },
+    items::{
+        catalog::{ItemId, Slot},
+        inventory::Place,
+    },
+    mounts::Riding,
     world::island::ISLAND,
 };
 
@@ -28,7 +34,13 @@ const LONGEST: Duration = Duration::from_millis(8);
 fn full_battle() {
     let mut net = Network::new();
     for id in 1..=PEOPLE {
-        net.join(id, START + Vec2::X * (id as f32 * 1.5));
+        let person = net.join(id, START + Vec2::X * (id as f32 * 1.5));
+        for spell in [SpellId::Slash, SpellId::Whirlwind] {
+            net.people[person].order(PlayerCommand::ChooseSpell {
+                place: Place::Equipped(Slot::Weapon),
+                spell,
+            });
+        }
     }
     net.battle();
     for id in 1..=PEOPLE {
@@ -60,8 +72,16 @@ fn full_battle() {
                 let player = find(&mut net.server, id).expect("in the battle");
                 let world = net.server.world_mut();
                 world.get_mut::<Cooldowns>(player).unwrap().clear();
+                let mut mana = world.get_mut::<Mana>(player).unwrap();
+                mana.current = mana.max;
                 let mut health = world.get_mut::<Health>(player).unwrap();
                 health.current = health.max;
+                // Half of them ride, and their animals never fall.
+                if id % 2 == 0 {
+                    let animal = ItemId::Horse;
+                    let health = Health::full(300.0);
+                    world.entity_mut(player).insert(Riding { animal, health });
+                }
             }
         }
         let start = Instant::now();

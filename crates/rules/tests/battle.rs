@@ -16,6 +16,7 @@ use drago_rules::{
     config::{
         BASE_RADIUS, BATTLE_POINTS, BATTLE_RESPAWN, DEATH_POINTS, GATHERING_TIME, RESULT_TIME,
     },
+    mounts::Riding,
     social::SocialCommand,
     world::island::{ISLAND, is_in_the_sky},
 };
@@ -95,7 +96,7 @@ fn old_orders_do_not_follow_to_the_battle() {
     let (mut game, people) = queue(2);
     game.seconds(f64::from(GATHERING_TIME) - 0.1);
     // The walk waits for the end of the cast, which the battle interrupts.
-    game.cast(people[0], SpellId::Slash, home(1) + Vec2::X, None);
+    game.cast(people[0], SpellId::Cleave, home(1) + Vec2::X, None);
     game.steps(1);
     assert!(game.has::<Casting>(people[0]));
     game.command_from(
@@ -122,7 +123,7 @@ fn nobody_leaves_alone_or_while_fighting() {
     let other = game.guest(2, home(2));
     game.steps(1);
     game.ask(other, SocialCommand::JoinBattle);
-    game.set(other, InCombat);
+    game.set(other, InCombat::default());
     game.steps(3);
     assert_eq!(phase(&game), Phase::Empty);
     game.app.world_mut().entity_mut(other).remove::<InCombat>();
@@ -194,7 +195,7 @@ fn the_base_protects_and_stays_closed() {
     game.command_from(
         blue,
         PlayerCommand::Cast {
-            spell: SpellId::Slash,
+            spell: SpellId::Cleave,
             aim: drago_rules::combat::cast::Aim {
                 point: at(&game, red),
                 unit: None,
@@ -216,7 +217,7 @@ fn the_base_protects_and_stays_closed() {
     game.place(blue, base + way * (BASE_RADIUS + 1.0));
     game.steps(2);
     assert!(!game.has::<Shielded>(blue));
-    game.cast(red, SpellId::Whirlwind, base, None);
+    game.cast(red, SpellId::Earthquake, base, None);
     game.seconds(1.0);
     assert!(game.health(blue) < full);
 }
@@ -269,6 +270,36 @@ fn towers_wear_the_opponents_down() {
 }
 
 #[test]
+fn from_the_saddle_nobody_takes_or_defends_a_tower() {
+    let (mut game, people) = fight(2);
+    let (blue, red) = rivals(&game, &people);
+    let spot = ISLAND.towers[0];
+    let ride = |game: &mut Game, player: Entity| {
+        game.command_from(player, PlayerCommand::Mount);
+        game.steps(3);
+    };
+    game.place(blue, spot + Vec2::X * 3.0);
+    ride(&mut game, blue);
+    game.seconds(3.0);
+    assert!(game.has::<Riding>(blue));
+    let hold = |game: &Game| game.resource::<Battle>().towers[0].hold;
+    let held = hold(&game);
+    game.seconds(2.0);
+    assert!(hold(&game) <= held, "the rider still takes the tower");
+
+    // On foot the wait starts again. A rider of the other team does not stop it.
+    ride(&mut game, blue);
+    game.place(red, spot - Vec2::X * 3.0);
+    ride(&mut game, red);
+    game.seconds(3.0);
+    assert!(game.has::<Riding>(red));
+    assert!(!game.resource::<Battle>().towers[0].is_contested);
+    game.seconds(10.0);
+    assert_eq!(game.resource::<Battle>().towers[0].owner, Some(Team::Blue));
+    assert_eq!(game.get::<Score>(red).towers, 0);
+}
+
+#[test]
 fn who_lost_the_connection_holds_nothing() {
     let (mut game, people) = fight(2);
     let (blue, _) = rivals(&game, &people);
@@ -312,8 +343,8 @@ fn healing_counts_only_what_was_needed() {
     game.steps(2);
     let max = game.get::<Health>(blue).max;
     game.set_health(blue, max - 7.0);
-    game.set(blue, InCombat);
-    game.cast(blue, SpellId::Heal, ISLAND.center, Some(blue));
+    game.set(blue, InCombat::default());
+    game.cast(blue, SpellId::HolyTouch, ISLAND.center, Some(blue));
     game.seconds(1.0);
     assert_eq!(game.get::<Score>(blue).healing, 7.0);
 }
@@ -333,7 +364,7 @@ fn only_the_team_counts_during_a_battle() {
     game.place(red, middle - Vec2::X);
     game.steps(2);
     let full = game.health(mates[1]);
-    game.cast(mates[0], SpellId::Whirlwind, middle, None);
+    game.cast(mates[0], SpellId::Earthquake, middle, None);
     game.seconds(1.0);
     assert_eq!(game.health(mates[1]), full);
     assert!(game.health(red) < full);

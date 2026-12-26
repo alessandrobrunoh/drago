@@ -5,6 +5,7 @@ use drago_macros::spell;
     name = "Cura",
     cooldown = 10.0,
     cast_time = NORMAL,
+    mana = 20.0,
     targeting = Unit(Allied),
     range = 7.0,
     look = Light,

@@ -1,6 +1,9 @@
-# Copialo in `.env` sulla VPS e cambia i due valori.
+# Copialo in `.env` sulla VPS e cambia i due valori. Con Komodo non serve:
+# sono le variabili dello Stack.
 
-# Il nome che porta alla VPS, senza https://
+# Il nome che porta alla VPS, senza https://. Serve un nome, non l'IP: il
+# certificato lo chiede Traefik, e Let's Encrypt non dà certificati per gli IP a
+# Traefik.
 DRAGO_DOMAIN=gioco.example.it
 
 # Solo lettere e cifre. Per crearla: openssl rand -hex 24

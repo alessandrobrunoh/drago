@@ -1,8 +1,9 @@
-//! Spells of helmets, armor and shoes.
+//! Spells of the armor.
 
-pub mod frost_field;
-pub mod purify;
+pub mod adrenaline;
+pub mod barrier;
+pub mod bloodthirst;
+pub mod protection_circle;
 pub mod regeneration;
-pub mod sprint;
+pub mod spikes;
 pub mod stone_skin;
-pub mod war_cry;

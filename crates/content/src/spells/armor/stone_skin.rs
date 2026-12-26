@@ -5,6 +5,7 @@ use drago_macros::spell;
     name = "Pelle di pietra",
     cooldown = 25.0,
     cast_time = INSTANT,
+    mana = 20.0,
     targeting = Caster,
     look = Stone,
     steps = [hit(Shape::Unit, &[grant(Hardened)])],

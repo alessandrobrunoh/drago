@@ -3,11 +3,13 @@ use drago_macros::spell;
 #[spell(
     key = "holy_circle",
     name = "Cerchio sacro",
-    cooldown = 30.0,
+    cooldown = 14.0,
     cast_time = NORMAL,
+    mana = 35.0,
     targeting = Ground,
-    range = 6.0,
+    range = 7.0,
     look = Light,
-    steps = repeat::<5>(1.0, circle(3.0), &[damage(70.0), heal(60.0)]),
+    // The blessing comes first, so it works on the first healing too.
+    steps = repeat::<6>(1.0, circle(3.0), &[grant(Blessed), heal(40.0)]),
 )]
 pub struct HolyCircle {}

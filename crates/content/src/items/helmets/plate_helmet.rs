@@ -3,8 +3,31 @@ use drago_macros::item;
 #[item(
     key = "plate_helmet",
     name = "Elmo di piastre",
+    tier = 1,
     slot = Helmet,
     health = 150.0,
-    spells = [Purify, WarCry],
+    physical_defence = 12.0,
+    magic_defence = 8.0,
+    spells = [Taunt, BattleRoar, ArcaneShield],
 )]
 pub struct PlateHelmet {}
+
+#[item(
+    key = "plate_helmet_2",
+    tier = 2,
+    like = PlateHelmet,
+    health = 210.0,
+    physical_defence = 18.0,
+    magic_defence = 12.0
+)]
+pub struct PlateHelmet2 {}
+
+#[item(
+    key = "plate_helmet_3",
+    tier = 3,
+    like = PlateHelmet,
+    health = 280.0,
+    physical_defence = 26.0,
+    magic_defence = 17.0
+)]
+pub struct PlateHelmet3 {}

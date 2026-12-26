@@ -11,26 +11,34 @@ use bevy::{camera::visibility::NoFrustumCulling, prelude::*, sprite_render::Alph
 use super::{DrawSet, Drawn};
 use crate::{
     actors::{
-        Allegiance,
+        ActorKind, Allegiance,
         dragon::{DragonPhase, DragonState},
         player::Order,
         side_of,
     },
     battle::Battle,
     combat::{
-        cast::{ActiveSpell, Casting, CombatEvent, LockedAim},
+        cast::{ActiveSpell, Casting, Channeling, CombatEvent, LockedAim},
         damage::Dead,
         definition::{Look, Shape, Side},
         shapes::Area,
     },
-    config::{DRAGON_RESPAWN, DRAGON_WARNING},
+    config::{DRAGON_RESPAWN, DRAGON_WARNING, MOUNT_RANGE},
     input::{Aiming, Pointer},
+    mounts::Near,
     online::LocalPlayer,
+    selection::Selection,
     state::AppState,
-    world::{grid::Map, island::is_in_the_sky, iso::LAYER_GROUND_SIGNAL},
+    world::{
+        grid::Map,
+        island::is_in_the_sky,
+        iso::{LAYER_GROUND_SIGNAL, LAYER_LABEL},
+    },
 };
 use rows::Rows;
-use warnings::{Coming, DANGER, RING, TARGET, add_battlefield, add_preview, circle};
+use warnings::{
+    Coming, DANGER, RING, SELECTED, TARGET, WAITING, add_battlefield, add_preview, circle,
+};
 
 /// Seconds of light left on an area after a hit.
 const FLASH: f32 = 0.22;
@@ -64,7 +72,46 @@ struct Signal {
 struct Flashes(Vec<(Area, LinearRgba, f32)>);
 
 #[derive(Component)]
-struct SignalMesh;
+enum SignalMesh {
+    Ground,
+    Bars,
+}
+
+struct Bar {
+    fraction: f32,
+    color: LinearRgba,
+    border: LinearRgba,
+}
+
+impl Bar {
+    fn cast(casting: &Casting) -> Self {
+        Self::new(
+            casting.progress(),
+            LinearRgba::new(1.0, 0.62, 0.12, 1.0),
+            casting.spell.def().interruptible,
+        )
+    }
+
+    fn channel(channel: &Channeling) -> Self {
+        Self::new(
+            channel.left(),
+            LinearRgba::new(0.1, 0.85, 0.95, 1.0),
+            channel.spell.def().interruptible,
+        )
+    }
+
+    fn new(fraction: f32, color: LinearRgba, interruptible: bool) -> Self {
+        Self {
+            fraction,
+            color,
+            border: if interruptible {
+                LinearRgba::BLACK
+            } else {
+                LinearRgba::new(0.55, 0.55, 0.55, 1.0)
+            },
+        }
+    }
+}
 
 pub struct SignalsPlugin;
 
@@ -83,21 +130,28 @@ impl Plugin for SignalsPlugin {
 
 fn spawn_mesh(
     mut commands: Commands,
+    map: Res<Map>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
-    commands.spawn((
-        SignalMesh,
-        Mesh2d(meshes.add(Rows::default().into_mesh())),
-        MeshMaterial2d(materials.add(ColorMaterial {
-            alpha_mode: AlphaMode2d::Blend,
-            ..default()
-        })),
-        Transform::from_xyz(0.0, 0.0, LAYER_GROUND_SIGNAL),
-        // The mesh changes in every frame, its old bounds would hide it.
-        NoFrustumCulling,
-        DespawnOnExit(AppState::Playing),
-    ));
+    let material = materials.add(ColorMaterial {
+        alpha_mode: AlphaMode2d::Blend,
+        ..default()
+    });
+    for (kind, layer) in [
+        (SignalMesh::Ground, LAYER_GROUND_SIGNAL),
+        (SignalMesh::Bars, LAYER_LABEL),
+    ] {
+        commands.spawn((
+            kind,
+            Mesh2d(meshes.add(Rows::new(&map).into_mesh())),
+            MeshMaterial2d(material.clone()),
+            Transform::from_xyz(0.0, 0.0, layer),
+            // The mesh changes in every frame, its old bounds would hide it.
+            NoFrustumCulling,
+            DespawnOnExit(AppState::Playing),
+        ));
+    }
 }
 
 fn collect_flashes(
@@ -111,7 +165,7 @@ fn collect_flashes(
     flashes.0.retain(|(_, _, left)| *left > 0.0);
     for event in events.read() {
         if let CombatEvent::Step { spell, area, .. } = event
-            && area.shape != Shape::Unit
+            && !matches!(area.shape, Shape::Unit | Shape::Contact)
         {
             let color = look_color(spell.def().look);
             flashes.0.push((*area, color, FLASH));
@@ -124,17 +178,18 @@ type Casters<'w, 's> = Query<'w, 's, (Entity, &'static Casting, &'static Drawn),
 fn draw_signals(
     (map, dragon, battle): (Res<Map>, Res<DragonState>, Res<Battle>),
     flashes: Res<Flashes>,
-    aiming: Res<Aiming>,
-    pointer: Res<Pointer>,
-    player: Single<(Allegiance, &Drawn, Option<&Order>), With<LocalPlayer>>,
+    (aiming, pointer, selection): (Res<Aiming>, Res<Pointer>, Res<Selection>),
+    player: Single<(Allegiance, &Drawn, Option<&Order>, Option<&Near>), With<LocalPlayer>>,
     casters: Casters,
+    channels: Query<(&Channeling, &Drawn), Without<Dead>>,
     spells: Query<&ActiveSpell>,
     characters: Query<&Drawn>,
+    bodies: Query<(&Drawn, &ActorKind)>,
     stances: Query<Allegiance>,
-    mesh: Single<&Mesh2d, With<SignalMesh>>,
+    layers: Query<(&SignalMesh, &Mesh2d)>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
-    let (me, my_place, order) = *player;
+    let (me, my_place, order, near) = *player;
     let is_friend = |caster: Entity| {
         stances
             .get(caster)
@@ -143,6 +198,16 @@ fn draw_signals(
     let mut signals = Vec::new();
     if is_in_the_sky(my_place.0) {
         add_battlefield(&mut signals, &battle);
+    }
+    // Out of here the animal goes away.
+    if let Some(near) = near {
+        signals.push(Signal {
+            area: circle(near.0, MOUNT_RANGE),
+            color: WAITING,
+            fill: 0.0,
+            border: 0.5,
+            progress: 0.0,
+        });
     }
     let unit_at = |aim: &LockedAim| {
         aim.unit
@@ -160,18 +225,29 @@ fn draw_signals(
             progress: 1.0 - left / (DRAGON_RESPAWN - DRAGON_WARNING),
         });
     }
-    if let Some(&Order::Attack(enemy)) = order
-        && let Ok(drawn) = characters.get(enemy)
-    {
-        signals.push(Signal {
-            area: circle(drawn.0, RING),
-            color: TARGET,
-            fill: 0.0,
-            border: 0.8,
-            progress: 0.0,
-        });
+    let mut add_ring = |around: Option<Entity>, color: LinearRgba, border: f32| {
+        if let Some((drawn, kind)) = around.and_then(|entity| bodies.get(entity).ok()) {
+            signals.push(Signal {
+                area: circle(drawn.0, RING.max(kind.def().radius)),
+                color,
+                fill: 0.0,
+                border,
+                progress: 0.0,
+            });
+        }
+    };
+    let target = match order {
+        Some(&Order::Attack(enemy)) => Some(enemy),
+        _ => None,
+    };
+    add_ring(target, TARGET, 0.8);
+    add_ring(selection.0.filter(|_| selection.0 != target), SELECTED, 0.7);
+    let mut bars = Rows::new(&map);
+    for (channel, drawn) in &channels {
+        bars.bar(drawn.0, Bar::channel(channel));
     }
     for (caster, casting, drawn) in &casters {
+        bars.bar(drawn.0, Bar::cast(casting));
         let def = casting.spell.def();
         let coming = Coming {
             def,
@@ -215,9 +291,18 @@ fn draw_signals(
         add_preview(&mut signals, spell.def(), my_place.0, ground, unit);
     }
 
-    let mut rows = Rows::default();
+    let mut rows = Rows::new(&map);
     for signal in &signals {
         rows.push(signal);
     }
-    let _ = meshes.insert(&mesh.0, rows.into_mesh());
+    let (mut rows, mut bars) = (Some(rows), Some(bars));
+    for (layer, mesh) in &layers {
+        let data = match layer {
+            SignalMesh::Ground => rows.take(),
+            SignalMesh::Bars => bars.take(),
+        };
+        if let Some(data) = data {
+            let _ = meshes.insert(&mesh.0, data.into_mesh());
+        }
+    }
 }

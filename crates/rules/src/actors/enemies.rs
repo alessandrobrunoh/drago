@@ -5,20 +5,26 @@ use bevy_replicon::prelude::Replicated;
 
 use super::{
     Actor, ActorKind, Faction, Mover, Player, Position,
-    ai::{LivingPlayers, Seen, choose_spell, fighting_distance, nearest, see_players},
+    ai::{LivingPlayers, Readiness, Seen, choose_spell, nearest, see_players},
 };
 use crate::{
     combat::{
-        cast::{CastRequest, Casting, Cooldowns},
-        damage::{Dead, Died, Health},
+        attack::{Arms, AutoAttack},
+        cast::{CastRequest, Casting, Channeling, Cooldowns},
+        damage::{Dead, Died, Health, Shielded},
+        mana::Mana,
+        shove::Shove,
         status::Statuses,
     },
-    config::{CAMP_RESPAWN, DROP_CHANCE},
-    items::{catalog::ItemId, drops::GroundItem, inventory::Item},
+    config::CAMP_RESPAWN,
+    items::{
+        drops::{GroundItem, loot},
+        inventory::Item,
+    },
     state::AppState,
     world::{
         chunks::{ActiveChunks, ChunkChanged},
-        grid::{Map, chunk_of},
+        grid::{Map, chunk_of, tile_center, tile_of},
         random::Rng,
     },
 };
@@ -110,11 +116,11 @@ pub(super) fn update_camps(
     }
 }
 
-/// Members stand in a circle around the camp, on free tiles.
+/// Members stand in a circle around the camp, on free tiles of the same floor.
 fn home(map: &Map, camp: Vec2, slot: usize) -> Vec2 {
-    let spot = camp + Vec2::from_angle(slot as f32 * 2.1) * 1.4;
-    if slot > 0 && map.is_walkable(crate::world::grid::tile_of(spot)) {
-        spot.floor() + 0.5
+    let spot = tile_center(tile_of(camp + Vec2::from_angle(slot as f32 * 2.1) * 1.4));
+    if slot > 0 && map.is_walkable(tile_of(spot)) && !map.has_barrier(camp, spot) {
+        spot
     } else {
         camp
     }
@@ -131,10 +137,13 @@ type Thinking<'w, 's> = Query<
         &'static mut Health,
         &'static mut Minion,
         &'static Cooldowns,
-        &'static Statuses,
-        Has<Casting>,
+        &'static mut Statuses,
+        &'static mut Mana,
+        (&'static Arms, &'static mut AutoAttack),
+        Option<&'static Shove>,
+        (Has<Casting>, Has<Channeling>),
     ),
-    (Without<Dead>, Without<Player>),
+    (Without<Dead>, Without<Player>, Without<Shielded>),
 >;
 
 pub(super) fn think(
@@ -152,52 +161,86 @@ pub(super) fn think(
         })
         .collect();
 
-    for (entity, kind, position, mut mover, mut health, mut minion, cooldowns, statuses, casting) in
-        &mut minions
+    for (
+        entity,
+        kind,
+        position,
+        mut mover,
+        mut health,
+        mut minion,
+        cooldowns,
+        mut statuses,
+        mut mana,
+        (arms, mut auto),
+        shove,
+        (casting, channeling),
+    ) in &mut minions
     {
         minion.repath -= time.delta_secs();
         minion.pause -= time.delta_secs();
-        if casting || statuses.is_stunned() {
+        if casting || channeling || statuses.is_stunned() {
             continue;
         }
         let from_home = position.0.distance(minion.home);
-        if minion.is_returning {
+        let sight = if health.current < health.max {
+            LEASH
+        } else {
+            SIGHT
+        };
+        let foe = statuses
+            .taunted_by()
+            .and_then(|who| players.iter().find(|p| p.entity == who).copied())
+            .or_else(|| {
+                nearest(position.0, &players).filter(|p| position.0.distance(p.position) < sight)
+            })
+            .filter(|_| !minion.is_returning && from_home <= LEASH);
+        let Some(foe) = foe else {
+            auto.target = None;
+            if !minion.is_returning && from_home >= 0.5 {
+                minion.is_returning = true;
+                mover.go_to(&map, position.0, minion.home);
+            }
             let full = Health::full(health.max);
             health.set_if_neq(full);
             if from_home < 0.5 {
+                let full = Mana::full(mana.max);
+                mana.set_if_neq(full);
+                if minion.is_returning || statuses.iter().next().is_some() {
+                    statuses.clear();
+                }
                 minion.is_returning = false;
                 mover.stop();
             } else if !mover.is_moving() {
                 mover.go_to(&map, position.0, minion.home);
             }
             continue;
-        }
-        let was_hit = health.current < health.max;
-        let sight = if was_hit { LEASH } else { SIGHT };
-        let foe = nearest(position.0, &players)
-            .filter(|foe| position.0.distance(foe.position) < sight && from_home <= LEASH);
-        let Some(foe) = foe else {
-            if from_home > 0.5 {
-                minion.is_returning = true;
-                mover.go_to(&map, position.0, minion.home);
-            }
-            continue;
         };
+        auto.target = Some(foe.entity);
         let gap = position.0.distance(foe.position);
         let spells = kind.def().spells;
+        let ready = Readiness {
+            cooldowns,
+            mana: &mana,
+            statuses: &statuses,
+            shove,
+        };
         if minion.pause <= 0.0
-            && let Some((spell, aim)) = choose_spell(spells, position.0, cooldowns, foe, &allies)
+            && let Some((spell, aim)) = choose_spell(&map, spells, position.0, ready, foe, &allies)
         {
+            mover.stop();
             requests.write(CastRequest {
                 caster: entity,
                 spell,
                 aim,
             });
-            minion.pause = spell.def().cast_time + PAUSE;
+            minion.pause = spell.def().cast_time + spell.def().channel + PAUSE;
             continue;
         }
-        let wanted = fighting_distance(spells) * 0.8;
-        if gap <= wanted + foe.radius {
+        let wanted = arms.0.map_or(1.5, |attack| attack.range);
+        // At the foot of a cliff it looks for the stairs instead of waiting.
+        let is_walled = arms.0.is_none_or(|attack| attack.is_close())
+            && map.has_barrier(position.0, foe.position);
+        if gap <= wanted + foe.radius && !is_walled {
             mover.stop();
         } else if minion.repath <= 0.0 {
             minion.repath = REPATH;
@@ -227,8 +270,7 @@ pub(super) fn remove_dead(
                 camps.empty_until.insert(minion.camp, end);
             }
         }
-        if rng.unit() < DROP_CHANCE {
-            let id = rng.pick(&ItemId::PLATE);
+        for id in loot(&mut rng).into_iter().flatten() {
             commands.spawn((
                 GroundItem(Item::new(id)),
                 Position(position.0),

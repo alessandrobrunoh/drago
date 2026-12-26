@@ -2,37 +2,124 @@
 
 use std::f32::consts::TAU;
 
-use bevy::prelude::*;
+use bevy::{platform::collections::HashMap, prelude::*};
 
 use super::{
-    FALL_TIME, FLIGHT_HEIGHT, Falling, Particle,
+    FLIGHT_HEIGHT, Particle,
     stage::{Stage, swing},
 };
 use crate::{
-    actors::ActorKind,
     combat::{
-        cast::{Casting, CombatEvent, step_area},
-        definition::{Look, Shape, Targeting},
+        cast::CombatEvent,
+        definition::{AttackDef, Look, Motion, Shape},
+        projectile,
         shapes::Area,
         spells::SpellId,
+        stats::Stat,
+        status::Statuses,
     },
+    items::inventory::Held,
+    mounts::Riding,
     render::{
         Drawn, Shake,
-        atlas::{Frame, Sheet},
+        atlas::Frame,
         frames,
-        sprites::Visual,
+        sprites::{Visual, attack_of},
     },
-    state::AppState,
-    world::iso::{LAYER_EFFECT, depth, to_screen},
+    world::iso::{LAYER_EFFECT, to_screen},
 };
+
+pub(super) fn attack_picture(attack: AttackDef, direction: Vec2) -> &'static [Frame] {
+    match attack.look {
+        Look::Slash => swing(SpellId::Slash, direction),
+        look => super::stage::flight_frames(look, to_screen(direction)),
+    }
+}
+
+type Striker = (
+    &'static Drawn,
+    &'static ActorKind,
+    Option<&'static Held>,
+    Option<&'static Riding>,
+    Option<&'static Statuses>,
+);
+
+pub(super) fn show_attacks(
+    mut stage: Stage,
+    mut events: MessageReader<CombatEvent>,
+    characters: Query<Striker>,
+) {
+    for event in events.read() {
+        let CombatEvent::Attacked { source, target } = *event else {
+            continue;
+        };
+        let (Ok((from, kind, held, riding, statuses)), Ok((to, ..))) =
+            (characters.get(source), characters.get(target))
+        else {
+            continue;
+        };
+        let Some(attack) = attack_of(*kind, held, riding) else {
+            continue;
+        };
+        // Leave room for equipment bonuses, private to the wearer.
+        let speed = statuses.map_or(1.0, |s| s.multiplier(Stat::AttackSpeed));
+        let life = (attack.every * 0.6 / speed.max(1.0)).min(0.24);
+        let source = stage.map.to_screen(from.0);
+        if attack.look == Look::Slash {
+            let frames = attack_picture(attack, to.0 - from.0);
+            stage.play(frames, source, LAYER_EFFECT, life, 0.0);
+        } else {
+            let target = stage.map.to_screen(to.0);
+            stage.fly(attack.look, source, target, life);
+        }
+    }
+}
+
+pub(super) fn show_movements(
+    mut stage: Stage,
+    mut events: MessageReader<CombatEvent>,
+    characters: Query<(Entity, &Drawn)>,
+    mut previous: Local<HashMap<Entity, Vec2>>,
+) {
+    for event in events.read() {
+        let CombatEvent::Released { caster, spell } = *event else {
+            continue;
+        };
+        let Ok((_, drawn)) = characters.get(caster) else {
+            continue;
+        };
+        match spell.def().motion {
+            Some(Motion::Blink { .. }) => {
+                let from = previous.get(&caster).copied().unwrap_or(drawn.0);
+                for at in [from, drawn.0] {
+                    let at = stage.map.to_screen(at);
+                    stage.play(&frames::PILLAR[0], at, LAYER_EFFECT, 0.32, 0.0);
+                }
+            }
+            Some(Motion::Dash { .. }) => {
+                let at = stage.map.to_screen(drawn.0);
+                stage.burst(Look::Stone, at, 6, 50.0);
+            }
+            None => {}
+        }
+    }
+    previous.clear();
+    previous.extend(characters.iter().map(|(entity, drawn)| (entity, drawn.0)));
+}
 
 pub(super) fn show_steps(
     mut stage: Stage,
     mut events: MessageReader<CombatEvent>,
-    casters: Query<(&Visual, &ActorKind)>,
+    casters: Query<&Visual>,
     mut shake: ResMut<Shake>,
 ) {
     for event in events.read() {
+        if let CombatEvent::Burst { at, radius, .. } = *event {
+            let at = stage.map.to_screen(at);
+            stage.wave(Look::Rage, at, radius);
+            stage.burst(Look::Fire, at, 10, 85.0);
+            continue;
+        }
         let CombatEvent::Step {
             caster,
             spell,
@@ -43,33 +130,48 @@ pub(super) fn show_steps(
         else {
             continue;
         };
-        let look = spell.def().look;
-        let source = to_screen(from);
-        let target = to_screen(at);
+        let def = spell.def();
+        let look = def.look;
+        let source = stage.map.to_screen(from);
+        let target = stage.map.to_screen(at);
         let chest = Vec2::new(0.0, FLIGHT_HEIGHT);
+        if projectile::flight(def).is_some() {
+            stage.hit(look, target + chest, 0.0);
+            stage.burst(look, target + chest, 5, 65.0);
+            continue;
+        }
+        // The persistent picture already covers each tick, including empty ones.
+        if def.is_channelled()
+            || matches!(
+                spell,
+                SpellId::FireWall | SpellId::FirePool | SpellId::ProtectionCircle
+            )
+        {
+            continue;
+        }
         match (area.shape, look) {
-            (Shape::Unit, Look::Arrow) => stage.fly(look, source, target),
-            (Shape::Unit, Look::Light | Look::Dark) if source != target => {
-                stage.fly(look, source, target);
+            (Shape::Unit, _) if super::flight_time(spell, source, target) > 0.0 => {
+                stage.fly(look, source, target, f32::INFINITY);
             }
-            (Shape::Unit, Look::Slash) => {
+            (Shape::Contact, _) | (Shape::Unit, Look::Slash) => {
                 stage.hit(look, target + chest, 0.0);
                 stage.burst(look, target + chest, 12, 80.0);
             }
             (Shape::Unit, _) => {
-                if matches!(spell, SpellId::Heal | SpellId::Purify) {
-                    let layer = depth(at) + 0.05;
+                if matches!(spell, SpellId::Heal | SpellId::HolyTouch | SpellId::Purify) {
+                    let layer = stage.map.depth(at) + 0.05;
                     stage.play(&frames::PILLAR[0], target, layer, 0.5, 0.0);
-                } else if spell != SpellId::Regeneration {
+                } else {
                     stage.wave(look, target, 1.6);
                 }
                 stage.rise(look, target, 12);
             }
             (Shape::Cone { length, angle }, Look::Fire) => {
-                let mouth = casters
-                    .get(caster)
-                    .map_or(chest, |(visual, kind)| visual.mouth(*kind));
+                let mouth = casters.get(caster).map_or(chest, Visual::mouth);
                 breathe_fire(&mut stage, &area, source + mouth, length, angle);
+            }
+            (Shape::Cone { length, angle }, Look::Stone) => {
+                raise_dust(&mut stage, &area, length, angle);
             }
             (Shape::Cone { length, angle }, _) => {
                 let frames = swing(spell, area.direction);
@@ -77,7 +179,8 @@ pub(super) fn show_steps(
                 for _ in 0..7 {
                     let turn = (stage.rng.0.unit() - 0.5) * angle.to_radians();
                     let way = Vec2::from_angle(turn).rotate(area.direction);
-                    let place = to_screen(area.origin + way * length * 0.85) + chest * 0.6;
+                    let end = area.origin + way * length * 0.85;
+                    let place = stage.map.to_screen(end) + chest * 0.6;
                     let life = stage.between(0.16, 0.32);
                     stage.emit(look, place, to_screen(way * 1.8), 0.0, life);
                 }
@@ -90,7 +193,7 @@ pub(super) fn show_steps(
                 let count = (radius * 6.0) as usize;
                 for step in 0..count {
                     let way = Vec2::from_angle(step as f32 / count as f32 * TAU);
-                    let place = to_screen(area.origin + way * radius * 0.25);
+                    let place = stage.map.to_screen(area.origin + way * radius * 0.25);
                     let speed = to_screen(way * radius * 1.5);
                     let life = stage.between(0.25, 0.45);
                     let pull = if look == Look::Stone { -45.0 } else { 0.0 };
@@ -103,33 +206,64 @@ pub(super) fn show_steps(
                 stage.burst(Look::Stone, target, 8, 85.0);
             }
             (Shape::Circle { radius }, _) => {
-                if look != Look::Arrow {
-                    stage.wave(look, target, radius);
+                stage.wave(look, target, radius);
+                if look == Look::Arrow {
+                    stage.hit(look, target, 0.0);
+                    continue;
                 }
                 for _ in 0..(radius * 6.0) as usize {
-                    let place = to_screen(stage.point_in(&area));
+                    let point = stage.point_in(&area);
+                    let place = stage.map.to_screen(point);
                     let speed = Vec2::new(0.0, stage.between(8.0, 32.0));
                     let life = stage.between(0.4, 0.8);
                     stage.emit(look, place, speed, 0.0, life);
                 }
             }
-            (Shape::Line { length, .. }, _) => {
-                let end = to_screen(area.origin + area.direction * length);
-                stage.fly(look, source, end);
+            (Shape::Line { .. } | Shape::Wall { .. }, _) => {
                 for _ in 0..24 {
-                    let place = to_screen(stage.point_in(&area)) + chest * 0.7;
+                    let point = stage.point_in(&area);
+                    let place = stage.map.to_screen(point) + chest * 0.7;
                     let speed = to_screen(area.direction) * 1.5;
-                    stage.emit(Look::Light, place, speed, 0.0, 0.35);
+                    stage.emit(look, place, speed, 0.0, 0.35);
                 }
             }
         }
         match spell {
-            SpellId::MeteorRain | SpellId::TailSweep => shake.add(0.8),
+            SpellId::MeteorRain | SpellId::Meteor | SpellId::TailSweep | SpellId::Earthquake => {
+                shake.add(0.8);
+            }
             SpellId::Roar => shake.add(1.0),
             SpellId::FireBreath => shake.add(0.4),
+            SpellId::Flame | SpellId::WingBeat => shake.add(0.2),
             SpellId::StunningBlow => shake.add(0.5),
             _ => {}
         }
+    }
+}
+
+/// A gust that sweeps the ground up to the end of its cone.
+fn raise_dust(stage: &mut Stage, area: &Area, length: f32, angle: f32) {
+    for index in 0..40 {
+        let turn = (stage.rng.0.unit() - 0.5) * angle.to_radians();
+        let way = Vec2::from_angle(turn).rotate(area.direction);
+        let life = stage.between(0.3, 0.5);
+        let end = area.origin + way * length * stage.between(0.6, 1.0);
+        let end = stage.map.to_screen(end);
+        let start = stage.map.to_screen(area.origin + way * 0.6) + Vec2::new(0.0, 5.0);
+        let wait = stage.between(0.0, 0.1);
+        let frames: &[Frame] = if index % 3 == 0 {
+            &frames::SPARKS[Look::Stone as usize]
+        } else {
+            &frames::DUST[0]
+        };
+        stage.spawn(Particle {
+            at: start,
+            velocity: (end - start) / life,
+            pull: 0.0,
+            age: -wait,
+            life,
+            frames,
+        });
     }
 }
 
@@ -139,7 +273,8 @@ fn breathe_fire(stage: &mut Stage, area: &Area, mouth: Vec2, length: f32, angle:
         let turn = (stage.rng.0.unit() - 0.5) * angle.to_radians();
         let way = Vec2::from_angle(turn).rotate(area.direction);
         let life = stage.between(0.35, 0.6);
-        let end = to_screen(area.origin + way * length * stage.between(0.7, 1.05));
+        let end = area.origin + way * length * stage.between(0.7, 1.05);
+        let end = stage.map.to_screen(end);
         let wait = stage.between(0.0, 0.4);
         // Big flames in the middle of a cloud of sparks.
         let frames: &[Frame] = if index % 3 == 0 {
@@ -155,50 +290,5 @@ fn breathe_fire(stage: &mut Stage, area: &Area, mouth: Vec2, length: f32, angle:
             life,
             frames,
         });
-    }
-}
-
-/// Meteors and rains of arrows start to fall during the cast, to land on time.
-pub(super) fn prepare_falls(
-    mut stage: Stage,
-    casters: Query<(Entity, &Casting, &Drawn), Added<Casting>>,
-) {
-    for (caster, casting, drawn) in &casters {
-        let def = casting.spell.def();
-        let is_rain =
-            def.targeting == Targeting::Ground && matches!(def.look, Look::Fire | Look::Arrow);
-        if !is_rain {
-            continue;
-        }
-        for step in def.steps {
-            let area = step_area(def, step, &casting.aim, drawn.0, drawn.0);
-            let count = if def.look == Look::Fire { 1 } else { 10 };
-            for _ in 0..count {
-                let (to, frame) = if def.look == Look::Fire {
-                    (area.origin, &frames::METEOR[0][0])
-                } else {
-                    (stage.point_in(&area), &frames::ARROWS[0][4])
-                };
-                let early = if count > 1 {
-                    stage.between(0.0, 0.12)
-                } else {
-                    0.0
-                };
-                let sprite = stage.atlas.sprite(Sheet::Effects, frame);
-                stage.commands.spawn((
-                    Falling {
-                        to: to_screen(to),
-                        delay: def.cast_time + step.at - FALL_TIME - early,
-                        age: 0.0,
-                        caster,
-                        look: def.look,
-                    },
-                    sprite,
-                    Transform::from_xyz(0.0, 0.0, LAYER_EFFECT + 2.0),
-                    Visibility::Hidden,
-                    DespawnOnExit(AppState::Playing),
-                ));
-            }
-        }
     }
 }

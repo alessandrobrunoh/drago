@@ -1,42 +1,186 @@
 //! What saved games depend on. The server refuses characters with items that it
 //! does not know, so what is here can grow but never change.
 
-use drago_content::{
-    ActorKind, ItemId, SpellId, StatusId,
-    definition::{ItemSpells, Slot},
-};
+use drago_content::{ActorKind, ItemId, SpellId, StatusId, definition::Slot};
 
-/// Items in the saved games, with the spells to choose from in order: the
-/// choice is saved as a place in that list. A new item goes at the end.
-const PUBLISHED: [(&str, &str, &[&str]); 10] = [
-    ("sword", "weapon", &[]),
-    ("bow", "weapon", &[]),
-    ("holy_staff", "weapon", &[]),
-    ("dragon_spear", "weapon", &[]),
-    ("leather_helmet", "helmet", &["purify", "war_cry"]),
-    ("plate_helmet", "helmet", &["purify", "war_cry"]),
-    ("leather_jacket", "armor", &["stone_skin", "regeneration"]),
-    ("plate_armor", "armor", &["stone_skin", "regeneration"]),
-    ("leather_boots", "shoes", &["sprint", "frost_field"]),
-    ("plate_boots", "shoes", &["sprint", "frost_field"]),
+/// First tier of the items in the saved games, with their place. The other two
+/// tiers have the same key with `_2` and `_3`.
+const PUBLISHED: [(&str, &str); 15] = [
+    ("sword", "weapon"),
+    ("bow", "weapon"),
+    ("holy_staff", "weapon"),
+    ("dragon_spear", "weapon"),
+    ("leather_helmet", "helmet"),
+    ("plate_helmet", "helmet"),
+    ("leather_jacket", "armor"),
+    ("plate_armor", "armor"),
+    ("leather_boots", "shoes"),
+    ("plate_boots", "shoes"),
+    ("fire_staff", "weapon"),
+    ("mace", "weapon"),
+    ("cloth_hood", "helmet"),
+    ("cloth_robe", "armor"),
+    ("cloth_sandals", "shoes"),
+];
+
+/// Animals in the saved games. They have no tiers.
+const ANIMALS: [&str; 3] = ["horse", "frost_wolf", "vharok_cub"];
+
+/// Spells that a player can choose: their keys are saved with the items. One
+/// that is gone is replaced by the first of its group, so its key must not come
+/// back with another meaning.
+const CHOSEN: [&str; 53] = [
+    "adrenaline",
+    "arcane_shield",
+    "arrow_rain",
+    "barrier",
+    "battle_roar",
+    "bloodthirst",
+    "chain",
+    "charge",
+    "claw",
+    "cleave",
+    "cub_claw",
+    "dodge",
+    "earthquake",
+    "explosive_arrows",
+    "fire_breath",
+    "fire_pool",
+    "fire_tongue",
+    "fire_wall",
+    "fireball",
+    "flame",
+    "frost_field",
+    "furious_blade",
+    "heavy_blow",
+    "heavy_step",
+    "holy_circle",
+    "holy_shield",
+    "holy_touch",
+    "inspiration",
+    "light",
+    "light_step",
+    "meteor",
+    "miracle",
+    "piercing_arrow",
+    "protection_circle",
+    "purify",
+    "purity",
+    "quick_hand",
+    "regeneration",
+    "scales",
+    "shockwave",
+    "sky_arrow",
+    "slash",
+    "spikes",
+    "sprint",
+    "stomp",
+    "stone_skin",
+    "tailwind",
+    "taunt",
+    "thrust",
+    "triple_arrow",
+    "war_cry",
+    "whirlwind",
+    "wing_beat",
 ];
 
 #[test]
 fn published_items_never_change() {
-    for (key, slot, choices) in PUBLISHED {
-        let item = ItemId::from_key(key).unwrap_or_else(|| panic!("{key} is gone"));
-        let def = item.def();
-        assert_eq!(def.slot.key(), slot, "{key}");
-        if let ItemSpells::One(spells) = def.spells {
-            assert_eq!(spells.map(SpellId::key), *choices, "{key}");
+    for (first, slot) in PUBLISHED {
+        for (tier, key) in [
+            (1, first.to_owned()),
+            (2, format!("{first}_2")),
+            (3, format!("{first}_3")),
+        ] {
+            let item = ItemId::from_key(&key).unwrap_or_else(|| panic!("{key} is gone"));
+            let def = item.def();
+            assert_eq!(def.slot.key(), slot, "{key}");
+            assert_eq!(def.tier, Some(tier), "{key}");
+            assert_eq!(item.first_tier().key(), first, "{key}");
         }
     }
+    for key in ANIMALS {
+        let item = ItemId::from_key(key).unwrap_or_else(|| panic!("{key} is gone"));
+        assert_eq!(item.def().slot, Slot::Mount, "{key}");
+    }
+    assert_eq!(
+        ItemId::ALL.len(),
+        PUBLISHED.len() * 3 + ANIMALS.len(),
+        "add the new items to the list of what is published"
+    );
+}
+
+#[test]
+fn the_spells_to_choose_never_change() {
+    for key in CHOSEN {
+        assert!(SpellId::from_key(key).is_some(), "{key} is gone");
+    }
     for item in ItemId::ALL {
-        assert!(
-            PUBLISHED.iter().any(|(key, ..)| *key == item.key()),
-            "add {} to the list of what is published",
-            item.key()
-        );
+        for spell in item.def().all_spells() {
+            assert!(
+                CHOSEN.contains(&spell.key()),
+                "add {} to the list of what is published",
+                spell.key()
+            );
+        }
+    }
+}
+
+#[test]
+fn a_higher_tier_is_the_same_item_but_better() {
+    for item in ItemId::ALL {
+        if item.def().slot == Slot::Mount {
+            continue;
+        }
+        let Some(first) = item.def().like else {
+            assert_eq!(item.def().tier, Some(1), "{}", item.key());
+            continue;
+        };
+        assert_eq!(first.def().like, None, "{}", item.key());
+        let below = ItemId::ALL
+            .into_iter()
+            .find(|other| {
+                other.first_tier() == first
+                    && other.def().tier == item.def().tier.map(|tier| tier - 1)
+            })
+            .unwrap_or_else(|| panic!("{} has no tier below", item.key()));
+        let (now, before) = (item.def(), below.def());
+        assert_eq!(now.name, before.name, "{}", item.key());
+        assert_eq!(now.slot, before.slot, "{}", item.key());
+        assert_eq!(now.spells, before.spells, "{}", item.key());
+        let (a, b) = (&now.stats, &before.stats);
+        for (value, old) in [
+            (a.health, b.health),
+            (a.health_regen, b.health_regen),
+            (a.mana, b.mana),
+            (a.mana_regen, b.mana_regen),
+            (a.damage, b.damage),
+            (a.healing, b.healing),
+            (a.physical_defence, b.physical_defence),
+            (a.magic_defence, b.magic_defence),
+            (a.speed, b.speed),
+            (a.attack_speed, b.attack_speed),
+        ] {
+            assert!(value >= old, "{}: {value} after {old}", item.key());
+        }
+        if let (Some(now), Some(before)) = (now.attack, before.attack) {
+            assert!(now.damage > before.damage, "{}", item.key());
+            assert_eq!(now.every, before.every, "{}", item.key());
+            assert_eq!(now.range, before.range, "{}", item.key());
+        }
+        assert_ne!(now, before, "{} is worth nothing more", item.key());
+    }
+}
+
+#[test]
+fn a_spell_is_in_one_group_only() {
+    for item in ItemId::ALL {
+        let mut spells: Vec<_> = item.def().all_spells().map(SpellId::key).collect();
+        spells.sort_unstable();
+        let count = spells.len();
+        spells.dedup();
+        assert_eq!(spells.len(), count, "{}", item.key());
     }
 }
 
@@ -44,7 +188,7 @@ fn published_items_never_change() {
 fn slots_never_change() {
     assert_eq!(
         Slot::ALL.map(Slot::key),
-        ["weapon", "helmet", "armor", "shoes"]
+        ["weapon", "helmet", "armor", "shoes", "mount"]
     );
 }
 

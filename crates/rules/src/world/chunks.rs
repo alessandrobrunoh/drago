@@ -21,9 +21,9 @@ impl ActiveChunks {
     }
 }
 
-/// Chunks that must exist around someone standing in `center`.
-pub fn chunks_around(center: IVec2) -> impl Iterator<Item = IVec2> {
-    let side = -ACTIVE_CHUNK_RADIUS..=ACTIVE_CHUNK_RADIUS;
+/// The square of chunks that reaches `radius` chunks away from `center`.
+pub fn chunks_around(center: IVec2, radius: i32) -> impl Iterator<Item = IVec2> {
+    let side = -radius..=radius;
     side.clone()
         .flat_map(move |y| side.clone().map(move |x| center + IVec2::new(x, y)))
 }
@@ -47,7 +47,10 @@ pub(super) fn update_active_chunks(
     if centers == active.centers {
         return;
     }
-    let wanted: HashSet<IVec2> = centers.iter().copied().flat_map(chunks_around).collect();
+    let wanted: HashSet<IVec2> = centers
+        .iter()
+        .flat_map(|&center| chunks_around(center, ACTIVE_CHUNK_RADIUS))
+        .collect();
     for &chunk in active.chunks.difference(&wanted) {
         changes.write(ChunkChanged {
             chunk,

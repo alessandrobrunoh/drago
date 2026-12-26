@@ -43,6 +43,13 @@ impl Database {
         format!("postgres://drago@127.0.0.1:{}/postgres", self.port)
     }
 
+    /// Changes the tables directly.
+    pub fn execute(&self, statement: &str) {
+        run(Command::new("psql")
+            .args(["--set=ON_ERROR_STOP=1", "--command", statement])
+            .arg(self.url()));
+    }
+
     pub fn start(&self) {
         let options = format!(
             "-p {} -c listen_addresses=127.0.0.1 -c unix_socket_directories='' -c fsync=off",

@@ -24,7 +24,12 @@ impl Area {
         let offset = position - self.origin;
         let distance = offset.length();
         match self.shape {
-            Shape::Unit => false,
+            Shape::Unit | Shape::Contact => false,
+            Shape::Wall { length, width } => {
+                let local = Vec2::new(offset.dot(self.direction), offset.perp_dot(self.direction));
+                let outside = local.abs() - Vec2::new(width, length) / 2.0;
+                outside.max(Vec2::ZERO).length_squared() <= radius * radius
+            }
             Shape::Circle { radius: reach } => distance <= reach + radius,
             Shape::Cone { length, angle } => {
                 if distance <= radius {
@@ -45,7 +50,17 @@ impl Area {
     /// Border of the area, always convex. Empty for a single unit.
     pub fn outline(&self) -> Vec<Vec2> {
         match self.shape {
-            Shape::Unit => Vec::new(),
+            Shape::Unit | Shape::Contact => Vec::new(),
+            Shape::Wall { length, width } => {
+                let side = self.direction.perp() * length / 2.0;
+                let front = self.direction * width / 2.0;
+                vec![
+                    self.origin - front + side,
+                    self.origin + front + side,
+                    self.origin + front - side,
+                    self.origin - front - side,
+                ]
+            }
             Shape::Circle { radius } => arc(self.origin, radius, 0.0, TAU).collect(),
             Shape::Cone { length, angle } => {
                 let half = angle.to_radians() / 2.0;
@@ -68,6 +83,23 @@ impl Area {
     }
 }
 
+/// Distance to first contact along a segment, with both radii added together.
+pub(super) fn contact(from: Vec2, to: Vec2, center: Vec2, radius: f32) -> Option<f32> {
+    let offset = center - from;
+    if offset.length_squared() <= radius * radius {
+        return Some(0.0);
+    }
+    let direction = (to - from).try_normalize()?;
+    let along = offset.dot(direction);
+    let aside = offset.perp_dot(direction);
+    let square = radius * radius - aside * aside;
+    if along < 0.0 || square < 0.0 {
+        return None;
+    }
+    let entry = (along - square.sqrt()).max(0.0);
+    (entry <= from.distance(to)).then_some(entry)
+}
+
 fn arc(center: Vec2, radius: f32, from: f32, to: f32) -> impl Iterator<Item = Vec2> {
     let steps = 32;
     (0..=steps).map(move |step| {
@@ -85,6 +117,29 @@ mod tests {
             shape,
             origin: Vec2::new(10.0, 10.0),
             direction: Vec2::X,
+        }
+    }
+
+    #[test]
+    fn contact_has_no_area() {
+        let contact = area(Shape::Contact);
+        assert!(!contact.touches(contact.origin, 1.0));
+        assert!(contact.outline().is_empty());
+    }
+
+    #[test]
+    fn wall_runs_across_the_aim_on_both_sides() {
+        let wall = area(Shape::Wall {
+            length: 5.0,
+            width: 0.6,
+        });
+        for sign in [-1.0, 1.0] {
+            assert!(wall.touches(wall.origin + Vec2::Y * sign * 2.7, 0.3));
+            assert!(!wall.touches(wall.origin + Vec2::X * sign * 0.7, 0.3));
+        }
+        assert_eq!(wall.outline().len(), 4);
+        for point in wall.outline() {
+            assert!(wall.touches(point, 0.01));
         }
     }
 

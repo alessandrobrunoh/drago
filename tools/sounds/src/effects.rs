@@ -295,6 +295,52 @@ pub fn fire() -> Clip {
     clip.drive(1.7).faded()
 }
 
+/// A short hiss between ticks, with embers popping through it.
+pub fn burn() -> Clip {
+    let mut clip = whoosh(501, 0.26, 650.0, 2100.0, 0.4);
+    for (seed, at) in [(502, 0.02), (503, 0.065), (504, 0.17)] {
+        clip.add(&crack(seed, 3300.0, 0.55, 0.009), at, 0.7);
+    }
+    clip.drive(1.3).faded()
+}
+
+pub fn shield() -> Clip {
+    let mut clip = thud(220.0, 105.0, 0.055);
+    clip.add(&bell(74.0, 0.14), 0.01, 0.65);
+    clip.add(&bell(81.0, 0.18), 0.07, 0.45);
+    clip.echo(0.35, 0.28).faded()
+}
+
+pub fn chain() -> Clip {
+    let mut clip = whoosh(511, 0.32, 500.0, 1800.0, 0.5);
+    for (at, pitch) in [(0.0, 960.0), (0.07, 1120.0), (0.13, 1350.0), (0.18, 1550.0)] {
+        let link = ring(&[(pitch, 0.7), (pitch * 2.43, 0.45)], 0.027);
+        clip.add(&link, at, 0.65);
+    }
+    clip.add(&crack(512, 2400.0, 0.65, 0.035), 0.22, 0.9);
+    clip.add(&thud(185.0, 72.0, 0.06), 0.22, 0.85);
+    clip.faded()
+}
+
+pub fn quake() -> Clip {
+    let mut clip = rubble(521, 1.05, 38);
+    for (at, gain) in [(0.0, 1.0), (0.19, 0.85), (0.47, 0.65)] {
+        clip.add(&thud(115.0, 39.0, 0.16), at, gain);
+    }
+    clip.add(&blast(561, 1.1, 960.0, 90.0), 0.03, 0.85);
+    clip.drive(1.8).echo(0.5, 0.3).faded()
+}
+
+/// Close the sound quickly; no echo after the cut.
+pub fn silence() -> Clip {
+    let mut wave = Wave::default();
+    let mut clip = Clip::new(0.34, |t| {
+        wave.sine(glide(830.0, 105.0, t / 0.34)) * swell(t, 0.34, 0.82)
+    });
+    clip.add(&whoosh(571, 0.32, 850.0, 3500.0, 0.5), 0.0, 0.6);
+    clip.faded()
+}
+
 /// Noise that closes, from a bright flash to a far rumble.
 fn blast(seed: u32, seconds: f32, high: f32, low: f32) -> Clip {
     let mut rng = Rng::new(seed);
@@ -362,6 +408,39 @@ pub fn dragon_step() -> Clip {
     clip.add(&crack(261, 380.0, 0.3, 0.05), 0.0, 0.7);
     clip.add(&rubble(262, 0.25, 7), 0.03, 0.3);
     clip.drive(1.6).faded()
+}
+
+/// Two feet of a running animal, one right after the other.
+pub fn hoof() -> Clip {
+    let mut clip = thud(165.0, 62.0, 0.026);
+    clip.add(&crack(265, 720.0, 0.5, 0.012), 0.0, 0.8);
+    clip.add(&thud(140.0, 56.0, 0.03), 0.075, 0.85);
+    clip.add(&crack(266, 560.0, 0.5, 0.014), 0.075, 0.7);
+    clip.faded()
+}
+
+/// A whistle, and an animal that comes to a halt.
+pub fn mount_call() -> Clip {
+    const WHISTLE: f32 = 0.34;
+    let mut wave = Wave::default();
+    let mut rng = Rng::new(267);
+    let mut breath = Filter::default();
+    let mut clip = Clip::new(WHISTLE, |t| {
+        let part = t / WHISTLE;
+        // Down for an instant, then up to the call.
+        let note = if part < 0.35 {
+            glide(1500.0, 1150.0, part / 0.35)
+        } else {
+            glide(1150.0, 2100.0, (part - 0.35) / 0.65)
+        };
+        let air = breath.pass(rng.noise(), note, 0.8).middle;
+        (wave.sine(note) * 0.5 + air * 0.25) * swell(t, WHISTLE, 0.6)
+    });
+    for (at, gain) in [(0.2, 0.5), (0.36, 0.8), (0.55, 1.0)] {
+        clip.add(&hoof(), at, gain);
+    }
+    clip.add(&crack(268, 1500.0, 0.1, 0.05), 0.62, 0.35);
+    clip.faded()
 }
 
 pub fn enemy_death() -> Clip {

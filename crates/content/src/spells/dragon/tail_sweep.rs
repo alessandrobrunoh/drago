@@ -5,6 +5,8 @@ use drago_macros::spell;
     name = "Colpo di coda",
     cooldown = 12.0,
     cast_time = HEAVY,
+    mana = 20.0,
+    school = Physical,
     targeting = Caster,
     look = Stone,
     steps = [hit(circle(4.0), &[damage(150.0), inflict(Knocked)]).after(0.8)],

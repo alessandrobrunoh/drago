@@ -5,9 +5,9 @@ mod orders;
 mod queue;
 mod respawn;
 
-pub(super) use commands::handle_commands;
+pub(crate) use commands::handle_commands;
 pub(super) use orders::follow_orders;
-pub(super) use queue::run_queues;
+pub(crate) use queue::run_queues;
 pub(crate) use respawn::respawn;
 
 use bevy::{ecs::entity::MapEntities, prelude::*};
@@ -16,9 +16,15 @@ use serde::{Deserialize, Serialize};
 
 use super::{Actor, ActorKind};
 use crate::{
-    combat::{cast::Aim, damage::Health, fight::Fight, spells::SpellId},
+    combat::{
+        attack::Arms,
+        cast::Aim,
+        crowd::{Assailants, Focused},
+        spells::SpellId,
+    },
     config::MAP_SIZE,
     items::inventory::{Held, Inventory, Place},
+    mounts::Wounds,
     net::Controller,
     state::AppState,
     world::grid::Map,
@@ -44,7 +50,7 @@ pub enum PlayerCommand {
         #[entities]
         aim: Aim,
     },
-    /// Chases an enemy and repeats the primary spell of the weapon.
+    /// Chases an enemy and strikes it with the weapon until it falls.
     Attack(#[entities] Entity),
     /// Drops whatever the character is doing, spells included.
     Stop,
@@ -55,10 +61,14 @@ pub enum PlayerCommand {
         from: Place,
         to: Place,
     },
+    /// Chooses one of the spells of an item, in place of the other of its group.
     ChooseSpell {
         place: Place,
-        choice: usize,
+        spell: SpellId,
     },
+    /// Gets off the animal, or calls it, or stops calling it: see
+    /// [`crate::mounts`].
+    Mount,
 }
 
 impl PlayerCommand {
@@ -119,11 +129,9 @@ pub struct NewPlayer {
 
 impl NewPlayer {
     pub fn into_bundle(self) -> impl Bundle {
-        let mut actor = Actor::new(ActorKind::Player, self.position);
-        let stats = self.inventory.stats();
-        actor.health = Health::full(stats.health);
-        actor.power.0 = stats.power;
-        actor.speed.0 = stats.speed;
+        let stats = self.inventory.stats(false);
+        let mut actor = Actor::new(ActorKind::Player, self.position)
+            .wearing(stats, Arms(self.inventory.attack(false)));
         if let Some(health) = self.health {
             actor.health.current = health.clamp(1.0, stats.health);
         }
@@ -135,7 +143,9 @@ impl NewPlayer {
             self.inventory,
             Order::None,
             Queue::default(),
-            Fight::default(),
+            Assailants::default(),
+            Focused::default(),
+            Wounds::default(),
             DespawnOnExit(AppState::Playing),
         )
     }

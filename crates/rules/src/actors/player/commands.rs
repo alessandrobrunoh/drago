@@ -10,15 +10,19 @@ use super::{Order, PlayerCommand, Queue, on_map, orders::HERE, queue::COMMITTED}
 use crate::{
     actors::{Mover, Position},
     combat::{
-        cast::{Aim, Casting, Cooldowns},
+        cast::{ActiveSpell, Aim, Casting, Channeling, Cooldowns, cancel_channel},
         damage::Dead,
+        definition::Walk,
         fight::InCombat,
+        mana::Mana,
+        shove::Shove,
     },
     config::CAST_BUFFER,
     items::{
         chest::{AtChest, Chest},
         inventory::Inventory,
     },
+    mounts::{Calling, Riding},
     net::Controller,
     world::grid::Map,
 };
@@ -39,18 +43,26 @@ type Commanded<'w, 's> = Query<
         &'static mut Queue,
         &'static mut Inventory,
         &'static Cooldowns,
-        Option<&'static Casting>,
+        &'static Mana,
+        (
+            Option<&'static Casting>,
+            Option<&'static Channeling>,
+            Option<&'static Shove>,
+        ),
         Has<AtChest>,
         Has<Dead>,
         Has<InCombat>,
+        Has<Riding>,
+        Has<Calling>,
     ),
 >;
 
-pub(in crate::actors) fn handle_commands(
+pub(crate) fn handle_commands(
     mut commands: Commands,
     mut inbox: MessageReader<FromClient<PlayerCommand>>,
     map: Res<Map>,
     mut players: Commanded,
+    spells: Query<(Entity, &ActiveSpell)>,
     mut chest: ResMut<Chest>,
 ) {
     if inbox.is_empty() {
@@ -98,15 +110,21 @@ pub(in crate::actors) fn handle_commands(
             mut queue,
             mut inventory,
             cooldowns,
-            casting,
+            mana,
+            (casting, channel, shove),
             is_at_chest,
             is_dead,
             is_fighting,
+            is_riding,
+            is_calling,
         )) = players.get_mut(owner)
         else {
             continue;
         };
         let casting = casting.filter(|_| !cancelled.contains(&entity));
+        let channel = channel.filter(|_| !cancelled.contains(&entity));
+        let still = casting.is_some_and(|cast| cast.spell.def().walk() == Walk::Still)
+            || channel.is_some_and(|cast| cast.spell.def().walk() == Walk::Still);
         match command.message {
             // Changing weapon would be another way to change spells.
             message if is_fighting && message.changes_equipment() => {}
@@ -116,7 +134,7 @@ pub(in crate::actors) fn handle_commands(
                     inventory.swap(from, to, uses_chest.then_some(&mut *chest));
                 }
             }
-            PlayerCommand::ChooseSpell { place, choice } => inventory.choose_spell(place, choice),
+            PlayerCommand::ChooseSpell { place, spell } => inventory.choose_spell(place, spell),
             PlayerCommand::CloseChest => {
                 commands.entity(entity).remove::<AtChest>();
             }
@@ -128,13 +146,12 @@ pub(in crate::actors) fn handle_commands(
                 };
                 order.set_if_neq(Order::None);
                 queue.cast = None;
-                if casting.is_some_and(|casting| casting.remaining() <= COMMITTED) {
+                if still && casting.is_some_and(|casting| casting.remaining() <= COMMITTED) {
                     queue.walk = Some(target);
                     continue;
                 }
-                // Cancels the cast before its cooldown starts.
-                if casting.is_some() {
-                    commands.entity(entity).remove::<Casting>();
+                if still {
+                    cancel(&mut commands, entity, channel, shove, &spells);
                     cancelled.insert(entity);
                 }
                 queue.walk = None;
@@ -146,7 +163,7 @@ pub(in crate::actors) fn handle_commands(
                 let Some(target) = on_map(target) else {
                     continue;
                 };
-                if casting.is_some() {
+                if still || is_calling {
                     queue.walk = Some(target);
                 } else if !matches!(*order, Order::Cast { .. })
                     && position.0.distance(target) > HERE
@@ -161,7 +178,10 @@ pub(in crate::actors) fn handle_commands(
                 let Some(point) = on_map(aim.point) else {
                     continue;
                 };
-                if inventory.knows(spell) && cooldowns.remaining(spell) <= CAST_BUFFER {
+                if inventory.knows(spell, is_riding)
+                    && mana.affords(spell)
+                    && cooldowns.remaining(spell) <= CAST_BUFFER
+                {
                     queue.cast = Some((spell, Aim { point, ..aim }, CAST_BUFFER));
                 }
             }
@@ -172,7 +192,7 @@ pub(in crate::actors) fn handle_commands(
                 }
             }
             PlayerCommand::Stop => {
-                commands.entity(entity).remove::<Casting>();
+                cancel(&mut commands, entity, channel, shove, &spells);
                 cancelled.insert(entity);
                 *queue = Queue::default();
                 order.set_if_neq(Order::None);
@@ -184,6 +204,22 @@ pub(in crate::actors) fn handle_commands(
             PlayerCommand::PickUp(item) => {
                 order.set_if_neq(Order::PickUp(item));
             }
+            // The mounts read it on their own.
+            PlayerCommand::Mount => {}
         }
+    }
+}
+
+/// A cast has not been paid for yet. A channel has, and loses its remaining steps.
+fn cancel(
+    commands: &mut Commands,
+    caster: Entity,
+    channel: Option<&Channeling>,
+    shove: Option<&Shove>,
+    spells: &Query<(Entity, &ActiveSpell)>,
+) {
+    commands.entity(caster).remove::<Casting>();
+    if let Some(channel) = channel {
+        cancel_channel(commands, caster, channel, shove, spells);
     }
 }

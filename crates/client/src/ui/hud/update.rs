@@ -3,9 +3,9 @@
 use bevy::prelude::*;
 
 use super::{
-    Chip, DeathScreen, DeathTime, DragonBar, DragonReturn, FightText, HealthFill, HealthText,
-    NOTICE_TIME, NoticeText, Owner, SpellIcon, SpellShade, SpellSlot, SpellTime, ZoneHint,
-    ZoneName,
+    CallBar, CallFill, CallText, DeathScreen, DeathTime, DragonBar, DragonReturn, FightText,
+    HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime, NOTICE_TIME,
+    NoticeText, SpellBlock, SpellIcon, SpellShade, SpellSlot, SpellTime, ZoneHint, ZoneName,
 };
 use crate::{
     actors::{
@@ -14,31 +14,35 @@ use crate::{
         player::Respawning,
     },
     combat::{
-        cast::Cooldowns,
+        cast::{self, Cooldowns, Refusal},
         damage::{Dead, Health, Shielded},
         fight::InCombat,
-        status::Statuses,
+        mana::Mana,
+        shove::Shove,
+        status::{Statuses, id_of},
     },
-    config::DRAGON_RESPAWN,
+    config::{COMBAT_TIME, DRAGON_RESPAWN},
     input::{Aiming, Notice},
     items::inventory::{Inventory, SpellKey},
+    mounts::{Calling, Riding},
     online::LocalPlayer,
-    render::atlas::spell_icon,
-    ui::{BUFF, DEBUFF, EDGE, GOLD, ICON, set_text, shown},
+    render::atlas::{item_icon, spell_icon, status_icon},
+    ui::{EDGE, GOLD, ICON, set_text, shown, statuses::Subjects},
     world::{grid::Map, island::is_in_the_sky},
 };
 
+/// Tint of the spells that cost more than the mana left.
+const NO_MANA: Color = Color::srgb(0.3, 0.4, 0.85);
+
 pub(super) fn update_health(
     player: Single<&Health, With<LocalPlayer>>,
-    dragon: Query<&Health, With<Dragon>>,
+    subjects: Subjects,
+    health: Query<&Health>,
     mut fills: Query<(&HealthFill, &mut Node)>,
     mut text: Single<&mut Text, With<HealthText>>,
 ) {
     for (fill, mut node) in &mut fills {
-        let health = match fill.0 {
-            Owner::Player => Some(*player),
-            Owner::Dragon => dragon.iter().next(),
-        };
+        let health = subjects.entity(fill.0).and_then(|id| health.get(id).ok());
         let width = percent(health.map_or(0.0, Health::fraction) * 100.0);
         if node.width != width {
             node.width = width;
@@ -57,59 +61,72 @@ pub(super) fn update_fight(
     text.set_if_neq(shown(*player));
 }
 
-pub(super) fn update_statuses(
-    player: Single<&Statuses, With<LocalPlayer>>,
-    dragon: Query<&Statuses, With<Dragon>>,
-    mut chips: Query<(&Chip, &mut Text, &mut TextColor, &mut Node)>,
-) {
-    for (chip, mut text, mut color, mut node) in &mut chips {
-        let statuses = match chip.owner {
-            Owner::Player => Some(*player),
-            Owner::Dragon => dragon.iter().next(),
-        };
-        let status = statuses.and_then(|statuses| statuses.iter().nth(chip.index));
-        // Empty places would push the others off center.
-        let display = if status.is_some() {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
-        }
-        if let Some(status) = status {
-            let left = status.remaining.ceil();
-            set_text(&mut text, format!("{} {left:.0}", status.def.name));
-            let wanted = if status.def.is_debuff { DEBUFF } else { BUFF };
-            color.set_if_neq(TextColor(wanted));
-        }
-    }
-}
+type SpellOwner = (
+    &'static Inventory,
+    &'static Cooldowns,
+    &'static Mana,
+    &'static Statuses,
+    Option<&'static Shove>,
+    Has<Riding>,
+);
 
 pub(super) fn update_spells(
     aiming: Res<Aiming>,
-    player: Single<(&Inventory, &Cooldowns), With<LocalPlayer>>,
-    mut slots: Query<(&SpellSlot, &mut BorderColor)>,
-    mut icons: Query<(&SpellIcon, &mut ImageNode, &mut Visibility)>,
+    player: Single<SpellOwner, With<LocalPlayer>>,
+    mut slots: Query<(&SpellSlot, &mut Node, &mut BorderColor), Without<SpellShade>>,
+    mut icons: Query<(&SpellIcon, &mut ImageNode, &mut Visibility), Without<SpellBlock>>,
+    mut blocks: Query<(&SpellBlock, &mut ImageNode, &mut Visibility)>,
     mut shades: Query<(&SpellShade, &mut Node)>,
     mut times: Query<(&SpellTime, &mut Text)>,
 ) {
-    let (inventory, cooldowns) = *player;
-    for (slot, mut border) in &mut slots {
-        let spell = inventory.spell(slot.0);
+    let (inventory, cooldowns, mana, statuses, shove, is_riding) = *player;
+    let blocked = SpellKey::ALL.map(|key| {
+        let spell = inventory.spell(key, is_riding)?;
+        let refusal = cast::check(spell, cooldowns, Some(mana), statuses, shove).err()?;
+        let status = statuses.iter().find(|status| match refusal {
+            Refusal::Stunned => status.def.stun,
+            Refusal::Silenced => status.def.silence,
+            Refusal::Rooted => status.def.root,
+            _ => false,
+        })?;
+        id_of(status.def)
+    });
+    for (slot, mut node, mut border) in &mut slots {
+        let spell = inventory.spell(slot.0, is_riding);
+        // In the saddle only the spells of the animal are left.
+        set_display(&mut node, spell.is_some() || !is_riding);
         let is_aimed = spell.is_some() && spell == aiming.0;
         border.set_if_neq(BorderColor::all(if is_aimed { GOLD } else { EDGE }));
     }
     for (icon, mut image, mut visibility) in &mut icons {
-        let spell = inventory.spell(icon.0);
+        let spell = inventory.spell(icon.0, is_riding);
         visibility.set_if_neq(shown(spell.is_some()));
         let rect = spell.map(|spell| spell_icon(spell).rect());
         if rect.is_some() && image.rect != rect {
             image.rect = rect;
         }
+        let color = if blocked[icon.0 as usize].is_some() {
+            Color::srgb(0.28, 0.28, 0.28)
+        } else if spell.is_some_and(|spell| !mana.affords(spell)) {
+            NO_MANA
+        } else {
+            Color::WHITE
+        };
+        if image.color != color {
+            image.color = color;
+        }
+    }
+    for (block, mut image, mut visibility) in &mut blocks {
+        let reason = blocked[block.0 as usize];
+        visibility.set_if_neq(shown(reason.is_some()));
+        let rect = reason.map(|id| status_icon(id).rect());
+        if image.rect != rect {
+            image.rect = rect;
+        }
     }
     let left = |key: SpellKey| {
-        inventory.spell(key).map_or((0.0, 0.0), |spell| {
+        let spell = inventory.spell(key, is_riding);
+        spell.map_or((0.0, 0.0), |spell| {
             let seconds = cooldowns.remaining(spell);
             (seconds, seconds / spell.def().cooldown)
         })
@@ -121,13 +138,74 @@ pub(super) fn update_spells(
         }
     }
     for (time, mut text) in &mut times {
-        let (seconds, _) = left(time.0);
-        let value = match seconds {
-            0.0 => String::new(),
-            s if s < 1.0 => format!("{s:.1}").replace('.', ","),
-            s => format!("{:.0}", s.ceil()),
-        };
-        set_text(&mut text, value);
+        set_text(&mut text, countdown(left(time.0).0));
+    }
+}
+
+/// Seconds left before something can be used again.
+fn countdown(seconds: f32) -> String {
+    match seconds {
+        0.0 => String::new(),
+        s if s < 1.0 => format!("{s:.1}").replace('.', ","),
+        s => format!("{:.0}", s.ceil()),
+    }
+}
+
+fn set_display(node: &mut Mut<Node>, is_shown: bool) {
+    let display = if is_shown {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    if node.display != display {
+        node.display = display;
+    }
+}
+
+type Rider = (
+    &'static Inventory,
+    Option<&'static Riding>,
+    Option<&'static InCombat>,
+);
+
+/// The slot of the animal: in a fight it counts the seconds to wait on foot.
+pub(super) fn update_mount(
+    player: Single<Rider, With<LocalPlayer>>,
+    mut slot: Single<&mut Node, With<MountSlot>>,
+    mut icon: Single<&mut ImageNode, With<MountIcon>>,
+    mut shade: Single<&mut Node, (With<MountShade>, Without<MountSlot>)>,
+    mut time: Single<&mut Text, With<MountTime>>,
+    mut hint: Single<&mut Visibility, With<MountHint>>,
+) {
+    let (inventory, riding, combat) = *player;
+    let animal = riding.map(|riding| riding.animal).or(inventory.mount());
+    set_display(&mut slot, animal.is_some());
+    let rect = animal.map(|animal| item_icon(animal).rect());
+    if rect.is_some() && icon.rect != rect {
+        icon.rect = rect;
+    }
+    let left = combat
+        .filter(|_| riding.is_none())
+        .map_or(0.0, InCombat::remaining);
+    let height = px((left / COMBAT_TIME * ICON).ceil());
+    if shade.height != height {
+        shade.height = height;
+    }
+    set_text(&mut time, countdown(left));
+    hint.set_if_neq(shown(riding.is_some()));
+}
+
+pub(super) fn update_call(
+    player: Single<Option<&Calling>, With<LocalPlayer>>,
+    mut bar: Single<&mut Node, With<CallBar>>,
+    mut fill: Single<&mut Node, (With<CallFill>, Without<CallBar>)>,
+    mut text: Single<&mut Text, With<CallText>>,
+) {
+    set_display(&mut bar, player.is_some());
+    if let Some(calling) = *player {
+        fill.width = percent(calling.progress() * 100.0);
+        let name = calling.animal.def().name;
+        set_text(&mut text, format!("{name} in arrivo"));
     }
 }
 

@@ -5,7 +5,7 @@ use bevy::{ecs::system::SystemParam, prelude::*, window::PrimaryWindow};
 use super::{Ghost, InventoryWindow, ItemSlot, view::icon_node};
 use crate::{
     actors::player::PlayerCommand,
-    combat::fight::InCombat,
+    combat::{fight::InCombat, spells::SpellId},
     input::Notice,
     items::{
         chest::{AtChest, Chest},
@@ -41,7 +41,7 @@ pub(super) struct Hands<'w, 's> {
 
 impl Hands<'_, '_> {
     /// Returns whether the order was given: in combat some are not possible.
-    pub(super) fn order(&mut self, order: PlayerCommand) -> bool {
+    fn order(&mut self, order: PlayerCommand) -> bool {
         let (_, _, is_fighting) = *self.player;
         if is_fighting && order.changes_equipment() {
             self.notices
@@ -60,6 +60,16 @@ impl Hands<'_, '_> {
         {
             self.window.selected = Some(to);
         }
+    }
+}
+
+pub(super) fn choose_spell(place: Place) -> impl Fn(&mut EntityCommands, SpellId) {
+    move |button, spell| {
+        button.observe(move |click: On<PointerClick>, mut hands: Hands| {
+            if click.button == PointerButton::Primary {
+                hands.order(PlayerCommand::ChooseSpell { place, spell });
+            }
+        });
     }
 }
 

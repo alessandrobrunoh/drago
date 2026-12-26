@@ -1,10 +1,11 @@
 #!/bin/sh
-# Prepares what leaves this computer, in the `dist` folder.
+# Prepares the game to send to the players, in the `dist` folder.
 #
-#   tools/package.sh game https://gioco.example.it    the game to send to players
-#   tools/package.sh server                           the folder to copy on the VPS
+#   tools/package.sh game https://gioco.example.it
 #
 # The game is made for the system the command runs on: macOS or Windows.
+# The server is not prepared here: GitHub Actions builds its image, see
+# deploy/Dockerfile.
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -38,12 +39,14 @@ game() {
         echo "pronto: dist/drago-mac.zip"
         ;;
     MINGW* | MSYS*)
-        folder="dist/Drago di Cenere"
-        rm -rf "$folder"
-        mkdir -p "$folder"
-        cp target/release/drago.exe "$folder/"
-        cp -R apps/client/assets "$folder/"
-        echo "pronto: $folder"
+        rm -rf "dist/Drago di Cenere" dist/drago-windows.zip
+        mkdir -p "dist/Drago di Cenere"
+        cp target/release/drago.exe "dist/Drago di Cenere/"
+        cp -R apps/client/assets "dist/Drago di Cenere/"
+        # Windows has no `zip`: the one in PowerShell keeps the folder inside.
+        powershell -NoProfile -Command \
+            "Compress-Archive -Path 'dist/Drago di Cenere' -DestinationPath 'dist/drago-windows.zip'"
+        echo "pronto: dist/drago-windows.zip"
         ;;
     *)
         echo "per ora il gioco si prepara solo su macOS e Windows" >&2
@@ -52,28 +55,10 @@ game() {
     esac
 }
 
-# One file that runs on any 64-bit Intel or AMD Linux, built from any system.
-server() {
-    target=x86_64-unknown-linux-musl
-    rustup target add "$target"
-    linker=$(find "$(rustc --print sysroot)" -type f \
-        \( -name rust-lld -o -name rust-lld.exe \) | head -n 1)
-    CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER="$linker" \
-        cargo build --release --package drago-server --target "$target"
-    rm -rf dist/server
-    mkdir -p dist
-    cp -R deploy dist/server
-    # Private settings live only on the VPS.
-    rm -f dist/server/.env
-    cp "target/$target/release/drago-server" dist/server/
-    echo "pronto: dist/server"
-}
-
 case "${1:-} $#" in
 "game 2") game "$2" ;;
-"server 1") server ;;
 *)
-    echo "uso: tools/package.sh game https://... | tools/package.sh server" >&2
+    echo "uso: tools/package.sh game https://..." >&2
     exit 1
     ;;
 esac

@@ -1,17 +1,85 @@
-/// Temporary change to a character. Values are added to 1: `-0.3` means -30%.
+use serde::{Deserialize, Serialize};
+
+use super::{Effect, EffectKind, School};
+
+/// Longest stun. With the resistance to control, stuns and shoves together stay
+/// under four seconds out of ten.
+pub const LONGEST_STUN: f32 = 1.8;
+
+/// Ways to take from a character part of its freedom.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum Control {
+    Stun,
+    Root,
+    Silence,
+    /// Pushes and pulls.
+    Shove,
+    Slow,
+    /// Only for who is moved by the game.
+    Taunt,
+}
+
+/// Arrows that burst on who they hit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ArrowBurst {
+    pub radius: f32,
+    /// Share of damage added to the arrow.
+    pub bonus: f32,
+    /// Share of the damage of the arrow dealt by the burst.
+    pub share: f32,
+}
+
+/// Temporary change to a character. Changes are added to 1: `-0.3` means -30%.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StatusDef {
     pub name: &'static str,
     pub is_debuff: bool,
     pub duration: f32,
+
+    /// What happens each time it is given, not when it is only renewed.
+    pub on_apply: &'static [Effect],
+    /// What happens every [`Self::every`] seconds.
+    pub tick: &'static [Effect],
+    pub every: f32,
+    /// Kind of the damage it deals.
+    pub school: Option<School>,
+    /// How many times it can be on the same character, whoever gives it.
+    pub max_stacks: u8,
+    /// Seconds in which it cannot come back, once it is over.
+    pub immunity: f32,
+    /// Whether `cleanse()` removes it from an ally, or `purge()` from an enemy.
+    pub cleansable: bool,
+
+    /// Blocks walking, spells and attacks.
+    pub stun: bool,
+    /// Blocks walking and the spells that move who casts them.
+    pub root: bool,
+    /// Blocks spells.
+    pub silence: bool,
+    /// Who is moved by the game attacks whoever gave this.
+    pub taunt: bool,
+
     /// Change to the damage the character deals.
     pub dealt: f32,
     /// Change to the damage the character takes.
     pub taken: f32,
+    pub heal_dealt: f32,
+    pub heal_taken: f32,
+    pub physical_defence: f32,
+    pub magic_defence: f32,
     /// Change to the walking speed.
     pub speed: f32,
-    /// Blocks walking and casting.
-    pub stun: bool,
+    pub attack_speed: f32,
+
+    /// Damage absorbed before health.
+    pub shield: f32,
+    /// Share of the damage dealt that comes back as health.
+    pub lifesteal: f32,
+    /// Share of the damage taken that goes back to its author.
+    pub reflect: f32,
+    pub immune_to: &'static [Control],
+    pub arrow_burst: Option<ArrowBurst>,
 }
 
 impl StatusDef {
@@ -19,10 +87,30 @@ impl StatusDef {
         name: "",
         is_debuff: false,
         duration: 0.0,
+        on_apply: &[],
+        tick: &[],
+        every: 1.0,
+        school: None,
+        max_stacks: 1,
+        immunity: 0.0,
+        cleansable: true,
+        stun: false,
+        root: false,
+        silence: false,
+        taunt: false,
         dealt: 0.0,
         taken: 0.0,
+        heal_dealt: 0.0,
+        heal_taken: 0.0,
+        physical_defence: 0.0,
+        magic_defence: 0.0,
         speed: 0.0,
-        stun: false,
+        attack_speed: 0.0,
+        shield: 0.0,
+        lifesteal: 0.0,
+        reflect: 0.0,
+        immune_to: &[],
+        arrow_burst: None,
     };
 
     pub(crate) const DEBUFF: Self = Self {
@@ -30,11 +118,133 @@ impl StatusDef {
         ..Self::BUFF
     };
 
+    /// Whether it takes away part of the freedom to act, slows excluded. These
+    /// follow the resistance to control and nothing else.
+    pub const fn is_control(&self) -> bool {
+        self.stun || self.root || self.silence || self.taunt
+    }
+
+    /// Every kind of control it contains.
+    pub fn controls(&self) -> impl Iterator<Item = Control> {
+        [
+            (self.stun, Control::Stun),
+            (self.root, Control::Root),
+            (self.silence, Control::Silence),
+            (self.taunt, Control::Taunt),
+            (self.is_debuff && self.speed < 0.0, Control::Slow),
+        ]
+        .into_iter()
+        .filter_map(|(is_there, control)| is_there.then_some(control))
+    }
+
     pub(crate) const fn check(&self) {
         assert!(self.duration > 0.0, "a status needs a duration");
+        assert!(self.every > 0.0, "`every` must be more than zero");
+        assert!(self.max_stacks > 0, "`max_stacks` starts from 1");
         assert!(
-            self.stun || self.dealt != 0.0 || self.taken != 0.0 || self.speed != 0.0,
+            !self.stun || self.duration <= LONGEST_STUN,
+            "a stun lasts at most 1.8 seconds"
+        );
+        assert!(
+            !self.is_control() || (self.max_stacks == 1 && self.immunity <= 0.0),
+            "stun, root, silence and taunt have no stacks and no `immunity` of their own"
+        );
+        assert!(
+            self.school.is_some() || !(deals_damage(self.on_apply) || deals_damage(self.tick)),
+            "a status that deals damage needs a `school`"
+        );
+        if let Some(burst) = &self.arrow_burst {
+            // So that against one target it never does more than twice as much.
+            assert!(
+                burst.bonus + burst.share <= 1.0,
+                "bonus and burst together are at most as strong as the arrow"
+            );
+        }
+        let changes = self.dealt != 0.0
+            || self.taken != 0.0
+            || self.heal_dealt != 0.0
+            || self.heal_taken != 0.0
+            || self.physical_defence != 0.0
+            || self.magic_defence != 0.0
+            || self.speed != 0.0
+            || self.attack_speed != 0.0;
+        let acts = !self.on_apply.is_empty()
+            || !self.tick.is_empty()
+            || self.shield > 0.0
+            || self.lifesteal > 0.0
+            || self.reflect > 0.0
+            || !self.immune_to.is_empty()
+            || self.arrow_burst.is_some();
+        assert!(
+            self.is_control() || changes || acts,
             "a status must change something"
         );
+    }
+}
+
+pub(super) const fn deals_damage(effects: &[Effect]) -> bool {
+    let mut index = 0;
+    while index < effects.len() {
+        if matches!(effects[index].kind, EffectKind::Damage(_)) {
+            return true;
+        }
+        index += 1;
+    }
+    false
+}
+
+/// A status as a spell gives it: with its own values, or with others.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Dose {
+    pub def: &'static StatusDef,
+    pub duration: f32,
+    /// Damage of each tick, instead of what the status says.
+    pub damage: Option<f32>,
+    /// Healing of each tick, instead of what the status says.
+    pub healing: Option<f32>,
+    pub shield: f32,
+}
+
+impl Dose {
+    pub const fn new(def: &'static StatusDef) -> Self {
+        Self {
+            def,
+            duration: def.duration,
+            damage: None,
+            healing: None,
+            shield: def.shield,
+        }
+    }
+
+    /// The same status for this many seconds.
+    pub const fn lasting(self, duration: f32) -> Self {
+        assert!(
+            !self.def.stun || duration <= LONGEST_STUN,
+            "a stun lasts at most 1.8 seconds"
+        );
+        Self { duration, ..self }
+    }
+
+    /// The same status with this damage at each tick.
+    pub const fn dealing(self, damage: f32) -> Self {
+        assert!(deals_damage(self.def.tick), "this status deals no damage");
+        Self {
+            damage: Some(damage),
+            ..self
+        }
+    }
+
+    /// The same status with this healing at each tick.
+    pub const fn healing(self, healing: f32) -> Self {
+        Self {
+            healing: Some(healing),
+            ..self
+        }
+    }
+
+    /// The same status with a shield of this size.
+    pub const fn shielding(self, shield: f32) -> Self {
+        assert!(self.def.shield > 0.0, "this status is not a shield");
+        Self { shield, ..self }
     }
 }

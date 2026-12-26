@@ -9,12 +9,17 @@ use bevy::{
 
 pub mod atlas;
 pub mod battle;
+mod cover;
 pub mod effects;
 pub mod frames;
 pub mod ground;
 pub mod names;
 pub mod signals;
 pub mod sprites;
+mod tiles;
+mod zoom;
+
+pub use zoom::{Closeness, Zoom};
 
 use crate::{
     GameSet,
@@ -24,11 +29,9 @@ use crate::{
     online::LocalPlayer,
     settings::Settings,
     state::AppState,
-    world::iso::to_screen,
+    world::grid::Map,
 };
 
-/// Rows of art pixels that must fit in the window, at most.
-const VIEW_HEIGHT: f32 = 270.0;
 /// The camera looks slightly above the player's feet.
 const CAMERA_LIFT: f32 = 11.0;
 /// How fast the camera reaches the player: higher is stiffer.
@@ -37,8 +40,6 @@ const CAMERA_PULL: f32 = 11.0;
 const CAMERA_JUMP: f32 = 120.0;
 /// Farther than this in one step means that a character was moved, not that it walked.
 const TELEPORT: f32 = 2.0;
-/// Size of an icon and of the interface, in units for each art pixel.
-const INTERFACE_ZOOM: f32 = 3.0;
 
 /// Order of the drawing systems in each frame.
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -50,33 +51,6 @@ pub enum DrawSet {
     /// Clicks and keys, which need the camera.
     Input,
     Effects,
-}
-
-/// Relation between art pixels and window.
-#[derive(Resource, Clone, Copy, Debug, PartialEq)]
-pub struct Zoom {
-    /// Screen pixels for each art pixel, always a whole number so that they
-    /// all have the same size.
-    pub pixels: f32,
-    /// World units for each logical pixel of the window.
-    pub scale: f32,
-}
-
-impl Default for Zoom {
-    fn default() -> Self {
-        Self {
-            pixels: 1.0,
-            scale: 1.0,
-        }
-    }
-}
-
-impl Zoom {
-    /// Moves a point to the nearest screen pixel. What moves uses it instead of
-    /// [`snapped`]: steps of a whole art pixel would look jerky.
-    pub fn fit(&self, at: Vec2) -> Vec2 {
-        (at * self.pixels).round() / self.pixels
-    }
 }
 
 /// Where the camera looks. It follows the player with a little delay.
@@ -147,6 +121,7 @@ impl Plugin for RenderPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<atlas::Atlas>()
             .init_resource::<Zoom>()
+            .init_resource::<Closeness>()
             .init_resource::<Focus>()
             .init_resource::<Shake>()
             .insert_resource(ClearColor(Color::srgb_u8(24, 20, 37)))
@@ -162,7 +137,7 @@ impl Plugin for RenderPlugin {
                     .run_if(in_state(AppState::Playing)),
             )
             .add_systems(Startup, spawn_camera)
-            .add_systems(Update, fit_window.before(DrawSet::Dress))
+            .add_systems(Update, zoom::fit_window.before(DrawSet::Dress))
             .add_systems(FixedUpdate, remember_positions.before(GameSet::World))
             .add_systems(
                 Update,
@@ -183,6 +158,7 @@ impl Plugin for RenderPlugin {
             .add_plugins((
                 sprites::SpritesPlugin,
                 ground::GroundPlugin,
+                cover::CoverPlugin,
                 names::NamesPlugin,
                 signals::SignalsPlugin,
                 effects::EffectsPlugin,
@@ -201,30 +177,6 @@ fn spawn_camera(mut commands: Commands) {
 fn sort_moved_sprites(mut moved: Query<&mut Mesh2d, (With<Sprite>, Changed<GlobalTransform>)>) {
     for mut mesh in &mut moved {
         mesh.set_changed();
-    }
-}
-
-/// Picks the largest whole zoom that shows no more than [`VIEW_HEIGHT`] rows.
-fn fit_window(
-    window: Single<&Window, With<PrimaryWindow>>,
-    mut zoom: ResMut<Zoom>,
-    mut projection: Single<&mut Projection, With<Camera2d>>,
-    mut ui_scale: ResMut<UiScale>,
-) {
-    let pixels = (window.physical_height() as f32 / VIEW_HEIGHT)
-        .ceil()
-        .max(1.0);
-    let wanted = Zoom {
-        pixels,
-        scale: window.scale_factor() / pixels,
-    };
-    if *zoom == wanted {
-        return;
-    }
-    *zoom = wanted;
-    ui_scale.0 = 1.0 / (INTERFACE_ZOOM * wanted.scale);
-    if let Projection::Orthographic(projection) = &mut **projection {
-        projection.scale = wanted.scale;
     }
 }
 
@@ -268,12 +220,18 @@ fn follow_updates(time: Res<Time>, mut characters: Query<(&Position, &mut Glide,
 }
 
 /// Screen position on whole art pixels, for everything that never moves.
-pub fn snapped(ground: Vec2) -> Vec2 {
-    to_screen(ground).round()
+pub fn snapped(map: &Map, ground: Vec2) -> Vec2 {
+    map.to_screen(ground).round()
+}
+
+/// Place of a picture that stands on the ground, over what is behind it.
+pub fn standing(map: &Map, ground: Vec2) -> Transform {
+    Transform::from_translation(snapped(map, ground).extend(map.depth(ground)))
 }
 
 fn follow_player(
     time: Res<Time>,
+    map: Res<Map>,
     window: Single<&Window, With<PrimaryWindow>>,
     zoom: Res<Zoom>,
     settings: Res<Settings>,
@@ -282,7 +240,7 @@ fn follow_player(
     mut focus: ResMut<Focus>,
     mut shake: ResMut<Shake>,
 ) {
-    let target = to_screen(player.0);
+    let target = map.to_screen(player.0);
     let away = target - focus.exact;
     if away.length() > CAMERA_JUMP {
         focus.exact = target;
@@ -320,14 +278,5 @@ mod tests {
         }
         assert!((1.0..9.0).contains(&farthest), "{farthest}");
         assert_eq!(shake.strength, 0.0);
-    }
-
-    #[test]
-    fn moving_things_stay_on_screen_pixels() {
-        let zoom = Zoom {
-            pixels: 4.0,
-            scale: 0.25,
-        };
-        assert_eq!(zoom.fit(Vec2::new(10.3, -2.1)), Vec2::new(10.25, -2.0));
     }
 }

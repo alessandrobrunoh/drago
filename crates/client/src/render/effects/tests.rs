@@ -2,8 +2,35 @@ use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 
-use super::stage::{arrow_frame, flight_time, swing};
-use crate::{combat::spells::SpellId, render::frames};
+use super::{
+    FLIGHT_HEIGHT, live,
+    spells::attack_picture,
+    stage::{arrow_frame, flight_time, swing},
+};
+use crate::{
+    combat::{
+        cast::{ActiveSpell, LockedAim},
+        projectile,
+        spells::SpellId,
+    },
+    items::catalog::{ItemId, Slot},
+    render::frames,
+    world::{
+        grid::{Arena, Map},
+        iso::to_screen,
+    },
+};
+
+/// Flat ground, without mountains.
+fn plain() -> Map {
+    let arena = Arena {
+        center: Vec2::splat(100.0),
+        radius: 10.0,
+        chest: Vec2::splat(100.0),
+        exits: [Vec2::ZERO; 2],
+    };
+    Map::open(Vec2::splat(50.0), arena)
+}
 
 #[test]
 fn arrows_turn_clockwise_from_the_right() {
@@ -29,4 +56,80 @@ fn only_arrows_and_orbs_arrive_late() {
     assert!(flight_time(SpellId::Arrow, Vec2::ZERO, far) > 0.1);
     assert_eq!(flight_time(SpellId::Slash, Vec2::ZERO, far), 0.0);
     assert_eq!(flight_time(SpellId::StunningBlow, Vec2::ZERO, far), 0.0);
+}
+
+fn active(spell: SpellId, direction: Vec2) -> ActiveSpell {
+    ActiveSpell {
+        caster: Entity::PLACEHOLDER,
+        spell,
+        cast: 1,
+        elapsed: 0.1,
+        next_step: 0,
+        aim: LockedAim {
+            origin: Vec2::new(4.0, 3.0),
+            direction,
+            point: Vec2::new(5.0, 6.0),
+            unit: None,
+        },
+    }
+}
+
+#[test]
+fn each_projectile_follows_the_rules_and_stops_at_range() {
+    let map = plain();
+    for spell in SpellId::ALL {
+        let def = spell.def();
+        let Some((speed, _)) = projectile::flight(def) else {
+            continue;
+        };
+        for direction in projectile::directions(def, Vec2::Y) {
+            let mut active = active(spell, direction);
+            assert_eq!(flight_time(spell, Vec2::ZERO, Vec2::X), 0.0);
+            for part in [0.0, 0.4, 0.95] {
+                active.elapsed = part * def.range / speed;
+                let picture = live::missile(&map, &active).unwrap();
+                let at = picture.transform.translation.truncate();
+                let ground = projectile::position_at(&active, active.elapsed);
+                assert_eq!(at, to_screen(ground) + Vec2::Y * FLIGHT_HEIGHT);
+            }
+            active.elapsed = def.range / speed + 0.01;
+            assert!(live::missile(&map, &active).is_none());
+        }
+    }
+}
+
+#[test]
+fn every_spell_has_art_and_persistent_spells_have_live_pictures() {
+    let map = plain();
+    for spell in SpellId::ALL {
+        let def = spell.def();
+        for frame in &frames::IMPACTS[def.look as usize] {
+            assert!(frame.w > 0 && frame.h > 0);
+        }
+        if def.is_channelled()
+            || matches!(
+                spell,
+                SpellId::FireWall
+                    | SpellId::FirePool
+                    | SpellId::HolyCircle
+                    | SpellId::ProtectionCircle
+            )
+        {
+            let mut pictures = Vec::new();
+            live::ground(&map, &mut pictures, &active(spell, Vec2::X), Vec2::ZERO);
+            assert!(!pictures.is_empty(), "{spell:?}");
+        }
+    }
+}
+
+#[test]
+fn every_weapon_has_an_attack_picture() {
+    for item in ItemId::ALL {
+        if matches!(item.def().slot, Slot::Weapon) {
+            let attack = item.def().attack.unwrap();
+            let frames = attack_picture(attack, Vec2::X);
+            assert!(!frames.is_empty(), "{item:?}");
+            assert!(frames.iter().all(|frame| frame.w > 0 && frame.h > 0));
+        }
+    }
 }

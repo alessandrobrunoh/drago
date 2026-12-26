@@ -4,10 +4,12 @@ use bevy::prelude::*;
 
 use super::{Signal, look_color};
 use crate::{
+    actors::ActorKind,
     battle::{Battle, Team},
     combat::{
         cast::{Aim, LockedAim, lock_aim, step_area},
-        definition::{Shape, Side, SpellDef, Targeting},
+        definition::{Motion, Shape, Side, SpellDef, Targeting},
+        projectile,
         shapes::Area,
     },
     config::{BASE_RADIUS, TOWER_RADIUS},
@@ -25,6 +27,11 @@ const CONTESTED: LinearRgba = LinearRgba::new(1.0, 0.55, 0.05, 1.0);
 const PREVIEW: LinearRgba = LinearRgba::new(0.35, 0.72, 1.0, 1.0);
 
 pub(super) const TARGET: LinearRgba = LinearRgba::new(1.0, 0.3, 0.12, 1.0);
+
+pub(super) const SELECTED: LinearRgba = LinearRgba::new(0.95, 0.9, 0.7, 1.0);
+
+/// Around an animal that waits for its player.
+pub(super) const WAITING: LinearRgba = LinearRgba::new(0.45, 0.85, 0.3, 1.0);
 
 const OUT_OF_RANGE: LinearRgba = LinearRgba::new(0.45, 0.45, 0.5, 1.0);
 
@@ -81,13 +88,64 @@ pub(super) fn add_battlefield(signals: &mut Vec<Signal>, battle: &Battle) {
 
 /// A spell being cast or still running, with the steps it has left.
 pub(super) struct Coming<'a> {
-    pub(super) def: &'static SpellDef,
+    pub(super) def: &'a SpellDef,
     pub(super) aim: &'a LockedAim,
     pub(super) caster: Vec2,
     pub(super) unit: Vec2,
     pub(super) next_step: usize,
     /// Seconds from the end of the cast, negative while casting.
     pub(super) elapsed: f32,
+}
+
+/// Before release the aim describes the whole fan; afterwards each missile
+/// already has its own direction.
+fn paths(
+    def: &SpellDef,
+    aim: &LockedAim,
+    caster: Vec2,
+    flight_time: Option<f32>,
+    mut add: impl FnMut(Area),
+) {
+    if let Some((speed, width)) = projectile::flight(def) {
+        let traveled = (flight_time.unwrap_or_default() * speed).clamp(0.0, def.range);
+        let mut strip = |direction| {
+            add(Area {
+                shape: Shape::Line {
+                    length: def.range - traveled,
+                    width,
+                },
+                origin: aim.origin + direction * traveled,
+                direction,
+            });
+        };
+        if flight_time.is_some() {
+            if traveled < def.range {
+                strip(aim.direction);
+            }
+        } else {
+            projectile::directions(def, aim.direction).for_each(strip);
+        }
+    }
+    let radius = ActorKind::Player.def().radius;
+    match def.motion {
+        Some(Motion::Blink { distance }) if flight_time.is_none() => {
+            add(circle(caster + aim.direction * distance, radius));
+        }
+        Some(Motion::Dash { distance, .. }) => {
+            let traveled = (caster - aim.origin).dot(aim.direction).max(0.0);
+            if traveled < distance {
+                add(Area {
+                    shape: Shape::Line {
+                        length: distance - traveled,
+                        width: radius * 2.0,
+                    },
+                    origin: caster,
+                    direction: aim.direction,
+                });
+            }
+        }
+        _ => {}
+    }
 }
 
 impl Coming<'_> {
@@ -99,8 +157,33 @@ impl Coming<'_> {
         } else {
             (look_color(self.def.look), 0.55)
         };
+        self.areas(is_casting, |area, progress| {
+            signals.push(Signal {
+                area,
+                color,
+                fill: 0.16 * strength,
+                border: 0.85 * strength,
+                progress: progress * strength,
+            });
+        });
+    }
+
+    fn areas(&self, is_casting: bool, mut add: impl FnMut(Area, f32)) {
+        paths(
+            self.def,
+            self.aim,
+            self.caster,
+            (!is_casting).then_some(self.elapsed),
+            |area| add(area, 0.0),
+        );
+        if projectile::flight(self.def).is_some() {
+            return;
+        }
         let mut seen: Vec<Area> = Vec::new();
         for step in &self.def.steps[self.next_step.min(self.def.steps.len())..] {
+            if step.shape == Shape::Contact {
+                continue;
+            }
             let mut area = step_area(self.def, step, self.aim, self.caster, self.unit);
             if area.shape == Shape::Unit {
                 area.shape = Shape::Circle { radius: RING };
@@ -113,17 +196,11 @@ impl Coming<'_> {
             let progress = 1.0 - (step.at - self.elapsed) / total.max(0.01);
             // An area already hit once stays lit until its last step.
             let is_repeated = !is_casting && self.next_step > 0;
-            signals.push(Signal {
-                area,
-                color,
-                fill: 0.16 * strength,
-                border: 0.85 * strength,
-                progress: if is_repeated && step.offset == (0.0, 0.0) {
-                    0.0
-                } else {
-                    progress.clamp(0.0, 1.0) * strength
-                },
-            });
+            if is_repeated && step.offset == (0.0, 0.0) {
+                add(area, 0.0);
+            } else {
+                add(area, progress.clamp(0.0, 1.0));
+            }
         }
     }
 }
@@ -168,18 +245,21 @@ pub(super) fn add_preview(
             unit: None,
         },
     );
-    let mut seen: Vec<Area> = Vec::new();
-    for step in def.steps {
-        let area = step_area(def, step, &aim, from, from);
-        if !seen.contains(&area) {
-            seen.push(area);
-            signals.push(Signal {
-                area,
-                color: PREVIEW,
-                fill: 0.26,
-                border: 0.95,
-                progress: 0.0,
-            });
-        }
-    }
+    let preview = Coming {
+        def,
+        aim: &aim,
+        caster: from,
+        unit: from,
+        next_step: 0,
+        elapsed: -def.cast_time,
+    };
+    preview.areas(true, |area, _| {
+        signals.push(Signal {
+            area,
+            color: PREVIEW,
+            fill: 0.26,
+            border: 0.95,
+            progress: 0.0,
+        });
+    });
 }

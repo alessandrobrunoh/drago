@@ -9,12 +9,17 @@ use crate::{
         player::{Order, Queue, Respawning},
     },
     combat::{
-        cast::{ActiveSpell, Casting, Cooldowns},
+        attack::AutoAttack,
+        cast::{ActiveSpell, Casting, Channeling, Cooldowns, Standing},
+        crowd::Assailants,
         damage::{Dead, Health, Shielded},
         fight::{Fight, InCombat},
+        mana::Mana,
+        shove::Shove,
         status::Statuses,
     },
     items::chest::AtChest,
+    mounts::{Calling, Riding, Wounds},
     social::tell,
 };
 
@@ -53,16 +58,33 @@ fn renew(world: &mut World, player: Entity, to: Vec2) {
     }
     let mut player = world.entity_mut(player);
     player
-        .remove::<(Casting, AtChest, InCombat, Dead, Respawning, Shielded)>()
+        .remove::<(
+            Casting,
+            Channeling,
+            Standing,
+            Shove,
+            AtChest,
+            InCombat,
+            Dead,
+            Respawning,
+            Shielded,
+        )>()
+        .remove::<(Riding, Calling)>()
         .insert((
+            Wounds::default(),
             Position(to),
             Mover::default(),
             Order::None,
             Queue::default(),
+            AutoAttack::default(),
             Fight::default(),
+            Assailants::default(),
         ));
     if let Some(mut health) = player.get_mut::<Health>() {
         health.current = health.max;
+    }
+    if let Some(mut mana) = player.get_mut::<Mana>() {
+        mana.current = mana.max;
     }
     if let Some(mut statuses) = player.get_mut::<Statuses>() {
         statuses.clear();

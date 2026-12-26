@@ -11,8 +11,10 @@ mod convert;
 mod dragon;
 mod effects;
 mod icons;
+mod mounts;
 mod paint;
 mod palette;
+mod rock;
 mod scenery;
 
 use paint::Canvas;
@@ -42,18 +44,18 @@ fn group(
                     paint(&mut c, row, frame);
                     if matches!(
                         name,
-                        "EDGES"
-                            | "PROPS"
+                        "PROPS"
                             | "CHEST"
                             | "TOWER"
                             | "FLAGS"
                             | "BODIES"
                             | "WEAPONS"
                             | "DRAGON"
+                            | "MOUNTS"
                     ) {
                         c.join_clusters();
                     }
-                    if matches!(name, "BODIES" | "DRAGON") {
+                    if matches!(name, "BODIES" | "DRAGON" | "MOUNTS") {
                         c.close_pinholes(palette::INK);
                     }
                     c.image
@@ -68,21 +70,27 @@ fn group(
     }
 }
 
-fn sheets() -> [(&'static str, Vec<Group>); 4] {
+fn sheets() -> [(&'static str, Vec<Group>); 5] {
     let actor = |name, rows, draw: Painter| group(name, rows, 245, (112, 112), (56, 68), draw);
     let icons = |name, count, draw: Painter| group(name, 1, count, (18, 18), (0, 0), draw);
     let tile = |name, draw: Painter| group(name, 10, 4, (48, 24), (0, 0), draw);
     let mut environment = vec![
         tile("TILES", scenery::tile),
-        tile("EDGES", scenery::edge),
         group("PROPS", 15, 4, (96, 108), (48, 93), scenery::prop),
         group("CHEST", 1, 5, (48, 48), (24, 35), scenery::chest),
         // Island in the sky. Towers: of nobody, then of each team.
         group("TOWER", 1, 3, (88, 152), (44, 132), scenery::tower),
         group("FLAGS", 1, 2, (72, 104), (16, 94), scenery::flag),
-        // Under the bottom left and bottom right side of a tile.
-        group("CLIFFS", 2, 4, (48, 72), (0, 0), scenery::cliff),
         group("CLOUDS", 1, 4, (190, 72), (95, 36), scenery::cloud),
+        // Strips for the edges of the ground, cut into columns by the game.
+        group("FACES", 6, 1, (rock::STRIP, 36), (0, 0), rock::face),
+        group("HANGS", 1, 1, (rock::STRIP, 48), (0, 0), rock::hang),
+        group("SHADOW_FOOT", 1, 1, (1, 9), (0, 0), rock::foot_shadow),
+        group("RIDGES", 1, 1, (1, 3), (0, 0), rock::ridge),
+        // Under the bottom left and bottom right side of the stairs.
+        group("LOW_WALLS", 2, 4, (48, 38), (0, 0), scenery::low_wall),
+        group("STAIRS", 2, 4, (48, 38), (0, 12), scenery::stairs),
+        group("RUINS", 16, 4, (48, 52), (24, 39), rock::ruin),
     ];
     for (name, w, h) in [
         ("SHADOW_SMALL", 20, 9),
@@ -100,7 +108,11 @@ fn sheets() -> [(&'static str, Vec<Group>); 4] {
             "characters.png",
             vec![
                 actor("BODIES", characters::BODIES.len(), characters::body),
-                actor("WEAPONS", characters::WEAPONS.len(), characters::weapon),
+                actor(
+                    "WEAPONS",
+                    characters::WEAPONS.len() * icons::TIERS.len(),
+                    characters::weapon,
+                ),
             ],
         ),
         (
@@ -120,9 +132,12 @@ fn sheets() -> [(&'static str, Vec<Group>); 4] {
             vec![
                 effect("SPARKS", 8, 4, 12, 12, effects::spark),
                 effect("ARROWS", 1, 16, 24, 24, effects::arrow),
-                effect("ORBS", 2, 4, 16, 16, effects::orb),
+                effect("ORBS", 3, 4, 16, 16, effects::orb),
+                effect("LINK", 1, 1, 12, 8, effects::link),
+                effect("CIRCLES", 3, 4, 212, 112, effects::circle),
                 group("METEOR", 1, 4, (48, 64), (24, 64), effects::meteor),
                 effect("STARS", 1, 4, 24, 12, effects::stars),
+                effect("CONTROL_SIGNS", 3, 1, 12, 10, effects::control_sign),
                 effect("CLICK", 1, 5, 24, 12, effects::click),
                 group("SWINGS", 2, 96, (224, 136), (112, 80), effects::swing),
                 group("WHIRL", 1, 6, (224, 160), (112, 100), effects::whirl),
@@ -133,9 +148,23 @@ fn sheets() -> [(&'static str, Vec<Group>); 4] {
                 group("DUST", 1, 5, (16, 16), (8, 12), effects::dust),
                 group("PILLAR", 1, 6, (32, 112), (16, 104), effects::pillar),
                 effect("AURAS", 5, 6, 40, 24, effects::aura),
-                icons("SPELL_ICONS", icons::SPELLS.len(), icons::spell),
-                icons("ITEM_ICONS", icons::ITEMS.len(), icons::item),
+                icons("SPELL_ICONS", icons::spell_names().count(), icons::spell),
+                icons("STATUS_ICONS", icons::STATUSES.len(), icons::status),
+                icons("FOCUS_ICON", 1, icons::focus),
+                icons("RESIST_ICON", 4, icons::resist),
+                icons("ITEM_ICONS", icons::item_names().count(), icons::item),
             ],
+        ),
+        (
+            "mounts.png",
+            vec![group(
+                "MOUNTS",
+                mounts::NAMES.len(),
+                225,
+                (176, 144),
+                (88, 100),
+                mounts::frame,
+            )],
         ),
     ]
 }
@@ -144,33 +173,68 @@ fn sheets() -> [(&'static str, Vec<Group>); 4] {
 /// item or a character without a picture does not compile.
 fn lookups() -> String {
     let mut text = String::new();
-    for (function, group, id, icons) in [
-        ("spell_icon", "SPELL_ICONS", "SpellId", icons::SPELLS),
-        ("item_icon", "ITEM_ICONS", "ItemId", icons::ITEMS),
+    let spells: Vec<_> = icons::spell_names().map(str::to_owned).collect();
+    let statuses = icons::STATUSES.iter().map(|sign| sign.0.to_owned());
+    for (function, group, id, names) in [
+        ("spell_icon", "SPELL_ICONS", "SpellId", spells),
+        (
+            "status_icon",
+            "STATUS_ICONS",
+            "StatusId",
+            statuses.collect(),
+        ),
+        (
+            "item_icon",
+            "ITEM_ICONS",
+            "ItemId",
+            icons::item_names().collect(),
+        ),
     ] {
         text += &format!(
             "\n#[rustfmt::skip]\npub fn {function}(id: {id}) -> &'static Frame {{\n    match id {{\n"
         );
-        for (index, (name, _)) in icons.iter().enumerate() {
+        for (index, name) in names.iter().enumerate() {
             text += &format!("        {id}::{name} => &{group}[0][{index}],\n");
         }
         text += "    }\n}\n";
     }
-    for (function, group, id, names, others) in [
+    for (function, group, id, names, others, count, tiers) in [
         (
             "body",
             "BODIES",
             "ActorKind",
-            characters::BODIES,
+            &characters::BODIES[..],
             "ActorKind::Dragon",
+            245,
+            &[""][..],
         ),
-        ("weapon", "WEAPONS", "ItemId", characters::WEAPONS, "_"),
+        (
+            "weapon",
+            "WEAPONS",
+            "ItemId",
+            &characters::WEAPONS[..],
+            "_",
+            245,
+            &icons::TIERS[..],
+        ),
+        (
+            "mount",
+            "MOUNTS",
+            "ItemId",
+            mounts::NAMES,
+            "_",
+            225,
+            &[""][..],
+        ),
     ] {
         text += &format!(
-            "\n#[rustfmt::skip]\npub const fn {function}(id: {id}) -> Option<&'static [Frame; 245]> {{\n    match id {{\n"
+            "\n#[rustfmt::skip]\npub const fn {function}(id: {id}) -> Option<&'static [Frame; {count}]> {{\n    match id {{\n"
         );
-        for (index, name) in names.iter().enumerate() {
-            text += &format!("        {id}::{name} => Some(&{group}[{index}]),\n");
+        for (tier, suffix) in tiers.iter().enumerate() {
+            for (base, name) in names.iter().enumerate() {
+                let index = tier * names.len() + base;
+                text += &format!("        {id}::{name}{suffix} => Some(&{group}[{index}]),\n");
+            }
         }
         text += &format!("        {others} => None,\n    }}\n}}\n");
     }
@@ -186,7 +250,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut table = String::from(
         "//! Position of every frame. Written by `tools/atlas`: do not edit.\n\n\
          use super::atlas::Frame;\n\
-         use crate::{actors::ActorKind, combat::spells::SpellId, items::catalog::ItemId};\n\n\
+         use crate::{actors::ActorKind, combat::spells::{SpellId, StatusId}, items::catalog::ItemId};\n\n\
          const fn f(x: u16, y: u16, w: u16, h: u16, ax: i16, ay: i16) -> Frame {\n    \
          Frame { x, y, w, h, ax, ay }\n}\n",
     );
@@ -223,7 +287,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     )?;
     writeln!(
         table,
-        "\n/// Width and height of each image, in the order of `Sheet`.\n#[rustfmt::skip]\npub const SHEET_SIZES: [(u16, u16); 4] = {sizes:?};"
+        "\n/// Cub's open jaws relative to the ground anchor, positive Y up.\n#[rustfmt::skip]\npub const CUB_MOUTH: [(i16, i16); 5] = {:?};",
+        mounts::MOUTH
+    )?;
+    writeln!(
+        table,
+        "\n/// Width and height of each image, in the order of `Sheet`.\n#[rustfmt::skip]\npub const SHEET_SIZES: [(u16, u16); 5] = {sizes:?};"
     )?;
     fs::write("crates/client/src/render/frames.rs", table)?;
     RgbaImage::from_fn(48, palette::ALL.len() as u32 * 16, |x, y| {
@@ -256,7 +325,7 @@ fn pack(groups: &[Group], table: &mut String) -> Result<RgbaImage, Box<dyn Error
     let mut order = Vec::new();
     for group in groups {
         for frame in group.frames.iter().flatten() {
-            let rect = if group.name.ends_with("ICONS") {
+            let rect = if group.name.ends_with("ICONS") || group.name.ends_with("_ICON") {
                 (0, 0, frame.width(), frame.height())
             } else {
                 trim(frame)
@@ -374,9 +443,13 @@ mod tests {
                     if group.name == "DRAGON" {
                         assert!(w <= 190, "{w} wide: {label}");
                     }
+                    if group.name == "MOUNTS" {
+                        assert!(w <= 110, "{w} wide: {label}");
+                    }
                     if matches!(
                         group.name,
                         "DRAGON"
+                            | "MOUNTS"
                             | "BODIES"
                             | "WEAPONS"
                             | "PROPS"
@@ -390,9 +463,9 @@ mod tests {
                             "clipped: {label}"
                         );
                     }
-                    if (sheet != "effects.png" && !group.name.starts_with("SHADOW"))
-                        || group.name.ends_with("ICONS")
-                    {
+                    // Shades and edges go over any ground.
+                    let is_shade = group.name.starts_with("SHADOW") || group.name == "RIDGES";
+                    if (sheet != "effects.png" && !is_shade) || group.name.ends_with("ICONS") {
                         assert!(
                             image.pixels().all(|p| matches!(p[3], 0 | 255)),
                             "blended: {label}"

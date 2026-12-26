@@ -2,9 +2,16 @@
 
 use bevy::prelude::*;
 
-use super::{Body, Facing, Faction, Position, Speed};
+use super::{Body, Facing, Faction, Position};
 use crate::{
-    combat::{cast::Casting, damage::Dead, status::Statuses},
+    combat::{
+        cast::{self, Casting, Channeling, Standing},
+        control::Freedom,
+        damage::Dead,
+        shove::Shove,
+        stats::{Sheet, Stat},
+        status::Statuses,
+    },
     world::{
         grid::Map,
         pathfinding::{find_path, is_line_clear},
@@ -50,31 +57,39 @@ type Walkers<'w, 's> = Query<
         &'static mut Position,
         &'static mut Facing,
         &'static mut Mover,
-        &'static Speed,
+        &'static Sheet,
         &'static Statuses,
+        Option<&'static Casting>,
+        Option<&'static Channeling>,
+        Option<&'static Standing>,
+        Option<&'static Shove>,
     ),
-    (Without<Casting>, Without<Dead>),
+    Without<Dead>,
 >;
 
 pub(super) fn walk(time: Res<Time>, mut walkers: Walkers) {
     let seconds = time.delta_secs();
-    for (mut position, mut facing, mut mover, speed, statuses) in &mut walkers {
-        if !mover.is_moving() || statuses.is_stunned() {
+    for (mut position, mut facing, mut mover, sheet, statuses, casting, channel, stand, shove) in
+        &mut walkers
+    {
+        let pace = cast::pace(casting, channel, stand);
+        if !mover.is_moving() || !Freedom::of(statuses, shove).walk || pace <= 0.0 {
             if mover.pace > 0.0 {
                 mover.pace = 0.0;
             }
             continue;
         }
         mover.pace = (mover.pace + seconds / START_TIME).min(1.0);
-        let mut left = speed.0 * statuses.speed_multiplier() * mover.pace * seconds;
+        let mut left = Stat::Speed.now(sheet, statuses) * pace * mover.pace * seconds;
         while let Some(&target) = mover.path.last() {
             let offset = target - position.0;
             let distance = offset.length();
-            if let Some(direction) = offset.try_normalize() {
+            let direction = offset.normalize_or_zero();
+            if casting.is_none() && channel.is_none() && direction != Vec2::ZERO {
                 facing.0 = direction;
             }
             if distance > left {
-                position.0 += facing.0 * left;
+                position.0 += direction * left;
                 break;
             }
             position.0 = target;

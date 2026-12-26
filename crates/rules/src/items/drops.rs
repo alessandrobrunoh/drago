@@ -3,15 +3,27 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use super::inventory::Item;
+use super::{catalog::ItemId, inventory::Item};
 use crate::{
     actors::Position,
-    world::chunks::{ActiveChunks, ChunkChanged},
+    config::{DROP_CHANCE, WOLF_CHANCE},
+    world::{
+        chunks::{ActiveChunks, ChunkChanged},
+        random::Rng,
+    },
 };
 
 /// An item left by an enemy, until someone picks it up.
 #[derive(Component, Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct GroundItem(pub Item);
+
+/// What a small enemy leaves: a piece of plate equipment, a frost wolf, both
+/// or, most of the time, nothing.
+pub fn loot(rng: &mut Rng) -> [Option<ItemId>; 2] {
+    let plate = (rng.unit() < DROP_CHANCE).then(|| rng.pick(&ItemId::PLATE));
+    let wolf = (rng.unit() < WOLF_CHANCE).then_some(ItemId::FrostWolf);
+    [plate, wolf]
+}
 
 /// Items vanish together with their part of the map.
 pub(super) fn remove_far_items(

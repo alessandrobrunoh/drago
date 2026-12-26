@@ -9,17 +9,21 @@ use crate::{
         cast::{Casting, CombatEvent},
         damage::Dead,
         definition::Look,
-        spells::SpellId,
+        effects::Cause,
+        projectile::flight,
+        spells::{SpellId, StatusId},
     },
     input::Notice,
-    items::{chest::Chest, inventory::Inventory},
-    online::LocalPlayer,
-    render::{effects::flight_time, sprites::Footstep},
-    ui::{Pressed, inventory::InventoryWindow, settings::SettingsWindow},
-    world::{
-        grid::{Ground, Map, Zone},
-        iso::to_screen,
+    items::{
+        catalog::ItemId,
+        chest::Chest,
+        inventory::{Held, Inventory},
     },
+    mounts::Riding,
+    online::LocalPlayer,
+    render::sprites::{Footstep, attack_of},
+    ui::{Pressed, inventory::InventoryWindow, settings::SettingsWindow},
+    world::grid::{Ground, Map, Zone},
 };
 
 /// Tiles at which a sound can no longer be heard.
@@ -33,41 +37,99 @@ pub(super) fn loudness(ear: Vec2, at: Vec2) -> f32 {
     (1.0 - ear.distance(at) / EARSHOT).clamp(0.0, 1.0).powf(1.5)
 }
 
-/// Sound of each step of a spell, with volume and speed.
+/// Sound of a spell, with volume and speed.
 fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
     match spell {
         SpellId::Slash => (Sound::Swing, 0.7, 1.0),
+        SpellId::Thrust => (Sound::Swing, 0.65, 1.25),
+        SpellId::Cleave => (Sound::Swing, 0.85, 0.8),
+        SpellId::Charge => (Sound::Dash, 0.9, 0.75),
+        SpellId::FuriousBlade => (Sound::Rage, 0.65, 1.2),
         SpellId::StunningBlow => (Sound::HeavyHit, 0.9, 1.0),
         SpellId::Whirlwind => (Sound::Whirl, 0.8, 1.0),
         SpellId::Arrow => (Sound::Shot, 0.7, 1.0),
+        SpellId::TripleArrow => (Sound::Shot, 0.9, 1.15),
+        SpellId::SkyArrow => (Sound::ArrowHit, 0.95, 0.7),
+        SpellId::QuickHand => (Sound::Dash, 0.55, 1.3),
+        SpellId::ExplosiveArrows => (Sound::Fire, 0.6, 1.3),
         SpellId::ArrowRain => (Sound::ArrowHit, 0.9, 0.9),
         SpellId::PiercingArrow => (Sound::Shot, 1.0, 0.75),
         SpellId::Light => (Sound::LightCast, 0.7, 1.0),
+        SpellId::HolyTouch => (Sound::LightCast, 0.55, 1.2),
+        SpellId::HolyShield => (Sound::Shield, 0.8, 1.15),
+        SpellId::Miracle => (Sound::Holy, 0.95, 0.8),
         SpellId::Heal => (Sound::Heal, 0.9, 1.0),
         SpellId::HolyCircle => (Sound::Holy, 0.7, 1.0),
+        SpellId::Fireball => (Sound::Fire, 0.8, 1.2),
+        SpellId::FireTongue => (Sound::Fire, 0.7, 1.4),
+        SpellId::FirePool => (Sound::Burn, 0.45, 0.85),
+        SpellId::FireWall => (Sound::Fire, 0.6, 0.8),
+        SpellId::Meteor => (Sound::Explosion, 1.0, 0.8),
+        SpellId::HeavyBlow => (Sound::HeavyHit, 0.85, 0.8),
+        SpellId::Shockwave => (Sound::Slam, 0.8, 1.2),
+        SpellId::Chain => (Sound::Chain, 0.85, 1.0),
+        SpellId::Earthquake => (Sound::Quake, 0.8, 0.85),
+        SpellId::Taunt => (Sound::Rage, 0.8, 0.85),
+        SpellId::Stomp => (Sound::Quake, 0.85, 1.15),
         SpellId::Claw => (Sound::Claw, 0.8, 1.0),
         SpellId::Scales => (Sound::Stone, 0.8, 1.15),
         SpellId::FireBreath => (Sound::Fire, 0.9, 1.0),
         SpellId::Purify => (Sound::Purify, 0.8, 1.0),
+        SpellId::Purity => (Sound::Purify, 0.65, 1.2),
+        SpellId::Inspiration => (Sound::LightCast, 0.7, 0.85),
+        SpellId::ArcaneShield => (Sound::Shield, 0.75, 1.3),
+        SpellId::BattleRoar => (Sound::Silence, 0.85, 1.0),
+        SpellId::Barrier => (Sound::Shield, 0.9, 0.85),
+        SpellId::ProtectionCircle => (Sound::Holy, 0.65, 0.9),
+        SpellId::Spikes => (Sound::Stone, 0.75, 1.25),
+        SpellId::Bloodthirst => (Sound::DarkCast, 0.8, 0.8),
+        SpellId::Adrenaline => (Sound::Rage, 0.7, 1.35),
         SpellId::WarCry => (Sound::Rage, 0.9, 1.0),
         SpellId::StoneSkin => (Sound::Stone, 0.8, 0.9),
         SpellId::Regeneration => (Sound::Heal, 0.35, 1.3),
         SpellId::Sprint => (Sound::Dash, 0.8, 1.0),
+        SpellId::Dodge => (Sound::Dash, 0.7, 1.25),
+        SpellId::HeavyStep => (Sound::Slam, 0.7, 0.85),
+        SpellId::LightStep => (Sound::LightCast, 0.6, 1.35),
+        SpellId::Tailwind => (Sound::Whirl, 0.6, 1.25),
         SpellId::FrostField => (Sound::Frost, 0.9, 1.0),
         SpellId::Curse => (Sound::DarkCast, 0.7, 1.0),
+        SpellId::CubClaw => (Sound::Claw, 0.7, 1.25),
+        SpellId::WingBeat => (Sound::Whirl, 0.8, 0.8),
+        SpellId::Flame => (Sound::Fire, 0.7, 1.2),
         SpellId::TailSweep => (Sound::Slam, 1.0, 1.0),
         SpellId::MeteorRain => (Sound::Explosion, 0.9, 1.0),
         SpellId::Roar => (Sound::Roar, 1.0, 1.0),
     }
 }
 
-fn hit_sound(look: Look) -> (Sound, f32) {
+fn on_release(spell: SpellId) -> bool {
+    // A projectile may miss or hit several times. Walls pulse every 0.1 s.
+    let def = spell.def();
+    flight(def).is_some() || def.motion.is_some() || spell == SpellId::FireWall
+}
+
+fn attack_sound(look: Look) -> (Sound, f32, f32) {
     match look {
-        Look::Slash => (Sound::Hit, 0.8),
-        Look::Arrow => (Sound::ArrowHit, 0.7),
-        Look::Light => (Sound::LightHit, 0.6),
-        Look::Dark => (Sound::DarkHit, 0.7),
-        Look::Fire | Look::Frost | Look::Stone | Look::Rage => (Sound::Hit, 0.4),
+        Look::Slash => (Sound::Swing, 0.55, 1.15),
+        Look::Arrow => (Sound::Shot, 0.55, 1.1),
+        Look::Light => (Sound::LightCast, 0.5, 1.2),
+        Look::Dark => (Sound::DarkCast, 0.55, 1.15),
+        Look::Fire => (Sound::Fire, 0.45, 1.35),
+        Look::Frost => (Sound::Frost, 0.5, 1.2),
+        Look::Stone => (Sound::HeavyHit, 0.55, 1.15),
+        Look::Rage => (Sound::Claw, 0.55, 1.1),
+    }
+}
+
+fn hit_sound(look: Look) -> (Sound, f32, f32) {
+    match look {
+        Look::Slash => (Sound::Hit, 0.8, 1.0),
+        Look::Arrow => (Sound::ArrowHit, 0.7, 1.0),
+        Look::Light => (Sound::LightHit, 0.6, 1.0),
+        Look::Dark => (Sound::DarkHit, 0.7, 1.0),
+        Look::Fire => (Sound::Burn, 0.45, 1.2),
+        Look::Frost | Look::Stone | Look::Rage => (Sound::Hit, 0.4, 0.85),
     }
 }
 
@@ -76,9 +138,22 @@ pub(super) fn hear_combat(
     mut events: MessageReader<CombatEvent>,
     player: Single<(Entity, &Position), With<LocalPlayer>>,
     characters: Query<&Position>,
+    attackers: Query<(&ActorKind, Option<&Held>, Option<&Riding>)>,
     casts: Query<(&Casting, &Position), Added<Casting>>,
 ) {
     let (player, ear) = *player;
+    let attack_look = |source| {
+        attackers
+            .get(source)
+            .ok()
+            .and_then(|(kind, held, riding)| attack_of(*kind, held, riding))
+            .map_or(Look::Slash, |attack| attack.look)
+    };
+    let near = |entity| {
+        characters
+            .get(entity)
+            .map_or(0.0, |at| loudness(ear.0, at.0))
+    };
     for (casting, at) in &casts {
         let def = casting.spell.def();
         if def.cast_time >= LONG_CAST {
@@ -86,33 +161,49 @@ pub(super) fn hear_combat(
         }
     }
     for event in events.read() {
-        match *event {
+        let ((sound, volume, speed), gain) = match *event {
+            CombatEvent::Released { caster, spell } if on_release(spell) => {
+                (spell_sound(spell), near(caster))
+            }
             CombatEvent::Step {
                 spell, from, at, ..
-            } => {
-                let (sound, volume, speed) = spell_sound(spell);
-                let near = loudness(ear.0, at).max(loudness(ear.0, from));
-                speaker.cue(sound, volume * near, speed, 0.0);
+            } if !on_release(spell) => {
+                let gain = loudness(ear.0, at).max(loudness(ear.0, from));
+                (spell_sound(spell), gain)
+            }
+            CombatEvent::Released { .. } | CombatEvent::Step { .. } => continue,
+            CombatEvent::Interrupted { caster, .. } => ((Sound::Silence, 0.7, 0.75), near(caster)),
+            CombatEvent::Attacked { source, .. } => {
+                (attack_sound(attack_look(source)), near(source))
             }
             CombatEvent::Damaged {
                 source,
-                spell,
+                cause,
                 target,
                 ..
             } => {
-                let Ok(to) = characters.get(target) else {
-                    continue;
+                let hit = match cause {
+                    Cause::Spell(spell) => hit_sound(spell.def().look),
+                    Cause::Attack => hit_sound(source.map_or(Look::Slash, attack_look)),
+                    Cause::Status(StatusId::Burning) => (Sound::Burn, 0.35, 0.95),
+                    Cause::Status(_) => (Sound::DarkHit, 0.3, 1.2),
+                    Cause::Reflection => (Sound::Hit, 0.45, 1.25),
                 };
-                let from = characters.get(source).unwrap_or(to);
-                let delay = flight_time(spell, to_screen(from.0), to_screen(to.0));
-                let (sound, volume) = hit_sound(spell.def().look);
-                speaker.cue(sound, volume * loudness(ear.0, to.0), 1.0, delay);
-                if target == player {
-                    speaker.cue(Sound::Hurt, 0.6, 1.0, delay);
+                if target == player && !matches!(cause, Cause::Status(_)) {
+                    speaker.play(Sound::Hurt, 0.6);
                 }
+                (hit, near(target))
             }
-            _ => {}
-        }
+            CombatEvent::Absorbed { target, .. } => ((Sound::Shield, 0.65, 0.7), near(target)),
+            CombatEvent::Healed { target, .. } => ((Sound::Heal, 0.3, 1.4), near(target)),
+            CombatEvent::Restored { target, .. } => ((Sound::LightHit, 0.4, 1.3), near(target)),
+            CombatEvent::Burst { at, .. } => ((Sound::Explosion, 0.65, 1.3), loudness(ear.0, at)),
+            CombatEvent::Shoved { target } => ((Sound::Dash, 0.4, 0.85), near(target)),
+            CombatEvent::Purged { target } => ((Sound::DarkHit, 0.5, 0.8), near(target)),
+            CombatEvent::Cleansed { target } => ((Sound::Purify, 0.45, 1.2), near(target)),
+            CombatEvent::StatusApplied { .. } => continue,
+        };
+        speaker.cue(sound, volume * gain, speed, 0.0);
     }
 }
 
@@ -126,6 +217,16 @@ pub(super) fn hear_steps(
         let near = loudness(player.0, step.at);
         if step.kind == ActorKind::Dragon {
             speaker.cue(Sound::DragonStep, 0.8 * near, 1.0, 0.0);
+            continue;
+        }
+        // The paws of the wolf sound like feet.
+        let animal = match step.animal {
+            Some(ItemId::Horse) => Some((Sound::Hoof, 0.42, 1.0)),
+            Some(ItemId::VharokCub) => Some((Sound::DragonStep, 0.3, 1.4)),
+            _ => None,
+        };
+        if let Some((sound, volume, speed)) = animal {
+            speaker.cue(sound, volume * near, speed, 0.0);
             continue;
         }
         let is_hard = map.tile_at(step.at).is_some_and(|tile| {
@@ -142,6 +243,17 @@ pub(super) fn hear_steps(
             0.16
         };
         speaker.cue(sound, volume * near, 1.0, 0.0);
+    }
+}
+
+/// An animal has come to who called it.
+pub(super) fn hear_animals(
+    mut speaker: ResMut<Speaker>,
+    player: Single<&Position, With<LocalPlayer>>,
+    riders: Query<&Position, Added<Riding>>,
+) {
+    for at in &riders {
+        speaker.cue(Sound::MountCall, 0.6 * loudness(player.0, at.0), 1.0, 0.0);
     }
 }
 

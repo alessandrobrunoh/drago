@@ -3,27 +3,28 @@
 use bevy::prelude::*;
 
 use super::{
-    Chip, DeathScreen, DeathTime, DragonBar, DragonReturn, FightText, HealthFill, HealthText,
-    NoticeText, Owner, SpellIcon, SpellShade, SpellSlot, SpellTime, ZoneHint, ZoneName,
+    CallBar, CallFill, CallText, DeathScreen, DeathTime, DragonBar, DragonReturn, FightText,
+    HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime, NoticeText,
+    SpellBlock, SpellIcon, SpellShade, SpellSlot, SpellTime, Subject, ZoneHint, ZoneName,
 };
 use crate::{
     actors::ActorKind,
-    items::inventory::SpellKey,
+    items::{catalog::ItemId, inventory::SpellKey},
     net::Online,
     render::{
-        atlas::{Atlas, Sheet},
+        atlas::{Atlas, Sheet, item_icon},
         frames,
     },
     state::AppState,
-    ui::{EDGE, GOLD, GREEN, ICON, INK, MUTED, RED, SLOT, TEXT, label},
+    ui::{EDGE, GOLD, GREEN, ICON, INK, MUTED, RED, SADDLE, SLOT, TEXT, label, minimap, statuses},
 };
 
 const HEALTH_WIDTH: f32 = 372.0;
 
-const DRAGON_WIDTH: f32 = 520.0;
+const CALL_WIDTH: f32 = 240.0;
 
-/// Statuses shown for each character.
-const CHIPS: usize = 6;
+/// Wider, it would touch the badge of who is selected.
+const DRAGON_WIDTH: f32 = 440.0;
 
 fn row(gap: f32) -> Node {
     Node {
@@ -45,9 +46,9 @@ fn column(gap: f32) -> Node {
 
 pub(super) fn spawn_hud(mut commands: Commands, atlas: Res<Atlas>, online: Option<Res<Online>>) {
     let keys = if online.is_some() {
-        "I: inventario    Invio: chat    Tab: chi gioca    Esc: impostazioni"
+        "I: inventario   Invio: chat\nTab: chi gioca   Esc: opzioni"
     } else {
-        "I: inventario    Esc: impostazioni"
+        "I: inventario   Esc: opzioni"
     };
     let screen = Node {
         position_type: PositionType::Absolute,
@@ -90,9 +91,11 @@ fn spawn_zone(hud: &mut ChildSpawnerCommands, atlas: &Atlas, keys: &str) {
     hud.spawn((
         Node {
             position_type: PositionType::Absolute,
-            left: px(14),
-            top: px(14),
-            padding: UiRect::axes(px(12), px(6)),
+            // Right above the small map, and as wide.
+            right: px(14),
+            bottom: px(16.0 + minimap::HEIGHT + 4.0 + 6.0),
+            width: px(minimap::WIDTH + 4.0),
+            padding: UiRect::axes(px(10), px(4)),
             flex_direction: FlexDirection::Column,
             ..default()
         },
@@ -101,12 +104,12 @@ fn spawn_zone(hud: &mut ChildSpawnerCommands, atlas: &Atlas, keys: &str) {
         Pickable::IGNORE,
     ))
     .with_children(|corner| {
-        corner.spawn((ZoneName, label(atlas, "", 34.0, TEXT)));
+        corner.spawn((ZoneName, label(atlas, "", 28.0, TEXT)));
         corner.spawn((
             ZoneHint,
-            label(atlas, "Segui il sentiero fino al drago", 20.0, MUTED),
+            label(atlas, "Segui il sentiero fino al drago", 18.0, MUTED),
         ));
-        corner.spawn(label(atlas, keys, 20.0, MUTED));
+        corner.spawn(label(atlas, keys, 18.0, MUTED));
     });
 }
 
@@ -120,8 +123,8 @@ fn spawn_dragon(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
     hud.spawn((DragonBar, top.clone(), Visibility::Hidden, Pickable::IGNORE))
         .with_children(|top| {
             top.spawn(label(atlas, ActorKind::Dragon.def().name, 32.0, GOLD));
-            spawn_bar(top, Owner::Dragon, DRAGON_WIDTH, 20.0, RED, None);
-            spawn_chips(top, atlas, Owner::Dragon);
+            spawn_bar(top, Subject::Dragon, DRAGON_WIDTH, 20.0, RED, None);
+            top.spawn(statuses::row(Subject::Dragon));
         });
     hud.spawn((top, Pickable::IGNORE))
         .with_child((DragonReturn, label(atlas, "", 24.0, MUTED)));
@@ -138,16 +141,17 @@ fn spawn_player(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
         Pickable::IGNORE,
     ))
     .with_children(|bottom| {
+        // The highest one, so that it moves nothing when it comes and goes.
+        spawn_call(bottom, atlas);
         bottom.spawn((NoticeText(0.0), label(atlas, "", 26.0, GOLD)));
         bottom.spawn((
             FightText,
             label(atlas, "In combattimento", 20.0, RED.lighter(0.15)),
             Visibility::Hidden,
         ));
-        spawn_chips(bottom, atlas, Owner::Player);
         spawn_bar(
             bottom,
-            Owner::Player,
+            Subject::Player,
             HEALTH_WIDTH,
             24.0,
             GREEN,
@@ -156,10 +160,13 @@ fn spawn_player(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
         bottom
             .spawn((row(6.0), Pickable::IGNORE))
             .with_children(|spells| {
+                spawn_mount(spells, atlas);
                 for key in SpellKey::ALL {
-                    // The weapon's spells stand apart from the others.
-                    if key == SpellKey::R {
+                    // The weapon's spells stand apart from the others: each
+                    // space goes away with the spell next to it.
+                    if matches!(key, SpellKey::Q | SpellKey::R) {
                         spells.spawn((
+                            SpellSlot(key),
                             Node {
                                 width: px(14),
                                 ..default()
@@ -175,7 +182,7 @@ fn spawn_player(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
 
 fn spawn_bar(
     parent: &mut ChildSpawnerCommands,
-    owner: Owner,
+    owner: Subject,
     width: f32,
     height: f32,
     color: Color,
@@ -211,83 +218,147 @@ fn spawn_bar(
                 BorderColor::all(color.lighter(0.12)),
                 Pickable::IGNORE,
             ));
+            bar.spawn(statuses::shield(owner));
             if let Some(atlas) = text {
                 bar.spawn((HealthText, label(atlas, "", 21.0, TEXT)));
             }
         });
 }
 
-fn spawn_chips(parent: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Owner) {
+/// How long an animal takes to come, only while it is on its way.
+fn spawn_call(parent: &mut ChildSpawnerCommands, atlas: &Atlas) {
     parent
         .spawn((
+            CallBar,
             Node {
-                min_height: px(22),
-                ..row(12.0)
+                display: Display::None,
+                width: px(CALL_WIDTH),
+                height: px(24),
+                border: px(2).all(),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
             },
+            BackgroundColor(INK),
+            BorderColor::all(EDGE),
             Pickable::IGNORE,
         ))
-        .with_children(|chips| {
-            for index in 0..CHIPS {
-                chips.spawn((Chip { owner, index }, label(atlas, "", 20.0, TEXT)));
-            }
+        .with_children(|bar| {
+            bar.spawn((
+                CallFill,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    top: px(0),
+                    height: percent(100),
+                    ..default()
+                },
+                BackgroundColor(SADDLE),
+                Pickable::IGNORE,
+            ));
+            bar.spawn((CallText, label(atlas, "", 20.0, TEXT)));
         });
 }
 
+fn spawn_mount(parent: &mut ChildSpawnerCommands, atlas: &Atlas) {
+    let icon = atlas.picture(Sheet::Effects, item_icon(ItemId::Horse));
+    let marks = (MountSlot, (MountIcon, icon), MountShade, MountTime);
+    spawn_slot(parent, atlas, "A", marks).with_child((
+        MountHint,
+        Node {
+            position_type: PositionType::Absolute,
+            width: px(ICON),
+            bottom: px(-2),
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        Visibility::Hidden,
+        Pickable::IGNORE,
+        children![label(atlas, "Smonta", 19.0, TEXT)],
+    ));
+}
+
 fn spawn_spell(parent: &mut ChildSpawnerCommands, atlas: &Atlas, key: SpellKey) {
+    let icon = atlas.picture(Sheet::Effects, &frames::SPELL_ICONS[0][0]);
+    let marks = (
+        SpellSlot(key),
+        (SpellIcon(key), icon),
+        SpellShade(key),
+        SpellTime(key),
+    );
+    // What keeps the spell from starting, in a corner of the slot.
+    spawn_slot(parent, atlas, key.label(), marks).with_child((
+        SpellBlock(key),
+        Node {
+            position_type: PositionType::Absolute,
+            right: px(0),
+            bottom: px(0),
+            width: px(24),
+            height: px(24),
+            ..default()
+        },
+        atlas.picture(Sheet::Effects, &frames::SPELL_ICONS[0][0]),
+        Visibility::Hidden,
+        Pickable::IGNORE,
+    ));
+}
+
+/// A key with its icon, a shade that goes down and the seconds left.
+fn spawn_slot<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    atlas: &Atlas,
+    key: &str,
+    (frame, icon, shade, time): (impl Bundle, impl Bundle, impl Bundle, impl Bundle),
+) -> EntityCommands<'a> {
     let cover = Node {
         position_type: PositionType::Absolute,
         width: px(ICON),
         height: px(ICON),
         ..default()
     };
-    parent
-        .spawn((
-            SpellSlot(key),
+    let mut slot = parent.spawn((
+        frame,
+        Node {
+            width: px(ICON + 6.0),
+            height: px(ICON + 6.0),
+            border: px(3).all(),
+            ..default()
+        },
+        BackgroundColor(SLOT),
+        BorderColor::all(EDGE),
+        Pickable::IGNORE,
+    ));
+    slot.with_children(|slot| {
+        slot.spawn((icon, cover.clone(), Pickable::IGNORE));
+        slot.spawn((
+            shade,
             Node {
-                width: px(ICON + 6.0),
-                height: px(ICON + 6.0),
-                border: px(3).all(),
-                ..default()
+                height: px(0),
+                bottom: px(0),
+                ..cover.clone()
             },
-            BackgroundColor(SLOT),
-            BorderColor::all(EDGE),
+            BackgroundColor(Color::srgba(0.05, 0.04, 0.09, 0.78)),
+            Pickable::IGNORE,
+        ));
+        slot.spawn((
+            Node {
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..cover
+            },
             Pickable::IGNORE,
         ))
-        .with_children(|slot| {
-            slot.spawn((
-                SpellIcon(key),
-                cover.clone(),
-                atlas.picture(Sheet::Effects, &frames::SPELL_ICONS[0][0]),
-                Pickable::IGNORE,
-            ));
-            slot.spawn((
-                SpellShade(key),
-                Node {
-                    height: px(0),
-                    bottom: px(0),
-                    ..cover.clone()
-                },
-                BackgroundColor(Color::srgba(0.05, 0.04, 0.09, 0.78)),
-                Pickable::IGNORE,
-            ));
-            slot.spawn((
-                Node {
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    ..cover
-                },
-                Pickable::IGNORE,
-            ))
-            .with_child((SpellTime(key), label(atlas, "", 30.0, TEXT)));
-            slot.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: px(3),
-                    top: px(-4),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .with_child(label(atlas, key.label(), 22.0, GOLD));
-        });
+        .with_child((time, label(atlas, "", 30.0, TEXT)));
+        slot.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(3),
+                top: px(-4),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_child(label(atlas, key, 22.0, GOLD));
+    });
+    slot
 }

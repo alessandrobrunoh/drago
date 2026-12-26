@@ -53,8 +53,18 @@ const FAMILIES: [Family; 4] = [
     },
 ];
 
-/// Name of the struct and its path, by key.
-type Entries = BTreeMap<String, (Ident, syn::Path)>;
+/// By key.
+type Entries = BTreeMap<String, Entry>;
+
+/// A struct with an attribute.
+struct Entry {
+    name: Ident,
+    path: syn::Path,
+    /// Whether it says what its `Action` does.
+    has_note: bool,
+    /// Whether there is an `impl Action` for it in the same file.
+    has_action: bool,
+}
 
 fn main() {
     let mut output = String::new();
@@ -65,9 +75,61 @@ fn main() {
             scan(&file, family.attributes, &mut entries);
         }
         output += &list(family, &entries);
+        match family.id {
+            "SpellId" => output += &actions(&entries),
+            "StatusId" => output += &doses(&entries),
+            _ => {}
+        }
     }
     let target = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("catalog.rs");
     fs::write(target, output).unwrap();
+}
+
+/// Connects each spell to the code that goes with it.
+fn actions(entries: &Entries) -> String {
+    for (key, entry) in entries {
+        match (entry.has_note, entry.has_action) {
+            (true, false) => println!(
+                "cargo::error=the spell `{key}` has a `note` but no `impl Action` in its file"
+            ),
+            (false, true) => println!(
+                "cargo::error=the spell `{key}` has an `impl Action`: tell the player what it \
+                 does with a `note`"
+            ),
+            _ => {}
+        }
+    }
+    let special = entries.values().filter(|entry| entry.has_action);
+    let arms = special.map(|Entry { name, path, .. }| quote!(Self::#name => Some(&#path {})));
+    quote! {
+        impl SpellId {
+            /// What the spell does besides its steps.
+            pub fn action(self) -> Option<&'static dyn crate::definition::Action> {
+                #[allow(unreachable_patterns)]
+                match self {
+                    #(#arms,)*
+                    _ => None,
+                }
+            }
+        }
+    }
+    .to_string()
+}
+
+/// Every status as a value that the spells can change: `Burning.lasting(6.0)`.
+fn doses(entries: &Entries) -> String {
+    let consts = entries.values().map(|Entry { name, path, .. }| {
+        quote! {
+            pub const #name: crate::definition::Dose =
+                crate::definition::Dose::new(<#path as crate::Entry>::DEF);
+        }
+    });
+    quote! {
+        /// Every status with its own values, ready for a spell to change them.
+        #[allow(non_upper_case_globals)]
+        pub mod doses { #(#consts)* }
+    }
+    .to_string()
 }
 
 /// The enum of a family, in alphabetical order of key.
@@ -81,8 +143,8 @@ fn list(family: &Family, entries: &Entries) -> String {
         .then(|| quote!(#[derive(bevy::prelude::Component)]));
     let keys = entries.keys();
     let keys = quote!(#(#keys),*);
-    let names: Vec<_> = entries.values().map(|(name, _)| name).collect();
-    let paths = entries.values().map(|(_, path)| path);
+    let names: Vec<_> = entries.values().map(|entry| &entry.name).collect();
+    let paths = entries.values().map(|entry| &entry.path);
     let count = names.len();
     let title = format!(
         "Everything in `src/{}`, in alphabetical order of key.",
@@ -146,6 +208,7 @@ fn scan(file: &Path, attributes: &[&str], entries: &mut Entries) {
     if module.last() == Some(&"mod") {
         module.pop();
     }
+    let with_action: Vec<Ident> = parsed.items.iter().filter_map(owner_of_action).collect();
     for item in parsed.items {
         let Item::Struct(item) = item else { continue };
         for attribute in &item.attrs {
@@ -163,11 +226,16 @@ fn scan(file: &Path, attributes: &[&str], entries: &mut Entries) {
             };
             check_modules(&module);
             let path = format!("crate::{}::{}", module.join("::"), item.ident);
-            let path = syn::parse_str(&path).unwrap();
-            if entries
-                .insert(key.clone(), (item.ident.clone(), path))
-                .is_some()
-            {
+            let entry = Entry {
+                path: syn::parse_str(&path).unwrap(),
+                has_note: fields
+                    .iter()
+                    .flatten()
+                    .any(|field| field.path.is_ident("note")),
+                has_action: with_action.contains(&item.ident),
+                name: item.ident.clone(),
+            };
+            if entries.insert(key.clone(), entry).is_some() {
                 println!(
                     "cargo::error=the key `{key}` in {} is already used",
                     file.display()
@@ -175,6 +243,18 @@ fn scan(file: &Path, attributes: &[&str], entries: &mut Entries) {
             }
         }
     }
+}
+
+/// The struct of an `impl Action for ...`.
+fn owner_of_action(item: &Item) -> Option<Ident> {
+    let Item::Impl(block) = item else { return None };
+    let (_, of, _) = block.trait_.as_ref()?;
+    let syn::Type::Path(owner) = &*block.self_ty else {
+        return None;
+    };
+    (of.segments.last()?.ident == "Action")
+        .then(|| owner.path.get_ident().cloned())
+        .flatten()
 }
 
 fn key(field: &MetaNameValue) -> Option<String> {

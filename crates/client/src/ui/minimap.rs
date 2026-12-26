@@ -18,7 +18,7 @@ use crate::{
     social::Companions,
     state::AppState,
     world::{
-        grid::{Ground, Map, Tile, Zone},
+        grid::{Ground, Map, Zone, tile_of},
         island::{ISLAND, is_in_the_sky},
     },
 };
@@ -30,6 +30,10 @@ pub const HEIGHT: f32 = 136.0;
 const ZOOM: f32 = 2.0;
 /// Marks drawn at most, besides the fixed ones.
 const MARKS: usize = 48;
+/// A tower takes the color of its owner: it is smaller than a base, and round,
+/// not to look like one more base.
+const BASE_SIDE: f32 = 22.0;
+const TOWER_SIDE: f32 = 12.0;
 
 /// Part of the map in one picture, from a tile to another on both axes.
 #[derive(Clone, Copy)]
@@ -101,7 +105,7 @@ fn paint(map: &Map, area: Area) -> Image {
     for y in 0..height {
         for x in 0..width {
             let ground = area.ground(Vec2::new(x as f32, y as f32) + 0.5);
-            let color = map.tile_at(ground).and_then(color);
+            let color = color(map, tile_of(ground));
             let [r, g, b] = color.unwrap_or_default();
             pixels.extend([r, g, b, if color.is_some() { 255 } else { 0 }]);
         }
@@ -121,9 +125,13 @@ fn paint(map: &Map, area: Area) -> Image {
 }
 
 /// `None` where there is nothing to stand on.
-fn color(tile: Tile) -> Option<[u8; 3]> {
-    if tile.is_void() {
-        return None;
+fn color(map: &Map, at: IVec2) -> Option<[u8; 3]> {
+    let tile = map.tile(at).filter(|tile| !tile.is_void())?;
+    if tile.stairs().is_some() {
+        return Some([206, 200, 184]);
+    }
+    if tile.is_wall() {
+        return Some([74, 66, 96]);
     }
     if tile.ground() == Ground::Path {
         return Some([196, 164, 116]);
@@ -138,8 +146,19 @@ fn color(tile: Tile) -> Option<[u8; 3]> {
         (_, Zone::Rocks) => [112, 121, 122],
         (_, Zone::Ash) => [96, 74, 84],
     };
-    // Trees and rocks are darker.
-    let keep = if tile.is_blocked() { 0.7 } else { 1.0 };
+    // Trees and rocks are darker, and so is the foot of high ground, which is
+    // lighter the more it rises.
+    let is_foot = [IVec2::NEG_X, IVec2::NEG_Y, IVec2::X, IVec2::Y]
+        .into_iter()
+        .filter_map(|side| map.tile(at + side))
+        .any(|next| next.stairs().is_none() && next.height() > tile.height());
+    let keep = if is_foot {
+        0.45
+    } else if tile.is_blocked() {
+        0.7
+    } else {
+        1.0 + 0.09 * f32::from(tile.height())
+    };
     Some([r, g, b].map(|tone: u8| (f32::from(tone) * keep) as u8))
 }
 
@@ -209,8 +228,31 @@ fn spawn(
         });
 }
 
-/// One point to show: where, how large and of which color.
-type Point = (Vec2, f32, Color);
+/// One point to show.
+struct Point {
+    at: Vec2,
+    side: f32,
+    color: Color,
+    corners: BorderRadius,
+}
+
+impl Point {
+    fn square(at: Vec2, side: f32, color: Color) -> Self {
+        Self {
+            at,
+            side,
+            color,
+            corners: BorderRadius::ZERO,
+        }
+    }
+
+    fn round(at: Vec2, side: f32, color: Color) -> Self {
+        Self {
+            corners: BorderRadius::MAX,
+            ..Self::square(at, side, color)
+        }
+    }
+}
 
 type Seen<'w, 's> = Query<
     'w,
@@ -264,14 +306,14 @@ fn update(
     // The nearest to the reader, ourselves, is drawn last.
     let skipped = points.len().saturating_sub(MARKS);
     for (mark, mut node, mut color, mut visibility) in &mut marks {
-        let point = points.get(skipped + mark.0);
-        let Some(&(ground, side, wanted)) = point else {
+        let Some(point) = points.get(skipped + mark.0) else {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
-        let corner = place(ground) - (side / 2.0).floor();
+        let side = point.side;
+        let corner = place(point.at) - (side / 2.0).floor();
         visibility.set_if_neq(Visibility::Inherited);
-        color.set_if_neq(BackgroundColor(wanted));
+        color.set_if_neq(BackgroundColor(point.color));
         node.set_if_neq(Node {
             position_type: PositionType::Absolute,
             left: px(corner.x),
@@ -279,6 +321,7 @@ fn update(
             width: px(side),
             height: px(side),
             border: px(1).all(),
+            border_radius: point.corners,
             ..default()
         });
     }
@@ -296,7 +339,7 @@ fn points(
     let mut points = Vec::new();
     if is_in_the_sky(me) {
         for team in Team::ALL {
-            points.push((team.base(), 14.0, team_color(team)));
+            points.push(Point::square(team.base(), BASE_SIDE, team_color(team)));
         }
         for (tower, spot) in battle.towers.iter().zip(ISLAND.towers) {
             let color = match tower.owner {
@@ -304,10 +347,10 @@ fn points(
                 Some(team) => team_color(team),
                 None => TEXT.darker(0.3),
             };
-            points.push((spot, 12.0, color));
+            points.push(Point::round(spot, TOWER_SIDE, color));
         }
     } else {
-        points.push((map.arena.center, 12.0, RED));
+        points.push(Point::square(map.arena.center, 12.0, RED));
     }
     // Only what the server already sends because it is near.
     for (kind, position, team) in others {
@@ -324,7 +367,7 @@ fn points(
             (ActorKind::Player, None) => (6.0, Color::srgb_u8(255, 160, 60)),
             _ => (4.0, RED),
         };
-        points.push((position.0, side, color));
+        points.push(Point::square(position.0, side, color));
     }
     let friend = own_team.map_or(GREEN, |team| team_color(*team).lighter(0.2));
     for companion in &companions.0 {
@@ -333,9 +376,9 @@ fn points(
         } else {
             TEXT.darker(0.5)
         };
-        points.push((companion.position, 7.0, color));
+        points.push(Point::square(companion.position, 7.0, color));
     }
-    points.push((me, 8.0, Color::WHITE));
+    points.push(Point::square(me, 8.0, Color::WHITE));
     points
 }
 

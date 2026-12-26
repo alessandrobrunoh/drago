@@ -26,31 +26,40 @@ use bevy::{
 use drago_client::{
     ClientPlugin, RulesPlugin,
     actors::{
-        ActorKind, Mover, Player, Position,
+        ActorKind, Facing, Mover, Player, Position,
         dragon::{Dragon, DragonPhase, DragonState, ENRAGED_SPELLS},
         player::{NewPlayer, PlayerCommand},
     },
     battle::{Battle, Phase, Score, Standing, Standings, Team, towers::Tower},
     combat::{
-        cast::{Aim, CastRequest, Cooldowns},
+        cast::{Aim, CastRequest, Casting, Channeling, Cooldowns},
         damage::{Health, Shielded},
+        definition::Dose,
         fight::InCombat,
-        spells::SpellId,
-        status::Statuses,
+        mana::Mana,
+        spells::{SpellId, StatusId},
+        status::{Giver, Statuses},
     },
-    config::MAP_SEED,
+    config::{MAP_SEED, WORLD_SIZE},
     input::{Aiming, Pointer},
     items::{
         catalog::{ItemId, Slot},
         chest::Chest,
         inventory::{Inventory, Item, Place},
     },
+    mounts::{Parked, Riding},
     net::{Controller, Online},
-    render::DrawSet,
+    render::{Closeness, DrawSet},
+    selection::Selection,
     social::{ChatLine, Companion, Companions, Invitation, Party, Roster, Voice},
     state::AppState,
-    ui::{inventory::InventoryWindow, settings::SettingsWindow},
-    world::{generate::generate, grid::Map, island::ISLAND},
+    ui::{inventory::InventoryWindow, settings::SettingsWindow, stats::StatsWindow},
+    world::{
+        generate::generate,
+        grid::{Map, Prop, Tile, tile_center, tile_of},
+        heights::{FLOOR, HIGHEST},
+        island::ISLAND,
+    },
 };
 
 /// The default window on a screen with double density.
@@ -86,6 +95,41 @@ const SCENES: &[Scene] = &[
         wait: 1.5,
     },
     Scene {
+        name: "call",
+        prepare: |world| {
+            world.write_message(PlayerCommand::Mount);
+        },
+        wait: 1.6,
+    },
+    Scene {
+        name: "saddle",
+        prepare: |_| {},
+        wait: 1.7,
+    },
+    Scene {
+        name: "gallop",
+        prepare: |world| {
+            let there = player_position(world) + Vec2::new(9.0, -3.0);
+            world.write_message(PlayerCommand::MoveTo(there));
+        },
+        wait: 0.8,
+    },
+    Scene {
+        name: "off",
+        prepare: |world| {
+            world.write_message(PlayerCommand::Mount);
+        },
+        wait: 0.4,
+    },
+    Scene {
+        name: "circle",
+        prepare: |world| {
+            let there = player_position(world) + Vec2::new(-1.0, 4.0);
+            world.write_message(PlayerCommand::MoveTo(there));
+        },
+        wait: 1.0,
+    },
+    Scene {
         name: "preview",
         prepare: |world| {
             equip(world, ItemId::DragonSpear);
@@ -106,7 +150,10 @@ const SCENES: &[Scene] = &[
     },
     Scene {
         name: "slash",
-        prepare: |world| cast(world, SpellId::Slash, Vec2::new(-1.0, 0.3)),
+        prepare: |world| {
+            select_nearest(world);
+            cast(world, SpellId::Slash, Vec2::new(-1.0, 0.3));
+        },
         wait: 0.3,
     },
     Scene {
@@ -116,8 +163,42 @@ const SCENES: &[Scene] = &[
     },
     Scene {
         name: "whirlwind",
-        prepare: |world| cast(world, SpellId::Whirlwind, Vec2::ZERO),
+        prepare: |world| cast(world, SpellId::Whirlwind, Vec2::new(-1.0, 0.3)),
         wait: 0.95,
+    },
+    Scene {
+        name: "fire",
+        prepare: |world| {
+            equip(world, ItemId::FireStaff);
+            go_to_camp(world, ActorKind::Goblin, 5.0);
+            cast(world, SpellId::FireWall, Vec2::new(4.0, 0.0));
+        },
+        wait: 1.2,
+    },
+    Scene {
+        name: "fire_tongue",
+        prepare: |world| cast(world, SpellId::FireTongue, Vec2::new(4.0, 0.0)),
+        wait: 0.8,
+    },
+    Scene {
+        name: "earthquake",
+        prepare: |world| {
+            equip(world, ItemId::Mace);
+            cast(world, SpellId::Earthquake, Vec2::ZERO);
+        },
+        wait: 1.6,
+    },
+    Scene {
+        name: "statuses",
+        prepare: |world| {
+            select_nearest(world);
+            let me = player(world);
+            let other = world.resource::<Selection>().0;
+            for who in [Some(me), other].into_iter().flatten() {
+                give_all(world, who);
+            }
+        },
+        wait: 0.4,
     },
     Scene {
         name: "forest",
@@ -128,9 +209,21 @@ const SCENES: &[Scene] = &[
         },
         wait: 0.95,
     },
+    // As far, and then as close, as the wheel can go.
+    Scene {
+        name: "far",
+        prepare: |world| world.resource_mut::<Closeness>().add(-100.0),
+        wait: 0.6,
+    },
+    Scene {
+        name: "near",
+        prepare: |world| world.resource_mut::<Closeness>().add(100.0),
+        wait: 0.8,
+    },
     Scene {
         name: "rocks",
         prepare: |world| {
+            *world.resource_mut::<Closeness>() = default();
             equip(world, ItemId::HolyStaff);
             go_to_camp(world, ActorKind::Shaman, 3.0);
             cast(world, SpellId::HolyCircle, Vec2::new(1.5, 1.0));
@@ -138,8 +231,52 @@ const SCENES: &[Scene] = &[
         wait: 1.7,
     },
     Scene {
+        name: "stairs",
+        prepare: |world| {
+            go_to_tile(world, |map, at| {
+                map.tile(at).unwrap().stairs().is_some() && map.is_joined(at, at + IVec2::Y)
+            });
+        },
+        wait: 1.6,
+    },
+    Scene {
+        name: "behind_hill",
+        prepare: |world| go_to_tile(world, |map, at| map.is_covered(tile_center(at))),
+        wait: 1.6,
+    },
+    Scene {
+        name: "behind_tree",
+        prepare: |world| {
+            go_to_tile(world, |map, at| {
+                let front = map.tile(at + IVec2::ONE).and_then(Tile::prop);
+                matches!(front, Some(Prop::Oak | Prop::Pine))
+            });
+        },
+        wait: 1.6,
+    },
+    Scene {
+        name: "mountain",
+        prepare: |world| go_to_tile(world, |map, at| map.tile(at).unwrap().height() == HIGHEST),
+        wait: 1.6,
+    },
+    Scene {
+        name: "highground",
+        prepare: |world| {
+            // On the edge, aiming at who is below.
+            equip(world, ItemId::Bow);
+            go_to_tile(world, |map, at| {
+                map.tile(at).unwrap().height() == FLOOR && !map.is_joined(at, at + IVec2::X)
+            });
+            let here = player_position(world);
+            world.resource_mut::<Aiming>().0 = Some(SpellId::ArrowRain);
+            world.insert_resource(Mouse(Some(here + Vec2::new(1.6, 1.2))));
+        },
+        wait: 1.6,
+    },
+    Scene {
         name: "inventory",
         prepare: |world| {
+            world.resource_mut::<Aiming>().0 = None;
             let player = player(world);
             let mut inventory = world.get_mut::<Inventory>(player).unwrap();
             for id in ItemId::PLATE {
@@ -152,8 +289,22 @@ const SCENES: &[Scene] = &[
         wait: 0.5,
     },
     Scene {
+        name: "weapon_card",
+        prepare: |world| {
+            equip(world, ItemId::Bow3);
+            world.resource_mut::<InventoryWindow>().selected = Some(Place::Equipped(Slot::Weapon));
+        },
+        wait: 0.5,
+    },
+    Scene {
+        name: "stats",
+        prepare: |world| world.resource_mut::<StatsWindow>().is_open = true,
+        wait: 0.5,
+    },
+    Scene {
         name: "dragon",
         prepare: |world| {
+            world.resource_mut::<StatsWindow>().is_open = false;
             world.resource_mut::<InventoryWindow>().is_open = false;
             equip(world, ItemId::DragonSpear);
             let center = world.resource::<Map>().arena.center;
@@ -164,7 +315,10 @@ const SCENES: &[Scene] = &[
     },
     Scene {
         name: "breath",
-        prepare: |world| dragon_casts(world, SpellId::FireBreath),
+        prepare: |world| {
+            select_nearest(world);
+            dragon_casts(world, SpellId::FireBreath);
+        },
         wait: 1.55,
     },
     Scene {
@@ -236,6 +390,28 @@ const SCENES: &[Scene] = &[
         wait: 1.5,
     },
     Scene {
+        name: "bastion",
+        prepare: |world| place_player(world, ISLAND.center + Vec2::new(9.0, 8.0)),
+        wait: 1.2,
+    },
+    Scene {
+        name: "ruins",
+        prepare: |world| place_player(world, ISLAND.center + Vec2::new(12.5, 13.5)),
+        wait: 1.2,
+    },
+    Scene {
+        name: "shore",
+        prepare: |world| {
+            let map = world.resource::<Map>();
+            // Towards who looks, as far as the land goes.
+            let mut way = (0..80).map(|step| ISLAND.center + step as f32);
+            let is_land = |at: &Vec2| map.is_walkable(tile_of(*at));
+            let end = way.rfind(is_land).unwrap_or(ISLAND.center);
+            place_player(world, end - 1.0);
+        },
+        wait: 1.2,
+    },
+    Scene {
         name: "tower",
         prepare: |world| {
             let tower = ISLAND.center;
@@ -255,8 +431,11 @@ const SCENES: &[Scene] = &[
                 tower_held(-0.7, Some(Team::Red), false),
             ];
             let me = player(world);
-            world.entity_mut(me).insert(InCombat);
+            world.entity_mut(me).insert(InCombat::default());
             tell_companions(world);
+            // Somebody of the other team.
+            let rival = fighters(world)[3].0;
+            world.resource_mut::<Selection>().0 = Some(rival);
         },
         wait: 1.0,
     },
@@ -310,7 +489,84 @@ const SCENES: &[Scene] = &[
         },
         wait: 0.8,
     },
+    Scene {
+        name: "horse",
+        prepare: |world| show_animal(world, ItemId::Horse),
+        wait: 0.8,
+    },
+    Scene {
+        name: "wolf",
+        prepare: |world| show_animal(world, ItemId::FrostWolf),
+        wait: 0.8,
+    },
+    Scene {
+        name: "cub",
+        prepare: |world| show_animal(world, ItemId::VharokCub),
+        wait: 0.8,
+    },
+    Scene {
+        name: "cub_claw",
+        prepare: |world| cast(world, SpellId::CubClaw, Vec2::X),
+        wait: 0.3,
+    },
+    Scene {
+        name: "wing_beat",
+        prepare: |world| cast(world, SpellId::WingBeat, Vec2::Y),
+        wait: 0.5,
+    },
+    Scene {
+        name: "flame",
+        prepare: |world| cast(world, SpellId::Flame, Vec2::new(3.0, 1.0)),
+        wait: 1.6,
+    },
 ];
+
+/// Seen from the eight sides, with a rider and, farther away, alone.
+fn show_animal(world: &mut World, animal: ItemId) {
+    world
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::Tab);
+    let start = world.resource::<Map>().start;
+    let max = animal.def().mount.as_ref().expect("it is a mount").health;
+    let mut people: Vec<_> = world
+        .query::<(Entity, &Player)>()
+        .iter(world)
+        .map(|(entity, player)| (player.id, entity))
+        .collect();
+    people.sort_unstable();
+    for (index, (_, person)) in people.into_iter().enumerate() {
+        // The person in front of the screen stays in the middle.
+        let way = Vec2::from_angle(index as f32 * std::f32::consts::FRAC_PI_4);
+        let ring = if index == 0 { 0.0 } else { 4.0 };
+        let current = max * (1.0 - index as f32 * 0.1);
+        world.entity_mut(person).insert((
+            Position(start + way * ring),
+            Facing(way),
+            Riding {
+                animal,
+                health: Health { current, max },
+            },
+        ));
+        if index == 1 {
+            world.resource_mut::<Selection>().0 = Some(person);
+        }
+    }
+    let old: Vec<_> = world
+        .query_filtered::<Entity, With<Parked>>()
+        .iter(world)
+        .collect();
+    for entity in old {
+        world.despawn(entity);
+    }
+    for index in 0..8 {
+        let way = Vec2::from_angle(index as f32 * std::f32::consts::FRAC_PI_4);
+        world.spawn((
+            Parked(animal),
+            Position(start + way.rotate(Vec2::from_angle(0.39)) * 6.5),
+            Facing(way),
+        ));
+    }
+}
 
 const PEOPLE: [&str; 9] = [
     "Ada", "Bruno", "Carla", "Dino", "Elsa", "Franco", "Gina", "Ivo", "Luca",
@@ -447,8 +703,13 @@ fn main() -> AppExit {
     std::fs::create_dir_all(&folder).expect("the folder can be created");
     let wanted: Vec<String> = arguments.collect();
 
-    // Every scene is always played, because each one starts from the previous.
-    let scenes = SCENES.iter().collect();
+    let wanted = Wanted(wanted);
+    // Scenes are played in order, because each one starts from the previous.
+    let last = SCENES.iter().rposition(|scene| wanted.has(scene));
+    let scenes = SCENES
+        .iter()
+        .take(last.map_or(0, |last| last + 1))
+        .collect();
     // Never shown: the game only reads its size.
     let window = Window {
         resolution: WindowResolution::new(SIZE.x, SIZE.y),
@@ -476,7 +737,7 @@ fn main() -> AppExit {
             1.0 / 60.0,
         )))
         .init_resource::<Mouse>()
-        .insert_resource(Wanted(wanted))
+        .insert_resource(wanted)
         .insert_resource(Script {
             folder,
             scenes,
@@ -517,6 +778,15 @@ fn draw_on_canvas(
 #[derive(Resource)]
 struct Wanted(Vec<String>);
 
+impl Wanted {
+    fn has(&self, scene: &Scene) -> bool {
+        self.0.is_empty() || self.0.iter().any(|name| name == scene.name)
+    }
+}
+
+/// The first scenes are always drawn, while images and shaders get ready.
+const WARM_UP: usize = 3;
+
 fn use_fake_mouse(mouse: Res<Mouse>, mut pointer: ResMut<Pointer>) {
     pointer.ground = mouse.0;
 }
@@ -540,8 +810,7 @@ fn play(world: &mut World) {
         }
         script.is_taken = true;
         let path = script.folder.join(format!("{}.png", scene.name));
-        let wanted = &world.resource::<Wanted>().0;
-        if wanted.is_empty() || wanted.iter().any(|name| name == scene.name) {
+        if world.resource::<Wanted>().has(scene) {
             // The old picture goes away, so that a file means a new picture.
             let _ = std::fs::remove_file(&path);
             world.resource_mut::<Script>().pictures.push(path.clone());
@@ -562,6 +831,13 @@ fn play(world: &mut World) {
     script.next += 1;
     let next = script.next;
     if let Some(scene) = script.scenes.get(next - 1).copied() {
+        // Drawing is what takes time: nobody looks at the other scenes.
+        let is_drawn = next <= WARM_UP || world.resource::<Wanted>().has(scene);
+        let mut camera = world.query_filtered::<&mut Camera, With<Camera2d>>();
+        camera
+            .single_mut(world)
+            .expect("there is one camera")
+            .is_active = is_drawn;
         (scene.prepare)(world);
     } else if script.pictures.iter().all(|picture| picture.exists()) {
         // Pictures are written in the background.
@@ -576,6 +852,19 @@ fn player(world: &mut World) -> Entity {
         .find(|(_, player)| player.id == 0)
         .expect("the player exists")
         .0
+}
+
+fn select_nearest(world: &mut World) {
+    let me = player(world);
+    let place = player_position(world);
+    let distance = |position: &Position| position.0.distance(place);
+    let nearest = world
+        .query_filtered::<(Entity, &Position), With<ActorKind>>()
+        .iter(world)
+        .filter(|(entity, _)| *entity != me)
+        .min_by(|a, b| distance(a.1).total_cmp(&distance(b.1)))
+        .map(|(entity, _)| entity);
+    world.resource_mut::<Selection>().0 = nearest;
 }
 
 fn player_position(world: &mut World) -> Vec2 {
@@ -597,6 +886,20 @@ fn set_health<T: Component>(world: &mut World, value: f32) {
     }
 }
 
+/// On the free tile nearest to the start that passes a test.
+fn go_to_tile(world: &mut World, test: fn(&Map, IVec2) -> bool) {
+    let map = world.resource::<Map>();
+    let side = 8..WORLD_SIZE as i32 - 8;
+    let tile = side
+        .clone()
+        .flat_map(|y| side.clone().map(move |x| IVec2::new(x, y)))
+        .filter(|at| map.is_walkable(*at) && test(map, *at))
+        .min_by_key(|at| at.distance_squared(tile_of(map.start)))
+        .expect("a tile like this");
+    place_player(world, tile_center(tile));
+    set_health::<Player>(world, 4000.0);
+}
+
 /// Next to the nearest camp with an enemy of this kind.
 fn go_to_camp(world: &mut World, kind: ActorKind, distance: f32) {
     let map = world.resource::<Map>();
@@ -611,7 +914,7 @@ fn go_to_camp(world: &mut World, kind: ActorKind, distance: f32) {
         .expect("a camp of this kind");
     let position = (0..32)
         .map(|step| camp.position + Vec2::from_angle(step as f32 * 0.2) * distance)
-        .find(|spot| map.is_walkable(drago_client::world::grid::tile_of(*spot)))
+        .find(|spot| map.is_walkable(tile_of(*spot)))
         .unwrap_or(camp.position);
     place_player(world, position);
     set_health::<Player>(world, 4000.0);
@@ -641,6 +944,10 @@ fn cast(world: &mut World, spell: SpellId, toward: Vec2) {
     let caster = player(world);
     let point = player_position(world) + toward;
     world.get_mut::<Cooldowns>(caster).unwrap().clear();
+    world.entity_mut(caster).remove::<(Casting, Channeling)>();
+    // Enough for any spell, and not full to show the bar.
+    let mut mana = world.get_mut::<Mana>(caster).unwrap();
+    mana.current = mana.max * 0.7;
     // A stun would refuse the spell.
     world.get_mut::<Statuses>(caster).unwrap().clear();
     world.write_message(CastRequest {
@@ -648,6 +955,20 @@ fn cast(world: &mut World, spell: SpellId, toward: Vec2) {
         spell,
         aim: Aim { point, unit: None },
     });
+}
+
+/// Every status at once, to look at their icons.
+fn give_all(world: &mut World, who: Entity) {
+    let mut statuses = world.get_mut::<Statuses>(who).unwrap();
+    for id in StatusId::ALL {
+        let giver = Giver {
+            author: who,
+            cast: 0,
+            damage: 1.0,
+            healing: 1.0,
+        };
+        statuses.apply(Dose::new(id.def()), giver);
+    }
 }
 
 fn dragon_casts(world: &mut World, spell: SpellId) {
@@ -659,9 +980,7 @@ fn dragon_casts(world: &mut World, spell: SpellId) {
         .query_filtered::<Entity, With<Dragon>>()
         .single(world)
         .expect("the dragon exists");
-    world
-        .entity_mut(caster)
-        .remove::<drago_client::combat::cast::Casting>();
+    world.entity_mut(caster).remove::<(Casting, Channeling)>();
     // The others wait, or one of them would cover the spell in the picture.
     let mut cooldowns = world.get_mut::<Cooldowns>(caster).unwrap();
     cooldowns.clear();

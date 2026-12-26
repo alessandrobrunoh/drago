@@ -3,7 +3,7 @@
 use bevy::{asset::RenderAssetUsages, image::ImageLoaderSettings, prelude::*, sprite::Anchor};
 
 use super::frames;
-pub use super::frames::{item_icon, spell_icon};
+pub use super::frames::{item_icon, spell_icon, status_icon};
 use crate::items::catalog::{ItemId, Slot};
 
 /// A picture inside one of the images. The anchor is the pixel, counted from
@@ -50,12 +50,13 @@ pub enum Sheet {
     Dragon,
     Environment,
     Effects,
+    Mounts,
 }
 
 /// Handles of the images and of the only font.
 #[derive(Resource)]
 pub struct Atlas {
-    sheets: [Handle<Image>; 4],
+    sheets: [Handle<Image>; 5],
     font: Handle<Font>,
 }
 
@@ -77,6 +78,7 @@ impl FromWorld for Atlas {
                 load("dragon"),
                 load("environment"),
                 load("effects"),
+                load("mounts"),
             ],
             font: assets.load("fonts/Jersey10-Regular.ttf"),
         }
@@ -127,7 +129,8 @@ impl Atlas {
     }
 }
 
-/// Stops the build if a weapon has no picture in the hand of who holds it.
+/// Stops the build if a weapon has no picture in the hand of who holds it, or an
+/// animal none under who rides it.
 const _: () = {
     let mut index = 0;
     while index < ItemId::ALL.len() {
@@ -136,9 +139,22 @@ const _: () = {
             !matches!(item.def().slot, Slot::Weapon) || frames::weapon(item).is_some(),
             "a weapon is missing from `WEAPONS` in tools/atlas"
         );
+        assert!(
+            !matches!(item.def().slot, Slot::Mount) || frames::mount(item).is_some(),
+            "a mount is missing from `MOUNTS` in tools/atlas"
+        );
         index += 1;
     }
 };
+
+/// Takes the frames of a sprite from another image. To call before [`set_frame`].
+pub fn set_sheet(sprite: &mut Mut<Sprite>, atlas: &Atlas, sheet: Sheet) {
+    if sprite.image != atlas.sheets[sheet as usize] {
+        sprite.image = atlas.image(sheet);
+        // A place in the old image means nothing in the new one.
+        sprite.rect = None;
+    }
+}
 
 /// Shows another frame on an existing sprite. A sprite marked as changed gets a
 /// new material, so it must happen only when it is true.

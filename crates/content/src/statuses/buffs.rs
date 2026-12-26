@@ -1,13 +1,98 @@
+//! Order: those of the weapons, then helmet, armor and shoes, then the dragon.
+
 use drago_macros::buff;
 
-#[buff(key = "scaled", name = "Scaglie", duration = 5.0, taken = -0.3)]
-pub struct Scaled {}
+#[buff(
+    key = "furious",
+    name = "Lama furiosa",
+    duration = 8.0,
+    dealt = 0.35,
+    attack_speed = 0.5
+)]
+pub struct Furious {}
+
+#[buff(
+    key = "explosive",
+    name = "Frecce esplosive",
+    duration = 6.0,
+    arrow_burst = ArrowBurst { radius: 3.0, bonus: 0.2, share: 0.6 },
+)]
+pub struct Explosive {}
+
+#[buff(
+    key = "nimble",
+    name = "Mano veloce",
+    duration = 5.0,
+    attack_speed = 1.0
+)]
+pub struct Nimble {}
+
+/// Inside the holy circle. It lasts a little more than a step of the circle.
+#[buff(key = "blessed", name = "Benedetto", duration = 1.2, heal_taken = 0.2)]
+pub struct Blessed {}
+
+/// How much it absorbs is said by each spell.
+#[buff(key = "warded", name = "Scudo", duration = 5.0, shield = 100.0)]
+pub struct Warded {}
 
 #[buff(key = "enraged", name = "Furia", duration = 6.0, dealt = 0.25)]
 pub struct Enraged {}
 
+/// Inside the protection circle.
+#[buff(
+    key = "guarded",
+    name = "Protetto",
+    duration = 0.7,
+    physical_defence = 0.4,
+    magic_defence = 0.4,
+    immune_to = [Control::Shove],
+)]
+pub struct Guarded {}
+
 #[buff(key = "hardened", name = "Pietra", duration = 4.0, taken = -0.4)]
 pub struct Hardened {}
 
+#[buff(key = "thorny", name = "Spine", duration = 5.0, reflect = 0.3)]
+pub struct Thorny {}
+
+#[buff(
+    key = "bloodthirsty",
+    name = "Sete di sangue",
+    duration = 6.0,
+    lifesteal = 0.2
+)]
+pub struct Bloodthirsty {}
+
+#[buff(
+    key = "thrilled",
+    name = "Adrenalina",
+    duration = 6.0,
+    attack_speed = 0.6
+)]
+pub struct Thrilled {}
+
+#[buff(
+    key = "regenerating",
+    name = "Rigenerazione",
+    duration = 5.0,
+    tick = [heal(35.0)],
+)]
+pub struct Regenerating {}
+
 #[buff(key = "hasted", name = "Rapido", duration = 3.0, speed = 0.6)]
 pub struct Hasted {}
+
+/// Weaker than [`Hasted`], because it is for a whole group.
+#[buff(key = "tailwind", name = "In scia", duration = 3.0, speed = 0.4)]
+pub struct Tailwind {}
+
+#[buff(
+    key = "unstoppable",
+    name = "Passo pesante",
+    duration = 5.0,
+    immune_to = [Control::Slow, Control::Shove],
+)]
+pub struct Unstoppable {}
+
+#[buff(key = "scaled", name = "Scaglie", duration = 5.0, taken = -0.3)]
+pub struct Scaled {}

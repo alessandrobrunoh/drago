@@ -6,12 +6,16 @@ use super::{
     EDGE, GOLD, INK, MUTED, Paint, RED, SLOT, TEXT, button, button_frame, label, set_text, shown,
 };
 use crate::{
+    actors::Position,
     battle::{Battle, Phase, Queued, Team},
+    config::TOWER_RADIUS,
+    mounts::Riding,
     net::Online,
     online::LocalPlayer,
     render::atlas::Atlas,
     social::SocialCommand,
     state::AppState,
+    world::island::ISLAND,
 };
 
 const TOWER_NAMES: [&str; 3] = ["A", "B", "C"];
@@ -42,6 +46,9 @@ struct TowerBox(usize);
 struct TowerFill(usize);
 #[derive(Component)]
 struct TowerText(usize);
+/// For who rides inside the circle of a tower.
+#[derive(Component)]
+struct TowerHint;
 #[derive(Component)]
 struct ResultText;
 #[derive(Component)]
@@ -57,7 +64,13 @@ impl Plugin for BattleInterfacePlugin {
         )
         .add_systems(
             Update,
-            (update_entry, update_bar, update_towers, update_result)
+            (
+                update_entry,
+                update_bar,
+                update_towers,
+                update_tower_hint,
+                update_result,
+            )
                 .run_if(in_state(AppState::Playing))
                 .run_if(resource_exists::<Online>),
         );
@@ -110,6 +123,7 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>) {
         .with_children(|bar| {
             spawn_points(bar, &atlas);
             spawn_towers(bar, &atlas);
+            bar.spawn((TowerHint, label(&atlas, "", 24.0, GOLD)));
         });
     commands
         .spawn((
@@ -151,7 +165,7 @@ fn spawn_points(bar: &mut ChildSpawnerCommands, atlas: &Atlas) {
         let side = |team: Team| {
             (
                 Node {
-                    // Wider, the bar would touch the name of the place.
+                    // Wider, the bar would touch the badge of who is selected.
                     width: px(124),
                     justify_content: JustifyContent::Center,
                     ..default()
@@ -305,6 +319,21 @@ fn update_towers(
         };
         set_text(&mut text, format!("{}{mark}", TOWER_NAMES[tower.0]));
     }
+}
+
+fn update_tower_hint(
+    player: Single<(&Position, Has<Riding>), With<LocalPlayer>>,
+    mut hint: Single<&mut Text, With<TowerHint>>,
+) {
+    let (position, is_riding) = *player;
+    let is_near = |tower: &Vec2| position.0.distance(*tower) <= TOWER_RADIUS;
+    let is_useless = is_riding && ISLAND.towers.iter().any(is_near);
+    let text = if is_useless {
+        "Smonta per conquistare la torre"
+    } else {
+        ""
+    };
+    set_text(&mut hint, text.to_owned());
 }
 
 fn update_result(

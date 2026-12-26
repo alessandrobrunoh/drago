@@ -48,8 +48,8 @@ le scelte di questo documento:
 
 ### Equipaggiamento e inventario
 
-*   Un inventario con quattro posti equipaggiabili: arma, elmetto, armatura e
-    scarpe. Gli oggetti si spostano trascinandoli e mostrano una scheda con
+*   Un inventario con cinque posti equipaggiabili: arma, elmetto, armatura,
+    scarpe e cavalcatura, descritta in [mounts.md](mounts.md). Gli oggetti si spostano trascinandoli e mostrano una scheda con
     statistiche e spell.
 *   Quattro armi: tre disponibili dall'inizio e una nella cassa del
     drago. Ogni arma ha una spell primaria (Q), una secondaria (W) e una
@@ -203,6 +203,11 @@ numero intero di volte, il più piccolo che mostra al massimo 270 righe: quattro
 volte a 1920x1080. I pixel del disegno restano quindi tutti della stessa
 dimensione.
 
+La rotella del mouse cambia quel numero di uno alla volta, tra 120 righe e al
+massimo 640x360 pixel del disegno: più lontano si vedrebbero zone dove i nemici
+non esistono ancora. Quando la telecamera è più lontana del solito il terreno è
+disegnato per un blocco in più su ogni lato. L'interfaccia non cambia dimensione.
+
 Ciò che sta fermo è disegnato su pixel interi del disegno. Personaggi, proiettili
 e telecamera si muovono invece di un pixel dello schermo alla volta, quattro
 volte più piccolo: con passi interi la camminata andrebbe a scatti. La telecamera
@@ -245,10 +250,15 @@ tornano al punto di partenza con la vita piena.
 *   **Clic destro sul terreno:** muove il personaggio. Se il punto non è
     raggiungibile, va al più vicino raggiungibile. Tenuto premuto, il personaggio
     segue il mouse.
-*   **Clic su un nemico:** lo insegue e ripete la spell Q finché cade o arriva un
-    altro ordine.
+*   **Clic destro su un nemico:** lo seleziona, lo insegue e lo colpisce con l'arma
+    finché cade o arriva un altro ordine.
+*   **Clic sinistro su un personaggio:** lo seleziona, anche se è un'altra persona.
+    Un secondo clic su un nemico lo attacca; nelle impostazioni può bastare il
+    primo. Su terreno vuoto toglie la selezione.
+*   **Spazio:** attacca il nemico selezionato, o quello più vicino al mouse.
 *   **Q, W, E, R, D, F:** lanciano le spell, nel modo scelto nelle impostazioni.
     Il clic destro annulla la mira.
+*   **A:** chiama la cavalcatura e sale in sella, o scende.
 *   **S:** ferma il personaggio e annulla il lancio.
 *   **I:** apre l'inventario.
 *   **Esc:** chiude ciò che è aperto, altrimenti apre le impostazioni.
@@ -279,11 +289,17 @@ movimento a scatti da una casella all'altra.
 Con la mira assistita, le spell su un bersaglio scelgono il nemico più vicino al
 mouse, entro due caselle.
 
+**Selezione.** In alto a sinistra ci sono volto, nome, vita e mana del giocatore e,
+alla loro destra, quelli del personaggio selezionato, che ha anche un anello a
+terra. La selezione serve solo a guardare: regole e server non la conoscono.
+Finisce quando il personaggio cade o esce dalla vista.
+
 ### Impostazioni
 
 Modo di lancio, mira assistita, numeri dei danni, schermo intero, scossa dello
-schermo e volumi di effetti e musica. Sono salvate in un piccolo file di testo
-nella cartella che ogni sistema riserva alle impostazioni; su macOS è
+schermo, volumi di effetti e musica, posto della finestra del gruppo. Sono
+salvate in un piccolo file di testo nella cartella che ogni sistema riserva alle
+impostazioni; su macOS è
 `~/Library/Application Support/Drago di Cenere/settings.txt`. Mentre la finestra
 è aperta il gioco è in pausa.
 
@@ -305,7 +321,7 @@ non codice dedicato per ogni spell.
 
 Ogni spell è una definizione costante con questi campi:
 
-*   nome, icona, ricarica, tempo di lancio e gittata;
+*   nome, icona, ricarica, tempo di lancio, costo in mana e gittata;
 *   tipo di bersaglio: se stessi, un'unità, un punto a terra o una direzione;
 *   una sequenza di passi. Ogni passo ha un ritardo, una forma (unità singola,
     cerchio, cono o linea), una distanza dal punto mirato e un elenco di effetti.
@@ -324,7 +340,7 @@ lancio: chi lancia, quale spell e verso dove. Da lì in poi il percorso è unico
 flowchart LR
     A["Tastiera e mouse"] --> C["Richiesta di lancio"]
     B["Intelligenza di nemici e drago"] --> C
-    C --> D["Controlli: ricarica, gittata, stun"]
+    C --> D["Controlli: ricarica, mana, gittata, stun"]
     D --> E["Esecuzione dei passi"]
     E --> F["Danno, cura, stati, cleanse"]
     G["Definizione della spell"] --> D
@@ -343,6 +359,10 @@ riduce i tempi delle ricompilazioni. Le misure sono nella sezione
 "Compilazione".
 
 ### Danni e stati
+
+> Superato da [combattimento.md](combattimento.md), che descrive statistiche,
+> difese, controllo, mana di tutti i personaggi e attacco automatico. Da qui
+> restano valide le fazioni e la regola dei 10 secondi.
 
 Ogni personaggio ha vita massima, potenza e velocità. L'equipaggiamento le
 modifica. Il danno finale è:
@@ -374,6 +394,10 @@ Chi ha dato o ricevuto un colpo negli ultimi 10 secondi è in combattimento: non
 può cambiare spell né equipaggiamento. Fuori dal combattimento la vita torna da
 sola, del 3% al secondo.
 
+I giocatori hanno 200 di mana. Torna sempre da sola: 3,5 al secondo in
+combattimento, 12 fuori. È piena al risveglio, all'ingresso nel mondo e all'inizio
+di una battaglia. Nemici e drago non hanno mana e lanciano gratis.
+
 ### Nemici e drago
 
 I nemici piccoli inseguono il giocatore quando si avvicina e lanciano la prima
@@ -401,7 +425,7 @@ intrappolato.
 *   Come le spell, gli oggetti sono dati scritti in Rust: nome, icona, posto,
     statistiche e spell. Le armi hanno tre spell fisse. Gli altri pezzi hanno due
     spell, e la scelta si cambia dalla scheda dell'oggetto.
-*   L'inventario ha 24 spazi più i quattro posti equipaggiati. Si trascina tra
+*   L'inventario ha 24 spazi più i cinque posti equipaggiati. Si trascina tra
     inventario, posti equipaggiati e cassa. Un oggetto rilasciato in un punto non
     valido torna dov'era.
 *   Togliere o cambiare un pezzo non azzera la ricarica della sua spell.
@@ -425,7 +449,7 @@ flowchart LR
     A["Mappe di pixel e pose"] --> C["Fotogrammi"]
     B["Immagine in art/source (facoltativa)"] --> D["Griglia, palette e taglio"]
     D --> C
-    C --> E["Quattro immagini con tabella delle posizioni"]
+    C --> E["Cinque immagini con tabella delle posizioni"]
     E --> F["Gioco"]
 ```
 
@@ -434,6 +458,7 @@ flowchart LR
 | Giocatore e tre nemici | 112x112 | alta circa 33 pixel | 49 per ciascuna delle 5 direzioni disegnate |
 | Quattro armi | 112x112 | - | stessi fotogrammi del giocatore |
 | Drago | 224x176 | alto circa 75 pixel | 55 per ciascuna delle 5 direzioni disegnate |
+| Tre cavalcature, da sole e con il cavaliere | 176x144 | alta circa 52 pixel | 45 per ciascuna delle 5 direzioni disegnate |
 
 I personaggi si vedono da otto lati: tre sono lo specchio di altri tre. Ogni
 figura è composta da pezzi (testa, busto, mani, piedi, arma) disegnati alla
@@ -453,13 +478,13 @@ modificato a ogni fotogramma, altrimenti resta ordinato com'era prima.
 
 ### Memoria durante il gioco
 
-Tutta la grafica sta in quattro immagini larghe 2048 pixel e alte da 224 a 1768:
-personaggi e armi, drago, ambiente, effetti e icone. In totale occupano circa
-30 MB. Bevy tiene solo la copia usata dalla scheda grafica, senza una seconda
+Tutta la grafica sta in cinque immagini larghe 2048 pixel e alte da 284 a 1768:
+personaggi e armi, drago, ambiente, effetti e icone, cavalcature. In totale
+occupano circa 37 MB. Bevy tiene solo la copia usata dalla scheda grafica, senza una seconda
 copia per il codice.
 
 `examples/benchmark.rs` attraversa tutta la mappa e poi affronta il drago con 18
-nemici piccoli, a 1920x1080. Sul Mac M1 ha misurato:
+nemici piccoli, a 1920x1080. Sul Mac M1, prima delle cavalcature, ha misurato:
 
 | Misura | Risultato | Obiettivo |
 |---|---|---|
@@ -622,6 +647,9 @@ programma è provvisorio: `drago`.
 
 ### Contenuti della prima versione
 
+> I valori di oggi sono in [combattimento.md](combattimento.md), "Valori di
+> partenza". Quelli qui sotto sono della prima versione.
+
 I valori sono un punto di partenza da bilanciare giocando. L'obiettivo è uno
 scontro con il drago di 2-4 minuti. In una simulazione che lancia ogni spell
 appena è pronta e non sbaglia mai, il drago cade in 135 secondi con l'arco, 152
@@ -676,7 +704,17 @@ Tempo di lancio:
 *   **0,35:** le altre.
 
 Un nuovo ordine di movimento annulla il lancio senza avviare la ricarica. Uno
-stun lo interrompe e avvia la ricarica.
+stun lo interrompe, avvia la ricarica e fa pagare la mana.
+
+Costo in mana:
+
+*   **0:** le quattro spell Q.
+*   **10:** Scatto.
+*   **15:** Colpo stordente, Pioggia di frecce e Scaglie.
+*   **20:** Cura, Purificazione, Grido di guerra, Pelle di pietra e Campo di gelo.
+*   **25:** Rigenerazione.
+*   **35:** Turbine e Freccia perforante.
+*   **40:** Cerchio sacro e Soffio di fuoco.
 
 **Personaggi**
 
@@ -706,10 +744,13 @@ sono le stesse definizioni usate dalla Lancia del drago.
 | Stivali di cuoio / di piastre | vita +30, velocità +10% / vita +100 | inizio / nemici |
 | Spada, Arco, Bastone sacro | nessuna | inventario iniziale, spada equipaggiata |
 | Lancia del drago | potenza +25% | cassa |
+| Cavallo | in sella: velocità +70%, vita 300 | inizio |
+| Lupo di brina | in sella: velocità +100%, vita 150 | nemici |
+| Cucciolo di Vharok | in sella: velocità +50%, vita 500, tre spell | cassa |
 
-Ogni nemico piccolo lascia un pezzo di piastre casuale nel 15% dei casi. La cassa
-contiene sempre la Lancia del drago e due pezzi casuali tra i sei di cuoio e di
-piastre.
+Ogni nemico piccolo lascia un pezzo di piastre casuale nel 15% dei casi e, a parte,
+il lupo nell'1%. La cassa contiene sempre la Lancia del drago e due pezzi casuali
+tra i sei di cuoio e di piastre. Nel 10% dei casi c'è anche il cucciolo.
 
 ### Ordine di lavoro
 
@@ -807,7 +848,7 @@ Tutti i file sono da creare.
 | `src/settings.rs` | Scelte di chi gioca, lette e salvate in un file di testo | Restano tra una partita e l'altra |
 | `src/audio.rs` | Quale suono parte a ogni evento, volume, musica | I suoni non toccano le regole |
 | `src/render/mod.rs` | Telecamera con ingrandimento intero, scossa, moduli grafici | Pixel tutti della stessa dimensione |
-| `src/render/atlas.rs` | Carica le quattro immagini, tenendo solo la copia per la scheda grafica | Limita la RAM |
+| `src/render/atlas.rs` | Carica le cinque immagini, tenendo solo la copia per la scheda grafica | Limita la RAM |
 | `src/render/frames.rs` | Posizione di ogni fotogramma. Generato da `tools/atlas` | Evita una libreria per leggere file di dati |
 | `src/render/sprites.rs` | Animazioni, specchiatura, arma visibile, barre della vita | Aspetto dei personaggi |
 | `src/render/ground.rs` | Terreno, vegetazione, alberi semitrasparenti davanti al giocatore | Aspetto della mappa |
@@ -857,7 +898,7 @@ Tutti i file sono da creare.
 | `tests/inventory.rs` | Trascinamento non valido, inventario pieno, ricarica conservata al cambio | Evita oggetti persi o duplicati |
 | `tests/dragon.rs` | Cassa chiusa con il drago vivo, avviso a 55 secondi, ricomparsa a 60, vita piena se il giocatore muore o esce | CUJ 2 e CUJ 4 |
 | `tests/interface.rs` | Play, camminata, mira, trascinamento, scelta della spell e cassa, con eventi di mouse e tastiera | Prova l'intero gioco, disegno compreso, senza finestra |
-| `examples/snapshot.rs` | Foto di 26 scene preparate | Controllare l'aspetto dopo una modifica |
+| `examples/snapshot.rs` | Foto di 28 scene preparate | Controllare l'aspetto dopo una modifica |
 | `examples/trailer.rs` | Video di sette scene, giocate con mouse e tastiera simulati | Mostrare il gioco, e rifare il video dopo una modifica |
 | `examples/benchmark.rs` | Fotogrammi al secondo e RAM nel caso peggiore | Verifica dei limiti misurabili |
 
@@ -865,10 +906,10 @@ Tutti i file sono da creare.
 
 *   **Compilazione:** `cargo build --features dev` per lo sviluppo,
     `cargo build --release` per la versione finale.
-*   **Test:** `cargo test --features dev`. Non aprono finestre. Tutti usano solo
-    le regole di gioco, tranne quello dell'interfaccia.
+*   **Test:** `cargo test --workspace --features dev`. Non aprono finestre. Tutti
+    usano solo le regole di gioco, tranne quello dell'interfaccia.
 *   **Controlli del codice:** `cargo fmt --check` e
-    `cargo clippy --all-targets --features dev -- -D warnings`.
+    `cargo clippy --workspace --all-targets --features dev -- -D warnings`.
 *   **Prova manuale:** i quattro CUJ, giocati per intero a ogni fase che li
     riguarda.
 *   **RAM:** lettura con `footprint` sulla versione finale, dopo aver attraversato

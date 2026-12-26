@@ -6,7 +6,7 @@
 //! registrations are here.
 //!
 //! Clocks such as cooldowns are sent only when they start: each computer lets
-//! them run on its own.
+//! them run on its own. Mana, which comes back all the time, does the same.
 
 use bevy::{prelude::*, time::common_conditions::on_timer};
 use bevy_replicon::{prelude::*, server::increment_tick};
@@ -15,15 +15,19 @@ use std::time::Duration;
 
 use crate::{
     actors::{
-        ActorKind, Facing, Faction, Player, Position, Speed,
+        ActorKind, Facing, Faction, Player, Position,
         dragon::{Dragon, DragonState},
         player::{Order, PlayerCommand, Respawning},
     },
     battle::{self, Battle, Queued, Standings, Team},
     combat::{
-        cast::{self, ActiveSpell, Casting, CombatEvent, Cooldowns},
-        damage::{Dead, Health, Power, Shielded},
-        fight::InCombat,
+        cast::{self, ActiveSpell, Casting, Channeling, CombatEvent, Cooldowns, Standing},
+        crowd::Focused,
+        damage::{Dead, Health, Shielded},
+        fight::{self, InCombat},
+        mana::{self, Mana},
+        shove::Shove,
+        stats::Sheet,
         status::{self, Statuses},
     },
     config::STEPS_PER_UPDATE,
@@ -32,14 +36,16 @@ use crate::{
         drops::GroundItem,
         inventory::{Held, Inventory},
     },
+    mounts::{self, Calling, Near, Parked, Riding},
     social::{self, ChatLine, Companions, Invitation, Party, Roster, SocialCommand},
     state::AppState,
     world::grid::chunk_of,
 };
 
 /// Tells this game from any other program that knocks on the same port. What is
-/// sent is compared separately, and refused if client and server differ.
-pub const PROTOCOL: u64 = 0x0D2A_7001;
+/// sent is compared separately, and refused if client and server differ. The
+/// map is not: whoever changes it must change this number too.
+pub const PROTOCOL: u64 = 0x0D2A_7002;
 
 /// Chunks around a player whose content is sent to them. One more than those
 /// that are drawn, so that things exist before they enter the screen.
@@ -54,10 +60,11 @@ pub struct Online;
 #[component(immutable)]
 pub struct Controller(pub Option<ClientId>);
 
-/// Bag, equipment, cooldowns and orders of a player are nobody else's business.
+/// Bag, equipment, values, cooldowns and orders of a player are nobody else's
+/// business, and neither is the wait for an animal.
 impl VisibilityFilter for Controller {
     type ClientComponent = AuthorizedClient;
-    type Scope = (Inventory, Cooldowns, Power, Speed, Order);
+    type Scope = (Inventory, Sheet, Cooldowns, Order, Calling, Near);
 
     fn is_visible(&self, client: Entity, _: Option<&Self::ClientComponent>) -> bool {
         self.0 == Some(ClientId::Client(client))
@@ -120,8 +127,13 @@ impl Plugin for NetPlugin {
             .replicate::<Position>()
             .replicate::<Facing>()
             .replicate::<Health>()
+            .replicate::<Mana>()
             .replicate::<Statuses>()
             .replicate::<Casting>()
+            .replicate::<Channeling>()
+            .replicate::<Standing>()
+            .replicate::<Shove>()
+            .replicate::<Focused>()
             .replicate::<Dead>()
             .replicate::<Shielded>()
             .replicate::<Respawning>()
@@ -130,9 +142,12 @@ impl Plugin for NetPlugin {
             .replicate::<Inventory>()
             .replicate::<Order>()
             .replicate_filtered::<Cooldowns, With<Player>>()
-            .replicate_filtered::<Power, With<Player>>()
-            .replicate_filtered::<Speed, With<Player>>()
+            .replicate_filtered::<Sheet, With<Player>>()
             .replicate::<InCombat>()
+            .replicate::<Riding>()
+            .replicate::<Calling>()
+            .replicate::<Near>()
+            .replicate_once::<Parked>()
             .replicate::<Party>()
             .replicate::<Team>()
             .replicate::<Queued>()
@@ -177,8 +192,11 @@ impl Plugin for NetPlugin {
                     hear_arena,
                     social::hear_people,
                     battle::hear_battle,
-                    status::tick_statuses,
+                    status::follow_statuses,
                     cast::tick_cooldowns,
+                    mana::recover_mana,
+                    fight::follow_fights,
+                    mounts::follow_calls,
                     cast::follow_casts,
                     cast::follow_spells,
                     follow_clocks,
@@ -244,13 +262,23 @@ fn tell_events(
         // see everything the event talks about.
         let (first, second) = match *event {
             CombatEvent::Step { caster, at, .. } => (Some(chunk_of(at)), chunk_of_unit(caster)),
-            CombatEvent::Damaged { source, target, .. } => {
-                (chunk_of_unit(target), chunk_of_unit(source))
-            }
+            CombatEvent::Burst { caster, at, .. } => (Some(chunk_of(at)), chunk_of_unit(caster)),
+            CombatEvent::Attacked { source, target }
+            | CombatEvent::Damaged {
+                source: Some(source),
+                target,
+                ..
+            } => (chunk_of_unit(target), chunk_of_unit(source)),
             CombatEvent::Released { caster: unit, .. }
+            | CombatEvent::Interrupted { caster: unit, .. }
+            | CombatEvent::Damaged { target: unit, .. }
+            | CombatEvent::Absorbed { target: unit, .. }
             | CombatEvent::Healed { target: unit, .. }
+            | CombatEvent::Restored { target: unit, .. }
+            | CombatEvent::Shoved { target: unit }
             | CombatEvent::StatusApplied { target: unit, .. }
-            | CombatEvent::Cleansed { target: unit } => {
+            | CombatEvent::Cleansed { target: unit }
+            | CombatEvent::Purged { target: unit } => {
                 let chunk = chunk_of_unit(unit);
                 (chunk, chunk)
             }

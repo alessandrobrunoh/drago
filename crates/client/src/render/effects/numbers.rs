@@ -8,12 +8,19 @@ use super::{
 };
 use crate::{
     actors::ActorKind,
-    combat::{cast::CombatEvent, definition::Look, spells::SpellId},
+    combat::{
+        cast::CombatEvent,
+        definition::{Look, School},
+        effects::Cause,
+        projectile,
+        spells::SpellId,
+    },
+    mounts::Riding,
     online::LocalPlayer,
     render::{Drawn, Shake, Zoom, sprites::height},
     settings::Settings,
     state::AppState,
-    world::iso::{LAYER_LABEL, to_screen},
+    world::iso::LAYER_LABEL,
 };
 
 pub(super) fn show_numbers(
@@ -22,89 +29,171 @@ pub(super) fn show_numbers(
     settings: Res<Settings>,
     mut events: MessageReader<CombatEvent>,
     mut shake: ResMut<Shake>,
-    characters: Query<(&Drawn, &ActorKind, Has<LocalPlayer>)>,
+    characters: Query<(&Drawn, &ActorKind, Has<LocalPlayer>, Has<Riding>)>,
+    mut visible: Query<(&mut FloatingText, Entity, &Children)>,
+    mut labels: Query<&mut Text2d>,
 ) {
-    const HURT: Color = Color::srgb(1.0, 0.36, 0.32);
-    const DEALT: Color = Color::srgb(1.0, 0.95, 0.82);
-    const GREAT: Color = Color::srgb(1.0, 0.78, 0.25);
+    const PHYSICAL: Color = Color::srgb(1.0, 0.74, 0.38);
+    const MAGIC: Color = Color::srgb(0.9, 0.53, 1.0);
     const HEALED: Color = Color::srgb(0.5, 0.95, 0.45);
-    const BUFF: Color = Color::srgb(0.55, 0.85, 1.0);
-    const DEBUFF: Color = Color::srgb(0.85, 0.55, 1.0);
+    const MANA: Color = Color::srgb(0.35, 0.75, 1.0);
 
+    let mut count = visible.iter().len();
+    let mut totals = Vec::<(Entity, Color, f32, f32)>::new();
     for event in events.read() {
-        let (target, text, color, size) = match *event {
-            CombatEvent::Damaged { target, amount, .. } => {
-                let is_great = amount >= 120.0;
-                let color = match characters.get(target) {
-                    Ok((_, _, true)) => HURT,
-                    _ if is_great => GREAT,
-                    _ => DEALT,
-                };
-                let size = if is_great { 13.0 } else { 9.0 };
-                (target, format!("{amount:.0}"), color, size)
-            }
-            CombatEvent::Healed { target, amount } => {
-                (target, format!("+{amount:.0}"), HEALED, 9.0)
-            }
-            CombatEvent::StatusApplied { target, status } => {
-                let color = if status.is_debuff { DEBUFF } else { BUFF };
-                (target, status.name.to_owned(), color, 8.0)
-            }
-            CombatEvent::Cleansed { target } => (target, "Purificato".to_owned(), BUFF, 8.0),
-            CombatEvent::Released { .. } | CombatEvent::Step { .. } => continue,
+        let target = match *event {
+            CombatEvent::Damaged { target, .. }
+            | CombatEvent::Healed { target, .. }
+            | CombatEvent::Absorbed { target, .. }
+            | CombatEvent::Restored { target, .. }
+            | CombatEvent::Shoved { target }
+            | CombatEvent::Cleansed { target }
+            | CombatEvent::Purged { target }
+            | CombatEvent::Interrupted { caster: target, .. } => target,
+            // Status icons and the spell and attack systems cover these events.
+            CombatEvent::Released { .. }
+            | CombatEvent::Step { .. }
+            | CombatEvent::Attacked { .. }
+            | CombatEvent::StatusApplied { .. }
+            | CombatEvent::Burst { .. } => continue,
         };
-        let Ok((drawn, kind, is_me)) = characters.get(target) else {
+        let Ok((drawn, kind, is_me, is_riding)) = characters.get(target) else {
             continue;
         };
-        let feet = to_screen(drawn.0);
+        let feet = stage.map.to_screen(drawn.0);
         let mut delay = 0.0;
-        match *event {
-            CombatEvent::Healed { .. } => stage.rise(Look::Light, feet, 6),
+        let place = feet + Vec2::new(0.0, height(*kind, is_riding) * 0.45);
+        let (amount, color) = match *event {
+            CombatEvent::Healed { amount, .. } => {
+                stage.rise(Look::Light, feet, 3);
+                (amount, HEALED)
+            }
+            CombatEvent::Restored { amount, .. } => {
+                stage.rise(Look::Frost, feet, 4);
+                (amount, MANA)
+            }
+            CombatEvent::Absorbed { amount, .. } => {
+                stage.hit(Look::Frost, place, 0.0);
+                (amount, Color::WHITE)
+            }
+            CombatEvent::Shoved { .. } => {
+                stage.burst(Look::Stone, feet, 5, 45.0);
+                continue;
+            }
+            CombatEvent::Interrupted { .. } => {
+                stage.hit(Look::Dark, place, 0.0);
+                stage.burst(Look::Rage, place, 9, 70.0);
+                continue;
+            }
+            CombatEvent::Cleansed { .. } | CombatEvent::Purged { .. } => {
+                let look = if matches!(event, CombatEvent::Purged { .. }) {
+                    Look::Dark
+                } else {
+                    Look::Light
+                };
+                stage.rise(look, feet, 8);
+                continue;
+            }
             CombatEvent::Damaged {
                 source,
-                spell,
+                cause,
+                school,
                 amount,
                 ..
             } => {
-                let from = characters
-                    .get(source)
-                    .map_or(feet, |(drawn, ..)| to_screen(drawn.0));
-                delay = flight_time(spell, from, feet);
-                // Arrows and orbs show their own blow when they arrive.
-                if delay == 0.0 {
-                    let place = feet + Vec2::new(0.0, height(*kind) * 0.45);
-                    // After the trail of the blade, not on top of it.
-                    let is_swing = matches!(spell, SpellId::Slash | SpellId::Claw);
-                    let wait = if is_swing { 0.1 } else { 0.0 };
-                    stage.hit(spell.def().look, place, wait);
+                let from = source
+                    .and_then(|entity| characters.get(entity).ok())
+                    .map_or(feet, |(drawn, ..)| stage.map.to_screen(drawn.0));
+                match cause {
+                    Cause::Spell(spell) => {
+                        delay = flight_time(spell, from, feet);
+                        if delay == 0.0 && projectile::flight(spell.def()).is_none() {
+                            let swing =
+                                matches!(spell, SpellId::Slash | SpellId::Claw | SpellId::CubClaw);
+                            stage.hit(spell.def().look, place, if swing { 0.1 } else { 0.0 });
+                        }
+                    }
+                    Cause::Status(_) => {
+                        let look = if school == School::Magic {
+                            Look::Fire
+                        } else {
+                            Look::Rage
+                        };
+                        stage.rise(look, feet, 3);
+                    }
+                    Cause::Reflection => stage.hit(Look::Stone, place, 0.0),
+                    Cause::Attack => {}
                 }
                 if is_me {
                     shake.push((feet - from).normalize_or_zero() * 2.5);
                     shake.add((amount / 250.0).clamp(0.25, 0.7));
                 }
+                let color = match school {
+                    School::Physical => PHYSICAL,
+                    School::Magic => MAGIC,
+                };
+                (amount, color)
             }
-            _ => {}
-        }
-        // Names of statuses stay above the numbers.
-        let is_name = matches!(
-            event,
-            CombatEvent::StatusApplied { .. } | CombatEvent::Cleansed { .. }
-        );
-        if !settings.shows_numbers && !is_name {
+            _ => continue,
+        };
+        if !settings.shows_numbers {
             continue;
         }
-        let rise = if is_name { 14.0 } else { 0.0 };
-        let shift = Vec2::new(stage.between(-9.0, 9.0), rise + stage.between(0.0, 6.0));
-        let at = feet + Vec2::new(0.0, height(*kind) * 0.85) + shift;
-        let drift = if is_name {
+        if let Some(total) = totals.iter_mut().find(|t| t.0 == target && t.1 == color) {
+            total.2 += amount;
+        } else {
+            totals.push((target, color, amount, delay));
+        }
+    }
+
+    for (target, color, amount, delay) in totals {
+        let gain = color == HEALED || color == MANA;
+        let prefix = if gain { "+" } else { "" };
+        if let Some((mut text, entity, children)) = visible
+            .iter_mut()
+            .find(|(t, ..)| t.target == target && t.tint == color && t.age < 0.28)
+        {
+            text.amount += amount;
+            for id in std::iter::once(entity).chain(children.into_iter().copied()) {
+                if let Ok(mut label) = labels.get_mut(id) {
+                    label.0 = format!("{prefix}{:.0}", text.amount);
+                }
+            }
+            continue;
+        }
+        if count >= 80 {
+            continue;
+        }
+        count += 1;
+        let Ok((drawn, kind, _, is_riding)) = characters.get(target) else {
+            continue;
+        };
+        let text = format!("{prefix}{amount:.0}");
+        let size = if amount >= 120.0 { 13.0 } else { 9.0 };
+        let x = if color == MAGIC || color == MANA {
+            12.0
+        } else if color == Color::WHITE {
             0.0
         } else {
-            stage.between(-12.0, 12.0)
+            -12.0
         };
+        let y = if gain {
+            18.0
+        } else if color == Color::WHITE {
+            9.0
+        } else {
+            0.0
+        };
+        let rise = height(*kind, is_riding) * 0.85 + y;
+        let at = stage.map.to_screen(drawn.0) + Vec2::new(x, rise);
+        let drift = stage.between(-9.0, 9.0);
         let font = stage.atlas.font(size / zoom.scale);
         let shadow = stage.atlas.text_shadow(text.clone(), size, zoom.scale);
         stage.commands.spawn((
             FloatingText {
+                target,
+                amount,
+                tint: color,
                 at,
                 age: -delay,
                 drift,

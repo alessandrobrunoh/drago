@@ -227,7 +227,7 @@ fn players_fight_each_other() {
     // Who dies comes back at the start with the same items.
     game.place(guest, START + Vec2::Y * 2.0);
     game.set_health(guest, 1.0);
-    game.cast(host, SpellId::Whirlwind, START, None);
+    game.cast(host, SpellId::Earthquake, START, None);
     game.seconds(1.0);
     assert!(game.has::<Dead>(guest));
     game.place(host, START + Vec2::X * 20.0);
@@ -246,15 +246,16 @@ fn healing_is_only_for_oneself() {
     for player in [host, guest] {
         game.set_health(player, 500.0);
         // In peace health would come back by itself.
-        game.set(player, InCombat);
+        game.set(player, InCombat::default());
     }
-    game.cast(host, SpellId::Heal, START, Some(guest));
+    game.cast(host, SpellId::HolyTouch, START, Some(guest));
     game.seconds(1.0);
     assert_eq!(game.health(guest), 500.0);
 
     game.cast(host, SpellId::HolyCircle, START, None);
     game.seconds(6.0);
-    assert!(game.health(host) > 500.0 && game.health(guest) < 500.0);
+    assert!(game.health(host) > 500.0);
+    assert_eq!(game.health(guest), 500.0);
 }
 
 fn invite(game: &mut Game, host: Entity, id: u64) {
@@ -289,9 +290,9 @@ fn a_party_helps_and_does_not_hurt() {
 
     for player in [friend, stranger] {
         game.set_health(player, 500.0);
-        game.set(player, InCombat);
+        game.set(player, InCombat::default());
     }
-    game.cast(host, SpellId::Whirlwind, START, None);
+    game.cast(host, SpellId::Earthquake, START, None);
     game.seconds(1.0);
     assert_eq!(game.health(friend), 500.0);
     let wounded = game.health(stranger);
@@ -305,7 +306,8 @@ fn a_party_helps_and_does_not_hurt() {
 
     game.cast(host, SpellId::HolyCircle, START, None);
     game.seconds(3.0);
-    assert!(game.health(friend) > 500.0 && game.health(stranger) < wounded);
+    assert!(game.health(friend) > 500.0);
+    assert_eq!(game.health(stranger), wounded);
 }
 
 #[test]
@@ -402,7 +404,7 @@ fn impossible_orders_are_ignored() {
     game.command(PlayerCommand::KeepMoving(Vec2::splat(f32::NEG_INFINITY)));
     game.command(PlayerCommand::Attack(gone));
     game.command(PlayerCommand::Attack(player));
-    game.command(cast(SpellId::Slash, Vec2::splat(f32::INFINITY)));
+    game.command(cast(SpellId::Cleave, Vec2::splat(f32::INFINITY)));
     // The sword does not give this spell.
     game.command(cast(SpellId::FireBreath, START + Vec2::X));
     game.command(PlayerCommand::MoveItem {
@@ -415,7 +417,7 @@ fn impossible_orders_are_ignored() {
     });
     game.command(PlayerCommand::ChooseSpell {
         place: Place::Bag(usize::MAX),
-        choice: usize::MAX,
+        spell: SpellId::FireBreath,
     });
     game.command(PlayerCommand::PickUp(player));
     game.seconds(0.5);
@@ -423,7 +425,7 @@ fn impossible_orders_are_ignored() {
     assert_eq!(game.get::<Order>(player), Order::None);
     assert!(!game.has::<Casting>(player));
     let cooldowns = game.get::<Cooldowns>(player);
-    assert!(cooldowns.is_ready(SpellId::Slash) && cooldowns.is_ready(SpellId::FireBreath));
+    assert!(cooldowns.is_ready(SpellId::Cleave) && cooldowns.is_ready(SpellId::FireBreath));
     assert_eq!(game.weapon(player), Some(ItemId::Sword));
 }
 

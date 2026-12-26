@@ -5,30 +5,31 @@ use std::f32::consts::{FRAC_PI_4, PI, TAU};
 use bevy::{prelude::*, sprite::Anchor};
 
 use super::{
-    Footstep,
-    clips::{STRIKE_FRAME, STRIKE_HOLD, clips, strike},
-    frame_of, view,
+    Footstep, IDLE_FRAME,
+    clips::{Body, MOUNT_VIEW, STRIKE_FRAME, STRIKE_HOLD, attack, clips, strike},
+    frame_of, sector, view,
 };
 use crate::{
-    actors::{ActorKind, Facing},
+    actors::{ActorKind, Facing, Position},
     combat::{
-        cast::{Casting, CombatEvent},
+        cast::{Casting, Channeling, CombatEvent},
         damage::{Dead, Shielded},
-        definition::Look,
+        definition::{Look, Motion},
+        effects::Cause,
+        shove::Shove,
         spells::SpellId,
     },
     input::Pointer,
+    items::inventory::Held,
+    mounts::Riding,
     online::LocalPlayer,
     render::{
-        Drawn, Focus, Zoom,
-        atlas::{set_color, set_frame},
-        effects::flight_time,
+        Drawn, Focus, Glide, Zoom,
+        atlas::{Atlas, Sheet, set_color, set_frame, set_sheet},
         frames,
     },
-    world::iso::{depth, to_screen},
+    world::{grid::Map, iso::to_screen},
 };
-
-const IDLE_FRAME: f32 = 0.17;
 
 /// How long a blow shows on whoever takes it.
 const FLASH: f32 = 0.08;
@@ -41,16 +42,6 @@ const HIT_STOP: f32 = 0.05;
 /// Turning speed, in radians per second.
 const TURN: f32 = 18.0;
 
-/// Turns per second of a whirlwind.
-const SPIN: f32 = 2.5;
-
-/// A blow that will be seen when its arrow arrives.
-#[derive(Clone, Copy, Debug)]
-struct Blow {
-    delay: f32,
-    push: Vec2,
-}
-
 /// What the drawing remembers about a character.
 #[derive(Component, Debug)]
 pub struct Visual {
@@ -58,6 +49,7 @@ pub struct Visual {
     heading: f32,
     pub(super) sector: usize,
     pub(super) frame: usize,
+    body: Body,
     /// Steps walked, as a part of the cycle.
     walked: f32,
     last: Vec2,
@@ -65,7 +57,8 @@ pub struct Visual {
     clock: f32,
     /// Last spell released and the time since then.
     strike: Option<(SpellId, f32)>,
-    blow: Option<Blow>,
+    attack: Option<(Look, f32)>,
+    displaced: bool,
     flash: f32,
     hurt: f32,
     freeze: f32,
@@ -75,45 +68,88 @@ pub struct Visual {
 }
 
 pub(super) fn read_events(
+    map: Res<Map>,
     mut events: MessageReader<CombatEvent>,
     mut characters: Query<(&mut Visual, &Drawn, &ActorKind)>,
+    mut positions: Query<(&Position, &mut Glide)>,
+    weapons: Query<(Option<&Held>, Option<&Riding>)>,
 ) {
     for event in events.read() {
         match *event {
             CombatEvent::Released { caster, spell } => {
                 if let Ok((mut visual, _, kind)) = characters.get_mut(caster) {
+                    if matches!(spell.def().motion, Some(Motion::Blink { .. }))
+                        && let Ok((position, mut glide)) = positions.get_mut(caster)
+                    {
+                        *glide = Glide::still(position.0);
+                        visual.last = position.0;
+                        visual.push = Vec2::ZERO;
+                    }
+                    visual.attack = None;
                     visual.strike = Some((spell, 0.0));
                     // A small lunge gives weight to blows with a weapon.
                     let is_close = spell.def().look == Look::Slash;
-                    if is_close && *kind != ActorKind::Dragon && spell != SpellId::Whirlwind {
+                    if is_close && *kind != ActorKind::Dragon && spell.def().motion.is_none() {
                         let way = to_screen(Vec2::from_angle(visual.heading));
                         visual.push = way.normalize_or_zero() * 4.0;
                     }
                 }
             }
+            CombatEvent::Interrupted { caster, .. } => {
+                if let Ok((mut visual, _, _)) = characters.get_mut(caster) {
+                    visual.strike = None;
+                }
+            }
+            CombatEvent::Attacked { source, .. } => {
+                if let Ok((mut visual, _, kind)) = characters.get_mut(source) {
+                    let (held, riding) = weapons.get(source).unwrap_or_default();
+                    let look = super::attack_of(*kind, held, riding)
+                        .map_or(Look::Slash, |attack| attack.look);
+                    visual.strike = None;
+                    visual.attack = Some((look, 0.0));
+                }
+            }
             CombatEvent::Damaged {
                 source,
-                spell,
+                cause,
                 target,
                 ..
             } => {
-                let Ok((mut attacker, from, _)) = characters.get_mut(source) else {
-                    continue;
-                };
-                let from = to_screen(from.0);
-                if spell.def().look == Look::Slash {
-                    attacker.freeze = HIT_STOP;
-                }
+                let from = source.and_then(|source| {
+                    let (mut attacker, from, _) = characters.get_mut(source).ok()?;
+                    let close = match cause {
+                        Cause::Spell(id) => id.def().look == Look::Slash,
+                        Cause::Attack => matches!(attacker.attack, Some((Look::Slash, _))),
+                        _ => false,
+                    };
+                    if close {
+                        attacker.freeze = HIT_STOP;
+                    }
+                    Some(map.to_screen(from.0))
+                });
                 if let Ok((mut visual, at, kind)) = characters.get_mut(target) {
-                    let to = to_screen(at.0);
+                    let to = map.to_screen(at.0);
                     let force = if *kind == ActorKind::Dragon { 1.0 } else { 4.0 };
-                    visual.blow = Some(Blow {
-                        delay: flight_time(spell, from, to),
-                        push: (to - from).normalize_or_zero() * force,
-                    });
+                    visual.push = (to - from.unwrap_or(to)).normalize_or_zero() * force;
+                    visual.flash = FLASH;
+                    visual.hurt = HURT;
+                    visual.freeze = HIT_STOP;
                 }
             }
             _ => {}
+        }
+    }
+}
+
+/// Fast shoves can cross the teleport threshold between server updates.
+pub(super) fn glide_shoves(
+    mut characters: Query<(&Position, &Drawn, &mut Glide, &Visual, Has<Shove>)>,
+) {
+    for (position, drawn, mut glide, visual, shoved) in &mut characters {
+        if (shoved || visual.displaced) && glide.to != position.0 {
+            glide.from = drawn.0;
+            glide.to = position.0;
+            glide.age = 0.0;
         }
     }
 }
@@ -131,16 +167,19 @@ type Animated<'w, 's> = Query<
         &'static mut Anchor,
         &'static mut Transform,
         Option<&'static Casting>,
+        Option<&'static Channeling>,
+        Option<&'static Shove>,
         Has<Dead>,
         Has<Shielded>,
+        Option<&'static Riding>,
         Has<LocalPlayer>,
     ),
 >;
 
 pub(super) fn animate(
     time: Res<Time>,
-    zoom: Res<Zoom>,
-    focus: Res<Focus>,
+    (atlas, map): (Res<Atlas>, Res<Map>),
+    (zoom, focus): (Res<Zoom>, Res<Focus>),
     pointer: Res<Pointer>,
     mut characters: Animated,
     mut footsteps: MessageWriter<Footstep>,
@@ -156,31 +195,62 @@ pub(super) fn animate(
         mut anchor,
         mut transform,
         casting,
+        channel,
+        shove,
         dead,
         shielded,
+        riding,
         is_me,
     ) in &mut characters
     {
+        let displaced = shove.is_some() || visual.displaced;
+        visual.displaced = shove.is_some();
+        if displaced {
+            visual.last = drawn.0;
+            visual.since_step = 1.0;
+            visual.push = Vec2::ZERO;
+        }
+        if shove.is_some_and(Shove::is_forced) {
+            visual.attack = None;
+            visual.strike = None;
+            visual.hurt = HURT;
+        }
+        if let Some(channel) = channel {
+            visual.strike = Some((channel.spell, channel.elapsed));
+        } else if visual
+            .strike
+            .is_some_and(|(id, _)| id.def().is_channelled())
+        {
+            visual.strike = None;
+        }
         let old_step = (visual.walked * 2.0) as usize;
-        visual.frame = visual.advance(*kind, drawn.0, casting, dead, seconds);
+        let mounted = riding.and_then(|riding| frames::mount(riding.animal));
+        let body = Body::of(*kind, mounted.is_some());
+        visual.frame = visual.advance(body, drawn.0, casting, dead, seconds);
         visual.turn(facing.0, seconds);
-        if (visual.walked * 2.0) as usize != old_step && !dead {
+        if (visual.walked * 2.0) as usize != old_step && !dead && !displaced {
             footsteps.write(Footstep {
                 at: drawn.0,
                 kind: *kind,
+                animal: riding.map(|riding| riding.animal),
             });
         }
 
-        let at = to_screen(drawn.0) + visual.push;
+        let at = map.to_screen(drawn.0) + visual.push;
         let place = if is_me {
             // Measured from the camera, or the two roundings would make it tremble.
             zoom.fit(at - focus.exact) + focus.fitted
         } else {
             zoom.fit(at)
         };
-        transform.translation = place.extend(depth(drawn.0));
+        transform.translation = place.extend(map.depth(drawn.0));
         let (view, flip_x) = view(visual.sector);
-        let frame = frame_of(*kind, view, visual.frame);
+        let (sheet, frame) = match (mounted, *kind) {
+            (Some(strip), _) => (Sheet::Mounts, &strip[view * MOUNT_VIEW + visual.frame]),
+            (None, ActorKind::Dragon) => (Sheet::Dragon, frame_of(*kind, view, visual.frame)),
+            (None, _) => (Sheet::Characters, frame_of(*kind, view, visual.frame)),
+        };
+        set_sheet(&mut sprite, &atlas, sheet);
         set_frame(&mut sprite, &mut anchor, frame, flip_x);
 
         // A blow lights the whole sprite up for an instant.
@@ -192,7 +262,7 @@ pub(super) fn animate(
             1.0
         };
         let shade = if shielded { 0.78 } else { 1.0 };
-        let fade = (visual.since_death - clips(*kind).death_time - 0.05).max(0.0) * 4.0;
+        let fade = (visual.since_death - clips(body).death_time - 0.05).max(0.0) * 4.0;
         let alpha = if *kind == ActorKind::Player {
             1.0
         } else {
@@ -209,14 +279,16 @@ impl Visual {
         let heading = facing.to_angle();
         Self {
             heading,
-            sector: (heading / FRAC_PI_4).round().rem_euclid(8.0) as usize,
+            sector: sector(heading),
             frame: 0,
+            body: Body::OnFoot,
             walked: 0.0,
             last: at,
             since_step: 1.0,
             clock: 0.0,
             strike: None,
-            blow: None,
+            attack: None,
+            displaced: false,
             flash: 0.0,
             hurt: 0.0,
             freeze: 0.0,
@@ -225,14 +297,18 @@ impl Visual {
         }
     }
 
-    /// Mouth of the dragon, or tip of the spear, from the feet on the screen.
-    pub fn mouth(&self, kind: ActorKind) -> Vec2 {
-        if kind != ActorKind::Dragon {
-            let way = to_screen(Vec2::from_angle(self.heading));
-            return way.normalize_or_zero() * 14.0 + Vec2::new(0.0, 14.0);
-        }
+    /// Where fire comes out, from the feet on the screen: the mouth of the
+    /// dragon or of its cub, or the tip of the spear.
+    pub fn mouth(&self) -> Vec2 {
         let (view, flip_x) = view(self.sector);
-        let (x, y) = frames::DRAGON_MOUTH[view];
+        let (x, y) = match self.body {
+            Body::Dragon => frames::DRAGON_MOUTH[view],
+            Body::Rider => frames::CUB_MOUTH[view],
+            Body::OnFoot => {
+                let way = to_screen(Vec2::from_angle(self.heading));
+                return way.normalize_or_zero() * 14.0 + Vec2::new(0.0, 14.0);
+            }
+        };
         let x = f32::from(x);
         Vec2::new(if flip_x { -x } else { x }, y.into())
     }
@@ -240,7 +316,8 @@ impl Visual {
     /// Turns through the eight views instead of jumping to the new one.
     pub(super) fn turn(&mut self, facing: Vec2, seconds: f32) {
         if let Some((SpellId::Whirlwind, _)) = self.strike {
-            self.heading = (self.heading + SPIN * TAU * seconds).rem_euclid(TAU);
+            let spin = 3.0 / SpellId::Whirlwind.def().channel;
+            self.heading = (self.heading + spin * TAU * seconds).rem_euclid(TAU);
         } else {
             let away = turn_between(self.heading, facing.to_angle());
             self.heading += away.clamp(-TURN * seconds, TURN * seconds);
@@ -248,25 +325,33 @@ impl Visual {
         // Near the border between two views the character keeps the current one.
         let middle = self.sector as f32 * FRAC_PI_4;
         if turn_between(middle, self.heading).abs() > FRAC_PI_4 * 0.62 {
-            self.sector = (self.heading / FRAC_PI_4).round().rem_euclid(8.0) as usize;
+            self.sector = sector(self.heading);
         }
     }
 
     /// Moves the clocks forward and returns the frame to show.
     fn advance(
         &mut self,
-        kind: ActorKind,
+        body: Body,
         at: Vec2,
         casting: Option<&Casting>,
         dead: bool,
         seconds: f32,
     ) -> usize {
-        self.take_blow(seconds);
+        if self.body != body {
+            self.body = body;
+            // Their frames belong to the other body.
+            self.strike = None;
+            self.attack = None;
+        }
+        self.flash -= seconds;
+        self.hurt -= seconds;
+        self.push *= (-16.0 * seconds).exp();
         // The body stands still for the instant of the blow, the clocks with it.
         self.freeze -= seconds;
         let running = if self.freeze > 0.0 { 0.0 } else { seconds };
 
-        let clips = clips(kind);
+        let clips = clips(body);
         self.clock += running;
         let moved = at.distance(self.last);
         self.last = at;
@@ -284,6 +369,7 @@ impl Visual {
         if dead {
             self.since_death += seconds;
             self.strike = None;
+            self.attack = None;
             let part = (self.since_death / clips.death_time).min(0.999);
             return clips.death.start + (part * clips.death.len() as f32) as usize;
         }
@@ -292,19 +378,32 @@ impl Visual {
         let is_walking = self.since_step < 0.05;
         if let Some(casting) = casting {
             self.strike = None;
-            return strike(kind, casting.spell).frame(casting.spell, casting.elapsed);
+            self.attack = None;
+            return strike(body, casting.spell).frame(casting.spell, casting.elapsed);
+        }
+        if let Some((look, since)) = &mut self.attack {
+            *since += running;
+            if *since < STRIKE_HOLD {
+                return attack(body, *look).released(*since);
+            }
+            self.attack = None;
         }
         if let Some((spell, since)) = &mut self.strike {
+            if spell.def().is_channelled() {
+                return strike(body, *spell).released(*since);
+            }
             *since += running;
             let (spell, since) = (*spell, *since);
             let def = spell.def();
-            let hold = def.duration().max(STRIKE_HOLD);
+            let hold = match def.motion {
+                Some(Motion::Dash { time, .. }) => time,
+                _ if matches!(spell, SpellId::FireBreath | SpellId::Flame) => def.duration(),
+                _ => STRIKE_HOLD,
+            };
             // Walking away shows the steps, even if the spell goes on alone.
-            let is_left = is_walking
-                && spell != SpellId::Whirlwind
-                && (def.is_instant() || since > STRIKE_FRAME * 2.0);
+            let is_left = is_walking && (def.is_instant() || since > STRIKE_FRAME * 2.0);
             if since < hold && !is_left {
-                return strike(kind, spell).frame(spell, def.cast_time + since);
+                return strike(body, spell).released(since);
             }
             self.strike = None;
         }
@@ -316,22 +415,6 @@ impl Visual {
             clips.hurt.start + index.min(clips.hurt.len() - 1)
         } else {
             clips.idle.start + (self.clock / IDLE_FRAME) as usize % clips.idle.len()
-        }
-    }
-
-    fn take_blow(&mut self, seconds: f32) {
-        self.flash -= seconds;
-        self.hurt -= seconds;
-        self.push *= (-16.0 * seconds).exp();
-        if let Some(blow) = &mut self.blow {
-            blow.delay -= seconds;
-            if blow.delay <= 0.0 {
-                self.push = blow.push;
-                self.flash = FLASH;
-                self.hurt = HURT;
-                self.freeze = HIT_STOP;
-                self.blow = None;
-            }
         }
     }
 }
