@@ -20,7 +20,10 @@ use crate::{
         total_of,
         trade::{Goods, order_fee},
     },
-    ui::{EDGE, GOLD, MUTED, RED, SLOT, TEXT, gold_text, label, scroll, text_button},
+    ui::{
+        EDGE, GOLD, MUTED, RED, SLOT, TEXT, condition_line::condition_line, gold_text, label,
+        rarity_color::rarity_color, scroll, text_button,
+    },
 };
 
 /// Prices shown on each side. The others are too far from the best one.
@@ -463,10 +466,18 @@ impl View<'_> {
                     cell.spawn((
                         Node {
                             flex_grow: 1.0,
+                            flex_direction: FlexDirection::Column,
                             ..default()
                         },
-                        label(self.atlas, author(&item), 18.0, MUTED),
-                    ));
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|about| {
+                        if let Some(condition) = condition_line(&item) {
+                            let color = rarity_color(item.rarity);
+                            about.spawn(label(self.atlas, condition, 18.0, color));
+                        }
+                        about.spawn(label(self.atlas, author(&item), 18.0, MUTED));
+                    });
                     cell.spawn(label(self.atlas, gold_text(price.into()), 20.0, TEXT));
                 });
                 show_card(&mut cell, item);

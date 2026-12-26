@@ -7,7 +7,7 @@ use crate::{
     online::LocalPlayer,
     render::atlas::{Atlas, Sheet, rune_color, rune_icon},
     state::AppState,
-    ui::{EDGE, INK, shown},
+    ui::{EDGE, INK, RED, shown},
 };
 
 #[derive(Component)]
@@ -38,10 +38,10 @@ pub(super) fn update(
     player: Single<&Inventory, With<LocalPlayer>>,
     mut badges: Query<(&mut ImageNode, &mut BorderColor, &mut Visibility), With<RuneHud>>,
 ) {
-    let rune = player
-        .weapon_item()
-        .filter(|weapon| weapon.id.is_runic())
-        .and_then(|weapon| weapon.rune);
+    let weapon = player.weapon_item().filter(|weapon| weapon.id.is_runic());
+    let rune = weapon.and_then(|weapon| weapon.rune);
+    // A broken rune is still there, without colour.
+    let is_broken = weapon.is_some_and(|weapon| weapon.rune_broken);
     let Ok((mut image, mut border, mut visibility)) = badges.single_mut() else {
         return;
     };
@@ -51,6 +51,14 @@ pub(super) fn update(
         if image.rect != Some(rect) {
             image.rect = Some(rect);
         }
-        border.set_if_neq(BorderColor::all(rune_color(rune)));
+        let (tint, edge) = if is_broken {
+            (Color::srgb(0.35, 0.35, 0.35), RED)
+        } else {
+            (Color::WHITE, rune_color(rune))
+        };
+        if image.color != tint {
+            image.color = tint;
+        }
+        border.set_if_neq(BorderColor::all(edge));
     }
 }

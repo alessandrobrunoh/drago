@@ -6,10 +6,12 @@ use super::rune_name;
 use crate::{
     actors::player::PlayerCommand,
     combat::fight::InCombat,
+    input::Notice,
     items::{
         catalog::{ItemId, NpcId, Rune, Slot},
         chest::Chest,
         crafting::AtCrafter,
+        durability::RUNE_BREAKS,
         inventory::{Inventory, Place},
     },
     online::LocalPlayer,
@@ -68,6 +70,7 @@ pub(super) fn update_dialog(
     window: Res<InventoryWindow>,
     player: Single<(&Inventory, Has<InCombat>, Option<&AtCrafter>), With<LocalPlayer>>,
     mut dialog: ResMut<SocketDialog>,
+    mut notices: MessageWriter<Notice>,
 ) {
     if keys.just_pressed(KeyCode::Escape) && dialog.pending.is_some() {
         dialog.dismissed = dialog.pending.map(|plan| (plan.rune, plan.rune_id));
@@ -111,6 +114,14 @@ pub(super) fn update_dialog(
     let Some(mode) = socket_mode(item.id, item.rune, rune_item.id, at_oreste, in_combat) else {
         return;
     };
+    // The rules refuse it: say why instead of asking to confirm.
+    if item.durability < RUNE_BREAKS {
+        notices.write(Notice(
+            "Arma troppo consumata: riparala prima di metterci una runa",
+        ));
+        dialog.dismissed = Some((rune_place, rune_item.id));
+        return;
+    }
     dialog.pending = Some(SocketPlan {
         weapon,
         rune: rune_place,

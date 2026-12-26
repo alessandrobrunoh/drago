@@ -7,7 +7,10 @@ use crate::{
     config::ORDER_PLACES,
     items::{catalog::ItemId, inventory::Item},
     market::{MarketCommand, OwnOrder, book::Side},
-    ui::{EDGE, MUTED, SLOT, TEXT, gold_text, label, scroll},
+    ui::{
+        EDGE, MUTED, SLOT, TEXT, condition_line::condition_line, gold_text, label,
+        rarity_color::rarity_color, scroll,
+    },
 };
 
 /// The part of a line that shows the card. The card never covers it.
@@ -128,10 +131,20 @@ impl View<'_> {
             cell.spawn((
                 Node {
                     flex_grow: 1.0,
+                    flex_direction: FlexDirection::Column,
                     ..default()
                 },
-                label(self.atlas, text, 20.0, TEXT),
-            ));
+                Pickable::IGNORE,
+            ))
+            .with_children(|about| {
+                about.spawn(label(self.atlas, text, 20.0, TEXT));
+                if let Some(item) = item
+                    && let Some(condition) = condition_line(&item)
+                {
+                    let color = rarity_color(item.rarity);
+                    about.spawn(label(self.atlas, condition, 18.0, color));
+                }
+            });
             cell.spawn(label(self.atlas, note, 18.0, MUTED));
         });
         if let Some(item) = item {

@@ -2,12 +2,16 @@
 
 use bevy::prelude::*;
 
-use super::{BUFF, DEBUFF, EDGE, GOLD, INK, MUTED, SLOT, TEXT, label, panel};
+use super::{
+    BUFF, DEBUFF, EDGE, GOLD, INK, MUTED, RED, SLOT, TEXT, durability_bar::durability_color, label,
+    panel, rarity_color::rarity_color,
+};
 use crate::{
     combat::{spells::SpellId, stats::Stat},
     config::TOOL_FACTORS,
     items::{
         catalog::{ItemDef, ItemId, Rune, Slot, Source},
+        durability,
         inventory::{Item, SpellKey},
     },
     keys::{Action, KeyText},
@@ -79,13 +83,28 @@ pub fn draw(
             } else {
                 card.spawn(label(atlas, kind, 20.0, TEXT));
             }
+            if item.has_rarity() {
+                let rarity = item.rarity.name();
+                card.spawn(label(atlas, rarity, 20.0, rarity_color(item.rarity)));
+            }
+            if item.has_wear() {
+                let line = format!("Durabilità {}", durability::percent(item.durability));
+                card.spawn(label(atlas, line, 18.0, durability_color(item.durability)));
+            }
+            if item.rune_broken {
+                card.spawn(label(atlas, "Runa distrutta", 18.0, RED));
+            }
+            if item.is_spent() {
+                let line = "Inutilizzabile: va riparata";
+                card.spawn(label(atlas, line, 18.0, RED));
+            }
             if let Some(line) = tool_line(def).or_else(|| origin_line(def)) {
                 card.spawn(label(atlas, line, 18.0, TEXT));
             }
             if let Some(line) = needed_tool(def) {
                 card.spawn(label(atlas, line, 18.0, TEXT));
             }
-            if let Some(attack) = def.attack {
+            if let Some(attack) = item.attack() {
                 let attack = format!("Attacco automatico: {}", attack.describe());
                 card.spawn(label(atlas, attack, 18.0, TEXT));
             }
@@ -129,8 +148,10 @@ pub fn draw(
                     ..default()
                 })
                 .id();
+            // A broken rune gives the effects of no rune.
+            let rune = item.active_rune();
             let first_def = if first.is_runic() {
-                first.runic_def(item.rune)
+                first.runic_def(rune)
             } else {
                 first.def()
             };
@@ -170,7 +191,7 @@ pub fn draw(
                             for &spell in def.spells[group] {
                                 let chosen = item.spell(group) == Some(spell);
                                 spell_button(
-                                    row, atlas, spell, item.rune, chosen, preview, on_spell,
+                                    row, atlas, spell, rune, chosen, preview, on_spell,
                                 );
                             }
                         });
@@ -249,7 +270,7 @@ fn origin_line(def: &ItemDef) -> Option<String> {
 fn bonuses(item: Item) -> String {
     let mut parts = Vec::new();
     for stat in Stat::ALL {
-        let value = stat.of(&item.def().stats);
+        let value = stat.of(&item.stats());
         if value == 0.0 {
             continue;
         }

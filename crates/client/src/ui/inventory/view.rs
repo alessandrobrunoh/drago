@@ -21,8 +21,8 @@ use crate::{
     },
     render::atlas::{Atlas, Sheet, item_icon, rune_color, rune_icon},
     ui::{
-        EDGE, GOLD, ICON, INK, MUTED, SLOT, TEXT, gold_text, item_card, label, panel,
-        stats::StatsWindow, text_button,
+        EDGE, GOLD, ICON, INK, MUTED, RED, SLOT, TEXT, durability_bar::durability_bar, gold_text,
+        item_card, label, panel, rarity_frame::rarity_frame, stats::StatsWindow, text_button,
     },
 };
 
@@ -202,8 +202,9 @@ impl View<'_> {
 
     pub(super) fn slot(&self, parent: &mut ChildSpawnerCommands, place: Place) {
         let item = self.inventory.get(place, self.chest);
+        // Gold is the border of a Masterpiece.
         let border = if self.selected == Some(place) && item.is_some() {
-            GOLD
+            Color::WHITE
         } else {
             EDGE
         };
@@ -257,22 +258,42 @@ pub fn draw_item(slot: &mut EntityCommands, atlas: &Atlas, item: Item) {
         atlas.picture(Sheet::Effects, item_icon(item.id)),
         Pickable::IGNORE,
     ));
+    if item.has_rarity() {
+        rarity_frame(slot, item.rarity);
+    }
+    if item.has_wear() {
+        slot.with_child(durability_bar(item.durability));
+    }
     if let Some(rune) = item.rune.or_else(|| Rune::from_item(item.id)) {
-        slot.with_child((
-            Node {
-                position_type: PositionType::Absolute,
-                top: px(1),
-                right: px(1),
-                width: px(22),
-                height: px(22),
-                border: px(2).all(),
-                ..default()
-            },
-            BackgroundColor(SLOT),
-            BorderColor::all(rune_color(rune)),
-            atlas.picture(Sheet::Runes, rune_icon(rune)),
-            Pickable::IGNORE,
-        ));
+        let mut picture = atlas.picture(Sheet::Runes, rune_icon(rune));
+        let mut border = rune_color(rune);
+        // A broken rune stays on the weapon, dead and crossed out.
+        if item.rune_broken {
+            picture.color = Color::srgb(0.35, 0.35, 0.35);
+            border = MUTED;
+        }
+        slot.with_children(|square| {
+            let mut badge = square.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(1),
+                    right: px(1),
+                    width: px(22),
+                    height: px(22),
+                    border: px(2).all(),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                BackgroundColor(SLOT),
+                BorderColor::all(border),
+                picture,
+                Pickable::IGNORE,
+            ));
+            if item.rune_broken {
+                badge.with_child(label(atlas, "X", 18.0, RED));
+            }
+        });
     }
     if let Some(tier) = item.def().tier {
         let color = item_card::tier_color(tier);

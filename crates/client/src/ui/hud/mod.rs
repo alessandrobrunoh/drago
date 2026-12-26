@@ -4,6 +4,7 @@ mod layout;
 mod recap;
 mod tips;
 mod update;
+mod wear;
 
 use bevy::prelude::*;
 
@@ -101,8 +102,14 @@ pub struct HudPlugin;
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<recap::Recap>()
-            .add_systems(OnEnter(AppState::Playing), spawn_hud)
+            .add_systems(OnEnter(AppState::Playing), (spawn_hud, wear::spawn_wear))
             .add_systems(OnExit(AppState::Playing), recap::forget)
+            .add_systems(
+                Update,
+                wear::update_wear
+                    .after(DrawSet::Input)
+                    .run_if(in_state(AppState::Playing)),
+            )
             .add_systems(
                 Update,
                 (

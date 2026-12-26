@@ -10,7 +10,7 @@ use crate::{
         inventory::{Item, Place},
     },
     ui::{
-        EDGE, GOLD, INK, MUTED, SLOT, button,
+        EDGE, INK, MUTED, SLOT, button,
         inventory::{BAG_COLUMNS, SLOT_SIZE, draw_item, grid},
         label, scroll,
     },
@@ -67,7 +67,7 @@ impl View<'_> {
                 ..default()
             },
             BackgroundColor(SLOT),
-            BorderColor::all(if is_chosen { GOLD } else { EDGE }),
+            BorderColor::all(if is_chosen { Color::WHITE } else { EDGE }),
         ));
         let (Some(item), Some(choice)) = (item, choice) else {
             return;

@@ -173,7 +173,7 @@ fn sources(
         .filter_map(|slot| inventory.equipped(slot))
     {
         let def = item.def();
-        let bonus = stat.of(&def.stats);
+        let bonus = stat.of(&item.stats());
         if bonus != 0.0 {
             let tier = def.tier.map(|n| format!(" T{n}")).unwrap_or_default();
             parts.push(format!("{}{tier} {}", def.name, stat.show_bonus(bonus)));
