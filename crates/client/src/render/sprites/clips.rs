@@ -29,7 +29,7 @@ pub(super) struct Clips {
 }
 
 /// Frames of a character in each of the five directions of its strip.
-pub(super) const VIEW: usize = 49;
+pub(super) const VIEW: usize = 75;
 
 /// The same for an animal, alone and with its rider.
 pub(super) const MOUNT_VIEW: usize = 45;

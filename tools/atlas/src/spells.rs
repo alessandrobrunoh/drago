@@ -1,5 +1,5 @@
 //! Icons of the spells drawn with brushes. Each fills the cell from 1 to 16.
-use crate::{Point, paint::Canvas, palette::*};
+use crate::{Point, arsenal, paint::Canvas, palette::*};
 use std::f32::consts::TAU;
 
 type Draw = fn(&mut Canvas);
@@ -44,7 +44,10 @@ pub const DRAWN: &[(&str, Draw)] = &[
 
 /// The field stays clear along the rim, like in the stamped icons.
 pub fn draw(c: &mut Canvas, index: usize) {
-    DRAWN[index].1(c);
+    match index.checked_sub(DRAWN.len()) {
+        Some(other) => arsenal::spells().nth(other).expect("one for each name").1(c),
+        None => DRAWN[index].1(c),
+    }
     for i in 0..18 {
         for p in [(i, 0), (i, 17), (0, i), (17, i)] {
             c.dot(p, INK);

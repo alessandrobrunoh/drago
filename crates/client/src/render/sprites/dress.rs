@@ -49,7 +49,7 @@ pub(super) fn dress_characters(
                 if kind == ActorKind::Player {
                     parts.spawn((
                         WeaponSprite,
-                        atlas.sprite(Sheet::Characters, &frames::WEAPONS[0][0]),
+                        atlas.sprite(Sheet::Weapons, &frames::WEAPONS[0][0]),
                         Transform::from_xyz(0.0, 0.0, 0.01),
                     ));
                     spawn_bar(parts, Bar::Animal, SADDLE);

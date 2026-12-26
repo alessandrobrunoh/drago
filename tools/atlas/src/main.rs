@@ -6,6 +6,7 @@ use image::{
 };
 use std::{error::Error, fmt::Write as _, fs, path::Path};
 
+mod arsenal;
 mod characters;
 mod city;
 mod convert;
@@ -79,8 +80,11 @@ fn group(
     }
 }
 
-fn sheets() -> [(&'static str, Vec<Group>); 5] {
-    let actor = |name, rows, draw: Painter| group(name, rows, 245, (112, 112), (56, 68), draw);
+/// Frames in the strip of a character: five directions.
+const STRIP: usize = characters::VIEW * 5;
+
+fn sheets() -> [(&'static str, Vec<Group>); 6] {
+    let actor = |name, rows, draw: Painter| group(name, rows, STRIP, (112, 112), (56, 68), draw);
     let icons = |name, count, draw: Painter| group(name, 1, count, (18, 18), (0, 0), draw);
     let tile = |name, draw: Painter| group(name, 11, 4, (48, 24), (0, 0), draw);
     let mut environment = vec![
@@ -121,11 +125,6 @@ fn sheets() -> [(&'static str, Vec<Group>); 5] {
             "characters.png",
             vec![
                 actor("BODIES", characters::BODIES.len(), characters::body),
-                actor(
-                    "WEAPONS",
-                    characters::WEAPONS.len() * icons::TIERS.len() + characters::TOOLS.len(),
-                    characters::weapon,
-                ),
                 group(
                     "CRAFTERS",
                     characters::CRAFTERS.len(),
@@ -151,7 +150,7 @@ fn sheets() -> [(&'static str, Vec<Group>); 5] {
         (
             "effects.png",
             vec![
-                effect("SPARKS", 8, 4, 12, 12, effects::spark),
+                effect("SPARKS", 9, 4, 12, 12, effects::spark),
                 effect("ARROWS", 1, 16, 24, 24, effects::arrow),
                 effect("ORBS", 3, 4, 16, 16, effects::orb),
                 effect("LINK", 1, 1, 12, 8, effects::link),
@@ -162,7 +161,7 @@ fn sheets() -> [(&'static str, Vec<Group>); 5] {
                 effect("CLICK", 1, 5, 24, 12, effects::click),
                 group("SWINGS", 2, 96, (224, 136), (112, 80), effects::swing),
                 group("WHIRL", 1, 6, (224, 160), (112, 100), effects::whirl),
-                effect("IMPACTS", 8, 5, 32, 32, effects::impact),
+                effect("IMPACTS", 9, 5, 32, 32, effects::impact),
                 group("EXPLOSION", 1, 8, (160, 160), (80, 112), effects::explosion),
                 effect("SHOCKWAVES", 4, 6, 288, 160, effects::shockwave),
                 effect("FLAMES", 1, 8, 24, 24, effects::flame),
@@ -185,6 +184,14 @@ fn sheets() -> [(&'static str, Vec<Group>); 5] {
                 (176, 144),
                 (88, 100),
                 mounts::frame,
+            )],
+        ),
+        (
+            "weapons.png",
+            vec![actor(
+                "WEAPONS",
+                characters::weapons().len() * icons::TIERS.len() + characters::TOOLS.len(),
+                characters::weapon,
             )],
         ),
     ]
@@ -225,7 +232,7 @@ fn lookups() -> String {
         let names = names.iter().enumerate();
         names.map(|(row, name)| (name.to_string(), row)).collect()
     };
-    let (weapons, tools) = (characters::WEAPONS, characters::TOOLS);
+    let (weapons, tools) = (characters::weapons(), characters::TOOLS);
     let mut held = Vec::new();
     for (tier, suffix) in icons::TIERS.iter().enumerate() {
         for (base, name) in weapons.iter().enumerate() {
@@ -245,9 +252,9 @@ fn lookups() -> String {
             "ActorKind",
             rows(&characters::BODIES),
             "ActorKind::Dragon",
-            245,
+            STRIP,
         ),
-        ("weapon", "WEAPONS", "ItemId", held, "_", 245),
+        ("weapon", "WEAPONS", "ItemId", held, "_", STRIP),
         ("mount", "MOUNTS", "ItemId", rows(mounts::NAMES), "_", 225),
     ] {
         text += &format!(
@@ -295,7 +302,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }
             }
         }
-        let image = pack(&groups, &mut table)?;
+        // All the weapons together would be too tall for some graphics cards.
+        let width = if name == "weapons.png" { 4096 } else { 2048 };
+        let image = pack(&groups, width, &mut table)?;
         // Flat clusters compress well directly, without filtering neighboring pixels.
         let file = std::io::BufWriter::new(fs::File::create(output.join(name))?);
         PngEncoder::new_with_quality(file, CompressionType::Default, FilterType::NoFilter)
@@ -321,7 +330,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     )?;
     writeln!(
         table,
-        "\n/// Width and height of each image, in the order of `Sheet`.\n#[rustfmt::skip]\npub const SHEET_SIZES: [(u16, u16); 5] = {sizes:?};"
+        "\n/// Width and height of each image, in the order of `Sheet`.\n#[rustfmt::skip]\npub const SHEET_SIZES: [(u16, u16); 6] = {sizes:?};"
     )?;
     fs::write("crates/client/src/render/frames.rs", table)?;
     RgbaImage::from_fn(48, palette::ALL.len() as u32 * 16, |x, y| {
@@ -350,7 +359,11 @@ fn trim(image: &RgbaImage) -> (u32, u32, u32, u32) {
 }
 
 /// Sort into shelves by height, then restore strip order for the frame table.
-fn pack(groups: &[Group], table: &mut String) -> Result<RgbaImage, Box<dyn Error>> {
+fn pack(
+    groups: &[Group],
+    width: u32,
+    table: &mut String,
+) -> Result<RgbaImage, Box<dyn Error>> {
     let mut order = Vec::new();
     for group in groups {
         for frame in group.frames.iter().flatten() {
@@ -364,7 +377,7 @@ fn pack(groups: &[Group], table: &mut String) -> Result<RgbaImage, Box<dyn Error
     }
     order.sort_by_key(|(_, _, (_, _, _, height), _)| std::cmp::Reverse(*height));
     let mut places = vec![String::new(); order.len()];
-    let mut sheet = RgbaImage::new(2048, 4096);
+    let mut sheet = RgbaImage::new(width, 8192);
     let (mut x, mut y, mut row) = (1, 1, 0);
     // In particular a weapon can move between frames without changing its shape.
     let mut placed = std::collections::BTreeMap::new();
@@ -414,7 +427,7 @@ fn pack(groups: &[Group], table: &mut String) -> Result<RgbaImage, Box<dyn Error
         }
         table.push_str("];\n");
     }
-    Ok(imageops::crop_imm(&sheet, 0, 0, 2048, (y + row + 1).next_multiple_of(4)).to_image())
+    Ok(imageops::crop_imm(&sheet, 0, 0, width, (y + row + 1).next_multiple_of(4)).to_image())
 }
 
 #[cfg(test)]
@@ -430,7 +443,7 @@ mod tests {
             c.rect((4, 4), 2, 2, palette::GOLD[2]);
         });
         let mut table = String::new();
-        let sheet = pack(&[marks, icons], &mut table).unwrap();
+        let sheet = pack(&[marks, icons], 2048, &mut table).unwrap();
         assert_eq!(sheet.dimensions(), (2048, 20));
         assert!(table.contains("f(1, 1, 18, 18, 0, 0)"));
         assert!(table.contains("f(20, 1, 3, 2, 2, -1)"));

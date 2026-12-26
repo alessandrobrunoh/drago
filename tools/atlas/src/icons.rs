@@ -1,5 +1,5 @@
 //! The 16-pixel designs leave a one-pixel margin for the field or silhouette.
-use crate::{paint::Canvas, palette::*, spells};
+use crate::{arsenal, paint::Canvas, palette::*, spells};
 
 // Dots preserve the background, 0 is ink. Each material runs shadow to light:
 // 123, 456 and 789. Keeping the cuts in the stamps lets adjacent facets share edges.
@@ -9,7 +9,7 @@ fn stamp(canvas: &mut Canvas, [a, b, c]: [Ramp; 3], rows: [&str; 16]) {
 }
 
 /// Name of the spell or item in the game, materials and dots.
-type Icon = (&'static str, ([Ramp; 3], [&'static str; 16]));
+pub type Icon = (&'static str, ([Ramp; 3], [&'static str; 16]));
 
 pub const TIERS: [&str; 3] = ["", "2", "3"];
 
@@ -18,6 +18,14 @@ pub fn spell_names() -> impl Iterator<Item = &'static str> {
         .iter()
         .map(|icon| icon.0)
         .chain(spells::DRAWN.iter().map(|icon| icon.0))
+        .chain(arsenal::spells().map(|icon| icon.0))
+}
+
+/// What has a look for each tier.
+fn tiered() -> impl Iterator<Item = &'static Icon> {
+    ITEMS
+        .iter()
+        .chain(arsenal::weapons().map(|weapon| &weapon.icon))
 }
 
 pub fn spell(c: &mut Canvas, _: usize, index: usize) {
@@ -34,21 +42,22 @@ pub fn spell(c: &mut Canvas, _: usize, index: usize) {
 pub fn item_names() -> impl Iterator<Item = String> {
     TIERS
         .iter()
-        .flat_map(|tier| ITEMS.iter().map(move |icon| format!("{}{tier}", icon.0)))
+        .flat_map(|tier| tiered().map(move |icon| format!("{}{tier}", icon.0)))
         .chain(ANIMALS.iter().map(|icon| icon.0.to_owned()))
         .chain(MATERIALS.iter().map(|icon| icon.0.to_owned()))
 }
 
 pub fn item(c: &mut Canvas, _: usize, index: usize) {
-    let tier = index / ITEMS.len();
-    if let Some(alone) = index.checked_sub(ITEMS.len() * TIERS.len()) {
+    let count = tiered().count();
+    let tier = index / count;
+    if let Some(alone) = index.checked_sub(count * TIERS.len()) {
         let mut icons = ANIMALS.iter().chain(MATERIALS);
         let &(_, (materials, rows)) = icons.nth(alone).expect("one for each name");
         stamp(c, materials, rows);
         c.outline(INK);
         return;
     }
-    let (_, (mut materials, rows)) = ITEMS[index % ITEMS.len()];
+    let &(_, (mut materials, rows)) = tiered().nth(index % count).expect("one for each name");
     let metal = FITTINGS[tier];
     materials[1] = metal;
     stamp(c, materials, rows);
