@@ -30,7 +30,7 @@ pub const HEIGHT: f32 = 136.0;
 /// Pixels of the interface for each pixel of the picture.
 const ZOOM: f32 = 2.0;
 /// Marks drawn at most, besides the fixed ones.
-const MARKS: usize = 48;
+pub(super) const MARKS: usize = 48;
 /// A tower takes the color of its owner: it is smaller than a base, and round,
 /// not to look like one more base.
 const BASE_SIDE: f32 = 22.0;
@@ -39,16 +39,16 @@ const CRAFTER_SIDE: f32 = 9.0;
 
 /// Part of the map in one picture, from a tile to another on both axes.
 #[derive(Clone, Copy)]
-struct Area {
+pub(super) struct Area {
     from: f32,
     to: f32,
 }
 
-const WORLD: Area = Area {
+pub(super) const WORLD: Area = Area {
     from: 0.0,
     to: WORLD_SIZE as f32,
 };
-const SKY: Area = Area {
+pub(super) const SKY: Area = Area {
     from: MAP_SIZE as f32 - 96.0,
     to: MAP_SIZE as f32,
 };
@@ -66,6 +66,11 @@ impl Area {
         Vec2::new(local.x - local.y + side, (local.x + local.y) / 2.0)
     }
 
+    /// The same as a part of the picture, from zero to one on both axes.
+    pub(super) fn part(self, ground: Vec2) -> Vec2 {
+        self.pixel(ground) / Vec2::new(self.width(), self.width() / 2.0)
+    }
+
     fn ground(self, pixel: Vec2) -> Vec2 {
         let side = self.to - self.from;
         let (across, down) = (pixel.x - side, pixel.y * 2.0);
@@ -73,10 +78,11 @@ impl Area {
     }
 }
 
+/// Shared with the large map.
 #[derive(Resource)]
-struct Pictures {
-    world: Handle<Image>,
-    sky: Handle<Image>,
+pub(super) struct Pictures {
+    pub(super) world: Handle<Image>,
+    pub(super) sky: Handle<Image>,
 }
 
 #[derive(Component)]
@@ -225,31 +231,50 @@ fn spawn(
                 Pickable::IGNORE,
             ));
             for index in 0..MARKS {
-                frame.spawn((
-                    Mark(index),
-                    Node {
-                        position_type: PositionType::Absolute,
-                        border: px(1).all(),
-                        ..default()
-                    },
-                    BackgroundColor(TEXT),
-                    BorderColor::all(INK),
-                    Visibility::Hidden,
-                    Pickable::IGNORE,
-                ));
+                frame.spawn((Mark(index), blank_mark()));
             }
         });
 }
 
+/// A mark that shows no point yet.
+pub(super) fn blank_mark() -> impl Bundle {
+    (
+        Node {
+            position_type: PositionType::Absolute,
+            border: px(1).all(),
+            ..default()
+        },
+        BackgroundColor(TEXT),
+        BorderColor::all(INK),
+        Visibility::Hidden,
+        Pickable::IGNORE,
+    )
+}
+
 /// One point to show.
-struct Point {
-    at: Vec2,
-    side: f32,
-    color: Color,
+pub(super) struct Point {
+    pub(super) at: Vec2,
+    pub(super) side: f32,
+    pub(super) color: Color,
     corners: BorderRadius,
 }
 
 impl Point {
+    /// Its mark, with the middle in a place of the frame.
+    pub(super) fn node(&self, middle: Vec2) -> Node {
+        let corner = middle - (self.side / 2.0).floor();
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(corner.x),
+            top: px(corner.y),
+            width: px(self.side),
+            height: px(self.side),
+            border: px(1).all(),
+            border_radius: self.corners,
+            ..default()
+        }
+    }
+
     fn square(at: Vec2, side: f32, color: Color) -> Self {
         Self {
             at,
@@ -267,7 +292,7 @@ impl Point {
     }
 }
 
-type Seen<'w, 's> = Query<
+pub(super) type Seen<'w, 's> = Query<
     'w,
     's,
     (&'static ActorKind, &'static Position, Option<&'static Team>),
@@ -323,25 +348,14 @@ fn update(
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
-        let side = point.side;
-        let corner = place(point.at) - (side / 2.0).floor();
         visibility.set_if_neq(Visibility::Inherited);
         color.set_if_neq(BackgroundColor(point.color));
-        node.set_if_neq(Node {
-            position_type: PositionType::Absolute,
-            left: px(corner.x),
-            top: px(corner.y),
-            width: px(side),
-            height: px(side),
-            border: px(1).all(),
-            border_radius: point.corners,
-            ..default()
-        });
+        node.set_if_neq(point.node(place(point.at)));
     }
 }
 
 /// From the least to the most important, because the last ones cover the others.
-fn points(
+pub(super) fn points(
     map: &Map,
     battle: &Battle,
     companions: &Companions,

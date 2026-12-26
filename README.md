@@ -137,9 +137,10 @@ Windows: "Ulteriori informazioni", poi "Esegui comunque".
 | Rotella, o due dita sul trackpad | Avvicina e allontana la telecamera |
 | S | Si ferma e annulla il lancio |
 | I | Inventario |
+| N | Mappa di tutto il mondo. La rotella ingrandisce, trascinando ci si sposta. Finché è aperta spell e attacchi non partono |
 | Invio | Online: apre la chat e manda il messaggio. Con la chat aperta, TAB cambia canale |
 | TAB | Online, tenuto premuto: chi sta giocando, o i risultati della battaglia |
-| Esc | Annulla la mira, chiude le finestre, apre le impostazioni |
+| Esc | Annulla la mira, chiude le finestre, apre le impostazioni, da dove si torna al menu |
 
 Nelle impostazioni si sceglie come partono le spell da mirare: appena si preme il
 tasto, lasciandolo (predefinito) o confermando con un clic. Ci sono anche mira

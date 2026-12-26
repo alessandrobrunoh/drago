@@ -13,13 +13,14 @@ use super::{
     inventory::InventoryWindow,
     label,
     login::{self, LoginForm},
-    panel,
+    panel, text_button,
 };
 use crate::{
+    battle::Team,
     input::Aiming,
     items::{chest::AtChest, crafting::AtCrafter, vault::AtVault},
     net::Online,
-    online::LocalPlayer,
+    online::{LeaveGame, LocalPlayer},
     render::{DrawSet, atlas::Atlas},
     settings::{CastMode, LEVELS, Settings},
     state::AppState,
@@ -28,10 +29,32 @@ use crate::{
 #[derive(Resource, Default, Debug)]
 pub struct SettingsWindow {
     pub is_open: bool,
+    /// The way back to the menu waits for a second click.
+    pub is_leaving: bool,
 }
 
 #[derive(Component)]
 struct Screen;
+
+/// What leaving means, said before doing it.
+#[derive(Clone, Copy)]
+enum Farewell {
+    Alone,
+    Online,
+    Battle,
+}
+
+impl Farewell {
+    fn text(self) -> &'static str {
+        match self {
+            Self::Alone => "Da soli non si salva: ricomincerai da capo.",
+            Self::Online => {
+                "Il personaggio è salvato. In combattimento resta nel mondo per un po'."
+            }
+            Self::Battle => "Se non torni in tempo lasci la battaglia.",
+        }
+    }
+}
 
 /// What a control of the window changes.
 #[derive(Clone, Copy)]
@@ -148,18 +171,32 @@ fn rebuild(
     mut commands: Commands,
     atlas: Res<Atlas>,
     settings: Res<Settings>,
-    window: Res<SettingsWindow>,
+    state: Res<State<AppState>>,
+    online: Option<Res<Online>>,
+    fighting: Query<(), (With<LocalPlayer>, With<Team>)>,
+    mut window: ResMut<SettingsWindow>,
     drawn: Query<Entity, With<Screen>>,
 ) {
-    if !window.is_changed() && !settings.is_changed() {
+    // Who loses the connection finds the window still open on the menu.
+    if !window.is_changed() && !settings.is_changed() && !state.is_changed() {
         return;
     }
     for entity in &drawn {
         commands.entity(entity).despawn();
     }
     if !window.is_open {
+        window.bypass_change_detection().is_leaving = false;
         return;
     }
+    let is_leaving = window.is_leaving;
+    let farewell = if online.is_none() {
+        Farewell::Alone
+    } else if fighting.is_empty() {
+        Farewell::Online
+    } else {
+        Farewell::Battle
+    };
+    let is_playing = *state.get() == AppState::Playing;
     commands
         .spawn((
             Screen,
@@ -180,8 +217,54 @@ fn rebuild(
                     width: px(690),
                     ..default()
                 }))
-                .with_children(|panel| spawn_rows(panel, &atlas, *settings));
+                .with_children(|panel| {
+                    spawn_rows(panel, &atlas, *settings);
+                    if is_playing {
+                        spawn_exit(panel, &atlas, is_leaving.then_some(farewell));
+                    }
+                });
         });
+}
+
+/// The way back to the menu, which asks first.
+fn spawn_exit(panel: &mut ChildSpawnerCommands, atlas: &Atlas, asked: Option<Farewell>) {
+    let node = Node {
+        justify_content: JustifyContent::Center,
+        min_height: px(38),
+        ..line()
+    };
+    panel.spawn((node, Pickable::IGNORE)).with_children(|line| {
+        let Some(farewell) = asked else {
+            text_button(line, atlas, "Torna al menu", SLOT).observe(
+                |_: On<PointerClick>, mut window: ResMut<SettingsWindow>| {
+                    window.is_leaving = true;
+                },
+            );
+            return;
+        };
+        line.spawn((
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px(0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_child(label(atlas, farewell.text(), 20.0, GOLD));
+        text_button(line, atlas, "Sì, esci", RED).observe(
+            |_: On<PointerClick>,
+             mut window: ResMut<SettingsWindow>,
+             mut leave: MessageWriter<LeaveGame>| {
+                window.is_open = false;
+                leave.write(LeaveGame);
+            },
+        );
+        text_button(line, atlas, "Resta", SLOT).observe(
+            |_: On<PointerClick>, mut window: ResMut<SettingsWindow>| {
+                window.is_leaving = false;
+            },
+        );
+    });
 }
 
 fn spawn_rows(panel: &mut ChildSpawnerCommands, atlas: &Atlas, mut settings: Settings) {

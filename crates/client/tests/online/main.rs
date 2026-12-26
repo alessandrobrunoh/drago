@@ -32,7 +32,7 @@ use drago_client::{
     },
     mounts::{Calling, Near, Parked, Riding},
     net::{Controller, Online},
-    online::ConnectionProblem,
+    online::{ConnectionProblem, LeaveGame},
     social::{Channel, Companions, Party, Roster, SocialCommand},
     state::AppState,
     world::island::{ISLAND, is_in_the_sky},
@@ -667,6 +667,37 @@ fn who_is_not_fighting_leaves_at_once() {
     net.until("Anna is gone", |net| find(&mut net.server, 1).is_none());
     net.until("Bruno is alone", |net| {
         net.people[bruno - 1].player(1).is_none()
+    });
+}
+
+#[test]
+fn who_goes_back_to_the_menu_says_goodbye() {
+    let mut net = Network::new();
+    let anna = net.join(1, START);
+    net.join(2, START + Vec2::X);
+    net.people[anna].0.world_mut().write_message(LeaveGame);
+    let wait = net.until("Anna is gone", |net| find(&mut net.server, 1).is_none());
+    // Without a goodbye the server waits much longer before giving up.
+    assert!(wait < Duration::from_secs(3), "{wait:?}");
+    net.until("back to the menu", |net| state(net, anna) == AppState::Menu);
+    let person = &mut net.people[anna];
+    // It was not a problem.
+    let problem = person.0.world().resource::<ConnectionProblem>();
+    assert_eq!(problem.0, None);
+    assert!(person.player(1).is_none() && person.player(2).is_none());
+
+    // And the way is free, alone or with others again.
+    person
+        .0
+        .world_mut()
+        .resource_mut::<NextState<AppState>>()
+        .set(AppState::Playing);
+    net.seconds(0.2);
+    assert!(net.people[anna].me().is_some());
+    assert!(net.people[anna].only::<Dragon>().is_some());
+    net.people[anna].0.world_mut().write_message(LeaveGame);
+    net.until("alone it is at once", |net| {
+        state(net, anna) == AppState::Menu
     });
 }
 

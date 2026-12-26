@@ -32,6 +32,14 @@ struct OwnId(u64);
 #[derive(Resource, Clone, Debug, Default)]
 pub struct ConnectionProblem(pub Option<String>);
 
+/// The person wants to go back to the starting screen.
+#[derive(Message, Clone, Copy, Debug)]
+pub struct LeaveGame;
+
+/// The connection is about to close because the person asked for it.
+#[derive(Resource)]
+struct Goodbye;
+
 pub struct OnlinePlugin;
 
 impl Plugin for OnlinePlugin {
@@ -40,7 +48,14 @@ impl Plugin for OnlinePlugin {
             .init_resource::<OwnId>()
             .init_resource::<ConnectionProblem>()
             .init_resource::<ServerAddress>()
+            .add_message::<LeaveGame>()
             .add_systems(Update, finish_login.run_if(resource_exists::<Waiting>))
+            .add_systems(
+                Update,
+                leave_game
+                    .run_if(on_message::<LeaveGame>)
+                    .run_if(in_state(AppState::Playing)),
+            )
             .add_systems(OnEnter(ClientState::Connected), enter_world)
             .add_systems(
                 OnEnter(ClientState::Disconnected),
@@ -211,15 +226,31 @@ fn enter_world(mut next: ResMut<NextState<AppState>>) {
     next.set(AppState::Playing);
 }
 
+/// With a server the menu comes after the goodbye: see [`leave_world`].
+fn leave_game(
+    mut commands: Commands,
+    client: Option<ResMut<RenetClient>>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    if let Some(mut client) = client {
+        client.disconnect();
+        commands.insert_resource(Goodbye);
+    } else {
+        next.set(AppState::Menu);
+    }
+}
+
 /// Also runs when the server never answered.
 fn leave_world(
     mut commands: Commands,
     state: Res<State<AppState>>,
     transport: Option<Res<NetcodeClientTransport>>,
+    goodbye: Option<Res<Goodbye>>,
     mut problem: ResMut<ConnectionProblem>,
     mut next: ResMut<NextState<AppState>>,
 ) {
-    if problem.0.is_none() {
+    commands.remove_resource::<Goodbye>();
+    if problem.0.is_none() && goodbye.is_none() {
         let reason = transport.and_then(|transport| transport.disconnect_reason());
         problem.0 = Some(match reason {
             Some(reason) => format!("Connessione chiusa: {reason}"),
