@@ -143,8 +143,11 @@ pub struct ItemDef {
     pub spells: SpellGroups,
     /// For the materials that are gathered, where they come from.
     pub source: Option<Source>,
-    /// Only for tools: the material that they gather faster.
+    /// Only for tools: the material that they gather.
     pub gathers: Option<Source>,
+    /// For the materials that are gathered, the lowest tier of the tool that
+    /// takes them. Without it bare hands are enough.
+    pub needs_tool: Option<u8>,
     /// What the crafters ask for it. Without a recipe nobody crafts it.
     pub recipe: &'static [Ingredient],
 }
@@ -162,6 +165,7 @@ impl ItemDef {
         spells: &[],
         source: None,
         gathers: None,
+        needs_tool: None,
         recipe: &[],
     };
 
@@ -197,6 +201,16 @@ impl ItemDef {
             self.slot.is_none() || self.source.is_none(),
             "only materials have a `source`"
         );
+        if let Some(needed) = self.needs_tool {
+            // A tool is made of materials of its own tier: with the same tier
+            // here, nobody could ever make the first one.
+            assert!(
+                self.source.is_some()
+                    && needed > 0
+                    && matches!(self.tier, Some(tier) if needed < tier),
+                "`needs_tool` is only for materials with a `source`, from 1 to the tier below their own"
+            );
+        }
         assert!(
             match self.slot {
                 Some(slot) => slot.suits(self.spells.len()),

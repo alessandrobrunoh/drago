@@ -7,7 +7,7 @@ use bevy::{
     prelude::*,
     window::PrimaryWindow,
 };
-use drago_rules::gathering::{Deposit, Gathering, pieces_left};
+use drago_rules::gathering::{Deposit, Gathering, is_enough, pieces_left};
 
 use crate::{
     actors::{ActorKind, Allegiance, Stance, player::PlayerCommand, side_of},
@@ -35,7 +35,9 @@ use crate::{
     selection::Selection,
     settings::{CastMode, Settings},
     state::AppState,
-    ui::{chat::is_not_writing, lobby::is_waiting, settings::SettingsWindow},
+    ui::{
+        chat::is_not_writing, item_card::needed_tool, lobby::is_waiting, settings::SettingsWindow,
+    },
     world::{
         grid::{Map, tile_center, tile_of},
         iso::TILE_WIDTH,
@@ -181,6 +183,14 @@ fn stop_aiming(mut aiming: ResMut<Aiming>) {
 fn is_too_full(map: &Map, inventory: &Inventory, at: IVec2) -> bool {
     map.vein(at)
         .is_some_and(|vein| !inventory.has_room(Item::new(vein.material())))
+}
+
+/// Which tool is missing to take what a tile gives.
+fn missing_tool(map: &Map, inventory: &Inventory, at: IVec2) -> Option<Notice> {
+    let vein = map
+        .vein(at)
+        .filter(|vein| !is_enough(*vein, inventory.tool()))?;
+    needed_tool(vein.material().def()).map(Notice)
 }
 
 /// Nobody says why the gathering stopped, but the bag tells.
@@ -605,8 +615,11 @@ fn gather(harvest: Harvest, map: &Map, inventory: &Inventory) -> Result<PlayerCo
     match harvest {
         Harvest::Giant => Err(Notice("Questo albero è troppo grande")),
         Harvest::Nothing => Err(Notice("Non è rimasto niente")),
-        Harvest::Vein(at) if is_too_full(map, inventory, at) => Err(FULL_BAG),
-        Harvest::Vein(at) => Ok(PlayerCommand::Gather(at)),
+        Harvest::Vein(at) => match missing_tool(map, inventory, at) {
+            Some(notice) => Err(notice),
+            None if is_too_full(map, inventory, at) => Err(FULL_BAG),
+            None => Ok(PlayerCommand::Gather(at)),
+        },
     }
 }
 

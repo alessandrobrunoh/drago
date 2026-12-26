@@ -12,7 +12,7 @@ use crate::{
         definition::Side,
     },
     config::REACH,
-    gathering::{Deposit, Gathering, pieces_left},
+    gathering::{Deposit, Gathering, is_enough, pieces_left},
     items::{
         chest::{AtChest, Chest},
         crafting::AtCrafter,
@@ -107,6 +107,7 @@ pub(crate) fn follow_orders(
                 .map(|place| (place, REACH)),
             Order::Gather(at) => map
                 .vein(at)
+                .filter(|vein| is_enough(*vein, inventory.tool()))
                 .filter(|_| pieces_left(at, deposits) > 0)
                 .map(|_| (tile_center(at), REACH)),
         };

@@ -1309,6 +1309,33 @@ fn the_left_button_gathers_and_the_right_one_walks() {
 }
 
 #[test]
+fn a_better_tree_asks_for_an_axe() {
+    let mut game = start();
+    let tree = plant(&mut game, 3, false);
+    let mut map = game.resource_mut::<Map>();
+    let tile = map.tile_mut(tree).expect("inside the map");
+    tile.set_zone(Zone::Forest);
+    game.click_text("Play");
+    game.steps(5);
+    let player = game.player();
+    game.place(player, tile_center(tree) + Vec2::splat(2.0));
+    game.seconds(0.6);
+    let trunk = game.on_screen(tile_center(tree)) - Vec2::Y * 24.0;
+
+    game.click(trunk, MouseButton::Left);
+    assert!(game.shows("Serve un'ascia di tier 1 o superiore"));
+    assert_eq!(game.get::<Order>(player), Order::None);
+
+    let mut inventory = Inventory::default();
+    assert!(inventory.put(Place::Equipped(Slot::Tool), Item::new(ItemId::Axe)));
+    game.set(player, inventory);
+    game.steps(2);
+    game.click(trunk, MouseButton::Left);
+    game.seconds(1.5);
+    assert!(game.has::<Gathering>(player));
+}
+
+#[test]
 fn an_item_dragged_out_is_destroyed_only_after_a_yes() {
     let mut game = start_playing();
     let player = game.player();

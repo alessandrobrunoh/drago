@@ -50,6 +50,7 @@ const OPTIONS: &[&str] = &[
     "attack",
     "slot",
     "tier",
+    "needs_tool",
     "arrow_burst",
 ];
 
@@ -91,7 +92,7 @@ pub fn material(fields: TokenStream, body: TokenStream) -> TokenStream {
     entry(&family, fields, body)
 }
 
-/// Something to wear that gathers a material faster: see `ItemDef`.
+/// Something to wear that gathers a material, and faster: see `ItemDef`.
 #[proc_macro_attribute]
 pub fn tool(fields: TokenStream, body: TokenStream) -> TokenStream {
     let family = Family {
