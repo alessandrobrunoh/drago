@@ -130,6 +130,7 @@ Windows: "Ulteriori informazioni", poi "Esegui comunque".
 | Q, W, E | Spell dell'arma |
 | R, D, F | Spell di elmo, armatura e scarpe |
 | A | Chiama la cavalcatura e sale in sella. Premuto di nuovo, scende |
+| Clic sinistro sulla propria cavalcatura a terra | Risale in sella in un secondo, finché si è nel suo cerchio. Un'icona sopra l'animale lo ricorda; è grigia quando non si può salire |
 | Clic sinistro | Apre la cassa, raccoglie un oggetto, lancia la spell in mira |
 | Clic sinistro su un artigiano | Si avvicina e apre il suo menu. Vale anche il destro |
 | Clic sinistro su un albero o un masso | Si avvicina e raccoglie, finché ci sono pezzi. Camminare o lanciare una spell interrompe |

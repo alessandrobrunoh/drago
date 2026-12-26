@@ -30,7 +30,7 @@ use drago_client::{
     actors::{ActorKind, Facing, Player, Position, player::Order},
     battle::{Battle, Lobby, Phase, Queued, Score, Seat, Standing, Standings, Team},
     combat::{cast::Cooldowns, fight::InCombat, mana::Mana, spells::SpellId},
-    config::{SCALES, TICKS_PER_SECOND},
+    config::{MOUNT_RANGE, SCALES, TICKS_PER_SECOND},
     input::Aiming,
     items::{
         catalog::{ItemId, NpcId, Slot},
@@ -41,7 +41,7 @@ use drago_client::{
     mounts::{Calling, Near, Riding},
     net::Online,
     online::ServerAddress,
-    render::Zoom,
+    render::{Zoom, frames::MOUNT_SIGN},
     selection::Selection,
     settings::{CastMode, Settings},
     social::{Channel, Companion, Companions, Party, Roster, SocialCommand},
@@ -667,6 +667,71 @@ fn the_key_of_the_animal_gets_on_and_off() {
     for key in SpellKey::ALL {
         assert!(is_seen(&mut game, key.label()));
     }
+}
+
+#[test]
+fn a_left_click_gets_on_the_animal_left_nearby() {
+    /// Which of its pictures the sign over the animal shows.
+    fn sign(game: &mut Game) -> Option<usize> {
+        let world = game.app.world_mut();
+        let shown: Vec<_> = world
+            .query::<&Sprite>()
+            .iter(world)
+            .filter_map(|sprite| sprite.rect)
+            .collect();
+        MOUNT_SIGN[0]
+            .iter()
+            .position(|frame| shown.contains(&frame.rect()))
+    }
+
+    let mut game = start_playing();
+    let me = game.player();
+    let get_off_here = |game: &mut Game| {
+        game.press(KeyCode::KeyA);
+        game.steps(3);
+        assert!(!game.has::<Riding>(me));
+    };
+    game.press(KeyCode::KeyA);
+    game.seconds(3.2);
+    assert_eq!(sign(&mut game), None);
+    get_off_here(&mut game);
+    let spot = game.get::<Near>(me).0;
+    game.place(me, spot + Vec2::new(2.0, -2.0));
+    game.seconds(0.6);
+    assert_eq!(sign(&mut game), Some(0));
+
+    let animal = game.on_screen(spot) - Vec2::Y * 30.0;
+    game.point(animal);
+    assert_eq!(sign(&mut game), Some(1));
+    // The other button walks, as everywhere.
+    game.click(animal, MouseButton::Right);
+    assert!(!game.has::<Calling>(me));
+    game.press(KeyCode::KeyS);
+
+    game.set(me, InCombat::default());
+    game.click(animal, MouseButton::Left);
+    assert!(game.shows("Non puoi salire in combattimento"));
+    assert_eq!(sign(&mut game), Some(2));
+    game.app.world_mut().entity_mut(me).remove::<InCombat>();
+
+    // The second click does not change idea.
+    let animal = game.on_screen(spot) - Vec2::Y * 30.0;
+    game.click(animal, MouseButton::Left);
+    game.click(animal, MouseButton::Left);
+    assert!(game.has::<Calling>(me));
+    assert_eq!(sign(&mut game), None);
+    game.seconds(1.1);
+    assert!(game.has::<Riding>(me));
+
+    // Out of the circle there is nothing to click.
+    get_off_here(&mut game);
+    let spot = game.get::<Near>(me).0;
+    game.place(me, spot + Vec2::X * (MOUNT_RANGE + 1.0));
+    game.seconds(0.6);
+    assert_eq!(sign(&mut game), None);
+    let animal = game.on_screen(spot) - Vec2::Y * 30.0;
+    game.click(animal, MouseButton::Left);
+    assert!(!game.has::<Calling>(me));
 }
 
 #[test]
