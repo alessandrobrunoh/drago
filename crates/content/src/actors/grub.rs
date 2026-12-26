@@ -5,12 +5,12 @@ use drago_macros::enemy;
 #[enemy(
     key = "grub",
     name = "Larva di brace",
-    health = 320.0,
+    health = 215.0,
     mana = 40.0,
     mana_regen = 3.0,
-    damage = 0.75,
+    damage = 0.5,
     speed = 3.6,
-    attack = melee(Physical, 38.0, 1.1).reaching(1.5),
+    attack = melee(Physical, 21.0, 1.1).reaching(1.5),
     spells = [Pounce],
 )]
 pub struct Grub {}

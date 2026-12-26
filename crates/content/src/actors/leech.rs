@@ -5,14 +5,14 @@ use drago_macros::enemy;
 #[enemy(
     key = "leech",
     name = "Sanguisuga",
-    health = 520.0,
+    health = 350.0,
     mana = 80.0,
     mana_regen = 3.0,
-    damage = 0.75,
-    healing = 1.0,
+    damage = 0.5,
+    healing = 0.7,
     magic_defence = 20.0,
     speed = 2.7,
-    attack = melee(Physical, 40.0, 1.4),
+    attack = melee(Physical, 22.0, 1.4),
     spells = [Drain, Grasp],
 )]
 pub struct Leech {}
