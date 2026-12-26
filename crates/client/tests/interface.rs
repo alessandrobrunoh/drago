@@ -1,6 +1,8 @@
 //! The whole game, drawing included, played with mouse and keyboard. Only the
 //! window is missing: its events are written by hand.
 
+#[path = "interface/comfort.rs"]
+mod comfort;
 #[path = "../../rules/tests/common/mod.rs"]
 mod common;
 

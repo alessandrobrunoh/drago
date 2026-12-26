@@ -26,8 +26,10 @@ use crate::{
     battle::{Battle, Queued, Team},
     input::notches,
     items::{chest::AtChest, crafting::AtCrafter},
+    keys::{Action, KeyText},
     online::LocalPlayer,
     render::{DrawSet, atlas::Atlas},
+    settings::Settings,
     social::Companions,
     state::AppState,
     world::{city::City, grid::Map},
@@ -167,8 +169,12 @@ fn close(mut keys: ResMut<ButtonInput<KeyCode>>, mut window: ResMut<WorldMap>) {
     }
 }
 
-fn use_key(keys: Res<ButtonInput<KeyCode>>, mut window: ResMut<WorldMap>) {
-    if keys.just_pressed(KeyCode::KeyN) {
+fn use_key(
+    keys: Res<ButtonInput<KeyCode>>,
+    settings: Res<Settings>,
+    mut window: ResMut<WorldMap>,
+) {
+    if keys.just_pressed(settings.keys.of(Action::Map)) {
         window.is_open = !window.is_open;
         window.view = View::default();
     }
@@ -288,8 +294,13 @@ fn display(
                 .with_children(|panel| {
                     spawn_header(panel, &atlas);
                     spawn_frame(panel, &atlas);
-                    let help = "Rotella: ingrandisce     Trascina: sposta     N o Esc: chiude";
-                    panel.spawn(label(&atlas, help, 20.0, MUTED));
+                    let help = KeyText::new(|keys| {
+                        format!(
+                            "Rotella: ingrandisce     Trascina: sposta     {} o Esc: chiude",
+                            keys.label(Action::Map)
+                        )
+                    });
+                    panel.spawn((help, label(&atlas, "", 20.0, MUTED)));
                 });
         });
 }

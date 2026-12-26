@@ -11,6 +11,7 @@ use super::{
 use crate::{
     actors::ActorKind,
     items::{catalog::ItemId, inventory::SpellKey},
+    keys::{Action, KeyText},
     net::Online,
     render::{
         atlas::{Atlas, Sheet, item_icon},
@@ -46,11 +47,16 @@ fn column(gap: f32) -> Node {
 }
 
 pub(super) fn spawn_hud(mut commands: Commands, atlas: Res<Atlas>, online: Option<Res<Online>>) {
-    let keys = if online.is_some() {
-        "I: inventario   Invio: chat\nTab: chi gioca   Esc: opzioni"
-    } else {
-        "I: inventario   Esc: opzioni"
-    };
+    let is_online = online.is_some();
+    let help = KeyText::new(move |keys| {
+        let bag = keys.label(Action::Bag);
+        if is_online {
+            let people = keys.label(Action::People);
+            format!("{bag}: inventario   Invio: chat\n{people}: chi gioca   Esc: opzioni")
+        } else {
+            format!("{bag}: inventario   Esc: opzioni")
+        }
+    });
     let screen = Node {
         position_type: PositionType::Absolute,
         width: percent(100),
@@ -64,7 +70,7 @@ pub(super) fn spawn_hud(mut commands: Commands, atlas: Res<Atlas>, online: Optio
             DespawnOnExit(AppState::Playing),
         ))
         .with_children(|hud| {
-            spawn_zone(hud, &atlas, keys);
+            spawn_zone(hud, &atlas, help);
             spawn_dragon(hud, &atlas);
             spawn_player(hud, &atlas);
         });
@@ -88,7 +94,7 @@ pub(super) fn spawn_hud(mut commands: Commands, atlas: Res<Atlas>, online: Optio
         });
 }
 
-fn spawn_zone(hud: &mut ChildSpawnerCommands, atlas: &Atlas, keys: &str) {
+fn spawn_zone(hud: &mut ChildSpawnerCommands, atlas: &Atlas, help: KeyText) {
     hud.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -107,7 +113,7 @@ fn spawn_zone(hud: &mut ChildSpawnerCommands, atlas: &Atlas, keys: &str) {
     .with_children(|corner| {
         corner.spawn((ZoneName, label(atlas, "", 28.0, TEXT)));
         corner.spawn((ZoneHint, label(atlas, "", 18.0, MUTED)));
-        corner.spawn(label(atlas, keys, 18.0, MUTED));
+        corner.spawn((help, label(atlas, "", 18.0, MUTED)));
     });
 }
 
@@ -262,7 +268,7 @@ fn spawn_call(parent: &mut ChildSpawnerCommands, atlas: &Atlas) {
 fn spawn_mount(parent: &mut ChildSpawnerCommands, atlas: &Atlas) {
     let icon = atlas.picture(Sheet::Effects, item_icon(ItemId::Horse));
     let marks = (MountSlot, (MountIcon, icon), MountShade, MountTime);
-    spawn_slot(parent, atlas, "A", marks).with_child((
+    spawn_slot(parent, atlas, Action::Mount, marks).with_child((
         MountHint,
         Node {
             position_type: PositionType::Absolute,
@@ -286,7 +292,7 @@ fn spawn_spell(parent: &mut ChildSpawnerCommands, atlas: &Atlas, key: SpellKey) 
         SpellTime(key),
     );
     // What keeps the spell from starting, in a corner of the slot.
-    spawn_slot(parent, atlas, key.label(), marks).with_child((
+    spawn_slot(parent, atlas, Action::Spell(key), marks).with_child((
         SpellBlock(key),
         Node {
             position_type: PositionType::Absolute,
@@ -306,7 +312,7 @@ fn spawn_spell(parent: &mut ChildSpawnerCommands, atlas: &Atlas, key: SpellKey) 
 fn spawn_slot<'a>(
     parent: &'a mut ChildSpawnerCommands,
     atlas: &Atlas,
-    key: &str,
+    action: Action,
     (frame, icon, shade, time): (impl Bundle, impl Bundle, impl Bundle, impl Bundle),
 ) -> EntityCommands<'a> {
     let cover = Node {
@@ -357,7 +363,7 @@ fn spawn_slot<'a>(
             },
             Pickable::IGNORE,
         ))
-        .with_child(label(atlas, key, 22.0, GOLD));
+        .with_child((KeyText::of(action), label(atlas, "", 22.0, GOLD)));
     });
     slot
 }

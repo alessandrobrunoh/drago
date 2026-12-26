@@ -30,6 +30,7 @@ use crate::{
         drops::GroundItem,
         inventory::{Inventory, Item, SpellKey},
     },
+    keys::Action,
     mounts::{Calling, Riding},
     online::LocalPlayer,
     render::{
@@ -77,15 +78,6 @@ const REST_HEIGHT: f32 = 16.0;
 /// The bag has no place for one more thing.
 pub const FULL_BAG: Notice = Notice("La borsa è piena");
 pub const FULL_VAULT: Notice = Notice("Il Deposito è pieno");
-
-const KEYS: [(KeyCode, SpellKey); 6] = [
-    (KeyCode::KeyQ, SpellKey::Q),
-    (KeyCode::KeyW, SpellKey::W),
-    (KeyCode::KeyE, SpellKey::E),
-    (KeyCode::KeyR, SpellKey::R),
-    (KeyCode::KeyD, SpellKey::D),
-    (KeyCode::KeyF, SpellKey::F),
-];
 
 /// Spell waiting for the click, or for the key to be let go.
 #[derive(Resource, Default, Debug)]
@@ -493,7 +485,8 @@ fn use_spells(
         aiming.0 = None;
         return;
     }
-    if keys.just_pressed(KeyCode::KeyS) {
+    let is_asked = |action| keys.just_pressed(settings.keys.of(action));
+    if is_asked(Action::Stop) {
         aiming.0 = None;
         commands.write(PlayerCommand::Stop);
     }
@@ -502,7 +495,7 @@ fn use_spells(
         aiming.0 = None;
         return;
     }
-    if keys.just_pressed(KeyCode::Space) {
+    if is_asked(Action::Attack) {
         let selected = selection.0.filter(|&unit| {
             let Ok((other, kind, .., is_shielded)) = targets.characters.get(unit) else {
                 return false;
@@ -519,7 +512,8 @@ fn use_spells(
             notices.write(Notice("Nessun nemico da attaccare"));
         }
     }
-    for (code, key) in KEYS {
+    for key in SpellKey::ALL {
+        let code = settings.keys.of(Action::Spell(key));
         let spell = inventory.spell(key, is_riding);
         if keys.just_pressed(code) {
             let Some(spell) = spell else {
@@ -604,12 +598,13 @@ fn why_on_foot(owner: &MountOwner) -> Option<Notice> {
 
 fn use_mount(
     keys: Res<ButtonInput<KeyCode>>,
+    settings: Res<Settings>,
     player: MountOwner,
     mut aiming: ResMut<Aiming>,
     mut commands: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
 ) {
-    if !keys.just_pressed(KeyCode::KeyA) {
+    if !keys.just_pressed(settings.keys.of(Action::Mount)) {
         return;
     }
     let (_, _, is_riding, is_calling, ..) = *player;

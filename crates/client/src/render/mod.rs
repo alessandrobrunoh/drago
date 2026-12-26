@@ -139,8 +139,13 @@ impl Plugin for RenderPlugin {
                     .chain()
                     .run_if(in_state(AppState::Playing)),
             )
-            .add_systems(Startup, spawn_camera)
-            .add_systems(Update, zoom::fit_window.before(DrawSet::Dress))
+            .add_systems(Startup, (spawn_camera, zoom::recall))
+            .add_systems(
+                Update,
+                (zoom::fit_window, zoom::remember)
+                    .chain()
+                    .before(DrawSet::Dress),
+            )
             .add_systems(FixedUpdate, remember_positions.before(GameSet::World))
             .add_systems(
                 Update,

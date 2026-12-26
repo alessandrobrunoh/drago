@@ -10,6 +10,7 @@ use crate::{
     net::Online,
     online::{ConnectionProblem, Entrance, ServerAddress, Waiting, log_in},
     render::atlas::Atlas,
+    settings::SettingsFile,
     state::AppState,
 };
 
@@ -55,6 +56,7 @@ pub struct LoginPlugin;
 impl Plugin for LoginPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<LoginForm>()
+            .add_systems(Startup, recall_name)
             .add_systems(OnEnter(AppState::Menu), explain_return)
             .add_systems(OnExit(AppState::Menu), close)
             .add_systems(
@@ -71,10 +73,32 @@ fn explain_return(mut form: ResMut<LoginForm>, problem: Res<ConnectionProblem>) 
     form.is_open = problem.0.is_some();
 }
 
-/// The password does not stay in memory longer than needed.
-fn close(mut form: ResMut<LoginForm>) {
+/// Who played before has only the password to write.
+fn recall_name(mut form: ResMut<LoginForm>, file: Option<Res<SettingsFile>>) {
+    if let Some(name) = file.and_then(|file| file.load_name()) {
+        form.name = name.chars().take(LONGEST_NAME).collect();
+        form.field = Field::Password;
+    }
+}
+
+/// The password does not stay in memory longer than needed. The name, which was
+/// right, is kept for the next time.
+fn close(
+    mut form: ResMut<LoginForm>,
+    online: Option<Res<Online>>,
+    file: Option<Res<SettingsFile>>,
+) {
     form.is_open = false;
     form.password.clear();
+    if online.is_none() || form.name.is_empty() {
+        return;
+    }
+    form.field = Field::Password;
+    if let Some(file) = file
+        && let Err(error) = file.save_name(&form.name)
+    {
+        warn!("The name could not be saved: {error}");
+    }
 }
 
 /// Between the click and the entrance into the world.

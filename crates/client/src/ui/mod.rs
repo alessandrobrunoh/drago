@@ -18,6 +18,7 @@ pub mod minimap;
 pub mod party;
 pub mod scoreboard;
 pub mod settings;
+mod speed;
 pub mod stats;
 pub mod statuses;
 pub mod world_map;
@@ -45,7 +46,7 @@ pub struct InterfacePlugin;
 
 impl Plugin for InterfacePlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(dungeon::DungeonInterfacePlugin);
+        app.add_plugins((dungeon::DungeonInterfacePlugin, speed::SpeedPlugin));
         app.add_message::<Pressed>().add_plugins((
             menu::MenuPlugin,
             login::LoginPlugin,

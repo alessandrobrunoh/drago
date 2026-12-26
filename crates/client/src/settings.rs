@@ -9,6 +9,8 @@ use std::{
 
 use bevy::prelude::*;
 
+use crate::keys::Keys;
+
 /// Highest value of volumes and shake.
 pub const LEVELS: u8 = 10;
 
@@ -66,6 +68,12 @@ pub struct Settings {
     pub is_fullscreen: bool,
     /// Top left corner of the party window.
     pub party_window: IVec2,
+    /// Steps of the wheel away from the usual distance of the camera.
+    pub zoom: i32,
+    /// No sound while another window is in front.
+    pub mutes_in_background: bool,
+    pub shows_speed: bool,
+    pub keys: Keys,
 }
 
 impl Default for Settings {
@@ -81,6 +89,10 @@ impl Default for Settings {
             is_fullscreen: false,
             // Under the badges, which are higher in the saddle.
             party_window: IVec2::new(14, 106),
+            zoom: 0,
+            mutes_in_background: false,
+            shows_speed: false,
+            keys: Keys::default(),
         }
     }
 }
@@ -115,6 +127,12 @@ impl Settings {
                         settings.party_window = IVec2::new(x, y);
                     }
                 }
+                "zoom" => settings.zoom = value.parse().unwrap_or(settings.zoom),
+                "mutes_in_background" => {
+                    settings.mutes_in_background = flag(settings.mutes_in_background);
+                }
+                "shows_speed" => settings.shows_speed = flag(settings.shows_speed),
+                "keys" => settings.keys = Keys::parse(value).unwrap_or_default(),
                 _ => {}
             }
         }
@@ -124,7 +142,8 @@ impl Settings {
     pub fn to_text(self) -> String {
         format!(
             "cast_mode={}\nassists_aim={}\neffects={}\nmusic={}\nshake={}\n\
-             shows_numbers={}\nis_fullscreen={}\nparty_window={},{}\nattacks_on_first_click={}\n",
+             shows_numbers={}\nis_fullscreen={}\nparty_window={},{}\nattacks_on_first_click={}\n\
+             zoom={}\nmutes_in_background={}\nshows_speed={}\nkeys={}\n",
             self.cast_mode.key(),
             self.assists_aim,
             self.effects,
@@ -135,6 +154,10 @@ impl Settings {
             self.party_window.x,
             self.party_window.y,
             self.attacks_on_first_click,
+            self.zoom,
+            self.mutes_in_background,
+            self.shows_speed,
+            self.keys.to_text(),
         )
     }
 }
@@ -173,6 +196,25 @@ impl SettingsFile {
         }
         fs::write(&self.0, settings.to_text())
     }
+
+    /// The name of the last login, in a file of its own beside the settings.
+    /// The password is never written anywhere.
+    fn name_file(&self) -> PathBuf {
+        self.0.with_file_name("name.txt")
+    }
+
+    pub fn load_name(&self) -> Option<String> {
+        let text = fs::read_to_string(self.name_file()).ok()?;
+        let name = text.trim();
+        (!name.is_empty()).then(|| name.to_owned())
+    }
+
+    pub fn save_name(&self, name: &str) -> io::Result<()> {
+        if let Some(folder) = self.0.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        fs::write(self.name_file(), name)
+    }
 }
 
 pub struct SettingsPlugin;
@@ -199,6 +241,8 @@ mod tests {
 
     #[test]
     fn text_keeps_every_choice() {
+        let mut keys = Keys::default();
+        keys.set(crate::keys::Action::Bag, KeyCode::KeyB);
         let settings = Settings {
             cast_mode: CastMode::Confirm,
             attacks_on_first_click: true,
@@ -209,6 +253,10 @@ mod tests {
             shows_numbers: false,
             is_fullscreen: true,
             party_window: IVec2::new(700, 0),
+            zoom: -2,
+            mutes_in_background: true,
+            shows_speed: true,
+            keys,
         };
         assert_eq!(Settings::parse(&settings.to_text()), settings);
     }
@@ -216,7 +264,7 @@ mod tests {
     #[test]
     fn wrong_values_are_ignored() {
         let text = "cast_mode=wizard\neffects=99\nmusic=-1\nshake\n\nother=1\nshows_numbers=no\n\
-                    party_window=12";
+                    party_window=12\nzoom=near\nkeys=KeyB,KeyB";
         let expected = Settings {
             effects: LEVELS,
             ..default()
@@ -228,5 +276,16 @@ mod tests {
     fn a_missing_file_gives_the_default_values() {
         let file = SettingsFile::new(Path::new("/nowhere/at/all"));
         assert_eq!(file.load(), Settings::default());
+        assert_eq!(file.load_name(), None);
+    }
+
+    #[test]
+    fn the_name_is_kept_beside_the_settings() {
+        let folder = env::temp_dir().join(format!("drago-name-{}", std::process::id()));
+        let file = SettingsFile::new(&folder);
+        file.save_name("Anna").unwrap();
+        assert_eq!(file.load_name().as_deref(), Some("Anna"));
+        assert_eq!(file.load(), Settings::default());
+        fs::remove_dir_all(folder).unwrap();
     }
 }

@@ -142,9 +142,19 @@ Windows: "Ulteriori informazioni", poi "Esegui comunque".
 | TAB | Online, tenuto premuto: chi sta giocando, o i risultati della battaglia |
 | Esc | Annulla la mira, chiude le finestre, apre le impostazioni, da dove si torna al menu |
 
-Nelle impostazioni si sceglie come partono le spell da mirare: appena si preme il
-tasto, lasciandolo (predefinito) o confermando con un clic. Ci sono anche mira
-assistita, volumi, scossa dello schermo, numeri dei danni e schermo intero.
+Le impostazioni hanno tre schede:
+
+*   **Gioco:** come partono le spell da mirare, cioè appena si preme il tasto,
+    lasciandolo (predefinito) o confermando con un clic. Poi mira assistita e numeri
+    dei danni.
+*   **Tasti:** l'elenco dei comandi. Un clic su un tasto, poi quello nuovo, lo cambia.
+    Se era già usato, le due azioni si scambiano. Esc e Invio sono fissi. I tasti
+    scritti nella tabella sono quelli di partenza.
+*   **Audio e schermo:** volumi, silenzio con un'altra finestra davanti, scossa,
+    schermo intero, fotogrammi al secondo e ping.
+
+Il gioco ricorda le scelte, la distanza della telecamera e il nome dell'ultimo
+accesso online. Mai la password.
 
 In chat `/invite Nome` invita nel gruppo e `/leave` lo lascia. La finestra del
 gruppo mostra le persone e la loro vita: si trascina dove si vuole e il gioco
