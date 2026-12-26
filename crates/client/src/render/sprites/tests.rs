@@ -4,10 +4,10 @@ use bevy::prelude::*;
 
 use super::{
     animate::{Visual, turn_between},
-    clips::strike,
+    clips::{Body, strike},
     view,
 };
-use crate::{actors::ActorKind, combat::spells::SpellId, world::iso::to_screen};
+use crate::{combat::spells::SpellId, world::iso::to_screen};
 
 #[test]
 fn views_follow_the_direction_on_the_screen() {
@@ -37,9 +37,9 @@ fn a_turn_takes_the_short_way() {
 #[test]
 fn the_blow_is_shown_when_the_spell_hits() {
     for spell in SpellId::ALL {
-        for kind in [ActorKind::Player, ActorKind::Dragon] {
+        for body in [Body::OnFoot, Body::Rider, Body::Dragon] {
             let def = spell.def();
-            let strike = strike(kind, spell);
+            let strike = strike(body, spell);
             let blow = def.cast_time + def.steps[0].at;
             let hit = strike.frames.start + strike.windup;
             assert_eq!(strike.frame(spell, blow + 0.001), hit, "{}", def.name);

@@ -21,21 +21,31 @@ use crate::{
     world::iso::LAYER_SHADOW,
 };
 
-/// Shadows lie under everything, whatever the depth of their owner.
+/// Shadows lie under everything, whatever the depth of their owner. An animal
+/// has a larger one.
 pub(super) fn place_shadows(
-    owners: Query<&Transform, Without<Shadow>>,
-    mut shadows: Query<(&ChildOf, &mut Transform), With<Shadow>>,
+    owners: Query<(&Transform, Option<&ActorKind>, Has<Riding>), Without<Shadow>>,
+    mut shadows: Query<(&ChildOf, &mut Transform, &mut Sprite, &mut Anchor), With<Shadow>>,
 ) {
-    for (owner, mut transform) in &mut shadows {
-        if let Ok(parent) = owners.get(owner.parent()) {
+    for (owner, mut transform, mut sprite, mut anchor) in &mut shadows {
+        if let Ok((parent, kind, is_riding)) = owners.get(owner.parent()) {
             transform.translation.z = LAYER_SHADOW - parent.translation.z;
+            if kind == Some(&ActorKind::Player) {
+                let frame = if is_riding {
+                    &frames::SHADOW_LARGE[0][0]
+                } else {
+                    &frames::SHADOW_SMALL[0][0]
+                };
+                set_frame(&mut sprite, &mut anchor, frame, false);
+            }
         }
     }
 }
 
-/// The weapon is a second sprite with the same frames as the body.
+/// The weapon is a second sprite with the same frames as the body. In the saddle
+/// it is put away.
 pub(super) fn show_weapon(
-    owners: Query<(&Visual, &Sprite, &Held), Without<WeaponSprite>>,
+    owners: Query<(&Visual, &Sprite, &Held), (Without<WeaponSprite>, Without<Riding>)>,
     mut weapons: Query<(&ChildOf, &mut Sprite, &mut Anchor, &mut Visibility), With<WeaponSprite>>,
 ) {
     for (owner, mut sprite, mut anchor, mut visibility) in &mut weapons {

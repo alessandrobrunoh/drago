@@ -129,7 +129,8 @@ impl Atlas {
     }
 }
 
-/// Stops the build if a weapon has no picture in the hand of who holds it.
+/// Stops the build if a weapon has no picture in the hand of who holds it, or an
+/// animal none under who rides it.
 const _: () = {
     let mut index = 0;
     while index < ItemId::ALL.len() {
@@ -138,9 +139,22 @@ const _: () = {
             !matches!(item.def().slot, Slot::Weapon) || frames::weapon(item).is_some(),
             "a weapon is missing from `WEAPONS` in tools/atlas"
         );
+        assert!(
+            !matches!(item.def().slot, Slot::Mount) || frames::mount(item).is_some(),
+            "a mount is missing from `MOUNTS` in tools/atlas"
+        );
         index += 1;
     }
 };
+
+/// Takes the frames of a sprite from another image. To call before [`set_frame`].
+pub fn set_sheet(sprite: &mut Mut<Sprite>, atlas: &Atlas, sheet: Sheet) {
+    if sprite.image != atlas.sheets[sheet as usize] {
+        sprite.image = atlas.image(sheet);
+        // A place in the old image means nothing in the new one.
+        sprite.rect = None;
+    }
+}
 
 /// Shows another frame on an existing sprite. A sprite marked as changed gets a
 /// new material, so it must happen only when it is true.

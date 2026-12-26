@@ -95,6 +95,8 @@ impl View<'_> {
                         for slot in Slot::ALL {
                             worn.spawn((
                                 Node {
+                                    // A long name does not move the squares.
+                                    width: px(SLOT_SIZE),
                                     flex_direction: FlexDirection::Column,
                                     align_items: AlignItems::Center,
                                     ..default()
@@ -103,7 +105,10 @@ impl View<'_> {
                             ))
                             .with_children(|column| {
                                 self.slot(column, Place::Equipped(slot));
-                                column.spawn(label(self.atlas, slot.name(), 17.0, MUTED));
+                                column.spawn((
+                                    label(self.atlas, slot.name(), 17.0, MUTED),
+                                    TextLayout::no_wrap(),
+                                ));
                             });
                         }
                     });

@@ -5,10 +5,13 @@ mod attached;
 mod clips;
 mod dress;
 mod items;
+mod mounts;
 #[cfg(test)]
 mod tests;
 
 pub use animate::Visual;
+
+use std::f32::consts::FRAC_PI_4;
 
 use bevy::prelude::*;
 
@@ -23,8 +26,12 @@ use attached::{place_shadows, show_weapon, update_auras, update_bars, update_sta
 use clips::VIEW;
 use dress::dress_characters;
 use items::{dress_items, float_items, spawn_chest, update_chest};
+use mounts::{animate_animals, dress_animals};
 
 const BAR_WIDTH: f32 = 20.0;
+
+/// Seconds for each frame of who stands still.
+const IDLE_FRAME: f32 = 0.17;
 
 /// A step on the ground, to raise some dust and to be heard.
 #[derive(Message, Clone, Copy, Debug)]
@@ -62,10 +69,11 @@ impl Plugin for SpritesPlugin {
             .add_systems(
                 Update,
                 (
-                    (dress_characters, dress_items).in_set(DrawSet::Dress),
+                    (dress_characters, dress_animals, dress_items).in_set(DrawSet::Dress),
                     (
                         read_events,
                         animate,
+                        animate_animals,
                         place_shadows,
                         show_weapon,
                         update_bars,
@@ -116,6 +124,11 @@ pub fn portrait(kind: ActorKind) -> Portrait {
         zoom,
         middle: Vec2::new(frame.ax.into(), f32::from(frame.ay) - face),
     }
+}
+
+/// Eighth of a turn nearest to an angle on the ground.
+fn sector(heading: f32) -> usize {
+    (heading / FRAC_PI_4).round().rem_euclid(8.0) as usize
 }
 
 /// Strip and mirroring for each eighth of a turn, from the ground's X axis.

@@ -5,9 +5,9 @@ use std::f32::consts::{FRAC_PI_4, PI, TAU};
 use bevy::{prelude::*, sprite::Anchor};
 
 use super::{
-    Footstep,
-    clips::{STRIKE_FRAME, STRIKE_HOLD, clips, strike},
-    frame_of, view,
+    Footstep, IDLE_FRAME,
+    clips::{Body, MOUNT_VIEW, STRIKE_FRAME, STRIKE_HOLD, clips, strike},
+    frame_of, sector, view,
 };
 use crate::{
     actors::{ActorKind, Facing},
@@ -22,14 +22,12 @@ use crate::{
     online::LocalPlayer,
     render::{
         Drawn, Focus, Zoom,
-        atlas::{set_color, set_frame},
+        atlas::{Atlas, Sheet, set_color, set_frame, set_sheet},
         effects::flight_time,
         frames,
     },
     world::iso::{depth, to_screen},
 };
-
-const IDLE_FRAME: f32 = 0.17;
 
 /// How long a blow shows on whoever takes it.
 const FLASH: f32 = 0.08;
@@ -59,6 +57,7 @@ pub struct Visual {
     heading: f32,
     pub(super) sector: usize,
     pub(super) frame: usize,
+    body: Body,
     /// Steps walked, as a part of the cycle.
     walked: f32,
     last: Vec2,
@@ -141,8 +140,8 @@ type Animated<'w, 's> = Query<
 
 pub(super) fn animate(
     time: Res<Time>,
-    zoom: Res<Zoom>,
-    focus: Res<Focus>,
+    atlas: Res<Atlas>,
+    (zoom, focus): (Res<Zoom>, Res<Focus>),
     pointer: Res<Pointer>,
     mut characters: Animated,
     mut footsteps: MessageWriter<Footstep>,
@@ -165,7 +164,9 @@ pub(super) fn animate(
     ) in &mut characters
     {
         let old_step = (visual.walked * 2.0) as usize;
-        visual.frame = visual.advance(*kind, drawn.0, casting, dead, seconds);
+        let mounted = riding.and_then(|riding| frames::mount(riding.animal));
+        let body = Body::of(*kind, mounted.is_some());
+        visual.frame = visual.advance(body, drawn.0, casting, dead, seconds);
         visual.turn(facing.0, seconds);
         if (visual.walked * 2.0) as usize != old_step && !dead {
             footsteps.write(Footstep {
@@ -184,7 +185,12 @@ pub(super) fn animate(
         };
         transform.translation = place.extend(depth(drawn.0));
         let (view, flip_x) = view(visual.sector);
-        let frame = frame_of(*kind, view, visual.frame);
+        let (sheet, frame) = match (mounted, *kind) {
+            (Some(strip), _) => (Sheet::Mounts, &strip[view * MOUNT_VIEW + visual.frame]),
+            (None, ActorKind::Dragon) => (Sheet::Dragon, frame_of(*kind, view, visual.frame)),
+            (None, _) => (Sheet::Characters, frame_of(*kind, view, visual.frame)),
+        };
+        set_sheet(&mut sprite, &atlas, sheet);
         set_frame(&mut sprite, &mut anchor, frame, flip_x);
 
         // A blow lights the whole sprite up for an instant.
@@ -196,7 +202,7 @@ pub(super) fn animate(
             1.0
         };
         let shade = if shielded { 0.78 } else { 1.0 };
-        let fade = (visual.since_death - clips(*kind).death_time - 0.05).max(0.0) * 4.0;
+        let fade = (visual.since_death - clips(body).death_time - 0.05).max(0.0) * 4.0;
         let alpha = if *kind == ActorKind::Player {
             1.0
         } else {
@@ -213,8 +219,9 @@ impl Visual {
         let heading = facing.to_angle();
         Self {
             heading,
-            sector: (heading / FRAC_PI_4).round().rem_euclid(8.0) as usize,
+            sector: sector(heading),
             frame: 0,
+            body: Body::OnFoot,
             walked: 0.0,
             last: at,
             since_step: 1.0,
@@ -252,25 +259,30 @@ impl Visual {
         // Near the border between two views the character keeps the current one.
         let middle = self.sector as f32 * FRAC_PI_4;
         if turn_between(middle, self.heading).abs() > FRAC_PI_4 * 0.62 {
-            self.sector = (self.heading / FRAC_PI_4).round().rem_euclid(8.0) as usize;
+            self.sector = sector(self.heading);
         }
     }
 
     /// Moves the clocks forward and returns the frame to show.
     fn advance(
         &mut self,
-        kind: ActorKind,
+        body: Body,
         at: Vec2,
         casting: Option<&Casting>,
         dead: bool,
         seconds: f32,
     ) -> usize {
+        if self.body != body {
+            self.body = body;
+            // Its frames belong to the other body.
+            self.strike = None;
+        }
         self.take_blow(seconds);
         // The body stands still for the instant of the blow, the clocks with it.
         self.freeze -= seconds;
         let running = if self.freeze > 0.0 { 0.0 } else { seconds };
 
-        let clips = clips(kind);
+        let clips = clips(body);
         self.clock += running;
         let moved = at.distance(self.last);
         self.last = at;
@@ -296,7 +308,7 @@ impl Visual {
         let is_walking = self.since_step < 0.05;
         if let Some(casting) = casting {
             self.strike = None;
-            return strike(kind, casting.spell).frame(casting.spell, casting.elapsed);
+            return strike(body, casting.spell).frame(casting.spell, casting.elapsed);
         }
         if let Some((spell, since)) = &mut self.strike {
             *since += running;
@@ -308,7 +320,7 @@ impl Visual {
                 && spell != SpellId::Whirlwind
                 && (def.is_instant() || since > STRIKE_FRAME * 2.0);
             if since < hold && !is_left {
-                return strike(kind, spell).frame(spell, def.cast_time + since);
+                return strike(body, spell).frame(spell, def.cast_time + since);
             }
             self.strike = None;
         }

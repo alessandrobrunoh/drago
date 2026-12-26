@@ -29,9 +29,40 @@ pub(super) struct Clips {
 /// Frames of a character in each of the five directions of its strip.
 pub(super) const VIEW: usize = 49;
 
-pub(super) fn clips(kind: ActorKind) -> Clips {
-    match kind {
-        ActorKind::Dragon => Clips {
+/// The same for an animal, alone and with its rider.
+pub(super) const MOUNT_VIEW: usize = 45;
+
+/// Who has the same movements.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Body {
+    OnFoot,
+    /// A player and an animal, drawn together.
+    Rider,
+    Dragon,
+}
+
+impl Body {
+    pub(super) fn of(kind: ActorKind, is_riding: bool) -> Self {
+        match kind {
+            ActorKind::Dragon => Self::Dragon,
+            _ if is_riding => Self::Rider,
+            _ => Self::OnFoot,
+        }
+    }
+}
+
+pub(super) fn clips(body: Body) -> Clips {
+    match body {
+        Body::Rider => Clips {
+            idle: 6..12,
+            walk: 12..20,
+            hurt: 20..22,
+            // Who dies has already lost the animal.
+            death: 20..22,
+            stride: 2.8,
+            death_time: 0.55,
+        },
+        Body::Dragon => Clips {
             idle: 0..6,
             walk: 6..14,
             hurt: 0..0,
@@ -39,7 +70,7 @@ pub(super) fn clips(kind: ActorKind) -> Clips {
             stride: 2.6,
             death_time: 1.3,
         },
-        _ => Clips {
+        Body::OnFoot => Clips {
             idle: 0..6,
             walk: 6..14,
             hurt: 40..42,
@@ -59,17 +90,19 @@ pub(super) struct Strike {
     looped: usize,
 }
 
-pub(super) fn strike(kind: ActorKind, spell: SpellId) -> Strike {
+pub(super) fn strike(body: Body, spell: SpellId) -> Strike {
     let strike = |frames, windup, looped| Strike {
         frames,
         windup,
         looped,
     };
-    match (kind, spell) {
-        (ActorKind::Dragon, SpellId::Claw) => strike(14..21, 4, 1),
-        (ActorKind::Dragon, SpellId::FireBreath) => strike(21..30, 5, 3),
-        (ActorKind::Dragon, SpellId::TailSweep) => strike(30..38, 4, 1),
-        (ActorKind::Dragon, _) => strike(38..45, 3, 1),
+    match (body, spell) {
+        // The other spells cannot be cast from the saddle.
+        (Body::Rider, _) => strike(6..12, 1, 1),
+        (Body::Dragon, SpellId::Claw) => strike(14..21, 4, 1),
+        (Body::Dragon, SpellId::FireBreath) => strike(21..30, 5, 3),
+        (Body::Dragon, SpellId::TailSweep) => strike(30..38, 4, 1),
+        (Body::Dragon, _) => strike(38..45, 3, 1),
         // The spear is pointed forward to breathe fire.
         (_, SpellId::FireBreath) => strike(21..27, 3, 2),
         (_, SpellId::Whirlwind) => strike(14..21, 3, 4),
