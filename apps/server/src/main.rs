@@ -4,7 +4,9 @@
 //! open it to everybody:
 //! - `DRAGO_DOMAIN`: name or address where players find the game;
 //! - `DRAGO_LOGINS`: where the login service listens. It does not encrypt, so
-//!   only the program that answers in HTTPS must be able to reach it.
+//!   only the program that answers in HTTPS must be able to reach it;
+//! - `DRAGO_TEST_COMMANDS`: with `1` everybody can use the commands to try the
+//!   game, such as `/spawn`.
 
 use std::{
     env,
@@ -21,6 +23,7 @@ use bevy::{
 use drago_rules::{
     RulesPlugin,
     config::{MAP_SEED, SERVER_PORT, TICKS_PER_SECOND},
+    social::TestCommands,
     world::generate::generate,
 };
 use drago_server::{
@@ -85,5 +88,8 @@ fn main() -> Result<AppExit, BevyError> {
         },
         RecordsPlugin,
     ));
+    if env::var("DRAGO_TEST_COMMANDS").is_ok_and(|value| value == "1") {
+        app.insert_resource(TestCommands);
+    }
     Ok(app.run())
 }

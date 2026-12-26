@@ -1,6 +1,8 @@
 //! The whole game, drawing included, played with mouse and keyboard. Only the
 //! window is missing: its events are written by hand.
 
+#[path = "interface/comfort.rs"]
+mod comfort;
 #[path = "../../rules/tests/common/mod.rs"]
 mod common;
 
@@ -293,6 +295,7 @@ impl Hands for Game {
             KeyCode::Enter => Key::Enter,
             KeyCode::Escape => Key::Escape,
             KeyCode::Tab => Key::Tab,
+            KeyCode::ArrowUp => Key::ArrowUp,
             _ => Key::Dead(None),
         };
         self.send(KeyboardInput {
@@ -1048,7 +1051,8 @@ fn the_large_map_fits_in_every_window() {
         let mut game = start_in_city(size);
         game.press(KeyCode::KeyN);
         game.steps(3);
-        let help = "Rotella: ingrandisce     Trascina: sposta     N o Esc: chiude";
+        let help = "Rotella: ingrandisce     Trascina: sposta     Clic destro: segnaposto     \
+                    N o Esc: chiude";
         check_whole(&mut game, &["Mappa", "X", help, "Città"], size);
     }
 }
@@ -1260,10 +1264,22 @@ fn who_writes_does_not_play() {
 }
 
 #[test]
-fn there_is_no_chat_alone() {
+fn alone_one_writes_only_commands() {
     let mut game = start_playing();
-    game.press(KeyCode::Enter);
-    assert!(!game.shows("Globale:"));
+    let say = |game: &mut Game, text: &str| {
+        game.press(KeyCode::Enter);
+        assert!(game.shows("Comando: _"));
+        game.write(text);
+        game.press(KeyCode::Enter);
+        game.steps(5);
+    };
+    say(&mut game, "ciao");
+    assert!(game.shows("Da soli non ti legge nessuno"));
+    say(&mut game, "/inivte Anna");
+    assert!(game.shows("Il comando /inivte non esiste"));
+    say(&mut game, "/spawn goblin 2");
+    assert!(is_seen(&mut game, "Goblin creati: 2"));
+
     game.key(KeyCode::Tab, ButtonState::Pressed);
     assert!(!game.shows("giocando"));
 }
@@ -1692,8 +1708,8 @@ fn reach(game: &mut Game, text: &str) -> Vec<String> {
         game.wheel(-1);
     }
     let world = game.app.world_mut();
-    let texts = world.query::<&Text>().iter(world);
-    texts.map(|text| text.0.clone()).collect()
+    let mut texts = world.query::<&Text>();
+    texts.iter(world).map(|text| text.0.clone()).collect()
 }
 
 #[test]

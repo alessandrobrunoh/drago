@@ -57,6 +57,12 @@ combinazione sensata deve funzionare senza scrivere codice apposta.
 
 *   **Mira:** su un personaggio, in una direzione, su un punto a terra, oppure
     attorno a sé senza mirare.
+*   **Chi colpisce:** il personaggio giusto sotto il mouse, altrimenti quello
+    selezionato, altrimenti come prima: il più vicino al mouse, se stessi per le
+    cure, il punto del mouse. Una spell a terra o in una direzione mira a dove si
+    trova il selezionato, se è a tiro. Scatti e teletrasporti seguono sempre il
+    mouse. La scelta è del client: il server riceve solo punto e bersaglio.
+*   **Alt e il tasto:** la spell va subito su se stessi, se può.
 *   **Arrivo:** colpo immediato su un'area, proiettile che vola e si può schivare,
     zona che resta a terra e agisce nel tempo.
 *   **Tempo:** istantanea, con lancio (cast time), oppure canalizzata (channeling),

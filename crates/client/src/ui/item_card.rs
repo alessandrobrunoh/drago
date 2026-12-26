@@ -10,6 +10,7 @@ use crate::{
         catalog::{ItemDef, ItemId, Slot, Source},
         inventory::{Item, SpellKey},
     },
+    keys::{Action, KeyText},
     render::atlas::{Atlas, Sheet, spell_icon},
 };
 
@@ -135,7 +136,10 @@ pub fn draw(
                             ..default()
                         })
                         .with_children(|row| {
-                            row.spawn(label(atlas, key.label(), 21.0, GOLD));
+                            row.spawn((
+                                KeyText::of(Action::Spell(key)),
+                                label(atlas, key.label(), 21.0, GOLD),
+                            ));
                             for &spell in def.spells[group] {
                                 let chosen = item.spell(group) == Some(spell);
                                 spell_button(row, atlas, spell, chosen, preview, on_spell);

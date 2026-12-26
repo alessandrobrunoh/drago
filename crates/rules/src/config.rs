@@ -80,6 +80,12 @@ pub const MESSAGES_TIME: f32 = 10.0;
 pub const PARTY_SIZE: usize = 5;
 /// Seconds to answer an invitation.
 pub const INVITATION_TIME: f32 = 30.0;
+/// Enemies that a person creates with a single `/spawn`.
+pub const SUMMONED_AT_ONCE: usize = 10;
+/// Those of the same person alive together.
+pub const MOST_SUMMONED: usize = 30;
+/// Seconds before they go away.
+pub const SUMMONED_TIME: f32 = 300.0;
 
 /// People in each team of a battle, at most.
 pub const TEAM_SIZE: usize = 10;

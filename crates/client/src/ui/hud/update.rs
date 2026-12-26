@@ -3,10 +3,10 @@
 use bevy::prelude::*;
 
 use super::{
-    CallBar, CallFill, CallText, DeathLoss, DeathScreen, DeathTime, DragonBar, DragonName,
-    DragonReturn, FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot,
-    MountTime, NEWS_TIME, NOTICE_TIME, NoticeText, SpellBlock, SpellIcon, SpellShade, SpellSlot,
-    SpellTime, ZoneHint, ZoneName,
+    BagText, CallBar, CallFill, CallText, DangerBand, DeathLoss, DeathScreen, DeathTime, DragonBar,
+    DragonName, DragonReturn, FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade,
+    MountSlot, MountTime, NEWS_TIME, NOTICE_TIME, NoticeText, SpellBlock, SpellFlash, SpellIcon,
+    SpellShade, SpellSlot, SpellTime, ZoneHint, ZoneName,
 };
 use crate::{
     actors::{
@@ -23,10 +23,10 @@ use crate::{
         shove::Shove,
         status::{Statuses, id_of},
     },
-    config::{COMBAT_TIME, DRAGON_RESPAWN, SACK_TIME},
+    config::{BAG_SLOTS, COMBAT_TIME, DRAGON_RESPAWN, SACK_TIME},
     dungeons::{Boss, Closing, Dungeon, Slot, Using},
     input::{Aiming, Notice},
-    items::inventory::{Inventory, SpellKey},
+    items::inventory::{Inventory, Place, SpellKey},
     mounts::{Calling, Riding},
     online::LocalPlayer,
     render::{
@@ -34,7 +34,7 @@ use crate::{
         dungeons::Unseen,
     },
     ui::{
-        EDGE, GOLD, ICON, set_text, shown,
+        EDGE, GOLD, ICON, MUTED, RED, set_text, shown,
         statuses::{Subject, Subjects},
     },
     world::{grid::Map, island::is_in_the_sky},
@@ -42,6 +42,9 @@ use crate::{
 
 /// Tint of the spells that cost more than the mana left.
 const NO_MANA: Color = Color::srgb(0.3, 0.4, 0.85);
+/// Part of the health under which the screen turns red.
+const DANGER: f32 = 0.3;
+const FLASH_TIME: f32 = 0.3;
 
 pub(super) fn update_health(
     player: Single<&Health, With<LocalPlayer>>,
@@ -63,11 +66,65 @@ pub(super) fn update_health(
     );
 }
 
-pub(super) fn update_fight(
-    player: Single<Has<InCombat>, With<LocalPlayer>>,
-    mut text: Single<&mut Visibility, With<FightText>>,
+/// Red around the screen of who has little health left, more and more.
+pub(super) fn update_danger(
+    player: Single<(&Health, Has<Dead>), With<LocalPlayer>>,
+    mut bands: Query<(&mut Visibility, &mut BorderColor), With<DangerBand>>,
 ) {
-    text.set_if_neq(shown(*player));
+    let (health, is_dead) = *player;
+    let strength = 1.0 - health.fraction() / DANGER;
+    let is_shown = !is_dead && strength > 0.0;
+    for (mut visibility, mut color) in &mut bands {
+        visibility.set_if_neq(shown(is_shown));
+        if is_shown {
+            let alpha = 0.1 + 0.18 * strength;
+            color.set_if_neq(BorderColor::all(RED.with_alpha(alpha)));
+        }
+    }
+}
+
+pub(super) fn update_fight(
+    player: Single<Option<&InCombat>, With<LocalPlayer>>,
+    text: Single<(&mut Visibility, &mut Text), With<FightText>>,
+) {
+    let (mut visibility, mut text) = text.into_inner();
+    visibility.set_if_neq(shown(player.is_some()));
+    if let Some(combat) = *player {
+        let left = combat.remaining().ceil();
+        set_text(&mut text, format!("In combattimento: {left:.0}"));
+    }
+}
+
+type Waiting = (
+    &'static Inventory,
+    &'static Cooldowns,
+    Has<Riding>,
+    Has<Dead>,
+);
+
+pub(super) fn flash_ready(
+    time: Res<Time>,
+    player: Single<Waiting, With<LocalPlayer>>,
+    mut flashes: Query<(&mut SpellFlash, &mut BackgroundColor)>,
+) {
+    let (inventory, cooldowns, is_riding, is_dead) = *player;
+    for (mut flash, mut color) in &mut flashes {
+        // Who wakes up finds everything ready: that is no news.
+        let now = inventory
+            .spell(flash.key, is_riding)
+            .filter(|_| !is_dead)
+            .map(|spell| (spell, !cooldowns.is_ready(spell)));
+        let is_news =
+            now.is_some_and(|(spell, is_waiting)| !is_waiting && flash.last == Some((spell, true)));
+        flash.last = now;
+        flash.left = if is_news {
+            FLASH_TIME
+        } else {
+            (flash.left - time.delta_secs()).max(0.0)
+        };
+        let alpha = 0.75 * flash.left / FLASH_TIME;
+        color.set_if_neq(BackgroundColor(Color::WHITE.with_alpha(alpha)));
+    }
 }
 
 type SpellOwner = (
@@ -286,6 +343,18 @@ fn news_of(dungeon: &Dungeon, closing: Option<&Closing>) -> String {
     }
 }
 
+pub(super) fn update_bag(
+    player: Single<&Inventory, With<LocalPlayer>>,
+    text: Single<(&mut Text, &mut TextColor), With<BagText>>,
+) {
+    let is_in_bag = |(place, _): &(Place, _)| matches!(place, Place::Bag(_));
+    let taken = player.items().filter(is_in_bag).count();
+    let (mut text, mut color) = text.into_inner();
+    set_text(&mut text, format!("Borsa {taken}/{BAG_SLOTS}"));
+    let is_full = taken == BAG_SLOTS;
+    color.set_if_neq(TextColor(if is_full { RED } else { MUTED }));
+}
+
 pub(super) fn update_zone(
     map: Res<Map>,
     player: Single<&Position, With<LocalPlayer>>,
@@ -383,5 +452,86 @@ pub(super) fn update_death(
             format!("Ciò che portavi resta a terra per {minutes:.0} minuti")
         };
         set_text(&mut loss, lost);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::ecs::system::RunSystemOnce;
+
+    use super::*;
+    use crate::combat::spells::SpellId;
+
+    #[test]
+    fn a_spell_flashes_only_when_its_wait_ends() {
+        let mut world = World::new();
+        world.init_resource::<Time>();
+        let inventory = Inventory::default();
+        let spell = inventory.spell(SpellKey::Q, false).expect("a weapon");
+        let mut waiting = Cooldowns::default();
+        waiting.start(spell);
+        let player = world
+            .spawn((LocalPlayer, inventory, Cooldowns::default()))
+            .id();
+        let flash = world
+            .spawn((
+                SpellFlash {
+                    key: SpellKey::Q,
+                    last: None,
+                    left: 0.0,
+                },
+                BackgroundColor(Color::NONE),
+            ))
+            .id();
+        let mut lights = |cooldowns: &Cooldowns, is_dead: bool| {
+            world.entity_mut(player).insert(cooldowns.clone());
+            if is_dead {
+                world.entity_mut(player).insert(Dead);
+            } else {
+                world.entity_mut(player).remove::<Dead>();
+            }
+            world.run_system_once(flash_ready).unwrap();
+            world.get::<SpellFlash>(flash).unwrap().left > 0.0
+        };
+        let ready = Cooldowns::default();
+        assert!(!lights(&ready, false), "it was ready from the start");
+        assert!(!lights(&waiting, false));
+        // Waking up makes everything ready.
+        assert!(!lights(&waiting, true));
+        assert!(!lights(&ready, false));
+
+        assert!(!lights(&waiting, false));
+        assert!(lights(&ready, false));
+        // The spell of another item is not the one that was waiting.
+        world
+            .get_mut::<SpellFlash>(flash)
+            .map(|mut flash| {
+                flash.left = 0.0;
+                flash.last = Some((SpellId::Meteor, true));
+            })
+            .unwrap();
+        world.run_system_once(flash_ready).unwrap();
+        assert_eq!(world.get::<SpellFlash>(flash).unwrap().left, 0.0);
+    }
+
+    #[test]
+    fn the_screen_is_red_only_for_who_is_about_to_fall() {
+        let mut world = World::new();
+        let player = world.spawn((LocalPlayer, Health::full(100.0))).id();
+        let band = world
+            .spawn((DangerBand, Visibility::Hidden, BorderColor::default()))
+            .id();
+        let mut strength = |health: f32| {
+            world.get_mut::<Health>(player).unwrap().current = health;
+            world.run_system_once(update_danger).unwrap();
+            let is_shown = *world.get::<Visibility>(band).unwrap() != Visibility::Hidden;
+            is_shown.then(|| world.get::<BorderColor>(band).unwrap().top.alpha())
+        };
+        assert_eq!(strength(31.0), None);
+        let (some, little) = (strength(29.0).unwrap(), strength(5.0).unwrap());
+        assert!(some < little);
+        world.entity_mut(player).insert(Dead);
+        world.run_system_once(update_danger).unwrap();
+        assert_eq!(*world.get::<Visibility>(band).unwrap(), Visibility::Hidden);
     }
 }

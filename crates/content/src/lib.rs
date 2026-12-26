@@ -1,5 +1,6 @@
 //! What the game is made of: spells, statuses, items, characters, the people of
-//! the city, its markets and the dungeons with their maps.
+//! the city, its markets, the dungeons with their maps and the commands of the
+//! chat.
 //!
 //! Each one is a struct with an attribute that holds its values:
 //!
@@ -24,6 +25,7 @@
 //! The names that can be used in an attribute are in [`prelude`].
 
 pub mod actors;
+pub mod commands;
 pub mod definition;
 pub mod dungeons;
 pub mod items;
@@ -52,8 +54,10 @@ pub fn fingerprint() -> u64 {
     let markets = MarketId::ALL.map(|id| (id.key(), id.def()));
     let dungeons = DungeonId::ALL.map(|id| (id.key(), id.def()));
     let maps = MapId::ALL.map(|id| (id.key(), id.def()));
-    let text =
-        format!("{spells:?}{statuses:?}{items:?}{actors:?}{npcs:?}{markets:?}{dungeons:?}{maps:?}");
+    let commands = CommandId::ALL.map(|id| (id.key(), id.def()));
+    let text = format!(
+        "{spells:?}{statuses:?}{items:?}{actors:?}{npcs:?}{markets:?}{dungeons:?}{maps:?}{commands:?}"
+    );
     // FNV-1a: the same on every system.
     text.bytes().fold(0xCBF2_9CE4_8422_2325, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01B3)

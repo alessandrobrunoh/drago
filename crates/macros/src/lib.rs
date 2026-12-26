@@ -45,7 +45,7 @@ const STATS: &[&str] = &[
 ];
 
 /// Fields that hold a list.
-const LISTS: &[&str] = &["steps", "on_apply", "tick", "immune_to", "rows"];
+const LISTS: &[&str] = &["steps", "on_apply", "tick", "immune_to", "rows", "aliases"];
 
 /// Fields that can be missing, and are written without `Some`.
 const OPTIONS: &[&str] = &[
@@ -225,6 +225,18 @@ pub fn map(fields: TokenStream, body: TokenStream) -> TokenStream {
         def: "MapDef",
         base: "PLAIN",
         required: &["rows", "mobs"],
+        has_stats: false,
+    };
+    entry(&family, fields, body)
+}
+
+/// Something to write in the chat after a `/`: see `CommandDef`.
+#[proc_macro_attribute]
+pub fn command(fields: TokenStream, body: TokenStream) -> TokenStream {
+    let family = Family {
+        def: "CommandDef",
+        base: "PLAIN",
+        required: &["usage", "help"],
         has_stats: false,
     };
     entry(&family, fields, body)

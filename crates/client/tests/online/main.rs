@@ -29,7 +29,7 @@ use drago_client::{
     items::{
         catalog::{ItemId, NpcId, Slot, Source},
         crafting::AtCrafter,
-        inventory::{Held, Inventory, Place},
+        inventory::{Held, Inventory, Place, Worn},
     },
     mounts::{Calling, Near, Parked, Riding},
     net::{Controller, Online},
@@ -78,16 +78,21 @@ fn two_people_see_each_other() {
         START + Vec2::X * 3.0
     );
 
-    // The weapon is seen by everybody, the bag only by its owner.
+    // What one wears is seen by everybody, the bag only by its owner.
     net.people[anna].order(take_bow());
     net.until("Bruno sees the bow", |net| {
         let seen = net.people[bruno].player(1).unwrap();
-        net.people[bruno].get::<Held>(seen) == Some(&Held(Some(ItemId::Bow)))
+        let bruno = &net.people[bruno];
+        let has_bow = |worn: &Worn| worn.0.iter().any(|(item, _)| *item == ItemId::Bow);
+        bruno.get::<Held>(seen) == Some(&Held(Some(ItemId::Bow)))
+            && bruno.get::<Worn>(seen).is_some_and(has_bow)
     });
     let me = net.people[anna].me().unwrap();
     let mine = net.people[anna].get::<Inventory>(me).unwrap();
     assert_eq!(mine.weapon(), Some(ItemId::Bow));
     let seen = net.people[bruno].player(1).unwrap();
+    let worn = net.people[bruno].get::<Worn>(seen).cloned();
+    assert_eq!(worn, Some(Worn::from(mine)));
     assert!(net.people[bruno].get::<Inventory>(seen).is_none());
     assert!(net.people[bruno].get::<Cooldowns>(seen).is_none());
 

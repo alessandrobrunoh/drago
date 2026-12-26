@@ -1,21 +1,29 @@
 //! Who is on our side, in a window that can be dragged around, and invitations
 //! to join a party.
 
-use bevy::{prelude::*, window::PrimaryWindow};
+use bevy::{picking::hover::Hovered, prelude::*, window::PrimaryWindow};
 
 use super::{
-    EDGE, GOLD, GREEN, INK, PANEL, RED, SLOT, TEXT, label, panel, set_text, shown, text_button,
+    EDGE, GOLD, GREEN, INK, MUTED, PANEL, RED, SLOT, TEXT, label, minimap::Area, panel, set_text,
+    shown, text_button,
 };
 use crate::{
-    actors::Player,
+    actors::{Player, Position, player::PlayerCommand},
     battle::Team,
-    combat::damage::Health,
+    combat::{
+        damage::{Dead, Health},
+        definition::Side,
+    },
     config::{INVITATION_TIME, PARTY_SIZE},
+    dungeons::Slot,
+    input::{Aiming, Notice, Pointer, cast},
     online::LocalPlayer,
-    render::atlas::Atlas,
+    render::{atlas::Atlas, dungeons::Unseen},
+    selection::{Selection, Tracked},
     settings::Settings,
     social::{Companion, Companions, Invitation, Party, SocialCommand},
     state::AppState,
+    world::island::is_in_the_sky,
 };
 
 const WIDTH: f32 = 190.0;
@@ -39,12 +47,21 @@ struct LeaveButton;
 /// Names in the list, in order.
 #[derive(Component, Default)]
 struct People(Vec<String>);
+/// The row of somebody: a click chooses them, and a spell for allies cast with
+/// the mouse here is for them.
+#[derive(Component)]
+pub struct Person(pub String);
 #[derive(Component)]
 struct PersonName(usize);
+/// Where who is in another part of the world is.
+#[derive(Component)]
+struct PersonPlace(usize);
 #[derive(Component)]
 struct PersonFill(usize);
 #[derive(Component)]
 struct InvitationPanel;
+#[derive(Component)]
+struct InvitationTime;
 
 pub struct PartyPlugin;
 
@@ -56,9 +73,11 @@ impl Plugin for PartyPlugin {
                 (
                     forget_companions,
                     show_people,
+                    (light_chosen, show_places),
                     place_window,
                     receive,
                     show_invitation,
+                    show_time,
                 )
                     .chain()
                     .run_if(in_state(AppState::Playing)),
@@ -297,20 +316,39 @@ fn spawn_person(
     name: &str,
     health: f32,
 ) {
+    // What drags the window goes up to it from here.
     list.spawn((
+        Person(name.to_owned()),
+        Hovered::default(),
         Node {
             flex_direction: FlexDirection::Column,
             overflow: Overflow::clip(),
             ..default()
         },
-        Pickable::IGNORE,
+        BackgroundColor(Color::NONE),
     ))
+    .observe(choose)
     .with_children(|row| {
         row.spawn((
-            PersonName(index),
-            label(atlas, name, 19.0, person_color(index, health)),
-            TextLayout::no_wrap(),
-        ));
+            Node {
+                justify_content: JustifyContent::SpaceBetween,
+                column_gap: px(6),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|line| {
+            line.spawn((
+                PersonName(index),
+                label(atlas, name, 19.0, person_color(index, health)),
+                TextLayout::no_wrap(),
+            ));
+            line.spawn((
+                PersonPlace(index),
+                label(atlas, "", 16.0, MUTED),
+                TextLayout::no_wrap(),
+            ));
+        });
         row.spawn((
             Node {
                 height: px(9),
@@ -334,6 +372,97 @@ fn spawn_person(
     });
 }
 
+/// A click on a name: it casts the spell being aimed, if it is for allies, or
+/// else chooses who has that name. The second click lets them go.
+fn choose(
+    click: On<PointerClick>,
+    rows: Query<&Person>,
+    window: Single<&PartyWindow>,
+    settings: Res<Settings>,
+    pointer: Res<Pointer>,
+    me: Single<&Player, With<LocalPlayer>>,
+    people: Query<(Entity, &Player), (Without<LocalPlayer>, Without<Unseen>, Without<Dead>)>,
+    mut aiming: ResMut<Aiming>,
+    mut selection: ResMut<Selection>,
+    mut tracked: ResMut<Tracked>,
+    mut commands: MessageWriter<PlayerCommand>,
+    mut notices: MessageWriter<Notice>,
+) {
+    let Ok(person) = rows.get(click.event_target()) else {
+        return;
+    };
+    // The window was moved from here: nobody was clicked.
+    let was_dragged = window
+        .grabbed_at
+        .is_some_and(|start| (settings.party_window - start).abs().max_element() > 4);
+    if click.button != PointerButton::Primary || was_dragged {
+        return;
+    }
+    if let Some(spell) = aiming.0.filter(|spell| spell.def().affects(Side::Allied)) {
+        let aim = pointer.aim(spell);
+        if aim.is_ok() {
+            aiming.0 = None;
+        }
+        cast(spell, aim, &mut commands, &mut notices);
+        return;
+    }
+    if person.0 == me.name {
+        return;
+    }
+    let found = people.iter().find(|(_, player)| player.name == person.0);
+    let entity = found.map(|(entity, _)| entity);
+    if tracked.name.as_ref() == Some(&person.0) {
+        *tracked = Tracked::default();
+        if entity.is_some() && selection.0 == entity {
+            selection.0 = None;
+        }
+    } else {
+        tracked.name = Some(person.0.clone());
+        tracked.is_target = true;
+        selection.0 = entity;
+    }
+}
+
+fn light_chosen(tracked: Res<Tracked>, mut rows: Query<(&Person, &Hovered, &mut BackgroundColor)>) {
+    for (person, hovered, mut color) in &mut rows {
+        let wanted = if tracked.name.as_ref() == Some(&person.0) {
+            GOLD.with_alpha(0.3)
+        } else if hovered.get() {
+            TEXT.with_alpha(0.12)
+        } else {
+            Color::NONE
+        };
+        color.set_if_neq(BackgroundColor(wanted));
+    }
+}
+
+/// On the map there is no way that leads to who is in another area.
+fn show_places(
+    companions: Res<Companions>,
+    me: Single<&Position, With<LocalPlayer>>,
+    mut places: Query<(&PersonPlace, &mut Text)>,
+) {
+    for (place, mut text) in &mut places {
+        // The first one is oneself.
+        let companion = place.0.checked_sub(1).and_then(|at| companions.0.get(at));
+        let value = companion.map_or("", |companion| place_of(companion.position, me.0));
+        set_text(&mut text, value.to_owned());
+    }
+}
+
+/// Empty for who is in the same area.
+fn place_of(at: Vec2, me: Vec2) -> &'static str {
+    if Area::around(at) == Area::around(me) {
+        ""
+    } else if is_in_the_sky(at) {
+        "in battaglia"
+    } else if Slot::at(at).is_some() {
+        "in un dungeon"
+    } else {
+        "nel mondo"
+    }
+}
+
 fn receive(time: Res<Time>, mut news: MessageReader<Invitation>, mut pending: ResMut<Pending>) {
     if let Some(invitation) = news.read().last() {
         pending.0 = Some((invitation.from.clone(), INVITATION_TIME));
@@ -347,6 +476,16 @@ fn receive(time: Res<Time>, mut news: MessageReader<Invitation>, mut pending: Re
             }
         }
         None => {}
+    }
+}
+
+/// Apart from the window, which must not be made again under the mouse.
+fn show_time(pending: Res<Pending>, mut texts: Query<&mut Text, With<InvitationTime>>) {
+    if let Some((_, left)) = &pending.0 {
+        for mut text in &mut texts {
+            let left = left.max(0.0).ceil();
+            set_text(&mut text, format!("Secondi per rispondere: {left:.0}"));
+        }
     }
 }
 
@@ -387,6 +526,7 @@ fn show_invitation(
             .with_children(|panel| {
                 let text = format!("{from} ti invita nel gruppo");
                 panel.spawn(label(&atlas, text, 26.0, TEXT));
+                panel.spawn((InvitationTime, label(&atlas, "", 19.0, MUTED)));
                 panel
                     .spawn((
                         Node {

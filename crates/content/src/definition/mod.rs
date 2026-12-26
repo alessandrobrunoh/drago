@@ -3,6 +3,7 @@
 mod action;
 mod actor;
 mod attack;
+mod command;
 mod describe;
 mod dungeon;
 mod item;
@@ -16,6 +17,7 @@ mod status;
 pub use action::{Action, Cast};
 pub use actor::{ActorDef, Faction};
 pub use attack::AttackDef;
+pub use command::CommandDef;
 pub use describe::number;
 pub use dungeon::{DungeonDef, MAP_SIDE, MapDef};
 pub use item::{Ingredient, ItemDef, MOST_GROUPS, MountDef, Need, Slot, Source, SpellGroups};

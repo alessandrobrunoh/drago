@@ -22,7 +22,7 @@ struct Family {
     is_component: bool,
 }
 
-const FAMILIES: [Family; 8] = [
+const FAMILIES: [Family; 9] = [
     Family {
         folder: "spells",
         id: "SpellId",
@@ -80,6 +80,13 @@ const FAMILIES: [Family; 8] = [
         attributes: &["map"],
         is_component: false,
     },
+    Family {
+        folder: "commands",
+        id: "CommandId",
+        def: "CommandDef",
+        attributes: &["command"],
+        is_component: false,
+    },
 ];
 
 /// By key.
@@ -93,6 +100,8 @@ struct Entry {
     has_note: bool,
     /// Whether there is an `impl Action` for it in the same file.
     has_action: bool,
+    /// Other names of a command.
+    aliases: Vec<String>,
 }
 
 fn main() {
@@ -107,11 +116,24 @@ fn main() {
         match family.id {
             "SpellId" => output += &actions(&entries),
             "StatusId" => output += &doses(&entries),
+            "CommandId" => check_names(&entries),
             _ => {}
         }
     }
     let target = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("catalog.rs");
     fs::write(target, output).unwrap();
+}
+
+/// One word cannot ask for two commands.
+fn check_names(entries: &Entries) {
+    let mut owners = BTreeMap::new();
+    for (key, entry) in entries {
+        for name in std::iter::once(key).chain(&entry.aliases) {
+            if let Some(other) = owners.insert(name, key) {
+                println!("cargo::error=the commands `{other}` and `{key}` are both `/{name}`");
+            }
+        }
+    }
 }
 
 /// Connects each spell to the code that goes with it.
@@ -262,6 +284,7 @@ fn scan(file: &Path, attributes: &[&str], entries: &mut Entries) {
                     .flatten()
                     .any(|field| field.path.is_ident("note")),
                 has_action: with_action.contains(&item.ident),
+                aliases: fields.iter().flatten().flat_map(aliases).collect(),
                 name: item.ident.clone(),
             };
             if entries.insert(key.clone(), entry).is_some() {
@@ -287,11 +310,24 @@ fn owner_of_action(item: &Item) -> Option<Ident> {
 }
 
 fn key(field: &MetaNameValue) -> Option<String> {
+    text(&field.value).filter(|_| field.path.is_ident("key"))
+}
+
+fn aliases(field: &MetaNameValue) -> Vec<String> {
     match &field.value {
+        Expr::Array(list) if field.path.is_ident("aliases") => {
+            list.elems.iter().filter_map(text).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+fn text(value: &Expr) -> Option<String> {
+    match value {
         Expr::Lit(ExprLit {
             lit: Lit::Str(text),
             ..
-        }) if field.path.is_ident("key") => Some(text.value()),
+        }) => Some(text.value()),
         _ => None,
     }
 }

@@ -23,8 +23,10 @@ use crate::{
         sack::AtSack,
         vault::AtVault,
     },
+    keys::Action,
     online::LocalPlayer,
     render::{DrawSet, atlas::Atlas},
+    settings::Settings,
     state::AppState,
 };
 use container::SlotList;
@@ -84,13 +86,14 @@ fn forget(mut window: ResMut<InventoryWindow>) {
 /// The keys of the crafter are here too: only one of the two windows is open.
 pub(super) fn use_keys(
     keys: Res<ButtonInput<KeyCode>>,
+    settings: Res<Settings>,
     mut window: ResMut<InventoryWindow>,
     mut discarding: ResMut<Discarding>,
     player: Single<(Has<AtChest>, Has<AtVault>, Has<AtSack>, Has<AtCrafter>), With<LocalPlayer>>,
     mut orders: MessageWriter<PlayerCommand>,
 ) {
     let is_leaving = keys.just_pressed(KeyCode::Escape);
-    let is_asking_bag = keys.just_pressed(KeyCode::KeyI);
+    let is_asking_bag = keys.just_pressed(settings.keys.of(Action::Bag));
     if !is_leaving && !is_asking_bag {
         return;
     }

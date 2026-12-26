@@ -244,12 +244,13 @@ impl Coming<'_> {
     }
 }
 
-/// Range and area of the spell being aimed.
+/// Range and area of the spell being aimed. `point` is that of the aim, which is
+/// not always under the mouse.
 pub(super) fn add_preview(
     signals: &mut Vec<Signal>,
     def: &SpellDef,
     from: Vec2,
-    mouse: Vec2,
+    point: Vec2,
     unit: Option<Vec2>,
 ) {
     if def.range > 0.0 && def.targeting != Targeting::Direction {
@@ -264,7 +265,7 @@ pub(super) fn add_preview(
     if let Targeting::Unit(_) = def.targeting {
         let (center, color) = match unit {
             Some(center) => (center, PREVIEW),
-            None => (mouse, OUT_OF_RANGE),
+            None => (point, OUT_OF_RANGE),
         };
         signals.push(Signal {
             area: circle(center, RING),
@@ -275,15 +276,7 @@ pub(super) fn add_preview(
         });
         return;
     }
-    let aim = lock_aim(
-        def,
-        from,
-        Vec2::X,
-        Aim {
-            point: mouse,
-            unit: None,
-        },
-    );
+    let aim = lock_aim(def, from, Vec2::X, Aim { point, unit: None });
     let preview = Coming {
         def,
         aim: &aim,

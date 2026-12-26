@@ -13,6 +13,7 @@ pub use drago_rules::{
 
 pub mod audio;
 pub mod input;
+pub mod keys;
 pub mod online;
 pub mod render;
 pub mod selection;
@@ -26,6 +27,7 @@ impl Plugin for ClientPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
             settings::SettingsPlugin,
+            keys::KeysPlugin,
             drago_rules::SoloPlugin,
             online::OnlinePlugin,
             render::RenderPlugin,

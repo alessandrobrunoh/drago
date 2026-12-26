@@ -27,7 +27,7 @@ use crate::{
     gold::Gold,
     items::{
         catalog::{ItemId, NpcId},
-        inventory::{Held, Inventory, Place},
+        inventory::{Held, Inventory, Place, Worn},
         sack::Taking,
     },
     mounts::Wounds,
@@ -179,6 +179,7 @@ impl NewPlayer {
             self.player,
             self.controller,
             Held(self.inventory.weapon()),
+            Worn::from(&self.inventory),
             self.inventory,
             self.gold,
             Order::None,

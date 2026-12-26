@@ -30,7 +30,7 @@ impl Plugin for ItemsPlugin {
             .add_systems(
                 FixedUpdate,
                 (
-                    inventory::apply_equipment.in_set(GameSet::World),
+                    (inventory::apply_equipment, inventory::show_worn).in_set(GameSet::World),
                     (
                         chest::follow_dragon,
                         chest::close_when_far,
