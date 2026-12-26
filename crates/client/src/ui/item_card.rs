@@ -21,6 +21,17 @@ pub(super) fn tier_color(tier: u8) -> Color {
     }
 }
 
+/// The button of a spell to choose.
+#[derive(Component)]
+pub struct SpellButton(pub SpellId);
+
+/// Texts about the spell under the pointer.
+#[derive(Clone, Copy)]
+struct Preview {
+    title: Entity,
+    text: Entity,
+}
+
 /// Attaches the caller's click observer to a spell. Read-only cards omit it.
 pub type OnSpell<'a> = &'a dyn Fn(&mut EntityCommands, SpellId);
 
@@ -86,7 +97,8 @@ pub fn draw(
                     ..default()
                 })
                 .id();
-            let preview = card
+            let title = card.spawn(label(atlas, first.def().name, 21.0, GOLD)).id();
+            let text = card
                 .spawn((
                     Node {
                         height: px(176),
@@ -95,6 +107,7 @@ pub fn draw(
                     label(atlas, first.def().describe(), 17.0, TEXT),
                 ))
                 .id();
+            let preview = Preview { title, text };
             card.commands().entity(groups).with_children(|groups| {
                 // The animals that fight take the keys of the weapon.
                 let place = match def.slot {
@@ -182,43 +195,40 @@ fn spell_button(
     atlas: &Atlas,
     spell: SpellId,
     chosen: bool,
-    preview: Entity,
+    preview: Preview,
     on_spell: Option<OnSpell>,
 ) {
-    let color = if chosen { GOLD } else { MUTED };
+    // Up to six in a row: the name is in the preview.
     let mut button = row.spawn((
+        SpellButton(spell),
         Node {
-            flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
-            height: px(82),
-            flex_basis: px(0),
-            flex_grow: 1.0,
-            min_width: px(0),
+            width: px(46),
+            height: px(46),
             border: px(2).all(),
             ..default()
         },
         BackgroundColor(if chosen { SLOT } else { INK }),
         BorderColor::all(if chosen { GOLD } else { EDGE }),
-        children![
-            (
-                Node {
-                    width: px(36),
-                    height: px(36),
-                    ..default()
-                },
-                atlas.picture(Sheet::Effects, spell_icon(spell)),
-                Pickable::IGNORE,
-            ),
-            (
-                label(atlas, spell.def().name, 17.0, color),
-                TextLayout::justify(Justify::Center),
-            ),
-        ],
+        children![(
+            Node {
+                width: px(36),
+                height: px(36),
+                ..default()
+            },
+            atlas.picture(Sheet::Effects, spell_icon(spell)),
+            Pickable::IGNORE,
+        )],
     ));
     button.observe(move |_: On<PointerOver>, mut texts: Query<&mut Text>| {
-        if let Ok(mut text) = texts.get_mut(preview) {
-            text.0 = spell.def().describe();
+        for (entity, shown) in [
+            (preview.title, spell.def().name.to_owned()),
+            (preview.text, spell.def().describe()),
+        ] {
+            if let Ok(mut text) = texts.get_mut(entity) {
+                text.0 = shown;
+            }
         }
     });
     if let Some(attach) = on_spell {

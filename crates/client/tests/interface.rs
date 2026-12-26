@@ -49,6 +49,7 @@ use drago_client::{
     ui::{
         crafting::CraftingWindow,
         inventory::{InventoryWindow, ItemSlot},
+        item_card::SpellButton,
         minimap::Minimap,
         party::PartyWindow,
         settings::SettingsWindow,
@@ -1109,6 +1110,23 @@ fn text_entity(game: &mut Game, text: &str) -> Entity {
         .0
 }
 
+/// Where a spell can be chosen, on the card of its item.
+fn spell_button(game: &mut Game, spell: SpellId) -> Vec2 {
+    let world = game.app.world_mut();
+    world
+        .query::<(&SpellButton, &UiGlobalTransform)>()
+        .iter(world)
+        .find(|(button, _)| button.0 == spell)
+        .unwrap_or_else(|| panic!("{spell:?} can be chosen"))
+        .1
+        .translation
+}
+
+fn click_spell(game: &mut Game, spell: SpellId) {
+    let at = spell_button(game, spell);
+    game.click(at, MouseButton::Left);
+}
+
 /// Clicks exactly this text, when others contain it.
 fn click_word(game: &mut Game, text: &str) {
     let entity = text_entity(game, text);
@@ -1381,7 +1399,7 @@ fn equip_by_dragging_and_choose_a_spell() {
     let helmet = game.slot(head);
     game.click(helmet, MouseButton::Left);
     game.steps(3);
-    game.click_text("Purificazione");
+    click_spell(&mut game, SpellId::Purify);
     let player = game.player();
     let inventory = game.get::<Inventory>(player);
     let chosen = inventory.get(head, &Chest::default()).unwrap().spell(0);
@@ -1531,7 +1549,7 @@ fn bow_choices_follow_the_item_and_are_locked_in_combat() {
     let bow = game.slot(Place::Bag(0));
     game.click(bow, MouseButton::Right);
     game.steps(3);
-    game.click_text("Tripla freccia");
+    click_spell(&mut game, SpellId::TripleArrow);
     let inventory = game.get::<Inventory>(player);
     assert_eq!(
         inventory.spell(SpellKey::Q, false),
@@ -1539,7 +1557,7 @@ fn bow_choices_follow_the_item_and_are_locked_in_combat() {
     );
     assert_eq!(inventory.spell(SpellKey::W, false), Some(SpellId::SkyArrow));
     game.steps(3);
-    game.click_text("Frecce esplosive");
+    click_spell(&mut game, SpellId::ExplosiveArrows);
     let inventory = game.get::<Inventory>(player);
     assert_eq!(
         inventory.spell(SpellKey::Q, false),
@@ -1570,24 +1588,18 @@ fn bow_choices_follow_the_item_and_are_locked_in_combat() {
     assert_eq!(game.resource::<Chest>().items[0], Some(chosen));
     game.steps(3);
     check_tier_mark(&mut game, Place::Chest(0), 1);
-    let world = game.app.world_mut();
-    let at = world
-        .query::<(&Text, &UiGlobalTransform)>()
-        .iter(world)
-        .find(|(text, _)| text.0 == SpellId::SkyArrow.def().name)
-        .unwrap()
-        .1
-        .translation;
+    let at = spell_button(&mut game, SpellId::SkyArrow);
     game.point(at);
+    assert!(game.shows(SpellId::SkyArrow.def().name));
     assert!(game.shows(&SpellId::SkyArrow.def().describe()));
-    game.click_text("Freccia perforante");
+    click_spell(&mut game, SpellId::PiercingArrow);
     assert_eq!(game.resource::<Chest>().items[0], Some(chosen));
 
     let (from, to) = (game.slot(Place::Chest(0)), game.slot(hand));
     game.drag(from, to);
     game.set(player, InCombat::default());
     game.steps(3);
-    game.click_text("Freccia perforante");
+    click_spell(&mut game, SpellId::PiercingArrow);
     assert!(game.shows("In combattimento non puoi cambiare spell"));
     assert_eq!(game.inventory(player).equipped(Slot::Weapon), Some(chosen));
 }
