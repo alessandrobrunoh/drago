@@ -1188,3 +1188,176 @@ fn inventory_info_button_toggles_stats() {
         assert_eq!(game.resource::<StatsWindow>().is_open, expected);
     }
 }
+
+mod combat_hud {
+    use super::*;
+    use drago_client::{
+        combat::{
+            crowd::Focused, definition::Dose, spells::StatusId, stats::Stat, status::Statuses,
+        },
+        render::{
+            atlas::{Frame, spell_icon, status_icon},
+            frames,
+        },
+        ui::{GREEN, RED, stats::StatsWindow},
+    };
+
+    fn image(game: &mut Game, frame: &Frame, size: f32) -> Entity {
+        let world = game.app.world_mut();
+        world
+            .query::<(Entity, &ImageNode, &Node, &InheritedVisibility)>()
+            .iter(world)
+            .find(|(_, image, node, visible)| {
+                visible.get() && image.rect == Some(frame.rect()) && node.width == px(size)
+            })
+            .unwrap_or_else(|| panic!("missing picture {frame:?}"))
+            .0
+    }
+
+    fn icon(game: &mut Game, status: StatusId) -> Entity {
+        image(game, status_icon(status), 22.0)
+    }
+
+    #[test]
+    fn rows_wrap_and_hover_tracks_the_actual_dose() {
+        let mut game = start_playing();
+        let (me, dragon) = (game.player(), game.dragon());
+        game.place(me, ARENA.center + Vec2::X * 8.0);
+        let enemy = game.dummy(ActorKind::Goblin, ARENA.center + Vec2::X * 6.0);
+        game.resource_mut::<Selection>().0 = Some(enemy);
+        game.apply(me, StatusId::Hasted.def());
+        game.apply(dragon, StatusId::Exposed.def());
+        for buff in [
+            StatusId::Furious,
+            StatusId::Warded,
+            StatusId::Thorny,
+            StatusId::Nimble,
+            StatusId::Enraged,
+            StatusId::Hardened,
+            StatusId::Bloodthirsty,
+            StatusId::Explosive,
+        ] {
+            game.apply(enemy, buff.def());
+        }
+        let dose = Dose::new(StatusId::Burning.def()).dealing(11.0);
+        game.give(enemy, me, dose, 1);
+        game.steps(4);
+        assert!(game.shows("60 / 60"));
+        let own = icon(&mut game, StatusId::Hasted);
+        let burn = icon(&mut game, StatusId::Burning);
+        let buff = icon(&mut game, StatusId::Furious);
+        let ninth = icon(&mut game, StatusId::Explosive);
+        let boss = icon(&mut game, StatusId::Exposed);
+        let first = area(&game, burn);
+        assert!(area(&game, own).max.x < first.min.x);
+        assert!(first.max.x < area(&game, buff).min.x);
+        assert!(area(&game, ninth).min.y > first.max.y);
+        assert_eq!(area(&game, ninth).min.x, first.min.x);
+        assert!(area(&game, boss).min.x > 420.0);
+        assert_eq!(game.get::<BorderColor>(burn), BorderColor::all(RED));
+        assert_eq!(game.get::<BorderColor>(buff), BorderColor::all(GREEN));
+
+        game.point(first.center());
+        assert!(game.shows("11 danni magici al secondo"));
+        game.give(enemy, me, dose, 2);
+        game.steps(2);
+        assert_eq!(icon(&mut game, StatusId::Burning), burn);
+        assert!(game.shows("22 danni magici al secondo"));
+        assert!(game.shows("Livello 2") && game.shows("Si può purificare"));
+        game.set(enemy, Statuses::default());
+        game.steps(2);
+        assert!(!game.shows("22 danni magici al secondo"));
+        assert!(!game.has::<ImageNode>(burn));
+    }
+
+    #[test]
+    fn shields_focus_and_control_memory() {
+        let mut game = start_playing();
+        let me = game.player();
+        game.apply(me, StatusId::Warded.def());
+        let other = game.dummy(ActorKind::Player, START + Vec2::X);
+        game.resource_mut::<Selection>().0 = Some(other);
+        game.set(other, Focused(4));
+        game.apply(other, StatusId::Rooted.def());
+        game.steps(4);
+        let focus = image(&mut game, &frames::FOCUS_ICON[0][0], 22.0);
+        let resist = image(&mut game, &frames::RESIST_ICON[0][1], 22.0);
+        let grey = game.get::<BorderColor>(resist);
+        assert_eq!(grey, game.get::<BorderColor>(focus));
+        assert_ne!(grey, BorderColor::all(GREEN));
+        assert_ne!(grey, BorderColor::all(RED));
+        game.point(area(&game, focus).center());
+        assert!(game.shows("Focus Fire") && game.shows("Danni subiti -10%"));
+        game.point(area(&game, resist).center());
+        assert!(game.shows("Resistenza: radici"));
+        let world = game.app.world_mut();
+        let white = world
+            .query::<(&BackgroundColor, &Node, &InheritedVisibility)>()
+            .iter(world)
+            .filter(|(color, node, visible)| {
+                visible.get()
+                    && color.0 == Color::WHITE
+                    && matches!(node.width, Val::Percent(width) if (8.0..9.0).contains(&width))
+            })
+            .count();
+        assert_eq!(white, 2, "one shield on the badge and one on the HUD");
+    }
+
+    #[test]
+    fn roots_only_block_movement_but_silence_blocks_both() {
+        let mut game = start_playing();
+        let me = game.player();
+        let mut inventory = game.get::<Inventory>(me);
+        inventory.choose_spell(Place::Equipped(Slot::Shoes), SpellId::Dodge);
+        game.set(me, inventory);
+        game.apply(me, StatusId::Rooted.def());
+        game.steps(3);
+        let dodge = image(&mut game, spell_icon(SpellId::Dodge), 54.0);
+        let thrust = image(&mut game, spell_icon(SpellId::Thrust), 54.0);
+        assert_ne!(game.get::<ImageNode>(dodge).color, Color::WHITE);
+        assert_eq!(game.get::<ImageNode>(thrust).color, Color::WHITE);
+        let reason = image(&mut game, status_icon(StatusId::Rooted), 24.0);
+        assert!(area(&game, dodge).contains(area(&game, reason).center()));
+        for status in [StatusId::Silenced, StatusId::Stunned] {
+            game.apply(me, status.def());
+            game.steps(2);
+            assert_ne!(game.get::<ImageNode>(thrust).color, Color::WHITE);
+            assert_ne!(game.get::<ImageNode>(dodge).color, Color::WHITE);
+            image(&mut game, status_icon(status), 24.0);
+        }
+    }
+
+    #[test]
+    fn statistics_explain_equipment_before_effects() {
+        let mut game = start_playing();
+        let me = game.player();
+        game.press(KeyCode::KeyI);
+        game.resource_mut::<StatsWindow>().is_open = true;
+        game.apply(me, StatusId::Furious.def());
+        game.apply(me, StatusId::Weakened.def());
+        game.steps(3);
+        for stat in Stat::ALL {
+            assert!(game.shows(&format!("{}:", stat.name())));
+        }
+        assert!(game.shows("Base 100%") && game.shows("Elmo di cuoio T1 +5%"));
+        assert!(game.shows("Giacca di cuoio T1 +10%"));
+        assert!(game.shows("Effetti +20% (Lama furiosa +35%, Indebolito -15%)"));
+        assert!(game.shows("Danni: 138%"));
+        game.set(me, Statuses::default());
+        game.steps(2);
+        assert!(game.shows("Danni: 115%"));
+        let mut inventory = game.get::<Inventory>(me);
+        assert!(inventory.add(drago_client::items::inventory::Item::new(
+            ItemId::LeatherHelmet2,
+        )));
+        assert!(inventory.swap(Place::Bag(2), Place::Equipped(Slot::Helmet), None));
+        game.set(me, inventory);
+        game.steps(3);
+        assert!(game.shows("Elmo di cuoio T2 +8%"));
+        assert!(game.shows("Danni: 118%"));
+        game.press(KeyCode::Escape);
+        assert!(!game.resource::<StatsWindow>().is_open);
+        assert!(game.resource::<InventoryWindow>().is_open);
+        assert!(!game.resource::<SettingsWindow>().is_open);
+    }
+}

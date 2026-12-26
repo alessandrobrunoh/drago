@@ -3,9 +3,8 @@
 use bevy::prelude::*;
 
 use super::{
-    Chip, DeathScreen, DeathTime, DragonBar, DragonReturn, FightText, HealthFill, HealthText,
-    NOTICE_TIME, NoticeText, Owner, SpellIcon, SpellShade, SpellSlot, SpellTime, ZoneHint,
-    ZoneName,
+    DeathScreen, DeathTime, DragonBar, DragonReturn, FightText, HealthFill, HealthText, NOTICE_TIME,
+    NoticeText, SpellBlock, SpellIcon, SpellShade, SpellSlot, SpellTime, ZoneHint, ZoneName,
 };
 use crate::{
     actors::{
@@ -14,18 +13,19 @@ use crate::{
         player::Respawning,
     },
     combat::{
-        cast::Cooldowns,
+        cast::{self, Cooldowns, Refusal},
         damage::{Dead, Health, Shielded},
         fight::InCombat,
         mana::Mana,
-        status::Statuses,
+        shove::Shove,
+        status::{Statuses, id_of},
     },
     config::DRAGON_RESPAWN,
     input::{Aiming, Notice},
     items::inventory::{Inventory, SpellKey},
     online::LocalPlayer,
-    render::atlas::spell_icon,
-    ui::{BUFF, DEBUFF, EDGE, GOLD, ICON, set_text, shown},
+    render::atlas::{spell_icon, status_icon},
+    ui::{EDGE, GOLD, ICON, set_text, shown, statuses::Subjects},
     world::{grid::Map, island::is_in_the_sky},
 };
 
@@ -34,15 +34,13 @@ const NO_MANA: Color = Color::srgb(0.3, 0.4, 0.85);
 
 pub(super) fn update_health(
     player: Single<&Health, With<LocalPlayer>>,
-    dragon: Query<&Health, With<Dragon>>,
+    subjects: Subjects,
+    health: Query<&Health>,
     mut fills: Query<(&HealthFill, &mut Node)>,
     mut text: Single<&mut Text, With<HealthText>>,
 ) {
     for (fill, mut node) in &mut fills {
-        let health = match fill.0 {
-            Owner::Player => Some(*player),
-            Owner::Dragon => dragon.iter().next(),
-        };
+        let health = subjects.entity(fill.0).and_then(|id| health.get(id).ok());
         let width = percent(health.map_or(0.0, Health::fraction) * 100.0);
         if node.width != width {
             node.width = width;
@@ -61,44 +59,27 @@ pub(super) fn update_fight(
     text.set_if_neq(shown(*player));
 }
 
-pub(super) fn update_statuses(
-    player: Single<&Statuses, With<LocalPlayer>>,
-    dragon: Query<&Statuses, With<Dragon>>,
-    mut chips: Query<(&Chip, &mut Text, &mut TextColor, &mut Node)>,
-) {
-    for (chip, mut text, mut color, mut node) in &mut chips {
-        let statuses = match chip.owner {
-            Owner::Player => Some(*player),
-            Owner::Dragon => dragon.iter().next(),
-        };
-        let status = statuses.and_then(|statuses| statuses.iter().nth(chip.index));
-        // Empty places would push the others off center.
-        let display = if status.is_some() {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
-        }
-        if let Some(status) = status {
-            let left = status.remaining.ceil();
-            set_text(&mut text, format!("{} {left:.0}", status.def.name));
-            let wanted = if status.def.is_debuff { DEBUFF } else { BUFF };
-            color.set_if_neq(TextColor(wanted));
-        }
-    }
-}
-
 pub(super) fn update_spells(
     aiming: Res<Aiming>,
-    player: Single<(&Inventory, &Cooldowns, &Mana), With<LocalPlayer>>,
+    player: Single<(&Inventory, &Cooldowns, &Mana, &Statuses, Option<&Shove>), With<LocalPlayer>>,
     mut slots: Query<(&SpellSlot, &mut BorderColor)>,
-    mut icons: Query<(&SpellIcon, &mut ImageNode, &mut Visibility)>,
+    mut icons: Query<(&SpellIcon, &mut ImageNode, &mut Visibility), Without<SpellBlock>>,
+    mut blocks: Query<(&SpellBlock, &mut ImageNode, &mut Visibility)>,
     mut shades: Query<(&SpellShade, &mut Node)>,
     mut times: Query<(&SpellTime, &mut Text)>,
 ) {
-    let (inventory, cooldowns, mana) = *player;
+    let (inventory, cooldowns, mana, statuses, shove) = *player;
+    let blocked = SpellKey::ALL.map(|key| {
+        let spell = inventory.spell(key)?;
+        let refusal = cast::check(spell, cooldowns, Some(mana), statuses, shove).err()?;
+        let status = statuses.iter().find(|status| match refusal {
+            Refusal::Stunned => status.def.stun,
+            Refusal::Silenced => status.def.silence,
+            Refusal::Rooted => status.def.root,
+            _ => false,
+        })?;
+        id_of(status.def)
+    });
     for (slot, mut border) in &mut slots {
         let spell = inventory.spell(slot.0);
         let is_aimed = spell.is_some() && spell == aiming.0;
@@ -111,13 +92,23 @@ pub(super) fn update_spells(
         if rect.is_some() && image.rect != rect {
             image.rect = rect;
         }
-        let color = if spell.is_some_and(|spell| !mana.affords(spell)) {
+        let color = if blocked[icon.0 as usize].is_some() {
+            Color::srgb(0.28, 0.28, 0.28)
+        } else if spell.is_some_and(|spell| !mana.affords(spell)) {
             NO_MANA
         } else {
             Color::WHITE
         };
         if image.color != color {
             image.color = color;
+        }
+    }
+    for (block, mut image, mut visibility) in &mut blocks {
+        let reason = blocked[block.0 as usize];
+        visibility.set_if_neq(shown(reason.is_some()));
+        let rect = reason.map(|id| status_icon(id).rect());
+        if image.rect != rect {
+            image.rect = rect;
         }
     }
     let left = |key: SpellKey| {

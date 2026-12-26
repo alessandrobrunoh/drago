@@ -1,35 +1,27 @@
 //! What the player reads while fighting: health, spells, statuses and dragon.
-//! Nothing here reacts to the mouse.
 
 mod layout;
 mod update;
 
 use bevy::prelude::*;
 
-use crate::{items::inventory::SpellKey, render::DrawSet, state::AppState};
+use crate::{
+    items::inventory::SpellKey, render::DrawSet, state::AppState, ui::statuses::Subject,
+};
 use layout::spawn_hud;
 use update::{
     update_death, update_dragon, update_fight, update_health, update_notice, update_spells,
-    update_statuses, update_zone,
+    update_zone,
 };
 
 const NOTICE_TIME: f32 = 1.6;
 
-#[derive(Component, Clone, Copy, PartialEq, Eq)]
-enum Owner {
-    Player,
-    Dragon,
-}
-
 #[derive(Component)]
-struct HealthFill(Owner);
+struct HealthFill(Subject);
 #[derive(Component)]
 struct HealthText;
 #[derive(Component)]
-struct Chip {
-    owner: Owner,
-    index: usize,
-}
+struct SpellBlock(SpellKey);
 
 #[derive(Component)]
 struct SpellSlot(SpellKey);
@@ -69,7 +61,6 @@ impl Plugin for HudPlugin {
                 (
                     update_health,
                     update_fight,
-                    update_statuses,
                     update_spells,
                     update_dragon,
                     update_zone,

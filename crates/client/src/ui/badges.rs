@@ -3,18 +3,19 @@
 
 use bevy::{ecs::system::SystemParam, prelude::*};
 
-use super::{EDGE, GREEN, INK, RED, TEXT, label, set_text, shown};
+use super::{
+    EDGE, GREEN, INK, RED, TEXT, label, set_text, shown,
+    statuses::{self, Subject, Subjects},
+};
 use crate::{
     actors::{ActorKind, Allegiance, Player, Stance, side_of},
     combat::{damage::Health, definition::Side, mana::Mana},
-    online::LocalPlayer,
     render::{
         DrawSet,
         atlas::{Atlas, Sheet},
         names::name_color,
         sprites::portrait,
     },
-    selection::Selection,
     state::AppState,
 };
 
@@ -24,12 +25,6 @@ const FACE: f32 = 48.0;
 const WIDTH: f32 = 118.0;
 const BLUE: Color = Color::srgb_u8(62, 118, 214);
 
-#[derive(Component, Clone, Copy, PartialEq, Eq)]
-enum Owner {
-    Me,
-    Selected,
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Measure {
     Health,
@@ -37,17 +32,17 @@ enum Measure {
 }
 
 #[derive(Component)]
-struct Badge(Owner);
+struct Badge(Subject);
 #[derive(Component)]
-struct Face(Owner);
+struct Face(Subject);
 #[derive(Component)]
-struct NameText(Owner);
+struct NameText(Subject);
 #[derive(Component)]
-struct Meter(Owner, Measure);
+struct Meter(Subject, Measure);
 #[derive(Component)]
-struct Fill(Owner, Measure);
+struct Fill(Subject, Measure);
 #[derive(Component)]
-struct Amount(Owner, Measure);
+struct Amount(Subject, Measure);
 
 pub struct BadgesPlugin;
 
@@ -77,12 +72,12 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>) {
             DespawnOnExit(AppState::Playing),
         ))
         .with_children(|row| {
-            spawn_badge(row, &atlas, Owner::Me);
-            spawn_badge(row, &atlas, Owner::Selected);
+            spawn_badge(row, &atlas, Subject::Player);
+            spawn_badge(row, &atlas, Subject::Selected);
         });
 }
 
-fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Owner) {
+fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject) {
     row.spawn((
         Badge(owner),
         Node {
@@ -96,6 +91,7 @@ fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Owner) {
         Pickable::IGNORE,
     ))
     .with_children(|badge| {
+        badge.spawn(statuses::row(owner));
         badge
             .spawn((
                 Node {
@@ -148,7 +144,7 @@ fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Owner) {
     });
 }
 
-fn spawn_meter(column: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Owner, measure: Measure) {
+fn spawn_meter(column: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject, measure: Measure) {
     column
         .spawn((
             Meter(owner, measure),
@@ -176,6 +172,9 @@ fn spawn_meter(column: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Owner, m
                 BackgroundColor::default(),
                 Pickable::IGNORE,
             ));
+            if measure == Measure::Health {
+                meter.spawn(statuses::shield(owner));
+            }
             meter.spawn((Amount(owner, measure), label(atlas, "", 17.0, TEXT)));
         });
 }
@@ -191,32 +190,27 @@ type Character = (
 /// The characters that have a badge.
 #[derive(SystemParam)]
 struct Shown<'w, 's> {
-    selection: Res<'w, Selection>,
-    me: Query<'w, 's, Entity, With<LocalPlayer>>,
+    subjects: Subjects<'w, 's>,
     characters: Query<'w, 's, Character>,
 }
 
 impl Shown<'_, '_> {
     fn get(
         &self,
-        owner: Owner,
+        owner: Subject,
     ) -> Option<<Character as bevy::ecs::query::QueryData>::Item<'_, '_>> {
-        let entity = match owner {
-            Owner::Me => self.me.single().ok(),
-            Owner::Selected => self.selection.0,
-        };
-        self.characters.get(entity?).ok()
+        self.characters.get(self.subjects.entity(owner)?).ok()
     }
 
-    fn is_friend(&self, owner: Owner) -> bool {
+    fn is_friend(&self, owner: Subject) -> bool {
         let stance = |owner| self.get(owner).map(|(_, stance, ..)| Stance::from(stance));
-        match (stance(Owner::Me), stance(owner)) {
+        match (stance(Subject::Player), stance(owner)) {
             (Some(me), Some(other)) => side_of(me, other) == Side::Allied,
             _ => false,
         }
     }
 
-    fn measure(&self, owner: Owner, measure: Measure) -> Option<(f32, f32)> {
+    fn measure(&self, owner: Subject, measure: Measure) -> Option<(f32, f32)> {
         let (.., health, mana) = self.get(owner)?;
         match measure {
             Measure::Health => Some((health.current, health.max)),
@@ -258,7 +252,7 @@ fn show_faces(
 }
 
 fn write_names(people: Shown, mut names: Query<(&NameText, &mut Text, &mut TextColor)>) {
-    let me = people.get(Owner::Me).map(|(_, me, ..)| Stance::from(me));
+    let me = people.get(Subject::Player).map(|(_, me, ..)| Stance::from(me));
     for (name, mut text, mut color) in &mut names {
         let Some((kind, stance, player, ..)) = people.get(name.0) else {
             continue;
@@ -280,7 +274,6 @@ fn fill_meters(
     mut amounts: Query<(&Amount, &mut Text)>,
 ) {
     for (meter, mut node) in &mut meters {
-        // Enemies have no mana.
         let display = if people.measure(meter.0, meter.1).is_some() {
             Display::Flex
         } else {
@@ -292,7 +285,7 @@ fn fill_meters(
     }
     for (fill, mut node, mut color, mut edge) in &mut fills {
         if let Some((current, max)) = people.measure(fill.0, fill.1) {
-            let width = percent((current / max).clamp(0.0, 1.0) * 100.0);
+            let width = percent((current / max.max(1.0)).clamp(0.0, 1.0) * 100.0);
             if node.width != width {
                 node.width = width;
             }
