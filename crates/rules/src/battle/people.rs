@@ -18,7 +18,8 @@ use crate::{
         shove::Shove,
         status::Statuses,
     },
-    items::chest::AtChest,
+    gathering::Gathering,
+    items::{chest::AtChest, crafting::AtCrafter},
     mounts::{Calling, Riding, Wounds},
     social::tell,
 };
@@ -69,7 +70,7 @@ fn renew(world: &mut World, player: Entity, to: Vec2) {
             Respawning,
             Shielded,
         )>()
-        .remove::<(Riding, Calling)>()
+        .remove::<(Riding, Calling, AtCrafter, Gathering)>()
         .insert((
             Wounds::default(),
             Position(to),

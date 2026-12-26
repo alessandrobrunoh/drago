@@ -4,7 +4,7 @@ use bevy::{platform::collections::HashSet, prelude::*};
 
 use super::{Order, Player};
 use crate::{
-    actors::{Allegiance, Body, Mover, Position, side_of},
+    actors::{Allegiance, Body, Facing, Mover, Position, side_of},
     combat::{
         attack::{Arms, AutoAttack},
         cast::{Aim, CastRequest, Casting, Channeling, Cooldowns, is_walled},
@@ -12,13 +12,15 @@ use crate::{
         definition::Side,
     },
     config::REACH,
+    gathering::{Deposit, Gathering, pieces_left},
     items::{
         chest::{AtChest, Chest},
+        crafting::AtCrafter,
         drops::GroundItem,
         inventory::Inventory,
     },
-    mounts::Riding,
-    world::grid::Map,
+    mounts::{Riding, Wounds, get_off},
+    world::grid::{Map, tile_center},
 };
 
 /// Orders to walk closer than this are ignored, or the character would tremble.
@@ -29,7 +31,7 @@ type Ordered<'w, 's> = Query<
     's,
     (
         Allegiance,
-        &'static Position,
+        (&'static Position, &'static mut Facing),
         &'static Arms,
         &'static mut AutoAttack,
         &'static mut Mover,
@@ -38,25 +40,27 @@ type Ordered<'w, 's> = Query<
         &'static Cooldowns,
         Has<Casting>,
         Has<Channeling>,
-        Has<Riding>,
+        (Option<&'static Riding>, &'static mut Wounds),
+        Option<&'static Gathering>,
     ),
     (With<Player>, Without<Dead>),
 >;
 
-pub(in crate::actors) fn follow_orders(
+pub(crate) fn follow_orders(
     mut commands: Commands,
     map: Res<Map>,
     chest: Res<Chest>,
     mut players: Ordered,
     characters: Query<(Allegiance, &Position, &Body), Without<Dead>>,
     items: Query<(&Position, &GroundItem)>,
+    deposits: Query<&Deposit>,
     mut requests: MessageWriter<CastRequest>,
 ) {
     // Two players can reach the same item in the same step.
     let mut taken = HashSet::new();
     for (
         own,
-        position,
+        (position, mut facing),
         arms,
         mut auto,
         mut mover,
@@ -65,10 +69,12 @@ pub(in crate::actors) fn follow_orders(
         cooldowns,
         casting,
         channeling,
-        is_riding,
+        (riding, mut wounds),
+        gathering,
     ) in &mut players
     {
         let entity = own.0;
+        let is_riding = riding.is_some();
         auto.target = match *order {
             Order::Attack(unit) if arms.0.is_some() => Some(unit),
             _ => None,
@@ -95,6 +101,14 @@ pub(in crate::actors) fn follow_orders(
                 .ok()
                 .filter(|_| !taken.contains(&item))
                 .map(|(target, _)| (target.0, REACH)),
+            Order::Talk(npc) => map
+                .city
+                .and_then(|city| city.place_of(npc))
+                .map(|place| (place, REACH)),
+            Order::Gather(at) => map
+                .vein(at)
+                .filter(|_| pieces_left(at, &deposits) > 0)
+                .map(|_| (tile_center(at), REACH)),
         };
         // The target died, or was taken, or the spell was used in the meantime.
         let Some((target, reach)) = errand else {
@@ -156,6 +170,25 @@ pub(in crate::actors) fn follow_orders(
                 {
                     taken.insert(item);
                     commands.entity(item).despawn();
+                }
+                Order::None
+            }
+            Order::Talk(npc) => {
+                commands.entity(entity).insert(AtCrafter(npc));
+                Order::None
+            }
+            Order::Gather(at) => {
+                if let Some(riding) = riding {
+                    let place = (*position, *facing);
+                    get_off(&mut commands, entity, riding, &mut wounds, place);
+                }
+                // Asking again for the same tree does not start the piece again.
+                let is_new = gathering.is_none_or(|gathering| gathering.at != at);
+                if let Some(vein) = map.vein(at).filter(|_| is_new) {
+                    facing.0 = (target - position.0).normalize_or(facing.0);
+                    commands
+                        .entity(entity)
+                        .insert(Gathering::new(at, vein, inventory.tool()));
                 }
                 Order::None
             }

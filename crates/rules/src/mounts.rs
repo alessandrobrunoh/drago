@@ -215,19 +215,8 @@ fn obey(
             continue;
         };
         if let Some(riding) = riding {
-            wounds.0.insert(riding.animal, riding.health);
-            commands
-                .entity(entity)
-                .remove::<(Riding, Casting, Channeling)>()
-                .insert(Near(position.0));
-            commands.spawn((
-                Parked(riding.animal),
-                Master(entity),
-                *position,
-                *facing,
-                Replicated,
-                DespawnOnExit(AppState::Playing),
-            ));
+            let place = (*position, *facing);
+            get_off(&mut commands, entity, riding, &mut wounds, place);
         } else if is_calling {
             commands.entity(entity).remove::<Calling>();
         } else if let Some(animal) = inventory.mount()
@@ -251,6 +240,28 @@ fn obey(
             });
         }
     }
+}
+
+/// The player goes on foot and the animal stays where it is.
+pub(crate) fn get_off(
+    commands: &mut Commands,
+    player: Entity,
+    riding: &Riding,
+    wounds: &mut Wounds,
+    place: (Position, Facing),
+) {
+    wounds.0.insert(riding.animal, riding.health);
+    commands
+        .entity(player)
+        .remove::<(Riding, Casting, Channeling)>()
+        .insert(Near(place.0.0));
+    commands.spawn((
+        Parked(riding.animal),
+        Master(player),
+        place,
+        Replicated,
+        DespawnOnExit(AppState::Playing),
+    ));
 }
 
 /// Without health the animal goes away, and its player is on foot.
@@ -354,6 +365,8 @@ impl PlayerCommand {
                 | Self::Stop
                 | Self::OpenChest
                 | Self::PickUp(_)
+                | Self::Talk(_)
+                | Self::Gather(_)
         )
     }
 }

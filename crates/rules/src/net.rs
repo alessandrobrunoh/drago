@@ -31,8 +31,10 @@ use crate::{
         status::{self, Statuses},
     },
     config::STEPS_PER_UPDATE,
+    gathering::{self, Deposit, Gathering},
     items::{
         chest::{AtChest, Chest},
+        crafting::AtCrafter,
         drops::GroundItem,
         inventory::{Held, Inventory},
     },
@@ -44,8 +46,10 @@ use crate::{
 
 /// Tells this game from any other program that knocks on the same port. What is
 /// sent is compared separately, and refused if client and server differ. The
-/// map is not: whoever changes it must change this number too.
-pub const PROTOCOL: u64 = 0x0D2A_7002;
+/// map is not: whoever changes it must change this number too. That includes the
+/// city, who lives in it and where, and the rules of `world/sources.rs` that say
+/// what each tile gives.
+pub const PROTOCOL: u64 = 0x0D2A_7003;
 
 /// Chunks around a player whose content is sent to them. One more than those
 /// that are drawn, so that things exist before they enter the screen.
@@ -61,10 +65,10 @@ pub struct Online;
 pub struct Controller(pub Option<ClientId>);
 
 /// Bag, equipment, values, cooldowns and orders of a player are nobody else's
-/// business, and neither is the wait for an animal.
+/// business, and neither is the wait for an animal or the talk with a crafter.
 impl VisibilityFilter for Controller {
     type ClientComponent = AuthorizedClient;
-    type Scope = (Inventory, Sheet, Cooldowns, Order, Calling, Near);
+    type Scope = (Inventory, Sheet, Cooldowns, Order, Calling, Near, AtCrafter);
 
     fn is_visible(&self, client: Entity, _: Option<&Self::ClientComponent>) -> bool {
         self.0 == Some(ClientId::Client(client))
@@ -138,6 +142,9 @@ impl Plugin for NetPlugin {
             .replicate::<Shielded>()
             .replicate::<Respawning>()
             .replicate::<AtChest>()
+            .replicate::<AtCrafter>()
+            .replicate::<Gathering>()
+            .replicate::<Deposit>()
             .replicate::<Held>()
             .replicate::<Inventory>()
             .replicate::<Order>()
@@ -197,6 +204,7 @@ impl Plugin for NetPlugin {
                     mana::recover_mana,
                     fight::follow_fights,
                     mounts::follow_calls,
+                    gathering::follow_gathering,
                     cast::follow_casts,
                     cast::follow_spells,
                     follow_clocks,

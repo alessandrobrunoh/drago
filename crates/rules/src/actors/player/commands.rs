@@ -6,7 +6,7 @@ use bevy::{
 };
 use bevy_replicon::prelude::*;
 
-use super::{Order, PlayerCommand, Queue, on_map, orders::HERE, queue::COMMITTED};
+use super::{Order, Player, PlayerCommand, Queue, on_map, orders::HERE, queue::COMMITTED};
 use crate::{
     actors::{Mover, Position},
     combat::{
@@ -18,9 +18,11 @@ use crate::{
         shove::Shove,
     },
     config::CAST_BUFFER,
+    gathering::Gathering,
     items::{
         chest::{AtChest, Chest},
-        inventory::Inventory,
+        crafting::{AtCrafter, craft},
+        inventory::{Inventory, Signature},
     },
     mounts::{Calling, Riding},
     net::Controller,
@@ -36,7 +38,7 @@ type Commanded<'w, 's> = Query<
     's,
     (
         Entity,
-        &'static Controller,
+        (&'static Controller, &'static Player),
         &'static Position,
         &'static mut Mover,
         &'static mut Order,
@@ -49,7 +51,7 @@ type Commanded<'w, 's> = Query<
             Option<&'static Channeling>,
             Option<&'static Shove>,
         ),
-        Has<AtChest>,
+        (Has<AtChest>, Option<&'static AtCrafter>),
         Has<Dead>,
         Has<InCombat>,
         Has<Riding>,
@@ -70,7 +72,7 @@ pub(crate) fn handle_commands(
     }
     let owners: HashMap<ClientId, Entity> = players
         .iter()
-        .filter_map(|(entity, controller, ..)| Some((controller.0?, entity)))
+        .filter_map(|(entity, (controller, _), ..)| Some((controller.0?, entity)))
         .collect();
     let mut counts: HashMap<ClientId, usize> = HashMap::default();
     let accepted: Vec<_> = inbox
@@ -103,7 +105,7 @@ pub(crate) fn handle_commands(
         };
         let Ok((
             entity,
-            _,
+            (_, player),
             position,
             mut mover,
             mut order,
@@ -112,7 +114,7 @@ pub(crate) fn handle_commands(
             cooldowns,
             mana,
             (casting, channel, shove),
-            is_at_chest,
+            (is_at_chest, at_crafter),
             is_dead,
             is_fighting,
             is_riding,
@@ -137,6 +139,15 @@ pub(crate) fn handle_commands(
             PlayerCommand::ChooseSpell { place, spell } => inventory.choose_spell(place, spell),
             PlayerCommand::CloseChest => {
                 commands.entity(entity).remove::<AtChest>();
+            }
+            PlayerCommand::CloseCrafter => {
+                commands.entity(entity).remove::<AtCrafter>();
+            }
+            // A bag that did not change is neither sent nor saved.
+            PlayerCommand::Discard { place, item } => {
+                if inventory.bypass_change_detection().discard(place, item) {
+                    inventory.set_changed();
+                }
             }
             // The rest is not for the dead.
             _ if is_dead => {}
@@ -194,6 +205,7 @@ pub(crate) fn handle_commands(
             PlayerCommand::Stop => {
                 cancel(&mut commands, entity, channel, shove, &spells);
                 cancelled.insert(entity);
+                commands.entity(entity).remove::<Gathering>();
                 *queue = Queue::default();
                 order.set_if_neq(Order::None);
                 mover.stop();
@@ -203,6 +215,25 @@ pub(crate) fn handle_commands(
             }
             PlayerCommand::PickUp(item) => {
                 order.set_if_neq(Order::PickUp(item));
+            }
+            PlayerCommand::Talk(npc) => {
+                queue.walk = None;
+                order.set_if_neq(Order::Talk(npc));
+            }
+            PlayerCommand::Craft(item) => {
+                // The name is the one the server knows: nobody signs for others.
+                let signature = Signature::new(&player.name);
+                if let Some(AtCrafter(crafter)) = at_crafter
+                    && let Ok(after) = craft(&inventory, item, *crafter, signature)
+                {
+                    *inventory = after;
+                }
+            }
+            PlayerCommand::Gather(at) => {
+                if map.vein(at).is_some() {
+                    queue.walk = None;
+                    order.set_if_neq(Order::Gather(at));
+                }
             }
             // The mounts read it on their own.
             PlayerCommand::Mount => {}

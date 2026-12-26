@@ -6,7 +6,7 @@ mod queue;
 mod respawn;
 
 pub(crate) use commands::handle_commands;
-pub(super) use orders::follow_orders;
+pub(crate) use orders::follow_orders;
 pub(crate) use queue::run_queues;
 pub(crate) use respawn::respawn;
 

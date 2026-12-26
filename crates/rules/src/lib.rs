@@ -69,6 +69,7 @@ impl Plugin for RulesPlugin {
                 actors::ActorsPlugin,
                 combat::CombatPlugin,
                 items::ItemsPlugin,
+                gathering::GatheringPlugin,
                 mounts::MountsPlugin,
                 social::SocialPlugin,
                 battle::BattlePlugin,

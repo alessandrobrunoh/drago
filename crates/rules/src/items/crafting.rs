@@ -7,9 +7,10 @@ use super::{
     catalog::{ItemId, NpcId},
     inventory::{Inventory, Item, Signature},
 };
+use crate::{actors::Position, combat::damage::Dead, config::WALK_AWAY, world::grid::Map};
 
 /// The player is looking at the window of a crafter. It stays open until the
-/// player closes it or walks away.
+/// player closes it, walks away or dies.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AtCrafter(pub NpcId);
 
@@ -51,5 +52,21 @@ pub fn craft(
         Ok(after)
     } else {
         Err(Refusal::FullBag)
+    }
+}
+
+pub(super) fn close_when_far(
+    mut commands: Commands,
+    map: Res<Map>,
+    players: Query<(Entity, &Position, &AtCrafter, Has<Dead>)>,
+) {
+    for (entity, position, crafter, is_dead) in &players {
+        let is_near = map
+            .city
+            .and_then(|city| city.place_of(crafter.0))
+            .is_some_and(|place| position.0.distance(place) <= WALK_AWAY);
+        if is_dead || !is_near {
+            commands.entity(entity).remove::<AtCrafter>();
+        }
     }
 }

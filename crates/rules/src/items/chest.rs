@@ -10,12 +10,9 @@ use crate::{
         Position,
         dragon::{DragonPhase, DragonState},
     },
-    config::{CHEST_SLOTS, CUB_CHANCE},
+    config::{CHEST_SLOTS, CUB_CHANCE, SCALES, WALK_AWAY},
     world::{grid::Map, random::Rng},
 };
-
-/// Walking farther than this closes the window.
-const WALK_AWAY: f32 = 4.0;
 
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Chest {
@@ -29,11 +26,11 @@ pub struct Chest {
 pub struct AtChest;
 
 impl Chest {
-    /// The Dragon Spear, two random pieces and, rarely, a cub of Vharok replace
-    /// whatever was left.
+    /// The scales for a Dragon Spear, two random pieces and, rarely, a cub of
+    /// Vharok replace whatever was left.
     pub fn refill(&mut self, rng: &mut Rng) {
         self.items = [None; CHEST_SLOTS];
-        self.items[0] = Some(Item::new(ItemId::DragonSpear));
+        self.items[0] = Some(Item::stack(ItemId::DragonScale, SCALES));
         for slot in &mut self.items[1..3] {
             *slot = Some(Item::new(rng.pick(&ItemId::PIECES)));
         }

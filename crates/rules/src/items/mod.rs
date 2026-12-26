@@ -1,4 +1,4 @@
-//! Items, inventory, chest and drops.
+//! Items, inventory, chest, crafters and drops.
 
 use bevy::prelude::*;
 
@@ -28,6 +28,7 @@ impl Plugin for ItemsPlugin {
                 (
                     chest::follow_dragon,
                     chest::close_when_far,
+                    crafting::close_when_far,
                     drops::remove_far_items,
                 )
                     .chain()
