@@ -186,6 +186,9 @@ fn release(
         Delivery::Projectile { .. } => {
             projectile::launch(&mut commands, spell, cast, caster, &aim);
         }
+        Delivery::Wave { .. } => {
+            projectile::spread(&mut commands, spell, cast, caster, &aim);
+        }
     }
     if let Some(motion) = def.motion {
         shove::leap(

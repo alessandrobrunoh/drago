@@ -52,6 +52,7 @@ impl Plugin for CombatPlugin {
                         cast::progress_channels,
                         cast::run_spells,
                         projectile::fly,
+                        projectile::surge,
                         attack::strike,
                     )
                         .chain(),

@@ -1,5 +1,6 @@
 //! Spells that fly. The clients know only where they start and when: from there
-//! they compute the position on their own.
+//! they compute the position on their own. Waves, which grow around who casts
+//! them, work in the same way.
 
 use bevy::prelude::*;
 use bevy_replicon::prelude::Replicated;
@@ -12,13 +13,14 @@ use super::{
     shapes::{Area, contact},
     spells::SpellId,
 };
-use crate::state::AppState;
+use crate::{state::AppState, world::grid::Map};
 
-/// Something that flies. Each one is an [`ActiveSpell`] of its own, and those
-/// that leave together have the same number of cast. Only the server has this.
+/// Something that flies, or a wave. Each one is an [`ActiveSpell`] of its own,
+/// and those that leave together have the same number of cast. Only the server
+/// has this.
 #[derive(Component, Clone, Debug, Default)]
 pub struct Missile {
-    /// Who it already hit, for those that go through.
+    /// Who it already hit, for those that go through, or passed, for a wave.
     pub struck: Vec<Entity>,
 }
 
@@ -43,7 +45,16 @@ impl Impact {
 pub fn flight(def: &SpellDef) -> Option<(f32, f32)> {
     match def.delivery {
         Delivery::Projectile { speed, width, .. } => Some((speed, width)),
-        Delivery::Area => None,
+        Delivery::Area | Delivery::Wave { .. } => None,
+    }
+}
+
+/// Radius of the wave of a spell, some seconds after it left. `None` for the
+/// others.
+pub fn front(def: &SpellDef, elapsed: f32) -> Option<f32> {
+    match def.delivery {
+        Delivery::Wave { speed } => Some((speed * elapsed).clamp(0.0, def.range)),
+        Delivery::Area | Delivery::Projectile { .. } => None,
     }
 }
 
@@ -168,6 +179,90 @@ pub(super) fn fly(
     }
 }
 
+/// Starts the wave of a spell around its caster.
+pub(super) fn spread(
+    commands: &mut Commands,
+    spell: SpellId,
+    cast: u32,
+    caster: Entity,
+    aim: &LockedAim,
+) {
+    commands.spawn((
+        ActiveSpell {
+            spell,
+            cast,
+            caster,
+            aim: *aim,
+            elapsed: 0.0,
+            next_step: 0,
+        },
+        Missile::default(),
+        Replicated,
+        DespawnOnExit(AppState::Playing),
+    ));
+}
+
+/// Moves the waves. Each one asks once, when it passes over a character,
+/// whether something shelters it: who comes out later has nothing to fear.
+pub(super) fn surge(
+    time: Res<Time>,
+    map: Res<Map>,
+    mut field: Field,
+    mut waves: Query<(Entity, &mut ActiveSpell, &mut Missile)>,
+) {
+    for (entity, mut active, mut missile) in &mut waves {
+        let active = active.bypass_change_detection();
+        let def = active.spell.def();
+        if front(def, 0.0).is_none() {
+            continue;
+        }
+        active.elapsed += time.delta_secs();
+        let radius = front(def, active.elapsed).unwrap_or_default();
+        let is_alive = field
+            .health(active.caster)
+            .is_some_and(|health| health > 0.0);
+        let Some(own) = field.stance(active.caster).filter(|_| is_alive) else {
+            field.commands().entity(entity).despawn();
+            continue;
+        };
+        if radius >= def.range {
+            field.commands().entity(entity).despawn();
+        }
+        let origin = active.aim.origin;
+        let reached = Area {
+            origin,
+            direction: active.aim.direction,
+            shape: Shape::Circle { radius },
+        };
+        let mut impacts = Vec::new();
+        for (who, side) in field.touched(own, &reached, None) {
+            if !def.affects(side) || missile.struck.contains(&who) {
+                continue;
+            }
+            missile.struck.push(who);
+            let Some(at) = field.position(who) else {
+                continue;
+            };
+            let is_shielded = side == Side::Hostile && field.is_shielded(who);
+            if is_shielded || map.is_sheltered(origin, at) {
+                continue;
+            }
+            impacts.push(Impact {
+                distance: origin.distance(at),
+                who,
+                at,
+                direction: (at - origin)
+                    .try_normalize()
+                    .unwrap_or(active.aim.direction),
+            });
+        }
+        impacts.sort_by(|a, b| a.distance.total_cmp(&b.distance));
+        if !impacts.is_empty() {
+            strike(&mut field, active, &impacts);
+        }
+    }
+}
+
 fn sweep(
     from: Vec2,
     to: Vec2,
@@ -228,7 +323,7 @@ fn strike(field: &mut Field, active: &ActiveSpell, impacts: &[Impact]) {
 pub fn directions(def: &SpellDef, aim: Vec2) -> impl Iterator<Item = Vec2> {
     let (count, angle) = match def.delivery {
         Delivery::Projectile { count, angle, .. } => (count, angle.to_radians()),
-        Delivery::Area => (0, 0.0),
+        Delivery::Area | Delivery::Wave { .. } => (0, 0.0),
     };
     (0..count).map(move |index| {
         let share = if count > 1 {

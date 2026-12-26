@@ -4,7 +4,7 @@ use bevy::{platform::collections::HashMap, prelude::*};
 use bevy_replicon::prelude::Replicated;
 
 use super::{
-    Actor, ActorKind, Faction, Mover, Player, Position,
+    Actor, ActorKind, Mover, Player, Position,
     ai::{LivingPlayers, Readiness, Seen, choose_spell, nearest, see_players},
 };
 use crate::{
@@ -17,7 +17,7 @@ use crate::{
         status::Statuses,
     },
     config::CAMP_RESPAWN,
-    dungeons::Boss,
+    dungeons::{Boss, dead_dragon::Called},
     items::{
         drops::{GroundItem, loot},
         inventory::Item,
@@ -68,6 +68,13 @@ impl Minion {
 /// Time since death, to remove the body after its animation.
 #[derive(Component, Debug, Default)]
 pub struct Corpse(f32);
+
+impl Corpse {
+    /// For who takes longer than the others to fall.
+    pub fn lasting(seconds: f32) -> Self {
+        Self(BODY_TIME - seconds)
+    }
+}
 
 /// Enemies still alive in the active camps, and camps left empty.
 #[derive(Resource, Debug, Default)]
@@ -267,13 +274,13 @@ pub(super) fn remove_dead(
     time: Res<Time>,
     mut deaths: MessageReader<Died>,
     // What a boss had is in its chest.
-    fallen: Query<(&Position, &Minion, &Faction), Without<Boss>>,
+    fallen: Query<(&Position, &Minion, Has<Called>), Without<Boss>>,
     mut bodies: Query<(Entity, &mut Corpse)>,
     mut camps: ResMut<CampStates>,
     mut rng: ResMut<Rng>,
 ) {
     for death in deaths.read() {
-        let Ok((position, minion, _)) = fallen.get(death.0) else {
+        let Ok((position, minion, is_called)) = fallen.get(death.0) else {
             continue;
         };
         commands.entity(death.0).insert(Corpse::default());
@@ -285,6 +292,10 @@ pub(super) fn remove_dead(
                 let end = time.elapsed_secs_f64() + f64::from(CAMP_RESPAWN);
                 camps.empty_until.insert(camp, end);
             }
+        }
+        // Or one could make a boss call them again and again.
+        if is_called {
+            continue;
         }
         for id in loot(&mut rng).into_iter().flatten() {
             commands.spawn((

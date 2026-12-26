@@ -28,6 +28,9 @@ use crate::{
     world::{grid::Map, random::Rng},
 };
 
+/// Seconds the body of a boss stays: the big ones take their time to fall.
+const BOSS_BODY: f32 = 3.0;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Phase {
     /// Nobody has gone through the portal yet: there is nothing inside.
@@ -339,7 +342,7 @@ pub(super) fn celebrate(
         let Ok(&Boss { slot, .. }) = bosses.get(death.0) else {
             continue;
         };
-        commands.entity(death.0).insert(Corpse::default());
+        commands.entity(death.0).insert(Corpse::lasting(BOSS_BODY));
         for (entity, mut dungeon) in &mut dungeons {
             if dungeon.slot == slot {
                 dungeon.phase = Phase::Finished;

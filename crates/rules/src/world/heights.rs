@@ -8,7 +8,7 @@ use bevy::prelude::*;
 
 use super::{
     edges::BENDS_PER_FLOOR,
-    grid::{Map, Slope, Tile, tile_center, tile_of},
+    grid::{Map, Prop, Slope, Tile, tile_center, tile_of},
     iso::{self, STEP_HEIGHT},
 };
 
@@ -156,6 +156,24 @@ impl Map {
             last = next;
             jump > CLIFF || self.tile_at(at).is_some_and(Tile::is_wall)
         })
+    }
+
+    /// Whether something between two points protects from a wave: a wall, a cliff
+    /// or furniture taller than a person. What stands on the tiles of the two
+    /// points themselves does not count.
+    pub fn is_sheltered(&self, from: Vec2, to: Vec2) -> bool {
+        if self.has_barrier(from, to) {
+            return true;
+        }
+        let ends = [tile_of(from), tile_of(to)];
+        let steps = (from.distance(to) / 0.1).ceil().max(1.0) as i32;
+        (1..steps)
+            .map(|step| tile_of(from.lerp(to, step as f32 / steps as f32)))
+            .filter(|at| !ends.contains(at))
+            .any(|at| {
+                let prop = self.tile(at).and_then(Tile::prop);
+                prop.is_some_and(Prop::is_tall)
+            })
     }
 
     /// Whether a character as wide as twice `reach` stands on one piece of
