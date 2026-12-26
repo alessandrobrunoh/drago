@@ -131,7 +131,7 @@ Windows: "Ulteriori informazioni", poi "Esegui comunque".
 | R, D, F | Spell di elmo, armatura e scarpe |
 | A | Chiama la cavalcatura e sale in sella. Premuto di nuovo, scende |
 | Clic sinistro | Apre la cassa, raccoglie un oggetto, lancia la spell in mira |
-| Clic sinistro su un artigiano | Si avvicina e apre il suo menu. Vale anche il destro |
+| Clic sinistro su un artigiano o sul Deposito | Si avvicina e apre la sua finestra. Vale anche il destro |
 | Clic sinistro su un albero o un masso | Si avvicina e raccoglie, finché ci sono pezzi. Camminare o lanciare una spell interrompe |
 | Rotella, o due dita sul trackpad | Avvicina e allontana la telecamera |
 | S | Si ferma e annulla il lancio |
@@ -162,6 +162,11 @@ almeno di tier 2.
 Gli alberi giganti non si tagliano. Più ci si avvicina al drago, più alto è il tier
 dei materiali e degli oggetti che se ne ricavano. Le scaglie per la Lancia del drago
 stanno solo nella sua cassa.
+
+Vicino al centro della città c'è il Deposito, una cassa con 48 posti dove ognuno
+trova solo i propri oggetti. Ciò che è lì resta anche dopo la morte. Con il clic
+destro un oggetto passa dalla borsa al Deposito e viceversa, e "Deposita materiali"
+svuota la borsa dai materiali.
 
 Sulle alture si sale dalle scale. Le pareti fermano chi cammina e i colpi
 ravvicinati, non frecce e magie.
