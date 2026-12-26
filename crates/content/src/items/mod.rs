@@ -75,7 +75,7 @@ impl ItemId {
     /// too, to try them: they have no recipe.
     pub fn is_made_by(self, crafter: NpcId) -> bool {
         let crafter = crafter.def();
-        !crafter.opens_dungeons
+        crafter.is_crafter()
             && (self.is_craftable() || (crafter.is_free && self.def().mount.is_some()))
     }
 

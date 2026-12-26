@@ -87,6 +87,9 @@ pub fn draw(
                 };
                 card.spawn(label(atlas, format!("Creato da {author}"), 18.0, MUTED));
             }
+            if !def.tradable {
+                card.spawn(label(atlas, "Non si può vendere", 18.0, MUTED));
+            }
             // Tools, materials and the animals that only run have no spells.
             let Some(first) = item.spell(0) else {
                 return;

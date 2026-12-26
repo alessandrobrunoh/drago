@@ -112,6 +112,15 @@ impl Character {
 #[derive(Resource, Default)]
 pub(crate) struct Expected(HashMap<u64, (Character, Duration)>);
 
+impl Expected {
+    /// Something of theirs was sold in the meantime.
+    pub fn pay(&mut self, id: u64, gold: u64) {
+        if let Some((character, _)) = self.0.get_mut(&id) {
+            character.gold.add(gold);
+        }
+    }
+}
+
 /// Time left in the world without anybody giving orders.
 #[derive(Component, Debug)]
 pub struct Leaving(Duration);

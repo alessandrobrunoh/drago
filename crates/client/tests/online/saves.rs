@@ -26,7 +26,7 @@ use drago_client::{
 use drago_server::records::{Records, RecordsPlugin};
 
 use crate::{
-    network::{Network, Person, START, find, only},
+    network::{Network, START, find, only},
     postgres::Database,
     state, take_bow,
 };
@@ -41,15 +41,24 @@ fn serve(database: &Database) -> Network {
     })
 }
 
+/// The same with the city around the start.
+pub fn serve_in_city(database: &Database) -> Network {
+    let anywhere = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+    let records = Records::open(&database.url(), anywhere).expect("the database answers");
+    Network::in_city_with(|server| {
+        server.insert_resource(records).add_plugins(RecordsPlugin);
+    })
+}
+
 /// Closes the server like `Ctrl+C` does.
-fn close(mut net: Network) {
+pub fn close(mut net: Network) {
     net.server.world_mut().write_message(AppExit::Success);
     net.server.update();
 }
 
 fn ask(net: &mut Network, entrance: Entrance, name: &str, password: &str) -> usize {
     let http = net.server.world().resource::<Records>().http();
-    let mut person = Person::new();
+    let mut person = net.newcomer();
     let world = person.0.world_mut();
     let server = ServerAddress(format!("http://{http}"));
     log_in(
@@ -64,7 +73,7 @@ fn ask(net: &mut Network, entrance: Entrance, name: &str, password: &str) -> usi
     net.people.len() - 1
 }
 
-fn enter(net: &mut Network, entrance: Entrance, name: &str) -> usize {
+pub fn enter(net: &mut Network, entrance: Entrance, name: &str) -> usize {
     let person = ask(net, entrance, name, PASSWORD);
     net.until("the login ends in the world", |net| {
         net.people[person].me().is_some()
@@ -242,15 +251,15 @@ fn who_was_here_before_the_horses_gets_one() {
     database.execute("DELETE FROM item_log WHERE kind = 'horse'");
     database.execute(
         "ALTER TABLE items DROP COLUMN spells, DROP COLUMN quantity, DROP COLUMN created_by,
-         DROP COLUMN vault, DROP COLUMN vault_city, DROP COLUMN sack,
+         DROP COLUMN vault, DROP COLUMN vault_city, DROP COLUMN sack, DROP COLUMN market_order,
+         DROP COLUMN collector, DROP COLUMN collect_market,
          ALTER COLUMN owner SET NOT NULL,
          ADD CONSTRAINT items_check CHECK (num_nonnulls(bag, worn) = 1),
          ADD COLUMN choice smallint NOT NULL DEFAULT 0",
     );
     database.execute("ALTER TABLE items ALTER COLUMN choice DROP DEFAULT");
     database.execute("ALTER TABLE characters DROP COLUMN gold");
-    database.execute("DROP TABLE sacks");
-    database.execute("DROP TABLE gold_totals");
+    database.execute("DROP TABLE sacks, gold_totals, market_orders, trades, last_addition");
     database.execute("DELETE FROM _sqlx_migrations WHERE version >= 2");
 
     let mut serials = Vec::new();

@@ -1,6 +1,6 @@
 //! What the database keeps, and the only task that changes characters in it.
 
-use std::{sync::mpsc::Sender, time::Duration};
+use std::{collections::HashMap, sync::mpsc::Sender, time::Duration};
 
 use bevy::{
     log::{error, warn},
@@ -11,9 +11,14 @@ use drago_rules::{
     config::{STACK, START_GOLD},
     gold::{Gold, GoldReason, Ledger},
     items::{
-        catalog::{ItemId, Slot},
+        catalog::{ItemId, MarketId, Slot},
         inventory::{Inventory, Item, Place, Signature},
         sack::Fallen,
+    },
+    market::{
+        book::{MarketOrder, OrderId, Side},
+        fees::{Rate, Tab},
+        trade::{Exchange, MarketChanges, Stored},
     },
 };
 use sqlx::{
@@ -42,8 +47,10 @@ pub enum Work {
 /// Everything that changed in a step. It is written whole or not at all, so what
 /// is in the database is always the exact copy of a moment of the game: an item
 /// that changes hands is never there twice, and never missing.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Changes {
+    /// Different every time: see [`is_repeated`].
+    pub id: Uuid,
     pub characters: Vec<Character>,
     /// New ones, and those that lost something.
     pub sacks: Vec<SavedSack>,
@@ -53,6 +60,21 @@ pub struct Changes {
     pub clocks: Vec<(Uuid, f32)>,
     /// Totals, not differences: writing them twice changes nothing.
     pub ledger: Option<Ledger>,
+    pub market: MarketChanges,
+}
+
+impl Default for Changes {
+    fn default() -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            characters: Vec::new(),
+            sacks: Vec::new(),
+            gone: Vec::new(),
+            clocks: Vec::new(),
+            ledger: None,
+            market: MarketChanges::default(),
+        }
+    }
 }
 
 impl Changes {
@@ -62,6 +84,7 @@ impl Changes {
             && self.gone.is_empty()
             && self.clocks.is_empty()
             && self.ledger.is_none()
+            && self.market.is_empty()
     }
 }
 
@@ -191,7 +214,11 @@ pub async fn create_account(
     number_items(&mut inventory);
     let mut rows = Rows::default();
     rows.add_inventory(id, &inventory)?;
-    write_items(&mut change, &[id], &[], &rows).await?;
+    let emptied = Emptied {
+        owners: vec![id],
+        ..Emptied::default()
+    };
+    write_items(&mut change, &emptied, &rows).await?;
     change.commit().await?;
     Ok(id as u64)
 }
@@ -217,9 +244,14 @@ fn amount(gold: u64) -> i64 {
 }
 
 pub async fn write(pool: &PgPool, changes: &Changes) -> Result<(), sqlx::Error> {
+    let market = &changes.market;
     let mut change = pool.begin().await?;
+    if is_repeated(&mut change, changes).await? {
+        return Ok(());
+    }
     write_sacks(&mut change, changes).await?;
     write_characters(&mut change, &changes.characters).await?;
+    write_orders(&mut change, &market.orders).await?;
 
     let mut rows = Rows::default();
     for character in &changes.characters {
@@ -230,10 +262,27 @@ pub async fn write(pool: &PgPool, changes: &Changes) -> Result<(), sqlx::Error> 
             rows.add(Holder::Sack(sack.id), item)?;
         }
     }
-    let owners: Vec<i64> = changes.characters.iter().map(|it| it.id as i64).collect();
-    let written = changes.sacks.iter().map(|sack| sack.id);
-    let sacks: Vec<Uuid> = written.chain(changes.gone.iter().copied()).collect();
-    write_items(&mut change, &owners, &sacks, &rows).await?;
+    for order in &market.orders {
+        for item in &order.items {
+            rows.add(Holder::Order(number_of(order.id)), item)?;
+        }
+    }
+    for (person, stored) in &market.stored {
+        for kept in stored {
+            let holder = Holder::Collector(*person as i64, kept.market);
+            rows.add(holder, &kept.item)?;
+        }
+    }
+    let closed: Vec<i64> = market.closed.iter().copied().map(number_of).collect();
+    let sacks = changes.sacks.iter().map(|sack| sack.id);
+    let orders = market.orders.iter().map(|order| number_of(order.id));
+    let emptied = Emptied {
+        owners: changes.characters.iter().map(|it| it.id as i64).collect(),
+        sacks: sacks.chain(changes.gone.iter().copied()).collect(),
+        orders: orders.chain(closed.iter().copied()).collect(),
+        collectors: market.stored.iter().map(|(id, _)| *id as i64).collect(),
+    };
+    write_items(&mut change, &emptied, &rows).await?;
 
     // Now they are empty: what somebody took has another holder.
     if !changes.gone.is_empty() {
@@ -242,10 +291,135 @@ pub async fn write(pool: &PgPool, changes: &Changes) -> Result<(), sqlx::Error> 
             .execute(&mut *change)
             .await?;
     }
+    if !closed.is_empty() {
+        sqlx::query("DELETE FROM market_orders WHERE id = ANY($1)")
+            .bind(&closed)
+            .execute(&mut *change)
+            .await?;
+    }
+    write_sales(&mut change, market).await?;
     if let Some(ledger) = &changes.ledger {
         write_totals(&mut change, ledger).await?;
     }
     change.commit().await
+}
+
+/// Whether these changes are already there. The connection can break right after
+/// a save, before its answer: most of it can be written twice without harm, but
+/// what is added to something else cannot.
+async fn is_repeated(change: &mut PgConnection, changes: &Changes) -> Result<bool, sqlx::Error> {
+    if changes.market.credits.is_empty() && changes.market.trades.is_empty() {
+        return Ok(false);
+    }
+    let marked = sqlx::query("UPDATE last_addition SET id = $1 WHERE id <> $1")
+        .bind(changes.id)
+        .execute(change)
+        .await?;
+    Ok(marked.rows_affected() == 0)
+}
+
+fn number_of(order: OrderId) -> i64 {
+    order.0 as i64
+}
+
+async fn write_orders(
+    change: &mut PgConnection,
+    orders: &[MarketOrder],
+) -> Result<(), sqlx::Error> {
+    if orders.is_empty() {
+        return Ok(());
+    }
+    let ids: Vec<i64> = orders.iter().map(|it| number_of(it.id)).collect();
+    let markets: Vec<&str> = orders.iter().map(|it| it.market.key()).collect();
+    let owners: Vec<i64> = orders.iter().map(|it| it.owner as i64).collect();
+    let sides: Vec<&str> = orders.iter().map(|it| it.side.key()).collect();
+    let kinds: Vec<&str> = orders.iter().map(|it| it.kind.key()).collect();
+    let prices: Vec<i32> = orders.iter().map(|it| it.price as i32).collect();
+    let quantities: Vec<i32> = orders.iter().map(|it| it.left.into()).collect();
+    let locked: Vec<i64> = orders.iter().map(|it| amount(it.locked_gold())).collect();
+    let rates: Vec<i32> = orders.iter().map(|it| it.tab.rate.0 as i32).collect();
+    let sold: Vec<i64> = orders.iter().map(|it| amount(it.tab.sold)).collect();
+    let paid: Vec<i64> = orders.iter().map(|it| amount(it.tab.paid)).collect();
+    let created: Vec<i64> = orders.iter().map(|it| it.created_at as i64).collect();
+    // The rest of an order never changes.
+    sqlx::query(
+        "INSERT INTO market_orders
+             (id, market, owner, side, kind, price, quantity, locked_gold, fee_rate, sold_value,
+              fees_paid, created_at)
+         SELECT id, market, owner, side, kind, price, quantity, locked_gold, fee_rate, sold_value,
+             fees_paid, to_timestamp(created_at)
+         FROM unnest($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+             AS new (id, market, owner, side, kind, price, quantity, locked_gold, fee_rate,
+                 sold_value, fees_paid, created_at)
+         ON CONFLICT (id) DO UPDATE SET
+             quantity = excluded.quantity,
+             locked_gold = excluded.locked_gold,
+             sold_value = excluded.sold_value,
+             fees_paid = excluded.fees_paid",
+    )
+    .bind(&ids)
+    .bind(&markets)
+    .bind(&owners)
+    .bind(&sides)
+    .bind(&kinds)
+    .bind(&prices)
+    .bind(&quantities)
+    .bind(&locked)
+    .bind(&rates)
+    .bind(&sold)
+    .bind(&paid)
+    .bind(&created)
+    .execute(change)
+    .await?;
+    Ok(())
+}
+
+/// Writes down the sales, and pays who is not in the world.
+async fn write_sales(change: &mut PgConnection, market: &MarketChanges) -> Result<(), sqlx::Error> {
+    if !market.credits.is_empty() {
+        let (ids, gold): (Vec<i64>, Vec<i64>) = market
+            .credits
+            .iter()
+            .map(|(id, gold)| (*id as i64, amount(*gold)))
+            .unzip();
+        // Added to what is there: nobody has a copy of these characters.
+        sqlx::query(
+            "UPDATE characters SET gold = characters.gold + new.gold
+             FROM unnest($1, $2) AS new (id, gold) WHERE characters.id = new.id",
+        )
+        .bind(&ids)
+        .bind(&gold)
+        .execute(&mut *change)
+        .await?;
+    }
+    let trades = &market.trades;
+    if !trades.is_empty() {
+        let markets: Vec<&str> = trades.iter().map(|it| it.market.key()).collect();
+        let kinds: Vec<&str> = trades.iter().map(|it| it.kind.key()).collect();
+        let quantities: Vec<i32> = trades.iter().map(|it| it.count.into()).collect();
+        let prices: Vec<i32> = trades.iter().map(|it| it.price as i32).collect();
+        let buyers: Vec<i64> = trades.iter().map(|it| it.buyer as i64).collect();
+        let sellers: Vec<i64> = trades.iter().map(|it| it.seller as i64).collect();
+        let fees: Vec<i64> = trades.iter().map(|it| amount(it.fee)).collect();
+        // In the order in which they happened: the last one gives the last price.
+        sqlx::query(
+            "INSERT INTO trades (market, kind, quantity, price, buyer, seller, fees)
+             SELECT market, kind, quantity, price, buyer, seller, fees
+             FROM unnest($1, $2, $3, $4, $5, $6, $7) WITH ORDINALITY
+                 AS new (market, kind, quantity, price, buyer, seller, fees, place)
+             ORDER BY place",
+        )
+        .bind(&markets)
+        .bind(&kinds)
+        .bind(&quantities)
+        .bind(&prices)
+        .bind(&buyers)
+        .bind(&sellers)
+        .bind(&fees)
+        .execute(change)
+        .await?;
+    }
+    Ok(())
 }
 
 async fn write_characters(
@@ -339,6 +513,28 @@ async fn write_totals(change: &mut PgConnection, ledger: &Ledger) -> Result<(), 
 enum Holder {
     Character(i64, Place),
     Sack(Uuid),
+    /// On sale.
+    Order(i64),
+    /// At a market, until this character collects it.
+    Collector(i64, MarketId),
+}
+
+/// Whose items are written: what is not in the new rows is not theirs any more.
+#[derive(Default)]
+struct Emptied {
+    owners: Vec<i64>,
+    sacks: Vec<Uuid>,
+    orders: Vec<i64>,
+    collectors: Vec<i64>,
+}
+
+impl Emptied {
+    fn is_empty(&self) -> bool {
+        self.owners.is_empty()
+            && self.sacks.is_empty()
+            && self.orders.is_empty()
+            && self.collectors.is_empty()
+    }
 }
 
 /// Rows of the items, a list for each column: the way `unnest` takes them.
@@ -347,6 +543,9 @@ struct Rows {
     ids: Vec<Uuid>,
     owners: Vec<Option<i64>>,
     sacks: Vec<Option<Uuid>>,
+    orders: Vec<Option<i64>>,
+    collectors: Vec<Option<i64>>,
+    markets: Vec<Option<&'static str>>,
     kinds: Vec<&'static str>,
     bags: Vec<Option<i16>>,
     worn: Vec<Option<&'static str>>,
@@ -368,10 +567,14 @@ impl Rows {
         let serial = item
             .serial
             .ok_or_else(|| sqlx::Error::InvalidArgument("an item without number".to_owned()))?;
-        let (owner, sack, place) = match holder {
-            Holder::Character(owner, place) => (Some(owner), None, Some(place)),
-            Holder::Sack(sack) => (None, Some(sack), None),
-        };
+        let (mut owner, mut place, mut sack) = (None, None, None);
+        let (mut order, mut collector, mut market) = (None, None, None);
+        match holder {
+            Holder::Character(id, where_to) => (owner, place) = (Some(id), Some(where_to)),
+            Holder::Sack(id) => sack = Some(id),
+            Holder::Order(id) => order = Some(id),
+            Holder::Collector(id, at) => (collector, market) = (Some(id), Some(at.key())),
+        }
         let (bag, slot, vault) = match place {
             Some(Place::Bag(index)) => (Some(index as i16), None, None),
             Some(Place::Equipped(slot)) => (None, Some(slot.key()), None),
@@ -382,6 +585,9 @@ impl Rows {
         self.ids.push(Uuid::from_u128(serial));
         self.owners.push(owner);
         self.sacks.push(sack);
+        self.orders.push(order);
+        self.collectors.push(collector);
+        self.markets.push(market);
         self.kinds.push(item.id.key());
         self.bags.push(bag);
         self.worn.push(slot);
@@ -397,15 +603,14 @@ impl Rows {
     }
 }
 
-/// These characters and sacks have exactly these items from now on. Writes down
-/// what the characters got and lost. An item that changes holder keeps its row.
+/// These holders have exactly these items from now on. Writes down what the
+/// characters got and lost. An item that changes holder keeps its row.
 async fn write_items(
     change: &mut PgConnection,
-    owners: &[i64],
-    sacks: &[Uuid],
+    emptied: &Emptied,
     rows: &Rows,
 ) -> Result<(), sqlx::Error> {
-    if owners.is_empty() && sacks.is_empty() {
+    if emptied.is_empty() {
         return Ok(());
     }
     // Before the rows change: who had what.
@@ -424,7 +629,7 @@ async fn write_items(
              SELECT FROM items WHERE items.id = new.id AND items.owner = new.owner
          )",
     )
-    .bind(owners)
+    .bind(&emptied.owners)
     .bind(&rows.ids)
     .bind(&rows.kinds)
     .bind(&rows.owners)
@@ -432,26 +637,36 @@ async fn write_items(
     .await?;
     sqlx::query(
         "DELETE FROM items
-         WHERE (owner = ANY($1) OR sack = ANY($2))
-             AND NOT EXISTS (SELECT FROM unnest($3) AS new (id) WHERE new.id = items.id)",
+         WHERE (
+                 owner = ANY($1) OR sack = ANY($2) OR market_order = ANY($3) OR collector = ANY($4)
+             )
+             AND NOT EXISTS (SELECT FROM unnest($5) AS new (id) WHERE new.id = items.id)",
     )
-    .bind(owners)
-    .bind(sacks)
+    .bind(&emptied.owners)
+    .bind(&emptied.sacks)
+    .bind(&emptied.orders)
+    .bind(&emptied.collectors)
     .bind(&rows.ids)
     .execute(&mut *change)
     .await?;
     // Who crafted an item is written once: no owner can change it.
     sqlx::query(
         "INSERT INTO items
-             (id, owner, sack, kind, bag, worn, vault, vault_city, spells, quantity, created_by)
+             (id, owner, sack, kind, bag, worn, vault, vault_city, spells, quantity, created_by,
+              market_order, collector, collect_market)
          SELECT id, owner, sack, kind, bag, worn, vault,
              CASE WHEN vault IS NOT NULL THEN $11 END,
-             string_to_array(spells, ','), quantity, created_by
-         FROM unnest($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-             AS new (id, owner, sack, kind, bag, worn, vault, spells, quantity, created_by)
+             string_to_array(spells, ','), quantity, created_by,
+             market_order, collector, collect_market
+         FROM unnest($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $12, $13, $14)
+             AS new (id, owner, sack, kind, bag, worn, vault, spells, quantity, created_by,
+                 market_order, collector, collect_market)
          ON CONFLICT (id) DO UPDATE SET
              owner = excluded.owner,
              sack = excluded.sack,
+             market_order = excluded.market_order,
+             collector = excluded.collector,
+             collect_market = excluded.collect_market,
              bag = excluded.bag,
              worn = excluded.worn,
              vault = excluded.vault,
@@ -470,6 +685,9 @@ async fn write_items(
     .bind(&rows.quantities)
     .bind(&rows.signatures)
     .bind(CITY)
+    .bind(&rows.orders)
+    .bind(&rows.collectors)
+    .bind(&rows.markets)
     .execute(&mut *change)
     .await?;
     Ok(())
@@ -479,6 +697,107 @@ async fn write_items(
 pub struct Saved {
     pub sacks: Vec<SavedSack>,
     pub ledger: Ledger,
+    pub exchange: Exchange,
+}
+
+async fn load_markets(pool: &PgPool) -> Result<Exchange, sqlx::Error> {
+    let mut items: HashMap<i64, Vec<Item>> = HashMap::new();
+    let rows = sqlx::query(
+        "SELECT market_order, id, kind, spells, quantity, created_by
+         FROM items WHERE market_order IS NOT NULL ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await?;
+    for row in &rows {
+        let order: i64 = row.try_get("market_order")?;
+        items.entry(order).or_default().push(read_item(row)?);
+    }
+
+    let rows = sqlx::query(
+        "SELECT id, market, owner, side, kind, price, quantity, fee_rate, sold_value, fees_paid,
+             extract(epoch FROM created_at)::bigint AS created_at
+         FROM market_orders",
+    )
+    .fetch_all(pool)
+    .await?;
+    let orders = rows
+        .iter()
+        .map(|row| {
+            let id: i64 = row.try_get("id")?;
+            read_order(row, items.remove(&id).unwrap_or_default())
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let rows = sqlx::query(
+        "SELECT collector, collect_market, id, kind, spells, quantity, created_by
+         FROM items WHERE collector IS NOT NULL ORDER BY collector, kind, id",
+    )
+    .fetch_all(pool)
+    .await?;
+    let stored = rows
+        .iter()
+        .map(|row| {
+            let person: i64 = row.try_get("collector")?;
+            let market = read_market(row, "collect_market")?;
+            let item = read_item(row)?;
+            Ok((person as u64, Stored { market, item }))
+        })
+        .collect::<Result<Vec<_>, sqlx::Error>>()?;
+
+    let rows = sqlx::query(
+        "SELECT DISTINCT ON (market, kind) market, kind, price
+         FROM trades ORDER BY market, kind, id DESC",
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut last_prices = Vec::new();
+    for row in &rows {
+        let price: i32 = row.try_get("price")?;
+        let kind: String = row.try_get("kind")?;
+        let market: String = row.try_get("market")?;
+        // The sale of something that is not in the game any more.
+        if let (Some(market), Some(kind)) = (MarketId::from_key(&market), ItemId::from_key(&kind)) {
+            last_prices.push((market, kind, price as u32));
+        }
+    }
+    Ok(Exchange::restore(orders, stored, last_prices))
+}
+
+fn read_market(row: &PgRow, column: &str) -> Result<MarketId, sqlx::Error> {
+    let market: String = row.try_get(column)?;
+    MarketId::from_key(&market).ok_or_else(|| unknown("market", market))
+}
+
+fn read_order(row: &PgRow, items: Vec<Item>) -> Result<MarketOrder, sqlx::Error> {
+    let side: String = row.try_get("side")?;
+    let kind: String = row.try_get("kind")?;
+    let quantity: i32 = row.try_get("quantity")?;
+    let order = MarketOrder {
+        id: OrderId(row.try_get::<i64, _>("id")? as u64),
+        market: read_market(row, "market")?,
+        owner: row.try_get::<i64, _>("owner")? as u64,
+        side: Side::from_key(&side).ok_or_else(|| unknown("side", side))?,
+        kind: ItemId::from_key(&kind).ok_or_else(|| unknown("item", kind))?,
+        price: row.try_get::<i32, _>("price")? as u32,
+        left: u16::try_from(quantity).map_err(|_| unknown("quantity", quantity.to_string()))?,
+        items,
+        tab: Tab {
+            rate: Rate(row.try_get::<i32, _>("fee_rate")? as u32),
+            sold: row.try_get::<i64, _>("sold_value")? as u64,
+            paid: row.try_get::<i64, _>("fees_paid")? as u64,
+        },
+        created_at: row.try_get::<i64, _>("created_at")? as u64,
+    };
+    // What is on sale is really there.
+    let pieces: u32 = order.items.iter().map(|item| u32::from(item.count)).sum();
+    let expected = match order.side {
+        Side::Sell => u32::from(order.left),
+        Side::Buy => 0,
+    };
+    if pieces != expected {
+        return Err(unknown("pieces of the order", order.id.0.to_string()));
+    }
+    Ok(order)
 }
 
 pub async fn load_world(pool: &PgPool) -> Result<Saved, sqlx::Error> {
@@ -516,7 +835,11 @@ pub async fn load_world(pool: &PgPool) -> Result<Saved, sqlx::Error> {
         let reason = GoldReason::from_key(&reason).ok_or_else(|| unknown("reason", reason))?;
         ledger.count(reason, amount as u64);
     }
-    Ok(Saved { sacks, ledger })
+    Ok(Saved {
+        sacks,
+        ledger,
+        exchange: load_markets(pool).await?,
+    })
 }
 
 /// The table refuses negative amounts.

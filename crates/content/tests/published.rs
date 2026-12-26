@@ -2,10 +2,13 @@
 //! does not know, so what is here can grow but never change.
 
 use drago_content::{
-    ActorKind, ItemId, NpcId, SpellId, StatusId,
+    ActorKind, ItemId, MarketId, NpcId, SpellId, StatusId,
     definition::{Slot, Source},
     items::TIERS,
 };
+
+/// Markets in the saved orders.
+const MARKETS: [&str; 2] = ["market", "black_market"];
 
 /// First tier of the items in the saved games, with their place. The other two
 /// tiers have the same key with `_2` and `_3`.
@@ -302,6 +305,25 @@ fn published_items_never_change() {
         PUBLISHED.len() * 3 + ANIMALS.len() + MATERIALS.len(),
         "add the new items to the list of what is published"
     );
+}
+
+#[test]
+fn published_markets_never_change() {
+    for key in MARKETS {
+        assert!(MarketId::from_key(key).is_some(), "{key} is gone");
+    }
+    assert_eq!(
+        MarketId::ALL.len(),
+        MARKETS.len(),
+        "add the new markets to the list of what is published"
+    );
+    // Without somebody who opens it, nobody could take back what is there.
+    for market in MarketId::ALL {
+        let is_open = NpcId::ALL
+            .into_iter()
+            .any(|npc| npc.def().opens == Some(market));
+        assert!(is_open, "nobody opens {}", market.key());
+    }
 }
 
 #[test]

@@ -99,13 +99,13 @@ altre città, ognuna avrà il proprio.
 *   I Gold di una vendita arrivano subito al venditore, anche se è scollegato. Gli
     oggetti comprati con un ordine aspettano in una scheda **Ritiri**, presso gli
     NPC di quel mercato.
-*   Un ordine si può annullare. Ciò che non è stato venduto o speso torna nei
-    Ritiri.
+*   Un ordine si può annullare. Gli oggetti non venduti vanno nei Ritiri, perché la borsa
+    può essere piena. I Gold non spesi tornano subito al personaggio, che non ha limiti.
 *   **Mettere un ordine costa** una percentuale del suo valore, di vendita o di acquisto.
     Si paga subito e non si riceve indietro, nemmeno annullandolo. La parte che si
     conclude all'istante non la paga, perché non resta in attesa.
-*   Un ordine **scade dopo 30 giorni**. Quello che resta va nei Ritiri, come quando lo si
-    annulla.
+*   Un ordine **scade dopo 30 giorni**. Quello che resta segue la stessa strada di quando lo
+    si annulla.
 *   Ogni persona ha **20 posti** in ogni mercato, contando insieme ordini aperti e cose nei
     Ritiri. Con 20 posti occupati non si possono mettere altri ordini.
 
@@ -363,6 +363,7 @@ In **Vendi** il riquadro in basso mostra invece prezzo, fee del mercato, fee del
 
 *   A sinistra una riga per tipo di oggetto. Il client conosce già tutti gli oggetti e
     chiede al server solo i prezzi, quindi cercare e filtrare è immediato.
+*   **Tipo** e **Tier** sono pulsanti: ogni clic passa al valore seguente.
 *   Per armi, vestiti e attrezzi a destra compare la lista degli esemplari, 50 alla volta.
 *   Se gli ordini dell'oggetto aperto cambiano, il server manda i nuovi, al massimo due
     volte al secondo.
@@ -385,7 +386,7 @@ erDiagram
     SACKS ||--o{ ITEMS : "contiene"
     MARKET_ORDERS ||--o{ ITEMS : "tiene bloccati"
     MARKET_ORDERS {
-        uuid id
+        bigint id
         text market
         bigint owner
         text side
@@ -412,6 +413,7 @@ erDiagram
 
 *   Un oggetto sta in un posto solo: borsa, addosso, sacchetta, ordine o Ritiri. Lo
     controlla anche il database.
+*   Il numero di un ordine cresce sempre, quindi dice anche quale è arrivato prima.
 *   I materiali nei Ritiri e negli ordini restano mucchi da 99, come nella borsa.
 *   `trades` dà l'ultimo prezzo pagato e permette di ricostruire una vendita contestata.
 *   `gold_totals`, creata con il loot, registra i Gold creati all'inizio e dai nemici, e

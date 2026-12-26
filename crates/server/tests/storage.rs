@@ -9,10 +9,14 @@ use drago_rules::{
     config::START_GOLD,
     gold::{Gold, GoldReason, Ledger},
     items::{
-        catalog::{ItemId, Slot},
+        catalog::{ItemId, MarketId, Slot},
         chest::Chest,
         inventory::{Inventory, Item, Place, Signature},
         sack::Fallen,
+    },
+    market::{
+        fees::Rate,
+        trade::{Customer, Exchange, Goods, Receipt, Refusal},
     },
 };
 use drago_server::{
@@ -188,10 +192,11 @@ async fn serials(pool: &PgPool) -> Vec<Uuid> {
         .unwrap()
 }
 
-/// What people and sacks hold must be what is new less what is gone.
+/// What people, sacks and markets hold must be what is new less what is gone.
 async fn check_gold(pool: &PgPool) {
     let held = "SELECT ((SELECT coalesce(sum(gold), 0) FROM characters)
-                      + (SELECT coalesce(sum(gold), 0) FROM sacks))::bigint";
+                      + (SELECT coalesce(sum(gold), 0) FROM sacks)
+                      + (SELECT coalesce(sum(locked_gold), 0) FROM market_orders))::bigint";
     let ledger = load_world(pool).await.unwrap().ledger;
     let sum = |is_new: bool| -> u64 {
         GoldReason::ALL
@@ -203,19 +208,14 @@ async fn check_gold(pool: &PgPool) {
     assert_eq!(count(pool, held).await as u64, sum(true) - sum(false));
 }
 
-/// The database stops this save at each write, and at the very end. Each time
-/// everything must be as before, and then the save goes through.
-async fn cut_short(pool: &PgPool, changes: &Changes) {
+/// Name, table and moment of a write.
+type Moment = (&'static str, &'static str, &'static str);
+
+/// The database stops this save at each of these writes, and at the very end.
+/// Each time everything must be as before, and then the save goes through.
+async fn cut_short(pool: &PgPool, changes: &Changes, moments: &[Moment]) {
     let before = snapshot(pool).await;
-    for (name, table, moment) in [
-        ("sack_written", "sacks", "BEFORE INSERT OR UPDATE"),
-        ("person_written", "characters", "AFTER UPDATE"),
-        ("item_logged", "item_log", "AFTER INSERT"),
-        ("item_deleted", "items", "AFTER DELETE"),
-        ("item_written", "items", "AFTER INSERT OR UPDATE"),
-        ("sack_deleted", "sacks", "AFTER DELETE"),
-        ("total_written", "gold_totals", "AFTER INSERT OR UPDATE"),
-    ] {
+    for (name, table, moment) in moments {
         stop_saves(pool, name, &format!("TRIGGER {name} {moment} ON {table}")).await;
         let result = write(pool, changes).await;
         run(pool, format!("DROP TRIGGER {name} ON {table}")).await;
@@ -244,6 +244,10 @@ async fn snapshot(pool: &PgPool) -> Vec<String> {
          UNION ALL SELECT concat(id, gold) FROM characters
          UNION ALL SELECT concat(id, gold) FROM sacks
          UNION ALL SELECT concat(reason, amount) FROM gold_totals
+         UNION ALL SELECT concat_ws(' ', id, quantity, locked_gold, sold_value, fees_paid)
+             FROM market_orders
+         UNION ALL SELECT concat_ws(' ', id, kind, quantity, price, buyer, seller, fees)
+             FROM trades
          ORDER BY 1",
     )
     .fetch_all(pool)
@@ -323,7 +327,16 @@ fn an_exchange_cut_in_half_never_happened() {
             ledger: ledger(85, 0),
             ..Changes::default()
         };
-        cut_short(&pool, &changes).await;
+        let moments = [
+            ("sack_written", "sacks", "BEFORE INSERT OR UPDATE"),
+            ("person_written", "characters", "AFTER UPDATE"),
+            ("item_logged", "item_log", "AFTER INSERT"),
+            ("item_deleted", "items", "AFTER DELETE"),
+            ("item_written", "items", "AFTER INSERT OR UPDATE"),
+            ("sack_deleted", "sacks", "AFTER DELETE"),
+            ("total_written", "gold_totals", "AFTER INSERT OR UPDATE"),
+        ];
+        cut_short(&pool, &changes, &moments).await;
 
         for person in [&anna, &bruno] {
             assert_eq!(&load(&pool, person.id).await.unwrap(), person);
@@ -341,6 +354,209 @@ fn an_exchange_cut_in_half_never_happened() {
         let now = snapshot(&pool).await;
         write(&pool, &changes).await.unwrap();
         assert_eq!(snapshot(&pool).await, now);
+    });
+}
+
+/// 2027, and long before any order ends.
+const NOW: u64 = 1_800_000_000;
+
+/// The markets with a few people, as the game holds them between two saves.
+#[derive(Default)]
+struct Market {
+    exchange: Exchange,
+    ledger: Ledger,
+}
+
+impl Market {
+    /// Somebody does something at the market. Who is not here is paid by the
+    /// next save.
+    fn visit(
+        &mut self,
+        person: &mut Character,
+        act: impl FnOnce(&mut Exchange, &mut Customer, &mut Ledger) -> Result<Receipt, Refusal>,
+    ) {
+        let mut customer = Customer {
+            id: person.id,
+            market: MarketId::Market,
+            rate: Rate(500),
+            inventory: person.inventory.clone(),
+            gold: person.gold,
+        };
+        act(&mut self.exchange, &mut customer, &mut self.ledger).expect("the market accepts");
+        person.inventory = customer.inventory;
+        person.gold = customer.gold;
+        number_items(&mut person.inventory);
+        for notice in self.exchange.take_notices() {
+            if notice.gold > 0 {
+                self.exchange.credit(notice.person, notice.gold);
+            }
+        }
+    }
+
+    /// Everything to save, with these people.
+    fn changes(&mut self, people: &[&Character]) -> Changes {
+        let market = self.exchange.take_changes(|item| {
+            item.serial.get_or_insert_with(|| Uuid::new_v4().as_u128());
+        });
+        Changes {
+            characters: people.iter().copied().cloned().collect(),
+            market,
+            ledger: Some(self.ledger),
+            ..Changes::default()
+        }
+    }
+}
+
+/// Everything in the markets, as text.
+fn contents(exchange: &Exchange) -> Vec<String> {
+    let mut all: Vec<_> = MarketId::ALL
+        .into_iter()
+        .flat_map(|market| exchange.book(market).iter())
+        .map(|order| {
+            let mut order = order.clone();
+            order.items.sort_by_key(|item| item.serial);
+            format!("{order:?}")
+        })
+        .chain(exchange.items().map(|item| format!("{item:?}")))
+        .collect();
+    all.sort();
+    all
+}
+
+async fn person(pool: &PgPool, name: &str) -> Character {
+    let id = create_account(pool, name, "impronta").await.unwrap();
+    load(pool, id).await.unwrap()
+}
+
+#[test]
+fn a_sale_cut_in_half_never_happened() {
+    with_database(|pool| async move {
+        let mut anna = person(&pool, "Anna").await;
+        let mut bruno = person(&pool, "Bruno").await;
+        let mut carla = person(&pool, "Carla").await;
+        let mut dario = person(&pool, "Dario").await;
+        let mut market = Market::default();
+        let wood = ItemId::LightWood;
+
+        // Carla sells wood and Dario wants a bow. Then they both leave.
+        assert!(carla.inventory.add(Item::stack(wood, 40)));
+        number_items(&mut carla.inventory);
+        save(&pool, &carla).await.unwrap();
+        market.visit(&mut carla, |exchange, who, ledger| {
+            let goods = Goods::Pieces {
+                kind: wood,
+                count: 40,
+            };
+            exchange.place_sale(who, goods, 5, NOW, ledger)
+        });
+        market.visit(&mut dario, |exchange, who, ledger| {
+            exchange.place_request(who, ItemId::Bow, 1, 300, NOW, ledger)
+        });
+        let first = market.changes(&[&carla, &dario]);
+        write(&pool, &first).await.unwrap();
+        check_gold(&pool).await;
+        let saved = load_world(&pool).await.unwrap().exchange;
+        assert_eq!(contents(&saved), contents(&market.exchange));
+        let all = serials(&pool).await;
+
+        // In the same step: Anna buys a part of the wood, Bruno sells his bow to
+        // Dario, and Anna puts her staff on sale.
+        market.visit(&mut anna, |exchange, who, ledger| {
+            exchange.buy(who, wood, 12, 60, ledger)
+        });
+        let (Place::Bag(bow_at), bow) = bruno
+            .inventory
+            .items()
+            .find(|(_, item)| item.id == ItemId::Bow)
+            .expect("a bow")
+        else {
+            panic!("the bow is in the bag");
+        };
+        market.visit(&mut bruno, |exchange, who, ledger| {
+            let goods = Goods::Single {
+                slot: bow_at as u8,
+                kind: ItemId::Bow,
+            };
+            exchange.sell(who, goods, 300, ledger)
+        });
+        market.visit(&mut anna, |exchange, who, ledger| {
+            let goods = Goods::Single {
+                slot: 1,
+                kind: ItemId::HolyStaff,
+            };
+            exchange.place_sale(who, goods, 100, NOW, ledger)
+        });
+        let changes = market.changes(&[&anna, &bruno]);
+        assert_eq!(changes.market.credits, [(carla.id, 57)]);
+        let moments = [
+            ("addition_marked", "last_addition", "AFTER UPDATE"),
+            ("person_written", "characters", "AFTER UPDATE"),
+            ("order_written", "market_orders", "BEFORE INSERT OR UPDATE"),
+            ("item_logged", "item_log", "AFTER INSERT"),
+            ("item_written", "items", "AFTER INSERT OR UPDATE"),
+            ("order_deleted", "market_orders", "AFTER DELETE"),
+            ("sale_written", "trades", "AFTER INSERT"),
+            ("total_written", "gold_totals", "AFTER INSERT OR UPDATE"),
+        ];
+        cut_short(&pool, &changes, &moments).await;
+
+        // The Gold of who is not there is already theirs.
+        carla.gold.add(57);
+        for person in [&anna, &bruno, &carla, &dario] {
+            assert_eq!(&load(&pool, person.id).await.unwrap(), person);
+        }
+        let saved = load_world(&pool).await.unwrap().exchange;
+        assert_eq!(contents(&saved), contents(&market.exchange));
+        let last = saved.last_price(MarketId::Market, wood);
+        assert_eq!(last, Some(5));
+        // The very same bow waits for Dario.
+        let waiting: Vec<_> = saved.stored(dario.id, MarketId::Market).collect();
+        assert_eq!(waiting, [bow]);
+        // Nothing disappeared, and only the wood that was divided is new.
+        let now = serials(&pool).await;
+        assert!(all.iter().all(|id| now.contains(id)));
+        assert_eq!(now.len(), all.len() + 1);
+
+        // The answer was lost and the save is repeated: nobody is paid twice.
+        let once = snapshot(&pool).await;
+        write(&pool, &changes).await.unwrap();
+        assert_eq!(snapshot(&pool).await, once);
+        check_gold(&pool).await;
+    });
+}
+
+#[test]
+fn what_is_collected_or_cancelled_is_only_in_the_bag() {
+    with_database(|pool| async move {
+        let mut anna = person(&pool, "Anna").await;
+        let mut market = Market::default();
+        market.visit(&mut anna, |exchange, who, ledger| {
+            let goods = Goods::Single {
+                slot: 0,
+                kind: ItemId::Bow,
+            };
+            exchange.place_sale(who, goods, 100, NOW, ledger)
+        });
+        let changes = market.changes(&[&anna]);
+        write(&pool, &changes).await.unwrap();
+        let order = market.exchange.book(MarketId::Market).of(anna.id).next();
+        let order = order.expect("her order").id;
+
+        market.visit(&mut anna, |exchange, who, _| exchange.cancel(who, order));
+        let changes = market.changes(&[&anna]);
+        write(&pool, &changes).await.unwrap();
+        let saved = load_world(&pool).await.unwrap().exchange;
+        assert_eq!(saved.stored(anna.id, MarketId::Market).count(), 1);
+        assert_eq!(count(&pool, "SELECT count(*) FROM market_orders").await, 0);
+
+        market.visit(&mut anna, |exchange, who, _| exchange.collect(who, None));
+        let changes = market.changes(&[&anna]);
+        write(&pool, &changes).await.unwrap();
+        assert_eq!(load(&pool, anna.id).await.unwrap(), anna);
+        let saved = load_world(&pool).await.unwrap().exchange;
+        assert_eq!(saved.items().count(), 0);
+        assert_eq!(count(&pool, "SELECT count(*) FROM items").await, 7);
+        check_gold(&pool).await;
     });
 }
 
@@ -392,6 +608,11 @@ fn an_item_is_never_in_two_places() {
             "UPDATE items SET owner = NULL WHERE kind = 'bow'",
             "UPDATE items SET owner = NULL, bag = NULL, sack = gen_random_uuid()
              WHERE kind = 'bow'",
+            // In an order that is not there, or to collect in no market, or both in
+            // a bag and to collect.
+            "UPDATE items SET owner = NULL, bag = NULL, market_order = 1 WHERE kind = 'bow'",
+            "UPDATE items SET owner = NULL, bag = NULL, collector = owner WHERE kind = 'bow'",
+            "UPDATE items SET collector = owner, collect_market = 'market' WHERE kind = 'bow'",
         ] {
             let result = sqlx::query(change).execute(&pool).await;
             assert!(result.is_err(), "{change}");

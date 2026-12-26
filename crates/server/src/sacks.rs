@@ -6,6 +6,7 @@ use drago_rules::{
     dungeons::Slot,
     gold::Ledger,
     items::sack::{Fallen, Sack, SackContent},
+    market::{now, trade::Exchange},
 };
 use uuid::Uuid;
 
@@ -50,18 +51,22 @@ impl Numbers {
     }
 }
 
-/// Before anybody enters: the sacks go back where they were, with the time they
-/// had left.
+/// Before anybody enters: the markets open again, and the sacks go back where
+/// they were with the time they had left.
 pub(crate) fn put_back(
     mut commands: Commands,
     mut records: ResMut<Records>,
     mut numbers: ResMut<Numbers>,
     mut ledger: ResMut<Ledger>,
+    mut exchange: ResMut<Exchange>,
 ) {
     let Some(saved) = records.take_saved() else {
         return;
     };
     *ledger = saved.ledger;
+    *exchange = saved.exchange;
+    // Time passed for the orders while the server was off.
+    exchange.end_old(now());
     for sack in saved.sacks {
         // The dungeons start again: nobody can go back to what was inside.
         let is_lost = Slot::at(sack.fallen.position).is_some();

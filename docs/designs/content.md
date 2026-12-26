@@ -46,7 +46,8 @@ spell che la scheda non basta a descrivere, sono in
 | `#[item]` | Ciò che si impugna, si indossa o si cavalca | `ItemId` |
 | `#[material]` | Ciò che serve solo per creare. Non si indossa e si somma in mucchi | `ItemId` |
 | `#[tool]` | Un attrezzo, che fa raccogliere più in fretta. Occupa da solo il posto `Tool` | `ItemId` |
-| `#[npc]` | Chi abita in città: nome, mestiere, se crea gratis e se porta nei dungeon | `NpcId` |
+| `#[npc]` | Chi abita in città: nome, mestiere, se crea gratis, se porta nei dungeon e quale mercato apre | `NpcId` |
+| `#[market]` | Un mercato: nome e fee | `MarketId` |
 | `#[player]`, `#[enemy]` | Un personaggio | `ActorKind` |
 | `#[dungeon]` | Un dungeon: nome, frase del caricamento, mappa, boss e stanza del boss | `DungeonId` |
 | `#[map]` | La mappa di un dungeon, disegnata a lettere: vedi [dungeon.md](dungeon.md) | `MapId` |
@@ -109,11 +110,31 @@ Il perché di materiali, attrezzi e ricette è in [city.md](city.md).
 
 Il perché è in [loot.md](loot.md).
 
+### Mercati
+
+```rust
+#[market(key = "market", name = "Mercato", fee = 3.0, order_fee = 1.0)]
+pub struct Market {}
+
+#[npc(key = "merchant", name = "Ezio", trade = "Mercato", opens = Market)]
+pub struct Merchant {}
+```
+
+* `fee` è la percentuale di una vendita, `order_fee` quella per mettere un ordine. Vanno
+  da 0 a 50.
+* `opens` dice quale mercato apre un NPC. Più NPC possono aprire lo stesso, e vedono gli
+  stessi ordini. La fee dell'NPC non si scrive: dipende da quanto è lontano dal centro.
+* Un oggetto che non si può vendere ha `tradable = false`. Senza il campo si vende.
+* Un NPC nuovo ha bisogno di un posto, in `crates/rules/src/world/city.rs`, e della sua
+  figura, in `tools/atlas/src/characters.rs`.
+
+Il perché è in [mercato.md](mercato.md).
+
 ### Come nasce l'elenco
 
 1. `crates/content/build.rs` legge le cartelle dei contenuti e trova gli
    attributi.
-2. Scrive gli enum `SpellId`, `StatusId`, `ItemId`, `NpcId` e `ActorKind`, con
+2. Scrive gli enum `SpellId`, `StatusId`, `ItemId`, `NpcId`, `MarketId` e `ActorKind`, con
    `ALL`, `def()`, `key()` e `from_key()`, in ordine alfabetico di `key`.
 3. L'attributo, in `crates/macros`, crea la scheda e la controlla.
 
@@ -140,6 +161,8 @@ Il resto del gioco usa `SpellId::FireBreath` come un enum normale.
 | Probabilità di un bottino sbagliata | ``  `loot`: the chance goes from more than 0 to 100  `` |
 | Quantità su ciò che non si somma | ``  `loot`: only materials have `times`  `` |
 | Gold con il minimo sopra il massimo | ``  `gold`: the least is over the most  `` |
+| Fee di un mercato sbagliata | `` `fee` is a percentage from 0 to 50 `` |
+| NPC con un mercato e un altro mestiere | ``who `opens` a market does nothing else`` |
 | Oggetto al posto di una spell | ``no variant … named `Sword` found for enum `SpellId` `` |
 | Spell senza passi né movimento | `a spell needs at least one step` |
 | Danno senza tipo | ``a spell that deals damage needs a `school` `` |
@@ -177,7 +200,7 @@ dipendenze in cerchio. Si possono dividere sciogliendo prima quei legami.
 
 ## Regole per i personaggi già salvati
 
-* Le `key` degli oggetti e gli slot pubblicati non cambiano, e nemmeno le `key`
+* Le `key` di oggetti e mercati e gli slot pubblicati non cambiano, e nemmeno le `key`
   delle spell che si possono scegliere: la scelta è salvata per nome. L'ordine
   invece è libero. Lo controlla `crates/content/tests/published.rs`.
 * Una spell tolta da un oggetto non blocca nessuno: chi l'aveva scelta trova la

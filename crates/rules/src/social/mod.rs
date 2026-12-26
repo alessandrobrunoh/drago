@@ -9,7 +9,7 @@ mod party;
 mod talk;
 
 pub(crate) use news::{hear_people, tell_companions, tell_roster};
-pub(crate) use talk::tell;
+pub(crate) use talk::{find, tell};
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};

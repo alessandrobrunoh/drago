@@ -1,7 +1,8 @@
-//! Measures frames per second and memory in the worst cases of the design: the
-//! whole world crossed, then the dragon with twenty enemies, then twenty people
-//! in the city, then twenty riders and two hundred sacks around a tower of the
-//! island, at 1920x1080.
+//! Measures the worst cases of the design. First the rules alone, as on a server:
+//! twenty people who fight the dragon while twenty more buy among ten thousand
+//! orders. Then frames per second and memory at 1920x1080: the whole world
+//! crossed, the dragon with twenty enemies, twenty people in the city, twenty
+//! riders and two hundred sacks around a tower of the island.
 //! No window is opened, so the refresh rate of the screen does not hide the
 //! result.
 //!
@@ -22,13 +23,17 @@ use bevy::{
         render_resource::{PollType, TextureFormat},
         renderer::RenderDevice,
     },
+    state::app::StatesPlugin,
+    time::TimeUpdateStrategy,
     window::{ExitCondition, WindowResolution},
     winit::WinitPlugin,
 };
+use bevy_replicon::prelude::{ClientId, FromClient};
 use drago_client::{
     ClientPlugin, RulesPlugin,
     actors::{
         Actor, ActorKind, Mover, Player, Position,
+        dragon::Dragon,
         enemies::Minion,
         player::{NewPlayer, Order},
     },
@@ -38,12 +43,20 @@ use drago_client::{
         mana::Mana,
         spells::SpellId,
     },
-    config::{CITY_RADIUS, MAP_SEED, SACK_TIME, WORLD_SIZE},
-    gold::Gold,
+    config::{CITY_RADIUS, MAP_SEED, SACK_TIME, TICKS_PER_SECOND, WORLD_SIZE},
+    gold::{Gold, Ledger},
     items::{
-        catalog::ItemId,
+        catalog::{ItemId, MarketId, NpcId},
+        crafting::AtCrafter,
         inventory::{Inventory, Item},
         sack::Fallen,
+    },
+    market::{
+        MarketCommand,
+        book::Side,
+        fees::Rate,
+        now,
+        trade::{Customer, Exchange, Goods},
     },
     mounts::Riding,
     net::Controller,
@@ -65,6 +78,12 @@ const WARM_UP: Duration = Duration::from_secs(3);
 const MEASURE: Duration = Duration::from_secs(12);
 /// Sacks on the ground in the last measure.
 const SACKS: usize = 200;
+/// Open orders while the rules are measured, and who put them there.
+const ORDERS: usize = 10_000;
+const SELLERS: usize = 1_000;
+/// People who fight, and as many who buy.
+const PEOPLE: u64 = 20;
+const STEPS: usize = 1_800;
 
 /// Where the measures are taken, in order.
 #[derive(Clone, Copy, Default)]
@@ -96,7 +115,147 @@ struct Bench {
     frames: Vec<f32>,
 }
 
+/// Half of the orders sell and half ask, for less.
+fn full_market() -> Exchange {
+    let mut exchange = Exchange::default();
+    let mut ledger = Ledger::default();
+    let market = MarketId::Market;
+    for seller in 0..SELLERS {
+        let mut who = Customer {
+            id: 1_000 + seller as u64,
+            market,
+            rate: Rate::of_sales(market),
+            inventory: Inventory::empty(),
+            gold: Gold(1_000_000),
+        };
+        for index in 0..ORDERS / SELLERS {
+            let materials = [ItemId::LightWood, ItemId::Limestone, ItemId::Copper];
+            let kind = materials[(seller + index) % materials.len()];
+            let price = 100 + (seller * 7 % 50) as u32;
+            let result = if index % 2 == 0 {
+                assert!(who.inventory.add(Item::stack(kind, 99)));
+                let goods = Goods::Pieces { kind, count: 99 };
+                exchange.place_sale(&mut who, goods, price, now(), &mut ledger)
+            } else {
+                exchange.place_request(&mut who, kind, 99, price - 60, now(), &mut ledger)
+            };
+            result.expect("the order is accepted");
+        }
+    }
+    exchange
+}
+
+/// How long the steps of the rules last while many people fight and buy.
+fn measure_rules(map: Map) {
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        StatesPlugin,
+        RulesPlugin {
+            map: map.clone(),
+            luck: 1,
+        },
+    ))
+    .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+        1.0 / TICKS_PER_SECOND,
+    )))
+    .insert_resource(full_market());
+    app.finish();
+    app.cleanup();
+    app.world_mut()
+        .resource_mut::<NextState<AppState>>()
+        .set(AppState::Playing);
+    for _ in 0..3 {
+        app.update();
+    }
+
+    let world = app.world_mut();
+    let dragon = world
+        .query_filtered::<Entity, With<Dragon>>()
+        .single(world)
+        .expect("the dragon is there");
+    let city = map.city.expect("a city");
+    let merchant = city.place_of(NpcId::Merchant).expect("a merchant");
+    let (mut fighters, mut buyers) = (Vec::new(), Vec::new());
+    for id in 1..=PEOPLE * 2 {
+        let fights = id <= PEOPLE;
+        let client = ClientId::Client(world.spawn_empty().id());
+        let way = Vec2::from_angle(id as f32 * std::f32::consts::TAU / PEOPLE as f32);
+        let person = NewPlayer {
+            player: Player {
+                id,
+                name: format!("Persona {id}"),
+            },
+            controller: Controller(Some(client)),
+            position: if fights {
+                map.arena.center + way * 4.0
+            } else {
+                merchant.move_towards(map.start, 1.2)
+            },
+            health: None,
+            inventory: Inventory::default(),
+            gold: Gold(1_000_000_000),
+        };
+        let entity = world.spawn(person.into_bundle()).id();
+        if fights {
+            world.entity_mut(entity).insert(Order::Attack(dragon));
+            fighters.push(entity);
+        } else {
+            world
+                .entity_mut(entity)
+                .insert(AtCrafter(NpcId::Merchant));
+            buyers.push((entity, client));
+        }
+    }
+    app.update();
+
+    let mut steps = Vec::with_capacity(STEPS);
+    let mut slowest_buying: f32 = 0.0;
+    for step in 0..STEPS {
+        let world = app.world_mut();
+        // Nobody falls, and the bags never fill up.
+        for fighter in &fighters {
+            world.entity_mut(*fighter).insert(Order::Attack(dragon));
+        }
+        for entity in fighters.iter().chain([&dragon]) {
+            if let Some(mut health) = world.get_mut::<Health>(*entity) {
+                health.current = health.max;
+            }
+        }
+        // Everybody buys six times each second.
+        let is_buying = step % 10 == 0;
+        for (buyer, client_id) in buyers.iter().filter(|_| is_buying) {
+            world.entity_mut(*buyer).insert(Inventory::default());
+            world.write_message(FromClient {
+                client_id: *client_id,
+                message: MarketCommand::Buy {
+                    kind: ItemId::LightWood,
+                    count: 5,
+                    most: 1_000,
+                },
+            });
+        }
+        let start = Instant::now();
+        app.update();
+        let spent = start.elapsed().as_secs_f32() * 1000.0;
+        steps.push(spent);
+        if is_buying {
+            slowest_buying = slowest_buying.max(spent);
+        }
+    }
+    let exchange = app.world().resource::<Exchange>();
+    let left = exchange.book(MarketId::Market).iter();
+    let sales = left.filter(|order| order.side == Side::Sell).count();
+    steps.sort_by(f32::total_cmp);
+    println!("rules: {PEOPLE} people fight, {PEOPLE} buy, {ORDERS} orders ({sales} left on sale)");
+    println!(
+        "99% of the steps last less than {:.2} ms, those with a purchase {slowest_buying:.2} ms at most",
+        steps[steps.len() * 99 / 100]
+    );
+}
+
 fn main() -> AppExit {
+    measure_rules(generate(MAP_SEED));
     let mut map = generate(MAP_SEED);
     for side in [Vec2::X, Vec2::Y, Vec2::NEG_X, Vec2::NEG_Y] {
         map.camps.push(Camp {

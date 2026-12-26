@@ -124,6 +124,20 @@ pub const REACH: f32 = 1.8;
 /// Walking farther than this from a chest or from a crafter closes the window.
 pub const WALK_AWAY: f32 = 4.0;
 
+/// Highest price of one piece in a market.
+pub const HIGHEST_PRICE: u32 = 1_000_000;
+/// Pieces of a material in one order, at most.
+pub const ORDER_PIECES: u16 = 999;
+/// Orders and things to collect that a person can have in each market.
+pub const ORDER_PLACES: usize = 20;
+/// Real days after which an order ends.
+pub const ORDER_DAYS: u64 = 30;
+/// Percentage of a sale asked by a merchant in the middle of the city. It goes
+/// down to zero at its border.
+pub const MERCHANT_FEE: f32 = 2.0;
+/// Requests to a market that a person can make each second.
+pub const MARKET_REQUESTS: usize = 10;
+
 /// Radius of the city around the starting point. Inside nobody can be hurt.
 pub const CITY_RADIUS: f32 = 20.0;
 

@@ -27,6 +27,7 @@ use drago_rules::{
         catalog::{ItemId, Slot},
         inventory::{Inventory, Place},
     },
+    market::MarketCommand,
     net::Controller,
     social::SocialCommand,
     state::AppState,
@@ -212,6 +213,14 @@ impl Game {
 
     /// Any player asks something, as if it came from the network.
     pub fn ask(&mut self, player: Entity, message: SocialCommand) {
+        let client_id = self.get::<Controller>(player).0.expect("someone plays");
+        self.app
+            .world_mut()
+            .write_message(FromClient { client_id, message });
+    }
+
+    /// Any player asks something at a market, as if it came from the network.
+    pub fn trade(&mut self, player: Entity, message: MarketCommand) {
         let client_id = self.get::<Controller>(player).0.expect("someone plays");
         self.app
             .world_mut()

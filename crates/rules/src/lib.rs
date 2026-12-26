@@ -14,6 +14,7 @@ pub mod dungeons;
 pub mod gathering;
 pub mod gold;
 pub mod items;
+pub mod market;
 pub mod mounts;
 pub mod net;
 pub mod social;
@@ -71,6 +72,7 @@ impl Plugin for RulesPlugin {
                 actors::ActorsPlugin,
                 combat::CombatPlugin,
                 items::ItemsPlugin,
+                market::MarketPlugin,
                 gathering::GatheringPlugin,
                 mounts::MountsPlugin,
                 social::SocialPlugin,

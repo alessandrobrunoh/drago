@@ -9,8 +9,8 @@ use super::{
 };
 use crate::{actors::Position, combat::damage::Dead, config::WALK_AWAY, world::grid::Map};
 
-/// The player is looking at the window of a crafter. It stays open until the
-/// player closes it, walks away or dies.
+/// The player is looking at the window of a crafter, or of anybody else in the
+/// city. It stays open until the player closes it, walks away or dies.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AtCrafter(pub NpcId);
 
@@ -54,7 +54,7 @@ pub fn craft(
     }
 }
 
-pub(super) fn close_when_far(
+pub(crate) fn close_when_far(
     mut commands: Commands,
     map: Res<Map>,
     players: Query<(Entity, &Position, &AtCrafter, Has<Dead>)>,

@@ -13,6 +13,7 @@ pub mod inventory;
 pub mod item_card;
 pub mod lobby;
 pub mod login;
+pub mod market;
 pub mod menu;
 pub mod minimap;
 pub mod party;
@@ -54,7 +55,7 @@ impl Plugin for InterfacePlugin {
             stats::StatsPlugin,
             statuses::StatusesPlugin,
             inventory::InventoryPlugin,
-            crafting::CraftingPlugin,
+            (crafting::CraftingPlugin, market::MarketPlugin),
             settings::SettingsWindowPlugin,
             chat::ChatPlugin,
             party::PartyPlugin,

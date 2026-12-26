@@ -12,6 +12,7 @@ use drago_rules::{
         inventory::Inventory,
         sack::{Sack, SackContent},
     },
+    market::trade::Exchange,
     state::AppState,
 };
 use tokio::{
@@ -24,8 +25,8 @@ use tokio::{
 };
 
 use crate::{
-    Ticket, accounts,
-    people::{self, Away, Character, Left, admit, is_present},
+    Ticket, accounts, market,
+    people::{self, Away, Character, Expected, Left, admit, is_present},
     sacks::{self, Numbers},
     storage::{self, Changes, Saved, Work},
 };
@@ -59,7 +60,7 @@ pub struct Records {
     news: UnboundedReceiver<News>,
     /// Characters being read, and who waits for them.
     loading: HashMap<u64, Loading>,
-    /// What was on the ground, until the world takes it back.
+    /// What was on the ground and in the markets, until the world takes it back.
     saved: Option<Saved>,
     http: SocketAddr,
     // Dropped last: the threads stop with it.
@@ -69,7 +70,7 @@ pub struct Records {
 #[derive(Default)]
 struct Loading {
     waiting: Vec<oneshot::Sender<Ticket>>,
-    /// The character was saved after the request: what arrives is old.
+    /// The character was saved or paid after the request: what arrives is old.
     is_stale: bool,
 }
 
@@ -123,8 +124,10 @@ impl Records {
         if changes.is_empty() {
             return;
         }
-        for character in &changes.characters {
-            if let Some(loading) = self.loading.get_mut(&character.id) {
+        let written = changes.characters.iter().map(|character| character.id);
+        let paid = changes.market.credits.iter().map(|(person, _)| *person);
+        for id in written.chain(paid) {
+            if let Some(loading) = self.loading.get_mut(&id) {
                 loading.is_stale = true;
             }
         }
@@ -151,10 +154,11 @@ impl Plugin for RecordsPlugin {
             .add_systems(
                 Update,
                 (
-                    // First what changed: it gives a number to the new items.
+                    // First what changed: it gives a number to the new items. Who
+                    // enters now must already have what they sold.
                     (save_changes, save_everybody.run_if(on_real_timer(SAVE_EVERY)))
                         .chain()
-                        .before(people::leave),
+                        .before(people::welcome),
                     (save_left, read_news).chain().after(people::leave),
                 ),
             )
@@ -185,6 +189,8 @@ fn save_changes(
     mut sacks: Query<(Entity, &Sack, &Position, &mut SackContent), Changed<SackContent>>,
     mut gone: RemovedComponents<Sack>,
     ledger: Res<Ledger>,
+    mut exchange: ResMut<Exchange>,
+    mut expected: ResMut<Expected>,
 ) {
     // Numbers concern only the database: they are not a change to send.
     let characters = players
@@ -206,8 +212,9 @@ fn save_changes(
         characters,
         sacks,
         gone: gone.read().filter_map(|it| numbers.forget(it)).collect(),
-        clocks: Vec::new(),
         ledger: ledger.is_changed().then_some(*ledger),
+        market: market::changes(&mut exchange, &mut expected),
+        ..default()
     });
 }
 

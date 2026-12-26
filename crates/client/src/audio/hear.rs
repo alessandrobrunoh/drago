@@ -590,7 +590,7 @@ pub(super) fn bag_sound(
 type Owner = (
     Ref<'static, Inventory>,
     Ref<'static, Gold>,
-    Has<AtCrafter>,
+    Option<&'static AtCrafter>,
     Has<AtChest>,
     Has<AtSack>,
 );
@@ -614,7 +614,9 @@ pub(super) fn hear_interface(
         speaker.play(Sound::Error, 0.45);
     }
     match player.single() {
-        Ok((inventory, gold, is_at_crafter, is_at_chest, is_at_sack)) => {
+        Ok((inventory, gold, at, is_at_chest, is_at_sack)) => {
+            let is_at_crafter = at.is_some_and(|at| at.0.def().is_crafter());
+            let is_at_market = at.is_some_and(|at| at.0.def().opens.is_some());
             // Whoever has just entered the world got nothing new.
             let is_new = inventory.is_changed() || gold.is_changed() || owned.is_none();
             let now = (Inventory::clone(&inventory), *gold);
@@ -622,7 +624,7 @@ pub(super) fn hear_interface(
                 if *gold > coins {
                     speaker.play(Sound::Coins, 0.7);
                 }
-                let by_hand = is_at_chest || is_at_sack;
+                let by_hand = is_at_chest || is_at_sack || is_at_market;
                 if bag != *inventory
                     && let Some(sound) = bag_sound(&bag, &inventory, is_at_crafter, by_hand)
                 {

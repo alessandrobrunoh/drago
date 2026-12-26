@@ -126,7 +126,8 @@ Le spell del cucciolo sono nuove, con ricariche separate da quelle delle armi:
 *   **Animali che seguono o combattono da soli.** Agiscono solo quando il
     giocatore li cavalca.
 *   **Volare.** Il cucciolo cammina, e muri e dislivelli lo fermano come tutti.
-*   **Livelli, cibo, aspetti alternativi e scambio tra giocatori.**
+*   **Livelli, cibo e aspetti alternativi.** Tra giocatori le cavalcature si vendono al
+    [mercato](mercato.md), come gli altri oggetti.
 *   **Spell per cavallo e lupo.** Il sistema le permette, ma per ora non ne hanno.
 *   **Più spazio nella borsa** grazie all'animale.
 

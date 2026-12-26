@@ -9,11 +9,12 @@ pub mod inventory;
 pub mod sack;
 pub mod vault;
 
-/// Every item and who crafts them, written in `drago-content`.
+/// Every item, who crafts them and where they are sold, written in
+/// `drago-content`.
 pub mod catalog {
     pub use drago_content::{
-        ItemId, NpcId,
-        definition::{ItemDef, MOST_GROUPS, MountDef, NpcDef, Slot, Source},
+        ItemId, MarketId, NpcId,
+        definition::{ItemDef, MOST_GROUPS, MarketDef, MountDef, NpcDef, Slot, Source},
     };
 }
 

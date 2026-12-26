@@ -41,10 +41,20 @@ pub enum GoldReason {
     Enemies,
     /// Lost with a sack that nobody emptied.
     Expired,
+    /// Kept by a market out of what somebody sold.
+    SaleFees,
+    /// Paid to a market to put an order.
+    OrderFees,
 }
 
 impl GoldReason {
-    pub const ALL: [Self; 3] = [Self::Start, Self::Enemies, Self::Expired];
+    pub const ALL: [Self; 5] = [
+        Self::Start,
+        Self::Enemies,
+        Self::Expired,
+        Self::SaleFees,
+        Self::OrderFees,
+    ];
 
     /// Name used in the database. It must never change.
     pub const fn key(self) -> &'static str {
@@ -52,6 +62,8 @@ impl GoldReason {
             Self::Start => "start",
             Self::Enemies => "enemies",
             Self::Expired => "expired",
+            Self::SaleFees => "sale_fees",
+            Self::OrderFees => "order_fees",
         }
     }
 

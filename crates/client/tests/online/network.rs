@@ -20,6 +20,10 @@ use drago_client::{
     config::{CITY_RADIUS, TICKS_PER_SECOND},
     gold::Gold,
     items::{catalog::Source, inventory::Inventory},
+    market::{
+        MarketCommand, MarketNews, MarketPage,
+        trade::{Receipt, Refusal},
+    },
     online::{LocalPlayer, OnlinePlugin, connect},
     social::{Channel, ChatLine, SocialCommand},
     world::grid::{Arena, Map, tile_center, tile_of},
@@ -69,6 +73,14 @@ fn listen(mut lines: MessageReader<ChatLine>, mut heard: ResMut<Heard>) {
     heard.0.extend(lines.read().cloned());
 }
 
+/// Everything that the markets showed or answered.
+#[derive(Resource, Default)]
+struct Shown(Vec<MarketPage>);
+
+fn look(mut news: MessageReader<MarketNews>, mut shown: ResMut<Shown>) {
+    shown.0.extend(news.read().map(|news| news.page.clone()));
+}
+
 /// The program of someone playing, without window and drawing.
 pub struct Person(pub App);
 
@@ -82,7 +94,8 @@ impl Person {
         let mut app = rules(map);
         app.add_plugins((SoloPlugin, OnlinePlugin))
             .init_resource::<Heard>()
-            .add_systems(Update, listen);
+            .init_resource::<Shown>()
+            .add_systems(Update, (listen, look));
         begin(&mut app);
         Self(app)
     }
@@ -108,6 +121,24 @@ impl Person {
 
     pub fn ask(&mut self, command: SocialCommand) {
         self.0.world_mut().write_message(command);
+    }
+
+    pub fn trade(&mut self, command: MarketCommand) {
+        self.0.world_mut().write_message(command);
+    }
+
+    /// What the markets sent, from the first page.
+    pub fn pages(&self) -> &[MarketPage] {
+        &self.0.world().resource::<Shown>().0
+    }
+
+    /// How the requests to the markets went, from the first one.
+    pub fn answers(&self) -> Vec<Result<Receipt, Refusal>> {
+        let answers = self.pages().iter().filter_map(|page| match page {
+            MarketPage::Answer(answer) => Some(*answer),
+            _ => None,
+        });
+        answers.collect()
     }
 
     pub fn say(&mut self, channel: Channel, text: &str) {
@@ -178,7 +209,16 @@ impl Network {
 
     /// With the city around the start.
     pub fn in_city() -> Self {
-        Self::open(Map::open_with_city, None, |_| {})
+        Self::in_city_with(|_| {})
+    }
+
+    pub fn in_city_with(prepare: impl FnOnce(&mut App)) -> Self {
+        Self::open(Map::open_with_city, None, prepare)
+    }
+
+    /// Somebody on the starting screen, with the same world of the server.
+    pub fn newcomer(&self) -> Person {
+        Person::on(self.map)
     }
 
     /// Every packet takes this long to arrive.

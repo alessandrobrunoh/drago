@@ -13,8 +13,8 @@
 //! * `like` takes from another item everything that is not written;
 //! * `source`, `gathers` and `recipe` know `Wood`, `Stone` and `Ore` as sources
 //!   of materials. Any other name in a recipe is an item;
-//! * `map` holds the name of a map, `boss` that of a character, and `mobs` pairs
-//!   like `('g', Goblin)`;
+//! * `map` holds the name of a map, `boss` that of a character, `opens` that of a
+//!   market, and `mobs` pairs like `('g', Goblin)`;
 //! * `loot` holds `drop(item, chance)` and `any_of(GROUP, chance)`, both with an
 //!   optional `.times(least, most)`.
 
@@ -115,7 +115,19 @@ pub fn npc(fields: TokenStream, body: TokenStream) -> TokenStream {
     let family = Family {
         def: "NpcDef",
         base: "PLAIN",
-        required: &["name", "trade", "is_free"],
+        required: &["name", "trade"],
+        has_stats: false,
+    };
+    entry(&family, fields, body)
+}
+
+/// A list of things that people sell to each other: see `MarketDef`.
+#[proc_macro_attribute]
+pub fn market(fields: TokenStream, body: TokenStream) -> TokenStream {
+    let family = Family {
+        def: "MarketDef",
+        base: "PLAIN",
+        required: &["name", "fee", "order_fee"],
         has_stats: false,
     };
     entry(&family, fields, body)
@@ -340,6 +352,9 @@ fn value(field: &MetaNameValue, fields: &Fields) -> Result<Tokens> {
     }
     if field.path.is_ident("boss") {
         return Ok(quote!(crate::ActorKind::#value));
+    }
+    if field.path.is_ident("opens") {
+        return Ok(quote!(Some(crate::MarketId::#value)));
     }
     if field.path.is_ident("mobs") {
         return mobs(value);

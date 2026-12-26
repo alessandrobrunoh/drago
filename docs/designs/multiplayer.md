@@ -182,13 +182,16 @@ PostgreSQL. Lo schema è in `crates/server/migrations`.
 | `items` | Numero unico, tipo, proprietario o sacchetta, posto, spell scelte, quantità, firma di chi l'ha creato |
 | `item_log` | Chi ha ottenuto o ceduto un oggetto, e quando |
 | `sacks` | Le sacchette a terra: nome, posizione, Gold, secondi rimasti |
+| `market_orders` | Gli ordini aperti nei [mercati](mercato.md): proprietario, oggetto, prezzo, pezzi rimasti, Gold bloccati, fee |
+| `trades` | Ogni vendita conclusa: chi, che cosa, a quanto, quando |
 | `gold_totals` | Tutti i Gold creati e tolti dal gioco, divisi per motivo |
 
 *   Ogni oggetto è una sola riga con un solo proprietario. Lo è anche un mucchio di
     materiali, da 1 a 99 pezzi: `item_log` registra quando nasce o sparisce, non
     ogni pezzo aggiunto.
-*   Il posto è nella borsa, addosso, nel [Deposito](deposito.md) di una città o in una
-    [sacchetta](loot.md): uno solo dei quattro. Lo controlla anche il database.
+*   Il posto è nella borsa, addosso, nel [Deposito](deposito.md) di una città, in una
+    [sacchetta](loot.md), in un ordine o nei Ritiri di un [mercato](mercato.md): uno solo.
+    Lo controlla anche il database.
 *   Tutto ciò che cambia in un passo si scrive in un'unica operazione, che riesce per
     intero o non lascia traccia. Un server che si ferma a metà di uno scambio non duplica
     e non perde niente.
@@ -196,7 +199,7 @@ PostgreSQL. Lo schema è in `crates/server/migrations`.
     non cambia più. Materiali e oggetti trovati non ce l'hanno.
 *   Le statistiche restano nel codice. Il database conosce solo il nome fisso
     dell'oggetto (`ItemId::key`), che non deve mai cambiare.
-*   Oggetti, Gold e sacchette si salvano a ogni cambiamento. Posizione, vita e tempo
+*   Oggetti, Gold, ordini e sacchette si salvano a ogni cambiamento. Posizione, vita e tempo
     rimasto alle sacchette ogni 30 secondi, all'uscita e quando il server si spegne.
 *   Nemici, drago, la sua cassa, gruppi e battaglie non si salvano, e
     nemmeno i pezzi presi da alberi e massi: dopo un riavvio sono tutti pieni. Di
