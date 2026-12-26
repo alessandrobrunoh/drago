@@ -1061,13 +1061,16 @@ sotto hanno già i valori nuovi.
 
 **Spell di elmi, armature e scarpe**
 
+Le altre armi, le altre spell da scegliere e l'elenco di ogni pezzo sono in
+[arsenal.md](arsenal.md).
+
 | Spell e `key` | Mana | Ricarica | Effetto |
 |---|---|---|---|
 | Scudo arcano `arcane_shield` | 0 | 25 | Scudo da 120 per 4 s, 40 mana |
 | Provocazione `taunt` | 15 | 18 | I nemici del mondo entro 6 attaccano te per 3 s |
 | Ruggito `battle_roar` | 25 | 25 | Entro 4: toglie i buff, silence 1,5 s |
 | Grido di guerra `war_cry` | 20 | 25 | Danni +25% per 6 s |
-| Purificazione `purify` | 20 | 20 | Toglie i tuoi debuff |
+| Purificazione `purify` | 20 | 20 | Toglie i tuoi debuff, e per 1,5 s sei immune a stun, root, silence e spinte |
 | Purezza `purity` | 30 | 25 | Toglie i debuff agli alleati entro 6 |
 | Ispirazione `inspiration` | 0 | 40 | 50 mana a te e agli alleati entro 6 |
 | Cerchio di protezione `protection_circle` | 30 | 28 | A terra entro 5, cerchio 3, 5 s: difese +40%, niente spinte |
