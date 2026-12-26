@@ -25,6 +25,7 @@ use drago_rules::{
     social::SocialCommand,
     world::{
         grid::{Map, Prop, Zone, tile_center, tile_of},
+        pathfinding::is_line_clear,
         sources::Vein,
     },
 };
@@ -135,10 +136,16 @@ fn a_tree_is_reached_emptied_and_grows_again() {
     let mut game = Game::with_city();
     let player = game.player();
     let map = game.resource::<Map>();
-    let at = (-20..=20)
+    // Players do not go around walls on their own: nothing can be in the way.
+    let (at, from) = (-20..=20)
         .flat_map(|y| (-20..=20).map(move |x| tile_of(START) + IVec2::new(x, y)))
-        .find(|at| map.vein(*at).map(|vein| vein.source) == Some(Source::Wood))
+        .filter(|at| map.vein(*at).map(|vein| vein.source) == Some(Source::Wood))
+        .flat_map(|at| [IVec2::X, IVec2::Y, -IVec2::X, -IVec2::Y].map(|side| (at, side)))
+        .map(|(at, side)| (at, tile_center(at + side * 5), tile_center(at + side)))
+        .find(|(_, from, beside)| is_line_clear(map, *from, *beside))
+        .map(|(at, from, _)| (at, from))
         .expect("the city has some");
+    game.place(player, from);
     begin(&mut game, player, at);
     assert_eq!(game.get::<Order>(player), Order::None);
     for taken in 0..PIECES {

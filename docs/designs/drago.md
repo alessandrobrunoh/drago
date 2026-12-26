@@ -43,8 +43,9 @@ le scelte di questo documento:
     doppio della loro altezza.
 *   Un'unica mappa senza caricamenti intermedi, con alberi, rocce e vegetazione.
     Attraversarla a piedi richiede circa 3 minuti.
-*   Movimento punta e clicca: il personaggio raggiunge il punto scelto aggirando
-    gli ostacoli.
+*   Movimento punta e clicca: il personaggio va dritto verso il punto scelto e
+    si ferma contro muri e dislivelli. La strada per girarci intorno la sceglie il
+    giocatore.
 
 ### Equipaggiamento e inventario
 
@@ -139,8 +140,8 @@ Gli elenchi dei file riportano la disposizione di allora. Oggi ciò che era in
 *   **Given**: Il gioco è avviato e mostra la schermata iniziale.
 *   **When**: Il giocatore preme Play, sceglie un'arma, clicca sul terreno per
     muoversi e lancia una spell contro un nemico piccolo.
-*   **Then**: Il personaggio aggira gli ostacoli, l'anteprima mostra gittata e
-    area, la spell colpisce solo chi si trova nell'area indicata e il nemico
+*   **Then**: Il personaggio va dritto dove è stato cliccato, l'anteprima mostra
+    gittata e area, la spell colpisce solo chi si trova nell'area indicata e il nemico
     risponde con le proprie spell.
 
 ### CUJ 2: Sconfiggere il drago e usare la sua spell
@@ -272,9 +273,16 @@ tornano al punto di partenza con la vita piena.
 *   **Clic sinistro su un artigiano, un albero o un masso:** il personaggio si
     avvicina e apre il menu, o comincia a raccogliere.
 
-Il percorso si calcola sulla griglia delle caselle con l'algoritmo A*, limitato a
-32 caselle dal personaggio. Il risultato viene poi raddrizzato, per evitare un
-movimento a scatti da una casella all'altra.
+**I giocatori camminano dritti**, sia verso un punto a terra sia verso un nemico,
+una cassa o un albero:
+
+*   davanti a un muro, o sul bordo di un'altura, si fermano;
+*   se il muro è di traverso, fino a 45 gradi, ci scivolano lungo;
+*   un ostacolo largo una casella, come un albero isolato, viene scansato.
+
+**Nemici e drago trovano la strada da soli.** Il loro percorso si calcola sulla
+griglia delle caselle con l'algoritmo A*, limitato a 32 caselle. Il risultato viene
+poi raddrizzato, per evitare un movimento a scatti da una casella all'altra.
 
 **Fluidità.** Nessun comando dato un po' in anticipo va perso:
 

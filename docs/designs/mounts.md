@@ -120,7 +120,7 @@ Le spell del cucciolo sono nuove, con ricariche separate da quelle delle armi:
     blocca il passaggio.
 *   **Animali che seguono o combattono da soli.** Agiscono solo quando il
     giocatore li cavalca.
-*   **Volare.** Il cucciolo cammina e aggira gli ostacoli come tutti.
+*   **Volare.** Il cucciolo cammina, e muri e dislivelli lo fermano come tutti.
 *   **Livelli, cibo, aspetti alternativi e scambio tra giocatori.**
 *   **Spell per cavallo e lupo.** Il sistema le permette, ma per ora non ne hanno.
 *   **Più spazio nella borsa** grazie all'animale.

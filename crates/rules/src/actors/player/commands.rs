@@ -170,7 +170,7 @@ pub(crate) fn handle_commands(
                 }
                 queue.walk = None;
                 if is_last_walk {
-                    mover.go_to(&map, position.0, target);
+                    mover.head_to(&map, position.0, target);
                 }
             }
             PlayerCommand::KeepMoving(target) => {
@@ -184,7 +184,7 @@ pub(crate) fn handle_commands(
                 {
                     order.set_if_neq(Order::None);
                     if is_last_walk {
-                        mover.go_to(&map, position.0, target);
+                        mover.head_to(&map, position.0, target);
                     }
                 }
             }

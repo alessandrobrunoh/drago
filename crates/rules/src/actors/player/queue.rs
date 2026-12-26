@@ -91,7 +91,7 @@ pub(crate) fn run_queues(
             && pace(casting, channel, None) > 0.0
             && let Some(target) = queue.walk.take()
         {
-            mover.go_to(&map, position.0, target);
+            mover.head_to(&map, position.0, target);
         }
     }
 }

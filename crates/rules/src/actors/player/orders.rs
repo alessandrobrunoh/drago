@@ -135,7 +135,7 @@ pub(crate) fn follow_orders(
                 .destination()
                 .is_some_and(|end| end.distance(target) < reach.min(1.6));
             if !is_going {
-                mover.go_to(&map, position.0, target);
+                mover.head_to(&map, position.0, target);
                 if !mover.is_moving() {
                     *order = Order::None;
                     auto.target = None;

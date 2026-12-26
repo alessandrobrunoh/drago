@@ -14,7 +14,7 @@ use crate::{
     },
     world::{
         grid::Map,
-        pathfinding::{find_path, is_line_clear},
+        pathfinding::{find_path, is_line_clear, walk_straight},
     },
 };
 
@@ -30,8 +30,16 @@ pub struct Mover {
 }
 
 impl Mover {
+    /// Finds the way, however long it is. For who has nobody to choose it.
     pub fn go_to(&mut self, map: &Map, from: Vec2, to: Vec2) {
         self.path = find_path(map, from, to);
+        self.path.reverse();
+    }
+
+    /// Walks towards a point and stops against walls and cliffs. For players,
+    /// who choose the way on their own.
+    pub fn head_to(&mut self, map: &Map, from: Vec2, to: Vec2) {
+        self.path = walk_straight(map, from, to);
         self.path.reverse();
     }
 
