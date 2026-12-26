@@ -321,6 +321,32 @@ fn the_spells_to_choose_never_change() {
 }
 
 #[test]
+fn weapons_and_armor_leave_enough_to_choose() {
+    let mut worn: Vec<(SpellId, ItemId)> = Vec::new();
+    for item in ItemId::ALL {
+        let def = item.def();
+        if def.tier != Some(1) {
+            continue;
+        }
+        match def.slot {
+            Some(Slot::Weapon) => {
+                assert!(def.spells[0].len() >= 3, "Q of {}", item.key());
+                assert!(def.spells[1].len() >= 5, "W of {}", item.key());
+            }
+            Some(Slot::Helmet | Slot::Armor | Slot::Shoes) => {
+                assert!(def.spells[0].len() >= 4, "{}", item.key());
+                for &spell in def.spells[0] {
+                    let other = worn.iter().find(|(seen, _)| *seen == spell);
+                    assert_eq!(other, None, "{} is also on {}", spell.key(), item.key());
+                    worn.push((spell, item));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+#[test]
 fn a_higher_tier_is_the_same_item_but_better() {
     for item in ItemId::ALL {
         // Animals have no tiers, and each tier of a material is on its own.
