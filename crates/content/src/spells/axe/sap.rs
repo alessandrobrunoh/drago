@@ -12,14 +12,14 @@ use crate::definition::{Action, Cast};
     school = Physical,
     targeting = Caster,
     look = Leaf,
-    steps = [hit(circle(3.0), &[damage(75.0)])],
-    note = "Recuperi 20 punti vita per ogni nemico colpito",
+    steps = [hit(circle(3.0), &[damage(150.0)])],
+    note = "Recuperi 15 punti vita per ogni nemico colpito",
 )]
 pub struct Sap {}
 
 impl Action for Sap {
     fn on_hit(&self, cast: &mut dyn Cast, _: Entity) {
         let caster = cast.caster();
-        cast.heal(caster, 20.0);
+        cast.heal(caster, 15.0);
     }
 }

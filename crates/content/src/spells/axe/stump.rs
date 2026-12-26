@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Caster,
     look = Slash,
-    steps = [hit(circle(2.2), &[damage(26.0)])],
+    steps = [hit(circle(2.2), &[damage(60.0)])],
 )]
 pub struct Stump {}

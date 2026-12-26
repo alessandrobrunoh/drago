@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Slash,
-    steps = [hit(line(4.5, 0.8), &[damage(55.0), pull(2.0), inflict(Wounded)])],
+    steps = [hit(line(4.5, 0.8), &[damage(115.0), pull(2.0), inflict(Wounded)])],
 )]
 pub struct Skewer {}

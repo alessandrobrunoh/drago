@@ -11,6 +11,6 @@ use drago_macros::spell;
     targeting = Direction,
     range = 9.0,
     look = Arrow,
-    steps = [hit(Shape::Unit, &[damage(150.0), pull(9.0)])],
+    steps = [hit(Shape::Unit, &[damage(320.0), pull(9.0)])],
 )]
 pub struct BigCatch {}

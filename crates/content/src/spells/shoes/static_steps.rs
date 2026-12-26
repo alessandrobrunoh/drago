@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Magic,
     targeting = Caster,
     look = Light,
-    steps = repeat::<6>(0.5, circle(1.8), &[damage(13.0)]),
+    steps = repeat::<6>(0.5, circle(1.8), &[damage(21.0)]),
 )]
 pub struct StaticSteps {}

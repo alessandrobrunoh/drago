@@ -12,6 +12,6 @@ use drago_macros::spell;
     targeting = Direction,
     range = 8.5,
     look = Arrow,
-    steps = [hit(Shape::Unit, &[damage(45.0), inflict(Rooted.lasting(1.2))])],
+    steps = [hit(Shape::Unit, &[damage(100.0), inflict(Rooted.lasting(1.2))])],
 )]
 pub struct TetherArrow {}

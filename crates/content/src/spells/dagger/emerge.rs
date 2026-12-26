@@ -11,6 +11,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Dark,
-    steps = [hit(circle(1.8), &[damage(60.0)])],
+    steps = [hit(circle(1.8), &[damage(130.0)])],
 )]
 pub struct Emerge {}

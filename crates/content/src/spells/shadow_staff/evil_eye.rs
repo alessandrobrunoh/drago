@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Unit(Hostile),
     range = 8.0,
     look = Dark,
-    steps = [hit(Shape::Unit, &[damage(70.0), inflict(Cursed)])],
+    steps = [hit(Shape::Unit, &[damage(130.0), inflict(Cursed)])],
 )]
 pub struct EvilEye {}

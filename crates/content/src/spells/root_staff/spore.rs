@@ -11,6 +11,6 @@ use drago_macros::spell;
     targeting = Direction,
     range = 8.0,
     look = Leaf,
-    steps = [hit(Shape::Unit, &[damage(32.0)])],
+    steps = [hit(Shape::Unit, &[damage(70.0)])],
 )]
 pub struct Spore {}

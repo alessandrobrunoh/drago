@@ -19,7 +19,7 @@ use crate::{
     targeting = Ground,
     range = 7.0,
     look = Dark,
-    steps = repeat::<6>(0.8, circle(2.8), &[damage(7.0)]),
+    steps = repeat::<6>(0.8, circle(2.8), &[damage(15.0)]),
     note = "Mette in Silenzio per 2 secondi chi ci sta dentro, e di nuovo appena torna a parlare",
 )]
 pub struct BlackMist {}

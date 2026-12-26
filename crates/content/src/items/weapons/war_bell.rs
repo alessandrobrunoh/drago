@@ -5,7 +5,7 @@ use drago_macros::item;
     name = "Campana di guerra",
     tier = 1,
     slot = Weapon,
-    attack = melee(Physical, 20.0, 1.1),
+    attack = melee(Physical, 28.0, 1.1),
     health = 60.0,
     magic_defence = 6.0,
     threat = 0.2,
@@ -22,7 +22,7 @@ pub struct WarBell {}
     key = "war_bell_2",
     tier = 2,
     like = WarBell,
-    attack = melee(Physical, 24.0, 1.1),
+    attack = melee(Physical, 34.0, 1.1),
     health = 90.0,
     magic_defence = 9.0
 )]
@@ -32,7 +32,7 @@ pub struct WarBell2 {}
     key = "war_bell_3",
     tier = 3,
     like = WarBell,
-    attack = melee(Physical, 29.0, 1.1),
+    attack = melee(Physical, 41.0, 1.1),
     health = 130.0,
     magic_defence = 13.0
 )]

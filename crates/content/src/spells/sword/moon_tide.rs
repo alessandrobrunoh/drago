@@ -11,9 +11,9 @@ use drago_macros::spell;
     targeting = Direction,
     look = Slash,
     steps = [
-        hit(cone(2.5, 95.0), &[damage(80.0)]),
-        hit(cone(3.75, 95.0), &[damage(95.0)]).after(0.3),
-        hit(cone(5.0, 95.0), &[damage(115.0)]).after(0.6),
+        hit(cone(2.5, 95.0), &[damage(150.0)]),
+        hit(cone(3.75, 95.0), &[damage(180.0)]).after(0.3),
+        hit(cone(5.0, 95.0), &[damage(220.0)]).after(0.6),
     ],
 )]
 pub struct MoonTide {}

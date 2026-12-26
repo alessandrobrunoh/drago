@@ -5,7 +5,7 @@ use drago_macros::item;
     name = "Sputachiodi",
     tier = 1,
     slot = Weapon,
-    attack = arrows(36.0, 1.5, 8.0),
+    attack = arrows(50.0, 1.5, 8.0),
     spells = [
         [Quarrel, BarbedQuarrel, DoubleLatch],
         [Recoil, Snare, FlareBolt, Pavise, HotOil],
@@ -19,7 +19,7 @@ pub struct Nailer {}
     key = "nailer_2",
     tier = 2,
     like = Nailer,
-    attack = arrows(44.0, 1.5, 8.0),
+    attack = arrows(62.0, 1.5, 8.0),
     damage = 0.08
 )]
 pub struct Nailer2 {}
@@ -28,7 +28,7 @@ pub struct Nailer2 {}
     key = "nailer_3",
     tier = 3,
     like = Nailer,
-    attack = arrows(53.0, 1.5, 8.0),
+    attack = arrows(74.0, 1.5, 8.0),
     damage = 0.17
 )]
 pub struct Nailer3 {}

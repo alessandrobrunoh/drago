@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Unit(Hostile),
     range = 2.0,
     look = Slash,
-    steps = [hit(Shape::Unit, &[damage(36.0)])],
+    steps = [hit(Shape::Unit, &[damage(85.0)])],
 )]
 pub struct Prick {}

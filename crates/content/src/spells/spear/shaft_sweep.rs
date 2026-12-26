@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Slash,
-    steps = [hit(cone(3.0, 100.0), &[damage(24.0), inflict(Staggered.lasting(0.8))])],
+    steps = [hit(cone(3.0, 100.0), &[damage(55.0), inflict(Staggered.lasting(0.8))])],
 )]
 pub struct ShaftSweep {}

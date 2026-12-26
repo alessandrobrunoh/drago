@@ -13,8 +13,8 @@ use crate::definition::{Action, Cast};
     targeting = Unit(Hostile),
     range = 2.0,
     look = Slash,
-    steps = [hit(Shape::Unit, &[damage(180.0)])],
-    note = "Se dopo il colpo al nemico resta meno di un terzo della salute, subisce altri 120 danni",
+    steps = [hit(Shape::Unit, &[damage(360.0)])],
+    note = "Se dopo il colpo al nemico resta meno di un terzo della salute, subisce altri 240 danni",
 )]
 pub struct SideThorn {}
 
@@ -24,7 +24,7 @@ impl Action for SideThorn {
             .health(target)
             .is_some_and(|hp| hp > 0.0 && hp < 1.0 / 3.0)
         {
-            cast.damage(target, 120.0);
+            cast.damage(target, 240.0);
         }
     }
 }

@@ -5,7 +5,7 @@ use drago_macros::item;
     name = "Ascia a ruota",
     tier = 1,
     slot = Weapon,
-    attack = melee(Physical, 28.0, 1.0),
+    attack = melee(Physical, 39.0, 1.0),
     spells = [
         [Splinter, Notch, Stump],
         [RollingLog, Sap, Bark, LowCut, WoodFever],
@@ -19,7 +19,7 @@ pub struct WheelAxe {}
     key = "wheel_axe_2",
     tier = 2,
     like = WheelAxe,
-    attack = melee(Physical, 34.0, 1.0),
+    attack = melee(Physical, 48.0, 1.0),
     damage = 0.08
 )]
 pub struct WheelAxe2 {}
@@ -28,7 +28,7 @@ pub struct WheelAxe2 {}
     key = "wheel_axe_3",
     tier = 3,
     like = WheelAxe,
-    attack = melee(Physical, 41.0, 1.0),
+    attack = melee(Physical, 57.0, 1.0),
     damage = 0.17
 )]
 pub struct WheelAxe3 {}

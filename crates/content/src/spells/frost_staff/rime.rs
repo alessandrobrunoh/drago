@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Ground,
     range = 7.0,
     look = Frost,
-    steps = [hit(circle(1.8), &[damage(24.0), inflict(Chilled.lasting(1.0))])],
+    steps = [hit(circle(1.8), &[damage(55.0), inflict(Chilled.lasting(1.0))])],
 )]
 pub struct Rime {}

@@ -11,6 +11,6 @@ use drago_macros::spell;
     targeting = Direction,
     range = 6.0,
     look = Slash,
-    steps = [hit(Shape::Unit, &[damage(60.0)])],
+    steps = [hit(Shape::Unit, &[damage(130.0)])],
 )]
 pub struct KnifeFan {}

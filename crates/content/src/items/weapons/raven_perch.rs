@@ -5,7 +5,7 @@ use drago_macros::item;
     name = "Trespolo dei corvi",
     tier = 1,
     slot = Weapon,
-    attack = bolts(25.0, 1.3, 7.0, Dark),
+    attack = bolts(35.0, 1.3, 7.0, Dark),
     spells = [
         [BlackEmber, Stain, Leech],
         [EvilEye, Hollow, BlackMist, Theft, ShadeChain],
@@ -19,7 +19,7 @@ pub struct RavenPerch {}
     key = "raven_perch_2",
     tier = 2,
     like = RavenPerch,
-    attack = bolts(31.0, 1.3, 7.0, Dark),
+    attack = bolts(43.0, 1.3, 7.0, Dark),
     damage = 0.08
 )]
 pub struct RavenPerch2 {}
@@ -28,7 +28,7 @@ pub struct RavenPerch2 {}
     key = "raven_perch_3",
     tier = 3,
     like = RavenPerch,
-    attack = bolts(38.0, 1.3, 7.0, Dark),
+    attack = bolts(53.0, 1.3, 7.0, Dark),
     damage = 0.17
 )]
 pub struct RavenPerch3 {}

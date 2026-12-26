@@ -12,6 +12,6 @@ use drago_macros::spell;
     targeting = Direction,
     range = 9.0,
     look = Fire,
-    steps = [hit(Shape::Unit, &[damage(40.0), inflict(Exposed)])],
+    steps = [hit(Shape::Unit, &[damage(90.0), inflict(Exposed)])],
 )]
 pub struct FlareBolt {}

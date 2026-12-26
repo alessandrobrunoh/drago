@@ -9,6 +9,6 @@ use drago_macros::spell;
     targeting = Unit(Allied),
     range = 8.0,
     look = Light,
-    steps = [hit(Shape::Unit, &[cleanse(), heal(320.0), grant(Guarded.lasting(4.0))])],
+    steps = [hit(Shape::Unit, &[cleanse(), heal(250.0), grant(Guarded.lasting(4.0))])],
 )]
 pub struct Vow {}

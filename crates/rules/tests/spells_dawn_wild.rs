@@ -47,7 +47,7 @@ fn strike(game: &mut Game, caster: Entity, spell: SpellId, target: Entity) {
 
 #[test]
 fn a_snowball_hurts_more_who_is_chilled() {
-    for (is_chilled, damage) in [(false, 24.0), (true, 36.0)] {
+    for (is_chilled, damage) in [(false, 54.0), (true, 80.0)] {
         let (mut game, caster, target) = duel();
         if is_chilled {
             game.apply(target, StatusId::Chilled.def());
@@ -66,7 +66,7 @@ fn shatter_stuns_only_who_is_chilled() {
             game.apply(target, StatusId::Chilled.def());
         }
         strike(&mut game, caster, SpellId::Shatter, target);
-        assert_eq!(game.health(target), FULL - 60.0);
+        assert_eq!(game.health(target), FULL - 130.0);
         assert_eq!(game.has_status(target, StatusId::Stunned.def()), is_chilled);
         game.seconds(1.1);
         assert!(!game.has_status(target, StatusId::Stunned.def()));
@@ -88,7 +88,7 @@ fn the_chain_of_light_jumps_twice_and_skips_who_is_well() {
     strike(&mut game, caster, SpellId::LightChain, allies[0]);
     assert_eq!(
         allies.map(|ally| game.health(ally)),
-        [170.0, 135.0, 135.0, 100.0]
+        [150.0, 125.0, 125.0, 100.0]
     );
     assert_eq!(game.health(healthy), FULL);
 }
@@ -105,8 +105,8 @@ fn penance_heals_the_wounded_ally_nearest_the_caster() {
         game.set_health(ally, 100.0);
     }
     strike(&mut game, caster, SpellId::Penance, target);
-    assert_eq!(game.health(target), FULL - 60.0);
-    assert_eq!(game.health(near), 160.0);
+    assert_eq!(game.health(target), FULL - 120.0);
+    assert_eq!(game.health(near), 145.0);
     assert_eq!(game.health(far), 100.0);
 }
 
@@ -115,8 +115,8 @@ fn a_leech_gives_health_to_the_caster() {
     let (mut game, caster, target) = duel();
     game.set_health(caster, 500.0);
     strike(&mut game, caster, SpellId::Leech, target);
-    assert_eq!(game.health(target), FULL - 22.0);
-    assert_eq!(game.health(caster), 514.0);
+    assert_eq!(game.health(target), FULL - 50.0);
+    assert_eq!(game.health(caster), 511.0);
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn the_black_mist_silences_again_who_can_speak() {
     assert!(game.has_status(target, silenced));
     // Three beats have passed, but the first silence is over.
     game.seconds(2.15);
-    assert_eq!(game.health(target), FULL - 21.0);
+    assert_eq!(game.health(target), FULL - 45.0);
     assert!(!game.has_status(target, silenced));
     // The fourth beat silences for half of the time.
     game.seconds(0.4);
@@ -144,6 +144,6 @@ fn a_theft_removes_the_shield_before_it_hurts() {
     game.apply(target, shield);
     strike(&mut game, caster, SpellId::Theft, target);
     assert!(!game.has_status(target, shield));
-    assert_eq!(game.health(target), FULL - 40.0);
+    assert_eq!(game.health(target), FULL - 85.0);
     assert!(game.has_status(caster, shield));
 }

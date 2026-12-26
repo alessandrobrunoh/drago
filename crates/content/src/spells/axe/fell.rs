@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Stone,
-    steps = [hit(line(5.5, 1.6), &[damage(175.0), inflict(Stunned.lasting(1.8))])],
+    steps = [hit(line(5.5, 1.6), &[damage(360.0), inflict(Stunned.lasting(1.8))])],
 )]
 pub struct Fell {}

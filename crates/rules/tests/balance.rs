@@ -101,7 +101,7 @@ const TANK: Build = build(
     PLATE,
     &[
         SpellId::StoneSkin,
-        SpellId::ArcaneShield,
+        SpellId::Rally,
         SpellId::Earthquake,
         SpellId::Stomp,
         SpellId::HeavyBlow,
@@ -323,7 +323,10 @@ impl Fight {
             };
             is_ready
                 && match *spell {
-                    SpellId::StoneSkin | SpellId::ArcaneShield | SpellId::Bloodthirst => own < 0.75,
+                    SpellId::StoneSkin
+                    | SpellId::ArcaneShield
+                    | SpellId::Rally
+                    | SpellId::Bloodthirst => own < 0.75,
                     SpellId::Miracle => wounded < 0.45,
                     SpellId::Regeneration => wounded < 0.75,
                     SpellId::HolyCircle => wounded < 0.85 && is_near(ally),
@@ -367,8 +370,8 @@ fn skirmish(name: &str, ours: &[&'static Build], theirs: &[&'static Build]) -> f
     fight.is_careful = true;
     for (party, team, side) in [(1, ours, -1.0), (2, theirs, 1.0)] {
         for (index, build) in team.iter().enumerate() {
-            let is_close = matches!(build.items[0], ItemId::Sword | ItemId::Mace);
-            let depth = if is_close { 0.8 } else { 3.2 };
+            let attack = build.items[0].def().attack.expect("it is a weapon");
+            let depth = if attack.range <= 3.0 { 0.8 } else { 3.2 };
             let place = Vec2::new(side * depth, index as f32 * 1.2);
             fight.join(build, party, FIELD + place);
         }
@@ -379,8 +382,15 @@ fn skirmish(name: &str, ours: &[&'static Build], theirs: &[&'static Build]) -> f
         fight.moment(None);
         time += REFLEX;
     }
+    let left: Vec<String> = fight
+        .people
+        .iter()
+        .filter(|person| !person.is_out)
+        .map(|person| fight.game.get::<Health>(person.entity).fraction())
+        .map(|left| format!("{:.0}%", left * 100.0))
+        .collect();
     println!(
-        "{name}: {time:.1} s, {} against {}",
+        "{name}: {time:.1} s, {} against {}, left {left:?}",
         fight.standing(1),
         fight.standing(2)
     );
@@ -500,6 +510,76 @@ fn duels_are_short_but_not_instant() {
         let seconds = skirmish(name, &[ours], &[theirs]);
         assert!((5.0..25.0).contains(&seconds), "{name}: {seconds}");
     }
+}
+
+/// Someone in leather with the E, a W and a Q of a weapon.
+macro_rules! striker {
+    ($weapon:ident: $($spell:ident),+) => {
+        build(
+            ItemId::$weapon,
+            LEATHER,
+            &[SpellId::Bloodthirst, SpellId::WarCry, $(SpellId::$spell),+],
+        )
+    };
+}
+
+static STEEL: [Build; 7] = [
+    striker!(CrescentBlade: MoonTide, Onslaught, Riposte),
+    striker!(LavaBlade: LavaFlow, ThrownBlade, Slash),
+    striker!(LogAxe: Fell, LowCut, Notch),
+    striker!(WheelAxe: Millstone, RollingLog, Stump),
+    striker!(StagAxe: StagRush, Sap, Splinter),
+    striker!(BannerSpear: Standard, Javelin, SpearTip),
+    striker!(Harpoon: BigCatch, Skewer, DoubleTip),
+];
+static AMBUSH: [Build; 8] = [
+    striker!(Fangs: DoubleBite, Emerge, Drip),
+    striker!(Thorn: SideThorn, KnifeFan, Prick),
+    striker!(Shears: CleanCut, AcidVial, TwinCut),
+    striker!(BoneBow: RibShot, TetherArrow, HeavyArrow),
+    striker!(HuntingHarp: Chord, SkyArrow, TripleArrow),
+    striker!(Crossbow: SiegeQuarrel, HotOil, Quarrel),
+    striker!(Nailer: NailStorm, Recoil, DoubleLatch),
+    striker!(Bellows: ForgeGust, FlareBolt, BarbedQuarrel),
+];
+static STAVES: [Build; 8] = [
+    striker!(Brazier: EmberShower, FlareUp, Spark),
+    striker!(LavaLantern: BrokenLantern, EmberMantle, Fireball),
+    striker!(FrostStaff: Avalanche, IceSheet, IceShard),
+    striker!(Icicle: Spire, Shatter, Snowball),
+    striker!(WinterMirror: Reflection, WinterBreath, Rime),
+    striker!(ShadowStaff: Eclipse, EvilEye, BlackEmber),
+    striker!(AshBook: TornPage, ShadeChain, Leech),
+    striker!(RavenPerch: Flock, Hollow, Stain),
+];
+
+/// Every weapon of the arsenal ends a duel with a sword in the same time as the
+/// weapons that came before it, whoever wins.
+fn duel_with_a_sword(builds: &'static [Build]) {
+    let mut wrong = Vec::new();
+    for build in builds {
+        let name = build.items[0].def().name;
+        let seconds = skirmish(name, &[build], &[&SWORD]);
+        if !(5.0..25.0).contains(&seconds) {
+            wrong.push((name, seconds));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+#[test]
+fn blades_axes_and_spears_are_worth_a_sword() {
+    duel_with_a_sword(&STEEL);
+}
+
+#[test]
+fn daggers_bows_and_crossbows_are_worth_a_sword() {
+    duel_with_a_sword(&AMBUSH);
+}
+
+#[test]
+fn staves_are_worth_a_sword() {
+    duel_with_a_sword(&STAVES);
 }
 
 #[test]

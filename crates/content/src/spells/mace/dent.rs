@@ -12,7 +12,7 @@ use drago_macros::spell;
     targeting = Unit(Hostile),
     range = 2.5,
     look = Stone,
-    threat = 100.0,
-    steps = [hit(Shape::Unit, &[damage(28.0), inflict(Pierced.lasting(1.5))])],
+    threat = 200.0,
+    steps = [hit(Shape::Unit, &[damage(48.0), inflict(Pierced.lasting(1.5))])],
 )]
 pub struct Dent {}

@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Caster,
     look = Stone,
-    steps = [hit(circle(2.5), &[damage(45.0), push(2.5)])],
+    steps = [hit(circle(2.5), &[damage(100.0), push(2.5)])],
 )]
 pub struct SpearRing {}

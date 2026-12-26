@@ -11,6 +11,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Caster,
     look = Slash,
-    steps = repeat::<6>(0.5, circle(3.0), &[damage(52.0)]),
+    steps = repeat::<6>(0.5, circle(3.0), &[damage(100.0)]),
 )]
 pub struct Millstone {}

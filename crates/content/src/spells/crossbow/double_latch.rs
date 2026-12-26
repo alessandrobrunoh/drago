@@ -13,6 +13,6 @@ use drago_macros::spell;
     targeting = Direction,
     range = 7.5,
     look = Arrow,
-    steps = [hit(Shape::Unit, &[damage(30.0)])],
+    steps = [hit(Shape::Unit, &[damage(70.0)])],
 )]
 pub struct DoubleLatch {}

@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Ground,
     range = 9.0,
     look = Fire,
-    steps = repeat::<8>(0.4, circle(3.0), &[damage(38.0)]),
+    steps = repeat::<8>(0.4, circle(3.0), &[damage(75.0)]),
 )]
 pub struct EmberShower {}

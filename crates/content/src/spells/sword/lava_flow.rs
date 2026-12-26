@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Magic,
     targeting = Direction,
     look = Fire,
-    steps = [hit(line(7.0, 1.8), &[damage(235.0), inflict(Burning.lasting(3.0))])],
+    steps = [hit(line(7.0, 1.8), &[damage(480.0), inflict(Burning.lasting(3.0))])],
 )]
 pub struct LavaFlow {}

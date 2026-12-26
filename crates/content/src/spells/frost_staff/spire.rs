@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Ground,
     range = 10.0,
     look = Frost,
-    steps = [hit(circle(1.5), &[damage(240.0), inflict(Stunned.lasting(1.8))]).after(1.0)],
+    steps = [hit(circle(1.5), &[damage(520.0), inflict(Stunned.lasting(1.8))]).after(1.0)],
 )]
 pub struct Spire {}

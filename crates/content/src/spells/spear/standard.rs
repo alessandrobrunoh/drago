@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Ground,
     range = 6.0,
     look = Rage,
-    steps = [hit(circle(4.0), &[damage(120.0), grant(Enraged)])],
+    steps = [hit(circle(4.0), &[damage(230.0), grant(Enraged)])],
 )]
 pub struct Standard {}

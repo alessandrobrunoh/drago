@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Magic,
     targeting = Caster,
     look = Fire,
-    steps = repeat::<7>(0.5, circle(2.2), &[damage(8.0), inflict(Burning.lasting(2.0))]),
+    steps = repeat::<7>(0.5, circle(2.2), &[damage(16.0), inflict(Burning.lasting(2.0))]),
 )]
 pub struct EmberMantle {}

@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Fire,
-    steps = [hit(cone(4.0, 70.0), &[damage(35.0), inflict(Hampered), inflict(Burning)])],
+    steps = [hit(cone(4.0, 70.0), &[damage(75.0), inflict(Hampered), inflict(Burning)])],
 )]
 pub struct HotOil {}

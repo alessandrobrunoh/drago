@@ -8,6 +8,6 @@ use drago_macros::spell;
     mana = 25.0,
     targeting = Caster,
     look = Frost,
-    steps = repeat::<8>(0.5, circle(2.0), &[heal(14.0)]),
+    steps = repeat::<8>(0.5, circle(2.0), &[heal(11.0)]),
 )]
 pub struct DewTrail {}

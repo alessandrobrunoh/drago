@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Slash,
-    steps = [hit(line(4.0, 0.6), &[damage(36.0)])],
+    steps = [hit(line(4.0, 0.6), &[damage(80.0)])],
 )]
 pub struct SpearTip {}

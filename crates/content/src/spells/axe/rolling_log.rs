@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Stone,
-    steps = [hit(line(6.0, 2.0), &[damage(60.0), push(2.5)])],
+    steps = [hit(line(6.0, 2.0), &[damage(125.0), push(2.5)])],
 )]
 pub struct RollingLog {}

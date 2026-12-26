@@ -45,7 +45,7 @@ fn burn(game: &mut Game, enemy: Entity, author: Entity, times: u32) {
 
 #[test]
 fn a_spark_hurts_more_who_is_already_burning() {
-    for (burns, damage) in [(0, 24.0), (1, 38.0), (3, 38.0)] {
+    for (burns, damage) in [(0, 52.0), (1, 82.0), (3, 82.0)] {
         let mut game = Game::new();
         let caster = caster(&mut game);
         let enemy = enemy(&mut game, 3.0);
@@ -69,9 +69,9 @@ fn a_flare_up_bursts_once_for_each_burn() {
     burn(&mut game, far, caster, 3);
     game.cast(caster, SpellId::FlareUp, FROM, None);
     game.seconds(0.5);
-    assert_eq!(game.health(cold), FULL - 5.0);
-    assert_eq!(game.health(warm), FULL - 5.0 - 35.0);
-    assert_eq!(game.health(hot), FULL - 5.0 - 105.0);
+    assert_eq!(game.health(cold), FULL - 10.0);
+    assert_eq!(game.health(warm), FULL - 10.0 - 60.0);
+    assert_eq!(game.health(hot), FULL - 10.0 - 180.0);
     assert_eq!(game.health(far), FULL);
 }
 
@@ -132,9 +132,9 @@ fn a_pavise_covers_only_who_is_behind_it() {
 #[test]
 fn a_blink_strikes_where_it_arrives() {
     for (spell, distance, damage) in [
-        (SpellId::Emerge, 4.0, 60.0),
+        (SpellId::Emerge, 4.0, 130.0),
         // With the first hit of the burn.
-        (SpellId::FireLeap, 4.5, 45.0 + 5.0),
+        (SpellId::FireLeap, 4.5, 95.0 + 5.0),
     ] {
         let mut game = Game::new();
         let caster = caster(&mut game);

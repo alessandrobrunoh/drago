@@ -17,7 +17,7 @@ use crate::{
     targeting = Unit(Hostile),
     range = 6.0,
     look = Frost,
-    steps = [hit(Shape::Unit, &[damage(60.0)])],
+    steps = [hit(Shape::Unit, &[damage(130.0)])],
     note = "Se il nemico è Gelato, lo stordisce per 1 secondo",
 )]
 pub struct Shatter {}

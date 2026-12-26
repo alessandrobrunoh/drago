@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Ground,
     range = 8.0,
     look = Fire,
-    steps = repeat::<2>(0.9, circle(2.5), &[damage(150.0)]),
+    steps = repeat::<2>(0.9, circle(2.5), &[damage(300.0)]),
 )]
 pub struct BrokenLantern {}

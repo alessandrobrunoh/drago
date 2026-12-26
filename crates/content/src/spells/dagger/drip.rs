@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Unit(Hostile),
     range = 2.0,
     look = Slash,
-    steps = [hit(Shape::Unit, &[damage(14.0), inflict(Bleeding)])],
+    steps = [hit(Shape::Unit, &[damage(38.0), inflict(Bleeding)])],
 )]
 pub struct Drip {}

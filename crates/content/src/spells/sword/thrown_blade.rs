@@ -12,6 +12,6 @@ use drago_macros::spell;
     targeting = Direction,
     range = 7.0,
     look = Slash,
-    steps = [hit(Shape::Unit, &[damage(75.0)])],
+    steps = [hit(Shape::Unit, &[damage(150.0)])],
 )]
 pub struct ThrownBlade {}

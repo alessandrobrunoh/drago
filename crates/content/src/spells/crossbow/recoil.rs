@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Stone,
-    steps = [hit(cone(4.0, 80.0), &[damage(65.0), push(2.5)])],
+    steps = [hit(cone(4.0, 80.0), &[damage(130.0), push(2.5)])],
 )]
 pub struct Recoil {}

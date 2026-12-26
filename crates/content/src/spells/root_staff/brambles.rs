@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Ground,
     range = 7.0,
     look = Leaf,
-    steps = [hit(wall(6.0, 1.2), &[damage(40.0), inflict(Rooted)])],
+    steps = [hit(wall(6.0, 1.2), &[damage(85.0), inflict(Rooted)])],
 )]
 pub struct Brambles {}

@@ -12,6 +12,6 @@ use drago_macros::spell;
     targeting = Direction,
     range = 11.0,
     look = Arrow,
-    steps = [hit(Shape::Unit, &[damage(290.0)])],
+    steps = [hit(Shape::Unit, &[damage(620.0)])],
 )]
 pub struct SiegeQuarrel {}

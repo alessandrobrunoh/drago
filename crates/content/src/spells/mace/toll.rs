@@ -10,9 +10,9 @@ use drago_macros::spell;
     targeting = Caster,
     look = Stone,
     steps = [
-        hit(circle(4.0), &[damage(40.0), inflict(Hampered)]),
-        hit(circle(4.0), &[damage(40.0), inflict(Silenced)]).after(0.7),
-        hit(circle(4.0), &[damage(40.0), inflict(Stunned.lasting(1.2))]).after(1.4),
+        hit(circle(4.0), &[damage(85.0), inflict(Hampered)]),
+        hit(circle(4.0), &[damage(85.0), inflict(Silenced)]).after(0.7),
+        hit(circle(4.0), &[damage(85.0), inflict(Stunned.lasting(1.2))]).after(1.4),
     ],
 )]
 pub struct Toll {}

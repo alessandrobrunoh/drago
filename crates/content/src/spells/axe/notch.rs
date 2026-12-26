@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Unit(Hostile),
     range = 2.5,
     look = Slash,
-    steps = [hit(Shape::Unit, &[damage(36.0), inflict(Pierced)])],
+    steps = [hit(Shape::Unit, &[damage(65.0), inflict(Pierced)])],
 )]
 pub struct Notch {}

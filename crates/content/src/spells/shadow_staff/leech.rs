@@ -13,14 +13,14 @@ use crate::definition::{Action, Cast};
     targeting = Unit(Hostile),
     range = 6.0,
     look = Dark,
-    steps = [hit(Shape::Unit, &[damage(22.0)])],
-    note = "Ti cura di 14",
+    steps = [hit(Shape::Unit, &[damage(50.0)])],
+    note = "Ti cura di 11",
 )]
 pub struct Leech {}
 
 impl Action for Leech {
     fn on_hit(&self, cast: &mut dyn Cast, _: Entity) {
         let caster = cast.caster();
-        cast.heal(caster, 14.0);
+        cast.heal(caster, 11.0);
     }
 }

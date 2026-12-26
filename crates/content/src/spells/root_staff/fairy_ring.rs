@@ -11,8 +11,8 @@ use drago_macros::spell;
     range = 8.0,
     look = Leaf,
     steps = [
-        hit(circle(3.5), &[heal(125.0)]),
-        hit(circle(3.0), &[damage(175.0)]).after(1.5),
+        hit(circle(3.5), &[heal(95.0)]),
+        hit(circle(3.0), &[damage(360.0)]).after(1.5),
     ],
 )]
 pub struct FairyRing {}

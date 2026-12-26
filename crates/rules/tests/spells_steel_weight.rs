@@ -28,7 +28,7 @@ fn assert_close(value: f32, expected: f32) {
 
 #[test]
 fn bark_grows_with_the_enemies_around_up_to_a_limit() {
-    for (near, shield) in [(0, 60.0), (1, 90.0), (3, 150.0), (4, 180.0), (6, 180.0)] {
+    for (near, shield) in [(0, 45.0), (1, 70.0), (3, 120.0), (4, 145.0), (6, 145.0)] {
         let mut game = Game::new();
         let caster = game.dummy(ActorKind::Player, FIELD);
         for index in 0..near {
@@ -51,9 +51,9 @@ fn rebound_jumps_to_the_two_nearest_enemies_with_half_the_damage() {
     let full = game.health(target);
     game.cast(caster, SpellId::Rebound, FIELD, Some(target));
     game.seconds(0.6);
-    assert_close(full - game.health(target), 55.0 * GOBLIN);
-    assert_close(full - game.health(first), 27.5 * GOBLIN);
-    assert_close(full - game.health(second), 27.5 * GOBLIN);
+    assert_close(full - game.health(target), 115.0 * GOBLIN);
+    assert_close(full - game.health(first), 57.5 * GOBLIN);
+    assert_close(full - game.health(second), 57.5 * GOBLIN);
     assert_eq!(game.health(third), full);
     assert_eq!(game.health(far), full);
 }
@@ -67,7 +67,7 @@ fn a_javelin_hurts_more_from_far_away() {
         let full = game.health(target);
         game.cast(caster, SpellId::Javelin, FIELD + Vec2::X, None);
         game.seconds(1.2);
-        let expected = (45.0 + 4.5 * tiles) * GOBLIN;
+        let expected = (95.0 + 9.5 * tiles) * GOBLIN;
         assert_close(full - game.health(target), expected);
     }
 }

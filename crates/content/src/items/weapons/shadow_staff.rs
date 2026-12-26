@@ -5,7 +5,7 @@ use drago_macros::item;
     name = "Bastone d'ombra",
     tier = 1,
     slot = Weapon,
-    attack = bolts(21.0, 1.1, 7.0, Dark),
+    attack = bolts(29.0, 1.1, 7.0, Dark),
     spells = [
         [BlackEmber, Stain, Leech],
         [EvilEye, Hollow, BlackMist, Theft, ShadeChain],
@@ -19,7 +19,7 @@ pub struct ShadowStaff {}
     key = "shadow_staff_2",
     tier = 2,
     like = ShadowStaff,
-    attack = bolts(26.0, 1.1, 7.0, Dark),
+    attack = bolts(36.0, 1.1, 7.0, Dark),
     damage = 0.08
 )]
 pub struct ShadowStaff2 {}
@@ -28,7 +28,7 @@ pub struct ShadowStaff2 {}
     key = "shadow_staff_3",
     tier = 3,
     like = ShadowStaff,
-    attack = bolts(32.0, 1.1, 7.0, Dark),
+    attack = bolts(45.0, 1.1, 7.0, Dark),
     damage = 0.17
 )]
 pub struct ShadowStaff3 {}

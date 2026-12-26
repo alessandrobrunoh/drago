@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Magic,
     targeting = Caster,
     look = Dark,
-    steps = [hit(circle(4.0), &[damage(48.0), pull(3.0)])],
+    steps = [hit(circle(4.0), &[damage(100.0), pull(3.0)])],
 )]
 pub struct Hollow {}

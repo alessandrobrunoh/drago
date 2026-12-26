@@ -5,7 +5,7 @@ use drago_macros::item;
     name = "Ascia del cervo",
     tier = 1,
     slot = Weapon,
-    attack = melee(Physical, 30.0, 1.1),
+    attack = melee(Physical, 42.0, 1.1),
     spells = [
         [Splinter, Notch, Stump],
         [RollingLog, Sap, Bark, LowCut, WoodFever],
@@ -19,7 +19,7 @@ pub struct StagAxe {}
     key = "stag_axe_2",
     tier = 2,
     like = StagAxe,
-    attack = melee(Physical, 37.0, 1.1),
+    attack = melee(Physical, 52.0, 1.1),
     damage = 0.08
 )]
 pub struct StagAxe2 {}
@@ -28,7 +28,7 @@ pub struct StagAxe2 {}
     key = "stag_axe_3",
     tier = 3,
     like = StagAxe,
-    attack = melee(Physical, 45.0, 1.1),
+    attack = melee(Physical, 63.0, 1.1),
     damage = 0.17
 )]
 pub struct StagAxe3 {}

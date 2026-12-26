@@ -55,14 +55,14 @@ fn the_thread_of_life_finds_the_most_wounded() {
     game.cast(caster, SpellId::LifeThread, FIELD, None);
     game.steps(3);
     let healing = healing(&game, caster);
-    assert_near(game.health(near), 200.0 + 10.0 * healing);
-    assert_near(game.health(worst), 100.0 + 130.0 * healing);
+    assert_near(game.health(near), 200.0 + 8.0 * healing);
+    assert_near(game.health(worst), 100.0 + 98.0 * healing);
     assert_near(game.health(far), 10.0);
 }
 
 #[test]
 fn cold_blood_hastens_the_healthy_and_heals_the_wounded() {
-    for (health, healed, is_thrilled) in [(200.0, 20.0, true), (100.0, 140.0, false)] {
+    for (health, healed, is_thrilled) in [(400.0, 15.0, true), (100.0, 105.0, false)] {
         let mut game = Game::new();
         let caster = goblin(&mut game, 0.0);
         game.set_health(caster, health);
@@ -79,8 +79,8 @@ fn cold_blood_hastens_the_healthy_and_heals_the_wounded() {
 
 #[test]
 fn a_patch_closes_more_of_a_larger_wound() {
-    // The goblin has 320 of health.
-    for (health, healed) in [(160.0, 140.0), (32.0, 204.0)] {
+    // The goblin has 600 of health.
+    for (health, healed) in [(300.0, 105.0), (60.0, 153.0)] {
         let mut game = Game::new();
         let caster = goblin(&mut game, 0.0);
         game.set_health(caster, health);
@@ -94,7 +94,7 @@ fn a_patch_closes_more_of_a_larger_wound() {
 #[test]
 fn the_trail_lasts_when_a_wounded_enemy_is_near() {
     for (health, away, is_long) in [
-        (320.0, 8.0, false),
+        (600.0, 8.0, false),
         (100.0, 8.0, true),
         (100.0, 20.0, false),
     ] {
@@ -168,7 +168,7 @@ fn the_chrysalis_protects_until_its_owner_walks_away() {
     game.seconds(1.2);
     assert!(game.has::<Channeling>(player));
     assert_near(game.get::<Statuses>(player).taken_multiplier(), 0.25);
-    assert!(game.health(player) > 500.0 + 3.0 * 28.0 - 0.01);
+    assert!(game.health(player) > 500.0 + 3.0 * 21.0 - 0.01);
     game.command(PlayerCommand::MoveTo(START + Vec2::X * 5.0));
     game.seconds(0.9);
     assert!(!game.has::<Channeling>(player));

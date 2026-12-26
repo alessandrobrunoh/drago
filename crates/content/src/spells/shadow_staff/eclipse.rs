@@ -11,9 +11,9 @@ use drago_macros::spell;
     range = 8.0,
     look = Dark,
     steps = [
-        hit(circle(4.0), &[damage(55.0)]),
-        hit(circle(2.8), &[damage(90.0)]).after(0.65),
-        hit(circle(1.6), &[damage(155.0)]).after(1.3),
+        hit(circle(4.0), &[damage(110.0)]),
+        hit(circle(2.8), &[damage(180.0)]).after(0.65),
+        hit(circle(1.6), &[damage(310.0)]).after(1.3),
     ],
 )]
 pub struct Eclipse {}

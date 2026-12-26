@@ -12,7 +12,7 @@ use drago_macros::spell;
     steps = [hit(
         Shape::Unit,
         &[
-            grant(Regenerating.healing(18.0).lasting(6.0)),
+            grant(Regenerating.healing(13.0).lasting(6.0)),
             grant(Tailwind.lasting(6.0)),
         ],
     )],

@@ -15,9 +15,9 @@ const JUMP: f32 = 5.0;
     targeting = Unit(Allied),
     range = 8.0,
     look = Light,
-    steps = [hit(Shape::Unit, &[heal(70.0)])],
+    steps = [hit(Shape::Unit, &[heal(50.0)])],
     note = "Poi salta su altri due alleati feriti, ognuno entro 5 caselle dal precedente, e li \
-            cura di 35",
+            cura di 25",
 )]
 pub struct LightChain {}
 
@@ -37,7 +37,7 @@ impl Action for LightChain {
             let Some(next) = next else {
                 return;
             };
-            cast.heal(next, 35.0);
+            cast.heal(next, 25.0);
             reached.push(next);
             last = next;
         }

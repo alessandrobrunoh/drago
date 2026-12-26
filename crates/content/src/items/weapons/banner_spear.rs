@@ -5,7 +5,7 @@ use drago_macros::item;
     name = "Lancia dell'alfiere",
     tier = 1,
     slot = Weapon,
-    attack = melee(Physical, 23.0, 1.1).reaching(3.0),
+    attack = melee(Physical, 32.0, 1.1).reaching(3.0),
     health = 50.0,
     spells = [
         [SpearTip, ShaftSweep, DoubleTip],
@@ -20,7 +20,7 @@ pub struct BannerSpear {}
     key = "banner_spear_2",
     tier = 2,
     like = BannerSpear,
-    attack = melee(Physical, 28.0, 1.1).reaching(3.0),
+    attack = melee(Physical, 39.0, 1.1).reaching(3.0),
     health = 75.0
 )]
 pub struct BannerSpear2 {}
@@ -29,7 +29,7 @@ pub struct BannerSpear2 {}
     key = "banner_spear_3",
     tier = 3,
     like = BannerSpear,
-    attack = melee(Physical, 34.0, 1.1).reaching(3.0),
+    attack = melee(Physical, 48.0, 1.1).reaching(3.0),
     health = 110.0
 )]
 pub struct BannerSpear3 {}

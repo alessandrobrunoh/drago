@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Stone,
-    steps = [hit(cone(3.5, 90.0), &[damage(45.0), inflict(Silenced.lasting(1.5))])],
+    steps = [hit(cone(3.5, 90.0), &[damage(90.0), inflict(Silenced.lasting(1.5))])],
 )]
 pub struct DustThrow {}

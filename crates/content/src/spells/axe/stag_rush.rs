@@ -11,6 +11,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Slash,
-    steps = [first_touched(&[damage(190.0), push(3.0)])],
+    steps = [first_touched(&[damage(400.0), push(3.0)])],
 )]
 pub struct StagRush {}

@@ -16,8 +16,8 @@ use crate::{
     school = Magic,
     targeting = Caster,
     look = Fire,
-    steps = [hit(circle(7.0), &[damage(5.0)])],
-    note = "Chi sta bruciando scoppia: 35 danni per ogni Bruciatura",
+    steps = [hit(circle(7.0), &[damage(10.0)])],
+    note = "Chi sta bruciando scoppia: 60 danni per ogni Bruciatura",
 )]
 pub struct FlareUp {}
 
@@ -25,7 +25,7 @@ impl Action for FlareUp {
     fn on_hit(&self, cast: &mut dyn Cast, target: Entity) {
         let burns = cast.stacks(target, StatusId::Burning);
         if burns > 0 {
-            cast.damage(target, 35.0 * f32::from(burns));
+            cast.damage(target, 60.0 * f32::from(burns));
         }
     }
 }

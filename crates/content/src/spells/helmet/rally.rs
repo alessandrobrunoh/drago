@@ -7,8 +7,8 @@ use crate::{
 };
 
 /// Whoever casts it counts as an ally.
-const SHARE: f32 = 40.0;
-const MOST: f32 = 160.0;
+const SHARE: f32 = 30.0;
+const MOST: f32 = 120.0;
 const RADIUS: f32 = 6.0;
 
 #[spell(
@@ -20,7 +20,7 @@ const RADIUS: f32 = 6.0;
     targeting = Caster,
     look = Rage,
     steps = [hit(circle(RADIUS), &[grant(Warded.shielding(SHARE))])],
-    note = "Lo Scudo assorbe 40 danni in più per ogni altro alleato presente, fino a 160",
+    note = "Lo Scudo assorbe 30 danni in più per ogni altro alleato presente, fino a 120",
 )]
 pub struct Rally {}
 

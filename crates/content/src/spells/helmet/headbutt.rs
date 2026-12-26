@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Unit(Hostile),
     range = 2.0,
     look = Stone,
-    steps = [hit(Shape::Unit, &[damage(40.0), inflict(Stunned.lasting(0.8))])],
+    steps = [hit(Shape::Unit, &[damage(65.0), inflict(Stunned.lasting(0.8))])],
 )]
 pub struct Headbutt {}

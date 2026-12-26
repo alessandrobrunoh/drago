@@ -5,7 +5,7 @@ use crate::{
     doses,
 };
 
-/// Below half health it heals 140 in all: 120 and then the step.
+/// Below half health it heals 105 in all: 90 and then the step.
 #[spell(
     key = "cold_blood",
     name = "Sangue freddo",
@@ -14,8 +14,8 @@ use crate::{
     mana = 20.0,
     targeting = Caster,
     look = Frost,
-    steps = [hit(Shape::Unit, &[heal(20.0)])],
-    note = "Con almeno metà vita attacchi il 60% più veloce per 5 s, altrimenti recuperi altri 120 punti vita",
+    steps = [hit(Shape::Unit, &[heal(15.0)])],
+    note = "Con almeno metà vita attacchi il 60% più veloce per 5 s, altrimenti recuperi altri 90 punti vita",
 )]
 pub struct ColdBlood {}
 
@@ -24,7 +24,7 @@ impl Action for ColdBlood {
     fn on_release(&self, cast: &mut dyn Cast) {
         let caster = cast.caster();
         if cast.health(caster).is_some_and(|health| health < 0.5) {
-            cast.heal(caster, 120.0);
+            cast.heal(caster, 90.0);
         } else {
             cast.inflict(caster, doses::Thrilled.lasting(5.0));
         }

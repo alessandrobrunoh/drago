@@ -12,6 +12,6 @@ use drago_macros::spell;
     targeting = Direction,
     range = 8.0,
     look = Arrow,
-    steps = [hit(Shape::Unit, &[damage(24.0), inflict(Hampered)])],
+    steps = [hit(Shape::Unit, &[damage(58.0), inflict(Hampered)])],
 )]
 pub struct BarbedQuarrel {}

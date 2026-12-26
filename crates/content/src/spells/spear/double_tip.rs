@@ -10,8 +10,8 @@ use drago_macros::spell;
     targeting = Direction,
     look = Slash,
     steps = [
-        hit(line(2.5, 0.6), &[damage(16.0)]),
-        hit(line(4.5, 0.6), &[damage(18.0)]).after(0.25),
+        hit(line(2.5, 0.6), &[damage(36.0)]),
+        hit(line(4.5, 0.6), &[damage(40.0)]).after(0.25),
     ],
 )]
 pub struct DoubleTip {}

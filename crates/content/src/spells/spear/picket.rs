@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Ground,
     range = 6.0,
     look = Stone,
-    steps = [hit(wall(5.0, 1.0), &[damage(50.0), inflict(Rooted)])],
+    steps = [hit(wall(5.0, 1.0), &[damage(105.0), inflict(Rooted)])],
 )]
 pub struct Picket {}

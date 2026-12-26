@@ -5,7 +5,7 @@ use drago_macros::item;
     name = "Incudine",
     tier = 1,
     slot = Weapon,
-    attack = melee(Physical, 27.0, 1.4),
+    attack = melee(Physical, 38.0, 1.4),
     physical_defence = 10.0,
     threat = 0.2,
     spells = [
@@ -21,7 +21,7 @@ pub struct Anvil {}
     key = "anvil_2",
     tier = 2,
     like = Anvil,
-    attack = melee(Physical, 33.0, 1.4),
+    attack = melee(Physical, 46.0, 1.4),
     physical_defence = 15.0
 )]
 pub struct Anvil2 {}
@@ -30,7 +30,7 @@ pub struct Anvil2 {}
     key = "anvil_3",
     tier = 3,
     like = Anvil,
-    attack = melee(Physical, 40.0, 1.4),
+    attack = melee(Physical, 56.0, 1.4),
     physical_defence = 21.0
 )]
 pub struct Anvil3 {}

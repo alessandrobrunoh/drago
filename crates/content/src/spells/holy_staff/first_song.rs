@@ -8,6 +8,6 @@ use drago_macros::spell;
     mana = 50.0,
     targeting = Caster,
     look = Light,
-    steps = repeat::<5>(0.8, circle(4.5), &[heal(56.0)]),
+    steps = repeat::<5>(0.8, circle(4.5), &[heal(42.0)]),
 )]
 pub struct FirstSong {}

@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Magic,
     targeting = Direction,
     look = Fire,
-    steps = [hit(cone(5.5, 75.0), &[damage(125.0), push(5.0), inflict(Burning)])],
+    steps = [hit(cone(5.5, 75.0), &[damage(270.0), push(5.0), inflict(Burning)])],
 )]
 pub struct ForgeGust {}

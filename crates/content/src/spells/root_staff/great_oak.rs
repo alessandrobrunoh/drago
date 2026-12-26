@@ -9,6 +9,6 @@ use drago_macros::spell;
     targeting = Ground,
     range = 7.0,
     look = Leaf,
-    steps = [hit(circle(3.5), &[inflict(Rooted), heal(180.0)])],
+    steps = [hit(circle(3.5), &[inflict(Rooted), heal(135.0)])],
 )]
 pub struct GreatOak {}

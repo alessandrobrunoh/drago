@@ -9,6 +9,6 @@ use drago_macros::spell;
     targeting = Unit(Allied),
     range = 8.0,
     look = Leaf,
-    steps = [hit(Shape::Unit, &[heal(24.0)])],
+    steps = [hit(Shape::Unit, &[heal(18.0)])],
 )]
 pub struct Sprout {}

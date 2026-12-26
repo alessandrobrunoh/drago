@@ -5,7 +5,7 @@ use drago_macros::item;
     name = "Lanterna di lava",
     tier = 1,
     slot = Weapon,
-    attack = bolts(22.0, 1.1, 7.0, Fire),
+    attack = bolts(31.0, 1.1, 7.0, Fire),
     spells = [
         [Fireball, FirePool, Spark],
         [FireWall, FireTongue, EmberMantle, FlareUp, FireLeap],
@@ -19,7 +19,7 @@ pub struct LavaLantern {}
     key = "lava_lantern_2",
     tier = 2,
     like = LavaLantern,
-    attack = bolts(27.0, 1.1, 7.0, Fire),
+    attack = bolts(38.0, 1.1, 7.0, Fire),
     damage = 0.08
 )]
 pub struct LavaLantern2 {}
@@ -28,7 +28,7 @@ pub struct LavaLantern2 {}
     key = "lava_lantern_3",
     tier = 3,
     like = LavaLantern,
-    attack = bolts(33.0, 1.1, 7.0, Fire),
+    attack = bolts(46.0, 1.1, 7.0, Fire),
     damage = 0.17
 )]
 pub struct LavaLantern3 {}

@@ -11,6 +11,6 @@ use drago_macros::spell;
     targeting = Direction,
     look = Stone,
     // On landing.
-    steps = [hit(circle(2.0), &[damage(50.0), inflict(Staggered)]).after(0.3)],
+    steps = [hit(circle(2.0), &[damage(80.0), inflict(Staggered)]).after(0.3)],
 )]
 pub struct QuakeLeap {}

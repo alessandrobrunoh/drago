@@ -11,6 +11,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Arrow,
-    steps = repeat::<12>(0.2, cone(6.0, 48.0), &[damage(24.0)]),
+    steps = repeat::<12>(0.2, cone(6.0, 48.0), &[damage(48.0)]),
 )]
 pub struct NailStorm {}

@@ -8,6 +8,6 @@ use drago_macros::spell;
     mana = 50.0,
     targeting = Caster,
     look = Frost,
-    steps = [hit(circle(4.0), &[grant(Warded.shielding(160.0)), grant(Thorny)])],
+    steps = [hit(circle(4.0), &[grant(Warded.shielding(120.0)), grant(Thorny)])],
 )]
 pub struct Reflection {}

@@ -10,6 +10,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Dark,
-    steps = [first_touched(&[damage(75.0)])],
+    steps = [first_touched(&[damage(150.0)])],
 )]
 pub struct SmokeStep {}

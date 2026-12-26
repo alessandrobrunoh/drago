@@ -14,7 +14,7 @@ use crate::{
     school = Physical,
     targeting = Caster,
     look = Stone,
-    steps = [hit(circle(3.0), &[damage(110.0)])],
+    steps = [hit(circle(3.0), &[damage(180.0)])],
     note = "Per 4 s le tue difese calano del 25%, anche se non colpisci nessuno",
 )]
 pub struct PlateBurst {}

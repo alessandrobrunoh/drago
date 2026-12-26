@@ -5,7 +5,7 @@ use drago_macros::item;
     name = "Lama mezzaluna",
     tier = 1,
     slot = Weapon,
-    attack = melee(Physical, 25.0, 0.9),
+    attack = melee(Physical, 35.0, 0.9),
     spells = [
         [Thrust, Slash, Riposte],
         [Cleave, Whirlwind, Onslaught, CrossedGuard, ThrownBlade],
@@ -19,7 +19,7 @@ pub struct CrescentBlade {}
     key = "crescent_blade_2",
     tier = 2,
     like = CrescentBlade,
-    attack = melee(Physical, 31.0, 0.9),
+    attack = melee(Physical, 43.0, 0.9),
     damage = 0.08
 )]
 pub struct CrescentBlade2 {}
@@ -28,7 +28,7 @@ pub struct CrescentBlade2 {}
     key = "crescent_blade_3",
     tier = 3,
     like = CrescentBlade,
-    attack = melee(Physical, 37.0, 0.9),
+    attack = melee(Physical, 52.0, 0.9),
     damage = 0.17
 )]
 pub struct CrescentBlade3 {}

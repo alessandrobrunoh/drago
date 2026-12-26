@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Magic,
     targeting = Direction,
     look = Light,
-    steps = [hit(line(7.0, 1.0), &[damage(24.0), heal(18.0)])],
+    steps = [hit(line(7.0, 1.0), &[damage(55.0), heal(14.0)])],
 )]
 pub struct Ray {}

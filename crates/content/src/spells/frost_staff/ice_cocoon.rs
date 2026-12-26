@@ -9,6 +9,6 @@ use drago_macros::spell;
     targeting = Unit(Allied),
     range = 7.0,
     look = Frost,
-    steps = [hit(Shape::Unit, &[grant(Warded.shielding(140.0))])],
+    steps = [hit(Shape::Unit, &[grant(Warded.shielding(105.0))])],
 )]
 pub struct IceCocoon {}

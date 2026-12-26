@@ -6,7 +6,7 @@ use crate::{
     doses,
 };
 
-/// Enemies that make the shield grow: with four it absorbs 180.
+/// Enemies that make the shield grow: with four it absorbs 145.
 const MOST_ENEMIES: usize = 4;
 
 #[spell(
@@ -17,8 +17,8 @@ const MOST_ENEMIES: usize = 4;
     mana = 25.0,
     targeting = Caster,
     look = Leaf,
-    steps = [hit(Shape::Unit, &[grant(Warded.shielding(60.0))])],
-    note = "Lo Scudo assorbe 30 danni in più per ogni nemico entro 3 caselle, fino a 180",
+    steps = [hit(Shape::Unit, &[grant(Warded.shielding(45.0))])],
+    note = "Lo Scudo assorbe 25 danni in più per ogni nemico entro 3 caselle, fino a 145",
 )]
 pub struct Bark {}
 
@@ -29,7 +29,7 @@ impl Action for Bark {
         };
         let enemies = cast.around(at, 3.0, Side::Hostile).len().min(MOST_ENEMIES);
         // The larger of two shields stays, so this one replaces that of the step.
-        let shield = 60.0 + 30.0 * enemies as f32;
+        let shield = 45.0 + 25.0 * enemies as f32;
         cast.inflict(caster, doses::Warded.shielding(shield));
     }
 }

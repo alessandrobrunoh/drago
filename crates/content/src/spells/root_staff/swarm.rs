@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Magic,
     targeting = Caster,
     look = Leaf,
-    steps = repeat::<8>(0.5, circle(2.8), &[damage(24.0), inflict(Hampered.lasting(0.7))]),
+    steps = repeat::<8>(0.5, circle(2.8), &[damage(46.0), inflict(Hampered.lasting(0.7))]),
 )]
 pub struct Swarm {}

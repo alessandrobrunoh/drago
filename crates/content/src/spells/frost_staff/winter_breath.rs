@@ -11,6 +11,6 @@ use drago_macros::spell;
     school = Magic,
     targeting = Direction,
     look = Frost,
-    steps = repeat::<8>(0.25, cone(5.5, 60.0), &[damage(12.0), inflict(Chilled.lasting(1.0))]),
+    steps = repeat::<8>(0.25, cone(5.5, 60.0), &[damage(24.0), inflict(Chilled.lasting(1.0))]),
 )]
 pub struct WinterBreath {}

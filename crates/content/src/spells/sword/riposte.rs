@@ -10,8 +10,8 @@ use drago_macros::spell;
     targeting = Direction,
     look = Slash,
     steps = [hit(cone(2.5, 90.0), &[
-        damage(26.0),
-        to_caster(Warded.shielding(25.0).lasting(1.5)),
+        damage(58.0),
+        to_caster(Warded.shielding(20.0).lasting(1.5)),
     ])],
 )]
 pub struct Riposte {}

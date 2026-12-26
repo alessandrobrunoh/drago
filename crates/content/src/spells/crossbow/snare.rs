@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Ground,
     range = 7.0,
     look = Stone,
-    steps = [hit(circle(1.8), &[damage(45.0), inflict(Rooted)]).after(0.35)],
+    steps = [hit(circle(1.8), &[damage(95.0), inflict(Rooted)]).after(0.35)],
 )]
 pub struct Snare {}

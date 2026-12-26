@@ -13,8 +13,8 @@ use crate::definition::{Action, Cast, Side};
     targeting = Unit(Hostile),
     range = 2.5,
     look = Stone,
-    threat = 200.0,
-    steps = [hit(Shape::Unit, &[damage(55.0)])],
+    threat = 400.0,
+    steps = [hit(Shape::Unit, &[damage(115.0)])],
     note = "Il colpo salta sui due nemici più vicini entro 4 caselle, con metà danno",
 )]
 pub struct Rebound {}
@@ -26,7 +26,7 @@ impl Action for Rebound {
         };
         let near = cast.around(at, 4.0, Side::Hostile);
         for other in near.into_iter().filter(|other| *other != target).take(2) {
-            cast.damage(other, 27.5);
+            cast.damage(other, 57.5);
         }
     }
 }

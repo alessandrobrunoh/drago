@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Magic,
     targeting = Direction,
     look = Light,
-    steps = [hit(cone(4.5, 70.0), &[damage(30.0), inflict(Blinded)])],
+    steps = [hit(cone(4.5, 70.0), &[damage(65.0), inflict(Blinded)])],
 )]
 pub struct Dazzle {}

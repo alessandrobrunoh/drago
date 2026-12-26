@@ -14,8 +14,8 @@ use crate::definition::{Action, Cast};
     targeting = Unit(Hostile),
     range = 7.0,
     look = Light,
-    steps = [hit(Shape::Unit, &[damage(60.0)])],
-    note = "Cura di 60 l'alleato ferito più vicino a te, entro 8 caselle. Se sei ferito, sei tu",
+    steps = [hit(Shape::Unit, &[damage(120.0)])],
+    note = "Cura di 45 l'alleato ferito più vicino a te, entro 8 caselle. Se sei ferito, sei tu",
 )]
 pub struct Penance {}
 
@@ -23,7 +23,7 @@ impl Action for Penance {
     fn on_hit(&self, cast: &mut dyn Cast, _: Entity) {
         let caster = cast.caster();
         if let Some(ally) = cast.nearest_wounded(caster, 8.0) {
-            cast.heal(ally, 60.0);
+            cast.heal(ally, 45.0);
         }
     }
 }

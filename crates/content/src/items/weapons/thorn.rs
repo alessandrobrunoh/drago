@@ -5,7 +5,7 @@ use drago_macros::item;
     name = "Spina",
     tier = 1,
     slot = Weapon,
-    attack = melee(Physical, 22.0, 0.8),
+    attack = melee(Physical, 31.0, 0.8),
     spells = [
         [Prick, TwinCut, Drip],
         [SmokeStep, DustThrow, KnifeFan, Emerge, AcidVial],
@@ -19,7 +19,7 @@ pub struct Thorn {}
     key = "thorn_2",
     tier = 2,
     like = Thorn,
-    attack = melee(Physical, 27.0, 0.8),
+    attack = melee(Physical, 38.0, 0.8),
     damage = 0.08
 )]
 pub struct Thorn2 {}
@@ -28,7 +28,7 @@ pub struct Thorn2 {}
     key = "thorn_3",
     tier = 3,
     like = Thorn,
-    attack = melee(Physical, 33.0, 0.8),
+    attack = melee(Physical, 46.0, 0.8),
     damage = 0.17
 )]
 pub struct Thorn3 {}

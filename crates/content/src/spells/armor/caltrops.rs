@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Ground,
     range = 6.0,
     look = Stone,
-    steps = repeat::<10>(0.5, circle(2.5), &[damage(8.0), inflict(Hampered.lasting(1.0))]),
+    steps = repeat::<10>(0.5, circle(2.5), &[damage(13.0), inflict(Hampered.lasting(1.0))]),
 )]
 pub struct Caltrops {}

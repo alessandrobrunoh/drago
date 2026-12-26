@@ -5,7 +5,7 @@ use drago_macros::item;
     name = "Alveare",
     tier = 1,
     slot = Weapon,
-    attack = bolts(15.0, 0.9, 7.0, Leaf),
+    attack = bolts(21.0, 0.9, 7.0, Leaf),
     spells = [
         [Sprout, Spore, VineWhip],
         [Glade, Brambles, LivingSap, Dandelion, Moss],
@@ -19,7 +19,7 @@ pub struct Hive {}
     key = "hive_2",
     tier = 2,
     like = Hive,
-    attack = bolts(19.0, 0.9, 7.0, Leaf),
+    attack = bolts(27.0, 0.9, 7.0, Leaf),
     healing = 0.1
 )]
 pub struct Hive2 {}
@@ -28,7 +28,7 @@ pub struct Hive2 {}
     key = "hive_3",
     tier = 3,
     like = Hive,
-    attack = bolts(23.0, 0.9, 7.0, Leaf),
+    attack = bolts(32.0, 0.9, 7.0, Leaf),
     healing = 0.22
 )]
 pub struct Hive3 {}

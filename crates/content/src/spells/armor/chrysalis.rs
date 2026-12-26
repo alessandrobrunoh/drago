@@ -12,6 +12,6 @@ use drago_macros::spell;
     mana = 30.0,
     targeting = Caster,
     look = Leaf,
-    steps = repeat::<5>(0.5, Shape::Unit, &[grant(Enclosed), heal(28.0)]),
+    steps = repeat::<5>(0.5, Shape::Unit, &[grant(Enclosed), heal(21.0)]),
 )]
 pub struct Chrysalis {}

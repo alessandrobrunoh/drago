@@ -5,7 +5,7 @@ use drago_macros::item;
     name = "Reliquiario",
     tier = 1,
     slot = Weapon,
-    attack = bolts(20.0, 1.2, 7.0, Light),
+    attack = bolts(28.0, 1.2, 7.0, Light),
     spells = [
         [HolyTouch, Light, Ray],
         [HolyCircle, HolyShield, LightChain, Dazzle, Penance],
@@ -19,7 +19,7 @@ pub struct Reliquary {}
     key = "reliquary_2",
     tier = 2,
     like = Reliquary,
-    attack = bolts(25.0, 1.2, 7.0, Light),
+    attack = bolts(35.0, 1.2, 7.0, Light),
     healing = 0.1
 )]
 pub struct Reliquary2 {}
@@ -28,7 +28,7 @@ pub struct Reliquary2 {}
     key = "reliquary_3",
     tier = 3,
     like = Reliquary,
-    attack = bolts(30.0, 1.2, 7.0, Light),
+    attack = bolts(42.0, 1.2, 7.0, Light),
     healing = 0.22
 )]
 pub struct Reliquary3 {}

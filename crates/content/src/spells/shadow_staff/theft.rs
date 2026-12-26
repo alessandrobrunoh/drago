@@ -13,7 +13,7 @@ use drago_macros::spell;
     // The buffs go first, or their shield would take the damage.
     steps = [hit(
         Shape::Unit,
-        &[purge(), damage(40.0), to_caster(Warded.shielding(90.0))],
+        &[purge(), damage(85.0), to_caster(Warded.shielding(70.0))],
     )],
 )]
 pub struct Theft {}

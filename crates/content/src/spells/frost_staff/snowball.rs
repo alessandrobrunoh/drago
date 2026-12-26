@@ -18,15 +18,15 @@ use crate::{
     targeting = Direction,
     range = 8.0,
     look = Frost,
-    steps = [hit(Shape::Unit, &[damage(24.0)])],
-    note = "Altri 12 danni se il nemico è Gelato",
+    steps = [hit(Shape::Unit, &[damage(54.0)])],
+    note = "Altri 26 danni se il nemico è Gelato",
 )]
 pub struct Snowball {}
 
 impl Action for Snowball {
     fn on_hit(&self, cast: &mut dyn Cast, target: Entity) {
         if cast.has(target, StatusId::Chilled) {
-            cast.damage(target, 12.0);
+            cast.damage(target, 26.0);
         }
     }
 }

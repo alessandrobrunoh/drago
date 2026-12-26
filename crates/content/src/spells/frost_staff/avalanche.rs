@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Magic,
     targeting = Direction,
     look = Frost,
-    steps = [hit(line(8.0, 4.0), &[damage(160.0), push(2.5), inflict(Chilled)])],
+    steps = [hit(line(8.0, 4.0), &[damage(340.0), push(2.5), inflict(Chilled)])],
 )]
 pub struct Avalanche {}

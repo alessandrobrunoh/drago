@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Unit(Hostile),
     range = 7.0,
     look = Dark,
-    steps = [hit(Shape::Unit, &[damage(135.0), inflict(Terrified), inflict(Silenced)])],
+    steps = [hit(Shape::Unit, &[damage(280.0), inflict(Terrified), inflict(Silenced)])],
 )]
 pub struct TornPage {}

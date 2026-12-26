@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Slash,
-    steps = [hit(cone(2.75, 85.0), &[damage(30.0), inflict(Wounded)])],
+    steps = [hit(cone(2.75, 85.0), &[damage(70.0), inflict(Wounded)])],
 )]
 pub struct Splinter {}

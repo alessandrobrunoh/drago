@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Physical,
     targeting = Direction,
     look = Slash,
-    steps = [hit(cone(3.0, 100.0), &[purge(), damage(155.0)])],
+    steps = [hit(cone(3.0, 100.0), &[purge(), damage(330.0)])],
 )]
 pub struct CleanCut {}

@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Magic,
     targeting = Direction,
     look = Leaf,
-    steps = [hit(line(5.0, 1.2), &[damage(30.0)])],
+    steps = [hit(line(5.0, 1.2), &[damage(72.0)])],
 )]
 pub struct VineWhip {}

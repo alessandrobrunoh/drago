@@ -9,6 +9,6 @@ use drago_macros::spell;
     targeting = Ground,
     range = 7.0,
     look = Leaf,
-    steps = repeat::<5>(0.8, circle(3.0), &[heal(20.0)]),
+    steps = repeat::<5>(0.8, circle(3.0), &[heal(15.0)]),
 )]
 pub struct Glade {}

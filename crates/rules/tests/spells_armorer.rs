@@ -7,6 +7,7 @@ use common::{Game, START};
 use drago_rules::{
     actors::ActorKind,
     combat::{
+        damage::Health,
         definition::EffectKind,
         shove::Shove,
         spells::{SpellId, StatusId},
@@ -36,10 +37,10 @@ fn party(game: &mut Game, offsets: &[f32]) -> Vec<Entity> {
 #[test]
 fn rally_gives_a_larger_shield_for_each_ally() {
     for (offsets, expected) in [
-        (vec![0.0], 40.0),
-        (vec![0.0, 2.0, 4.0], 120.0),
+        (vec![0.0], 30.0),
+        (vec![0.0, 2.0, 4.0], 90.0),
         // Never more than this.
-        (vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0], 160.0),
+        (vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0], 120.0),
     ] {
         let mut game = Game::new();
         let people = party(&mut game, &offsets);
@@ -68,7 +69,8 @@ fn plate_burst_breaks_the_defences_of_its_caster_even_alone() {
         game.steps(2);
         assert!(game.has_status(caster, StatusId::Pierced.def()));
         if let Some(enemy) = enemy {
-            assert!(game.health(enemy) < 320.0);
+            let health = game.get::<Health>(enemy);
+            assert!(health.current < health.max);
             assert!(!game.has_status(enemy, StatusId::Pierced.def()));
         }
         game.seconds(4.1);
@@ -100,12 +102,12 @@ fn who_is_planted_grows_a_shield_and_cannot_be_moved() {
     let enemy = game.dummy(ActorKind::Goblin, START + Vec2::new(32.0, 0.0));
     game.cast(caster, SpellId::Planted, START, None);
     game.steps(2);
-    assert_eq!(shield(&game, caster), 50.0);
+    assert_eq!(shield(&game, caster), 40.0);
     game.affect(enemy, caster, EffectKind::Push(3.0));
     game.steps(1);
     assert!(!game.has::<Shove>(caster));
     game.seconds(0.6);
-    assert_eq!(shield(&game, caster), 100.0);
+    assert_eq!(shield(&game, caster), 75.0);
     game.seconds(1.1);
-    assert_eq!(shield(&game, caster), 200.0);
+    assert_eq!(shield(&game, caster), 150.0);
 }

@@ -14,8 +14,8 @@ use crate::definition::{Action, Cast};
     targeting = Direction,
     range = 10.0,
     look = Arrow,
-    steps = [hit(Shape::Unit, &[damage(45.0)])],
-    note = "Più è lontano chi colpisci, più fa male: fino a 45 danni in più a 10 caselle",
+    steps = [hit(Shape::Unit, &[damage(95.0)])],
+    note = "Più è lontano chi colpisci, più fa male: fino a 95 danni in più a 10 caselle",
 )]
 pub struct Javelin {}
 
@@ -25,6 +25,6 @@ impl Action for Javelin {
             return;
         };
         let share = (from.distance(to) / 10.0).min(1.0);
-        cast.damage(target, 45.0 * share);
+        cast.damage(target, 95.0 * share);
     }
 }

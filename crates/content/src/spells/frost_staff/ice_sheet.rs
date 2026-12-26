@@ -9,6 +9,6 @@ use drago_macros::spell;
     school = Magic,
     targeting = Direction,
     look = Frost,
-    steps = [hit(line(7.0, 1.6), &[damage(48.0), inflict(Rooted)])],
+    steps = [hit(line(7.0, 1.6), &[damage(100.0), inflict(Rooted)])],
 )]
 pub struct IceSheet {}

@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Ground,
     range = 7.0,
     look = Leaf,
-    steps = repeat::<6>(0.5, circle(2.0), &[damage(9.0), inflict(Pierced.lasting(1.5))]),
+    steps = repeat::<6>(0.5, circle(2.0), &[damage(18.0), inflict(Pierced.lasting(1.5))]),
 )]
 pub struct AcidVial {}

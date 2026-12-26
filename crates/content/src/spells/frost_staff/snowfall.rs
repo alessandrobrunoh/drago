@@ -10,6 +10,6 @@ use drago_macros::spell;
     targeting = Ground,
     range = 7.0,
     look = Frost,
-    steps = repeat::<6>(0.8, circle(3.0), &[damage(10.0), inflict(Chilled.lasting(1.2))]),
+    steps = repeat::<6>(0.8, circle(3.0), &[damage(20.0), inflict(Chilled.lasting(1.2))]),
 )]
 pub struct Snowfall {}

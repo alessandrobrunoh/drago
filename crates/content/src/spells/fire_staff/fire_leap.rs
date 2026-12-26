@@ -11,6 +11,6 @@ use drago_macros::spell;
     school = Magic,
     targeting = Direction,
     look = Fire,
-    steps = [hit(circle(2.0), &[damage(45.0), inflict(Burning)])],
+    steps = [hit(circle(2.0), &[damage(95.0), inflict(Burning)])],
 )]
 pub struct FireLeap {}

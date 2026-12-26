@@ -11,6 +11,6 @@ use drago_macros::spell;
     targeting = Direction,
     range = 9.0,
     look = Frost,
-    steps = [hit(Shape::Unit, &[damage(32.0), inflict(Chilled)])],
+    steps = [hit(Shape::Unit, &[damage(66.0), inflict(Chilled)])],
 )]
 pub struct IceShard {}

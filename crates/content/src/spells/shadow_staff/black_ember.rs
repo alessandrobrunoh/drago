@@ -11,6 +11,6 @@ use drago_macros::spell;
     targeting = Direction,
     range = 9.0,
     look = Dark,
-    steps = [hit(Shape::Unit, &[damage(36.0)])],
+    steps = [hit(Shape::Unit, &[damage(78.0)])],
 )]
 pub struct BlackEmber {}
