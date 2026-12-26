@@ -165,6 +165,22 @@ fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
         SpellId::GreatOak => (Sound::Quake, 0.8, 1.2),
         SpellId::Swarm => (Sound::Whirl, 0.4, 1.45),
         SpellId::FairyRing => (Sound::Holy, 0.75, 1.2),
+        // Tailor.
+        SpellId::KindledMind => (Sound::Burn, 0.7, 1.35),
+        SpellId::LifeThread => (Sound::Heal, 0.85, 1.2),
+        SpellId::Quarry => (Sound::DarkCast, 0.7, 1.35),
+        SpellId::ColdBlood => (Sound::Frost, 0.7, 0.8),
+        SpellId::Whistle => (Sound::LightCast, 0.9, 1.6),
+        SpellId::Chrysalis => (Sound::Heal, 0.45, 0.75),
+        SpellId::RuneLining => (Sound::Shield, 0.45, 1.45),
+        SpellId::PatchUp => (Sound::Heal, 0.85, 0.85),
+        SpellId::Caltrops => (Sound::Chain, 0.4, 1.5),
+        SpellId::SmokeScreen => (Sound::Silence, 0.4, 0.7),
+        SpellId::Gust => (Sound::Whirl, 0.9, 1.05),
+        SpellId::DewTrail => (Sound::LightHit, 0.4, 1.4),
+        SpellId::StaticSteps => (Sound::LightHit, 0.55, 0.75),
+        SpellId::Trip => (Sound::Hit, 0.85, 0.8),
+        SpellId::OnTheTrail => (Sound::Dash, 0.85, 0.85),
     }
 }
 

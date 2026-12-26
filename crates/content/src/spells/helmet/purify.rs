@@ -8,6 +8,6 @@ use drago_macros::spell;
     mana = 20.0,
     targeting = Caster,
     look = Light,
-    steps = [hit(Shape::Unit, &[cleanse()])],
+    steps = [hit(Shape::Unit, &[cleanse(), grant(Lucid)])],
 )]
 pub struct Purify {}

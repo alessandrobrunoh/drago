@@ -11,7 +11,7 @@ use drago_macros::item;
     healing = 0.12,
     physical_defence = 4.0,
     magic_defence = 12.0,
-    spells = [Regeneration, Barrier, ProtectionCircle],
+    spells = [Regeneration, Barrier, ProtectionCircle, Chrysalis, RuneLining],
     recipe = [(Wood, 10), (Stone, 2)],
 )]
 pub struct ClothRobe {}

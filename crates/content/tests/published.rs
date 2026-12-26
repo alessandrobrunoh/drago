@@ -193,6 +193,22 @@ const CHOSEN: [&str; 111] = [
     "great_oak",
     "swarm",
     "fairy_ring",
+    // Tailor.
+    "kindled_mind",
+    "life_thread",
+    "quarry",
+    "cold_blood",
+    "whistle",
+    "chrysalis",
+    "rune_lining",
+    "patch_up",
+    "caltrops",
+    "smoke_screen",
+    "gust",
+    "dew_trail",
+    "static_steps",
+    "trip",
+    "on_the_trail",
 ];
 
 #[test]

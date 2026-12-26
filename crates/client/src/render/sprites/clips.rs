@@ -154,6 +154,13 @@ pub(super) fn strike(body: Body, spell: SpellId) -> Strike {
         (_, SpellId::StagRush) => Strike::new(21..27, 3, 1),
         // Wild.
         (Body::OnFoot, SpellId::TornPage | SpellId::Swarm) => Strike::new(68..75, 4, 1),
+        // Tailor.
+        (_, SpellId::Whistle) => Strike::new(33..40, 4, 1),
+        // Thrown low, or swept around.
+        (_, SpellId::Caltrops | SpellId::SmokeScreen | SpellId::Gust) => Strike::new(14..21, 3, 1),
+        (_, SpellId::Trip) => Strike::new(21..27, 3, 1),
+        // Curled up, as after a blow.
+        (_, SpellId::Chrysalis) => Strike::new(40..42, 1, 1),
         _ => attack(body, spell.def().look),
     }
 }
