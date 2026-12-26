@@ -3,8 +3,8 @@
 use bevy::prelude::*;
 
 use super::{
-    CallBar, CallFill, CallText, DeathScreen, DeathTime, DragonBar, DragonReturn, FightText,
-    HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime, NoticeText,
+    CallBar, CallFill, CallText, DeathScreen, DeathTime, DragonBar, DragonName, DragonReturn,
+    FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime, NoticeText,
     SpellBlock, SpellIcon, SpellShade, SpellSlot, SpellTime, Subject, ZoneHint, ZoneName,
 };
 use crate::{
@@ -119,9 +119,10 @@ fn spawn_dragon(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
     };
     hud.spawn((DragonBar, top.clone(), Visibility::Hidden, Pickable::IGNORE))
         .with_children(|top| {
-            top.spawn(label(atlas, ActorKind::Dragon.def().name, 32.0, GOLD));
-            spawn_bar(top, Subject::Dragon, DRAGON_WIDTH, 20.0, RED, None);
-            top.spawn(statuses::row(Subject::Dragon));
+            let name = ActorKind::Dragon.def().name;
+            top.spawn((DragonName, label(atlas, name, 32.0, GOLD)));
+            spawn_bar(top, Subject::Boss, DRAGON_WIDTH, 20.0, RED, None);
+            top.spawn(statuses::row(Subject::Boss));
         });
     hud.spawn((top, Pickable::IGNORE))
         .with_child((DragonReturn, label(atlas, "", 24.0, MUTED)));

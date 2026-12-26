@@ -37,6 +37,8 @@ pub(super) struct View<'a> {
     pub(super) atlas: &'a Atlas,
     pub(super) inventory: &'a Inventory,
     pub(super) chest: &'a Chest,
+    /// Title of the window of the chest.
+    pub(super) owner: &'static str,
     pub(super) selected: Option<Place>,
 }
 
@@ -53,7 +55,7 @@ fn grid(columns: usize) -> Node {
 impl View<'_> {
     pub(super) fn chest(&self, parent: &mut ChildSpawnerCommands) {
         parent.spawn(panel(Node::default())).with_children(|panel| {
-            self.header(panel, "Cassa del drago", false);
+            self.header(panel, self.owner, false);
             panel
                 .spawn((grid(CHEST_COLUMNS), Pickable::IGNORE))
                 .with_children(|slots| {

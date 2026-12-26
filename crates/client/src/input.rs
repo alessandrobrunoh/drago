@@ -10,7 +10,7 @@ use bevy::{
 use drago_rules::gathering::{Deposit, Gathering, pieces_left};
 
 use crate::{
-    actors::{ActorKind, Allegiance, Stance, player::PlayerCommand, side_of},
+    actors::{ActorKind, Allegiance, Position, Stance, player::PlayerCommand, side_of},
     battle::Team,
     combat::{
         cast::{self, Aim, Casting, Channeling, Cooldowns, Refusal},
@@ -23,15 +23,22 @@ use crate::{
         status::Statuses,
     },
     config::CAST_BUFFER,
+    dungeons::{Fixture, Slot},
     items::{
         catalog::NpcId,
-        chest::{AtChest, Chest},
+        chest::{AtChest, Chest, DungeonChest},
         drops::GroundItem,
         inventory::{Inventory, Item, SpellKey},
     },
     mounts::{Calling, Riding},
     online::LocalPlayer,
-    render::{Closeness, DrawSet, Drawn, atlas::Frame, frames, snapped, sprites::height},
+    render::{
+        Closeness, DrawSet, Drawn,
+        atlas::Frame,
+        dungeons::picture,
+        frames, snapped,
+        sprites::{half_width, height},
+    },
     selection::Selection,
     settings::{CastMode, Settings},
     state::AppState,
@@ -108,6 +115,8 @@ pub struct Pointer {
     allied: Option<Entity>,
     pub item: Option<Entity>,
     pub is_on_chest: bool,
+    /// A portal, or something else to use in a dungeon.
+    pub fixture: Option<Entity>,
     pub crafter: Option<NpcId>,
     pub harvest: Option<Harvest>,
 }
@@ -206,9 +215,10 @@ type Clickable = (
 );
 
 /// Whether the city protects them. From outside its arena the dragon is shielded
-/// too, but clicking it is how one walks there.
+/// too, and so are the bosses of the dungeons, but clicking them is how one walks
+/// there.
 fn is_safe(kind: &ActorKind, is_shielded: bool) -> bool {
-    is_shielded && !matches!(kind, ActorKind::Dragon)
+    is_shielded && matches!(kind, ActorKind::Player)
 }
 
 /// Things in the world that can be clicked.
@@ -218,6 +228,7 @@ struct Targets<'w, 's> {
     characters: Query<'w, 's, Clickable, Without<Dead>>,
     items: Query<'w, 's, (Entity, &'static Transform), With<GroundItem>>,
     deposits: Query<'w, 's, &'static Deposit>,
+    fixtures: Query<'w, 's, (Entity, &'static Fixture, &'static Position)>,
     player: Query<'w, 's, Allegiance, With<LocalPlayer>>,
 }
 
@@ -248,11 +259,7 @@ impl Targets<'_, '_> {
                 is_wanted((*other).into(), is_safe(kind, *is_shielded))
             })
             .filter_map(|((entity, ..), kind, drawn, is_riding, _)| {
-                let half = match kind {
-                    ActorKind::Dragon => 39.0,
-                    _ if is_riding => 16.0,
-                    _ => 8.0,
-                };
+                let half = half_width(*kind, is_riding);
                 let feet = snapped(&self.map, drawn.0);
                 let body = Rect::from_corners(
                     feet - Vec2::new(half, 3.0),
@@ -272,6 +279,19 @@ impl Targets<'_, '_> {
                 middle.distance(mouse) < 12.0
             })
             .map(|(entity, _)| entity)
+    }
+
+    /// The nearest to who looks, when the pictures cover each other.
+    fn fixture(&self, mouse: Vec2) -> Option<Entity> {
+        self.fixtures
+            .iter()
+            .filter(|(_, fixture, position)| {
+                let (_, frame) = picture(**fixture);
+                let body = frame.bounds(snapped(&self.map, position.0));
+                body.contains(mouse)
+            })
+            .max_by(|(.., a), (.., b)| a.0.element_sum().total_cmp(&b.0.element_sum()))
+            .map(|(entity, ..)| entity)
     }
 
     fn crafter(&self, mouse: Vec2) -> Option<NpcId> {
@@ -394,6 +414,7 @@ fn read_pointer(
         .bounds(snapped(map, map.arena.chest))
         .inflate(3.0)
         .contains(mouse);
+    pointer.fixture = targets.fixture(mouse);
     pointer.crafter = targets.crafter(mouse);
     pointer.harvest = targets.harvest(mouse);
 }
@@ -520,6 +541,7 @@ type MountOwner<'w, 's> = Single<
         Has<InCombat>,
         Has<Casting>,
         Has<Channeling>,
+        &'static Position,
     ),
     (With<LocalPlayer>, Without<Dead>),
 >;
@@ -535,10 +557,12 @@ fn use_mount(
     if !keys.just_pressed(KeyCode::KeyA) {
         return;
     }
-    let (inventory, statuses, is_riding, is_calling, is_fighting, is_casting, is_channeling) =
+    let (inventory, statuses, is_riding, is_calling, is_fighting, is_casting, is_channeling, at) =
         *player;
     if !is_riding && !is_calling {
-        let problem = if inventory.mount().is_none() {
+        let problem = if Slot::at(at.0).is_some() {
+            Some("Nei dungeon si va a piedi")
+        } else if inventory.mount().is_none() {
             Some("Nessuna cavalcatura equipaggiata")
         } else if is_fighting {
             Some("Non puoi salire in combattimento")
@@ -600,6 +624,23 @@ struct Held {
     is_walking: bool,
 }
 
+/// What a click on a portal or on a chest asks for, or why it asks nothing.
+fn use_fixture(
+    entity: Entity,
+    fixtures: &Query<(&Fixture, Option<&DungeonChest>)>,
+    is_fighting: bool,
+) -> Result<PlayerCommand, Notice> {
+    if let Ok((fixture, chest)) = fixtures.get(entity) {
+        if fixture.is_passage() && is_fighting {
+            return Err(Notice("Non puoi attraversare un portale in combattimento"));
+        }
+        if chest.is_some_and(|chest| !chest.0.is_unlocked) {
+            return Err(Notice("La cassa si apre solo quando cade il boss"));
+        }
+    }
+    Ok(PlayerCommand::Use(entity))
+}
+
 /// What a left click on a tree or on a rock asks for, or why it asks nothing.
 fn gather(harvest: Harvest, map: &Map, inventory: &Inventory) -> Result<PlayerCommand, Notice> {
     match harvest {
@@ -617,8 +658,8 @@ fn use_mouse(
     buttons: Res<ButtonInput<MouseButton>>,
     map: Res<Map>,
     pointer: Res<Pointer>,
-    chest: Res<Chest>,
-    player: Single<(&Inventory, Has<Dead>, Has<AtChest>), With<LocalPlayer>>,
+    (chest, fixtures): (Res<Chest>, Query<(&Fixture, Option<&DungeonChest>)>),
+    player: Single<(&Inventory, Has<Dead>, Has<AtChest>, Has<InCombat>), With<LocalPlayer>>,
     mut aiming: ResMut<Aiming>,
     mut selection: ResMut<Selection>,
     mut held: Local<Held>,
@@ -626,7 +667,7 @@ fn use_mouse(
     mut notices: MessageWriter<Notice>,
     mut clicks: MessageWriter<Clicked>,
 ) {
-    let (inventory, is_dead, is_at_chest) = *player;
+    let (inventory, is_dead, is_at_chest, is_fighting) = *player;
     if is_dead || !buttons.pressed(MouseButton::Right) {
         held.is_walking = false;
     }
@@ -666,6 +707,15 @@ fn use_mouse(
                 commands.write(PlayerCommand::OpenChest);
             } else {
                 notices.write(Notice("La cassa si apre solo quando il drago è sconfitto"));
+            }
+        } else if let Some(fixture) = pointer.fixture.filter(|_| pointer.enemy.is_none()) {
+            match use_fixture(fixture, &fixtures, is_fighting) {
+                Ok(order) => {
+                    commands.write(order);
+                }
+                Err(notice) => {
+                    notices.write(notice);
+                }
             }
         } else if let Some(npc) = pointer.crafter.filter(|_| pointer.enemy.is_none()) {
             commands.write(PlayerCommand::Talk(npc));

@@ -1,6 +1,6 @@
 //! Which sound follows each event, and how loud it is.
 
-use bevy::prelude::*;
+use bevy::{platform::collections::HashSet, prelude::*};
 
 use super::{Sound, Speaker};
 use crate::{
@@ -13,16 +13,17 @@ use crate::{
         projectile::flight,
         spells::{SpellId, StatusId},
     },
+    dungeons::Arriving,
     input::Notice,
     items::{
         catalog::{ItemId, Source},
-        chest::{AtChest, Chest},
+        chest::{AtChest, Chest, DungeonChest},
         crafting::AtCrafter,
         inventory::{Held, Inventory},
     },
     mounts::Riding,
     online::LocalPlayer,
-    render::sprites::{Blow, Footstep, attack_of},
+    render::sprites::{Blow, Footstep, attack_of, is_big},
     ui::{Pressed, inventory::InventoryWindow, settings::SettingsWindow},
     world::grid::{Ground, Map, Zone, tile_center},
 };
@@ -216,7 +217,7 @@ pub(super) fn hear_steps(
 ) {
     for step in steps.read() {
         let near = loudness(player.0, step.at);
-        if step.kind == ActorKind::Dragon {
+        if is_big(step.kind) {
             speaker.cue(Sound::DragonStep, 0.8 * near, 1.0, 0.0);
             continue;
         }
@@ -266,7 +267,7 @@ pub(super) fn hear_deaths(
     for (kind, at) in &deaths {
         let sound = match kind {
             ActorKind::Player => Sound::PlayerDeath,
-            ActorKind::Dragon => Sound::DragonDeath,
+            _ if is_big(*kind) => Sound::DragonDeath,
             _ => Sound::EnemyDeath,
         };
         speaker.cue(sound, 0.9 * loudness(player.0, at.0), 1.0, 0.0);
@@ -275,13 +276,32 @@ pub(super) fn hear_deaths(
 
 pub(super) fn hear_chest(
     chest: Res<Chest>,
+    others: Query<(Entity, &DungeonChest), Changed<DungeonChest>>,
     mut was_unlocked: Local<bool>,
+    mut open: Local<HashSet<Entity>>,
     mut speaker: ResMut<Speaker>,
 ) {
     if chest.is_unlocked && !*was_unlocked {
         speaker.play(Sound::ChestOpen, 0.9);
     }
     *was_unlocked = chest.is_unlocked;
+    // Only those of the dungeon where the player is are known here.
+    for (entity, chest) in &others {
+        if chest.0.is_unlocked && open.insert(entity) {
+            speaker.play(Sound::ChestOpen, 0.9);
+        }
+    }
+}
+
+/// The portals: somebody has just gone through one.
+pub(super) fn hear_portals(
+    mut speaker: ResMut<Speaker>,
+    player: Single<&Position, With<LocalPlayer>>,
+    arriving: Query<&Position, Added<Arriving>>,
+) {
+    for at in &arriving {
+        speaker.cue(Sound::MountCall, 0.6 * loudness(player.0, at.0), 0.7, 0.0);
+    }
 }
 
 /// The strokes of who gathers.

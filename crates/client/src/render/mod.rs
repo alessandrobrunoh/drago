@@ -11,6 +11,7 @@ pub mod atlas;
 pub mod battle;
 mod city;
 mod cover;
+pub mod dungeons;
 pub mod effects;
 pub mod frames;
 mod gathering;
@@ -162,6 +163,7 @@ impl Plugin for RenderPlugin {
                 ground::GroundPlugin,
                 city::CityPlugin,
                 cover::CoverPlugin,
+                dungeons::DungeonsRenderPlugin,
                 gathering::GatheringPlugin,
                 names::NamesPlugin,
                 signals::SignalsPlugin,

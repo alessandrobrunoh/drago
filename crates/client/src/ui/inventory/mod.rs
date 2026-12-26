@@ -12,8 +12,9 @@ use bevy::prelude::*;
 use super::{chat::is_not_writing, window_place};
 use crate::{
     actors::player::PlayerCommand,
+    dungeons::Slot,
     items::{
-        chest::{AtChest, Chest},
+        chest::{AtChest, Chest, Chests},
         crafting::AtCrafter,
         inventory::{Inventory, Place},
     },
@@ -119,15 +120,22 @@ fn rebuild(
     mut commands: Commands,
     atlas: Res<Atlas>,
     window: Res<InventoryWindow>,
-    chest: Res<Chest>,
+    chests: Chests,
     buttons: Res<ButtonInput<MouseButton>>,
-    player: Single<(Ref<Inventory>, Has<AtChest>), With<LocalPlayer>>,
+    player: Single<(Ref<Inventory>, Option<&AtChest>), With<LocalPlayer>>,
     (mut was_at_chest, mut is_stale): (Local<bool>, Local<bool>),
+    mut last_chest: Local<Chest>,
     drawn: Query<Entity, With<Windows>>,
 ) {
-    let (inventory, is_at_chest) = player.into_inner();
+    let (inventory, at_chest) = player.into_inner();
+    let is_at_chest = at_chest.is_some();
+    let chest = chests.open(at_chest);
     let is_another = window.is_changed() || *was_at_chest != is_at_chest;
-    *is_stale |= inventory.is_changed() || chest.is_changed();
+    *is_stale |= inventory.is_changed();
+    if *last_chest != *chest {
+        *last_chest = chest.clone();
+        *is_stale = true;
+    }
     // Who gathers gets a piece at any moment: what the mouse is dragging must
     // still be there when it is let go.
     let is_busy = buttons.pressed(MouseButton::Left);
@@ -145,7 +153,12 @@ fn rebuild(
     let view = View {
         atlas: &atlas,
         inventory: &inventory,
-        chest: &chest,
+        chest,
+        owner: if at_chest.is_some_and(|at| Slot::at(at.0).is_some()) {
+            "Cassa del dungeon"
+        } else {
+            "Cassa del drago"
+        },
         selected: window.selected,
     };
     commands

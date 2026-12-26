@@ -40,12 +40,14 @@ pub(super) fn spawn_chest(mut commands: Commands, atlas: Res<Atlas>, map: Res<Ma
 
 pub(super) fn update_chest(
     time: Res<Time>,
+    map: Res<Map>,
     chest: Res<Chest>,
-    looters: Query<(), With<AtChest>>,
+    looters: Query<&AtChest>,
     sprite: Single<(&mut ChestSprite, &mut Sprite, &mut Anchor)>,
 ) {
     let (mut lid, mut sprite, mut anchor) = sprite.into_inner();
-    let is_open = chest.is_unlocked || !looters.is_empty();
+    let is_used = looters.iter().any(|at| at.0 == map.arena.chest);
+    let is_open = chest.is_unlocked || is_used;
     let way = if is_open { 1.0 } else { -1.0 };
     lid.0 = (lid.0 + way * time.delta_secs() / CHEST_TIME).clamp(0.0, 1.0);
     let frames = &frames::CHEST[0];

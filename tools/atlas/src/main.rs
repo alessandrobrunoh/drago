@@ -10,6 +10,7 @@ mod characters;
 mod city;
 mod convert;
 mod dragon;
+mod dungeons;
 mod effects;
 mod giants;
 mod icons;
@@ -61,10 +62,16 @@ fn group(
                             | "WEAPONS"
                             | "DRAGON"
                             | "MOUNTS"
-                    ) {
+                            | "DUNGEON_PROPS"
+                            | "DUNGEON_WALLS"
+                            | "PORTALS"
+                    ) || dungeons::is_boss(name)
+                    {
                         c.join_clusters();
                     }
-                    if matches!(name, "BODIES" | "CRAFTERS" | "DRAGON" | "MOUNTS") {
+                    if matches!(name, "BODIES" | "CRAFTERS" | "DRAGON" | "MOUNTS")
+                        || dungeons::is_boss(name)
+                    {
                         c.close_pinholes(palette::INK);
                     }
                     c.image
@@ -79,12 +86,21 @@ fn group(
     }
 }
 
-fn sheets() -> [(&'static str, Vec<Group>); 5] {
+fn tile(c: &mut Canvas, row: usize, v: usize) {
+    match row.checked_sub(scenery::GROUNDS) {
+        Some(row) => dungeons::tile(c, row, v),
+        None => scenery::tile(c, row, v),
+    }
+}
+
+/// Kinds of ground, those of the dungeons included.
+const TILES: usize = scenery::GROUNDS + dungeons::COUNT * 2;
+
+fn sheets() -> [(&'static str, Vec<Group>); 6] {
     let actor = |name, rows, draw: Painter| group(name, rows, 245, (112, 112), (56, 68), draw);
     let icons = |name, count, draw: Painter| group(name, 1, count, (18, 18), (0, 0), draw);
-    let tile = |name, draw: Painter| group(name, 11, 4, (48, 24), (0, 0), draw);
     let mut environment = vec![
-        tile("TILES", scenery::tile),
+        group("TILES", TILES, 4, (48, 24), (0, 0), tile),
         group("PROPS", 15, 4, (96, 108), (48, 93), scenery::prop),
         group("RAW", 8, 4, (96, 108), (48, 93), raw::raw),
         group("GIANTS", 4, 4, (176, 240), (88, 222), giants::giant),
@@ -104,6 +120,23 @@ fn sheets() -> [(&'static str, Vec<Group>); 5] {
         group("LOW_WALLS", 2, 4, (48, 38), (0, 0), scenery::low_wall),
         group("STAIRS", 2, 4, (48, 38), (0, 12), scenery::stairs),
         group("RUINS", 16, 4, (48, 52), (24, 39), rock::ruin),
+        // Rows of each dungeon one after the other.
+        group(
+            "DUNGEON_WALLS",
+            dungeons::COUNT * dungeons::JOINS,
+            4,
+            (48, 84),
+            (24, 71),
+            dungeons::wall,
+        ),
+        group(
+            "DUNGEON_PROPS",
+            dungeons::COUNT * dungeons::PROPS,
+            4,
+            (96, 108),
+            (48, 93),
+            dungeons::prop,
+        ),
     ];
     for (name, w, h) in [
         ("SHADOW_SMALL", 20, 9),
@@ -116,6 +149,16 @@ fn sheets() -> [(&'static str, Vec<Group>); 5] {
     let effect = |name, rows, count, w, h, draw: Painter| {
         group(name, rows, count, (w, h), (w / 2, h / 2), draw)
     };
+    let giant = |name, draw: Painter| group(name, 5, 55, (224, 176), (112, 112), draw);
+    let mut dungeons = vec![group(
+        "PORTALS",
+        dungeons::COUNT * 2,
+        8,
+        (128, 128),
+        (64, 104),
+        dungeons::portal,
+    )];
+    dungeons.extend(dungeons::bosses().map(|boss| giant(boss.group, boss.paint)));
     [
         (
             "characters.png",
@@ -136,17 +179,7 @@ fn sheets() -> [(&'static str, Vec<Group>); 5] {
                 ),
             ],
         ),
-        (
-            "dragon.png",
-            vec![group(
-                "DRAGON",
-                5,
-                55,
-                (224, 176),
-                (112, 112),
-                dragon::frame,
-            )],
-        ),
+        ("dragon.png", vec![giant("DRAGON", dragon::frame)]),
         ("environment.png", environment),
         (
             "effects.png",
@@ -187,6 +220,7 @@ fn sheets() -> [(&'static str, Vec<Group>); 5] {
                 mounts::frame,
             )],
         ),
+        ("dungeons.png", dungeons),
     ]
 }
 
@@ -238,13 +272,21 @@ fn lookups() -> String {
             held.push((format!("{name}{suffix}"), row));
         }
     }
+    // Those with a group of their own instead of a row.
+    let mut giants = vec![("Dragon", "DRAGON")];
+    giants.extend(dungeons::bosses().map(|boss| (boss.actor, boss.group)));
+    let bodiless: Vec<_> = giants
+        .iter()
+        .map(|(name, _)| format!("ActorKind::{name}"))
+        .collect();
+    let bodiless = bodiless.join(" | ");
     for (function, group, id, names, others, count) in [
         (
             "body",
             "BODIES",
             "ActorKind",
             rows(&characters::BODIES),
-            "ActorKind::Dragon",
+            bodiless.as_str(),
             245,
         ),
         ("weapon", "WEAPONS", "ItemId", held, "_", 245),
@@ -258,6 +300,13 @@ fn lookups() -> String {
         }
         text += &format!("        {others} => None,\n    }}\n}}\n");
     }
+    text += "\n/// Frames of the dragon, and of who is as big as it, in the five directions.\n\
+             #[rustfmt::skip]\n\
+             pub const fn giant(id: ActorKind) -> Option<&'static [[Frame; 55]; 5]> {\n    match id {\n";
+    for (name, group) in giants {
+        text += &format!("        ActorKind::{name} => Some(&{group}),\n");
+    }
+    text += "        _ => None,\n    }\n}\n";
     text += "\n#[rustfmt::skip]\npub const fn crafter(id: NpcId) -> &'static [Frame; 6] {\n    match id {\n";
     for (row, name) in characters::CRAFTERS.iter().enumerate() {
         text += &format!("        NpcId::{name} => &CRAFTERS[{row}],\n");
@@ -321,7 +370,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     )?;
     writeln!(
         table,
-        "\n/// Width and height of each image, in the order of `Sheet`.\n#[rustfmt::skip]\npub const SHEET_SIZES: [(u16, u16); 5] = {sizes:?};"
+        "\n/// Width and height of each image, in the order of `Sheet`.\n#[rustfmt::skip]\npub const SHEET_SIZES: [(u16, u16); {}] = {sizes:?};",
+        sizes.len()
     )?;
     fs::write("crates/client/src/render/frames.rs", table)?;
     RgbaImage::from_fn(48, palette::ALL.len() as u32 * 16, |x, y| {
@@ -439,12 +489,12 @@ mod tests {
 
     #[test]
     fn diamonds_tile_exactly_once() {
-        for material in 0..11 {
+        for material in 0..TILES {
             let mut covered = [[0u8; 48]; 24];
             for variant in 0..4 {
-                let mut tile = Canvas::new((48, 24), (0, 0));
-                scenery::tile(&mut tile, material, variant);
-                for (x, y, p) in tile.image.enumerate_pixels() {
+                let mut c = Canvas::new((48, 24), (0, 0));
+                tile(&mut c, material, variant);
+                for (x, y, p) in c.image.enumerate_pixels() {
                     if p[3] == 0 {
                         continue;
                     }
@@ -491,7 +541,11 @@ mod tests {
                             | "TOWER"
                             | "FLAGS"
                             | "CLOUDS"
-                    ) {
+                            | "DUNGEON_PROPS"
+                            | "DUNGEON_WALLS"
+                            | "PORTALS"
+                    ) || dungeons::is_boss(group.name)
+                    {
                         assert!(
                             x > 0 && y > 0 && x + w < image.width() && y + h < image.height(),
                             "clipped: {label}"

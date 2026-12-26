@@ -6,7 +6,7 @@ use super::{
     DrawSet,
     atlas::{Atlas, Frame, Sheet, set_frame},
     cover::Cover,
-    frames, snapped, standing,
+    dungeons, frames, snapped, standing,
 };
 use crate::{
     battle::{Battle, Team},
@@ -100,7 +100,11 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>, map: Res<Map>) {
 const CLOUD_AREA: Vec2 = Vec2::new(5200.0, 2800.0);
 
 fn paint_sky(player: Single<&super::Drawn, With<LocalPlayer>>, mut color: ResMut<ClearColor>) {
-    let wanted = if is_in_the_sky(player.0) { DAY } else { NIGHT };
+    let wanted = if is_in_the_sky(player.0) {
+        DAY
+    } else {
+        dungeons::night(player.0).unwrap_or(NIGHT)
+    };
     if color.0 != wanted {
         color.0 = wanted;
     }

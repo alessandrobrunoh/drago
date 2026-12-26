@@ -7,12 +7,13 @@ use crate::{
     actors::dragon::Dragon,
     combat::{
         crowd::Focused,
-        damage::Health,
+        damage::{Health, Shielded},
         definition::Control,
         spells::StatusId,
         status::{ActiveStatus, Statuses, id_of},
     },
     config::{CONTROL_MEMORY, FOCUS_TIME},
+    dungeons::Boss,
     online::LocalPlayer,
     render::{
         DrawSet,
@@ -31,13 +32,15 @@ const FIXED: Color = Color::srgb_u8(155, 155, 155);
 pub(super) enum Subject {
     Player,
     Selected,
-    Dragon,
+    /// The boss of a dungeon while it fights, or else the dragon.
+    Boss,
 }
 
 #[derive(SystemParam)]
 pub(super) struct Subjects<'w, 's> {
     me: Query<'w, 's, Entity, With<LocalPlayer>>,
     dragon: Query<'w, 's, Entity, With<Dragon>>,
+    bosses: Query<'w, 's, Entity, (With<Boss>, Without<Shielded>)>,
     selection: Res<'w, Selection>,
 }
 
@@ -46,7 +49,7 @@ impl Subjects<'_, '_> {
         match subject {
             Subject::Player => self.me.single().ok(),
             Subject::Selected => self.selection.0,
-            Subject::Dragon => self.dragon.iter().next(),
+            Subject::Boss => self.bosses.iter().chain(&self.dragon).next(),
         }
     }
 }
@@ -99,7 +102,7 @@ struct Row {
 struct Details;
 
 pub(super) fn row(subject: Subject) -> impl Bundle {
-    let place = if subject == Subject::Dragon {
+    let place = if subject == Subject::Boss {
         Node::default()
     } else {
         Node {

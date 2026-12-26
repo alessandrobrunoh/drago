@@ -10,7 +10,7 @@ use super::{
     atlas::{Atlas, Frame, Sheet},
     city,
     cover::{Cover, Rim},
-    frames, snapped, standing,
+    dungeons, frames, snapped, standing,
     tiles::{Layers, Quads, draw_tile, light},
 };
 use crate::{
@@ -262,7 +262,8 @@ impl Scenery<'_> {
         /// Row of [`frames::RAW`] with what is left of a rock.
         const RUBBLE: usize = 7;
         let usual = |prop: Prop| Look {
-            frame: &frames::PROPS[prop as usize][tile.variant()],
+            frame: dungeons::furniture(at, prop, tile.variant())
+                .unwrap_or(&frames::PROPS[prop as usize][tile.variant()]),
             shadow: shadow(prop),
             is_tall: prop.is_tall(),
         };
@@ -402,7 +403,7 @@ fn spawn_props(
     }
 }
 
-/// Piece of a ruined wall that joins those on the tiles next to it.
+/// Piece of a wall that joins those on the tiles next to it.
 fn ruin(map: &Map, at: IVec2, tile: Tile) -> &'static Frame {
     let joins = [IVec2::X, IVec2::Y, IVec2::NEG_X, IVec2::NEG_Y]
         .into_iter()
@@ -410,7 +411,7 @@ fn ruin(map: &Map, at: IVec2, tile: Tile) -> &'static Frame {
         .filter(|(_, side)| map.tile(at + side).is_some_and(Tile::is_wall))
         .map(|(bit, _)| 1 << bit)
         .sum::<usize>();
-    &frames::RUINS[joins][tile.variant()]
+    dungeons::wall(at, joins, tile.variant()).unwrap_or(&frames::RUINS[joins][tile.variant()])
 }
 
 /// Slightly off the middle of the tile, so that rows are not visible.

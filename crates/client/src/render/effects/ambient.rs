@@ -4,13 +4,16 @@ use bevy::prelude::*;
 
 use super::{Particle, stage::Stage};
 use crate::{
-    actors::{ActorKind, Position},
+    actors::Position,
     combat::definition::Look,
     input::Clicked,
     items::chest::Chest,
     mounts::{Parked, Riding},
     online::LocalPlayer,
-    render::{Drawn, Shake, frames, snapped, sprites::Footstep},
+    render::{
+        Drawn, Shake, frames, snapped,
+        sprites::{Footstep, is_big},
+    },
     world::{
         grid::{Map, Zone},
         iso::LAYER_GROUND_SIGNAL,
@@ -33,7 +36,7 @@ pub(super) fn raise_dust(
     for step in footsteps.read() {
         let layer = stage.map.depth(step.at) - 0.02;
         let place = stage.map.to_screen(step.at);
-        if step.kind == ActorKind::Dragon {
+        if is_big(step.kind) {
             shake.add(0.22);
             for side in [-20.0, 0.0, 20.0] {
                 let place = place + Vec2::new(side, stage.between(-4.0, 4.0));

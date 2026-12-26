@@ -13,6 +13,7 @@ use crate::{
     battle::{Battle, Team},
     combat::damage::Dead,
     config::{MAP_SIZE, WORLD_SIZE},
+    dungeons::{DungeonId, MAP_SIDE, Slot},
     online::LocalPlayer,
     render::DrawSet,
     social::Companions,
@@ -37,38 +38,44 @@ const BASE_SIDE: f32 = 22.0;
 const TOWER_SIDE: f32 = 12.0;
 const CRAFTER_SIDE: f32 = 9.0;
 
-/// Part of the map in one picture, from a tile to another on both axes.
+/// Part of the map in one picture: a square, from its first tile.
 #[derive(Clone, Copy)]
 struct Area {
-    from: f32,
-    to: f32,
+    from: Vec2,
+    side: f32,
 }
 
+const SKY_SIDE: f32 = 96.0;
 const WORLD: Area = Area {
-    from: 0.0,
-    to: WORLD_SIZE as f32,
+    from: Vec2::ZERO,
+    side: WORLD_SIZE as f32,
 };
 const SKY: Area = Area {
-    from: MAP_SIZE as f32 - 96.0,
-    to: MAP_SIZE as f32,
+    from: Vec2::splat(MAP_SIZE as f32 - SKY_SIDE),
+    side: SKY_SIDE,
 };
 
 impl Area {
+    fn of(slot: Slot) -> Self {
+        Self {
+            from: slot.corner().as_vec2(),
+            side: MAP_SIDE as f32,
+        }
+    }
+
     /// Width of the picture; it is half as tall.
     fn width(self) -> f32 {
-        (self.to - self.from) * 2.0
+        self.side * 2.0
     }
 
     /// Pixel of a ground position, with the same view as the game.
     fn pixel(self, ground: Vec2) -> Vec2 {
         let local = ground - self.from;
-        let side = self.to - self.from;
-        Vec2::new(local.x - local.y + side, (local.x + local.y) / 2.0)
+        Vec2::new(local.x - local.y + self.side, (local.x + local.y) / 2.0)
     }
 
     fn ground(self, pixel: Vec2) -> Vec2 {
-        let side = self.to - self.from;
-        let (across, down) = (pixel.x - side, pixel.y * 2.0);
+        let (across, down) = (pixel.x - self.side, pixel.y * 2.0);
         Vec2::new(down + across, down - across) / 2.0 + self.from
     }
 }
@@ -77,6 +84,8 @@ impl Area {
 struct Pictures {
     world: Handle<Image>,
     sky: Handle<Image>,
+    /// In the order of [`DungeonId`]. The copies of a dungeon are all the same.
+    dungeons: [Handle<Image>; DungeonId::ALL.len()],
 }
 
 #[derive(Component)]
@@ -187,6 +196,11 @@ fn spawn(
             commands.insert_resource(Pictures {
                 world: world.clone(),
                 sky: images.add(paint(&map, SKY)),
+                dungeons: DungeonId::ALL.map(|dungeon| {
+                    let slot = Slot::all().find(|slot| slot.dungeon() == dungeon);
+                    let area = slot.map_or(SKY, Area::of);
+                    images.add(paint(&map, area))
+                }),
             });
             world
         }
@@ -290,6 +304,9 @@ fn update(
     // The island fits whole, the world moves under the player.
     let (area, image, zoom) = if is_above {
         (SKY, &pictures.sky, WIDTH / SKY.width())
+    } else if let Some(slot) = Slot::at(me.0) {
+        let picture = &pictures.dungeons[slot.dungeon() as usize];
+        (Area::of(slot), picture, ZOOM)
     } else {
         (WORLD, &pictures.world, ZOOM)
     };
@@ -362,7 +379,7 @@ fn points(
             };
             points.push(Point::round(spot, TOWER_SIDE, color));
         }
-    } else {
+    } else if Slot::at(me).is_none() {
         points.push(Point::square(map.arena.center, 12.0, RED));
         let crafters = map.city.iter().flat_map(City::npcs);
         points.extend(crafters.map(|(_, place)| Point::round(place, CRAFTER_SIDE, GOLD)));
@@ -404,12 +421,12 @@ mod tests {
     #[test]
     fn the_map_is_turned_like_the_screen() {
         for area in [WORLD, SKY] {
-            let point = Vec2::new(area.from + 10.0, area.from + 30.0);
+            let point = area.from + Vec2::new(10.0, 30.0);
             assert!(area.ground(area.pixel(point)).distance(point) < 1e-3);
             // The corners touch the borders of the picture.
-            let far = area.pixel(Vec2::splat(area.to));
+            let far = area.pixel(area.from + area.side);
             assert_eq!(far, Vec2::new(area.width() / 2.0, area.width() / 2.0));
-            assert_eq!(area.pixel(Vec2::new(area.from, area.to)).x, 0.0);
+            assert_eq!(area.pixel(area.from + Vec2::Y * area.side).x, 0.0);
         }
     }
 }

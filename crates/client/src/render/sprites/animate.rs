@@ -8,7 +8,7 @@ use drago_rules::gathering::Gathering;
 use super::{
     Blow, Footstep, IDLE_FRAME,
     clips::{Body, MOUNT_VIEW, STRIKE_FRAME, STRIKE_HOLD, attack, clips, gather, strike},
-    frame_of, sector, view,
+    frame_of, is_big, sector, sheet_of, view,
 };
 use crate::{
     actors::{ActorKind, Facing, Position},
@@ -96,7 +96,7 @@ pub(super) fn read_events(
                     visual.strike = Some((spell, 0.0));
                     // A small lunge gives weight to blows with a weapon.
                     let is_close = spell.def().look == Look::Slash;
-                    if is_close && *kind != ActorKind::Dragon && spell.def().motion.is_none() {
+                    if is_close && !is_big(*kind) && spell.def().motion.is_none() {
                         let way = to_screen(Vec2::from_angle(visual.heading));
                         visual.push = way.normalize_or_zero() * 4.0;
                     }
@@ -136,7 +136,7 @@ pub(super) fn read_events(
                 });
                 if let Ok((mut visual, at, kind)) = characters.get_mut(target) {
                     let to = map.to_screen(at.0);
-                    let force = if *kind == ActorKind::Dragon { 1.0 } else { 4.0 };
+                    let force = if is_big(*kind) { 1.0 } else { 4.0 };
                     visual.push = (to - from.unwrap_or(to)).normalize_or_zero() * force;
                     visual.flash = FLASH;
                     visual.hurt = HURT;
@@ -260,10 +260,9 @@ pub(super) fn animate(
         };
         transform.translation = place.extend(map.depth(drawn.0));
         let (view, flip_x) = view(visual.sector);
-        let (sheet, frame) = match (mounted, *kind) {
-            (Some(strip), _) => (Sheet::Mounts, &strip[view * MOUNT_VIEW + visual.frame]),
-            (None, ActorKind::Dragon) => (Sheet::Dragon, frame_of(*kind, view, visual.frame)),
-            (None, _) => (Sheet::Characters, frame_of(*kind, view, visual.frame)),
+        let (sheet, frame) = match mounted {
+            Some(strip) => (Sheet::Mounts, &strip[view * MOUNT_VIEW + visual.frame]),
+            None => (sheet_of(*kind), frame_of(*kind, view, visual.frame)),
         };
         set_sheet(&mut sprite, &atlas, sheet);
         set_frame(&mut sprite, &mut anchor, frame, flip_x);
@@ -276,8 +275,9 @@ pub(super) fn animate(
         } else {
             1.0
         };
-        // In the city everybody is protected: only its border tells it.
-        let is_dimmed = shielded && (*kind == ActorKind::Dragon || is_in_the_sky(drawn.0));
+        // In the city everybody is protected: only its border tells it. Enemies
+        // are only when they do not fight yet.
+        let is_dimmed = shielded && (*kind != ActorKind::Player || is_in_the_sky(drawn.0));
         let shade = if is_dimmed { 0.78 } else { 1.0 };
         let fade = (visual.since_death - clips(body).death_time - 0.05).max(0.0) * 4.0;
         let alpha = if *kind == ActorKind::Player {

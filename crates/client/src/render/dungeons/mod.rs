@@ -1,0 +1,223 @@
+//! The look of the dungeons: their ground, walls and furniture, and what people
+//! click in them and in front of them.
+//!
+//! The pictures of each dungeon are one after the other in the same groups, in
+//! the order of `DungeonId`. What only one of them has is in its own module.
+
+mod dead_dragon;
+mod lighthouse;
+mod masquerade;
+
+use bevy::{prelude::*, sprite::Anchor};
+
+use super::{
+    DrawSet, Zoom,
+    atlas::{Atlas, Frame, Sheet, set_color, set_frame},
+    frames, names, standing,
+};
+use crate::{
+    actors::Position,
+    dungeons::{DungeonId, Fixture, Slot},
+    input::Pointer,
+    items::chest::DungeonChest,
+    ui::{GOLD, TEXT},
+    world::{
+        grid::{Map, Prop, tile_center},
+        iso::LAYER_SHADOW,
+    },
+};
+
+/// Rows of [`frames::TILES`] before those of the dungeons.
+const GROUNDS: usize = 11;
+/// Ways in which a wall joins the next ones.
+const JOINS: usize = 16;
+/// Pieces of furniture in [`frames::DUNGEON_PROPS`], in the order of the digits
+/// of the maps: see `dungeons/slots.rs`.
+const PROPS: [Prop; 9] = [
+    Prop::Pillar,
+    Prop::Boulder,
+    Prop::Crystal,
+    Prop::DeadTree,
+    Prop::Stump,
+    Prop::Bush,
+    Prop::Fern,
+    Prop::Bones,
+    Prop::Pebbles,
+];
+/// Seconds for each frame of a portal.
+const PORTAL_FRAME: f32 = 0.11;
+const LID_TIME: f32 = 0.4;
+
+/// How open the lid of a chest is, from 0 to 1.
+#[derive(Component, Default)]
+struct Lid(f32);
+
+/// Name over what is under the mouse.
+#[derive(Component)]
+struct Sign;
+
+pub(super) struct DungeonsRenderPlugin;
+
+impl Plugin for DungeonsRenderPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(
+            Update,
+            (
+                dress.in_set(DrawSet::Dress),
+                (turn_portals, open_lids).in_set(DrawSet::Place),
+                write_signs.in_set(DrawSet::Effects),
+            ),
+        );
+        dead_dragon::build(app);
+        lighthouse::build(app);
+        masquerade::build(app);
+    }
+}
+
+/// The dungeon on a tile, void around it included.
+fn dungeon_at(at: IVec2) -> Option<DungeonId> {
+    Slot::at(tile_center(at)).map(Slot::dungeon)
+}
+
+/// Row of [`frames::TILES`] on a tile of a dungeon.
+pub(super) fn ground(at: IVec2, is_path: bool) -> Option<usize> {
+    Some(GROUNDS + dungeon_at(at)? as usize * 2 + usize::from(is_path))
+}
+
+/// Piece of wall on a tile of a dungeon, from the ways in which it goes on.
+pub(super) fn wall(at: IVec2, joins: usize, variant: usize) -> Option<&'static Frame> {
+    Some(&frames::DUNGEON_WALLS[dungeon_at(at)? as usize * JOINS + joins][variant])
+}
+
+/// Piece of furniture on a tile of a dungeon.
+pub(super) fn furniture(at: IVec2, prop: Prop, variant: usize) -> Option<&'static Frame> {
+    let dungeon = dungeon_at(at)? as usize;
+    let index = PROPS.iter().position(|other| *other == prop)?;
+    Some(&frames::DUNGEON_PROPS[dungeon * PROPS.len() + index][variant])
+}
+
+/// What is seen where there is no ground.
+pub(super) fn night(position: Vec2) -> Option<Color> {
+    Some(match Slot::at(position)?.dungeon() {
+        DungeonId::DeadDragon => dead_dragon::NIGHT,
+        DungeonId::Lighthouse => lighthouse::NIGHT,
+        DungeonId::Masquerade => masquerade::NIGHT,
+    })
+}
+
+/// First picture of a fixture, for its size too.
+pub fn picture(fixture: Fixture) -> (Sheet, &'static Frame) {
+    match fixture {
+        Fixture::Portal(slot) => (Sheet::Dungeons, &frames::PORTALS[row(slot, false)][0]),
+        Fixture::Exit(slot) => (Sheet::Dungeons, &frames::PORTALS[row(slot, true)][0]),
+        Fixture::Chest => (Sheet::Environment, &frames::CHEST[0][0]),
+    }
+}
+
+fn row(slot: Slot, is_exit: bool) -> usize {
+    slot.dungeon() as usize * 2 + usize::from(is_exit)
+}
+
+/// What is written over a fixture, from the top.
+fn sign(fixture: Fixture) -> [&'static str; 2] {
+    match fixture {
+        Fixture::Portal(slot) => [slot.dungeon().def().name, "Clic per entrare"],
+        Fixture::Exit(_) => ["Uscita", "Clic per tornare indietro"],
+        Fixture::Chest => ["Cassa", "Si apre quando cade il boss"],
+    }
+}
+
+fn dress(
+    mut commands: Commands,
+    atlas: Res<Atlas>,
+    map: Res<Map>,
+    fixtures: Query<(Entity, &Fixture, &Position), Without<Sprite>>,
+) {
+    for (entity, &fixture, position) in &fixtures {
+        let (sheet, frame) = picture(fixture);
+        let place = standing(&map, position.0);
+        let mut entity = commands.entity(entity);
+        entity
+            .insert((atlas.sprite(sheet, frame), place))
+            .with_child((
+                atlas.sprite(Sheet::Environment, &frames::SHADOW_MEDIUM[0][0]),
+                Transform::from_xyz(0.0, 0.0, LAYER_SHADOW - place.translation.z),
+            ));
+        if fixture == Fixture::Chest {
+            entity.insert(Lid::default());
+        }
+    }
+}
+
+fn turn_portals(
+    time: Res<Time>,
+    pointer: Res<Pointer>,
+    mut portals: Query<(Entity, &Fixture, &mut Sprite, &mut Anchor)>,
+) {
+    let step = (time.elapsed_secs() / PORTAL_FRAME) as usize;
+    for (entity, fixture, mut sprite, mut anchor) in &mut portals {
+        let row = match *fixture {
+            Fixture::Portal(slot) => Some(row(slot, false)),
+            Fixture::Exit(slot) => Some(row(slot, true)),
+            Fixture::Chest => None,
+        };
+        if let Some(row) = row {
+            let frames = &frames::PORTALS[row];
+            set_frame(&mut sprite, &mut anchor, &frames[step % frames.len()], false);
+        }
+        let light = if pointer.fixture == Some(entity) {
+            1.4
+        } else {
+            1.0
+        };
+        set_color(&mut sprite, LinearRgba::rgb(light, light, light).into());
+    }
+}
+
+fn open_lids(
+    time: Res<Time>,
+    mut chests: Query<(&DungeonChest, &mut Lid, &mut Sprite, &mut Anchor)>,
+) {
+    let frames = &frames::CHEST[0];
+    for (chest, mut lid, mut sprite, mut anchor) in &mut chests {
+        let way = if chest.0.is_unlocked { 1.0 } else { -1.0 };
+        lid.0 = (lid.0 + way * time.delta_secs() / LID_TIME).clamp(0.0, 1.0);
+        let index = (lid.0 * (frames.len() - 1) as f32).round() as usize;
+        set_frame(&mut sprite, &mut anchor, &frames[index], false);
+    }
+}
+
+/// Written again when the zoom changes, to stay sharp.
+fn write_signs(
+    mut commands: Commands,
+    atlas: Res<Atlas>,
+    zoom: Res<Zoom>,
+    pointer: Res<Pointer>,
+    fixtures: Query<(&Fixture, Option<&DungeonChest>)>,
+    old: Query<Entity, With<Sign>>,
+    mut last: Local<Option<Entity>>,
+) {
+    if *last == pointer.fixture && !zoom.is_changed() {
+        return;
+    }
+    *last = pointer.fixture;
+    for sign in &old {
+        commands.entity(sign).despawn();
+    }
+    let Some(entity) = pointer.fixture else {
+        return;
+    };
+    let Ok((&fixture, chest)) = fixtures.get(entity) else {
+        return;
+    };
+    let [name, mut hint] = sign(fixture);
+    if chest.is_some_and(|chest| chest.0.is_unlocked) {
+        hint = "Clic per aprire";
+    }
+    let top = f32::from(picture(fixture).1.ay);
+    for (text, color, rise) in [(name, GOLD, top + 16.0), (hint, TEXT, top + 6.0)] {
+        commands
+            .entity(entity)
+            .with_child((Sign, names::line(&atlas, &zoom, text, color, rise)));
+    }
+}

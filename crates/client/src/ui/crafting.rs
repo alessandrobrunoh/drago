@@ -94,7 +94,8 @@ fn rebuild(
 ) {
     let (inventory, crafter) = player.into_inner();
     let wanted = crafter
-        .filter(|_| !bag.is_open)
+        // The guide of the dungeons has a window of their own.
+        .filter(|crafter| !bag.is_open && !crafter.0.def().opens_dungeons)
         .map(|crafter| (crafter.0, window.chosen));
     if *last == wanted && (wanted.is_none() || !inventory.is_changed()) {
         return;

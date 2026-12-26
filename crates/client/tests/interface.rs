@@ -1563,7 +1563,7 @@ fn bow_choices_follow_the_item_and_are_locked_in_combat() {
         Some(chosen)
     );
     game.place(player, ARENA.chest - Vec2::X * 3.0);
-    game.set(player, AtChest);
+    game.set(player, AtChest(ARENA.chest));
     game.steps(4);
     let (from, to) = (game.slot(bag), game.slot(Place::Chest(0)));
     game.drag(from, to);

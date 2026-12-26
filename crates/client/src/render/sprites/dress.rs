@@ -4,6 +4,7 @@ use bevy::{prelude::*, sprite::Anchor};
 
 use super::{
     Aura, BAR_WIDTH, Bar, BarFill, Shadow, Stars, WeaponSprite, animate::Visual, frame_of, height,
+    is_big, sheet_of,
 };
 use crate::{
     actors::{ActorKind, Facing, Position},
@@ -23,11 +24,11 @@ pub(super) fn dress_characters(
     characters: Query<(Entity, &ActorKind, &Position, &Facing), Without<Visual>>,
 ) {
     for (entity, &kind, position, facing) in &characters {
-        let is_dragon = kind == ActorKind::Dragon;
-        let (sheet, shadow) = if is_dragon {
-            (Sheet::Dragon, &frames::SHADOW_DRAGON[0][0])
+        let is_big = is_big(kind);
+        let shadow = if is_big {
+            &frames::SHADOW_DRAGON[0][0]
         } else {
-            (Sheet::Characters, &frames::SHADOW_SMALL[0][0])
+            &frames::SHADOW_SMALL[0][0]
         };
         commands
             .entity(entity)
@@ -35,7 +36,7 @@ pub(super) fn dress_characters(
                 Visual::new(position.0, facing.0),
                 Glide::still(position.0),
                 Drawn(position.0),
-                atlas.sprite(sheet, frame_of(kind, 0, 0)),
+                atlas.sprite(sheet_of(kind), frame_of(kind, 0, 0)),
                 standing(&map, position.0),
             ))
             .with_children(|parts| {
@@ -54,7 +55,8 @@ pub(super) fn dress_characters(
                     ));
                     spawn_bar(parts, Bar::Animal, SADDLE);
                 }
-                if !is_dragon {
+                // The health of the big ones is at the top of the screen.
+                if !is_big {
                     parts.spawn((
                         Aura,
                         atlas.sprite(Sheet::Effects, &frames::AURAS[0][0]),

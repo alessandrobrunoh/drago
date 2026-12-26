@@ -1,4 +1,4 @@
-//! The four images of the game and the rectangles that cut them into frames.
+//! The images of the game and the rectangles that cut them into frames.
 
 use bevy::{asset::RenderAssetUsages, image::ImageLoaderSettings, prelude::*, sprite::Anchor};
 
@@ -51,12 +51,13 @@ pub enum Sheet {
     Environment,
     Effects,
     Mounts,
+    Dungeons,
 }
 
 /// Handles of the images and of the only font.
 #[derive(Resource)]
 pub struct Atlas {
-    sheets: [Handle<Image>; 5],
+    sheets: [Handle<Image>; 6],
     font: Handle<Font>,
 }
 
@@ -79,6 +80,7 @@ impl FromWorld for Atlas {
                 load("environment"),
                 load("effects"),
                 load("mounts"),
+                load("dungeons"),
             ],
             font: assets.load("fonts/Jersey10-Regular.ttf"),
         }

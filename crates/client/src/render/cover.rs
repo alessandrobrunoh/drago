@@ -3,7 +3,10 @@
 
 use bevy::prelude::*;
 
-use super::{DrawSet, Drawn, sprites::height};
+use super::{
+    DrawSet, Drawn,
+    sprites::{half_width, height},
+};
 use crate::{
     actors::{ActorKind, Position},
     combat::damage::Dead,
@@ -90,12 +93,8 @@ fn reveal(
         .iter()
         .filter(|(.., is_me, dead, _)| *is_me || !dead)
         .map(|(drawn, kind, is_me, _, is_riding)| {
-            let half = match kind {
-                ActorKind::Dragon => 39.0,
-                _ if is_riding => 16.0,
-                _ if is_me => 10.0,
-                _ => 7.0,
-            };
+            // A little more room for who is looking.
+            let half = half_width(*kind, is_riding) + if is_me { 2.0 } else { -1.0 };
             let opacity = if is_me { OVER_ME } else { OVER_OTHERS };
             body(drawn.0, half, height(*kind, is_riding), opacity)
         })

@@ -50,8 +50,13 @@ struct CallFill;
 #[derive(Component)]
 struct CallText;
 
+/// The bosses of the dungeons use it too.
 #[derive(Component)]
 struct DragonBar;
+#[derive(Component)]
+struct DragonName;
+/// What there is to know when the bar is not there: when the dragon comes back,
+/// or how a dungeon is going.
 #[derive(Component)]
 struct DragonReturn;
 #[derive(Component)]

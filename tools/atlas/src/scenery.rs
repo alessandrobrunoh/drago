@@ -15,6 +15,9 @@ const GROUND: [Ramp; 11] = [
     PAVING,
 ];
 
+/// Kinds of ground of the open world. Those of the dungeons come after them.
+pub const GROUNDS: usize = GROUND.len();
+
 /// Slabs of the paving of the city for each variant: from, to and tone, in the
 /// units of [`diamond`].
 const SLABS: [&[(Point, Point, usize)]; 4] = [
@@ -44,7 +47,7 @@ const SLABS: [&[(Point, Point, usize)]; 4] = [
 
 // Two screen pixels per step. The half-open intervals on both ground axes
 // assign every pixel to exactly one diamond, even at four-way junctions.
-fn diamond(mut paint: impl FnMut(Point, i32, i32)) {
+pub fn diamond(mut paint: impl FnMut(Point, i32, i32)) {
     for y in 0..24 {
         let inset = 1 + 2 * (11 - y).max(y - 12);
         for x in inset..48 - inset {

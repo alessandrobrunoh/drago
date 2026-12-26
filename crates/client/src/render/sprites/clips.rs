@@ -4,6 +4,7 @@ use std::ops::Range;
 
 use drago_rules::gathering::Gathering;
 
+use super::is_big;
 use crate::{
     actors::ActorKind,
     combat::{definition::Look, spells::SpellId},
@@ -40,13 +41,14 @@ pub(super) enum Body {
     OnFoot,
     /// A player and an animal, drawn together.
     Rider,
+    /// The dragon, and the bosses as big as it.
     Dragon,
 }
 
 impl Body {
     pub(super) fn of(kind: ActorKind, is_riding: bool) -> Self {
         match kind {
-            ActorKind::Dragon => Self::Dragon,
+            _ if is_big(kind) => Self::Dragon,
             _ if is_riding => Self::Rider,
             _ => Self::OnFoot,
         }

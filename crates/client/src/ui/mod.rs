@@ -7,6 +7,7 @@ pub mod badges;
 pub mod battle;
 pub mod chat;
 pub mod crafting;
+pub mod dungeon;
 pub mod hud;
 pub mod inventory;
 pub mod item_card;
@@ -43,6 +44,7 @@ pub struct InterfacePlugin;
 
 impl Plugin for InterfacePlugin {
     fn build(&self, app: &mut App) {
+        app.add_plugins(dungeon::DungeonInterfacePlugin);
         app.add_message::<Pressed>().add_plugins((
             menu::MenuPlugin,
             login::LoginPlugin,

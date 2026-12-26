@@ -3,14 +3,14 @@
 use bevy::prelude::*;
 
 use super::{
-    CallBar, CallFill, CallText, DeathScreen, DeathTime, DragonBar, DragonReturn, FightText,
-    HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime, NEWS_TIME,
+    CallBar, CallFill, CallText, DeathScreen, DeathTime, DragonBar, DragonName, DragonReturn,
+    FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime, NEWS_TIME,
     NOTICE_TIME, NoticeText, SpellBlock, SpellIcon, SpellShade, SpellSlot, SpellTime, ZoneHint,
     ZoneName,
 };
 use crate::{
     actors::{
-        Position,
+        ActorKind, Position,
         dragon::{Dragon, DragonPhase, DragonState},
         player::Respawning,
     },
@@ -23,12 +23,16 @@ use crate::{
         status::{Statuses, id_of},
     },
     config::{COMBAT_TIME, DRAGON_RESPAWN},
+    dungeons::{Boss, Closing, Dungeon, Slot, Using},
     input::{Aiming, Notice},
     items::inventory::{Inventory, SpellKey},
     mounts::{Calling, Riding},
     online::LocalPlayer,
     render::atlas::{item_icon, spell_icon, status_icon},
-    ui::{EDGE, GOLD, ICON, set_text, shown, statuses::Subjects},
+    ui::{
+        EDGE, GOLD, ICON, set_text, shown,
+        statuses::{Subject, Subjects},
+    },
     world::{grid::Map, island::is_in_the_sky},
 };
 
@@ -197,29 +201,61 @@ pub(super) fn update_mount(
 }
 
 pub(super) fn update_call(
-    player: Single<Option<&Calling>, With<LocalPlayer>>,
+    player: Single<(Option<&Calling>, Option<&Using>), With<LocalPlayer>>,
     mut bar: Single<&mut Node, With<CallBar>>,
     mut fill: Single<&mut Node, (With<CallFill>, Without<CallBar>)>,
     mut text: Single<&mut Text, With<CallText>>,
 ) {
-    set_display(&mut bar, player.is_some());
-    if let Some(calling) = *player {
-        fill.width = percent(calling.progress() * 100.0);
-        let name = calling.animal.def().name;
-        set_text(&mut text, format!("{name} in arrivo"));
-    }
+    let (progress, value) = match *player {
+        (Some(calling), _) => {
+            let name = calling.animal.def().name;
+            (calling.progress(), format!("{name} in arrivo"))
+        }
+        (_, Some(using)) => (using.progress(), "Resta fermo...".to_owned()),
+        _ => {
+            set_display(&mut bar, false);
+            return;
+        }
+    };
+    set_display(&mut bar, true);
+    fill.width = percent(progress * 100.0);
+    set_text(&mut text, value);
 }
+
+/// The dragon, or the boss of a dungeon, once it fights.
+type Fighting = (
+    Or<(With<Dragon>, With<Boss>)>,
+    Without<Shielded>,
+    Without<Dead>,
+);
 
 pub(super) fn update_dragon(
     state: Res<DragonState>,
-    fighting: Query<(), (With<Dragon>, Without<Shielded>, Without<Dead>)>,
+    fighting: Query<(), Fighting>,
+    subjects: Subjects,
+    kinds: Query<&ActorKind>,
+    dungeons: Query<(&Dungeon, Option<&Closing>)>,
     player: Single<&Position, With<LocalPlayer>>,
     mut bar: Single<&mut Visibility, With<DragonBar>>,
-    mut text: Single<&mut Text, With<DragonReturn>>,
+    mut name: Single<&mut Text, With<DragonName>>,
+    mut text: Single<&mut Text, (With<DragonReturn>, Without<DragonName>)>,
 ) {
     // The points of the battle are shown in the same place.
     let is_above = is_in_the_sky(player.0);
-    bar.set_if_neq(shown(!fighting.is_empty() && !is_above));
+    let is_fighting = !fighting.is_empty();
+    bar.set_if_neq(shown(is_fighting && !is_above));
+    let boss = subjects.entity(Subject::Boss);
+    if let Some(kind) = boss.and_then(|boss| kinds.get(boss).ok()) {
+        set_text(&mut name, kind.def().name.to_owned());
+    }
+    if let Some(slot) = Slot::at(player.0) {
+        let here = dungeons.iter().find(|(dungeon, _)| dungeon.slot == slot);
+        let news = here
+            .filter(|_| !is_fighting)
+            .map_or_else(String::new, |(dungeon, closing)| news_of(dungeon, closing));
+        set_text(&mut text, news);
+        return;
+    }
     let value = match state.phase {
         DragonPhase::Alive | DragonPhase::Dying => String::new(),
         _ if is_above => String::new(),
@@ -229,6 +265,20 @@ pub(super) fn update_dragon(
         }
     };
     set_text(&mut text, value);
+}
+
+/// What is left to do in a dungeon, for who is inside.
+fn news_of(dungeon: &Dungeon, closing: Option<&Closing>) -> String {
+    let boss = dungeon.slot.dungeon().def().boss.def().name;
+    match (closing, dungeon.left) {
+        (Some(closing), _) => {
+            let left = closing.0.max(0.0).ceil() as u32;
+            format!("Il dungeon si chiude tra {}:{:02}", left / 60, left % 60)
+        }
+        (None, 0) => format!("La strada è libera: {boss} ti aspetta"),
+        (None, 1) => format!("Un solo nemico prima di {boss}"),
+        (None, left) => format!("Nemici rimasti prima di {boss}: {left}"),
+    }
 }
 
 pub(super) fn update_zone(
@@ -241,7 +291,8 @@ pub(super) fn update_zone(
     let is_arrived = map.arena.contains(player.0);
     let is_above = is_in_the_sky(player.0);
     let is_safe = map.is_safe(player.0);
-    let display = if is_arrived || is_above {
+    let dungeon = Slot::at(player.0).map(Slot::dungeon);
+    let display = if is_arrived || is_above || dungeon.is_some() {
         Display::None
     } else {
         Display::Flex
@@ -255,7 +306,9 @@ pub(super) fn update_zone(
         "Segui il sentiero fino al drago"
     };
     set_text(&mut hint_text, advice.to_owned());
-    let name = if is_arrived {
+    let name = if let Some(dungeon) = dungeon {
+        dungeon.def().name
+    } else if is_arrived {
         "Tana di Vharok"
     } else if is_above {
         "Isola dei Venti"
@@ -270,8 +323,8 @@ pub(super) fn update_zone(
 /// What the player reads when crossing the border of the city. It is not a
 /// [`Notice`]: those come with the sound of a mistake.
 fn news_of_the_border(map: &Map, at: Vec2, was_safe: &mut Option<bool>) -> Option<&'static str> {
-    // Who goes to a battle does not walk out of the city.
-    if is_in_the_sky(at) {
+    // Who goes to a battle, or into a dungeon, does not walk out of the city.
+    if is_in_the_sky(at) || Slot::at(at).is_some() {
         return None;
     }
     let is_safe = map.is_safe(at);

@@ -341,7 +341,7 @@ pub const WEAPONS: [&str; 6] = [
 /// three tiers of a tool look the same: only the icon tells them apart.
 pub const TOOLS: [&str; 3] = ["Axe", "Mallet", "Pickaxe"];
 /// Names in the game of who [`crafter`] draws.
-pub const CRAFTERS: [&str; 2] = ["Crafter", "FreeCrafter"];
+pub const CRAFTERS: [&str; 3] = ["Crafter", "FreeCrafter", "DungeonGuide"];
 
 pub fn body(c: &mut Canvas, who: usize, index: usize) {
     let mut p = Pose::new(index);
@@ -369,10 +369,11 @@ pub fn weapon(c: &mut Canvas, row: usize, index: usize) {
 /// bottom right.
 pub fn crafter(c: &mut Canvas, who: usize, index: usize) {
     let p = Pose::new(49 + index);
-    if who == 1 {
-        return oreste(c, &p);
+    match who {
+        0 => bruna(c, &p),
+        1 => return oreste(c, &p),
+        _ => caronte(c, &p),
     }
-    bruna(c, &p);
     let (source, axis) = (c.image.clone(), 2 * c.anchor.0);
     for (x, y, pixel) in c.image.enumerate_pixels_mut() {
         *pixel = source
@@ -1689,6 +1690,42 @@ fn oreste(c: &mut Canvas, p: &Pose) {
         );
     });
     layer(c, |c| rolled_sleeve(c, &arms, 0, BLUE));
+    c.outline(INK);
+}
+
+/// Brings into the dungeons: a hooded skeleton in a long robe, who lifts a
+/// lantern to show the way.
+fn caronte(c: &mut Canvas, p: &Pose) {
+    let (x, y) = p.neck;
+    let rise = p.wind.max(0) / 2;
+    let ring = (x + 13, y - 6 - rise);
+    let arms = Pose {
+        hands: [p.hands[1], ring],
+        ..Pose::new(49 + p.f)
+    };
+    sleeve(c, &arms, 0);
+    legs(c, p, NIGHT[1], 2, LEATHER);
+    robe(c, p);
+    layer(c, |c| hood(c, p));
+    layer(c, |c| sleeve(c, &arms, 1));
+    layer(c, |c| {
+        c.stamp(
+            (ring.0 - 4, ring.1 + 1),
+            &[
+                "...11....",
+                "..0..1...",
+                ".0011100.",
+                "001222110",
+                ".0344430.",
+                ".0344530.",
+                ".0345530.",
+                ".0344430.",
+                "001111110",
+                ".0000000.",
+            ],
+            &[GOLD[0], GOLD[1], GOLD[2], FROST[0], FROST[1], FROST[2]],
+        );
+    });
     c.outline(INK);
 }
 

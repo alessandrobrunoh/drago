@@ -8,7 +8,7 @@ use bevy::{
     prelude::*,
 };
 
-use super::{atlas::Frame, atlas::Sheet, frames};
+use super::{atlas::Frame, atlas::Sheet, dungeons, frames};
 use crate::{
     config::MAP_SEED,
     world::{
@@ -401,6 +401,9 @@ const CITY: usize = 10;
 
 /// Row of [`frames::TILES`].
 fn material(map: &Map, at: IVec2, tile: Tile) -> usize {
+    if let Some(row) = dungeons::ground(at, tile.ground() == Ground::Path) {
+        return row;
+    }
     let zone = tile.zone() as usize;
     match tile.ground() {
         Ground::Wild => zone,
@@ -414,7 +417,7 @@ fn material(map: &Map, at: IVec2, tile: Tile) -> usize {
 /// Row of [`frames::FACES`] under a kind of ground.
 fn face(ground: usize) -> usize {
     match ground {
-        PAVED | CITY => 5,
+        PAVED | CITY.. => 5,
         9 => 4,
         zone => zone % 4,
     }

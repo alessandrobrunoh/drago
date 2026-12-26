@@ -126,9 +126,32 @@ impl Plugin for SpritesPlugin {
 /// Height of a character, to place what floats over its head.
 pub fn height(kind: ActorKind, is_riding: bool) -> f32 {
     match kind {
-        ActorKind::Dragon => 72.0,
+        _ if is_big(kind) => 72.0,
         _ if is_riding => 52.0,
         _ => 34.0,
+    }
+}
+
+/// Pixels from the middle of a character to its sides.
+pub fn half_width(kind: ActorKind, is_riding: bool) -> f32 {
+    match kind {
+        _ if is_big(kind) => 39.0,
+        _ if is_riding => 16.0,
+        _ => 8.0,
+    }
+}
+
+/// Whether it is as big as the dragon, and moves like it: a blow does not shake
+/// it.
+pub fn is_big(kind: ActorKind) -> bool {
+    frames::giant(kind).is_some()
+}
+
+fn sheet_of(kind: ActorKind) -> Sheet {
+    match kind {
+        ActorKind::Dragon => Sheet::Dragon,
+        _ if is_big(kind) => Sheet::Dungeons,
+        _ => Sheet::Characters,
     }
 }
 
@@ -143,16 +166,16 @@ pub struct Portrait {
 }
 
 pub fn portrait(kind: ActorKind) -> Portrait {
-    let (sheet, zoom, face) = match kind {
-        ActorKind::Dragon => (Sheet::Dragon, 1.5, 30.0),
-        ActorKind::Player => (Sheet::Characters, 3.0, 24.0),
-        ActorKind::Goblin => (Sheet::Characters, 3.0, 20.0),
-        ActorKind::Archer | ActorKind::Shaman => (Sheet::Characters, 3.0, 22.0),
+    let (zoom, face) = match kind {
+        ActorKind::Dragon => (1.5, 30.0),
+        ActorKind::Player => (3.0, 24.0),
+        ActorKind::Goblin => (3.0, 20.0),
+        ActorKind::Archer | ActorKind::Shaman => (3.0, 22.0),
     };
     // Standing, seen from the front.
     let frame = frame_of(kind, 0, 0);
     Portrait {
-        sheet,
+        sheet: sheet_of(kind),
         frame,
         zoom,
         middle: Vec2::new(frame.ax.into(), f32::from(frame.ay) - face),
@@ -182,6 +205,6 @@ fn view(sector: usize) -> (usize, bool) {
 fn frame_of(kind: ActorKind, view: usize, index: usize) -> &'static Frame {
     match frames::body(kind) {
         Some(strip) => &strip[view * VIEW + index],
-        None => &frames::DRAGON[view][index],
+        None => &frames::giant(kind).unwrap_or(&frames::DRAGON)[view][index],
     }
 }

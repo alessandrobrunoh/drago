@@ -8,8 +8,8 @@ use crate::{
     combat::{fight::InCombat, spells::SpellId},
     input::Notice,
     items::{
-        chest::{AtChest, Chest},
-        inventory::{Inventory, Place},
+        chest::{AtChest, Chests},
+        inventory::{Inventory, Item, Place},
     },
     online::LocalPlayer,
     render::atlas::{Atlas, Sheet, item_icon},
@@ -29,11 +29,17 @@ pub(super) fn paint_on_out(out: On<PointerOut>, mut slots: Query<&mut Background
     }
 }
 
+type Owner = (
+    &'static Inventory,
+    Option<&'static AtChest>,
+    Has<InCombat>,
+);
+
 /// Asks to move items. Whoever runs the rules has the last word.
 #[derive(SystemParam)]
 pub(super) struct Hands<'w, 's> {
-    player: Single<'w, 's, (&'static Inventory, Has<AtChest>, Has<InCombat>), With<LocalPlayer>>,
-    chest: Res<'w, Chest>,
+    player: Single<'w, 's, Owner, With<LocalPlayer>>,
+    chests: Chests<'w, 's>,
     window: ResMut<'w, InventoryWindow>,
     discarding: ResMut<'w, Discarding>,
     orders: MessageWriter<'w, PlayerCommand>,
@@ -41,6 +47,11 @@ pub(super) struct Hands<'w, 's> {
 }
 
 impl Hands<'_, '_> {
+    fn item(&self, place: Place) -> Option<Item> {
+        let (inventory, at_chest, _) = *self.player;
+        inventory.get(place, self.chests.open(at_chest))
+    }
+
     /// Whether an order can be given: in combat some are not possible.
     fn can_order(&mut self, order: PlayerCommand) -> bool {
         let (_, _, is_fighting) = *self.player;
@@ -62,12 +73,11 @@ impl Hands<'_, '_> {
     }
 
     fn ask_to_discard(&mut self, place: Place) {
-        let (inventory, ..) = *self.player;
         // What is in the chest belongs to everybody.
         if place.is_in_chest() {
             return;
         }
-        let Some(item) = inventory.get(place, &self.chest) else {
+        let Some(item) = self.item(place) else {
             return;
         };
         if self.can_order(PlayerCommand::Discard {
@@ -87,8 +97,9 @@ impl Hands<'_, '_> {
 
     /// Where it is not allowed, the item simply stays in its place.
     fn move_item(&mut self, from: Place, to: Place) {
-        let (inventory, is_at_chest, _) = *self.player;
-        if inventory.can_swap(from, to, is_at_chest.then_some(&*self.chest))
+        let (inventory, at_chest, _) = *self.player;
+        let chest = at_chest.map(|at| self.chests.open(Some(at)));
+        if inventory.can_swap(from, to, chest)
             && self.order(PlayerCommand::MoveItem { from, to })
         {
             self.window.selected = Some(to);
@@ -112,7 +123,7 @@ pub(super) fn click_slot(click: On<PointerClick>, slots: Query<&ItemSlot>, mut h
         return;
     };
     let (inventory, ..) = *hands.player;
-    let Some(item) = inventory.get(place, &hands.chest) else {
+    let Some(item) = hands.item(place) else {
         return;
     };
     match click.button {
@@ -135,13 +146,14 @@ pub(super) fn start_drag(
     mut commands: Commands,
     atlas: Res<Atlas>,
     slots: Query<&ItemSlot>,
-    inventory: Single<&Inventory, With<LocalPlayer>>,
-    chest: Res<Chest>,
+    player: Single<(&Inventory, Option<&AtChest>), With<LocalPlayer>>,
+    chests: Chests,
 ) {
+    let (inventory, at_chest) = *player;
     let Ok(slot) = slots.get(drag.event_target()) else {
         return;
     };
-    let Some(item) = inventory.get(slot.0, &chest) else {
+    let Some(item) = inventory.get(slot.0, chests.open(at_chest)) else {
         return;
     };
     if drag.button == PointerButton::Primary {
