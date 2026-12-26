@@ -35,7 +35,7 @@ use crate::{
     render::{
         Closeness, DrawSet, Drawn,
         atlas::Frame,
-        dungeons::picture,
+        dungeons::{Unseen, picture},
         frames, snapped,
         sprites::{half_width, height},
     },
@@ -225,7 +225,7 @@ fn is_safe(kind: &ActorKind, is_shielded: bool) -> bool {
 #[derive(SystemParam)]
 struct Targets<'w, 's> {
     map: Res<'w, Map>,
-    characters: Query<'w, 's, Clickable, Without<Dead>>,
+    characters: Query<'w, 's, Clickable, (Without<Dead>, Without<Unseen>)>,
     items: Query<'w, 's, (Entity, &'static Transform), With<GroundItem>>,
     deposits: Query<'w, 's, &'static Deposit>,
     fixtures: Query<'w, 's, (Entity, &'static Fixture, &'static Position)>,

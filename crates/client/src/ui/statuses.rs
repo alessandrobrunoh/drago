@@ -18,6 +18,7 @@ use crate::{
     render::{
         DrawSet,
         atlas::{Atlas, Frame, Sheet, status_icon},
+        dungeons::Unseen,
         frames,
     },
     selection::Selection,
@@ -40,7 +41,7 @@ pub(super) enum Subject {
 pub(super) struct Subjects<'w, 's> {
     me: Query<'w, 's, Entity, With<LocalPlayer>>,
     dragon: Query<'w, 's, Entity, With<Dragon>>,
-    bosses: Query<'w, 's, Entity, (With<Boss>, Without<Shielded>)>,
+    bosses: Query<'w, 's, Entity, (With<Boss>, Without<Shielded>, Without<Unseen>)>,
     selection: Res<'w, Selection>,
 }
 

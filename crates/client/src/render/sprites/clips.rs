@@ -101,6 +101,11 @@ pub(super) fn strike(body: Body, spell: SpellId) -> Strike {
         (Body::Rider, _) => attack(body, spell.def().look),
         (Body::Dragon, SpellId::FireBreath) => Strike::new(21..30, 5, 3),
         (Body::Dragon, SpellId::TailSweep) => Strike::new(30..38, 4, 1),
+        // The wings of the Moth: folded to dive, wide to blow, up and then down
+        // to put the fires out.
+        (Body::Dragon, SpellId::Swoop) => Strike::new(14..21, 3, 1),
+        (Body::Dragon, SpellId::WingDust | SpellId::Gale) => Strike::new(21..30, 5, 4),
+        (Body::Dragon, SpellId::SnuffingWings) => Strike::new(30..38, 4, 1),
         (Body::Dragon, _) => attack(body, spell.def().look),
         // The spear is pointed forward to breathe fire.
         (_, SpellId::FireBreath | SpellId::FireTongue) => Strike::new(21..27, 3, 2),

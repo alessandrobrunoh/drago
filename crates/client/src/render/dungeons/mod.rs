@@ -8,6 +8,8 @@ mod dead_dragon;
 mod lighthouse;
 mod masquerade;
 
+pub use lighthouse::Unseen;
+
 use bevy::{prelude::*, sprite::Anchor};
 
 use super::{
@@ -111,6 +113,7 @@ pub fn picture(fixture: Fixture) -> (Sheet, &'static Frame) {
         Fixture::Portal(slot) => (Sheet::Dungeons, &frames::PORTALS[row(slot, false)][0]),
         Fixture::Exit(slot) => (Sheet::Dungeons, &frames::PORTALS[row(slot, true)][0]),
         Fixture::Chest => (Sheet::Environment, &frames::CHEST[0][0]),
+        Fixture::Brazier { is_lit } => (Sheet::Dungeons, &frames::BRAZIERS[usize::from(is_lit)][0]),
     }
 }
 
@@ -124,6 +127,8 @@ fn sign(fixture: Fixture) -> [&'static str; 2] {
         Fixture::Portal(slot) => [slot.dungeon().def().name, "Clic per entrare"],
         Fixture::Exit(_) => ["Uscita", "Clic per tornare indietro"],
         Fixture::Chest => ["Cassa", "Si apre quando cade il boss"],
+        Fixture::Brazier { is_lit: false } => ["Braciere spento", "Clic per accenderlo"],
+        Fixture::Brazier { is_lit: true } => ["Braciere acceso", "Clic per spegnerlo"],
     }
 }
 
@@ -135,8 +140,16 @@ fn dress(
 ) {
     for (entity, &fixture, position) in &fixtures {
         let (sheet, frame) = picture(fixture);
-        let place = standing(&map, position.0);
         let mut entity = commands.entity(entity);
+        if matches!(fixture, Fixture::Brazier { .. }) {
+            // Its plinth is furniture, and has the shadow.
+            entity.insert((
+                atlas.sprite(sheet, frame),
+                lighthouse::on_plinth(&map, position.0),
+            ));
+            continue;
+        }
+        let place = standing(&map, position.0);
         entity
             .insert((atlas.sprite(sheet, frame), place))
             .with_child((
@@ -152,17 +165,19 @@ fn dress(
 fn turn_portals(
     time: Res<Time>,
     pointer: Res<Pointer>,
-    mut portals: Query<(Entity, &Fixture, &mut Sprite, &mut Anchor)>,
+    mut portals: Query<(Entity, &Fixture, &Position, &mut Sprite, &mut Anchor)>,
 ) {
-    let step = (time.elapsed_secs() / PORTAL_FRAME) as usize;
-    for (entity, fixture, mut sprite, mut anchor) in &mut portals {
-        let row = match *fixture {
-            Fixture::Portal(slot) => Some(row(slot, false)),
-            Fixture::Exit(slot) => Some(row(slot, true)),
+    for (entity, fixture, position, mut sprite, mut anchor) in &mut portals {
+        // The flames of two braziers never move together.
+        let phase = position.0.x.abs() as usize * 3;
+        let step = (time.elapsed_secs() / PORTAL_FRAME) as usize + phase;
+        let frames = match *fixture {
+            Fixture::Portal(slot) => Some(&frames::PORTALS[row(slot, false)]),
+            Fixture::Exit(slot) => Some(&frames::PORTALS[row(slot, true)]),
             Fixture::Chest => None,
+            Fixture::Brazier { is_lit } => Some(&frames::BRAZIERS[usize::from(is_lit)]),
         };
-        if let Some(row) = row {
-            let frames = &frames::PORTALS[row];
+        if let Some(frames) = frames {
             set_frame(&mut sprite, &mut anchor, &frames[step % frames.len()], false);
         }
         let light = if pointer.fixture == Some(entity) {
@@ -187,7 +202,8 @@ fn open_lids(
     }
 }
 
-/// Written again when the zoom changes, to stay sharp.
+/// Written again when the zoom changes, to stay sharp, and when somebody lights
+/// the brazier.
 fn write_signs(
     mut commands: Commands,
     atlas: Res<Atlas>,
@@ -195,19 +211,20 @@ fn write_signs(
     pointer: Res<Pointer>,
     fixtures: Query<(&Fixture, Option<&DungeonChest>)>,
     old: Query<Entity, With<Sign>>,
-    mut last: Local<Option<Entity>>,
+    mut last: Local<Option<(Entity, Fixture)>>,
 ) {
-    if *last == pointer.fixture && !zoom.is_changed() {
+    let under = pointer
+        .fixture
+        .and_then(|entity| Some((entity, fixtures.get(entity).ok()?)));
+    let now = under.map(|(entity, (fixture, _))| (entity, *fixture));
+    if *last == now && !zoom.is_changed() {
         return;
     }
-    *last = pointer.fixture;
+    *last = now;
     for sign in &old {
         commands.entity(sign).despawn();
     }
-    let Some(entity) = pointer.fixture else {
-        return;
-    };
-    let Ok((&fixture, chest)) = fixtures.get(entity) else {
+    let Some((entity, (&fixture, chest))) = under else {
         return;
     };
     let [name, mut hint] = sign(fixture);

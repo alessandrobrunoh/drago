@@ -3,7 +3,12 @@
 
 use bevy::prelude::*;
 
-use crate::{actors::ActorKind, combat::damage::Dead, render::DrawSet, state::AppState};
+use crate::{
+    actors::ActorKind,
+    combat::damage::Dead,
+    render::{DrawSet, dungeons::Unseen},
+    state::AppState,
+};
 
 /// Never the player of this screen.
 #[derive(Resource, Default, Debug)]
@@ -29,7 +34,7 @@ fn forget(mut selection: ResMut<Selection>) {
 /// Who falls or goes out of sight is not selected any more.
 fn drop_lost(
     mut selection: ResMut<Selection>,
-    standing: Query<(), (With<ActorKind>, Without<Dead>)>,
+    standing: Query<(), (With<ActorKind>, Without<Dead>, Without<Unseen>)>,
 ) {
     if selection.0.is_some_and(|entity| !standing.contains(entity)) {
         selection.0 = None;

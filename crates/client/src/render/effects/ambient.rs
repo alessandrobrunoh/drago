@@ -12,7 +12,7 @@ use crate::{
     online::LocalPlayer,
     render::{
         Drawn, Shake, frames, snapped,
-        sprites::{Footstep, is_big},
+        sprites::{Footstep, flies, is_big},
     },
     world::{
         grid::{Map, Zone},
@@ -33,7 +33,7 @@ pub(super) fn raise_dust(
     mut footsteps: MessageReader<Footstep>,
     mut shake: ResMut<Shake>,
 ) {
-    for step in footsteps.read() {
+    for step in footsteps.read().filter(|step| !flies(step.kind)) {
         let layer = stage.map.depth(step.at) - 0.02;
         let place = stage.map.to_screen(step.at);
         if is_big(step.kind) {
