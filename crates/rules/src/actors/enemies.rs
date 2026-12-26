@@ -17,6 +17,7 @@ use crate::{
         status::Statuses,
     },
     config::CAMP_RESPAWN,
+    dungeons::Boss,
     items::{
         drops::{GroundItem, loot},
         inventory::Item,
@@ -40,14 +41,28 @@ const PAUSE: f32 = 0.6;
 /// Seconds the body stays on the ground.
 const BODY_TIME: f32 = 0.9;
 
-/// Member of a camp.
+/// Thinks as a small enemy: chases who comes near its place, and goes back.
 #[derive(Component, Debug)]
 pub struct Minion {
-    pub camp: usize,
+    /// Its camp in the open world. Missing in the dungeons, where enemies stay
+    /// as long as the dungeon.
+    pub camp: Option<usize>,
     pub home: Vec2,
     pub is_returning: bool,
     repath: f32,
     pause: f32,
+}
+
+impl Minion {
+    pub fn new(camp: Option<usize>, home: Vec2) -> Self {
+        Self {
+            camp,
+            home,
+            is_returning: false,
+            repath: 0.0,
+            pause: 0.0,
+        }
+    }
 }
 
 /// Time since death, to remove the body after its animation.
@@ -86,7 +101,10 @@ pub(super) fn update_camps(
         for (index, camp) in here {
             if !change.active {
                 camps.alive.remove(&index);
-                for (entity, _) in minions.iter().filter(|(_, minion)| minion.camp == index) {
+                let members = minions
+                    .iter()
+                    .filter(|(_, minion)| minion.camp == Some(index));
+                for (entity, _) in members {
                     commands.entity(entity).despawn();
                 }
                 continue;
@@ -102,13 +120,7 @@ pub(super) fn update_camps(
                 let home = home(&map, camp.position, slot);
                 commands.spawn((
                     Actor::new(kind, home),
-                    Minion {
-                        camp: index,
-                        home,
-                        is_returning: false,
-                        repath: 0.0,
-                        pause: 0.0,
-                    },
+                    Minion::new(Some(index), home),
                     DespawnOnExit(AppState::Playing),
                 ));
             }
@@ -254,7 +266,8 @@ pub(super) fn remove_dead(
     mut commands: Commands,
     time: Res<Time>,
     mut deaths: MessageReader<Died>,
-    fallen: Query<(&Position, &Minion, &Faction)>,
+    // What a boss had is in its chest.
+    fallen: Query<(&Position, &Minion, &Faction), Without<Boss>>,
     mut bodies: Query<(Entity, &mut Corpse)>,
     mut camps: ResMut<CampStates>,
     mut rng: ResMut<Rng>,
@@ -264,11 +277,13 @@ pub(super) fn remove_dead(
             continue;
         };
         commands.entity(death.0).insert(Corpse::default());
-        if let Some(alive) = camps.alive.get_mut(&minion.camp) {
+        if let Some(camp) = minion.camp
+            && let Some(alive) = camps.alive.get_mut(&camp)
+        {
             *alive = alive.saturating_sub(1);
             if *alive == 0 {
                 let end = time.elapsed_secs_f64() + f64::from(CAMP_RESPAWN);
-                camps.empty_until.insert(minion.camp, end);
+                camps.empty_until.insert(camp, end);
             }
         }
         for id in loot(&mut rng).into_iter().flatten() {

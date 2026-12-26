@@ -10,7 +10,7 @@ mod tests;
 pub mod towers;
 
 pub(crate) use news::{hear_battle, tell_battle, tell_lobby, tell_standings};
-pub(crate) use people::{choose_team, get_ready, join, leave};
+pub(crate) use people::{choose_team, get_ready, halt, join, leave};
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};

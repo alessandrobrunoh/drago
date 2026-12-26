@@ -19,6 +19,7 @@ use crate::{
         status::Statuses,
     },
     config::TEAM_SIZE,
+    dungeons::{Arriving, Inside, Using},
     gathering::Gathering,
     items::{chest::AtChest, crafting::AtCrafter},
     mounts::{Calling, Riding, Wounds},
@@ -38,6 +39,11 @@ pub(crate) fn join(world: &mut World, player: Entity) {
             player,
             "Finisci il combattimento per entrare in coda",
         );
+        return;
+    }
+    // It would be a way out for who is lost in there.
+    if world.get::<Inside>(player).is_some() {
+        tell(world, player, "Esci dal dungeon per entrare in coda");
         return;
     }
     let party = world.get::<Party>(player).copied();
@@ -109,7 +115,7 @@ pub(crate) fn leave(world: &mut World, player: Entity) {
 }
 
 /// Stops whatever a player was doing, spells included.
-fn halt(world: &mut World, player: Entity) {
+pub(crate) fn halt(world: &mut World, player: Entity) {
     // Some spells follow who cast them, or who they were aimed at.
     let pending: Vec<Entity> = world
         .query::<(Entity, &ActiveSpell)>()
@@ -123,7 +129,7 @@ fn halt(world: &mut World, player: Entity) {
     world
         .entity_mut(player)
         .remove::<(Casting, Channeling, Standing, Shove, Calling)>()
-        .remove::<(AtChest, AtCrafter, Gathering)>()
+        .remove::<(AtChest, AtCrafter, Gathering, Using, Arriving)>()
         .insert((
             Mover::default(),
             Order::None,

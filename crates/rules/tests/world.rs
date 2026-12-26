@@ -9,6 +9,7 @@ use drago_rules::{
         BASE_RADIUS, CHUNK_SIZE, CITY_RADIUS, MAP_SEED, MAP_SIZE, PATH_RADIUS, REACH, TOWER_RADIUS,
         WORLD_SIZE,
     },
+    dungeons::Slot,
     items::catalog::Source,
     world::{
         city::City,
@@ -215,7 +216,10 @@ fn the_tower_in_the_middle_is_captured_only_from_above() {
 fn ruins_leave_the_whole_island_open() {
     let is_sky = |at: &IVec2| is_in_the_sky(tile_center(*at));
     let tiles = reachable(ISLAND.bases[0], |_| true);
-    let walls = square(MAP_SIZE).filter(|at| MAP.tile(*at).unwrap().is_wall());
+    // The dungeons have walls too.
+    let walls = square(MAP_SIZE)
+        .filter(is_sky)
+        .filter(|at| MAP.tile(*at).unwrap().is_wall());
     assert!((40..120).contains(&walls.count()));
     let closed = square(MAP_SIZE)
         .filter(is_sky)
@@ -237,7 +241,8 @@ fn island_and_open_world_are_apart() {
     for at in square(MAP_SIZE) {
         let is_world = at.max_element() < WORLD_SIZE as i32;
         let is_void = MAP.tile(at).unwrap().is_void();
-        if !is_in_the_sky(tile_center(at)) {
+        let is_dungeon = Slot::at(tile_center(at)).is_some();
+        if !is_in_the_sky(tile_center(at)) && !is_dungeon {
             assert_eq!(is_void, !is_world, "{at}");
         }
     }

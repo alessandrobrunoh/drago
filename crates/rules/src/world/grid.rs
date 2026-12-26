@@ -9,6 +9,7 @@ use super::{
 use crate::{
     actors::ActorKind,
     config::{CHUNK_SIZE, MAP_SIZE},
+    dungeons::slots,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -266,6 +267,8 @@ pub struct Map {
     pub start: Vec2,
     pub arena: Arena,
     pub camps: Vec<Camp>,
+    /// Where the portals of the dungeons can appear. None in most tests.
+    pub portals: Vec<Vec2>,
     /// Around the start. Missing in most tests, where people fight right there.
     pub city: Option<City>,
 }
@@ -278,15 +281,17 @@ impl Map {
             start,
             arena,
             camps: Vec::new(),
+            portals: Vec::new(),
             city: None,
         }
     }
 
-    /// An open world without scenery, enemies or city, for tests. The island is
-    /// there.
+    /// An open world without scenery, enemies or city, for tests. The island and
+    /// the dungeons are there.
     pub fn open(start: Vec2, arena: Arena) -> Self {
         let mut map = Self::new(start, arena);
         island::build(&mut map, 0);
+        slots::build(&mut map);
         map.round_edges();
         map
     }
@@ -296,6 +301,7 @@ impl Map {
         let mut map = Self::new(start, arena);
         city::build(&mut map);
         island::build(&mut map, 0);
+        slots::build(&mut map);
         map.round_edges();
         map
     }

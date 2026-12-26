@@ -14,6 +14,7 @@ use drago_rules::{
         damage::{Dead, Health},
         fight::InCombat,
     },
+    dungeons::{Inside, Using},
     gathering::Gathering,
     items::{chest::AtChest, crafting::AtCrafter, inventory::Inventory},
     mounts::Calling,
@@ -26,9 +27,9 @@ use crate::{
     door::{Door, TICKET_LIFE},
 };
 
-/// Closing the game in the middle of a fight is not a way to escape: the
-/// character stays in the world this long. In a battle it is also the time to
-/// come back.
+/// Closing the game in the middle of a fight, or anywhere in a dungeon, is not a
+/// way to escape: the character stays in the world this long. In a battle it is
+/// also the time to come back.
 const LINGER: Duration = Duration::from_secs(20);
 
 /// What remains of a character when nobody plays it.
@@ -47,6 +48,10 @@ pub struct Character {
 #[derive(Message)]
 pub struct Left(pub Character);
 
+/// What says that a player is not really where it stands: in a battle, or in a
+/// dungeon.
+pub type Away<'a> = (Option<&'a ReturnPoint>, Option<&'a Inside>);
+
 impl Character {
     /// What to keep of a player in the world.
     pub fn of(
@@ -54,13 +59,17 @@ impl Character {
         position: &Position,
         health: &Health,
         inventory: &Inventory,
-        home: Option<&ReturnPoint>,
+        (battle, dungeon): Away,
     ) -> Self {
         let is_alive = health.current > 0.0;
-        let (position, health) = match home {
+        let (position, health) = match battle {
             // A battle leaves no trace, whatever happened in it.
             Some(home) => (Some(home.0), None),
-            None if is_alive => (Some(position.0), Some(health.current)),
+            None if is_alive => {
+                // The copy of a dungeon may be gone at the next visit.
+                let place = dungeon.map_or(position.0, |inside| inside.way_back);
+                (Some(place), Some(health.current))
+            }
             // The dead come back at the starting point, even after a restart.
             None => (None, None),
         };
@@ -152,7 +161,7 @@ fn set_aside(commands: &mut Commands, player: Entity, time: Duration) {
             Order::None,
             Queue::default(),
         ))
-        .remove::<(AtChest, AtCrafter, Calling, Gathering)>();
+        .remove::<(AtChest, AtCrafter, Calling, Gathering, Using)>();
 }
 
 pub(crate) fn welcome(
@@ -185,16 +194,23 @@ pub(crate) fn welcome(
 pub(crate) fn notice_lost(
     mut commands: Commands,
     clients: Query<(), With<ConnectedClient>>,
-    players: Query<(Entity, &Player, &Controller, Has<InCombat>, Has<Team>)>,
+    players: Query<(
+        Entity,
+        &Player,
+        &Controller,
+        Has<InCombat>,
+        Has<Team>,
+        Has<Inside>,
+    )>,
 ) {
-    for (entity, player, controller, is_fighting, is_in_battle) in &players {
+    for (entity, player, controller, is_fighting, is_in_battle, is_in_dungeon) in &players {
         let Some(ClientId::Client(client)) = controller.0 else {
             continue;
         };
         if clients.contains(client) {
             continue;
         }
-        let left = if is_fighting || is_in_battle {
+        let left = if is_fighting || is_in_battle || is_in_dungeon {
             LINGER
         } else {
             Duration::ZERO
@@ -213,7 +229,7 @@ type Departing<'w, 's> = Query<
         &'static Position,
         &'static Health,
         &'static Inventory,
-        Option<&'static ReturnPoint>,
+        Away<'static>,
         &'static mut Leaving,
     ),
     Without<Dead>,
@@ -226,11 +242,11 @@ pub(crate) fn leave(
     mut players: Departing,
     mut left: MessageWriter<Left>,
 ) {
-    for (entity, player, position, health, inventory, home, mut leaving) in &mut players {
+    for (entity, player, position, health, inventory, away, mut leaving) in &mut players {
         leaving.0 = leaving.0.saturating_sub(time.delta());
         if leaving.0.is_zero() {
             info!("{} esce", player.name);
-            let character = Character::of(player, position, health, inventory, home);
+            let character = Character::of(player, position, health, inventory, away);
             left.write(Left(character));
             commands.entity(entity).despawn();
         }

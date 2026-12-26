@@ -19,9 +19,10 @@ use crate::{
         shove::Shove,
     },
     config::CAST_BUFFER,
+    dungeons::{Arriving, Using, doors::explore},
     gathering::Gathering,
     items::{
-        chest::{AtChest, Chest},
+        chest::{AtChest, Chest, DungeonChest},
         crafting::{AtCrafter, craft},
         inventory::{Inventory, Signature},
     },
@@ -52,8 +53,8 @@ type Commanded<'w, 's> = Query<
             Option<&'static Channeling>,
             Option<&'static Shove>,
         ),
-        (Has<AtChest>, Option<&'static AtCrafter>),
-        Has<Dead>,
+        (Option<&'static AtChest>, Option<&'static AtCrafter>),
+        (Has<Dead>, Option<&'static Arriving>),
         Has<InCombat>,
         Has<Riding>,
         Has<Calling>,
@@ -69,6 +70,7 @@ pub(crate) fn handle_commands(
     mut players: Commanded,
     spells: Query<(Entity, &ActiveSpell)>,
     mut chest: ResMut<Chest>,
+    mut dungeon_chests: Query<(&Position, &mut DungeonChest)>,
 ) {
     if inbox.is_empty() {
         return;
@@ -117,8 +119,8 @@ pub(crate) fn handle_commands(
             cooldowns,
             mana,
             (casting, channel, shove),
-            (is_at_chest, at_crafter),
-            is_dead,
+            (at_chest, at_crafter),
+            (is_dead, arriving),
             is_fighting,
             is_riding,
             is_calling,
@@ -126,6 +128,10 @@ pub(crate) fn handle_commands(
         else {
             continue;
         };
+        // Behind the loading screen nobody sees where they click.
+        if arriving.is_some_and(Arriving::is_loading) {
+            continue;
+        }
         let casting = casting.filter(|_| !cancelled.contains(&entity));
         let channel = channel.filter(|_| !cancelled.contains(&entity));
         let still = casting.is_some_and(|cast| cast.spell.def().walk() == Walk::Still)
@@ -135,9 +141,29 @@ pub(crate) fn handle_commands(
             message if is_fighting && message.changes_equipment() => {}
             PlayerCommand::MoveItem { from, to } => {
                 let uses_chest = [from, to].iter().any(|place| place.is_in_chest());
-                if inventory.can_swap(from, to, is_at_chest.then_some(&*chest)) {
-                    inventory.swap(from, to, uses_chest.then_some(&mut *chest));
+                if !uses_chest {
+                    if inventory.can_swap(from, to, None) {
+                        inventory.swap(from, to, None);
+                    }
+                    continue;
                 }
+                let Some(at) = at_chest else {
+                    continue;
+                };
+                // A chest that did not change is not sent again.
+                let mut other = dungeon_chests
+                    .iter_mut()
+                    .find(|(place, _)| place.0 == at.0)
+                    .map(|(_, chest)| chest);
+                let seen = other.as_deref().map_or(&*chest, |chest| &chest.0);
+                if !inventory.can_swap(from, to, Some(seen)) {
+                    continue;
+                }
+                let chest = match &mut other {
+                    Some(chest) => &mut chest.0,
+                    None => &mut *chest,
+                };
+                inventory.swap(from, to, Some(chest));
             }
             PlayerCommand::ChooseSpell { place, spell } => inventory.choose_spell(place, spell),
             PlayerCommand::CloseChest => {
@@ -208,13 +234,17 @@ pub(crate) fn handle_commands(
             PlayerCommand::Stop => {
                 cancel(&mut commands, entity, channel, shove, &spells);
                 cancelled.insert(entity);
-                commands.entity(entity).remove::<Gathering>();
+                commands.entity(entity).remove::<(Gathering, Using)>();
                 *queue = Queue::default();
                 order.set_if_neq(Order::None);
                 mover.stop();
             }
             PlayerCommand::OpenChest => {
                 order.set_if_neq(Order::OpenChest);
+            }
+            PlayerCommand::Use(fixture) => {
+                queue.walk = None;
+                order.set_if_neq(Order::Use(fixture));
             }
             PlayerCommand::PickUp(item) => {
                 order.set_if_neq(Order::PickUp(item));
@@ -230,6 +260,11 @@ pub(crate) fn handle_commands(
                     && let Ok(after) = craft(&inventory, item, *crafter, signature)
                 {
                     *inventory = after;
+                }
+            }
+            PlayerCommand::Explore(dungeon) => {
+                if at_crafter.is_some_and(|at| at.0.def().opens_dungeons) {
+                    commands.queue(move |world: &mut World| explore(world, entity, dungeon));
                 }
             }
             PlayerCommand::Gather(at) => {

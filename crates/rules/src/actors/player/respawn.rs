@@ -17,6 +17,7 @@ use crate::{
         status::Statuses,
     },
     config::{BATTLE_RESPAWN, PLAYER_RESPAWN},
+    dungeons::Inside,
     mounts,
     world::grid::Map,
 };
@@ -81,7 +82,10 @@ pub(crate) fn respawn(mut commands: Commands, time: Res<Time>, map: Res<Map>, mu
             mana.current = mana.max;
             statuses.clear();
             cooldowns.clear();
-            commands.entity(entity).remove::<(Dead, Respawning)>();
+            // Who dies in a dungeon comes back out of it.
+            commands
+                .entity(entity)
+                .remove::<(Dead, Respawning, Inside)>();
         }
     }
 }

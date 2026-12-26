@@ -137,3 +137,26 @@ pub const NEAR_CITY: f32 = 40.0;
 pub const GATHER_TIMES: [f32; 3] = [2.0, 4.0, 6.0];
 /// Share of that time that the right tool leaves, by tier of the tool.
 pub const TOOL_FACTORS: [f32; 3] = [0.6, 0.4, 0.25];
+
+/// Seconds to stand still at a portal before going through.
+pub const PORTAL_TIME: f32 = 3.0;
+/// Seconds of the loading screen after a portal. Who plays gives no orders.
+pub const LOADING_TIME: f32 = 1.5;
+/// Seconds after the loading during which nobody can hurt who arrived.
+pub const SHELTER_TIME: f32 = 3.0;
+/// Tiles between two portals in the open world, at least.
+pub const PORTAL_SPACING: f32 = 60.0;
+/// A portal does not appear closer than this to a player.
+pub const PORTAL_DISTANCE: f32 = 20.0;
+/// Seconds between the end of a dungeon and its next portal, somewhere else.
+pub const PORTAL_REST: f32 = 60.0;
+/// Seconds after the death of the boss when the portal goes away, and when who
+/// is still inside is taken out.
+pub const PORTAL_FADE: f32 = 60.0;
+pub const DUNGEON_END: f32 = 5.0 * 60.0;
+/// Seconds without anybody inside after which a dungeon already entered closes.
+pub const DUNGEON_ABANDONED: f32 = 30.0 * 60.0;
+/// Pieces of a material of the last tier in the chest of a dungeon.
+pub const DUNGEON_PIECES: u8 = 10;
+/// Chance that the chest of a dungeon also holds a frost wolf.
+pub const DUNGEON_WOLF: f32 = 0.1;

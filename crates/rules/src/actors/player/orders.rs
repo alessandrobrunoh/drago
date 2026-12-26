@@ -12,6 +12,7 @@ use crate::{
         definition::Side,
     },
     config::REACH,
+    dungeons::{Fixture, Using},
     gathering::{Deposit, Gathering, pieces_left},
     items::{
         chest::{AtChest, Chest},
@@ -53,6 +54,7 @@ pub(crate) fn follow_orders(
     mut players: Ordered,
     characters: Query<(Allegiance, &Position, &Body), Without<Dead>>,
     items: Query<(&Position, &GroundItem)>,
+    fixtures: Query<(&Position, &Fixture)>,
     deposits: Query<&Deposit>,
     mut requests: MessageWriter<CastRequest>,
 ) {
@@ -96,6 +98,10 @@ pub(crate) fn follow_orders(
                 // Without a way to strike, as on a horse, the enemy is just followed.
                 .map(|(_, target, body)| (target.0, arms.0.map_or(REACH, |a| a.range) + body.0)),
             Order::OpenChest => Some((map.arena.chest, REACH)),
+            Order::Use(fixture) => fixtures
+                .get(fixture)
+                .ok()
+                .map(|(target, _)| (target.0, REACH)),
             Order::PickUp(item) => items
                 .get(item)
                 .ok()
@@ -160,7 +166,21 @@ pub(crate) fn follow_orders(
             }
             Order::OpenChest => {
                 if chest.is_unlocked {
-                    commands.entity(entity).insert(AtChest);
+                    commands.entity(entity).insert(AtChest(target));
+                }
+                Order::None
+            }
+            Order::Use(what) => {
+                // Nobody rides into a dungeon.
+                if let Some(riding) = riding {
+                    let place = (*position, *facing);
+                    get_off(&mut commands, entity, riding, &mut wounds, place);
+                }
+                if let Ok((_, fixture)) = fixtures.get(what) {
+                    facing.0 = (target - position.0).normalize_or(facing.0);
+                    commands
+                        .entity(entity)
+                        .insert(Using::new(what, *fixture, target));
                 }
                 Order::None
             }

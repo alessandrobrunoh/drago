@@ -23,6 +23,7 @@ use crate::{
         spells::SpellId,
     },
     config::MAP_SIZE,
+    dungeons::DungeonId,
     items::{
         catalog::{ItemId, NpcId},
         inventory::{Held, Inventory, Place},
@@ -59,6 +60,8 @@ pub enum PlayerCommand {
     Stop,
     OpenChest,
     CloseChest,
+    /// Walks to a portal, or to something of a dungeon, and uses it.
+    Use(#[entities] Entity),
     PickUp(#[entities] Entity),
     MoveItem {
         from: Place,
@@ -77,6 +80,8 @@ pub enum PlayerCommand {
     CloseCrafter,
     /// Asks the crafter of the open window for an item, of this very tier.
     Craft(ItemId),
+    /// Asks the guide of the open window for a dungeon.
+    Explore(DungeonId),
     /// Walks to a tree or a rock and gathers from it.
     Gather(IVec2),
     /// Destroys the item in a place, if it is still this one.
@@ -116,6 +121,8 @@ pub enum Order {
     },
     Attack(#[entities] Entity),
     OpenChest,
+    /// See [`crate::dungeons::Fixture`].
+    Use(#[entities] Entity),
     PickUp(#[entities] Entity),
     Talk(NpcId),
     /// The tile of a tree or of a rock.

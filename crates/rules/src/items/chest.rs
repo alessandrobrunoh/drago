@@ -1,16 +1,21 @@
-//! The dragon's chest: closed while the dragon lives, refilled at every
-//! victory. Its content is the same for everybody: who comes first, takes.
+//! The dragon's chest, closed while the dragon lives and refilled at every
+//! victory, and those of the dungeons. Their content is the same for everybody:
+//! who comes first, takes.
 
-use bevy::prelude::*;
+use bevy::{ecs::system::SystemParam, prelude::*};
+use drago_content::items::TIERS;
 use serde::{Deserialize, Serialize};
 
-use super::{catalog::ItemId, inventory::Item};
+use super::{
+    catalog::{ItemId, Source},
+    inventory::Item,
+};
 use crate::{
     actors::{
         Position,
         dragon::{DragonPhase, DragonState},
     },
-    config::{CHEST_SLOTS, CUB_CHANCE, SCALES, WALK_AWAY},
+    config::{CHEST_SLOTS, CUB_CHANCE, DUNGEON_PIECES, DUNGEON_WOLF, SCALES, WALK_AWAY},
     world::{grid::Map, random::Rng},
 };
 
@@ -20,10 +25,32 @@ pub struct Chest {
     pub is_unlocked: bool,
 }
 
-/// The player is looking into the chest. It stays usable even if the dragon
-/// comes back, until the player closes it or walks away.
-#[derive(Component, Clone, Copy, Debug, Default, Serialize, Deserialize)]
-pub struct AtChest;
+/// The chest of a dungeon: the dragon's is the resource.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DungeonChest(pub Chest);
+
+/// The player is looking into the chest in this place. It stays usable even if
+/// the dragon comes back, until the player closes it or walks away.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct AtChest(pub Vec2);
+
+/// Every chest that there is around here.
+#[derive(SystemParam)]
+pub struct Chests<'w, 's> {
+    dragon: Res<'w, Chest>,
+    dungeons: Query<'w, 's, (&'static Position, &'static DungeonChest)>,
+}
+
+impl Chests<'_, '_> {
+    /// The chest that a player has in front, or else the dragon's.
+    pub fn open(&self, at: Option<&AtChest>) -> &Chest {
+        at.and_then(|at| {
+            let mut chests = self.dungeons.iter();
+            chests.find(|(position, _)| position.0 == at.0)
+        })
+        .map_or(&*self.dragon, |(_, chest)| &chest.0)
+    }
+}
 
 impl Chest {
     /// The scales for a Dragon Spear, two random pieces and, rarely, a cub of
@@ -36,6 +63,20 @@ impl Chest {
         }
         if rng.unit() < CUB_CHANCE {
             self.items[3] = Some(Item::new(ItemId::VharokCub));
+        }
+    }
+
+    /// Two random pieces of the second tier, a material of the last one and,
+    /// rarely, a frost wolf.
+    pub fn fill_for_a_dungeon(&mut self, rng: &mut Rng) {
+        self.items = [None; CHEST_SLOTS];
+        for slot in &mut self.items[..2] {
+            *slot = rng.pick(&ItemId::PIECES).tiers().nth(1).map(Item::new);
+        }
+        let source = rng.pick(&Source::ALL);
+        self.items[2] = ItemId::material(source, TIERS).map(|id| Item::stack(id, DUNGEON_PIECES));
+        if rng.unit() < DUNGEON_WOLF {
+            self.items[3] = Some(Item::new(ItemId::FrostWolf));
         }
     }
 }
@@ -63,10 +104,12 @@ pub(super) fn follow_dragon(
 pub(super) fn close_when_far(
     mut commands: Commands,
     map: Res<Map>,
-    players: Query<(Entity, &Position), With<AtChest>>,
+    chests: Query<&Position, With<DungeonChest>>,
+    players: Query<(Entity, &Position, &AtChest)>,
 ) {
-    for (entity, position) in &players {
-        if position.0.distance(map.arena.chest) > WALK_AWAY {
+    for (entity, position, chest) in &players {
+        let is_there = chest.0 == map.arena.chest || chests.iter().any(|at| at.0 == chest.0);
+        if !is_there || position.0.distance(chest.0) > WALK_AWAY {
             commands.entity(entity).remove::<AtChest>();
         }
     }

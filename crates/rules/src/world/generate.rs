@@ -1,5 +1,6 @@
 //! Builds the map from a seed: zones, trail, dragon arena, scenery, mountains
-//! and camps of the open world, then the city and the island of the battles.
+//! and camps of the open world, then the city, the island of the battles and the
+//! dungeons with the places for their portals.
 
 use std::f32::consts::PI;
 
@@ -7,11 +8,13 @@ use bevy::prelude::*;
 
 use super::{
     city,
-    grid::{Arena, Camp, Ground, Map, Prop, Zone, tile_center},
+    grid::{Arena, Camp, Ground, Map, Prop, Zone, tile_center, tile_of},
+    heights::square,
     island, mountains,
+    pathfinding::can_step,
     random::{Rng, cell, layered_noise, noise},
 };
-use crate::{actors::ActorKind, config::WORLD_SIZE};
+use crate::{actors::ActorKind, config::WORLD_SIZE, dungeons::slots};
 
 const SIZE: f32 = WORLD_SIZE as f32;
 const START: Vec2 = Vec2::new(28.5, SIZE / 2.0);
@@ -29,6 +32,12 @@ const EXIT_ANGLES: [f32; 2] = [PI, -0.75];
 pub(super) const TRAIL_WIDTH: f32 = 1.9;
 const TRAIL_BENDS: f32 = 150.0;
 const CAMP_SPACING: i32 = 24;
+/// Side of the squares that have a place for a portal each, and tiles between
+/// the place and the start, the dragon or a camp.
+const PORTAL_CELL: i32 = 44;
+const FROM_START: f32 = 45.0;
+const FROM_ARENA: f32 = 32.0;
+const FROM_CAMP: f32 = 11.0;
 
 pub fn generate(seed: u64) -> Map {
     let exit = |angle: f32| ARENA_CENTER + Vec2::from_angle(angle) * (ARENA_RADIUS + WALL / 2.0);
@@ -47,6 +56,8 @@ pub fn generate(seed: u64) -> Map {
     place_camps(&mut map, seed);
     city::build(&mut map);
     island::build(&mut map, seed);
+    slots::build(&mut map);
+    place_portals(&mut map, seed);
     map.round_edges();
     map
 }
@@ -279,6 +290,73 @@ fn place_camps(map: &mut Map, seed: u64) {
             map.camps.push(Camp { position, members });
         }
     }
+}
+
+/// Places where a portal can appear: flat and free ground, that people can reach
+/// and where no camp sees who waits.
+fn place_portals(map: &mut Map, seed: u64) {
+    const ATTEMPTS: usize = 12;
+    let mut rng = Rng::new(seed ^ 0xD0);
+    let reached = reachable(map);
+    let cells = WORLD_SIZE as i32 / PORTAL_CELL;
+    let mut portals = Vec::new();
+    for cy in 0..cells {
+        for cx in 0..cells {
+            let corner = IVec2::new(cx, cy) * PORTAL_CELL;
+            let spot = (0..ATTEMPTS)
+                .map(|_| {
+                    let mut inside = || rng.below(PORTAL_CELL as usize) as i32;
+                    corner + IVec2::new(inside(), inside())
+                })
+                .find(|at| {
+                    let place = tile_center(*at);
+                    let is_quiet = place.distance(map.start) >= FROM_START
+                        && place.distance(map.arena.center) >= FROM_ARENA
+                        && map
+                            .camps
+                            .iter()
+                            .all(|camp| camp.position.distance(place) >= FROM_CAMP);
+                    is_quiet && square(1).all(|offset| is_free(map, &reached, at + offset))
+                });
+            portals.extend(spot.map(tile_center));
+        }
+    }
+    map.portals = portals;
+}
+
+/// Wild ground without anything on it, where one gets from the start.
+fn is_free(map: &Map, reached: &[bool], at: IVec2) -> bool {
+    map.tile(at).is_some_and(|tile| {
+        !tile.is_blocked()
+            && tile.prop().is_none_or(|prop| !prop.is_tall())
+            && !tile.is_uneven()
+            && tile.ground() == Ground::Wild
+    }) && index(at).is_some_and(|index| reached[index])
+}
+
+/// Tiles of the open world where one can walk from the start, row by row.
+fn reachable(map: &Map) -> Vec<bool> {
+    let mut reached = vec![false; WORLD_SIZE * WORLD_SIZE];
+    let mut open = vec![tile_of(map.start)];
+    while let Some(at) = open.pop() {
+        for step in [IVec2::X, IVec2::Y, IVec2::NEG_X, IVec2::NEG_Y] {
+            let next = at + step;
+            let Some(index) = index(next).filter(|index| !reached[*index]) else {
+                continue;
+            };
+            if can_step(map, at, next) {
+                reached[index] = true;
+                open.push(next);
+            }
+        }
+    }
+    reached
+}
+
+fn index(at: IVec2) -> Option<usize> {
+    let side = 0..WORLD_SIZE as i32;
+    (side.contains(&at.x) && side.contains(&at.y))
+        .then(|| at.y as usize * WORLD_SIZE + at.x as usize)
 }
 
 /// Camps grow from one or two enemies near the start to four near the arena.

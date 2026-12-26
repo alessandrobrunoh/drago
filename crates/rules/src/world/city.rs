@@ -18,6 +18,7 @@ use crate::{
     battle::{Queued, Team},
     combat::damage::Shielded,
     config::CITY_RADIUS,
+    dungeons::Arriving,
     items::catalog::{NpcId, Source},
 };
 
@@ -58,9 +59,10 @@ impl Building {
 
 /// Where each crafter stands, from the center. Whoever removes one changes
 /// `net::PROTOCOL` too.
-const CRAFTERS: [(NpcId, IVec2); 2] = [
+const CRAFTERS: [(NpcId, IVec2); 3] = [
     (NpcId::FreeCrafter, IVec2::new(-6, 0)),
     (NpcId::Crafter, IVec2::new(0, -6)),
+    (NpcId::DungeonGuide, IVec2::new(5, -5)),
 ];
 const BUILDINGS: [(BuildingKind, IVec2); 4] = [
     (BuildingKind::FreeShop, IVec2::new(-9, 0)),
@@ -131,9 +133,14 @@ fn is_in_front_of_a_gate(offset: Vec2, half_width: f32) -> bool {
         .any(|way| offset.dot(*way) > 0.0 && offset.perp_dot(*way).abs() < half_width)
 }
 
-/// Players that the city looks after. In a battle the bases do, and before it
-/// the room does.
-type Citizen = (With<Player>, Without<Team>, Without<Queued>);
+/// Players that the city looks after. In a battle the bases do, before it the
+/// room does, and after a portal there are some seconds of peace.
+type Citizen = (
+    With<Player>,
+    Without<Team>,
+    Without<Queued>,
+    Without<Arriving>,
+);
 
 /// The city protects who is inside.
 pub(super) fn guard_city(

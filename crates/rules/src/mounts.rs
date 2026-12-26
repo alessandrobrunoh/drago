@@ -27,6 +27,7 @@ use crate::{
         status::Statuses,
     },
     config::{MOUNT_RANGE, REMOUNT_TIME},
+    dungeons::Slot,
     items::{
         catalog::{ItemId, MountDef},
         inventory::{Inventory, apply_equipment},
@@ -225,6 +226,8 @@ fn obey(
             && !is_casting
             && !is_channeling
             && !statuses.is_stunned()
+            // Dungeons are for who walks.
+            && Slot::at(position.0).is_none()
         {
             mover.stop();
             order.set_if_neq(Order::None);
@@ -368,6 +371,7 @@ impl PlayerCommand {
                 | Self::PickUp(_)
                 | Self::Talk(_)
                 | Self::Gather(_)
+                | Self::Use(_)
         )
     }
 }

@@ -7,6 +7,7 @@ use super::{catalog::ItemId, inventory::Item};
 use crate::{
     actors::Position,
     config::{DROP_CHANCE, WOLF_CHANCE},
+    dungeons::Slot,
     world::{
         chunks::{ActiveChunks, ChunkChanged},
         random::Rng,
@@ -25,7 +26,8 @@ pub fn loot(rng: &mut Rng) -> [Option<ItemId>; 2] {
     [plate, wolf]
 }
 
-/// Items vanish together with their part of the map.
+/// Items vanish together with their part of the map. Those in a dungeon stay
+/// until it closes.
 pub(super) fn remove_far_items(
     mut commands: Commands,
     mut changes: MessageReader<ChunkChanged>,
@@ -34,7 +36,7 @@ pub(super) fn remove_far_items(
 ) {
     if changes.read().any(|change| !change.active) {
         for (entity, position) in &items {
-            if !active.contains(position.0) {
+            if !active.contains(position.0) && Slot::at(position.0).is_none() {
                 commands.entity(entity).despawn();
             }
         }

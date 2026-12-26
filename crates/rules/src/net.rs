@@ -31,9 +31,10 @@ use crate::{
         status::{self, Statuses},
     },
     config::STEPS_PER_UPDATE,
+    dungeons::{Arriving, Boss, Closing, Dungeon, Fixture, Using, copies, doors},
     gathering::{self, Deposit, Gathering},
     items::{
-        chest::{AtChest, Chest},
+        chest::{AtChest, Chest, DungeonChest},
         crafting::AtCrafter,
         drops::GroundItem,
         inventory::{Held, Inventory},
@@ -48,8 +49,9 @@ use crate::{
 /// sent is compared separately, and refused if client and server differ. The
 /// map is not: whoever changes it must change this number too. That includes the
 /// city, who lives in it and where, and the rules of `world/sources.rs` that say
-/// what each tile gives.
-pub const PROTOCOL: u64 = 0x0D2A_7003;
+/// what each tile gives. The maps of the dungeons are content, and compared as
+/// such, but where their copies are is a rule: see `dungeons/slots.rs`.
+pub const PROTOCOL: u64 = 0x0D2A_7004;
 
 /// Chunks around a player whose content is sent to them. One more than those
 /// that are drawn, so that things exist before they enter the screen.
@@ -160,6 +162,13 @@ impl Plugin for NetPlugin {
             .replicate::<Queued>()
             .replicate_once::<GroundItem>()
             .replicate_once::<ActiveSpell>()
+            .replicate_once::<Fixture>()
+            .replicate_once::<Boss>()
+            .replicate::<Using>()
+            .replicate::<Arriving>()
+            .replicate::<Dungeon>()
+            .replicate::<Closing>()
+            .replicate::<DungeonChest>()
             .add_visibility_filter::<Controller>()
             .add_visibility_filter::<Spot>()
             .add_mapped_client_message::<PlayerCommand>(Channel::Ordered)
@@ -209,6 +218,8 @@ impl Plugin for NetPlugin {
                     gathering::follow_gathering,
                     cast::follow_casts,
                     cast::follow_spells,
+                    doors::follow_doors,
+                    copies::follow_closing,
                     follow_clocks,
                 )
                     .chain()
