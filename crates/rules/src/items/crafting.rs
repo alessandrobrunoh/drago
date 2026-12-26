@@ -17,7 +17,7 @@ pub struct AtCrafter(pub NpcId);
 /// Why a crafter says no.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// Nobody can craft it.
+    /// This crafter cannot make it.
     NoRecipe,
     MissingMaterials,
     FullBag,
@@ -31,7 +31,7 @@ pub fn craft(
     crafter: NpcId,
     signature: Option<Signature>,
 ) -> Result<Inventory, Refusal> {
-    if !item.is_craftable() {
+    if !item.is_made_by(crafter) {
         return Err(Refusal::NoRecipe);
     }
     // On a copy, so that it cannot stop halfway.
@@ -44,7 +44,8 @@ pub fn craft(
         }
     }
     let mut crafted = Item::new(item);
-    crafted.created_by = signature;
+    // Nobody creates an animal.
+    crafted.created_by = signature.filter(|_| item.is_craftable());
     // The materials may have left the only free slot.
     if after.add(crafted) {
         Ok(after)

@@ -2,7 +2,7 @@
 //! tiers of an item, or something without tiers, such as an animal.
 
 use crate::{
-    ItemId,
+    ItemId, NpcId,
     definition::{Need, Source},
 };
 
@@ -66,17 +66,23 @@ impl ItemId {
         None
     }
 
-    /// Whether the crafters can make it.
+    /// Whether it has a recipe.
     pub const fn is_craftable(self) -> bool {
         !self.def().recipe.is_empty()
     }
 
-    /// What the crafters can make: only the first tier of each item. The others
+    /// Whether this crafter can make it. Who asks for nothing gives the animals
+    /// too, to try them: they have no recipe.
+    pub fn is_made_by(self, crafter: NpcId) -> bool {
+        self.is_craftable() || (crafter.def().is_free && self.def().mount.is_some())
+    }
+
+    /// What this crafter can make: only the first tier of each item. The others
     /// are in [`Self::tiers`].
-    pub fn craftable() -> impl Iterator<Item = Self> {
+    pub fn made_by(crafter: NpcId) -> impl Iterator<Item = Self> {
         Self::ALL
             .into_iter()
-            .filter(|item| item.is_craftable() && item.def().like.is_none())
+            .filter(move |item| item.is_made_by(crafter) && item.def().like.is_none())
     }
 
     /// Materials to craft it, each one with its count. Empty if nobody can.

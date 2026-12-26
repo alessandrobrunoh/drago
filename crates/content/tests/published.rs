@@ -2,7 +2,7 @@
 //! does not know, so what is here can grow but never change.
 
 use drago_content::{
-    ActorKind, ItemId, SpellId, StatusId,
+    ActorKind, ItemId, NpcId, SpellId, StatusId,
     definition::{Slot, Source},
     items::TIERS,
 };
@@ -224,7 +224,7 @@ fn every_tier_of_weapons_clothes_and_tools_has_a_recipe() {
             );
         }
     }
-    assert_eq!(ItemId::craftable().count(), PUBLISHED.len());
+    assert_eq!(ItemId::made_by(NpcId::Crafter).count(), PUBLISHED.len());
     let spear: Vec<_> = ItemId::DragonSpear2.recipe().collect();
     assert_eq!(
         spear,

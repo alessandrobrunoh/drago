@@ -13,7 +13,8 @@ Due di loro sono artigiani e aprono lo stesso menu, con la lista degli oggetti c
 si possono creare:
 
 *   **L'artigiano gratuito** crea qualsiasi oggetto della lista senza chiedere
-    nulla. Serve a provare subito armi, armature e attrezzi.
+    nulla. Serve a provare subito armi, armature e attrezzi. Dà anche le
+    [cavalcature](mounts.md), che non hanno una ricetta e che l'altro non offre.
 *   **L'artigiano normale** chiede i materiali della ricetta e li consuma.
 
 I materiali si raccolgono da alberi e massi lungo la strada. Ognuno ha un numero
