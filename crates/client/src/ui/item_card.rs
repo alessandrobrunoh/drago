@@ -87,7 +87,10 @@ pub fn draw(
                 };
                 card.spawn(label(atlas, format!("Creato da {author}"), 18.0, MUTED));
             }
-            if !def.tradable {
+            if def.bound {
+                let line = "Resta con te finché non la sostituisci";
+                card.spawn(label(atlas, line, 18.0, MUTED));
+            } else if !def.tradable {
                 card.spawn(label(atlas, "Non si può vendere", 18.0, MUTED));
             }
             // Tools, materials and the animals that only run have no spells.

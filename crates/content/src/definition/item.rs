@@ -152,6 +152,9 @@ pub struct ItemDef {
     pub recipe: &'static [Ingredient],
     /// Whether the markets accept it.
     pub tradable: bool,
+    /// Whether it never leaves its owner. It stays in hand when they die, and it
+    /// disappears when something else takes its place.
+    pub bound: bool,
 }
 
 impl ItemDef {
@@ -170,6 +173,7 @@ impl ItemDef {
         needs_tool: None,
         recipe: &[],
         tradable: true,
+        bound: false,
     };
 
     pub(crate) const MATERIAL: Self = Self::PLAIN;
@@ -220,6 +224,10 @@ impl ItemDef {
                 None => self.spells.is_empty(),
             },
             "a weapon needs three groups of spells, helmet, armor and shoes one, a mount three or none, the rest none"
+        );
+        assert!(
+            !self.bound || (!self.tradable && self.slot.is_some() && self.recipe.is_empty()),
+            "what is `bound` is worn, nobody crafts it and it needs `tradable = false`"
         );
         self.check_recipe();
         let mut index = 0;

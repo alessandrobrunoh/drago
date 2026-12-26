@@ -1576,6 +1576,40 @@ fn a_crafter_takes_the_materials_of_the_chosen_tier() {
 }
 
 #[test]
+fn a_horse_is_bought_with_the_mouse() {
+    let mut game = start_in_city(UVec2::new(1280, 720));
+    let player = game.player();
+    let npc = NpcId::Stableman;
+    visit(&mut game, npc);
+    // The sword that was chosen before is not his: here is what he has.
+    for text in [npc.def().trade, "+70% velocità", "200 Gold", "ne hai 1.000 Gold"] {
+        assert!(game.shows(text), "{text}");
+    }
+    assert!(!game.shows("Ricetta"));
+    click_word(&mut game, "Compra");
+    game.steps(3);
+    assert!(game.shows("Nella borsa: 1") && game.shows("ne hai 800 Gold"));
+    assert_eq!(game.get::<Gold>(player), Gold(800));
+
+    game.set(player, Gold(199));
+    game.steps(3);
+    assert!(game.shows("Non hai abbastanza Gold"));
+    click_word(&mut game, "Compra");
+    game.steps(3);
+    assert_eq!(game.get::<Gold>(player), Gold(199));
+    assert_eq!(game.inventory(player).count(ItemId::Horse), 1);
+}
+
+#[test]
+fn who_falls_is_told_where_everything_is() {
+    let mut game = start_playing();
+    let player = game.player();
+    game.set_health(player, 0.0);
+    game.steps(5);
+    assert!(game.shows("Ti risvegli tra") && game.shows("resta a terra per 3 minuti"));
+}
+
+#[test]
 fn the_window_of_a_crafter_fits_in_small_screens_too() {
     for size in [UVec2::new(1280, 720), UVec2::new(640, 360)] {
         let mut game = start_in_city(size);
@@ -2237,10 +2271,14 @@ fn every_item_has_a_card_and_a_tier_mark() {
     let player = game.player();
     game.press(KeyCode::KeyI);
     check_tier_mark(&mut game, Place::Equipped(Slot::Weapon), 1);
-    let place = Place::Bag(2);
-    game.resource_mut::<InventoryWindow>().selected = Some(place);
     for id in ItemId::ALL {
-        let mut inventory = Inventory::default();
+        // What is bound never goes in the bag.
+        let (place, mut inventory) = if id.def().bound {
+            (Place::Equipped(Slot::Weapon), Inventory::empty())
+        } else {
+            (Place::Bag(2), Inventory::default())
+        };
+        game.resource_mut::<InventoryWindow>().selected = Some(place);
         assert!(inventory.put(place, Item::new(id)));
         game.set(player, inventory);
         game.steps(3);

@@ -94,7 +94,8 @@ impl Hands<'_, '_> {
         if place.is_in_chest() || place.is_in_vault() {
             return;
         }
-        let Some(item) = self.item(place) else {
+        // What is bound stays with its owner.
+        let Some(item) = self.item(place).filter(|item| !item.def().bound) else {
             return;
         };
         if self.can_order(PlayerCommand::Discard {
@@ -147,6 +148,8 @@ pub(super) fn click_slot(click: On<PointerClick>, slots: Query<&ItemSlot>, mut h
             let (target, refusal) = match place {
                 Place::Bag(_) if is_at_vault => (inventory.vault_place_for(item), Some(FULL_VAULT)),
                 Place::Bag(_) => (item.def().slot.map(Place::Equipped), None),
+                // It only makes room for another one.
+                Place::Equipped(_) if item.def().bound => (None, None),
                 Place::Equipped(_) | Place::Chest(_) | Place::Vault(_) => {
                     (inventory.place_for(item), Some(FULL_BAG))
                 }

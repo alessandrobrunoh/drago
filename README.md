@@ -175,6 +175,11 @@ arriva prima prende: con il clic destro un oggetto alla volta, o tutto insieme c
 "Prendi tutto". I Gold sono la valuta del gioco: un personaggio nuovo ne ha 1000, e
 si leggono nell'inventario.
 
+Chi muore fuori dalla città lascia a terra tutto ciò che porta, cavalcatura compresa, e
+chiunque può prenderlo. Conserva i Gold e ciò che è nel Deposito. Dopo 3 secondi torna in
+città, e se non ha armi riceve una Spada di legno. Tullio, vicino alla porta est, vende
+cavalli a 200 Gold. Nelle battaglie sull'isola non si perde niente.
+
 Online i giocatori comprano e vendono nei due mercati della città. Ezio, al centro, e
 Livia, vicino alla porta sud, aprono il Mercato; Corvo, a ovest, il Mercato nero. Si
 compra e si vende subito al prezzo che c'è, oppure si mette un ordine e si aspetta: vale
@@ -238,7 +243,7 @@ oggetti e raccolta sono in [docs/designs/city.md](docs/designs/city.md).
 | `crates/content/src/items` | Gli oggetti, un file ciascuno con i suoi tre tier e la ricetta |
 | `crates/content/src/items/materials` | Ciò che serve per creare |
 | `crates/content/src/items/tools` | Gli attrezzi per raccogliere |
-| `crates/content/src/npcs` | Nome e mestiere di artigiani e mercanti |
+| `crates/content/src/npcs` | Nome e mestiere di artigiani, mercanti e stalliere, con i prezzi fissi |
 | `crates/content/src/markets` | I mercati, con le loro fee |
 | `crates/content/src/actors` | Statistiche, attacco automatico e spell di giocatore, nemici e drago |
 | `crates/rules/src/config.rs` | Mappa, tempi della ricomparsa, probabilità, limiti, tempi della raccolta, valori delle battaglie |

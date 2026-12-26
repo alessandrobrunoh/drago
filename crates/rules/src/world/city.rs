@@ -60,13 +60,15 @@ impl Building {
 
 /// Where each one stands, from the center. Whoever moves or removes one changes
 /// `net::PROTOCOL` too. The merchants ask for less when they are farther.
-const PEOPLE: [(NpcId, IVec2); 6] = [
+const PEOPLE: [(NpcId, IVec2); 7] = [
     (NpcId::FreeCrafter, IVec2::new(-6, 0)),
     (NpcId::Crafter, IVec2::new(0, -6)),
     (NpcId::DungeonGuide, IVec2::new(5, -5)),
     (NpcId::Merchant, IVec2::new(-3, 3)),
     (NpcId::GateMerchant, IVec2::new(5, 11)),
     (NpcId::Smuggler, IVec2::new(-11, 5)),
+    // On the way out to the trail.
+    (NpcId::Stableman, IVec2::new(11, 4)),
 ];
 const BUILDINGS: [(BuildingKind, IVec2); 4] = [
     (BuildingKind::FreeShop, IVec2::new(-9, 0)),

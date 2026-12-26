@@ -73,8 +73,8 @@ le scelte di questo documento:
     ultimi due casi vede prima gittata e area. Se manca il bersaglio, un avviso lo
     dice e la spell non parte.
 *   Le spell su se stessi partono subito e non fermano chi le lancia.
-*   Se il giocatore muore, rinasce al punto di partenza con il suo
-    equipaggiamento, e il drago recupera tutta la vita.
+*   Se il giocatore muore, rinasce al punto di partenza e il drago recupera tutta la
+    vita. Il suo equipaggiamento resta a terra dov'è caduto: vedi [loot.md](loot.md).
 
 ### Nemici e boss
 

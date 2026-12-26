@@ -45,15 +45,18 @@ pub enum GoldReason {
     SaleFees,
     /// Paid to a market to put an order.
     OrderFees,
+    /// Paid to the stableman, or to anybody else who sells at a fixed price.
+    Shops,
 }
 
 impl GoldReason {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Start,
         Self::Enemies,
         Self::Expired,
         Self::SaleFees,
         Self::OrderFees,
+        Self::Shops,
     ];
 
     /// Name used in the database. It must never change.
@@ -64,6 +67,7 @@ impl GoldReason {
             Self::Expired => "expired",
             Self::SaleFees => "sale_fees",
             Self::OrderFees => "order_fees",
+            Self::Shops => "shops",
         }
     }
 

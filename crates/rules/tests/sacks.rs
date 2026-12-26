@@ -11,12 +11,12 @@ use drago_rules::{
         player::{Order, PlayerCommand},
     },
     combat::{damage::Dead, fight::InCombat},
-    config::{SACK_TIME, START_GOLD, WALK_AWAY},
+    config::{PLAYER_RESPAWN, SACK_TIME, START_GOLD, WALK_AWAY},
     gold::{Gold, GoldReason, Ledger},
     items::{
-        catalog::ItemId,
+        catalog::{ItemId, Slot},
         drops::loot,
-        inventory::Item,
+        inventory::{Item, Place, Signature},
         sack::{AtSack, Fallen, Sack, SackContent, Taking},
     },
     world::{
@@ -259,6 +259,129 @@ fn sacks_never_hide_each_other_and_an_empty_one_is_not_left() {
             assert!(one.distance(*other) > 0.7, "{one} {other}");
         }
     }
+}
+
+/// Somebody falls: what they carried is on the ground in the same step.
+fn kill(game: &mut Game, player: Entity) {
+    game.set_health(player, 0.0);
+    game.steps(2);
+    assert!(game.has::<Dead>(player));
+}
+
+/// Until who fell is back at the start.
+fn wake_up(game: &mut Game, player: Entity) {
+    game.seconds(f64::from(PLAYER_RESPAWN) + 0.2);
+    assert!(!game.has::<Dead>(player));
+}
+
+fn everything(game: &mut Game, player: Entity) -> Vec<(Place, Item)> {
+    game.inventory(player).items().collect()
+}
+
+#[test]
+fn who_dies_leaves_everything_but_the_gold() {
+    let mut game = Game::new();
+    let spot = START + Vec2::X * 3.0;
+    let luca = game.guest(7, spot);
+    let winner = game.guest(8, spot + Vec2::X);
+    let mut helmet = Item::new(HELMET);
+    helmet.created_by = Signature::new("Anna");
+    helmet.serial = Some(42);
+    let spear = (Place::Vault(0), Item::new(ItemId::DragonSpear));
+    let mut inventory = game.inventory(luca);
+    // Five things worn, and twelve in the bag.
+    assert!(inventory.add(helmet) && inventory.add(Item::stack(ItemId::LightWood, 12)));
+    for _ in 0..8 {
+        assert!(inventory.add(Item::new(ItemId::PlateBoots)));
+    }
+    assert!(inventory.put(spear.0, spear.1));
+    let mut carried = everything(&mut game, luca);
+    carried.retain(|thing| *thing != spear);
+    assert_eq!(carried.len(), 17);
+
+    kill(&mut game, luca);
+    assert_eq!(everything(&mut game, luca), [spear], "the vault is safe");
+    assert_eq!(gold(&game, luca), START_GOLD);
+    let found = sacks(&mut game);
+    let [(sack, place)] = found[..] else {
+        panic!("one sack: {found:?}");
+    };
+    assert_eq!(place, spot);
+    let left: Vec<Item> = game.get::<SackContent>(sack).items().collect();
+    assert_eq!(left.len(), 17);
+    for (_, item) in &carried {
+        assert!(left.contains(item), "{item:?}");
+    }
+
+    // The very same items go to who comes first.
+    open(&mut game, winner, sack);
+    let window = game.get::<AtSack>(winner);
+    assert_eq!((window.name.as_str(), window.gold), ("Ospite 7", 0));
+    let (number, _) = *seen(&game, winner)
+        .iter()
+        .find(|(_, id)| *id == HELMET)
+        .expect("the helmet is there");
+    game.command_from(winner, PlayerCommand::Take(Taking::Item(number)));
+    game.steps(2);
+    let taken = everything(&mut game, winner);
+    assert!(taken.iter().any(|(_, item)| *item == helmet));
+    assert_eq!(seen(&game, winner).len(), 16);
+}
+
+#[test]
+fn who_has_nothing_left_wakes_up_with_a_wooden_sword() {
+    let mut game = Game::new();
+    let player = game.player();
+    let sword = (
+        Place::Equipped(Slot::Weapon),
+        Item::new(ItemId::WoodenSword),
+    );
+    kill(&mut game, player);
+    assert!(everything(&mut game, player).is_empty());
+    wake_up(&mut game, player);
+    assert_eq!(everything(&mut game, player), [sword]);
+    assert_eq!(gold(&game, player), START_GOLD);
+    assert_eq!(sacks(&mut game).len(), 1);
+
+    // It is not in the sack, and without anything else there is no sack.
+    kill(&mut game, player);
+    assert_eq!(sacks(&mut game).len(), 1);
+    wake_up(&mut game, player);
+    assert_eq!(everything(&mut game, player), [sword]);
+}
+
+#[test]
+fn who_comes_back_in_time_finds_everything() {
+    let mut game = Game::new();
+    let player = game.player();
+    let before = everything(&mut game, player);
+    game.place(player, START + Vec2::X * 6.0);
+    game.steps(2);
+    kill(&mut game, player);
+    let (sack, _) = sacks(&mut game)[0];
+    wake_up(&mut game, player);
+    assert_eq!(game.get::<Position>(player).0, START);
+
+    game.command(PlayerCommand::OpenSack(sack));
+    game.seconds(3.0);
+    game.command(PlayerCommand::Take(Taking::All));
+    game.steps(2);
+    assert!(!exists(&game, sack));
+    for (_, item) in before {
+        let count = game.inventory(player).count(item.id);
+        assert_eq!(count, 1, "{item:?}");
+    }
+    // The real sword takes the place of the wooden one.
+    let sword = everything(&mut game, player)
+        .into_iter()
+        .find(|(_, item)| item.id == ItemId::Sword);
+    let (from, _) = sword.expect("in the bag");
+    let to = Place::Equipped(Slot::Weapon);
+    game.command(PlayerCommand::MoveItem { from, to });
+    game.steps(2);
+    assert_eq!(game.weapon(player), Some(ItemId::Sword));
+    let mut owned = everything(&mut game, player).into_iter();
+    assert!(owned.all(|(_, item)| item.id != ItemId::WoodenSword));
 }
 
 #[test]

@@ -321,14 +321,34 @@ impl Inventory {
     }
 
     /// Takes away what is in a place of the bag or worn, if it is still the item
-    /// that the player saw there.
+    /// that the player saw there. What is bound stays.
     pub fn take_from(&mut self, place: Place, id: ItemId) -> Option<Item> {
         let slot = match place {
             Place::Bag(index) => self.bag.get_mut(index),
             Place::Equipped(slot) => self.equipped.get_mut(slot as usize),
             Place::Chest(_) | Place::Vault(_) => None,
         };
-        slot?.take_if(|item| item.id == id)
+        slot?.take_if(|item| item.id == id && !item.def().bound)
+    }
+
+    /// Empties equipment and bag, for who dies. The vault is not touched, and
+    /// what is bound stays in hand.
+    pub fn lose_all(&mut self) -> Vec<Item> {
+        let carried = self.equipped.iter_mut().chain(&mut self.bag);
+        carried
+            .filter_map(|slot| slot.take_if(|item| !item.def().bound))
+            .collect()
+    }
+
+    /// Puts a wooden sword in the hand of who has no weapon left, neither there
+    /// nor in the bag. Returns whether it was needed.
+    pub fn arm(&mut self) -> bool {
+        let mut carried = self.equipped.iter().chain(&self.bag).flatten();
+        if carried.any(|item| item.def().slot == Some(Slot::Weapon)) {
+            return false;
+        }
+        self.equipped[Slot::Weapon as usize] = Some(Item::new(ItemId::WoodenSword));
+        true
     }
 
     /// Destroys an item: see [`Self::take_from`].
@@ -487,7 +507,8 @@ impl Inventory {
         true
     }
 
-    /// The item to move and the one it takes the place of.
+    /// The item to move and the one it takes the place of. A bound one is not
+    /// there: it has nowhere to go, so it disappears.
     fn find_swap(
         &self,
         from: Place,
@@ -502,7 +523,7 @@ impl Inventory {
             _ => self.get(place, &Chest::default()),
         };
         let item = get(from)?;
-        let other = get(to);
+        let other = get(to).filter(|other| !other.def().bound);
         (fits(Some(item), to) && fits(other, from)).then_some((item, other))
     }
 
@@ -573,7 +594,9 @@ fn fits(item: Option<Item>, place: Place) -> bool {
     };
     let suits = match (item, place) {
         (Some(item), Place::Equipped(slot)) => item.def().slot == Some(slot),
-        _ => true,
+        // It would leave its owner, or fill a slot of the bag for ever.
+        (Some(item), _) => !item.def().bound,
+        (None, _) => true,
     };
     is_real && suits
 }

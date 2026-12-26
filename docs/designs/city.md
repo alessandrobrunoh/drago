@@ -24,6 +24,9 @@ Altri tre abitanti aprono i [mercati](mercato.md), dove i giocatori comprano e v
 loro: **Ezio** al centro e **Livia** vicino alla porta sud aprono il Mercato, **Corvo**, a
 ovest, il Mercato nero.
 
+Vicino alla porta est **Tullio**, lo stalliere, vende cavalli a 200 Gold: chi muore perde
+anche il proprio. Vedi [loot.md](loot.md).
+
 I materiali si raccolgono da alberi e massi lungo la strada. Ognuno ha un numero
 limitato di pezzi. Alcuni oggetti, gli attrezzi, fanno raccogliere più in fretta un
 determinato materiale.
@@ -801,6 +804,7 @@ Tutte le misure sono in caselle, contate dal punto di partenza, che resta dov'è
 | Artigiano gratuito | (-6, 0), con la sua bottega di 3x3 caselle a (-9, 0) |
 | Artigiano normale | (0, -6), con la sua bottega a (0, -9) |
 | Mercanti | Ezio (-3, 3), Livia (5, 11), Corvo (-11, 5), ognuno con il suo banco |
+| Stalliere | Tullio (11, 4), vicino alla porta est |
 | Due case | (-8, -8) e (8, -8), 3x3 caselle |
 | Punti di raccolta | 5 per materiale tra 16,5 e 19, a est, fuori dal sentiero |
 

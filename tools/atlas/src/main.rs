@@ -271,7 +271,9 @@ fn sheets() -> [(&'static str, Vec<Group>); 7] {
             "weapons.png",
             vec![actor(
                 "WEAPONS",
-                characters::weapons().len() * icons::TIERS.len() + characters::TOOLS.len(),
+                characters::weapons().len() * icons::TIERS.len()
+                    + characters::TOOLS.len()
+                    + characters::GIVEN.len(),
                 characters::weapon,
             )],
         ),
@@ -325,6 +327,10 @@ fn lookups() -> String {
             let row = icons::TIERS.len() * weapons.len() + base;
             held.push((format!("{name}{suffix}"), row));
         }
+    }
+    for (base, name) in characters::GIVEN.iter().enumerate() {
+        let row = icons::TIERS.len() * weapons.len() + tools.len() + base;
+        held.push((name.to_string(), row));
     }
     // Those with a group of their own instead of a row.
     let mut giants = vec![("Dragon", "DRAGON")];

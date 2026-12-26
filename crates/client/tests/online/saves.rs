@@ -19,6 +19,7 @@ use drago_client::{
         inventory::{Inventory, Item, Place, Signature, SpellKey},
         sack::{AtSack, Fallen, Sack, SackContent, Taking},
     },
+    net::Controller,
     online::{ConnectionProblem, Entrance, ServerAddress, log_in},
     state::AppState,
     world::island::ISLAND,
@@ -292,6 +293,44 @@ fn leaving_and_coming_back_without_a_restart() {
     });
     let anna = enter(&mut net, Entrance::Login, "Anna");
     assert_eq!(own(&mut net, anna).0, far);
+}
+
+#[test]
+fn who_dies_after_closing_the_game_loses_everything() {
+    let database = Database::new();
+    let mut net = serve(&database);
+    let anna = enter(&mut net, Entrance::Register, "Anna");
+    let id = net.people[anna].own_id();
+    let carried = own(&mut net, anna).2.items().count();
+    net.place(id, START + Vec2::Y * 20.0);
+    wound(&mut net, id, 500.0);
+    net.people.remove(anna);
+    net.until("the server notices", |net| {
+        net.on_server::<Controller>(id) == Some(Controller(None))
+    });
+    wound(&mut net, id, 0.0);
+    net.until("Anna is out of the world", |net| {
+        find(&mut net.server, id).is_none()
+    });
+    let inside = |net: &mut Network| {
+        let sack = only::<Sack>(&mut net.server).expect("one sack");
+        let content = net.server.world().get::<SackContent>(sack).unwrap();
+        content.items().count()
+    };
+    assert_eq!(inside(&mut net), carried);
+    close(net);
+
+    // Everything is in one place only, after a restart too.
+    let mut net = serve(&database);
+    assert_eq!(inside(&mut net), carried);
+    let anna = enter(&mut net, Entrance::Login, "Anna");
+    let (_, _, inventory) = own(&mut net, anna);
+    let left: Vec<_> = inventory.items().map(|(place, it)| (place, it.id)).collect();
+    let hand = Place::Equipped(Slot::Weapon);
+    assert_eq!(left, [(hand, ItemId::WoodenSword)]);
+    let me = net.people[anna].me().unwrap();
+    let gold = *net.people[anna].get::<Gold>(me).unwrap();
+    assert_eq!(gold, Gold(START_GOLD));
 }
 
 #[test]

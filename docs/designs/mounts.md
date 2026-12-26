@@ -98,6 +98,10 @@ Una cavalcatura crea a sua volta due rischi, che guidano le regole qui sotto:
 | Lupo di brina | +100% | 150 | - | Lasciato di rado dai nemici piccoli |
 | Cucciolo di Vharok | +50% | 500 | Q, W, E | Di rado nella cassa di Vharok, quella che si apre alla sua morte |
 
+Chi muore fuori da una battaglia perde anche la cavalcatura, come il resto
+dell'equipaggiamento: vedi [loot.md](loot.md). Il cavallo si ricompra in città da
+Tullio, lo stalliere, per 200 Gold.
+
 Le spell del cucciolo sono nuove, con ricariche separate da quelle delle armi:
 
 | Tasto | Nome | Effetto |

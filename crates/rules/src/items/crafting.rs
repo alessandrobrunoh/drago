@@ -7,7 +7,9 @@ use super::{
     catalog::{ItemId, NpcId},
     inventory::{Inventory, Item, Signature},
 };
-use crate::{actors::Position, combat::damage::Dead, config::WALK_AWAY, world::grid::Map};
+use crate::{
+    actors::Position, combat::damage::Dead, config::WALK_AWAY, gold::Gold, world::grid::Map,
+};
 
 /// The player is looking at the window of a crafter, or of anybody else in the
 /// city. It stays open until the player closes it, walks away or dies.
@@ -20,23 +22,31 @@ pub enum Refusal {
     /// This crafter cannot make it.
     NoRecipe,
     MissingMaterials,
+    NoGold,
     FullBag,
 }
 
-/// The bag after crafting an item. The client uses it too, to know in advance
-/// what the server will answer: then the signature does not matter.
+/// The bag and the Gold after crafting an item, or buying it from who sells it.
+/// The client uses it too, to know in advance what the server will answer: then
+/// the signature does not matter.
 pub fn craft(
     inventory: &Inventory,
+    mut gold: Gold,
     item: ItemId,
     crafter: NpcId,
     signature: Option<Signature>,
-) -> Result<Inventory, Refusal> {
+) -> Result<(Inventory, Gold), Refusal> {
     if !item.is_made_by(crafter) {
         return Err(Refusal::NoRecipe);
     }
     // On a copy, so that it cannot stop halfway.
     let mut after = inventory.clone();
-    if !crafter.def().is_free {
+    let price = crafter.def().price(item);
+    if let Some(price) = price {
+        if !gold.take(price.into()) {
+            return Err(Refusal::NoGold);
+        }
+    } else if !crafter.def().is_free {
         for (material, count) in item.recipe() {
             if !after.take(material, count) {
                 return Err(Refusal::MissingMaterials);
@@ -44,11 +54,11 @@ pub fn craft(
         }
     }
     let mut crafted = Item::new(item);
-    // Nobody creates an animal.
-    crafted.created_by = signature.filter(|_| item.is_craftable());
+    // Nobody creates an animal, or what is only bought.
+    crafted.created_by = signature.filter(|_| item.is_craftable() && price.is_none());
     // The materials may have left the only free slot.
     if after.add(crafted) {
-        Ok(after)
+        Ok((after, gold))
     } else {
         Err(Refusal::FullBag)
     }

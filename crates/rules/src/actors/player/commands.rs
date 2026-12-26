@@ -21,7 +21,7 @@ use crate::{
     config::{CAST_BUFFER, WALK_AWAY},
     dungeons::{Arriving, Using, doors::explore},
     gathering::Gathering,
-    gold::Gold,
+    gold::{Gold, GoldReason, Ledger},
     items::{
         chest::{AtChest, Chest, DungeonChest},
         crafting::{AtCrafter, craft},
@@ -81,6 +81,7 @@ pub(crate) fn handle_commands(
     mut chest: ResMut<Chest>,
     mut dungeon_chests: Query<(&Position, &mut DungeonChest)>,
     mut sacks: Query<(&Position, &mut SackContent)>,
+    mut ledger: ResMut<Ledger>,
 ) {
     if inbox.is_empty() {
         return;
@@ -318,9 +319,14 @@ pub(crate) fn handle_commands(
                 // The name is the one the server knows: nobody signs for others.
                 let signature = Signature::new(&player.name);
                 if let Some(AtCrafter(crafter)) = at_crafter
-                    && let Ok(after) = craft(&inventory, item, *crafter, signature)
+                    && let Ok((after, left)) = craft(&inventory, *gold, item, *crafter, signature)
                 {
                     *inventory = after;
+                    let paid = gold.0 - left.0;
+                    if paid > 0 {
+                        *gold = left;
+                        ledger.count(GoldReason::Shops, paid);
+                    }
                 }
             }
             PlayerCommand::Explore(dungeon) => {

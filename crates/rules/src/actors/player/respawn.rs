@@ -1,4 +1,4 @@
-//! The return after a death.
+//! What a death costs, and the return after it.
 
 use bevy::prelude::*;
 
@@ -18,15 +18,17 @@ use crate::{
     },
     config::{BATTLE_RESPAWN, PLAYER_RESPAWN},
     dungeons::Inside,
+    items::{chest::AtChest, inventory::Inventory, sack::Fallen},
     mounts,
     world::grid::Map,
 };
 
-type Fallen<'w, 's> = Query<
+type DeadPlayers<'w, 's> = Query<
     'w,
     's,
     (
         Entity,
+        (&'static Player, &'static mut Inventory),
         &'static mut Position,
         (&'static mut Health, &'static mut Mana),
         &'static mut Statuses,
@@ -38,12 +40,19 @@ type Fallen<'w, 's> = Query<
         Option<&'static Team>,
         Option<&'static mut Respawning>,
     ),
-    (With<Player>, With<Dead>),
+    With<Dead>,
 >;
 
-pub(crate) fn respawn(mut commands: Commands, time: Res<Time>, map: Res<Map>, mut players: Fallen) {
+pub(crate) fn respawn(
+    mut commands: Commands,
+    time: Res<Time>,
+    map: Res<Map>,
+    mut fallen: MessageWriter<Fallen>,
+    mut players: DeadPlayers,
+) {
     for (
         entity,
+        (player, mut inventory),
         mut position,
         (mut health, mut mana),
         mut statuses,
@@ -61,10 +70,21 @@ pub(crate) fn respawn(mut commands: Commands, time: Res<Time>, map: Res<Map>, mu
             *order = Order::None;
             *queue = Queue::default();
             *fight = Fight::default();
+            // Everything goes from the player to the ground in this same step. A
+            // battle is only a game: there nothing is lost.
+            if team.is_none() {
+                fallen.write(Fallen {
+                    name: player.name.clone(),
+                    position: position.0,
+                    gold: 0,
+                    items: inventory.lose_all(),
+                });
+            }
             let wait = team.map_or(PLAYER_RESPAWN, |_| BATTLE_RESPAWN);
             let mut player = commands.entity(entity);
             player
-                .remove::<(Casting, Channeling, Standing, Shove, InCombat)>()
+                // The chest too: what the dead took from it would be safe.
+                .remove::<(Casting, Channeling, Standing, Shove, InCombat, AtChest)>()
                 .insert((
                     Respawning(wait),
                     AutoAttack::default(),
@@ -78,6 +98,7 @@ pub(crate) fn respawn(mut commands: Commands, time: Res<Time>, map: Res<Map>, mu
         *left -= time.delta_secs();
         if *left <= 0.0 {
             position.0 = team.map_or(map.start, |team| team.base());
+            inventory.arm();
             health.current = health.max;
             mana.current = mana.max;
             statuses.clear();

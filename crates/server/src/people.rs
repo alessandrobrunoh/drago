@@ -87,7 +87,9 @@ impl Character {
         }
     }
 
-    fn into_player(self, map: &Map, controller: Controller) -> impl Bundle {
+    fn into_player(mut self, map: &Map, controller: Controller) -> impl Bundle {
+        // Who left while dead never came back to take it.
+        self.inventory.arm();
         // The map may have changed since the last visit.
         let position = self
             .position

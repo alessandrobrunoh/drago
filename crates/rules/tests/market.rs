@@ -437,6 +437,12 @@ fn strange_requests_change_nothing() {
         let result = exchange.place_sale(&mut anna, goods, price, NOW, ledger);
         assert_eq!(result, Err(refusal), "{goods:?} at {price}");
     }
+    // Nobody can have the wooden sword of somebody else.
+    let sword = ItemId::WoodenSword;
+    let result = exchange.place_sale(&mut anna, single(1, sword), 5, NOW, ledger);
+    assert_eq!(result, Err(Refusal::NotTradable));
+    let result = exchange.place_request(&mut anna, sword, 1, 5, NOW, ledger);
+    assert_eq!(result, Err(Refusal::NotTradable));
     let result = exchange.place_request(&mut anna, WOOD, 999, 1000, NOW, ledger);
     assert_eq!(result, Err(Refusal::NoGold));
     let result = exchange.place_request(&mut anna, ItemId::Bow, 2, 1, NOW, ledger);

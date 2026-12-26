@@ -23,7 +23,9 @@ punto con gli stessi oggetti.
 *   Cure e potenziamenti ad area aiutano anche gli alleati, che non si possono
     ferire.
 *   Le spell degli avversari si vedono in rosso a terra, come quelle dei nemici.
-*   Chi muore torna al punto di partenza dopo 3 secondi, con tutti i suoi oggetti.
+*   Chi muore torna al punto di partenza dopo 3 secondi. Ciò che portava resta a terra
+    in una sacchetta che chiunque può svuotare; conserva i Gold e ciò che è nel Deposito.
+    In una battaglia non si perde niente. I dettagli sono in [loot.md](loot.md).
 *   Chi è alleato lo decide `side_of` (`crates/rules/src/actors/mod.rs`), e solo
     lei: la squadra durante una battaglia, il gruppo nel mondo aperto.
 

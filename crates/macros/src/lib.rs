@@ -15,6 +15,7 @@
 //!   of materials. Any other name in a recipe is an item;
 //! * `map` holds the name of a map, `boss` that of a character, `opens` that of a
 //!   market, and `mobs` pairs like `('g', Goblin)`;
+//! * `sells` holds pairs like `(Horse, 200)`, an item with its price;
 //! * `loot` holds `drop(item, chance)` and `any_of(GROUP, chance)`, both with an
 //!   optional `.times(least, most)`.
 
@@ -359,6 +360,9 @@ fn value(field: &MetaNameValue, fields: &Fields) -> Result<Tokens> {
     if field.path.is_ident("mobs") {
         return mobs(value);
     }
+    if field.path.is_ident("sells") {
+        return sells(value);
+    }
     if field.path.is_ident("loot") {
         return loot(value);
     }
@@ -450,6 +454,30 @@ fn mobs(value: &Expr) -> Result<Tokens> {
         })
         .collect::<Result<Vec<_>>>()?;
     Ok(quote!(&[#(#mobs),*]))
+}
+
+/// `[(Horse, 200)]` with the names as entries of `ItemId`.
+fn sells(value: &Expr) -> Result<Tokens> {
+    let wrong = |at: &Expr| Error::new_spanned(at, "expected a list like `[(Horse, 200)]`");
+    let Expr::Array(list) = value else {
+        return Err(wrong(value));
+    };
+    let goods = list
+        .elems
+        .iter()
+        .map(|good| {
+            let Expr::Tuple(pair) = good else {
+                return Err(wrong(good));
+            };
+            let (Some(Expr::Path(item)), Some(price), 2) =
+                (pair.elems.first(), pair.elems.last(), pair.elems.len())
+            else {
+                return Err(wrong(good));
+            };
+            Ok(quote!((crate::ItemId::#item, #price)))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok(quote!(&[#(#goods),*]))
 }
 
 /// `[drop(Horse, 1.0), any_of(PLATE, 15.0)]` as a list of `Loot`.

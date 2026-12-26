@@ -451,14 +451,17 @@ pub fn weapons() -> Vec<&'static str> {
 /// What [`weapon`] draws after all the tiers of [`weapons`]. In the hand the
 /// three tiers of a tool look the same: only the icon tells them apart.
 pub const TOOLS: [&str; 3] = ["Axe", "Mallet", "Pickaxe"];
+/// What [`weapon`] draws at the end: weapons without tiers.
+pub const GIVEN: [&str; 1] = ["WoodenSword"];
 /// Names in the game of who [`crafter`] draws.
-pub const CRAFTERS: [&str; 6] = [
+pub const CRAFTERS: [&str; 7] = [
     "Crafter",
     "FreeCrafter",
     "DungeonGuide",
     "Merchant",
     "GateMerchant",
     "Smuggler",
+    "Stableman",
 ];
 
 pub fn body(c: &mut Canvas, who: usize, index: usize) {
@@ -494,8 +497,9 @@ pub fn weapon(c: &mut Canvas, row: usize, index: usize) {
     let p = Pose::new(index);
     let count = WEAPONS.len() + arsenal::weapons().count();
     let (kind, tier) = (row % count, row / count);
-    if let Some(tool) = row.checked_sub(count * FITTINGS.len()) {
-        equip(c, &p, WEAPONS.len() + tool, 1);
+    // The tools, then what has no tiers.
+    if let Some(other) = row.checked_sub(count * FITTINGS.len()) {
+        equip(c, &p, WEAPONS.len() + other, 1);
     } else if let Some(other) = kind.checked_sub(WEAPONS.len()) {
         arsenal::draw(c, &p, other, FITTINGS[tier]);
     } else {
@@ -517,7 +521,8 @@ pub fn crafter(c: &mut Canvas, who: usize, index: usize) {
         2 => caronte(c, &p),
         3 => ezio(c, &p),
         4 => livia(c, &p),
-        _ => corvo(c, &p),
+        5 => corvo(c, &p),
+        _ => tullio(c, &p),
     }
     let (source, axis) = (c.image.clone(), 2 * c.anchor.0);
     for (x, y, pixel) in c.image.enumerate_pixels_mut() {
@@ -1955,6 +1960,32 @@ fn livia(c: &mut Canvas, p: &Pose) {
     c.outline(INK);
 }
 
+/// Sells horses near the east gate: a red beard, a leather apron, and a
+/// horseshoe, a carrot and some hay in front of him.
+fn tullio(c: &mut Canvas, p: &Pose) {
+    rolled_sleeve(c, p, 1, TEAL);
+    legs(c, p, NIGHT[1], 2, LEATHER);
+    work_clothes(c, p, 6, TEAL, LEATHER);
+    bearded_head(c, p, CHESTNUT, BARK);
+    layer(c, |c| rolled_sleeve(c, p, 0, TEAL));
+    stall(
+        c,
+        [CHESTNUT, BONE],
+        &[
+            "...............55.....",
+            ".22..22......554455...",
+            ".11..22.3...54455545..",
+            ".11..22.3377.45554454.",
+            ".112.22.77777544554455",
+            "..1222..7777.455445544",
+        ],
+        &[
+            INK, STEEL[0], STEEL[1], LEAF[1], GOLD[1], GOLD[2], INK, FIRE[1],
+        ],
+    );
+    c.outline(INK);
+}
+
 /// Opens the black market: a wide hat, the face covered up to the eyes, and
 /// goods that are better not looked at twice.
 fn corvo(c: &mut Canvas, p: &Pose) {
@@ -2117,11 +2148,11 @@ fn equip(c: &mut Canvas, p: &Pose, kind: usize, tier: usize) {
             p,
             (x, y),
             angle,
-            [22, 0, 20, 30, 22, 18, 20, 19, 20][kind],
+            [22, 0, 20, 30, 22, 18, 20, 19, 20, 21][kind],
             if matches!(kind, 3 | 4) { FIRE } else { STEEL },
         );
     }
-    if p.f == 24 && matches!(kind, 0 | 3) {
+    if p.f == 24 && matches!(kind, 0 | 3 | 9) {
         let reach = if kind == 3 { 35 } else { 26 };
         c.poly(
             &[point(1, -2), point(reach, 0), point(1, 2)],
@@ -2292,6 +2323,16 @@ fn equip(c: &mut Canvas, p: &Pose, kind: usize, tier: usize) {
                 }
             }
             c.oval(point(-6, 0), 1, 1, LEATHER[1]);
+        }
+        // The wooden sword: two boards tied together, with a round tip.
+        9 => {
+            panel(&[(-4, -1), (5, -1), (5, 1), (-4, 1)], DARK_BARK[1]);
+            panel(&[(4, -2), (18, -2), (19, 0), (18, 2), (4, 2)], BARK[0]);
+            panel(&[(5, -2), (18, -2), (19, 0), (6, 0)], BARK[2]);
+            panel(&[(5, 0), (18, 0), (17, 1), (5, 1)], BARK[1]);
+            panel(&[(3, -4), (5, -4), (5, 4), (3, 4)], BARK[0]);
+            panel(&[(4, -4), (5, -4), (5, 3), (4, 3)], BARK[1]);
+            c.oval(point(4, 0), 1, 1, BONE[1]);
         }
         _ => unreachable!(),
     }

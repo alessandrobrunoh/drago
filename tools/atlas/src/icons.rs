@@ -45,13 +45,14 @@ pub fn item_names() -> impl Iterator<Item = String> {
         .flat_map(|tier| tiered().map(move |icon| format!("{}{tier}", icon.0)))
         .chain(ANIMALS.iter().map(|icon| icon.0.to_owned()))
         .chain(MATERIALS.iter().map(|icon| icon.0.to_owned()))
+        .chain(GIVEN.iter().map(|icon| icon.0.to_owned()))
 }
 
 pub fn item(c: &mut Canvas, _: usize, index: usize) {
     let count = tiered().count();
     let tier = index / count;
     if let Some(alone) = index.checked_sub(count * TIERS.len()) {
-        let mut icons = ANIMALS.iter().chain(MATERIALS);
+        let mut icons = ANIMALS.iter().chain(MATERIALS).chain(GIVEN);
         let &(_, (materials, rows)) = icons.nth(alone).expect("one for each name");
         stamp(c, materials, rows);
         c.outline(INK);
@@ -1402,6 +1403,32 @@ const MATERIALS: &[Icon] = &[
         ),
     ),
 ];
+
+/// Weapons without tiers, at the end.
+const GIVEN: &[Icon] = &[(
+    "WoodenSword",
+    (
+        [BARK, LEATHER, DARK_BARK],
+        [
+            "................",
+            "............333.",
+            "...........3322.",
+            "..........33221.",
+            ".........33221..",
+            "........33211...",
+            "..5....33221....",
+            "..65..33211.....",
+            "...65332211.....",
+            "....65221.......",
+            ".....5551.......",
+            "...9745655......",
+            "..997...4555....",
+            ".887......4.....",
+            "888.............",
+            "78..............",
+        ],
+    ),
+)];
 
 /// The animals have no tier: they come after all the others.
 const ANIMALS: &[Icon] = &[

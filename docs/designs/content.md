@@ -46,7 +46,7 @@ spell che la scheda non basta a descrivere, sono in
 | `#[item]` | Ciò che si impugna, si indossa o si cavalca | `ItemId` |
 | `#[material]` | Ciò che serve solo per creare. Non si indossa e si somma in mucchi | `ItemId` |
 | `#[tool]` | Un attrezzo, che fa raccogliere più in fretta. Occupa da solo il posto `Tool` | `ItemId` |
-| `#[npc]` | Chi abita in città: nome, mestiere, se crea gratis, se porta nei dungeon e quale mercato apre | `NpcId` |
+| `#[npc]` | Chi abita in città: nome, mestiere, se crea gratis, se porta nei dungeon, quale mercato apre o che cosa vende a prezzo fisso | `NpcId` |
 | `#[market]` | Un mercato: nome e fee | `MarketId` |
 | `#[player]`, `#[enemy]` | Un personaggio | `ActorKind` |
 | `#[dungeon]` | Un dungeon: nome, frase del caricamento, mappa, boss e stanza del boss | `DungeonId` |
@@ -130,6 +130,29 @@ pub struct Merchant {}
 
 Il perché è in [mercato.md](mercato.md).
 
+### Prezzi fissi e oggetti che restano al personaggio
+
+```rust
+#[npc(key = "stableman", name = "Tullio", trade = "Stalliere", sells = [(Horse, 200)])]
+pub struct Stableman {}
+
+#[item(
+    key = "wooden_sword",
+    // nome, tier, attacco e spell
+    tradable = false,
+    bound = true,
+)]
+pub struct WoodenSword {}
+```
+
+* `sells` elenca ciò che un NPC vende, con il prezzo in Gold. Non finisce mai. Chi vende
+  non fa altri mestieri, e non vende materiali né tier dopo il primo.
+* `bound = true` vuol dire che l'oggetto non lascia mai chi lo ha. Non va nella
+  sacchetta di chi muore, nella borsa, nel Deposito o in una cassa, e sparisce quando se
+  ne indossa un altro. Vuole anche `tradable = false`, e non può avere una ricetta.
+
+Il perché è in [loot.md](loot.md).
+
 ### Come nasce l'elenco
 
 1. `crates/content/build.rs` legge le cartelle dei contenuti e trova gli
@@ -163,6 +186,10 @@ Il resto del gioco usa `SpellId::FireBreath` come un enum normale.
 | Gold con il minimo sopra il massimo | ``  `gold`: the least is over the most  `` |
 | Fee di un mercato sbagliata | `` `fee` is a percentage from 0 to 50 `` |
 | NPC con un mercato e un altro mestiere | ``who `opens` a market does nothing else`` |
+| NPC che vende e fa un altro mestiere | ``who `sells` does nothing else`` |
+| Prezzo scritto male | ``expected a list like `[(Horse, 200)]` `` |
+| Prezzo zero | `something on sale for nothing` |
+| Oggetto che resta al personaggio ma si può vendere o creare | ``what is `bound` is worn, nobody crafts it and it needs `tradable = false` `` |
 | Oggetto al posto di una spell | ``no variant … named `Sword` found for enum `SpellId` `` |
 | Spell senza passi né movimento | `a spell needs at least one step` |
 | Danno senza tipo | ``a spell that deals damage needs a `school` `` |

@@ -6,3 +6,4 @@ pub mod free_crafter;
 pub mod gate_merchant;
 pub mod merchant;
 pub mod smuggler;
+pub mod stableman;

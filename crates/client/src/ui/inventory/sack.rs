@@ -33,7 +33,10 @@ pub(super) struct Countdown;
 
 /// "Sacchetta di Luca", also when the name has an article.
 pub fn title(name: &str) -> String {
-    if let Some(name) = name.strip_prefix("Il ") {
+    if name.is_empty() {
+        // Who plays alone has no name.
+        "La tua sacchetta".to_owned()
+    } else if let Some(name) = name.strip_prefix("Il ") {
         format!("Sacchetta del {name}")
     } else if let Some(name) = name.strip_prefix("La ") {
         format!("Sacchetta della {name}")

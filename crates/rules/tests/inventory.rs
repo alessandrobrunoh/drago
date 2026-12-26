@@ -108,6 +108,36 @@ fn a_full_bag_refuses_items() {
     assert_eq!(count(&inventory, &Chest::default()), BAG_SLOTS + 5);
 }
 
+#[test]
+fn a_wooden_sword_never_leaves_its_owner() {
+    let sword = Item::new(ItemId::WoodenSword);
+    let mut inventory = Inventory::empty();
+    assert!(inventory.arm() && !inventory.arm());
+    assert_eq!(inventory.weapon(), Some(ItemId::WoodenSword));
+    let mut chest = Chest {
+        is_unlocked: true,
+        ..default()
+    };
+    for to in [Place::Bag(0), Place::Vault(0), Place::Chest(0)] {
+        assert!(!inventory.swap(WEAPON, to, Some(&mut chest)), "{to:?}");
+    }
+    assert!(!inventory.put(Place::Bag(0), sword));
+    assert!(!inventory.discard(WEAPON, ItemId::WoodenSword));
+    assert!(inventory.lose_all().is_empty());
+
+    // Another weapon takes its place, and it is gone.
+    assert!(inventory.add(Item::new(ItemId::Bow)));
+    assert!(!inventory.swap(WEAPON, Place::Bag(0), None));
+    assert!(inventory.swap(Place::Bag(0), WEAPON, None));
+    let left: Vec<_> = inventory.items().collect();
+    assert_eq!(left, [(WEAPON, Item::new(ItemId::Bow))]);
+
+    // A weapon in the bag is enough not to get another one.
+    assert!(inventory.swap(WEAPON, Place::Bag(3), None));
+    assert!(!inventory.arm());
+    assert_eq!(inventory.weapon(), None);
+}
+
 /// Pieces in each pile of wood of the bag.
 fn piles(inventory: &Inventory) -> Vec<u8> {
     inventory

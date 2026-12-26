@@ -73,6 +73,9 @@ struct NoticeText(f32);
 struct DeathScreen;
 #[derive(Component)]
 struct DeathTime;
+/// Where what the player carried is now.
+#[derive(Component)]
+struct DeathLoss;
 
 pub struct HudPlugin;
 

@@ -3,8 +3,8 @@
 use bevy::prelude::*;
 
 use super::{
-    CallBar, CallFill, CallText, DeathScreen, DeathTime, DragonBar, DragonName, DragonReturn,
-    FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime,
+    CallBar, CallFill, CallText, DeathLoss, DeathScreen, DeathTime, DragonBar, DragonName,
+    DragonReturn, FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime,
     NoticeText, SpellBlock, SpellIcon, SpellShade, SpellSlot, SpellTime, Subject, ZoneHint,
     ZoneName,
 };
@@ -85,6 +85,7 @@ pub(super) fn spawn_hud(mut commands: Commands, atlas: Res<Atlas>, online: Optio
         .with_children(|screen| {
             screen.spawn(label(&atlas, "Sei caduto", 84.0, RED));
             screen.spawn((DeathTime, label(&atlas, "", 32.0, TEXT)));
+            screen.spawn((DeathLoss, label(&atlas, "", 24.0, TEXT)));
         });
 }
 

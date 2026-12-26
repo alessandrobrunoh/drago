@@ -1,5 +1,6 @@
 //! The window of the crafters: what they can make on the left, the chosen item
-//! with its recipe on the right.
+//! with its recipe on the right. Who sells at a fixed price has it too, with the
+//! price in place of the recipe.
 //!
 //! It is open while the player has [`AtCrafter`], and like the inventory it is
 //! built again whenever something changes. The two take the same space, so only
@@ -8,12 +9,13 @@
 use bevy::prelude::*;
 
 use super::{
-    EDGE, GOLD, GREEN, MUTED, RED, SLOT, TEXT, button, button_frame,
+    EDGE, GOLD, GREEN, MUTED, RED, SLOT, TEXT, button, button_frame, gold_text,
     inventory::{self, InventoryWindow},
     item_card, label, panel, scroll, text_button, window_place,
 };
 use crate::{
     actors::player::PlayerCommand,
+    gold::Gold,
     input::{FULL_BAG, Notice},
     items::{
         catalog::{ItemId, NpcId, Slot},
@@ -58,6 +60,15 @@ impl CraftingWindow {
             .find(|other| other.def().tier == tier)
             .unwrap_or(item);
     }
+
+    /// The item to show in front of this crafter: the first of theirs, when they
+    /// do not have the one that the player was reading somewhere else.
+    fn shown(&self, crafter: NpcId) -> ItemId {
+        if self.chosen.is_made_by(crafter) {
+            return self.chosen;
+        }
+        ItemId::made_by(crafter).next().unwrap_or(self.chosen)
+    }
 }
 
 #[derive(Component)]
@@ -86,22 +97,23 @@ fn rebuild(
     atlas: Res<Atlas>,
     window: Res<CraftingWindow>,
     bag: Res<InventoryWindow>,
-    player: Single<(Ref<Inventory>, Option<&AtCrafter>), With<LocalPlayer>>,
+    player: Single<(Ref<Inventory>, Ref<Gold>, Option<&AtCrafter>), With<LocalPlayer>>,
     mut last: Local<Option<(NpcId, ItemId)>>,
     lists: Query<&ScrollPosition, With<ItemList>>,
     cards: Query<&ScrollPosition, With<CardView>>,
     drawn: Query<Entity, With<Workshop>>,
 ) {
-    let (inventory, crafter) = player.into_inner();
+    let (inventory, gold, crafter) = player.into_inner();
     let wanted = crafter
         // The merchants and the guide of the dungeons have a window of their own.
         .filter(|crafter| !bag.is_open && crafter.0.def().is_crafter())
-        .map(|crafter| (crafter.0, window.chosen));
-    if *last == wanted && (wanted.is_none() || !inventory.is_changed()) {
+        .map(|crafter| (crafter.0, window.shown(crafter.0)));
+    let is_stale = inventory.is_changed() || gold.is_changed();
+    if *last == wanted && (wanted.is_none() || !is_stale) {
         return;
     }
-    let is_same_item =
-        last.is_some_and(|(_, item)| item.first_tier() == window.chosen.first_tier());
+    let first_tier = |seen: Option<(NpcId, ItemId)>| seen.map(|(_, item)| item.first_tier());
+    let is_same_item = first_tier(*last) == first_tier(wanted);
     *last = wanted;
     // The new lists start from where the player had moved the old ones.
     let list_at = lists.iter().next().cloned().unwrap_or_default();
@@ -120,6 +132,7 @@ fn rebuild(
     let view = View {
         atlas: &atlas,
         inventory: &inventory,
+        gold: *gold,
         crafter,
         chosen,
     };
@@ -162,6 +175,7 @@ fn rebuild(
 struct View<'a> {
     atlas: &'a Atlas,
     inventory: &'a Inventory,
+    gold: Gold,
     crafter: NpcId,
     chosen: ItemId,
 }
@@ -345,11 +359,15 @@ impl View<'_> {
 
     fn recipe(&self, parent: &mut ChildSpawnerCommands) {
         let is_free = self.crafter.def().is_free;
-        let answer = craft(self.inventory, self.chosen, self.crafter, None).err();
+        let price = self.crafter.def().price(self.chosen);
+        let answer = craft(self.inventory, self.gold, self.chosen, self.crafter, None).err();
         let news = match answer {
+            Some(Refusal::FullBag) if price.is_some() => "Prezzo    La borsa è piena",
             Some(Refusal::FullBag) => "Ricetta    La borsa è piena",
             Some(Refusal::MissingMaterials) => "Ricetta    Ti mancano dei materiali",
+            Some(Refusal::NoGold) => "Prezzo    Non hai abbastanza Gold",
             Some(Refusal::NoRecipe) => "Non si può creare",
+            None if price.is_some() => "Prezzo",
             None if is_free => "Ricetta    Gratis: i materiali non servono",
             None => "Ricetta",
         };
@@ -376,18 +394,33 @@ impl View<'_> {
                 ))
                 .with_children(|column| {
                     column.spawn(label(self.atlas, news, 20.0, GOLD));
-                    self.materials(column, is_free);
+                    match price {
+                        Some(price) => self.price(column, price.into()),
+                        None => self.materials(column, is_free),
+                    }
                 });
                 // With a full bag it still answers, to say why it does nothing.
                 let is_on = matches!(answer, None | Some(Refusal::FullBag));
                 let (color, ink) = if is_on { (RED, TEXT) } else { (SLOT, MUTED) };
                 let mut create = row.spawn(button_frame(color));
-                create.with_child(label(self.atlas, "Crea", 28.0, ink));
+                let verb = if price.is_some() { "Compra" } else { "Crea" };
+                create.with_child(label(self.atlas, verb, 28.0, ink));
                 if is_on {
                     button(&mut create, color);
                     create.observe(ask_to_craft);
                 }
             });
+    }
+
+    fn price(&self, parent: &mut ChildSpawnerCommands, price: u64) {
+        let color = if self.gold.0 >= price {
+            GREEN.lighter(0.15)
+        } else {
+            RED.lighter(0.15)
+        };
+        parent.spawn(label(self.atlas, gold_text(price), 24.0, color));
+        let owned = format!("ne hai {}", gold_text(self.gold.0));
+        parent.spawn(label(self.atlas, owned, 18.0, MUTED));
     }
 
     fn materials(&self, parent: &mut ChildSpawnerCommands, is_free: bool) {
@@ -455,21 +488,22 @@ fn group_name(slot: Slot) -> &'static str {
 fn ask_to_craft(
     click: On<PointerClick>,
     window: Res<CraftingWindow>,
-    player: Single<(&Inventory, &AtCrafter), With<LocalPlayer>>,
+    player: Single<(&Inventory, &Gold, &AtCrafter), With<LocalPlayer>>,
     mut orders: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
 ) {
     if click.button != PointerButton::Primary {
         return;
     }
-    let (inventory, crafter) = *player;
-    match craft(inventory, window.chosen, crafter.0, None) {
+    let (inventory, gold, crafter) = *player;
+    let item = window.shown(crafter.0);
+    match craft(inventory, *gold, item, crafter.0, None) {
         Ok(_) => {
-            orders.write(PlayerCommand::Craft(window.chosen));
+            orders.write(PlayerCommand::Craft(item));
         }
         Err(Refusal::FullBag) => {
             notices.write(FULL_BAG);
         }
-        Err(Refusal::MissingMaterials | Refusal::NoRecipe) => {}
+        Err(Refusal::MissingMaterials | Refusal::NoGold | Refusal::NoRecipe) => {}
     }
 }

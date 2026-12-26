@@ -72,9 +72,12 @@ impl ItemId {
     }
 
     /// Whether this crafter can make it. Who asks for nothing gives the animals
-    /// too, to try them: they have no recipe.
+    /// too, to try them: they have no recipe. Who sells has only what it sells.
     pub fn is_made_by(self, crafter: NpcId) -> bool {
         let crafter = crafter.def();
+        if !crafter.sells.is_empty() {
+            return crafter.price(self).is_some();
+        }
         crafter.is_crafter()
             && (self.is_craftable() || (crafter.is_free && self.def().mount.is_some()))
     }
@@ -124,6 +127,22 @@ const _: () = {
         gathered == Source::ALL.len() * TIERS as usize,
         "one material for each source and tier"
     );
+    let mut npc = 0;
+    while npc < NpcId::ALL.len() {
+        let sells = NpcId::ALL[npc].def().sells;
+        let mut place = 0;
+        while place < sells.len() {
+            let item = sells[place].0.def();
+            assert!(!item.bound, "nobody sells what is `bound`");
+            assert!(!item.stacks(), "nobody sells materials at a fixed price");
+            assert!(
+                item.like.is_none(),
+                "only the first tier can be sold at a fixed price"
+            );
+            place += 1;
+        }
+        npc += 1;
+    }
     let mut source = 0;
     while source < Source::ALL.len() {
         let mut tier = 1;

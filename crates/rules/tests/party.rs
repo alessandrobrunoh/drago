@@ -205,7 +205,7 @@ fn players_fight_each_other() {
     assert!(game.health(guest) < wounded);
     assert!(game.has_status(guest, StatusId::Stunned.def()));
 
-    // Who dies comes back at the start with the same items.
+    // Who dies comes back at the start without the items, but never unarmed.
     game.place(guest, START + Vec2::Y * 2.0);
     game.set_health(guest, 1.0);
     game.cast(host, SpellId::Earthquake, START, None);
@@ -215,7 +215,7 @@ fn players_fight_each_other() {
     game.seconds(3.5);
     assert!(!game.has::<Dead>(guest));
     assert_eq!(game.get::<Position>(guest).0, START);
-    assert_eq!(game.weapon(guest), Some(ItemId::Sword));
+    assert_eq!(game.weapon(guest), Some(ItemId::WoodenSword));
 }
 
 #[test]
@@ -431,6 +431,8 @@ fn the_dead_can_only_look_at_their_items() {
     let player = game.player();
     game.set_health(player, 0.0);
     game.steps(3);
+    // What was in the bag is on the ground: this is only to have something.
+    assert!(game.inventory(player).add(Item::new(ItemId::Bow)));
     game.command(PlayerCommand::MoveTo(START + Vec2::X * 5.0));
     game.command(PlayerCommand::MoveItem {
         from: Place::Bag(0),

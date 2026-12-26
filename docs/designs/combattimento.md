@@ -222,8 +222,9 @@ tabella, il Bastone sacro e la mazza sono proposte.
 
 ## Non-Goals
 
-*   **Scambio tra giocatori e perdita degli oggetti alla morte.** Arriveranno in
-    futuro. Qui si prepara solo ciò che serve: oggetti unici con le loro scelte.
+*   **Scambio tra giocatori e perdita degli oggetti alla morte.** Sono nei documenti
+    del [mercato](mercato.md) e del [loot](loot.md). Qui si prepara solo ciò che serve:
+    oggetti unici con le loro scelte.
 *   **Classi fisse.** Il ruolo dipende solo da ciò che si indossa.
 *   **Livelli di esperienza e talenti.**
 *   **Colpi critici, schivata casuale e resistenze a singoli elementi** come fuoco

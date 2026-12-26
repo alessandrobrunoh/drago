@@ -63,6 +63,9 @@ const PUBLISHED: [(&str, &str); 48] = [
     ("mushroom_staff", "weapon"),
 ];
 
+/// Weapon of who has none: it never gets a second tier.
+const GIVEN: &str = "wooden_sword";
+
 /// Animals in the saved games. They have no tiers.
 const ANIMALS: [&str; 3] = ["horse", "frost_wolf", "vharok_cub"];
 
@@ -292,6 +295,10 @@ fn published_items_never_change() {
             assert_eq!(item.first_tier().key(), first, "{key}");
         }
     }
+    let given = ItemId::from_key(GIVEN).expect("the wooden sword is gone");
+    assert_eq!(given.def().slot, Some(Slot::Weapon));
+    assert_eq!(given.tiers().count(), 1);
+    assert!(given.def().bound && !given.def().tradable);
     for key in ANIMALS {
         let item = ItemId::from_key(key).unwrap_or_else(|| panic!("{key} is gone"));
         assert_eq!(item.def().slot, Some(Slot::Mount), "{key}");
@@ -302,7 +309,8 @@ fn published_items_never_change() {
     }
     assert_eq!(
         ItemId::ALL.len(),
-        PUBLISHED.len() * 3 + ANIMALS.len() + MATERIALS.len(),
+        // And the wooden sword.
+        PUBLISHED.len() * 3 + ANIMALS.len() + MATERIALS.len() + 1,
         "add the new items to the list of what is published"
     );
 }
@@ -426,7 +434,7 @@ fn a_higher_tier_is_the_same_item_but_better() {
 #[test]
 fn every_tier_of_weapons_clothes_and_tools_has_a_recipe() {
     for item in ItemId::ALL {
-        let is_crafted = !matches!(item.def().slot, None | Some(Slot::Mount));
+        let is_crafted = !item.def().bound && !matches!(item.def().slot, None | Some(Slot::Mount));
         assert_eq!(item.is_craftable(), is_crafted, "{}", item.key());
         for (material, count) in item.recipe() {
             assert!(count > 0, "{}", item.key());
@@ -450,6 +458,15 @@ fn every_tier_of_weapons_clothes_and_tools_has_a_recipe() {
             (ItemId::DarkWood, 4)
         ]
     );
+}
+
+#[test]
+fn the_stableman_sells_only_the_horse() {
+    let sold: Vec<_> = ItemId::made_by(NpcId::Stableman).collect();
+    assert_eq!(sold, [ItemId::Horse]);
+    assert_eq!(NpcId::Stableman.def().price(ItemId::Horse), Some(200));
+    assert_eq!(NpcId::Stableman.def().price(ItemId::FrostWolf), None);
+    assert_eq!(NpcId::Crafter.def().price(ItemId::Horse), None);
 }
 
 #[test]
