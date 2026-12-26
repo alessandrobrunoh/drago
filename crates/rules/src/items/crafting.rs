@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::{
     catalog::{ItemId, NpcId, Rune},
     inventory::{Inventory, Item, Signature},
+    rarity::Rarity,
 };
 use crate::{
     actors::Position, combat::damage::Dead, config::WALK_AWAY, gold::Gold, world::grid::Map,
@@ -31,10 +32,24 @@ pub enum Refusal {
 /// the signature does not matter.
 pub fn craft(
     inventory: &Inventory,
+    gold: Gold,
+    item: ItemId,
+    crafter: NpcId,
+    signature: Option<Signature>,
+) -> Result<(Inventory, Gold), Refusal> {
+    craft_drawn(inventory, gold, item, crafter, signature, Rarity::Normal)
+}
+
+/// Like [`craft`], with the rarity that was drawn. It counts only for gear made
+/// with materials: what is given or sold is always Normal, or people would ask
+/// again until it comes out good.
+pub(crate) fn craft_drawn(
+    inventory: &Inventory,
     mut gold: Gold,
     item: ItemId,
     crafter: NpcId,
     signature: Option<Signature>,
+    drawn: Rarity,
 ) -> Result<(Inventory, Gold), Refusal> {
     let rune_item = item.is_runic() || Rune::from_item(item).is_some();
     let is_oreste = crafter == NpcId::FreeCrafter;
@@ -62,6 +77,9 @@ pub fn craft(
     let mut crafted = Item::new(item);
     // Nobody creates an animal, or what is only bought.
     crafted.created_by = signature.filter(|_| item.is_craftable() && price.is_none());
+    if price.is_none() && !crafter.def().is_free && crafted.has_rarity() {
+        crafted.rarity = drawn;
+    }
     // The materials may have left the only free slot.
     if after.add(crafted) {
         Ok((after, gold))

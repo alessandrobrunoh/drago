@@ -123,6 +123,12 @@ pub const CHEST_SLOTS: usize = 6;
 pub const SCALES: u8 = 5;
 /// Gold of a new character. The database knows this number too.
 pub const START_GOLD: u64 = 1000;
+/// Gold for a rune, the same for all of them.
+pub const RUNE_PRICE: u64 = 300;
+/// Gold to change the rune of a weapon of each tier.
+pub const RUNE_CHANGE_PRICES: [u64; 3] = [150, 300, 600];
+/// Gold to repair a piece of each tier from 1% to 100%, before the fee.
+pub const REPAIR_PRICES: [u64; 3] = [100, 200, 400];
 /// Seconds before a sack on the ground disappears with what is inside.
 pub const SACK_TIME: f32 = 180.0;
 /// Distance at which the player can use a chest or a sack, talk or gather.

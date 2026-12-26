@@ -83,7 +83,7 @@ fn two_people_see_each_other() {
     net.until("Bruno sees the bow", |net| {
         let seen = net.people[bruno].player(1).unwrap();
         let bruno = &net.people[bruno];
-        let has_bow = |worn: &Worn| worn.0.iter().any(|(item, ..)| *item == ItemId::Bow);
+        let has_bow = |worn: &Worn| worn.0.iter().any(|piece| piece.id == ItemId::Bow);
         bruno.get::<Held>(seen) == Some(&Held(Some(ItemId::Bow)))
             && bruno.get::<Worn>(seen).is_some_and(has_bow)
     });

@@ -12,6 +12,7 @@ use drago_rules::{
         catalog::{ItemId, MarketId, Rune, Slot},
         chest::Chest,
         inventory::{Inventory, Item, Place, Signature},
+        rarity::Rarity,
         sack::Fallen,
     },
     market::{
@@ -819,6 +820,24 @@ fn an_unknown_item_stops_the_login_instead_of_disappearing() {
             .unwrap();
         assert!(load(&pool, id).await.is_err());
         assert_eq!(count(&pool, "SELECT count(*) FROM items").await, 7);
+    });
+}
+
+#[test]
+fn rarity_wear_and_a_broken_rune_stay_on_the_item() {
+    with_database(|pool| async move {
+        let id = create_account(&pool, "Usurata", "impronta").await.unwrap();
+        let mut character = load(&pool, id).await.unwrap();
+        let mut weapon = Item::new(ItemId::RunicRod);
+        weapon.rune = Some(Rune::Fire);
+        weapon.rune_broken = true;
+        weapon.rarity = Rarity::Excellent;
+        weapon.durability = 1_234;
+        assert!(character.inventory.add(weapon));
+        number_items(&mut character.inventory);
+
+        save(&pool, &character).await.unwrap();
+        assert_eq!(load(&pool, id).await.unwrap(), character);
     });
 }
 

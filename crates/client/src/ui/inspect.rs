@@ -4,7 +4,8 @@ use bevy::{input::InputSystems, prelude::*};
 
 use super::{
     GOLD, MUTED, SLOT, TEXT, chat::is_not_writing, label, lobby::is_waiting, panel,
-    runic::rune_name, scroll, set_text, settings::SettingsWindow, text_button, world_map::WorldMap,
+    rarity_color::rarity_color, runic::rune_name, scroll, set_text, settings::SettingsWindow,
+    text_button, world_map::WorldMap,
 };
 use crate::{
     actors::{ActorKind, Player, Position},
@@ -17,7 +18,10 @@ use crate::{
     },
     dungeons::{Slot, masquerade::Guise},
     input::{Notice, Pointer},
-    items::inventory::{Held, Worn},
+    items::{
+        inventory::{Held, Worn},
+        rarity::Rarity,
+    },
     keys::Action,
     online::LocalPlayer,
     render::{DrawSet, atlas::Atlas, dungeons::Unseen},
@@ -47,6 +51,8 @@ enum Tone {
     Title,
     Plain,
     Dim,
+    /// A piece of equipment, in the colour of its rarity.
+    Gear(Rarity),
 }
 
 impl Tone {
@@ -56,6 +62,7 @@ impl Tone {
             Self::Title => (21.0, GOLD),
             Self::Plain => (19.0, TEXT),
             Self::Dim => (17.0, MUTED),
+            Self::Gear(rarity) => (19.0, rarity_color(rarity)),
         }
     }
 }
@@ -298,16 +305,26 @@ fn describe(
         say(Tone::Plain, format!("Arma: {name}"));
     } else if is_person {
         say(Tone::Title, "Equipaggiamento".to_owned());
-        for (item, rune, spells) in worn.iter().flat_map(|worn| &worn.0) {
-            let def = item.def();
+        for piece in worn.iter().flat_map(|worn| &worn.0) {
+            let def = piece.id.def();
             let tier = def.tier.map(|tier| format!(" T{tier}")).unwrap_or_default();
-            let set = rune
-                .map(|rune| format!("   Runa {}", rune_name(rune)))
+            let rarity = def
+                .tier
+                .map(|_| format!("   {}", piece.rarity.name()))
                 .unwrap_or_default();
-            say(Tone::Plain, format!("{}{tier}{set}", def.name));
-            let names: Vec<_> = spells
+            let set = match piece.rune {
+                Some(_) if piece.is_rune_broken => "   Runa distrutta".to_owned(),
+                Some(rune) => format!("   Runa {}", rune_name(rune)),
+                None if piece.id.is_runic() => "   Senza runa".to_owned(),
+                None => String::new(),
+            };
+            let line = format!("{}{tier}{rarity}{set}", def.name);
+            say(Tone::Gear(piece.rarity), line);
+            let rune = piece.rune.filter(|_| !piece.is_rune_broken);
+            let names: Vec<_> = piece
+                .spells
                 .iter()
-                .map(|spell| spell.runic_def(*rune).name)
+                .map(|spell| spell.runic_def(rune).name)
                 .collect();
             if !names.is_empty() {
                 say(Tone::Dim, names.join(", "));
@@ -367,7 +384,10 @@ fn values(def: &ActorDef, statuses: &Statuses) -> Vec<Line> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{combat::spells::SpellId, items::catalog::ItemId};
+    use crate::{
+        combat::spells::SpellId,
+        items::{catalog::ItemId, inventory::Item, worn_piece::WornPiece},
+    };
 
     /// What one reads about somebody who holds a sword, without the values.
     fn labels(
@@ -378,7 +398,9 @@ mod tests {
     ) -> Vec<(Tone, String)> {
         let (health, mana) = (Health::full(100.0), Mana::full(100.0));
         let held = Held(Some(ItemId::Sword));
-        let worn = Worn(vec![(ItemId::Sword, None, vec![SpellId::Slash])]);
+        let mut sword = WornPiece::from(&Item::new(ItemId::Sword));
+        sword.spells = vec![SpellId::Slash];
+        let worn = Worn(vec![sword]);
         let seen = (
             &kind,
             player,

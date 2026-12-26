@@ -113,7 +113,9 @@ pub(super) fn show_rune(
     let engraved = |owner: Entity| {
         let (visual, held, worn) = owners.get(owner).ok()?;
         let held = held.0.filter(|id| id.is_runic())?;
-        let (_, rune, _) = worn.0.iter().find(|(id, ..)| *id == held)?;
+        let piece = worn.0.iter().find(|piece| piece.id == held)?;
+        // A broken rune does not light the weapon any more.
+        let rune = piece.rune.filter(|_| !piece.is_rune_broken);
         rune.map(|rune| (visual, rune))
     };
     // The weapon has just taken the colour of the body, so this only adds to it.

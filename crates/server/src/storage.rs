@@ -13,6 +13,7 @@ use drago_rules::{
     items::{
         catalog::{ItemId, MarketId, Rune, Slot},
         inventory::{Inventory, Item, Place, Signature},
+        rarity::Rarity,
         sack::Fallen,
     },
     market::{
@@ -554,6 +555,9 @@ struct Rows {
     quantities: Vec<i16>,
     signatures: Vec<Option<String>>,
     runes: Vec<Option<&'static str>>,
+    rarities: Vec<&'static str>,
+    durabilities: Vec<i16>,
+    broken_runes: Vec<bool>,
 }
 
 impl Rows {
@@ -601,6 +605,10 @@ impl Rows {
         self.signatures
             .push(signature.map(|signature| signature.name().to_owned()));
         self.runes.push(item.rune.map(|rune| rune.item().key()));
+        self.rarities.push(item.rarity.key());
+        // At most 10000, which fits.
+        self.durabilities.push(item.durability as i16);
+        self.broken_runes.push(item.rune_broken);
         Ok(())
     }
 }
@@ -655,14 +663,14 @@ async fn write_items(
     sqlx::query(
         "INSERT INTO items
              (id, owner, sack, kind, bag, worn, vault, vault_city, spells, quantity, created_by,
-              market_order, collector, collect_market, rune)
+              market_order, collector, collect_market, rune, rarity, durability, rune_broken)
          SELECT id, owner, sack, kind, bag, worn, vault,
              CASE WHEN vault IS NOT NULL THEN $11 END,
              string_to_array(spells, ','), quantity, created_by,
-             market_order, collector, collect_market, rune
-         FROM unnest($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $12, $13, $14, $15)
+             market_order, collector, collect_market, rune, rarity, durability, rune_broken
+         FROM unnest($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $12, $13, $14, $15, $16, $17, $18)
              AS new (id, owner, sack, kind, bag, worn, vault, spells, quantity, created_by,
-                 market_order, collector, collect_market, rune)
+                 market_order, collector, collect_market, rune, rarity, durability, rune_broken)
          ON CONFLICT (id) DO UPDATE SET
              owner = excluded.owner,
              sack = excluded.sack,
@@ -675,7 +683,9 @@ async fn write_items(
              vault_city = excluded.vault_city,
              spells = excluded.spells,
              quantity = excluded.quantity,
-             rune = excluded.rune",
+             rune = excluded.rune,
+             durability = excluded.durability,
+             rune_broken = excluded.rune_broken",
     )
     .bind(&rows.ids)
     .bind(&rows.owners)
@@ -692,6 +702,9 @@ async fn write_items(
     .bind(&rows.collectors)
     .bind(&rows.markets)
     .bind(&rows.runes)
+    .bind(&rows.rarities)
+    .bind(&rows.durabilities)
+    .bind(&rows.broken_runes)
     .execute(&mut *change)
     .await?;
     Ok(())
@@ -707,7 +720,8 @@ pub struct Saved {
 async fn load_markets(pool: &PgPool) -> Result<Exchange, sqlx::Error> {
     let mut items: HashMap<i64, Vec<Item>> = HashMap::new();
     let rows = sqlx::query(
-        "SELECT market_order, id, kind, spells, quantity, created_by, rune
+        "SELECT market_order, id, kind, spells, quantity, created_by, rune, rarity, durability,
+             rune_broken
          FROM items WHERE market_order IS NOT NULL ORDER BY id",
     )
     .fetch_all(pool)
@@ -733,7 +747,8 @@ async fn load_markets(pool: &PgPool) -> Result<Exchange, sqlx::Error> {
         .collect::<Result<Vec<_>, _>>()?;
 
     let rows = sqlx::query(
-        "SELECT collector, collect_market, id, kind, spells, quantity, created_by, rune
+        "SELECT collector, collect_market, id, kind, spells, quantity, created_by, rune, rarity,
+             durability, rune_broken
          FROM items WHERE collector IS NOT NULL ORDER BY collector, kind, id",
     )
     .fetch_all(pool)
@@ -812,7 +827,7 @@ pub async fn load_world(pool: &PgPool) -> Result<Saved, sqlx::Error> {
     for row in &rows {
         let id: Uuid = row.try_get("id")?;
         let items = sqlx::query(
-            "SELECT id, kind, spells, quantity, created_by, rune
+            "SELECT id, kind, spells, quantity, created_by, rune, rarity, durability, rune_broken
              FROM items WHERE sack = $1 ORDER BY kind, id",
         )
         .bind(id)
@@ -859,7 +874,8 @@ pub async fn load(pool: &PgPool, id: u64) -> Result<Character, sqlx::Error> {
     let position: (Option<f32>, Option<f32>) = (row.try_get("x")?, row.try_get("y")?);
     let mut inventory = Inventory::empty();
     let rows = sqlx::query(
-        "SELECT id, kind, bag, worn, vault, vault_city, spells, quantity, created_by, rune
+        "SELECT id, kind, bag, worn, vault, vault_city, spells, quantity, created_by, rune,
+             rarity, durability, rune_broken
          FROM items WHERE owner = $1",
     )
     .bind(id as i64)
@@ -913,6 +929,13 @@ pub(crate) fn read_item(row: &PgRow) -> Result<Item, sqlx::Error> {
         .and_then(|key| ItemId::from_key(&key))
         .and_then(Rune::from_item)
         .filter(|_| id.is_runic());
+    // Without its rune there is nothing broken.
+    item.rune_broken = row.try_get::<bool, _>("rune_broken")? && item.rune.is_some();
+    let rarity: String = row.try_get("rarity")?;
+    item.rarity = Rarity::from_key(&rarity).ok_or_else(|| unknown("rarity", rarity))?;
+    let durability: i16 = row.try_get("durability")?;
+    item.durability = u16::try_from(durability)
+        .map_err(|_| unknown("durability", durability.to_string()))?;
     let most = if id.def().stacks() { STACK } else { 1 };
     item.count = u8::try_from(quantity)
         .ok()

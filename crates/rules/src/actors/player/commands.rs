@@ -24,15 +24,16 @@ use crate::{
     gold::{Gold, GoldReason, Ledger},
     items::{
         chest::{AtChest, Chest, DungeonChest},
-        crafting::{AtCrafter, craft},
+        crafting::{AtCrafter, craft_drawn},
         inventory::{Inventory, Signature},
+        rarity::Rarity,
         sack::{AtSack, SackContent, Taking},
         vault::AtVault,
     },
     mounts::{Calling, Riding},
     net::Controller,
     social::tell,
-    world::grid::Map,
+    world::{grid::Map, random::Rng},
 };
 
 /// Commands accepted from each person in a single step. A person cannot give
@@ -82,6 +83,7 @@ pub(crate) fn handle_commands(
     mut dungeon_chests: Query<(&Position, &mut DungeonChest)>,
     mut sacks: Query<(&Position, &mut SackContent)>,
     mut ledger: ResMut<Ledger>,
+    mut rng: ResMut<Rng>,
 ) {
     if inbox.is_empty() {
         return;
@@ -334,8 +336,10 @@ pub(crate) fn handle_commands(
             PlayerCommand::Craft(item) => {
                 // The name is the one the server knows: nobody signs for others.
                 let signature = Signature::new(&player.name);
+                let rarity = Rarity::draw(rng.unit());
                 if let Some(AtCrafter(crafter)) = at_crafter
-                    && let Ok((after, left)) = craft(&inventory, *gold, item, *crafter, signature)
+                    && let Ok((after, left)) =
+                        craft_drawn(&inventory, *gold, item, *crafter, signature, rarity)
                 {
                     *inventory = after;
                     let paid = gold.0 - left.0;
