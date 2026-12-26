@@ -7,3 +7,10 @@ pub mod heavy_step;
 pub mod light_step;
 pub mod sprint;
 pub mod tailwind;
+
+// Tailor.
+pub mod dew_trail;
+pub mod gust;
+pub mod on_the_trail;
+pub mod static_steps;
+pub mod trip;

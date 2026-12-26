@@ -124,6 +124,12 @@ fn every_spell_has_art_and_persistent_spells_have_live_pictures() {
                     // Forge.
                     | SpellId::Pavise
                     | SpellId::EmberMantle
+                    // Tailor.
+                    | SpellId::RuneLining
+                    | SpellId::Caltrops
+                    | SpellId::SmokeScreen
+                    | SpellId::DewTrail
+                    | SpellId::StaticSteps
             )
         {
             let mut pictures = Vec::new();

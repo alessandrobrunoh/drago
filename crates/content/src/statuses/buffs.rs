@@ -129,3 +129,44 @@ pub struct Feverish {}
     magic_defence = 0.3
 )]
 pub struct Ironclad {}
+
+// Tailor.
+#[buff(
+    key = "kindled",
+    name = "Mente accesa",
+    duration = 6.0,
+    dealt = 0.2,
+    heal_dealt = 0.2
+)]
+pub struct Kindled {}
+
+/// Nothing takes the control away. Slows still work.
+#[buff(
+    key = "lucid",
+    name = "Lucido",
+    duration = 1.5,
+    immune_to = [Control::Stun, Control::Root, Control::Silence, Control::Shove],
+)]
+pub struct Lucid {}
+
+/// Who hears the whistle runs as if nothing slowed it down.
+#[buff(
+    key = "called",
+    name = "Richiamato",
+    duration = 3.0,
+    immune_to = [Control::Slow],
+)]
+pub struct Called {}
+
+/// Inside the chrysalis. It lasts a little more than one of its beats, and is as
+/// strong as the rules allow.
+#[buff(key = "enclosed", name = "Crisalide", duration = 0.7, taken = -0.75)]
+pub struct Enclosed {}
+
+#[buff(
+    key = "runic",
+    name = "Fodera di rune",
+    duration = 4.0,
+    magic_defence = 0.8
+)]
+pub struct Runic {}

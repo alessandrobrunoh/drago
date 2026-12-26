@@ -228,6 +228,22 @@ const CHOSEN: [&str; 111] = [
     "ember_mantle",
     "flare_up",
     "fire_leap",
+    // Tailor.
+    "kindled_mind",
+    "life_thread",
+    "quarry",
+    "cold_blood",
+    "whistle",
+    "chrysalis",
+    "rune_lining",
+    "patch_up",
+    "caltrops",
+    "smoke_screen",
+    "gust",
+    "dew_trail",
+    "static_steps",
+    "trip",
+    "on_the_trail",
 ];
 
 #[test]

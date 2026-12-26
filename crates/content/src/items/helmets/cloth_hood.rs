@@ -11,7 +11,7 @@ use drago_macros::item;
     healing = 0.06,
     physical_defence = 2.0,
     magic_defence = 6.0,
-    spells = [Purity, Inspiration, ArcaneShield],
+    spells = [Purity, Inspiration, ArcaneShield, KindledMind, LifeThread],
     recipe = [(Wood, 6), (Stone, 1)],
 )]
 pub struct ClothHood {}
