@@ -1,7 +1,8 @@
 //! Measures frames per second and memory in the worst cases of the design: the
-//! whole world crossed, then the dragon with twenty enemies, then twenty riders
-//! around a tower of the island, at 1920x1080. No window is opened, so the
-//! refresh rate of the screen does not hide the result.
+//! whole world crossed, then the dragon with twenty enemies, then twenty people
+//! in the city, then twenty riders around a tower of the island, at 1920x1080.
+//! No window is opened, so the refresh rate of the screen does not hide the
+//! result.
 //!
 //! `cargo run --release --example benchmark`
 
@@ -25,20 +26,26 @@ use bevy::{
 };
 use drago_client::{
     ClientPlugin, RulesPlugin,
-    actors::{Actor, ActorKind, Mover, Player, Position, enemies::Minion},
+    actors::{
+        Actor, ActorKind, Mover, Player, Position,
+        enemies::Minion,
+        player::{NewPlayer, Order},
+    },
     combat::{
         cast::{Aim, CastRequest, Cooldowns},
         damage::Health,
         mana::Mana,
         spells::SpellId,
     },
-    config::{MAP_SEED, WORLD_SIZE},
-    items::catalog::ItemId,
+    config::{CITY_RADIUS, MAP_SEED, WORLD_SIZE},
+    items::{catalog::ItemId, inventory::Inventory},
     mounts::Riding,
+    net::Controller,
+    online::LocalPlayer,
     state::AppState,
     world::{
         generate::generate,
-        grid::{Camp, Map},
+        grid::{Camp, Map, tile_center, tile_of},
         island::ISLAND,
     },
 };
@@ -51,11 +58,31 @@ const STOP: usize = 3;
 const WARM_UP: Duration = Duration::from_secs(3);
 const MEASURE: Duration = Duration::from_secs(12);
 
+/// Where the measures are taken, in order.
+#[derive(Clone, Copy, Default)]
+enum Stage {
+    #[default]
+    Arena,
+    City,
+    Island,
+}
+
+impl Stage {
+    /// What is in the middle of the picture, more or less.
+    fn center(self, map: &Map) -> Vec2 {
+        match self {
+            Self::Arena => map.arena.center,
+            // Shops on one side, trees and rocks outside the gate on the other.
+            Self::City => map.start + Vec2::new(4.0, 0.0),
+            Self::Island => ISLAND.center,
+        }
+    }
+}
+
 #[derive(Resource, Default)]
 struct Bench {
     frame: usize,
-    /// The dragon first, then the island.
-    is_above: bool,
+    stage: Stage,
     arrived: Option<Instant>,
     last: Option<Instant>,
     frames: Vec<f32>,
@@ -134,11 +161,44 @@ fn rider(index: usize) -> Riding {
     }
 }
 
+/// Nineteen people. Each one gathers from a tree or a rock near the city, and
+/// who finds none left stands among the shops.
+fn fill_city(commands: &mut Commands, map: &Map) {
+    let middle = tile_of(map.start);
+    let reach = CITY_RADIUS as i32;
+    let mut veins = (-reach..=reach)
+        .flat_map(|y| (-reach..=reach).map(move |x| middle + IVec2::new(x, y)))
+        .filter(|at| map.is_safe(tile_center(*at)) && map.vein(*at).is_some())
+        // From the side of the city.
+        .filter(|at| map.is_walkable(*at - IVec2::X));
+    for id in 1..20 {
+        let (position, order) = match veins.next() {
+            Some(at) => (tile_center(at - IVec2::X), Order::Gather(at)),
+            None => {
+                let way = Vec2::from_angle(id as f32 * std::f32::consts::TAU / 19.0);
+                (map.start + way * 3.5, Order::None)
+            }
+        };
+        let person = NewPlayer {
+            player: Player {
+                id,
+                name: format!("Persona {id}"),
+            },
+            controller: Controller(None),
+            position,
+            health: None,
+            inventory: Inventory::default(),
+        };
+        commands.spawn(person.into_bundle()).insert(order);
+    }
+}
+
 fn run(
     mut commands: Commands,
     mut bench: ResMut<Bench>,
     map: Res<Map>,
-    player: Single<(Entity, &mut Health, &mut Mana, &mut Cooldowns), With<Player>>,
+    player: Single<(Entity, &mut Health, &mut Mana, &mut Cooldowns), With<LocalPlayer>>,
+    people: Query<Entity, (With<Player>, Without<LocalPlayer>)>,
     minions: Query<&Position, (With<Minion>, Without<Player>)>,
     mut requests: MessageWriter<CastRequest>,
     mut exit: MessageWriter<AppExit>,
@@ -157,11 +217,7 @@ fn run(
         return;
     }
     let now = Instant::now();
-    let center = if bench.is_above {
-        ISLAND.center
-    } else {
-        map.arena.center
-    };
+    let center = bench.stage.center(&map);
     let Some(arrived) = bench.arrived else {
         commands
             .entity(entity)
@@ -196,31 +252,44 @@ fn run(
     frames.sort_by(f32::total_cmp);
     let average = frames.iter().sum::<f32>() / frames.len() as f32;
     let slow = frames[frames.len() * 99 / 100];
-    if bench.is_above {
-        println!("on the island: twenty riders around a tower");
-    } else {
-        let near = minions
-            .iter()
-            .filter(|position| position.0.distance(center) < map.arena.radius)
-            .count();
-        println!("enemies in the arena: {near}, plus the dragon");
+    match bench.stage {
+        Stage::Arena => {
+            let near = minions
+                .iter()
+                .filter(|position| position.0.distance(center) < map.arena.radius)
+                .count();
+            println!("enemies in the arena: {near}, plus the dragon");
+        }
+        Stage::City => println!("in the city: twenty people, most of them gathering"),
+        Stage::Island => println!("on the island: twenty riders around a tower"),
     }
     println!(
         "average frame: {average:.2} ms, {:.0} fps",
         1000.0 / average
     );
     println!("slowest 1%: {slow:.2} ms, {:.0} fps", 1000.0 / slow);
-    if !bench.is_above {
-        bench.is_above = true;
-        bench.arrived = None;
-        bench.last = None;
-        for index in 0..19 {
-            let angle = index as f32 * std::f32::consts::TAU / 19.0;
-            let spot = ISLAND.center + Vec2::from_angle(angle) * 3.5;
-            commands.spawn((Actor::new(ActorKind::Player, spot), rider(index)));
+    bench.arrived = None;
+    bench.last = None;
+    match bench.stage {
+        Stage::Arena => {
+            bench.stage = Stage::City;
+            fill_city(&mut commands, &map);
+            return;
         }
-        commands.entity(entity).insert(rider(19));
-        return;
+        Stage::City => {
+            bench.stage = Stage::Island;
+            for person in &people {
+                commands.entity(person).despawn();
+            }
+            for index in 0..19 {
+                let angle = index as f32 * std::f32::consts::TAU / 19.0;
+                let spot = ISLAND.center + Vec2::from_angle(angle) * 3.5;
+                commands.spawn((Actor::new(ActorKind::Player, spot), rider(index)));
+            }
+            commands.entity(entity).insert(rider(19));
+            return;
+        }
+        Stage::Island => {}
     }
     let memory = Command::new("footprint")
         .arg(std::process::id().to_string())

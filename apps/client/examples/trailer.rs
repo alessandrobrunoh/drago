@@ -50,7 +50,7 @@ use drago_client::{
         spells::SpellId,
         status::Statuses,
     },
-    config::MAP_SEED,
+    config::{MAP_SEED, SCALES},
     items::{
         catalog::{ItemId, Slot},
         chest::{AtChest, Chest},
@@ -242,17 +242,18 @@ fn rage(film: &mut Film) {
         film.app.world().entity(player).contains::<AtChest>()
     });
     film.wait(0.8);
-    let spear = film.slot(Place::Chest(0));
-    film.glide(Spot::Pixel(spear), 0.6);
+    let scales = film.slot(Place::Chest(0));
+    film.glide(Spot::Pixel(scales), 0.6);
     film.click(MouseButton::Left);
     film.wait(1.5);
-    // The card of the spear has moved the chest aside.
-    let spear = film.slot(Place::Chest(0));
-    film.glide(Spot::Pixel(spear), 0.4);
-    let hand = film.slot(Place::Equipped(Slot::Weapon));
-    film.drag(spear, hand, 0.9);
-    let weapon = film.inventory().weapon();
-    assert_eq!(weapon, Some(ItemId::DragonSpear), "the spear is in hand");
+    // The card of the scales has moved the chest aside.
+    let scales = film.slot(Place::Chest(0));
+    film.glide(Spot::Pixel(scales), 0.4);
+    let free = film.inventory().first_free().expect("room in the bag");
+    let bag = film.slot(free);
+    film.drag(scales, bag, 0.9);
+    let taken = film.inventory().count(ItemId::DragonScale);
+    assert_eq!(taken, u32::from(SCALES), "the scales are in the bag");
     film.wait(1.2);
     film.press(KeyCode::Escape);
     film.wait(0.6);

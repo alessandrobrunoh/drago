@@ -40,10 +40,10 @@ use drago_client::{
         spells::{SpellId, StatusId},
         status::{Giver, Statuses},
     },
-    config::{MAP_SEED, WORLD_SIZE},
+    config::{CITY_RADIUS, MAP_SEED, WORLD_SIZE},
     input::{Aiming, Pointer},
     items::{
-        catalog::{ItemId, Slot},
+        catalog::{ItemId, NpcId, Slot, Source},
         chest::Chest,
         inventory::{Inventory, Item, Place},
     },
@@ -53,12 +53,16 @@ use drago_client::{
     selection::Selection,
     social::{ChatLine, Companion, Companions, Invitation, Party, Roster, Voice},
     state::AppState,
-    ui::{inventory::InventoryWindow, settings::SettingsWindow, stats::StatsWindow},
+    ui::{
+        crafting::CraftingWindow, inventory::InventoryWindow, settings::SettingsWindow,
+        stats::StatsWindow,
+    },
     world::{
         generate::generate,
         grid::{Map, Prop, Tile, tile_center, tile_of},
         heights::{FLOOR, HIGHEST},
         island::ISLAND,
+        sources::Vein,
     },
 };
 
@@ -273,10 +277,94 @@ const SCENES: &[Scene] = &[
         },
         wait: 1.6,
     },
+    // Trees, rocks and ore together, for each tier.
+    Scene {
+        name: "tier_3",
+        prepare: |world| {
+            world.resource_mut::<Aiming>().0 = None;
+            world.insert_resource(Mouse(None));
+            go_to_tile(world, |map, at| has_all_veins(map, at, 3));
+        },
+        wait: 1.6,
+    },
+    Scene {
+        name: "tier_2",
+        prepare: |world| go_to_tile(world, |map, at| has_all_veins(map, at, 2)),
+        wait: 1.6,
+    },
+    Scene {
+        name: "tier_1",
+        prepare: |world| go_to_tile(world, |map, at| has_all_veins(map, at, 1)),
+        wait: 1.6,
+    },
+    Scene {
+        name: "city",
+        prepare: |world| {
+            let start = world.resource::<Map>().start;
+            place_player(world, start - 3.0);
+        },
+        wait: 1.6,
+    },
+    Scene {
+        name: "border",
+        prepare: |world| {
+            let start = world.resource::<Map>().start;
+            place_player(world, start + Vec2::new(18.0, 0.0));
+        },
+        wait: 1.6,
+    },
+    Scene {
+        name: "gathering",
+        prepare: |world| {
+            equip(world, ItemId::Axe);
+            gather(world, Source::Wood);
+        },
+        // A piece is already in the bag, and the next one is on its way.
+        wait: 1.6,
+    },
+    Scene {
+        name: "exhausted",
+        // The best tool, to take soon what is left.
+        prepare: |world| equip(world, ItemId::Axe3),
+        wait: 3.0,
+    },
+    Scene {
+        name: "mining",
+        prepare: |world| {
+            equip(world, ItemId::Pickaxe);
+            gather(world, Source::Ore);
+        },
+        wait: 0.9,
+    },
+    Scene {
+        name: "free_crafter",
+        prepare: |world| {
+            world.resource_mut::<CraftingWindow>().chosen = ItemId::Sword2;
+            talk(world, NpcId::FreeCrafter);
+        },
+        wait: 1.6,
+    },
+    Scene {
+        name: "crafter",
+        prepare: |world| {
+            // Only the scales are missing.
+            let chosen = ItemId::DragonSpear;
+            let player = player(world);
+            let mut inventory = world.get_mut::<Inventory>(player).unwrap();
+            for (material, count) in chosen.recipe() {
+                if material != ItemId::DragonScale {
+                    inventory.add(Item::stack(material, count as u8));
+                }
+            }
+            world.resource_mut::<CraftingWindow>().chosen = chosen;
+            talk(world, NpcId::Crafter);
+        },
+        wait: 1.6,
+    },
     Scene {
         name: "inventory",
         prepare: |world| {
-            world.resource_mut::<Aiming>().0 = None;
+            world.write_message(PlayerCommand::CloseCrafter);
             let player = player(world);
             let mut inventory = world.get_mut::<Inventory>(player).unwrap();
             for id in ItemId::PLATE {
@@ -900,6 +988,40 @@ fn go_to_tile(world: &mut World, test: fn(&Map, IVec2) -> bool) {
     set_health::<Player>(world, 4000.0);
 }
 
+/// Whether everything that can be gathered in this tier is around a tile.
+fn has_all_veins(map: &Map, at: IVec2, tier: u8) -> bool {
+    Source::ALL.into_iter().all(|source| {
+        (-5..=5)
+            .flat_map(|y| (-5..=5).map(move |x| at + IVec2::new(x, y)))
+            .any(|near| map.vein(near) == Some(Vein { source, tier }))
+    })
+}
+
+/// From the nearest tree or rock of the city, standing in front of it.
+fn gather(world: &mut World, source: Source) {
+    let map = world.resource::<Map>();
+    let middle = tile_of(map.start);
+    let reach = CITY_RADIUS as i32;
+    let vein = (-reach..=reach)
+        .flat_map(|y| (-reach..=reach).map(move |x| middle + IVec2::new(x, y)))
+        .filter(|at| map.vein(*at).is_some_and(|vein| vein.source == source))
+        .filter(|at| map.is_walkable(*at + IVec2::X))
+        .min_by_key(|at| at.distance_squared(middle))
+        .expect("the city has trees and rocks");
+    place_player(world, tile_center(vein + IVec2::X));
+    world.write_message(PlayerCommand::Gather(vein));
+}
+
+/// Opens the window of somebody of the city.
+fn talk(world: &mut World, npc: NpcId) {
+    let city = world.resource::<Map>().city.expect("there is a city");
+    let place = city.place_of(npc).expect("they live here");
+    // On the side of the start: their shop is on the other one.
+    let way = (city.center - place).normalize_or(Vec2::X);
+    place_player(world, place + way * 1.5);
+    world.write_message(PlayerCommand::Talk(npc));
+}
+
 /// Next to the nearest camp with an enemy of this kind.
 fn go_to_camp(world: &mut World, kind: ActorKind, distance: f32) {
     let map = world.resource::<Map>();
@@ -921,9 +1043,10 @@ fn go_to_camp(world: &mut World, kind: ActorKind, distance: f32) {
 }
 
 fn equip(world: &mut World, id: ItemId) {
+    let slot = id.def().slot.expect("it can be worn");
     let player = player(world);
     let mut inventory = world.get_mut::<Inventory>(player).unwrap();
-    if inventory.weapon() == Some(id) {
+    if inventory.equipped(slot).is_some_and(|item| item.id == id) {
         return;
     }
     let find = |inventory: &Inventory| {
@@ -937,7 +1060,7 @@ fn equip(world: &mut World, id: ItemId) {
         inventory.add(Item::new(id));
     }
     let place = find(&inventory).expect("there is room in the bag");
-    inventory.swap(place, Place::Equipped(Slot::Weapon), None);
+    inventory.swap(place, Place::Equipped(slot), None);
 }
 
 fn cast(world: &mut World, spell: SpellId, toward: Vec2) {
