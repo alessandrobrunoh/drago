@@ -10,8 +10,11 @@ pub mod crowd;
 pub mod damage;
 pub mod effects;
 pub mod fight;
+pub mod knocked_out;
 pub mod mana;
 pub mod projectile;
+pub mod pvp_fight;
+pub mod recap;
 pub mod runic;
 pub mod shapes;
 pub mod shove;
@@ -36,6 +39,7 @@ impl Plugin for CombatPlugin {
             .add_message::<cast::CombatEvent>()
             .add_message::<damage::Died>()
             .add_message::<fight::Blow>()
+            .add_message::<recap::Tally>()
             .add_systems(
                 FixedUpdate,
                 // Always in this order, or the same fight could end differently.
@@ -63,7 +67,9 @@ impl Plugin for CombatPlugin {
                     (
                         fight::remember_blows,
                         threat::add_threat,
+                        recap::record_tallies,
                         damage::mark_dead,
+                        recap::write_recaps,
                         fight::recover_health,
                     )
                         .chain(),

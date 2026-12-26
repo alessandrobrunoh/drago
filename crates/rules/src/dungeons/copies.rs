@@ -16,6 +16,7 @@ use crate::{
         attack::AutoAttack,
         cast::{Casting, Channeling, Cooldowns},
         damage::{Dead, Died, Health, Shielded},
+        knocked_out::KnockedOut,
         mana::Mana,
         status::Statuses,
     },
@@ -416,12 +417,14 @@ pub(super) fn close(
     belongings: Query<(Entity, &Belongs)>,
     mut sacks: Query<(&Position, &mut SackContent)>,
     mut vacancies: ResMut<Vacancies>,
+    dead: Query<(), (With<Dead>, Without<KnockedOut>)>,
 ) {
     let seconds = time.delta_secs();
     for (entity, dungeon, mut quiet, closing) in &mut dungeons {
         let slot = dungeon.slot;
         let inside = || people.iter().filter(move |(_, inside)| inside.slot == slot);
-        let is_empty = inside().next().is_none();
+        // Who is dead and has not asked to come back keeps nobody's place.
+        let is_empty = inside().all(|(person, _)| dead.contains(person));
         quiet.0 = if is_empty && dungeon.phase == Phase::Open {
             quiet.0 + seconds
         } else {

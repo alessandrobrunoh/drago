@@ -7,13 +7,15 @@ use bevy_replicon::{prelude::*, shared::backend::connected_client::NetworkId};
 use drago_rules::{
     actors::{
         Mover, Player, Position,
-        player::{NewPlayer, Order, Queue},
+        player::{Executing, NewPlayer, Order, Queue, Respawning},
     },
     battle::{ReturnPoint, Team},
     combat::{
         damage::{Dead, Health},
         fight::InCombat,
+        knocked_out::KnockedOut,
     },
+    config::REVIVE_HEALTH,
     dungeons::{Inside, Using},
     gathering::Gathering,
     gold::Gold,
@@ -52,9 +54,13 @@ pub struct Character {
 #[derive(Message)]
 pub struct Left(pub Character);
 
-/// What says that a player is not really where it stands: in a battle, or in a
-/// dungeon.
-pub type Away<'a> = (Option<&'a ReturnPoint>, Option<&'a Inside>);
+/// What says that a player is not really where it stands, or not as it looks: in
+/// a battle, in a dungeon, or knocked out.
+pub type Away<'a> = (
+    Option<&'a ReturnPoint>,
+    Option<&'a Inside>,
+    Option<&'a KnockedOut>,
+);
 
 impl Character {
     /// What to keep of a player in the world.
@@ -63,16 +69,21 @@ impl Character {
         position: &Position,
         health: &Health,
         (inventory, gold): (&Inventory, &Gold),
-        (battle, dungeon): Away,
+        (battle, dungeon, knocked_out): Away,
     ) -> Self {
-        let is_alive = health.current > 0.0;
+        let is_alive = health.current > 0.0 || knocked_out.is_some();
+        // Nothing of the ground is kept: after a restart one has got up.
+        let health = match knocked_out {
+            Some(_) => health.max * REVIVE_HEALTH,
+            None => health.current,
+        };
         let (position, health) = match battle {
             // A battle leaves no trace, whatever happened in it.
             Some(home) => (Some(home.0), None),
             None if is_alive => {
                 // The copy of a dungeon may be gone at the next visit.
                 let place = dungeon.map_or(position.0, |inside| inside.way_back);
-                (Some(place), Some(health.current))
+                (Some(place), Some(health))
             }
             // The dead come back at the starting point, even after a restart.
             None => (None, None),
@@ -186,6 +197,7 @@ fn set_aside(commands: &mut Commands, player: Entity, time: Duration) {
             Calling,
             Gathering,
             Using,
+            Executing,
         )>();
 }
 
@@ -257,10 +269,12 @@ type Departing<'w, 's> = Query<
         Away<'static>,
         &'static mut Leaving,
     ),
-    Without<Dead>,
+    // Who just died goes only after everything fell, in the step that handles it.
+    Or<(Without<Dead>, With<Respawning>, With<KnockedOut>)>,
 >;
 
-/// The dead wait until they are back at the starting point.
+/// Who is knocked out stays until they get up or are finished, or leaving would
+/// be a way to escape.
 pub(crate) fn leave(
     mut commands: Commands,
     time: Res<Time<Real>>,
@@ -268,6 +282,11 @@ pub(crate) fn leave(
     mut left: MessageWriter<Left>,
 ) {
     for (entity, player, position, health, belongings, away, mut leaving) in &mut players {
+        // Then they go at once.
+        if away.2.is_some() {
+            leaving.0 = Duration::ZERO;
+            continue;
+        }
         leaving.0 = leaving.0.saturating_sub(time.delta());
         if leaving.0.is_zero() {
             info!("{} esce", player.name);

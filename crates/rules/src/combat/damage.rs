@@ -3,6 +3,13 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use super::{knocked_out::KnockedOut, pvp_fight::PvpFight, recap::DamageLedger};
+use crate::{
+    actors::Player,
+    battle::Team,
+    config::{KO_PVP_TIME, KO_TIME},
+};
+
 #[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Health {
     pub current: f32,
@@ -38,17 +45,45 @@ pub struct Dead;
 #[derive(Component, Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct Shielded;
 
-/// Sent once when a character runs out of health.
+/// Sent once when a character dies. Not for who is only on the ground: see
+/// [`KnockedOut`].
 #[derive(Message, Clone, Copy, Debug)]
 pub struct Died(pub Entity);
 
+type Failing<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static Health,
+        Has<Player>,
+        Has<Team>,
+        Option<&'static DamageLedger>,
+        Has<PvpFight>,
+    ),
+    (Changed<Health>, Without<Dead>),
+>;
+
+/// Without health enemies die. A player dies when another one took the last of
+/// it, or in a battle, and otherwise is only knocked out.
 pub(crate) fn mark_dead(
     mut commands: Commands,
-    characters: Query<(Entity, &Health), (Changed<Health>, Without<Dead>)>,
+    characters: Failing,
     mut deaths: MessageWriter<Died>,
 ) {
-    for (entity, health) in &characters {
-        if health.current <= 0.0 {
+    for (entity, health, is_player, is_in_battle, ledger, is_against_players) in &characters {
+        if health.current > 0.0 {
+            continue;
+        }
+        let is_killed = ledger.is_some_and(DamageLedger::killed_by_player);
+        if is_player && !is_in_battle && !is_killed {
+            let left = if is_against_players {
+                KO_PVP_TIME
+            } else {
+                KO_TIME
+            };
+            commands.entity(entity).insert((Dead, KnockedOut { left }));
+        } else {
             commands.entity(entity).insert(Dead);
             deaths.write(Died(entity));
         }

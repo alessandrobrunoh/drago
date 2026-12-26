@@ -11,6 +11,7 @@ use super::{
     definition::{ArrowBurst, AttackDef, Control, Dose, Effect, EffectKind, School, Shape, Side},
     fight::Blow,
     mana::Mana,
+    recap::Tally,
     shapes::Area,
     shove::{LONGEST_SHOVE, Shove},
     spells::{SpellId, StatusId},
@@ -112,6 +113,7 @@ pub struct Field<'w, 's> {
     commands: Commands<'w, 's>,
     events: MessageWriter<'w, CombatEvent>,
     blows: MessageWriter<'w, Blow>,
+    tallies: MessageWriter<'w, Tally>,
     map: Res<'w, Map>,
 }
 
@@ -792,6 +794,15 @@ impl Field<'_, '_> {
         } else {
             0.0
         };
+        self.tallies.write(Tally::Damage {
+            author: strike.author,
+            target: who,
+            cause: strike.cause,
+            shielded: shield,
+            stopped: (amount - shield - blow).max(0.0),
+            taken: lost.health,
+            is_fatal: is_fatal(&target, &lost),
+        });
         let source = is_direct.then_some(strike.author);
         self.tell_damage(source, strike.cause, strike.school, who, &lost);
 
@@ -813,6 +824,15 @@ impl Field<'_, '_> {
         };
         let shield = absorb(&mut author, amount);
         let lost = wound(&mut author, shield, amount - shield);
+        self.tallies.write(Tally::Damage {
+            author: from,
+            target: to,
+            cause: Cause::Reflection,
+            shielded: shield,
+            stopped: 0.0,
+            taken: lost.health,
+            is_fatal: is_fatal(&author, &lost),
+        });
         self.tell_damage(Some(from), Cause::Reflection, school, to, &lost);
         self.blows.write(Blow {
             author: from,
@@ -868,6 +888,10 @@ impl Field<'_, '_> {
         }
         target.health.heal(amount);
         let restored = target.health.current - before;
+        self.tallies.write(Tally::Heal {
+            target: who,
+            amount: restored,
+        });
         self.events.write(CombatEvent::Healed {
             target: who,
             amount,
@@ -1049,6 +1073,11 @@ pub(super) fn pull_vector(
         offset / distance,
         max_tiles.map_or(distance, |max_tiles| distance.min(max_tiles)),
     ))
+}
+
+/// Whether a blow took the last health. The animal takes those of who rides.
+fn is_fatal(target: &CharacterItem<'_, '_>, lost: &Lost) -> bool {
+    target.riding.is_none() && lost.health > 0.0 && target.health.current <= 0.0
 }
 
 /// What a blow took away.

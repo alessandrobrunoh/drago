@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 
-use super::{Body, Player, Position};
+use super::{Body, Player, Position, player::RevivedGrace};
 use crate::{
     combat::{
         cast::{self, Aim, Cooldowns, is_walled},
@@ -45,7 +45,13 @@ pub type LivingPlayers<'w, 's> = Query<
     'w,
     's,
     (Entity, &'static Position, &'static Body, &'static Health),
-    (With<Player>, Without<Dead>, Without<Shielded>),
+    // Who just got up is left alone for a moment.
+    (
+        With<Player>,
+        Without<Dead>,
+        Without<Shielded>,
+        Without<RevivedGrace>,
+    ),
 >;
 
 pub fn see_players(players: &LivingPlayers) -> Vec<Seen> {

@@ -17,7 +17,7 @@ use drago_rules::{
         fight::InCombat,
         spells::{SpellId, StatusId},
     },
-    config::{CHEST_GUARD, PLAYER_RESPAWN, SMALL_PIECES, STRAGGLERS},
+    config::{CHEST_GUARD, SMALL_PIECES, STRAGGLERS},
     dungeons::{
         Belongs, Boss, Closing, Dungeon, DungeonId, Fixture, Inside, Phase, Slot, Storey,
         Stragglers, Using, Way,
@@ -316,7 +316,7 @@ fn who_dies_comes_back_through_the_shortcut() {
     assert_eq!(floor(&game, player), Some(slot.last()));
     game.set_health(player, 0.0);
     game.set(player, Dead);
-    game.seconds(f64::from(PLAYER_RESPAWN) + 0.5);
+    game.respawn(player);
     assert!(!game.has::<Dead>(player) && !game.has::<Inside>(player));
     assert_eq!(floor(&game, player), None);
 

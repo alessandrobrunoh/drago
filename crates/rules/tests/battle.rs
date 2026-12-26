@@ -442,6 +442,7 @@ fn a_kill_costs_points_and_time() {
     game.seconds(f64::from(BATTLE_RESPAWN) - 1.0);
     assert!(game.has::<Respawning>(red));
     game.seconds(1.0);
+    game.ask_respawn(red);
     assert!(!game.has::<Dead>(red));
     assert_eq!(at(&game, red), Team::Red.base());
     assert_eq!(game.get::<Health>(red).fraction(), 1.0);
@@ -540,6 +541,7 @@ fn nothing_is_lost_in_a_battle() {
     let world = game.app.world_mut();
     assert_eq!(world.query::<&Sack>().iter(world).count(), 0);
     game.seconds(f64::from(BATTLE_RESPAWN) + 0.2);
+    game.ask_respawn(blue);
     assert!(!game.has::<Dead>(blue));
     assert_eq!(game.get::<Inventory>(blue), before);
 }

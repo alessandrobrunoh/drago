@@ -186,6 +186,11 @@ impl Plugin for ActorsPlugin {
                         .chain()
                         .in_set(GameSet::Move),
                     (
+                        // Who gets up in this step cannot be finished any more,
+                        // and who is finished loses everything in it.
+                        player::collapse,
+                        player::get_up,
+                        player::execute,
                         player::respawn,
                         enemies::update_camps,
                         enemies::fade,

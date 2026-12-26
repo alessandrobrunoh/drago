@@ -16,12 +16,12 @@ use drago_rules::{
     },
     combat::{
         cast::{Aim, CastRequest},
-        damage::Health,
+        damage::{Dead, Health},
         definition::{Dose, StatusDef},
         spells::SpellId,
         status::{Given, Giver, Statuses},
     },
-    config::TICKS_PER_SECOND,
+    config::{PLAYER_RESPAWN, TICKS_PER_SECOND},
     gold::Gold,
     items::{
         catalog::{ItemId, Slot},
@@ -143,6 +143,30 @@ impl Game {
     pub fn set_health(&mut self, entity: Entity, value: f32) {
         let mut health = self.app.world_mut().get_mut::<Health>(entity).unwrap();
         health.current = value;
+    }
+
+    /// The end for good, as when a person finishes them: everything falls, with
+    /// no time on the ground before.
+    pub fn slay(&mut self, player: Entity) {
+        self.set(player, Dead);
+        self.set_health(player, 0.0);
+    }
+
+    /// A player asks to be born again.
+    pub fn ask_respawn(&mut self, player: Entity) {
+        let message = PlayerCommand::Respawn;
+        if self.get::<Player>(player).id == 0 {
+            self.command(message);
+        } else {
+            self.command_from(player, message);
+        }
+        self.steps(2);
+    }
+
+    /// Waits as long as needed after a death and asks to be born again.
+    pub fn respawn(&mut self, player: Entity) {
+        self.seconds(f64::from(PLAYER_RESPAWN) + 0.2);
+        self.ask_respawn(player);
     }
 
     /// Gives a status as it is written, as if the character gave it to itself.

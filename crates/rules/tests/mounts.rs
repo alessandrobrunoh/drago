@@ -418,13 +418,13 @@ fn an_animal_without_its_player_goes_away() {
     // Death.
     let (mut game, player) = rider();
     call(&mut game);
-    game.set_health(player, 0.0);
+    game.slay(player);
     game.steps(3);
     assert!(parked(&mut game).is_empty() && !game.has::<Near>(player));
 
     // Death in the saddle: nobody wakes up riding.
     let (mut game, player) = rider();
-    game.set_health(player, 0.0);
+    game.slay(player);
     game.steps(4);
     assert!(!game.has::<Riding>(player));
 

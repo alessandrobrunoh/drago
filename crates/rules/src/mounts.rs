@@ -24,6 +24,7 @@ use crate::{
         cast::{Casting, Channeling},
         damage::{Dead, Health},
         fight::InCombat,
+        knocked_out::KnockedOut,
         status::Statuses,
     },
     config::{MOUNT_RANGE, REMOUNT_TIME},
@@ -318,22 +319,28 @@ fn call(mut commands: Commands, time: Res<Time>, mut callers: Callers) {
 }
 
 /// An animal on the ground waits only for a player who can come back to it: not
-/// for who went away, by walking or by any other means.
+/// for who went away, by walking or by any other means. Who is only knocked out
+/// will get up.
 fn send_away(
     mut commands: Commands,
     animals: Query<(Entity, &Parked, &Master, &Position)>,
-    players: Query<(&Position, &Inventory, Has<Riding>, Has<Dead>)>,
+    players: Query<(
+        &Position,
+        &Inventory,
+        Has<Riding>,
+        Has<Dead>,
+        Has<KnockedOut>,
+    )>,
 ) {
     for (entity, parked, master, spot) in &animals {
-        let is_awaited =
-            players
-                .get(master.0)
-                .is_ok_and(|(position, inventory, is_riding, is_dead)| {
-                    !is_riding
-                        && !is_dead
-                        && inventory.mount() == Some(parked.0)
-                        && position.0.distance(spot.0) <= MOUNT_RANGE
-                });
+        let is_awaited = players.get(master.0).is_ok_and(
+            |(position, inventory, is_riding, is_dead, is_down)| {
+                !is_riding
+                    && (!is_dead || is_down)
+                    && inventory.mount() == Some(parked.0)
+                    && position.0.distance(spot.0) <= MOUNT_RANGE
+            },
+        );
         if !is_awaited {
             commands.entity(entity).despawn();
             // The player may have left the world.
@@ -372,6 +379,7 @@ impl PlayerCommand {
                 | Self::Talk(_)
                 | Self::Gather(_)
                 | Self::Use(_)
+                | Self::Finish(_)
         )
     }
 }

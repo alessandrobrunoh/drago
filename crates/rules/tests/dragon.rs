@@ -204,12 +204,12 @@ fn dying_returns_to_the_start_without_the_items() {
     let dragon = game.dragon();
     game.set_health(dragon, 4000.0);
     game.apply(player, StatusId::Burning.def());
-    game.set_health(player, 0.0);
+    game.slay(player);
     game.steps(3);
     assert!(game.has::<Dead>(player));
     assert_eq!(game.get::<Health>(dragon).fraction(), 1.0);
 
-    game.seconds(3.2);
+    game.respawn(player);
     assert!(!game.has::<Dead>(player));
     assert_eq!(game.get::<Position>(player).0, START);
     assert_eq!(game.get::<Health>(player).fraction(), 1.0);

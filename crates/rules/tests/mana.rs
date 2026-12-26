@@ -13,7 +13,7 @@ use drago_rules::{
         mana::Mana,
         spells::SpellId,
     },
-    config::{PEACE_MANA, PLAYER_RESPAWN},
+    config::PEACE_MANA,
     items::{
         catalog::{ItemId, Slot},
         inventory::{Item, Place},
@@ -141,12 +141,12 @@ fn who_wakes_up_has_it_all() {
     let mut game = Game::new();
     let player = game.player();
     leave(&mut game, player, 0.0);
-    game.set_health(player, 0.0);
+    game.slay(player);
     game.seconds(1.0);
     assert!(game.has::<Dead>(player));
     // At most what came back in the step of the fall.
     assert!(mana(&game, player) < 0.5, "nothing comes back to the dead");
-    game.seconds(f64::from(PLAYER_RESPAWN));
+    game.respawn(player);
     assert!(!game.has::<Dead>(player));
     assert_eq!(mana(&game, player), ActorKind::Player.def().stats.mana);
 }

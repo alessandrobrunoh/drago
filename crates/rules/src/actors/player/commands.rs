@@ -7,7 +7,8 @@ use bevy::{
 use bevy_replicon::prelude::*;
 
 use super::{
-    Order, Player, PlayerCommand, Queue, on_map, orders::HERE, queue::COMMITTED, services,
+    Executing, Order, Player, PlayerCommand, Queue, on_map, orders::HERE, queue::COMMITTED,
+    services,
 };
 use crate::{
     actors::{Mover, Position},
@@ -17,6 +18,7 @@ use crate::{
         damage::Dead,
         definition::Walk,
         fight::InCombat,
+        knocked_out::KnockedOut,
         mana::Mana,
         shove::Shove,
     },
@@ -66,7 +68,12 @@ type Commanded<'w, 's> = Query<
             Option<&'static AtCrafter>,
             Option<&'static AtSack>,
         ),
-        (Has<Dead>, Option<&'static Arriving>),
+        (
+            Has<Dead>,
+            Has<KnockedOut>,
+            Option<&'static Arriving>,
+            Option<&'static Executing>,
+        ),
         Has<InCombat>,
         Has<Riding>,
         Has<Calling>,
@@ -135,7 +142,7 @@ pub(crate) fn handle_commands(
             mana,
             (casting, channel, shove),
             (at_chest, is_at_vault, at_crafter, at_sack),
-            (is_dead, arriving),
+            (is_dead, is_down, arriving, executing),
             is_fighting,
             is_riding,
             is_calling,
@@ -147,12 +154,33 @@ pub(crate) fn handle_commands(
         if arriving.is_some_and(Arriving::is_loading) {
             continue;
         }
+        if let Some(executing) = executing
+            && command.message.stops_finishing()
+            // One more click on who is being finished must not start over.
+            && !matches!(command.message, PlayerCommand::Finish(it) if it == executing.target)
+        {
+            commands.entity(entity).remove::<Executing>();
+        }
         let casting = casting.filter(|_| !cancelled.contains(&entity));
         let channel = channel.filter(|_| !cancelled.contains(&entity));
         let still = casting
             .is_some_and(|cast| cast.spell.runic_def(cast.rune).walk() == Walk::Still)
             || channel.is_some_and(|cast| cast.spell.runic_def(cast.rune).walk() == Walk::Still);
         match command.message {
+            // On the ground one can do nothing at all.
+            _ if is_down => {}
+            PlayerCommand::Finish(victim) => {
+                let is_same = executing.is_some_and(|it| it.target == victim);
+                if !is_dead && victim != entity && !is_same {
+                    queue.walk = None;
+                    queue.cast = None;
+                    if still {
+                        cancel(&mut commands, entity, channel, shove, &spells);
+                        cancelled.insert(entity);
+                    }
+                    order.set_if_neq(Order::Finish(victim));
+                }
+            }
             // Changing weapon would be another way to change spells.
             message if is_fighting && message.changes_equipment() => {}
             // Nobody reaches into the vault from far away.
@@ -385,8 +413,8 @@ pub(crate) fn handle_commands(
                     order.set_if_neq(Order::Gather(at));
                 }
             }
-            // The mounts read it on their own.
-            PlayerCommand::Mount => {}
+            // The mounts read it on their own, and so do the returns.
+            PlayerCommand::Mount | PlayerCommand::Respawn => {}
             // Served above: here only for the dead, who were skipped already.
             PlayerCommand::BuyRune(_) | PlayerCommand::Repair { .. } => {}
         }

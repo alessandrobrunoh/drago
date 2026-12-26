@@ -1,16 +1,27 @@
 //! The characters of the people playing: orders, death and return.
 
+mod collapse;
 mod commands;
+mod execute;
+mod executing;
+mod get_up;
 mod orders;
 mod queue;
 mod respawn;
+mod revived_grace;
 mod runic;
 mod services;
+mod still;
 
+pub(crate) use collapse::collapse;
 pub(crate) use commands::handle_commands;
+pub(crate) use execute::execute;
+pub use executing::Executing;
+pub(crate) use get_up::get_up;
 pub(crate) use orders::follow_orders;
 pub(crate) use queue::run_queues;
 pub(crate) use respawn::respawn;
+pub use revived_grace::RevivedGrace;
 
 use bevy::{ecs::entity::MapEntities, prelude::*};
 use bevy_replicon::prelude::*;
@@ -22,6 +33,7 @@ use crate::{
         attack::Arms,
         cast::{Aim, Cooldowns},
         crowd::{Assailants, Focused},
+        recap::DamageLedger,
         spells::SpellId,
     },
     config::MAP_SIZE,
@@ -125,6 +137,10 @@ pub enum PlayerCommand {
     ReleaseSpell {
         spell: SpellId,
     },
+    /// Walks to a player on the ground and finishes them.
+    Finish(#[entities] Entity),
+    /// Comes back after a death, once the wait is over.
+    Respawn,
 }
 
 impl PlayerCommand {
@@ -138,6 +154,26 @@ impl PlayerCommand {
             Self::Discard { place, .. } => matches!(place, Place::Equipped(_)),
             _ => false,
         }
+    }
+
+    /// Whether it makes a player who is finishing somebody do something else.
+    /// Holding the button down does not, unless it moves them.
+    fn stops_finishing(&self) -> bool {
+        matches!(
+            self,
+            Self::MoveTo(_)
+                | Self::Cast { .. }
+                | Self::Attack(_)
+                | Self::Stop
+                | Self::OpenChest
+                | Self::Use(_)
+                | Self::OpenVault
+                | Self::OpenSack(_)
+                | Self::Talk(_)
+                | Self::Gather(_)
+                | Self::Mount
+                | Self::Finish(_)
+        )
     }
 }
 
@@ -164,6 +200,8 @@ pub enum Order {
     Talk(NpcId),
     /// The tile of a tree or of a rock.
     Gather(IVec2),
+    /// A player on the ground: see [`Executing`].
+    Finish(#[entities] Entity),
 }
 
 /// Commands given a little too early. They run as soon as they can, instead of
@@ -175,7 +213,7 @@ pub struct Queue {
     cast: Option<(SpellId, Aim, f32)>,
 }
 
-/// Seconds left before the player comes back.
+/// Seconds left before a dead player can ask to come back.
 #[derive(Component, Debug, Serialize, Deserialize)]
 pub struct Respawning(pub f32);
 
@@ -213,6 +251,7 @@ impl NewPlayer {
             Assailants::default(),
             Focused::default(),
             Wounds::default(),
+            DamageLedger::default(),
             DespawnOnExit(AppState::Playing),
         )
     }

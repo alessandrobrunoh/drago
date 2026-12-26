@@ -64,6 +64,25 @@ pub const COMBAT_TIME: f32 = 10.0;
 /// How many times faster the mana comes back in peace.
 pub const PEACE_MANA: f32 = 3.5;
 
+/// Seconds that a character defeated by an enemy stays on the ground.
+pub const KO_TIME: f32 = 30.0;
+/// The same for who was also fighting against another player.
+pub const KO_PVP_TIME: f32 = 180.0;
+/// Seconds after a blow between players in which one still fights them.
+pub const PVP_MEMORY: f32 = 10.0;
+/// Seconds to finish who is on the ground.
+pub const FINISH_TIME: f32 = 5.0;
+/// Share of the health of who gets up alone.
+pub const REVIVE_HEALTH: f32 = 0.3;
+/// Seconds after getting up in which the enemies do not attack.
+pub const REVIVE_GRACE: f32 = 3.0;
+/// Seconds of a fight that the recap of the damage tells, at most.
+pub const RECAP_MEMORY: f64 = 60.0;
+/// Seconds without blows after which the recap starts again.
+pub const RECAP_PAUSE: f64 = 10.0;
+/// Opponents told one by one in the recap: the others are summed.
+pub const RECAP_ROWS: usize = 6;
+
 /// Distance from an animal left on the ground at which it goes away.
 pub const MOUNT_RANGE: f32 = 8.0;
 /// Seconds to climb back on an animal that is still there.
