@@ -1,0 +1,26 @@
+use drago_macros::enemy;
+
+/// Lives for the light of the braziers. Where it goes, and what it does without
+/// a light, is in the rules of its lighthouse.
+#[enemy(
+    key = "great_moth",
+    name = "La Falena",
+    health = 3200.0,
+    mana = 1000.0,
+    mana_regen = 20.0,
+    damage = 1.0,
+    physical_defence = 15.0,
+    magic_defence = 15.0,
+    speed = 3.4,
+    attack = melee(Physical, 28.0, 1.5).reaching(3.2),
+    immune_to = [
+        Control::Stun,
+        Control::Root,
+        Control::Silence,
+        Control::Taunt,
+        Control::Shove,
+    ],
+    radius = 1.1,
+    spells = [Swoop, WingDust, Gale],
+)]
+pub struct GreatMoth {}

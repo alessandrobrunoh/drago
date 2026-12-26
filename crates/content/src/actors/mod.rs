@@ -3,5 +3,9 @@
 pub mod archer;
 pub mod dragon;
 pub mod goblin;
+pub mod great_moth;
+pub mod keeper;
+pub mod moth;
 pub mod player;
 pub mod shaman;
+pub mod snuffer;
