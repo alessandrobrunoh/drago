@@ -4,15 +4,28 @@ mod common;
 
 use bevy::math::Vec2;
 use common::Database;
-use drago_rules::items::{
-    catalog::{ItemId, Slot},
-    chest::Chest,
-    inventory::{Inventory, Item, Place},
+use drago_rules::{
+    combat::spells::SpellId,
+    items::{
+        catalog::{ItemId, Slot},
+        chest::Chest,
+        inventory::{Inventory, Item, Place},
+    },
 };
 use drago_server::storage::{create_account, find_account, load, number_items, open, save};
 use sqlx::PgPool;
 
 const HAND: Place = Place::Equipped(Slot::Weapon);
+const HELMET: Place = Place::Equipped(Slot::Helmet);
+
+/// Chosen spells of the item in a place.
+fn spells(inventory: &Inventory, place: Place) -> Vec<SpellId> {
+    let (_, item) = inventory
+        .items()
+        .find(|(other, _)| *other == place)
+        .expect("an item is there");
+    item.spells().collect()
+}
 
 fn with_database<F: Future<Output = ()>>(test: impl FnOnce(PgPool) -> F) {
     let database = Database::new();
@@ -59,10 +72,17 @@ fn what_is_saved_is_what_is_read() {
         let mut anna = load(&pool, id).await.unwrap();
         anna.position = Some(Vec2::new(123.25, 456.5));
         anna.health = Some(321.0);
-        // Two weapons swap places, and a helmet changes spell.
+        // Two weapons swap places, and some items change spells.
         assert!(anna.inventory.swap(Place::Bag(0), HAND, None));
-        anna.inventory
-            .choose_spell(Place::Equipped(Slot::Helmet), 1);
+        let sword = Place::Bag(0);
+        for (place, spell) in [
+            (HELMET, SpellId::Purify),
+            (sword, SpellId::Slash),
+            (sword, SpellId::Whirlwind),
+        ] {
+            anna.inventory.choose_spell(place, spell);
+            assert!(spells(&anna.inventory, place).contains(&spell));
+        }
         anna.inventory.add(Item::new(ItemId::PlateArmor));
         assert!(number_items(&mut anna.inventory));
         assert!(!number_items(&mut anna.inventory));
@@ -72,6 +92,53 @@ fn what_is_saved_is_what_is_read() {
         }
         // Six at the beginning and one found later, each written down once.
         assert_eq!(count(&pool, "SELECT count(*) FROM item_log").await, 7);
+    });
+}
+
+#[test]
+fn old_choices_become_names_of_spells() {
+    with_database(|pool| async move {
+        let id = create_account(&pool, "Anna", "impronta").await.unwrap();
+        // The table as it was, with the second spell chosen everywhere.
+        sqlx::raw_sql(
+            "ALTER TABLE items DROP COLUMN spells;
+             ALTER TABLE items ADD COLUMN choice smallint NOT NULL DEFAULT 1;",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::raw_sql(include_str!("../migrations/0002_item_spells.sql"))
+            .execute(&pool)
+            .await
+            .unwrap();
+        let anna = load(&pool, id).await.unwrap().inventory;
+        assert_eq!(spells(&anna, HELMET), [SpellId::WarCry]);
+        assert_eq!(spells(&anna, Place::Equipped(Slot::Shoes)), [
+            SpellId::FrostField
+        ]);
+        // The jacket no longer has the spell that was chosen.
+        let armor = Place::Equipped(Slot::Armor);
+        assert_eq!(
+            spells(&anna, armor),
+            spells(&Inventory::default(), armor),
+            "the first of the group"
+        );
+        assert_eq!(spells(&anna, HAND), spells(&Inventory::default(), HAND));
+    });
+}
+
+#[test]
+fn a_spell_that_is_gone_leaves_the_first_of_its_group() {
+    with_database(|pool| async move {
+        let id = create_account(&pool, "Anna", "impronta").await.unwrap();
+        sqlx::query("UPDATE items SET spells = '{laser,whirlwind}' WHERE kind = 'sword'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let anna = load(&pool, id).await.unwrap().inventory;
+        let mut expected = spells(&Inventory::default(), HAND);
+        expected[1] = SpellId::Whirlwind;
+        assert_eq!(spells(&anna, HAND), expected);
     });
 }
 

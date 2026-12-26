@@ -6,9 +6,12 @@ use bevy::{
     log::{error, warn},
     math::Vec2,
 };
-use drago_rules::items::{
-    catalog::{ItemId, Slot},
-    inventory::{Inventory, Item, Place},
+use drago_rules::{
+    combat::spells::SpellId,
+    items::{
+        catalog::{ItemId, Slot},
+        inventory::{Inventory, Item, Place},
+    },
 };
 use sqlx::{
     PgConnection, PgPool, Row,
@@ -162,7 +165,7 @@ async fn write_items(
     let mut kinds = Vec::new();
     let mut bags = Vec::new();
     let mut worn = Vec::new();
-    let mut choices = Vec::new();
+    let mut spells = Vec::new();
     for (place, item) in inventory.items() {
         let serial = item
             .serial
@@ -176,7 +179,9 @@ async fn write_items(
         kinds.push(item.id.key());
         bags.push(bag);
         worn.push(slot);
-        choices.push(item.choice() as i16);
+        // One text for each item: `unnest` would mix lists inside a list.
+        let keys: Vec<&str> = item.spells().map(|spell| spell.key()).collect();
+        spells.push(keys.join(","));
     }
 
     // Before the rows change: who had what.
@@ -198,21 +203,21 @@ async fn write_items(
         .execute(&mut *change)
         .await?;
     sqlx::query(
-        "INSERT INTO items (id, owner, kind, bag, worn, choice)
-         SELECT id, $1, kind, bag, worn, choice
-         FROM unnest($2, $3, $4, $5, $6) AS new (id, kind, bag, worn, choice)
+        "INSERT INTO items (id, owner, kind, bag, worn, spells)
+         SELECT id, $1, kind, bag, worn, string_to_array(spells, ',')
+         FROM unnest($2, $3, $4, $5, $6) AS new (id, kind, bag, worn, spells)
          ON CONFLICT (id) DO UPDATE SET
              owner = excluded.owner,
              bag = excluded.bag,
              worn = excluded.worn,
-             choice = excluded.choice",
+             spells = excluded.spells",
     )
     .bind(owner)
     .bind(&ids)
     .bind(&kinds)
     .bind(&bags)
     .bind(&worn)
-    .bind(&choices)
+    .bind(&spells)
     .execute(&mut *change)
     .await?;
     Ok(())
@@ -225,7 +230,7 @@ pub async fn load(pool: &PgPool, id: u64) -> Result<Character, sqlx::Error> {
         .await?;
     let position: (Option<f32>, Option<f32>) = (row.try_get("x")?, row.try_get("y")?);
     let mut inventory = Inventory::empty();
-    let rows = sqlx::query("SELECT id, kind, bag, worn, choice FROM items WHERE owner = $1")
+    let rows = sqlx::query("SELECT id, kind, bag, worn, spells FROM items WHERE owner = $1")
         .bind(id as i64)
         .fetch_all(pool)
         .await?;
@@ -250,7 +255,7 @@ fn read_item(row: &PgRow) -> Result<(Place, Item), sqlx::Error> {
     let kind: String = row.try_get("kind")?;
     let bag: Option<i16> = row.try_get("bag")?;
     let worn: Option<String> = row.try_get("worn")?;
-    let choice: i16 = row.try_get("choice")?;
+    let spells: Vec<String> = row.try_get("spells")?;
     let place = match (bag, worn) {
         (Some(index), _) => Place::Bag(index as usize),
         (None, worn) => {
@@ -259,7 +264,11 @@ fn read_item(row: &PgRow) -> Result<(Place, Item), sqlx::Error> {
         }
     };
     let id = ItemId::from_key(&kind).ok_or_else(|| unknown("item", kind))?;
-    let mut item = Item::new(id).with_choice(choice as usize);
+    let mut item = Item::new(id);
+    // A spell that the item no longer has leaves the first of its group.
+    for spell in spells.iter().filter_map(|key| SpellId::from_key(key)) {
+        item.choose(spell);
+    }
     item.serial = Some(row.try_get::<Uuid, _>("id")?.as_u128());
     Ok((place, item))
 }
