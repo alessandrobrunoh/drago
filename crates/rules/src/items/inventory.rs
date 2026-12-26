@@ -1,4 +1,4 @@
-//! Bag, equipment and the rules to move items around, chest included.
+//! Bag, equipment, vault and the rules to move items around, chest included.
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -17,7 +17,7 @@ use crate::{
         spells::SpellId,
         stats::{Sheet, Stats},
     },
-    config::{BAG_SLOTS, CHEST_SLOTS, STACK},
+    config::{BAG_SLOTS, CHEST_SLOTS, STACK, VAULT_SLOTS},
     mounts::Riding,
 };
 
@@ -125,11 +125,17 @@ pub enum Place {
     Bag(usize),
     Equipped(Slot),
     Chest(usize),
+    /// Only for who stands at the vault: who moves items must check it.
+    Vault(usize),
 }
 
 impl Place {
     pub fn is_in_chest(self) -> bool {
         matches!(self, Self::Chest(_))
+    }
+
+    pub fn is_in_vault(self) -> bool {
+        matches!(self, Self::Vault(_))
     }
 }
 
@@ -176,6 +182,9 @@ impl SpellKey {
 pub struct Inventory {
     bag: [Option<Item>; BAG_SLOTS],
     equipped: [Option<Item>; WORN],
+    /// Always [`VAULT_SLOTS`] long. Here, and not on its own, so that an item
+    /// that moves is sent and saved in one go.
+    vault: Vec<Option<Item>>,
 }
 
 /// Pieces that can be equipped together.
@@ -201,6 +210,7 @@ impl Default for Inventory {
         Self {
             bag,
             equipped: worn,
+            ..Self::empty()
         }
     }
 }
@@ -245,10 +255,35 @@ impl Inventory {
     /// Where a dragged item would go without a choice: on the pieces of the same
     /// material that have room, or in the first free slot.
     pub fn place_for(&self, item: Item) -> Option<Place> {
-        let pile = self
-            .piles(item.id)
-            .find(|(_, pile)| item.def().stacks() && pile.count < STACK);
-        pile.map(|(place, _)| place).or_else(|| self.first_free())
+        find_room(&self.bag, item).map(Place::Bag)
+    }
+
+    /// Like [`Self::place_for`], but in the vault.
+    pub fn vault_place_for(&self, item: Item) -> Option<Place> {
+        find_room(&self.vault, item).map(Place::Vault)
+    }
+
+    /// Moves the materials of the bag to the vault. What does not fit stays in
+    /// the bag, and then it returns false.
+    pub fn deposit_materials(&mut self) -> bool {
+        // All the piles first, so that no material takes a free slot while there
+        // is room for another one on its pile.
+        for fills_piles in [true, false] {
+            for index in 0..BAG_SLOTS {
+                while let Some(item) = self.bag[index].filter(|item| item.def().stacks())
+                    && let Some(slot) = find_room(&self.vault, item)
+                    && (self.vault[slot].is_some() || !fills_piles)
+                {
+                    self.swap(Place::Bag(index), Place::Vault(slot), None);
+                }
+            }
+        }
+        !self.bag.iter().flatten().any(|item| item.def().stacks())
+    }
+
+    /// Slots of the vault that hold something.
+    pub fn vault_used(&self) -> usize {
+        self.vault.iter().flatten().count()
     }
 
     /// Everything in the bag that is this item.
@@ -290,7 +325,7 @@ impl Inventory {
         let slot = match place {
             Place::Bag(index) => self.bag.get_mut(index),
             Place::Equipped(slot) => self.equipped.get_mut(slot as usize),
-            Place::Chest(_) => None,
+            Place::Chest(_) | Place::Vault(_) => None,
         };
         match slot {
             Some(slot) if slot.is_some_and(|item| item.id == id) => {
@@ -355,6 +390,7 @@ impl Inventory {
             Place::Bag(index) => self.bag.get(index).copied().flatten(),
             Place::Equipped(slot) => self.equipped(slot),
             Place::Chest(index) => chest.items.get(index).copied().flatten(),
+            Place::Vault(index) => self.vault.get(index).copied().flatten(),
         }
     }
 
@@ -363,7 +399,7 @@ impl Inventory {
         let slot = match place {
             Place::Bag(index) => self.bag.get_mut(index),
             Place::Equipped(slot) => self.equipped.get_mut(slot as usize),
-            Place::Chest(_) => None,
+            Place::Chest(_) | Place::Vault(_) => None,
         };
         if let Some(Some(item)) = slot {
             item.choose(spell);
@@ -374,22 +410,26 @@ impl Inventory {
         Self {
             bag: [None; BAG_SLOTS],
             equipped: [None; WORN],
+            vault: vec![None; VAULT_SLOTS],
         }
     }
 
-    /// Everything the player owns, each thing with its place.
+    /// Everything the player owns, vault included, each thing with its place.
     pub fn items(&self) -> impl Iterator<Item = (Place, Item)> {
         let bag = (0..).map(Place::Bag).zip(self.bag);
         let worn = Slot::ALL
             .map(Place::Equipped)
             .into_iter()
             .zip(self.equipped);
+        let vault = (0..).map(Place::Vault).zip(self.vault.iter().copied());
         bag.chain(worn)
+            .chain(vault)
             .filter_map(|(place, item)| Some((place, item?)))
     }
 
     pub fn items_mut(&mut self) -> impl Iterator<Item = &mut Item> {
-        self.bag.iter_mut().chain(&mut self.equipped).flatten()
+        let carried = self.bag.iter_mut().chain(&mut self.equipped);
+        carried.chain(&mut self.vault).flatten()
     }
 
     /// Puts an item in a free place where it fits. Returns false otherwise.
@@ -401,6 +441,7 @@ impl Inventory {
         match place {
             Place::Bag(index) => self.bag[index] = Some(item),
             Place::Equipped(slot) => self.equipped[slot as usize] = Some(item),
+            Place::Vault(index) => self.vault[index] = Some(item),
             Place::Chest(_) => unreachable!("refused above"),
         }
         true
@@ -438,6 +479,7 @@ impl Inventory {
             match (place, chest.as_deref_mut()) {
                 (Place::Bag(index), _) => self.bag[index] = item,
                 (Place::Equipped(slot), _) => self.equipped[slot as usize] = item,
+                (Place::Vault(index), _) => self.vault[index] = item,
                 (Place::Chest(index), Some(chest)) => chest.items[index] = item,
                 (Place::Chest(_), None) => unreachable!("checked by find_swap"),
             }
@@ -476,9 +518,20 @@ impl Inventory {
     }
 }
 
+/// First slot with a pile of the same material that is not full, or first free
+/// slot.
+fn find_room(slots: &[Option<Item>], item: Item) -> Option<usize> {
+    let is_open = |slot: &Option<Item>| {
+        slot.is_some_and(|pile| pile.id == item.id && pile.count < STACK) && item.def().stacks()
+    };
+    let pile = slots.iter().position(is_open);
+    pile.or_else(|| slots.iter().position(Option::is_none))
+}
+
 fn fits(item: Option<Item>, place: Place) -> bool {
     let is_real = match place {
         Place::Bag(index) => index < BAG_SLOTS,
+        Place::Vault(index) => index < VAULT_SLOTS,
         Place::Chest(index) => index < CHEST_SLOTS,
         Place::Equipped(_) => true,
     };

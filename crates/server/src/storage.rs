@@ -25,6 +25,8 @@ use crate::{people::Character, records::News};
 
 /// Pause before trying again when the database does not answer.
 const RETRY: Duration = Duration::from_secs(1);
+/// Name of the only city, for what is in its vault.
+const CITY: &str = "start";
 
 /// Something to do in the database, in the order it was asked.
 pub enum Work {
@@ -166,6 +168,7 @@ async fn write_items(
     let mut kinds = Vec::new();
     let mut bags = Vec::new();
     let mut worn = Vec::new();
+    let mut vaults = Vec::new();
     let mut spells = Vec::new();
     let mut quantities = Vec::new();
     let mut signatures = Vec::new();
@@ -173,15 +176,17 @@ async fn write_items(
         let serial = item
             .serial
             .ok_or_else(|| sqlx::Error::InvalidArgument("an item without number".to_owned()))?;
-        let (bag, slot) = match place {
-            Place::Bag(index) => (Some(index as i16), None),
-            Place::Equipped(slot) => (None, Some(slot.key())),
+        let (bag, slot, vault) = match place {
+            Place::Bag(index) => (Some(index as i16), None, None),
+            Place::Equipped(slot) => (None, Some(slot.key()), None),
+            Place::Vault(index) => (None, None, Some(index as i16)),
             Place::Chest(_) => unreachable!("a player does not own the chest"),
         };
         ids.push(Uuid::from_u128(serial));
         kinds.push(item.id.key());
         bags.push(bag);
         worn.push(slot);
+        vaults.push(vault);
         // One text for each item: `unnest` would mix lists inside a list.
         let keys: Vec<&str> = item.spells().map(|spell| spell.key()).collect();
         spells.push(keys.join(","));
@@ -210,14 +215,18 @@ async fn write_items(
         .await?;
     // Who crafted an item is written once: no owner can change it.
     sqlx::query(
-        "INSERT INTO items (id, owner, kind, bag, worn, spells, quantity, created_by)
-         SELECT id, $1, kind, bag, worn, string_to_array(spells, ','), quantity, created_by
-         FROM unnest($2, $3, $4, $5, $6, $7, $8)
-             AS new (id, kind, bag, worn, spells, quantity, created_by)
+        "INSERT INTO items
+             (id, owner, kind, bag, worn, vault, vault_city, spells, quantity, created_by)
+         SELECT id, $1, kind, bag, worn, vault, CASE WHEN vault IS NOT NULL THEN $10 END,
+             string_to_array(spells, ','), quantity, created_by
+         FROM unnest($2, $3, $4, $5, $6, $7, $8, $9)
+             AS new (id, kind, bag, worn, vault, spells, quantity, created_by)
          ON CONFLICT (id) DO UPDATE SET
              owner = excluded.owner,
              bag = excluded.bag,
              worn = excluded.worn,
+             vault = excluded.vault,
+             vault_city = excluded.vault_city,
              spells = excluded.spells,
              quantity = excluded.quantity",
     )
@@ -226,9 +235,11 @@ async fn write_items(
     .bind(&kinds)
     .bind(&bags)
     .bind(&worn)
+    .bind(&vaults)
     .bind(&spells)
     .bind(&quantities)
     .bind(&signatures)
+    .bind(CITY)
     .execute(&mut *change)
     .await?;
     Ok(())
@@ -242,7 +253,8 @@ pub async fn load(pool: &PgPool, id: u64) -> Result<Character, sqlx::Error> {
     let position: (Option<f32>, Option<f32>) = (row.try_get("x")?, row.try_get("y")?);
     let mut inventory = Inventory::empty();
     let rows = sqlx::query(
-        "SELECT id, kind, bag, worn, spells, quantity, created_by FROM items WHERE owner = $1",
+        "SELECT id, kind, bag, worn, vault, vault_city, spells, quantity, created_by
+         FROM items WHERE owner = $1",
     )
     .bind(id as i64)
     .fetch_all(pool)
@@ -268,12 +280,18 @@ fn read_item(row: &PgRow) -> Result<(Place, Item), sqlx::Error> {
     let kind: String = row.try_get("kind")?;
     let bag: Option<i16> = row.try_get("bag")?;
     let worn: Option<String> = row.try_get("worn")?;
+    let vault: Option<i16> = row.try_get("vault")?;
+    let city: Option<String> = row.try_get("vault_city")?;
     let spells: Vec<String> = row.try_get("spells")?;
     let quantity: i16 = row.try_get("quantity")?;
     let created_by: Option<String> = row.try_get("created_by")?;
-    let place = match (bag, worn) {
-        (Some(index), _) => Place::Bag(index as usize),
-        (None, worn) => {
+    if let Some(city) = city.filter(|city| city != CITY) {
+        return Err(unknown("city", city));
+    }
+    let place = match (bag, vault, worn) {
+        (Some(index), ..) => Place::Bag(index as usize),
+        (None, Some(index), _) => Place::Vault(index as usize),
+        (None, None, worn) => {
             let worn = worn.unwrap_or_default();
             Place::Equipped(Slot::from_key(&worn).ok_or_else(|| unknown("slot", worn))?)
         }

@@ -48,6 +48,72 @@ pub fn palisade(c: &mut Canvas, _: usize, v: usize) {
     c.outline(INK);
 }
 
+/// The chest where everybody keeps their things: pale wood bound with iron, as
+/// large as a tile and taller than the dragon's.
+pub fn vault(c: &mut Canvas, _: usize, _: usize) {
+    /// Pixels from a corner to the other, and up to the lid.
+    const SIDE: i32 = 19;
+    const BODY: i32 = 15;
+    const LID: i32 = 8;
+    let sides = [
+        (Side::Left, TRAIL_MEADOW, STEEL),
+        (
+            Side::Right,
+            [BARK[1], BRONZE[1], TRAIL_MEADOW[0]],
+            [NIGHT[1], STEEL[0], ROCK[1]],
+        ),
+    ];
+    for (side, wood, iron) in sides {
+        for along in 0..SIDE {
+            for up in 0..BODY + LID {
+                let is_band = !(3..SIDE - 3).contains(&along);
+                let color = match up {
+                    // The gap under the lid, between two strips of iron.
+                    BODY => INK,
+                    0 | 1 => iron[0],
+                    _ if up == BODY + 1 || up == BODY - 1 => iron[1],
+                    _ if is_band && along % (SIDE - 1) == 0 => iron[2],
+                    _ if is_band => iron[1],
+                    _ if up % 5 == 0 => wood[0],
+                    _ if up % 5 == 4 => wood[2],
+                    _ => wood[1],
+                };
+                let (x, y) = match side {
+                    Side::Left => (along - SIDE, (along + 1) / 2 - up),
+                    Side::Right => (along, (SIDE - along) / 2 - up),
+                };
+                c.dot((x, y), color);
+            }
+        }
+    }
+    // The top of the lid, by half pixels from its middle towards the two sides.
+    let middle = -(BODY + LID);
+    for y in -SIDE..SIDE {
+        for x in -SIDE..SIDE {
+            let (right, left) = (2 * y + 1 + x, 2 * y - x);
+            let edge = right.abs().max(left.abs());
+            if edge > SIDE {
+                continue;
+            }
+            let color = match () {
+                () if edge > SIDE - 4 || right.abs() < 3 => STEEL[1],
+                () if (left + SIDE) % 8 == 0 => TRAIL_MEADOW[1],
+                () => TRAIL_MEADOW[2],
+            };
+            c.dot((x, y + middle), color);
+        }
+    }
+    // The lock, in the middle of the side in the sun.
+    c.stamp(
+        (-SIDE / 2 - 4, SIDE / 4 - BODY - 3),
+        &[
+            ".00000.", "0222110", "0211110", "0113110", "0113110", ".01110.", "..000..",
+        ],
+        &[INK, GOLD[1], GOLD[2], NIGHT[0]],
+    );
+    c.outline(INK);
+}
+
 /// Pixels of a wall from its corner to the other, on the screen.
 const WIDTH: i32 = 60;
 /// Pixels of a wall up to the eaves, and from there to the ridge.

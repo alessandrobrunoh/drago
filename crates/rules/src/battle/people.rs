@@ -20,7 +20,7 @@ use crate::{
     },
     config::TEAM_SIZE,
     gathering::Gathering,
-    items::{chest::AtChest, crafting::AtCrafter},
+    items::{chest::AtChest, crafting::AtCrafter, vault::AtVault},
     mounts::{Calling, Riding, Wounds},
     social::{Party, tell},
 };
@@ -123,7 +123,7 @@ fn halt(world: &mut World, player: Entity) {
     world
         .entity_mut(player)
         .remove::<(Casting, Channeling, Standing, Shove, Calling)>()
-        .remove::<(AtChest, AtCrafter, Gathering)>()
+        .remove::<(AtChest, AtCrafter, AtVault, Gathering)>()
         .insert((
             Mover::default(),
             Order::None,

@@ -6771,6 +6771,13 @@ pub static BUILDINGS: [[Frame; 1]; 3] = [
 ];
 
 #[rustfmt::skip]
+pub static VAULT: [[Frame; 1]; 1] = [
+    [
+        f(1645, 367, 40, 44, 20, 33),
+    ],
+];
+
+#[rustfmt::skip]
 pub static CHEST: [[Frame; 5]; 1] = [
     [
         f(819, 462, 29, 28, 14, 20),
@@ -6801,9 +6808,9 @@ pub static FLAGS: [[Frame; 2]; 1] = [
 #[rustfmt::skip]
 pub static CLOUDS: [[Frame; 4]; 1] = [
     [
-        f(1645, 367, 174, 44, 86, 26),
+        f(1686, 367, 174, 44, 86, 26),
         f(1745, 418, 169, 37, 84, 19),
-        f(1820, 367, 167, 43, 84, 25),
+        f(1861, 367, 167, 43, 84, 25),
         f(272, 418, 171, 42, 84, 24),
     ],
 ];

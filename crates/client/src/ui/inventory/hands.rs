@@ -6,10 +6,11 @@ use super::{Ghost, InventoryWindow, ItemSlot, Windows, discard::Discarding, view
 use crate::{
     actors::player::PlayerCommand,
     combat::{fight::InCombat, spells::SpellId},
-    input::Notice,
+    input::{FULL_BAG, FULL_VAULT, Notice},
     items::{
         chest::{AtChest, Chest},
         inventory::{Inventory, Place},
+        vault::AtVault,
     },
     online::LocalPlayer,
     render::atlas::{Atlas, Sheet, item_icon},
@@ -29,10 +30,17 @@ pub(super) fn paint_on_out(out: On<PointerOut>, mut slots: Query<&mut Background
     }
 }
 
+type Owner = (
+    &'static Inventory,
+    Has<AtChest>,
+    Has<AtVault>,
+    Has<InCombat>,
+);
+
 /// Asks to move items. Whoever runs the rules has the last word.
 #[derive(SystemParam)]
 pub(super) struct Hands<'w, 's> {
-    player: Single<'w, 's, (&'static Inventory, Has<AtChest>, Has<InCombat>), With<LocalPlayer>>,
+    player: Single<'w, 's, Owner, With<LocalPlayer>>,
     chest: Res<'w, Chest>,
     window: ResMut<'w, InventoryWindow>,
     discarding: ResMut<'w, Discarding>,
@@ -43,7 +51,7 @@ pub(super) struct Hands<'w, 's> {
 impl Hands<'_, '_> {
     /// Whether an order can be given: in combat some are not possible.
     fn can_order(&mut self, order: PlayerCommand) -> bool {
-        let (_, _, is_fighting) = *self.player;
+        let (.., is_fighting) = *self.player;
         if is_fighting && order.changes_equipment() {
             self.notices
                 .write(Notice("In combattimento non puoi cambiare spell"));
@@ -63,8 +71,9 @@ impl Hands<'_, '_> {
 
     fn ask_to_discard(&mut self, place: Place) {
         let (inventory, ..) = *self.player;
-        // What is in the chest belongs to everybody.
-        if place.is_in_chest() {
+        // What is in the chest belongs to everybody, and what is in the vault is
+        // there to be safe.
+        if place.is_in_chest() || place.is_in_vault() {
             return;
         }
         let Some(item) = inventory.get(place, &self.chest) else {
@@ -87,7 +96,7 @@ impl Hands<'_, '_> {
 
     /// Where it is not allowed, the item simply stays in its place.
     fn move_item(&mut self, from: Place, to: Place) {
-        let (inventory, is_at_chest, _) = *self.player;
+        let (inventory, is_at_chest, ..) = *self.player;
         if inventory.can_swap(from, to, is_at_chest.then_some(&*self.chest))
             && self.order(PlayerCommand::MoveItem { from, to })
         {
@@ -111,22 +120,43 @@ pub(super) fn click_slot(click: On<PointerClick>, slots: Query<&ItemSlot>, mut h
     let Ok(&ItemSlot(place)) = slots.get(click.event_target()) else {
         return;
     };
-    let (inventory, ..) = *hands.player;
+    let (inventory, _, is_at_vault, _) = *hands.player;
     let Some(item) = inventory.get(place, &hands.chest) else {
         return;
     };
     match click.button {
         PointerButton::Primary => hands.window.selected = Some(place),
         PointerButton::Secondary => {
-            let target = match place {
-                Place::Bag(_) => item.def().slot.map(Place::Equipped),
-                Place::Equipped(_) | Place::Chest(_) => inventory.place_for(item),
+            let (target, refusal) = match place {
+                Place::Bag(_) if is_at_vault => (inventory.vault_place_for(item), Some(FULL_VAULT)),
+                Place::Bag(_) => (item.def().slot.map(Place::Equipped), None),
+                Place::Equipped(_) | Place::Chest(_) | Place::Vault(_) => {
+                    (inventory.place_for(item), Some(FULL_BAG))
+                }
             };
             if let Some(target) = target {
                 hands.move_item(place, target);
+            } else if let Some(refusal) = refusal {
+                hands.notices.write(refusal);
             }
         }
         PointerButton::Middle => {}
+    }
+}
+
+/// What does not fit stays in the bag, and the player is told.
+pub(super) fn deposit_materials(click: On<PointerClick>, mut hands: Hands) {
+    if click.button != PointerButton::Primary {
+        return;
+    }
+    let (inventory, ..) = *hands.player;
+    let mut after = inventory.clone();
+    let has_room = after.deposit_materials();
+    if after != *inventory {
+        hands.order(PlayerCommand::DepositMaterials);
+    }
+    if !has_room {
+        hands.notices.write(FULL_VAULT);
     }
 }
 

@@ -1,4 +1,4 @@
-//! Items, inventory, chest, crafters and drops.
+//! Items, inventory, chest, vault, crafters and drops.
 
 use bevy::prelude::*;
 
@@ -6,6 +6,7 @@ pub mod chest;
 pub mod crafting;
 pub mod drops;
 pub mod inventory;
+pub mod vault;
 
 /// Every item and who crafts them, written in `drago-content`.
 pub mod catalog {
@@ -29,6 +30,7 @@ impl Plugin for ItemsPlugin {
                     chest::follow_dragon,
                     chest::close_when_far,
                     crafting::close_when_far,
+                    vault::close_when_far,
                     drops::remove_far_items,
                 )
                     .chain()
