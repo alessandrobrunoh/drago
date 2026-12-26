@@ -1,7 +1,7 @@
 # Città iniziale, crafting e raccolta
 
 *   **Author:** Alessandro Bruno
-*   **Status:** Proposed
+*   **Status:** In corso
 *   **Date:** 2026-12-25
 
 --------------------------------------------------------------------------------
@@ -24,11 +24,11 @@ Materiali e oggetti hanno tre livelli, i **tier** 1, 2 e 3. Con i materiali del 
 si crea la versione di tier 3 dello stesso oggetto: stesse spell, valori più alti,
 aspetto diverso.
 
-Un secondo progetto, il **documento del combattimento**, decide quali armi e vestiti
-esistono e quanto valgono a ogni tier. È approvato e si sta realizzando per primo. Per ora
-sta solo sul ramo `feat/combat-roles`, in `docs/designs/combattimento.md`: quando i due
-lavori si uniranno, qui va messo il link. Ciò che questo documento prende da lì è scritto
-in [Che cosa arriva dal combattimento](#che-cosa-arriva-dal-combattimento).
+Un secondo progetto, il [documento del combattimento](combattimento.md), decide quali
+armi e vestiti esistono e quanto valgono a ogni tier. È stato realizzato per primo. Ciò
+che questo documento prende da lì è scritto in
+[Che cosa arriva dal combattimento](#che-cosa-arriva-dal-combattimento). Nel frattempo
+sono arrivate anche le [alture](heights.md) e le [cavalcature](mounts.md).
 
 Due parole usate in tutto il documento:
 
@@ -111,9 +111,9 @@ artigiani sono due.
 
 *   Esiste almeno un attrezzo per ogni materiale. Raccoglie più in fretta solo il
     suo materiale, e la scheda dice di quanto.
-*   L'attrezzo si indossa in un posto tutto suo, accanto ad arma, elmo, armatura e
-    scarpe. L'arma resta in mano. Se ne indossa uno alla volta, e nella borsa non ha
-    effetto.
+*   L'attrezzo si indossa in un posto tutto suo, accanto ad arma, elmo, armatura,
+    scarpe e cavalcatura. L'arma resta in mano. Se ne indossa uno alla volta, e nella
+    borsa non ha effetto.
 *   Senza attrezzo si raccoglie comunque, più lentamente: altrimenti nessuno
     potrebbe procurarsi i materiali per il primo.
 *   Gli attrezzi si creano dagli artigiani come gli altri oggetti.
@@ -256,21 +256,21 @@ flowchart LR
     era un oggetto solo con il tier salvato accanto, come la quantità. Ha deciso l'autore.
 *   **I campi `tier` e `like`**, e le cifre nelle chiavi.
 *   **I valori di armi e vestiti ai tier 2 e 3**, e gli oggetti nuovi di quel progetto.
-*   **Le spell scelte.** Alcuni oggetti offrono più spell e il giocatore ne sceglie una. La
-    scelta resta nell'oggetto e passa di mano con lui.
+*   **Le spell scelte.** Le spell di un oggetto sono divise in gruppi e il giocatore ne
+    sceglie una per gruppo. La scelta resta nell'oggetto e passa di mano con lui.
 
-Tutto questo c'è già quando questo lavoro comincia (vedi Ordine di lavoro). Restano da
-fare qui: oggetti che non si indossano o non hanno spell, quantità, firma, ricette e il
-comando per distruggere un oggetto.
+Tutto questo c'era già quando questo lavoro è cominciato (vedi Ordine di lavoro).
+Restavano da fare qui: oggetti che non si indossano o non hanno spell, quantità, firma,
+ricette e il comando per distruggere un oggetto.
 
 ### Definizioni: materiali, attrezzi e ricette
 
-Oggi ogni oggetto ha per forza un posto dove si indossa e delle spell. Un pezzo di
-legno non ha né l'uno né le altre, quindi `ItemDef` distingue tre tipi:
+Prima ogni oggetto aveva per forza un posto dove si indossa. Un pezzo di legno non ce
+l'ha, quindi `ItemDef` distingue tre tipi:
 
 | Attributo | Che cosa descrive | Campi propri |
 |---|---|---|
-| `#[item]` | Ciò che si indossa, come oggi | `slot`, `spells`, bonus |
+| `#[item]` | Ciò che si indossa, come prima, cavalcature comprese | `slot`, `spells`, bonus |
 | `#[material]` | Ciò che serve solo per creare | `source` (`Wood`, `Stone` o `Ore`) e `tier`, insieme; mancano entrambi se non si raccoglie |
 | `#[tool]` | Ciò che fa raccogliere più in fretta | `gathers` (`Wood`, `Stone` o `Ore`) |
 
@@ -284,9 +284,12 @@ tipo di identificativo.
 #[item(
     key = "plate_helmet",
     name = "Elmo di piastre",
+    tier = 1,
     slot = Helmet,
     health = 150.0,
-    spells = [Purify, WarCry],
+    physical_defence = 12.0,
+    magic_defence = 8.0,
+    spells = [Taunt, BattleRoar, ArcaneShield],
     recipe = [(Ore, 8), (Wood, 2)],
 )]
 pub struct PlateHelmet {}
@@ -302,7 +305,8 @@ pub struct PlateHelmet {}
     questo oggetto": l'elmo di tier 3 chiede 8 metalli e 2 legni di tier 3.
 *   Un ingrediente può essere anche un oggetto preciso, come la scaglia di drago. In
     questo caso resta lo stesso in tutti i tier.
-*   Chi non ha `recipe` non compare nella lista degli artigiani.
+*   Chi non ha `recipe` non compare nella lista degli artigiani. È il caso delle
+    cavalcature, che non hanno nemmeno un tier.
 *   Fermano la compilazione: un ingrediente che non esiste, una quantità zero, lo
     stesso ingrediente due volte, un oggetto che chiede se stesso, un materiale con una
     ricetta, più di quattro ingredienti (sullo schermo la scheda non ne contiene di più).
@@ -313,9 +317,8 @@ pub struct PlateHelmet {}
 
 La cassa del drago dà un materiale nuovo, la **scaglia di drago**, che non si trova in
 nessun altro posto. Prende il posto della Lancia già pronta: a ogni vittoria la cassa
-contiene 5 scaglie e i due pezzi casuali di oggi. Cambia quindi la regola di
-[drago.md](drago.md) secondo cui la cassa contiene sempre la Lancia. La Lancia si ottiene
-solo creandola, ed entra nella lista degli artigiani:
+contiene 5 scaglie, i due pezzi casuali di prima e, di rado, il cucciolo di Vharok. La
+Lancia si ottiene solo creandola, ed entra nella lista degli artigiani:
 
 ```rust
 recipe = [(DragonScale, 5), (Ore, 8), (Wood, 4)]
@@ -398,12 +401,18 @@ partenza non si sposta e resta libero.
 *   Il centro è lastricato e chiuso da una palizzata con tre porte. Gli edifici sono
     ostacoli con un'immagine, senza interno. Il sentiero verso il drago comincia dalla
     porta est.
-*   Si costruisce per ultima, sopra la mappa già generata. In questo modo il resto del
-    mondo non cambia di una casella. Alberi e massi che si trovano sul lastricato, sulla
-    palizzata o sotto un edificio vengono tolti. Il tratto di sentiero nella città
-    diventa lastricato.
-*   Il test `the_open_world_never_changes` si divide in due: fuori dalla città vale
-    l'impronta della mappa di oggi, dentro se ne aggiunge una nuova.
+*   I numeri che descrivono una casella non hanno più un bit libero per un nuovo tipo di
+    terreno: lo usano le alture. Il lastricato è quindi un sentiero (`Ground::Path`)
+    dentro la città, e lo riconosce `Map::is_paved`. Anche palizzata ed edifici non
+    stanno nelle caselle: li conosce `City`.
+*   La città è tutta in piano. La collina che prima si vedeva dalla partenza è stata
+    spostata fuori dalla porta nord, e nessuna altura può nascere dentro il cerchio.
+*   Si costruisce sopra la mappa già generata, dopo gli accampamenti. A parte le
+    alture attorno al cerchio, il resto del mondo non cambia. Alberi e massi che si
+    trovano sul lastricato, sulla palizzata o sotto un edificio vengono tolti. Il tratto
+    di sentiero nella città diventa lastricato.
+*   Il test `the_open_world_never_changes` si divide in due: un'impronta per ciò che sta
+    fuori dalla città e una per ciò che sta dentro.
 *   Chi era salvato dove ora c'è un edificio viene già riportato alla partenza da
     `Character::into_player`. Un nuovo test controlla che ogni casella libera della
     città sia raggiungibile dalla partenza, così nessuno resta chiuso in un cortile.
@@ -411,13 +420,13 @@ partenza non si sposta e resta libero.
 ### Zona sicura
 
 La zona sicura è tutto il cerchio della città, compresi i punti di raccolta davanti
-alla porta est. Sostituisce la regola "Non ci sono zone sicure" di
-[multiplayer.md](multiplayer.md), che va aggiornata.
+alla porta est. È la sola del mondo aperto: vedi [multiplayer.md](multiplayer.md).
 
 *   Chi è dentro riceve `Shielded`, il segno che oggi protegge chi sta nella propria
     base in battaglia. Uscendo lo perde. Lo decide il server a ogni passo, dalla
     posizione.
 *   **Chi è dentro non può essere ferito.** Danni ed effetti negativi non si applicano.
+    L'animale di chi è in sella è protetto come il suo cavaliere.
 *   **Chi è dentro non può ferire.** Le sue spell partono, ma non fanno nulla agli
     avversari, nemmeno a chi sta fuori. Così si può vedere com'è la spell di un oggetto
     appena creato.
@@ -468,7 +477,7 @@ veri si fanno quindi due cose insieme:
 ### Menu dell'artigiano
 
 1.  Il client invia `Talk(npc)`. Il personaggio cammina fino a 1,8 caselle, la stessa
-    distanza della cassa.
+    distanza della cassa. Può restare in sella.
 2.  Il server segna il giocatore con `AtCrafter(npc)`. Il client vede il segno e apre
     il menu.
 3.  Il client invia `Craft(oggetto)`, dove l'oggetto è già quello del tier scelto. Il
@@ -486,8 +495,8 @@ client lo sa già e mostra l'avviso senza chiedere al server.
 
 ### Dove si trovano i materiali
 
-La mappa fuori dalla città non cambia. Che cosa offre una casella si ricava da ciò che
-contiene già, con una funzione sola usata da server e client:
+Fuori dalla città non si aggiunge nulla alla mappa. Che cosa offre una casella si ricava
+da ciò che contiene già, con una funzione sola usata da server e client:
 
 | Zona | Tier | Legno | Pietra e metallo |
 |---|---|---|---|
@@ -523,6 +532,8 @@ Il tier 3 sta tutto accanto al drago, dove passano anche gli altri giocatori. È
     diventerebbe raccogliere.
 2.  Arrivato, riceve `Gathering { casella, attrezzo, tempo }`. Ogni volta che il tempo
     raggiunge la durata di un pezzo, il pezzo entra nella borsa e il conto ricomincia.
+    Si raccoglie a piedi: chi arriva in sella scende, come premendo A, e l'animale resta
+    lì ad aspettarlo.
 3.  Camminare, lanciare una spell, morire o entrare in battaglia toglie `Gathering`.
     Ricevere un colpo no: chi raccoglie decide se scappare.
 4.  Con la borsa piena la raccolta si ferma e il pezzo resta lì. L'avviso lo mostra il
@@ -566,8 +577,9 @@ metallo. Qualsiasi attrezzo raccoglie qualsiasi tier: cambia solo il tempo.
 
 ### Posto dell'attrezzo
 
-`Slot` riceve un quinto valore, `Tool`, e la finestra dell'inventario un quinto
-riquadro. `#[tool]` lo occupa da solo, senza doverlo scrivere nella definizione.
+`Slot` riceve un sesto valore, `Tool`, dopo quello della cavalcatura, e la finestra
+dell'inventario un sesto riquadro. `#[tool]` lo occupa da solo, senza doverlo scrivere
+nella definizione.
 
 *   Un attrezzo non dà spell né bonus, quindi i tasti e le statistiche non cambiano.
 *   Si indossa e si toglie con le regole degli altri oggetti, quindi non durante un
@@ -709,9 +721,8 @@ motivo riportato è lo svantaggio dell'opzione scartata.
 
 Ricette, distanze nella città, pezzi per punto e tempi sono valori di partenza, da
 regolare giocando. Gli altri numeri sono fissi, compresi i limiti del Verification Plan.
-"Il codice di partenza" è il ramo `feat/combat-roles`, quando compila e supera i test.
-L'elenco dei file qui sotto è stato controllato sul commit `cc64fbd`, che è più vecchio:
-prima della fase 1 va confrontato di nuovo con il codice di partenza.
+"Il codice di partenza" è `main` al commit `75b2f31`, che contiene combattimento, alture e
+cavalcature. L'elenco dei file qui sotto è stato aggiornato su quel codice.
 
 ### Contenuti della prima versione
 
@@ -793,16 +804,15 @@ quando il criterio indicato è soddisfatto.
 3.  **Città e interfaccia.** La città nella mappa vera, il menu degli artigiani, i clic, la
     barra dei pezzi. Bastano figure semplici.
     *Criterio:* fuori dal cerchio l'impronta della mappa è quella calcolata prima di
-    cominciare. Riescono tutti i CUJ, in solitaria e online.
+    costruire la città. Riescono tutti i CUJ, in solitaria e online.
 4.  **Aspetto e suoni definitivi.** *Criterio:* l'autore approva le foto delle scene nuove.
 
 **Da coordinare con il combattimento:**
 
-*   `tier`, `like`, le cifre nelle chiavi e le spell scelte arrivano da lì. Oggi il suo
-    controllo chiede un tier e delle spell a ogni oggetto: la fase 1 lo allenta per
-    materiali e attrezzi, e rende facoltativo il posto dove si indossa.
-*   La sua migrazione del database viene prima. Quella di questo lavoro prende il numero
-    libero successivo.
+*   `tier`, `like`, le cifre nelle chiavi e le spell scelte arrivano da lì. Il suo
+    controllo chiedeva spell a tutto ciò che non è una cavalcatura: la fase 1 lo allenta
+    per materiali e attrezzi, e rende facoltativo il posto dove si indossa.
+*   La sua migrazione del database è la `0003`. Quella di questo lavoro è la `0004`.
 *   Tutti e due i lavori cambiano `Item`, `storage.rs` e la scheda dell'oggetto. Questo
     arriva secondo, quindi parte dal codice dell'altro.
 *   Fino alla fase 1 la cassa del drago resta com'è. Poi dà le scaglie.
@@ -815,13 +825,13 @@ quando il criterio indicato è soddisfatto.
 |---|---|---|
 | `crates/macros/src/lib.rs` | Modificare | Aggiunge `#[material]`, `#[tool]` e `#[npc]`, e il campo `recipe`. In `recipe` i nomi `Wood`, `Stone` e `Ore` sono origini, ogni altro nome è un oggetto. L'attributo scrive il nome completo (`Source::Stone`), come già fa per `spells`: `Stone` da solo è già un aspetto delle spell. |
 | `crates/content/build.rs` | Modificare | La famiglia `items` accetta anche `material` e `tool`. Una famiglia nuova, `npcs`, genera `NpcId`. |
-| `crates/content/src/definition/item.rs` | Modificare | `Slot::Tool`, con chiave `tool`. In `ItemDef` il posto dove si indossa diventa facoltativo e le spell possono mancare. L'elenco `Source`: `Wood`, `Stone`, `Ore`. Campi nuovi: `source`, `gathers`, `recipe`. Il tier diventa facoltativo per la scaglia. Controlla qui ogni singola definizione. |
+| `crates/content/src/definition/item.rs` | Modificare | `Slot::Tool`, con chiave `tool`. In `ItemDef` il posto dove si indossa diventa facoltativo e le spell possono mancare. L'elenco `Source`: `Wood`, `Stone`, `Ore`. Campi nuovi: `source`, `gathers`, `recipe`. Il tier manca alla scaglia, come già alle cavalcature. Controlla qui ogni singola definizione. |
 | `crates/content/src/definition/npc.rs` | Creare | `NpcDef`: nome, mestiere e se chiede i materiali. |
 | `crates/content/src/definition/mod.rs` | Modificare | Espone le definizioni nuove. |
 | `crates/content/src/items/materials/` | Creare | `mod.rs` e dieci file: nove materiali e la scaglia. |
 | `crates/content/src/items/tools/` | Creare | `mod.rs` e tre file, uno per attrezzo con i suoi tre tier. |
-| `crates/content/src/items/mod.rs` | Modificare | Le due cartelle nuove. Una funzione trova il materiale di un'origine e di un tier, un'altra l'elenco creabile. Controlli su tutto l'elenco: tutte e nove le coppie di origine e tier, nessun oggetto che chiede se stesso. Il commento che parla della Lancia nella cassa va aggiornato. |
-| `crates/content/src/items/weapons/`, `helmets/`, `armors/`, `shoes/` | Modificare | `recipe` nella definizione di tier 1 dei 15 oggetti. I tier 2 e 3 la copiano con `like`. In `dragon_spear.rs` cambia anche il commento "Found only in the dragon's chest". |
+| `crates/content/src/items/mod.rs` | Modificare | Le due cartelle nuove. Una funzione trova il materiale di un'origine e di un tier, un'altra l'elenco creabile. Controlli su tutto l'elenco: tutte e nove le coppie di origine e tier, nessun oggetto che chiede se stesso. |
+| `crates/content/src/items/weapons/`, `helmets/`, `armors/`, `shoes/` | Modificare | `recipe` nella definizione di tier 1 dei 15 oggetti. I tier 2 e 3 la copiano con `like`. Le cavalcature non ne hanno. |
 | `crates/content/src/npcs/` | Creare | `mod.rs`, `free_crafter.rs` e `crafter.rs`. |
 | `crates/content/src/lib.rs` | Modificare | Il modulo `npcs`, e gli NPC nell'impronta dei contenuti. |
 | `crates/content/tests/published.rs` | Modificare | Aggiunge in fondo 19 oggetti e il posto indossabile `tool`. Accetta oggetti che non si indossano. Quelli già presenti non cambiano. |
@@ -832,24 +842,26 @@ quando il criterio indicato è soddisfatto.
 
 | File | Azione | Che cosa e perché |
 |---|---|---|
-| `crates/rules/src/config.rs` | Modificare | Raggio della città, pezzi per punto, tempi di ritorno, 3 tempi base e 4 fattori per la raccolta, 99 pezzi per ogni posto della borsa, 5 scaglie. |
+| `crates/rules/src/config.rs` | Modificare | Raggio della città, pezzi per punto, tempi di ritorno, 3 tempi base e 4 fattori per la raccolta, 99 pezzi per ogni posto della borsa, 5 scaglie. `WALK_AWAY`, la distanza che chiude una finestra, passa qui da `chest.rs`: serve anche a `crafting.rs`. |
 | `crates/rules/src/items/inventory.rs` (`Item`) | Modificare | Quantità e firma. `Item` resta `Copy`: un nome ha al massimo 16 caratteri semplici, quindi la firma li tiene in uno spazio fisso. Firma vuota e firma assente sono due valori diversi. La firma viaggia in rete, il numero unico no, come oggi. |
-| `crates/rules/src/items/inventory.rs` (`Inventory`) | Modificare | Quinto posto indossabile. `add` riempie prima i mucchi. Trascinare unisce due mucchi e lascia il resto oltre 99 dov'era. Il mucchio che riceve tiene il suo numero unico. Funzioni nuove: quanti pezzi si hanno, togliere pezzi, dove andrebbe un oggetto, distruggere ciò che sta in un posto se è ancora l'oggetto atteso. |
+| `crates/rules/src/items/inventory.rs` (`Inventory`) | Modificare | Sesto posto indossabile. `add` riempie prima i mucchi. Trascinare unisce due mucchi e lascia il resto oltre 99 dov'era. Il mucchio che riceve tiene il suo numero unico. Funzioni nuove: quanti pezzi si hanno, togliere pezzi, dove andrebbe un oggetto, distruggere ciò che sta in un posto se è ancora l'oggetto atteso. |
 | `crates/rules/src/items/crafting.rs` | Creare | `AtCrafter(NpcId)`. Creazione su una copia della borsa, che sostituisce quella vera solo se tutto riesce: così non può restare a metà. Firma l'oggetto con il nome in `Player`. Usa i pezzi nella borsa, non ciò che si indossa. Chiude il menu oltre 4 caselle o alla morte, sul modello di `close_when_far`. |
-| `crates/rules/src/items/chest.rs` | Modificare | Un mucchio di 5 scaglie al posto della Lancia. `WALK_AWAY` diventa visibile a `crafting.rs`. |
+| `crates/rules/src/items/chest.rs` | Modificare | Un mucchio di 5 scaglie al posto della Lancia. Il cucciolo resta al quarto posto, di rado. |
 | `crates/rules/src/items/mod.rs` | Modificare | Modulo e sistemi nuovi. |
-| `crates/rules/src/world/city.rs` | Creare | `City`: centro, edifici, artigiani e porte. Costruisce la città sopra la mappa: toglie gli alberi e i massi in mezzo, trasforma il sentiero in lastricato e mette davanti alla porta est 5 punti per ogni materiale, anche su una mappa vuota. Dice se un punto è al sicuro. |
+| `crates/rules/src/world/city.rs` | Creare | `City`: centro, edifici, artigiani e porte. Costruisce la città sopra la mappa: spiana il terreno, toglie gli alberi e i massi in mezzo, stende il lastricato e mette davanti alla porta est 5 punti per ogni materiale, anche su una mappa vuota. Dice se un punto è al sicuro. |
 | `crates/rules/src/world/sources.rs` | Creare | La funzione unica che dice che cosa offre una casella. Conta solo il terreno naturale (`Wild`): così restano esclusi arena, isola delle battaglie e città lastricata. |
-| `crates/rules/src/world/grid.rs` | Modificare | Terreno `City`: usa il bit 12 del numero che descrive ogni casella, oggi libero. `Map` riceve una città facoltativa. `Map::open`, usata dai test, non ne ha, altrimenti i loro scontri avverrebbero in zona sicura. `Map::open_with_city` è la stessa mappa piccola con la città, per i test nuovi. |
-| `crates/rules/src/world/generate.rs` | Modificare | Costruisce la città dopo gli accampamenti. `fill_circle` serve anche a `city.rs`. |
+| `crates/rules/src/world/grid.rs` | Modificare | `Map` riceve una città facoltativa, `Map::is_safe` e `Map::is_paved`. Nessun terreno nuovo: il lastricato è `Ground::Path`, perché le caselle non hanno più un bit libero. `Map::open`, usata dai test, non ne ha, altrimenti i loro scontri avverrebbero in zona sicura. `Map::open_with_city` è la stessa mappa piccola con la città, per i test nuovi. |
+| `crates/rules/src/world/generate.rs` | Modificare | Costruisce la città dopo gli accampamenti. |
+| `crates/rules/src/world/mountains.rs` | Modificare | La prima collina va fuori dalla porta nord. Nessuna altura tocca il cerchio della città. |
 | `crates/rules/src/world/mod.rs` | Modificare | Moduli nuovi, e il sistema che mette e toglie `Shielded` a chi non è in battaglia. Gira in `GameSet::Move` dopo `movement::separate`, come `guard_bases`: prima del movimento la protezione arriverebbe un passo in ritardo. |
 | `crates/rules/src/gathering.rs` | Creare | `Gathering { casella, attrezzo, tempo }` e `Deposit { casella, pezzi }`, che nasce con `Position`, `Replicated` e `DespawnOnExit`. Un solo sistema assegna i pezzi, così due persone non creano due volte lo stesso punto. Un altro interrompe la raccolta, un terzo riempie i punti. Un commento ricorda che `GATHERING_TIME` e `Phase::Gathering` riguardano invece l'attesa di una battaglia. |
 | `crates/rules/src/lib.rs` | Modificare | Aggiunge la raccolta ai sistemi del gioco. |
 | `crates/rules/src/actors/player/mod.rs` | Modificare | Comandi `Talk`, `CloseCrafter`, `Craft`, `Gather`, `Discard`. Ordini `Talk` e `Gather`. `changes_equipment` comprende `Discard` di ciò che si indossa. |
 | `crates/rules/src/actors/player/commands.rs` | Modificare | Controlla e obbedisce ai comandi nuovi. |
-| `crates/rules/src/actors/player/orders.rs` | Modificare | Cammina fino all'artigiano o al punto, poi mette `AtCrafter` o `Gathering`. Se il punto non si raggiunge, l'ordine cade come già per la cassa. |
-| `crates/rules/src/actors/mod.rs` | Modificare | `Stance`, che dice da che parte sta un personaggio, riceve una funzione che dice se è un giocatore. La fazione c'è già. Serve a `run.rs`. |
-| `crates/rules/src/combat/cast/run.rs` | Modificare | Le spell di un giocatore protetto non fanno nulla agli avversari. Oggi vale solo in battaglia. Fuori dalle battaglie non fanno nulla nemmeno agli alleati che non sono protetti. Nelle basi le cure restano come oggi. Il drago protetto resta com'è. |
+| `crates/rules/src/actors/player/orders.rs` | Modificare | Cammina fino all'artigiano o al punto, poi mette `AtCrafter` o `Gathering`. Se il punto non si raggiunge, l'ordine cade come già per la cassa. Chi arriva a un punto in sella scende. |
+| `crates/rules/src/mounts.rs` | Modificare | Scendere dall'animale diventa una funzione, usata sia dal comando A sia da chi comincia a raccogliere. |
+| `crates/rules/src/actors/mod.rs` | Modificare | `Stance`, che dice da che parte sta un personaggio, riceve una funzione che dice se è un giocatore. La fazione c'è già. Serve a `effects.rs`. |
+| `crates/rules/src/combat/effects.rs`, `crates/rules/src/combat/shove.rs` | Modificare | Da qui passano tutti i colpi: spell, proiettili, attacchi automatici, stati e spinte. Quelli di un giocatore protetto non fanno nulla agli avversari. Oggi vale solo in battaglia. Fuori dalle battaglie non fanno nulla nemmeno agli alleati che non sono protetti. Nelle basi le cure restano come oggi. Il drago protetto resta com'è. |
 | `crates/rules/src/actors/enemies.rs` | Modificare | Chi è al sicuro non è un bersaglio. Un nemico arrivato al confine torna indietro. |
 | `crates/rules/src/battle/people.rs` | Modificare | Entrare in battaglia toglie `AtCrafter` e `Gathering`. |
 | `crates/rules/src/net.rs` | Modificare | Invia `AtCrafter`, `Gathering` e `Deposit`. Il tempo parte dal server e scorre sul client, come le ricariche. `PROTOCOL` aumenta di uno, e il suo commento dice di cambiarlo insieme a città, NPC e regole di `sources.rs`. |
@@ -858,7 +870,7 @@ quando il criterio indicato è soddisfatto.
 
 | File | Azione | Che cosa e perché |
 |---|---|---|
-| `crates/server/migrations/`, un file `crafted_items.sql` con il primo numero libero | Creare | Colonna `quantity`, da 1 a 99, con valore 1 per le righe esistenti. Colonna `created_by`, facoltativa, vuota per le righe esistenti. |
+| `crates/server/migrations/0004_crafted_items.sql` | Creare | Colonna `quantity`, da 1 a 99, con valore 1 per le righe esistenti. Colonna `created_by`, facoltativa, vuota per le righe esistenti. |
 | `crates/server/src/storage.rs` | Modificare | Scrive e legge quantità e firma. La firma non è tra le colonne aggiornate quando la riga esiste già. Una quantità o una firma non valida ferma l'accesso, come un oggetto sconosciuto. |
 | `crates/server/src/people.rs` | Modificare | Chi perde la connessione smette di raccogliere e chiude il menu. |
 
@@ -869,9 +881,9 @@ quando il criterio indicato è soddisfatto.
 | File | Azione | Che cosa e perché |
 |---|---|---|
 | `crates/client/src/input.rs` | Modificare | Il puntatore riconosce artigiani e punti di raccolta. L'artigiano risponde a entrambi i tasti, il punto solo al sinistro. Prima vengono nemici, oggetti a terra e cassa. Chi è al sicuro non si può puntare come nemico. Avvisi per borsa piena e punto esaurito. |
-| `crates/client/src/ui/item_card.rs` | Creare | La scheda di un oggetto, tolta da `view.rs`, così la usano inventario e artigiani. Mostra tier, attrezzi, materiali e "Creato da", se c'è la firma. |
+| `crates/client/src/ui/item_card.rs` | Modificare | La scheda di un oggetto c'è già, separata dall'inventario: la usano anche gli artigiani. Mostra in più attrezzi, materiali e "Creato da", se c'è la firma. |
 | `crates/client/src/ui/crafting.rs` | Creare | La finestra: lista per tipo, scelta del tier, ricetta con "ne hai 3 di 8", pulsante "Crea". La scheda scorre se è più alta dello schermo. |
-| `crates/client/src/ui/inventory/view.rs` | Modificare | Quinto riquadro, quantità sull'icona, scheda condivisa. |
+| `crates/client/src/ui/inventory/view.rs` | Modificare | Sesto riquadro, quantità sull'icona. |
 | `crates/client/src/ui/inventory/hands.rs` | Modificare | Il clic destro indossa solo ciò che si può indossare, e dalla cassa riempie prima i mucchi. Lasciare un oggetto fuori dalla finestra apre la domanda. |
 | `crates/client/src/ui/inventory/discard.rs` | Creare | La domanda "Vuoi distruggere…?" con "Sì" e "No", sopra le altre finestre. Mentre è aperta, i clic non arrivano al mondo. |
 | `crates/client/src/ui/inventory/mod.rs` | Modificare | Non resta aperto insieme al menu dell'artigiano, che occupa lo stesso spazio. Esc chiude prima la domanda, poi l'inventario. |
@@ -934,9 +946,9 @@ quando il criterio indicato è soddisfatto.
 
 ### Verification Plan
 
-*   **Prima di toccare la mappa:** calcolare sul codice di partenza l'impronta del mondo
-    senza il cerchio della città, e scriverla nel test. Calcolata dopo, non proverebbe
-    nulla.
+*   **Prima di costruire la città:** calcolare sul codice di partenza, con la collina già
+    spostata, l'impronta del mondo senza il cerchio della città, e scriverla nel test.
+    Calcolata dopo, non proverebbe nulla.
 *   **Test e controlli del codice:** `cargo test --workspace --features dev`,
     `cargo clippy --workspace --all-targets --features dev -- -D warnings` e
     `cargo fmt --all --check`. In più i test di `tools/atlas` e `tools/sounds`.

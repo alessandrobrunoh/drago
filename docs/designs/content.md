@@ -13,8 +13,8 @@ il gioco.
 
 ## La scelta
 
-Oggetti, spell, stati e personaggi sono struct con un attributo che ne contiene
-i valori. L'elenco completo nasce durante la compilazione.
+Oggetti, spell, stati, personaggi e artigiani sono struct con un attributo che ne
+contiene i valori. L'elenco completo nasce durante la compilazione.
 
 ```rust
 #[spell(
@@ -37,12 +37,59 @@ I campi che si possono scrivere, quelli facoltativi e `impl Action`, per le poch
 spell che la scheda non basta a descrivere, sono in
 [combattimento.md](combattimento.md), "Come si scrive una spell" e "Buff e debuff".
 
+### Gli attributi
+
+| Attributo | Che cosa descrive | Elenco |
+|---|---|---|
+| `#[spell]` | Una spell | `SpellId` |
+| `#[buff]`, `#[debuff]` | Uno stato | `StatusId` |
+| `#[item]` | Ciò che si impugna, si indossa o si cavalca | `ItemId` |
+| `#[material]` | Ciò che serve solo per creare. Non si indossa e si somma in mucchi | `ItemId` |
+| `#[tool]` | Un attrezzo, che fa raccogliere più in fretta. Occupa da solo il posto `Tool` | `ItemId` |
+| `#[npc]` | Chi abita in città: nome, mestiere e se crea gratis | `NpcId` |
+| `#[player]`, `#[enemy]` | Un personaggio | `ActorKind` |
+
+### Tier e ricette
+
+```rust
+#[tool(
+    key = "axe",
+    name = "Ascia",
+    tier = 1,
+    gathers = Wood,
+    recipe = [(Wood, 3), (Stone, 3)],
+)]
+pub struct Axe {}
+
+#[tool(key = "axe_2", tier = 2, like = Axe)]
+pub struct Axe2 {}
+
+#[material(
+    key = "copper",
+    name = "Rame",
+    tier = 1,
+    source = Ore
+)]
+pub struct Copper {}
+```
+
+* Armi, vestiti e attrezzi hanno tre tier, e ogni tier è un oggetto. `like` copia
+  dal primo ciò che non si scrive. Gli animali non hanno tier.
+* `source` dice da dove si raccoglie un materiale, `gathers` che cosa raccoglie più in
+  fretta un attrezzo. I valori sono `Wood`, `Stone` e `Ore`.
+* `recipe` sta solo sul primo tier. `Wood`, `Stone` e `Ore` valgono per il materiale
+  dello stesso tier dell'oggetto: `(Wood, 3)` è legno chiaro per `Axe` e legno scuro
+  per `Axe2`. Ogni altro nome è un materiale preciso, come `DragonScale`.
+* Chi non ha `recipe` non si può creare.
+
+Il perché di materiali, attrezzi e ricette è in [city.md](city.md).
+
 ### Come nasce l'elenco
 
 1. `crates/content/build.rs` legge le cartelle dei contenuti e trova gli
    attributi.
-2. Scrive gli enum `SpellId`, `StatusId`, `ItemId` e `ActorKind`, con `ALL`,
-   `def()`, `key()` e `from_key()`, in ordine alfabetico di `key`.
+2. Scrive gli enum `SpellId`, `StatusId`, `ItemId`, `NpcId` e `ActorKind`, con
+   `ALL`, `def()`, `key()` e `from_key()`, in ordine alfabetico di `key`.
 3. L'attributo, in `crates/macros`, crea la scheda e la controlla.
 
 Il resto del gioco usa `SpellId::FireBreath` come un enum normale.
@@ -55,8 +102,16 @@ Il resto del gioco usa `SpellId::FireBreath` come un enum normale.
 | Due contenuti con la stessa `key` | ``the key `heal` in src/spells/sword/slash.rs is already used`` |
 | Campo obbligatorio mancante | ``missing `cooldown` `` |
 | Campo scritto male | ``struct `ActorDef` has no field named `sped` `` |
-| Gruppi di spell sbagliati | `a weapon needs three groups of spells, helmet, armor and shoes one, a mount three or none` |
+| Gruppi di spell sbagliati | `a weapon needs three groups of spells, helmet, armor and shoes one, a mount three or none, the rest none` |
 | Arma senza attacco automatico | ``weapons and animals that fight need an `attack`, and nothing else has one`` |
+| Tier mancante o di troppo | ``weapons, clothes, tools and gathered materials have a `tier` from 1 to 3, the rest none`` |
+| Due materiali per la stessa origine e tier | `one material for each source and tier` |
+| Ricetta scritta male | ``expected a list like `[(Ore, 8), (Wood, 2)]` `` |
+| Ingrediente con quantità zero | `an ingredient with a count of zero` |
+| Ingrediente ripetuto | `the same ingredient twice` |
+| Più di quattro ingredienti | `too many ingredients` |
+| Ricetta su un materiale | `a material cannot be crafted` |
+| Ingrediente che non è un materiale | `a recipe can ask only for materials` |
 | Oggetto al posto di una spell | ``no variant … named `Sword` found for enum `SpellId` `` |
 | Spell senza passi né movimento | `a spell needs at least one step` |
 | Danno senza tipo | ``a spell that deals damage needs a `school` `` |
@@ -101,9 +156,10 @@ dipendenze in cerchio. Si possono dividere sciogliendo prima quei legami.
   prima del gruppo.
 * Le posizioni negli enum possono cambiare: viaggiano in rete, ma non si
   salvano.
-* Client e server confrontano un'impronta di tutte le schede. Se i valori sono
-  diversi il collegamento è rifiutato, perché il client calcola da solo tempi e
-  aree.
+* Client e server confrontano un'impronta di tutte le schede, ricette comprese. Se i
+  valori sono diversi il collegamento è rifiutato, perché il client calcola da solo
+  tempi e aree. La mappa non è nell'impronta: chi la cambia, artigiani compresi,
+  cambia `PROTOCOL` in `crates/rules/src/net.rs`.
 
 ## Limiti accettati
 

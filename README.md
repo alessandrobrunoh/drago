@@ -131,6 +131,8 @@ Windows: "Ulteriori informazioni", poi "Esegui comunque".
 | R, D, F | Spell di elmo, armatura e scarpe |
 | A | Chiama la cavalcatura e sale in sella. Premuto di nuovo, scende |
 | Clic sinistro | Apre la cassa, raccoglie un oggetto, lancia la spell in mira |
+| Clic sinistro su un artigiano | Si avvicina e apre il suo menu. Vale anche il destro |
+| Clic sinistro su un albero o un masso | Si avvicina e raccoglie, finché ci sono pezzi. Camminare o lanciare una spell interrompe |
 | Rotella, o due dita sul trackpad | Avvicina e allontana la telecamera |
 | S | Si ferma e annulla il lancio |
 | I | Inventario |
@@ -146,6 +148,14 @@ In chat `/invite Nome` invita nel gruppo e `/leave` lo lascia. La finestra del
 gruppo mostra le persone e la loro vita: si trascina dove si vuole e il gioco
 ricorda il posto. Il pulsante "Battaglia", in alto a destra, mette in coda per
 "Cattura i punti": servono almeno due persone collegate.
+
+La partita comincia in città, dove nessuno può ferire o essere ferito. Ci sono due
+artigiani: Oreste crea gratis qualsiasi oggetto, Bruna chiede i materiali della
+ricetta. Legno, pietra e metallo si raccolgono da alberi e massi, anche a mani
+nude: ascia, mazzuolo e piccone fanno più in fretta, ognuno con il suo materiale.
+Gli alberi giganti non si tagliano. Più ci si avvicina al drago, più alto è il tier
+dei materiali e degli oggetti che se ne ricavano. Le scaglie per la Lancia del drago
+stanno solo nella sua cassa.
 
 Sulle alture si sale dalle scale. Le pareti fermano chi cammina e i colpi
 ravvicinati, non frecce e magie.
@@ -166,14 +176,17 @@ drago.
 Nell'inventario gli oggetti si trascinano. Un clic destro li indossa o li toglie,
 un clic sinistro mostra la scheda. Lì si scelgono le spell: Q, W ed E dell'arma e
 quella di elmo, armatura e scarpe. La scelta resta nell'oggetto. Il pulsante "i"
-apre le statistiche, con la provenienza di ogni valore.
+apre le statistiche, con la provenienza di ogni valore. Per distruggere un oggetto
+lo si trascina fuori dalla finestra: il gioco chiede conferma, poi l'oggetto è
+perso.
 
 Sotto il proprio volto, sotto quello di chi è selezionato e sotto la barra del
 drago ci sono le icone degli effetti: bordo rosso per i debuff, verde per i buff,
 grigio se non si possono togliere. Con il mouse sopra si leggono i dettagli.
 
 Ruoli, armi e tutte le regole del combattimento sono in
-[docs/designs/combattimento.md](docs/designs/combattimento.md).
+[docs/designs/combattimento.md](docs/designs/combattimento.md). Città, creazione degli
+oggetti e raccolta sono in [docs/designs/city.md](docs/designs/city.md).
 
 ## Com'è diviso il codice
 
@@ -181,7 +194,7 @@ Ruoli, armi e tutte le regole del combattimento sono in
 |---|---|
 | `apps/client`, `apps/server` | I due programmi: solo l'avvio, più immagini e suoni del gioco |
 | `crates/macros` | Gli attributi `#[item]`, `#[spell]` e gli altri |
-| `crates/content` | Oggetti, spell, stati e personaggi |
+| `crates/content` | Oggetti, ricette, spell, stati, personaggi e artigiani |
 | `crates/rules` | Le regole, uguali per server e partita in solitaria |
 | `crates/client` | Disegno, interfaccia, suoni, comandi, collegamento al server |
 | `crates/server` | Accessi, personaggi salvati, database |
@@ -193,15 +206,23 @@ Ruoli, armi e tutte le regole del combattimento sono in
 |---|---|
 | `crates/content/src/spells` | Le spell, un file ciascuna |
 | `crates/content/src/statuses` | Buff e debuff |
-| `crates/content/src/items` | Gli oggetti, un file ciascuno con i suoi tre tier |
+| `crates/content/src/items` | Gli oggetti, un file ciascuno con i suoi tre tier e la ricetta |
+| `crates/content/src/items/materials` | Ciò che serve per creare |
+| `crates/content/src/items/tools` | Gli attrezzi per raccogliere |
+| `crates/content/src/npcs` | Nome e mestiere degli artigiani |
 | `crates/content/src/actors` | Statistiche, attacco automatico e spell di giocatore, nemici e drago |
-| `crates/rules/src/config.rs` | Mappa, tempi della ricomparsa, probabilità, limiti, valori delle battaglie |
+| `crates/rules/src/config.rs` | Mappa, tempi della ricomparsa, probabilità, limiti, tempi della raccolta, valori delle battaglie |
+| `crates/rules/src/world/city.rs` | Forma della città, posizione di porte, edifici e artigiani |
+| `crates/rules/src/world/sources.rs` | Che cosa si raccoglie da ogni casella, quante vene e quanti alberi giganti |
 | `crates/rules/src/world/island.rs` | Forma dell'isola, posizione di basi, torri, bastione e muri |
 | `crates/rules/src/world/mountains.rs` | Quante montagne ci sono, dove, quanto larghe e alte |
 | `crates/client/src/render/cover.rs` | Quanto diventa trasparente ciò che copre qualcuno |
 
 Altezze, scale e trasparenza sono descritte in
 [docs/designs/heights.md](docs/designs/heights.md).
+
+Chi cambia la mappa, la città o ciò che si raccoglie cambia anche `PROTOCOL`, in
+`crates/rules/src/net.rs`: client e server calcolano la mappa da soli.
 
 ### Aggiungere un oggetto, una spell o un nemico
 
@@ -218,6 +239,7 @@ use drago_macros::item;
     attack = melee(Physical, 30.0, 1.1).reaching(3.0),
     damage = 0.25,
     spells = [[Claw], [Scales], [FireBreath]],
+    recipe = [(DragonScale, 5), (Ore, 8), (Wood, 4)],
 )]
 pub struct DragonSpear {}
 
@@ -229,14 +251,40 @@ Un'arma ha tre gruppi di spell, per Q, W ed E: il giocatore ne sceglie una per
 gruppo. Con `like` un tier copia dal primo tutto ciò che non scrive.
 
 1.  Crea il file nella cartella giusta e la sua riga `pub mod` nel `mod.rs`
-    accanto. Gli attributi sono `#[item]`, `#[spell]`, `#[buff]`, `#[debuff]`,
-    `#[enemy]` e `#[player]`.
+    accanto. Gli attributi sono `#[item]`, `#[material]`, `#[tool]`, `#[spell]`,
+    `#[buff]`, `#[debuff]`, `#[enemy]`, `#[player]` e `#[npc]`.
 2.  Compila: gli errori dicono che cosa manca, per esempio il suono di una spell
     o un'immagine. Le immagini si aggiungono in `tools/atlas`, con il nome della
     struct.
 3.  Decidi dove compare. Un nemico va nei gruppi di
     `crates/rules/src/world/generate.rs`; un oggetto in `ItemId::PIECES` o
-    `ItemId::PLATE`, in `crates/content/src/items/mod.rs`.
+    `ItemId::PLATE`, in `crates/content/src/items/mod.rs`. Se ha una ricetta è già
+    nel menu degli artigiani.
+4.  Aggiungi la `key` di un oggetto all'elenco di `crates/content/tests/published.rs`.
+
+**Ricette.** `recipe` si scrive sul primo tier, e `like` la copia sugli altri. `Wood`,
+`Stone` e `Ore` sono legno, pietra e metallo dello stesso tier dell'oggetto; ogni
+altro nome è un materiale preciso, uguale in tutti i tier. Gli ingredienti sono al
+massimo quattro. Senza `recipe` l'oggetto non si può creare.
+
+**Attrezzi e materiali.** Un attrezzo dice che cosa raccoglie più in fretta con
+`gathers`. Un materiale che si raccoglie dice da dove viene con `source`: ce n'è uno
+solo per ogni origine e tier, quindi i nuovi non hanno né `source` né `tier`, come la
+scaglia, e vanno messi dove si trovano, per esempio nella cassa.
+
+```rust
+#[tool(
+    key = "axe",
+    name = "Ascia",
+    tier = 1,
+    gathers = Wood,
+    recipe = [(Wood, 3), (Stone, 3)],
+)]
+pub struct Axe {}
+
+#[material(key = "dragon_scale", name = "Scaglia di drago")]
+pub struct DragonScale {}
+```
 
 Dopo la pubblicazione la `key` di un oggetto non si cambia e non si cancella:
 il server rifiuta i personaggi che possiedono un oggetto che non conosce. Se

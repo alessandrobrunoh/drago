@@ -15,8 +15,8 @@ con Drakantos come riferimento per palette, contorni, luci ed effetti.
 
 Il giocatore preme Play, esplora una mappa aperta, combatte nemici piccoli e
 affronta un drago. Quando il drago muore si apre la cassa che custodiva. Dentro
-c'è un'arma che lancia il suo stesso soffio di fuoco. Dopo 60 secondi il drago
-ricompare.
+ci sono le scaglie con cui si crea un'arma che lancia il suo stesso soffio di
+fuoco. Dopo 60 secondi il drago ricompare.
 
 ## The Problem
 
@@ -48,12 +48,13 @@ le scelte di questo documento:
 
 ### Equipaggiamento e inventario
 
-*   Un inventario con cinque posti equipaggiabili: arma, elmetto, armatura,
-    scarpe e cavalcatura, descritta in [mounts.md](mounts.md). Gli oggetti si spostano trascinandoli e mostrano una scheda con
-    statistiche e spell.
-*   Quattro armi: tre disponibili dall'inizio e una nella cassa del
-    drago. Ogni arma ha una spell primaria (Q), una secondaria (W) e una
-    ultimate (E).
+*   Un inventario con sei posti equipaggiabili: arma, elmetto, armatura, scarpe,
+    cavalcatura, descritta in [mounts.md](mounts.md), e attrezzo per raccogliere,
+    descritto in [city.md](city.md). Gli oggetti si spostano trascinandoli e
+    mostrano una scheda con statistiche e spell.
+*   Quattro armi: tre disponibili dall'inizio e una che si crea con le scaglie
+    della cassa del drago. Ogni arma ha una spell primaria (Q), una secondaria
+    (W) e una ultimate (E).
 *   Almeno due oggetti diversi per elmetto, armatura e scarpe. Ogni pezzo fa
     scegliere una spell tra due, lanciata con R, D e F.
 *   I nemici piccoli lasciano pezzi di equipaggiamento.
@@ -81,7 +82,8 @@ le scelte di questo documento:
     un'animazione di morte. Resta nella sua arena.
 *   Una cassa dietro al drago, chiusa finché è vivo. Aprendola si
     possono trascinare gli oggetti nell'inventario.
-*   La cassa contiene un'arma la cui ultimate è il soffio di fuoco del drago.
+*   La cassa contiene le scaglie per creare un'arma la cui ultimate è il soffio di
+    fuoco del drago.
 *   Il drago ricompare 60 secondi dopo la morte, e a ogni uccisione la cassa si
     riempie di nuovo.
 
@@ -102,7 +104,8 @@ Sono obiettivi. Le misure fatte finora sono in "Memoria durante il gioco" e
 
 Questo documento descrive la prima versione, per un solo giocatore. Multiplayer,
 login e salvataggi sono arrivati dopo e sono descritti in
-[multiplayer.md](multiplayer.md).
+[multiplayer.md](multiplayer.md). Città, creazione degli oggetti e raccolta sono in
+[city.md](city.md).
 
 Gli elenchi dei file riportano la disposizione di allora. Oggi ciò che era in
 `src/` si trova in:
@@ -118,7 +121,7 @@ Gli elenchi dei file riportano la disposizione di allora. Oggi ciò che era in
     visibile ogni pezzo richiederebbe di ridisegnarlo per ogni animazione.
 *   **Salvataggi.** Chiudendo una partita in solitaria si perdono i progressi.
     Restano solo le impostazioni.
-*   **Crafting, commercio, missioni e livelli di esperienza.**
+*   **Commercio, missioni e livelli di esperienza.**
 *   **Pubblicazione su Steam o altri store.**
 *   **Copiare immagini, nomi o testi di Albion Online e Drakantos.** Sono
     riferimenti di stile e di meccaniche, e tutta la grafica è originale.
@@ -143,8 +146,8 @@ Gli elenchi dei file riportano la disposizione di allora. Oggi ciò che era in
 ### CUJ 2: Sconfiggere il drago e usare la sua spell
 
 *   **Given**: Il giocatore è nell'arena, il drago è vivo e la cassa è chiusa.
-*   **When**: Il giocatore uccide il drago, apre la cassa, trascina l'arma
-    nell'inventario, la equipaggia e lancia la ultimate.
+*   **When**: Il giocatore uccide il drago, apre la cassa, trascina le scaglie
+    nell'inventario, crea la Lancia in città, la equipaggia e lancia la ultimate.
 *   **Then**: Il drago mostra l'animazione di morte e la sua barra della vita
     scompare. La ultimate esegue la stessa definizione di soffio di fuoco usata
     dal drago, con i danni calcolati sulle statistiche del giocatore. Il drago
@@ -231,6 +234,8 @@ fisso.
     luoghi creati con le stesse poche immagini.
 *   **Partenza e arena:** si trovano su due lati opposti. Un sentiero le collega,
     altrimenti trovare il drago su una mappa così grande dipenderebbe dal caso.
+    Attorno alla partenza c'è la città, una zona sicura di raggio 20 caselle
+    descritta in [city.md](city.md). Il sentiero comincia dalla sua porta est.
 *   **Vegetazione e rocce:** la zona ne decide quantità e varietà. Non compaiono
     mai su sentiero, partenza e arena, che restano quindi sempre raggiungibili.
 *   **Nemici:** gruppi fuori dalla zona di partenza, più difficili avvicinandosi
@@ -264,6 +269,8 @@ tornano al punto di partenza con la vita piena.
 *   **Esc:** chiude ciò che è aperto, altrimenti apre le impostazioni.
 *   **Clic sinistro su cassa o oggetto a terra:** il personaggio si avvicina e lo
     apre o lo raccoglie.
+*   **Clic sinistro su un artigiano, un albero o un masso:** il personaggio si
+    avvicina e apre il menu, o comincia a raccogliere.
 
 Il percorso si calcola sulla griglia delle caselle con l'algoritmo A*, limitato a
 32 caselle dal personaggio. Il risultato viene poi raddrizzato, per evitare un
@@ -425,9 +432,10 @@ intrappolato.
 *   Come le spell, gli oggetti sono dati scritti in Rust: nome, icona, posto,
     statistiche e spell. Le armi hanno tre spell fisse. Gli altri pezzi hanno due
     spell, e la scelta si cambia dalla scheda dell'oggetto.
-*   L'inventario ha 24 spazi più i cinque posti equipaggiati. Si trascina tra
+*   L'inventario ha 24 spazi più i sei posti equipaggiati. Si trascina tra
     inventario, posti equipaggiati e cassa. Un oggetto rilasciato in un punto non
-    valido torna dov'era.
+    valido torna dov'era. Fuori dalla finestra, il gioco chiede se distruggerlo.
+*   I materiali stanno in mucchi, fino a 99 pezzi per spazio.
 *   Togliere o cambiare un pezzo non azzera la ricarica della sua spell.
     Altrimenti basterebbe scambiare due pezzi per lanciare senza attendere.
 *   I pezzi lasciati dai nemici cadono a terra. Se l'inventario è pieno restano
@@ -743,14 +751,15 @@ sono le stesse definizioni usate dalla Lancia del drago.
 | Giacca di cuoio / corazza di piastre | vita +100, potenza +10% / vita +300 | inizio / nemici |
 | Stivali di cuoio / di piastre | vita +30, velocità +10% / vita +100 | inizio / nemici |
 | Spada, Arco, Bastone sacro | nessuna | inventario iniziale, spada equipaggiata |
-| Lancia del drago | potenza +25% | cassa |
+| Lancia del drago | potenza +25% | si crea, con 5 scaglie della cassa |
 | Cavallo | in sella: velocità +70%, vita 300 | inizio |
 | Lupo di brina | in sella: velocità +100%, vita 150 | nemici |
 | Cucciolo di Vharok | in sella: velocità +50%, vita 500, tre spell | cassa |
 
 Ogni nemico piccolo lascia un pezzo di piastre casuale nel 15% dei casi e, a parte,
-il lupo nell'1%. La cassa contiene sempre la Lancia del drago e due pezzi casuali
-tra i sei di cuoio e di piastre. Nel 10% dei casi c'è anche il cucciolo.
+il lupo nell'1%. La cassa contiene sempre 5 scaglie di drago e due pezzi casuali tra
+i nove di cuoio, di piastre e di stoffa. Nel 10% dei casi c'è anche il cucciolo. Con
+le scaglie si crea la Lancia del drago: vedi [city.md](city.md).
 
 ### Ordine di lavoro
 

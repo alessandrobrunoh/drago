@@ -15,8 +15,11 @@ punto con gli stessi oggetti.
 
 ## Combattimento tra giocatori
 
-*   Nel mondo aperto tutti contro tutti, tranne i membri dello stesso gruppo. Non
-    ci sono zone sicure.
+*   Nel mondo aperto tutti contro tutti, tranne i membri dello stesso gruppo.
+*   La città attorno alla partenza è una zona sicura: chi è dentro non può essere
+    ferito, animale compreso, e non può ferire. Cure e potenziamenti lanciati da
+    dentro non aiutano chi è fuori. Conta dove si trova ognuno quando il colpo
+    arriva. I dettagli sono in [city.md](city.md), "Zona sicura".
 *   Cure e potenziamenti ad area aiutano anche gli alleati, che non si possono
     ferire.
 *   Le spell degli avversari si vedono in rosso a terra, come quelle dei nemici.
@@ -91,9 +94,9 @@ secondo mondo né caricamenti.
 
 Le regole sono le stesse ovunque. In solitaria girano sul computer di chi gioca,
 online girano solo sul server. Il giocatore invia intenzioni (`PlayerCommand`):
-destinazione, attacco a un nemico, lancio di una spell, spostamento di un oggetto.
-Il server controlla ogni valore, perché un programma modificato può inviare
-qualsiasi cosa.
+destinazione, attacco a un nemico, lancio di una spell, spostamento di un oggetto,
+raccolta da un albero, richiesta a un artigiano. Il server controlla ogni valore,
+perché un programma modificato può inviare qualsiasi cosa.
 
 Anche i comandi dati in anticipo aspettano sul server, separati per ogni giocatore
 (`Queue` in `crates/rules/src/actors/player/mod.rs`). Così online il gioco
@@ -109,6 +112,9 @@ mondo, perché è condiviso.
     L'arma in mano la vedono tutti.
 *   Chi è in sella, la vita del suo animale e gli animali lasciati a terra li
     vedono tutti. La chiamata in corso e il cerchio arrivano solo al proprietario.
+*   Città, artigiani e ciò che si raccoglie da ogni casella non viaggiano in rete:
+    ogni computer li ricava dalla mappa. Un albero o un masso da cui qualcuno ha
+    preso dei pezzi arriva solo a chi è vicino.
 *   Ricariche, stati e tempi di lancio si inviano solo quando iniziano: poi ogni
     computer fa scorrere il tempo da sé.
 *   Tra un aggiornamento e l'altro i personaggi scivolano verso l'ultima
@@ -164,15 +170,20 @@ PostgreSQL. Lo schema è in `crates/server/migrations`.
 |---|---|
 | `accounts` | Nome, impronta della password, data di creazione |
 | `characters` | Account, nome, posizione, vita |
-| `items` | Numero unico, tipo, proprietario, posto, spell scelta |
+| `items` | Numero unico, tipo, proprietario, posto, spell scelte, quantità, firma di chi l'ha creato |
 | `item_log` | Chi ha ottenuto o ceduto un oggetto, e quando |
 
-*   Ogni oggetto è una sola riga con un solo proprietario.
+*   Ogni oggetto è una sola riga con un solo proprietario. Lo è anche un mucchio di
+    materiali, da 1 a 99 pezzi: `item_log` registra quando nasce o sparisce, non
+    ogni pezzo aggiunto.
+*   La firma è il nome del personaggio che ha creato l'oggetto. La scrive il server e
+    non cambia più. Materiali e oggetti trovati non ce l'hanno.
 *   Le statistiche restano nel codice. Il database conosce solo il nome fisso
     dell'oggetto (`ItemId::key`), che non deve mai cambiare.
 *   Gli oggetti si salvano a ogni cambiamento. Posizione e vita ogni 30 secondi,
     all'uscita e quando il server si spegne.
-*   Nemici, drago, cassa, oggetti a terra, gruppi e battaglie non si salvano. Di
+*   Nemici, drago, cassa, oggetti a terra, gruppi e battaglie non si salvano, e
+    nemmeno i pezzi presi da alberi e massi: dopo un riavvio sono tutti pieni. Di
     chi è in battaglia si salva il posto in cui era prima, con la vita piena: un
     riavvio non lascia nessuno sull'isola.
 *   Dell'animale si salva solo l'oggetto. Chi rientra è a piedi, e la vita

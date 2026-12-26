@@ -237,8 +237,9 @@ tabella, il Bastone sacro e la mazza sono proposte.
 
 Nessuna. L'ultima era se il forziere dà ancora la Lancia del drago già pronta. Il
 lavoro sulla città ha registrato la decisione: no, si ottiene solo creandola, e il
-forziere dà al suo posto cinque scaglie di drago. Il cambio si fa in quel lavoro,
-insieme al materiale. Fino ad allora il forziere resta com'è.
+forziere dà al suo posto cinque scaglie di drago. Il cambio è descritto in
+[city.md](city.md).
+
 ## Critical User Journeys (CUJs)
 
 ### CUJ 1: Scegliere come usare un'arma
