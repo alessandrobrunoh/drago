@@ -4,18 +4,18 @@ use bevy::{platform::collections::HashSet, prelude::*};
 
 use super::{Order, Player};
 use crate::{
-    actors::{Body, Facing, Mover, Position},
+    actors::{Allegiance, Body, Mover, Position, side_of},
     combat::{
-        cast::{Aim, CastRequest, Casting, Cooldowns},
+        attack::{Arms, AutoAttack},
+        cast::{Aim, CastRequest, Casting, Channeling, Cooldowns},
         damage::Dead,
-        definition::{SpellDef, Targeting},
-        spells::SpellId,
+        definition::Side,
     },
     config::REACH,
     items::{
         chest::{AtChest, Chest},
         drops::GroundItem,
-        inventory::{Inventory, SpellKey},
+        inventory::Inventory,
     },
     world::grid::Map,
 };
@@ -23,30 +23,22 @@ use crate::{
 /// Orders to walk closer than this are ignored, or the character would tremble.
 pub(super) const HERE: f32 = 0.3;
 
-/// Attacks in a direction start well inside their area.
-const SAFE_REACH: f32 = 0.85;
-
-/// Distance from the target at which a spell is worth casting.
-fn striking_distance(def: &SpellDef) -> f32 {
-    match def.targeting {
-        Targeting::Unit(_) => def.range,
-        _ => def.reach() * SAFE_REACH,
-    }
-}
-
 type Ordered<'w, 's> = Query<
     'w,
     's,
     (
-        Entity,
+        Allegiance,
         &'static Position,
-        &'static mut Facing,
+        &'static Arms,
+        &'static mut AutoAttack,
         &'static mut Mover,
         &'static mut Order,
         &'static mut Inventory,
         &'static Cooldowns,
+        Has<Casting>,
+        Has<Channeling>,
     ),
-    (With<Player>, Without<Dead>, Without<Casting>),
+    (With<Player>, Without<Dead>),
 >;
 
 pub(in crate::actors) fn follow_orders(
@@ -54,42 +46,62 @@ pub(in crate::actors) fn follow_orders(
     map: Res<Map>,
     chest: Res<Chest>,
     mut players: Ordered,
-    characters: Query<(&Position, &Body), Without<Dead>>,
+    characters: Query<(Allegiance, &Position, &Body), Without<Dead>>,
     items: Query<(&Position, &GroundItem)>,
     mut requests: MessageWriter<CastRequest>,
 ) {
     // Two players can reach the same item in the same step.
     let mut taken = HashSet::new();
-    for (entity, position, mut facing, mut mover, mut order, mut inventory, cooldowns) in
-        &mut players
+    for (
+        own,
+        position,
+        arms,
+        mut auto,
+        mut mover,
+        mut order,
+        mut inventory,
+        cooldowns,
+        casting,
+        channeling,
+    ) in &mut players
     {
-        let strike = |spell: SpellId, unit: Entity| {
-            let (target, body) = characters.get(unit).ok()?;
-            let reach = striking_distance(spell.def()) + body.0;
-            Some((target.0, reach, Some((spell, unit))))
+        let entity = own.0;
+        auto.target = match *order {
+            Order::Attack(unit) if arms.0.is_some() => Some(unit),
+            _ => None,
         };
-        // What to reach, how close, and the spell that waits for it.
+        if casting || channeling {
+            continue;
+        }
         let errand = match *order {
             Order::None => continue,
-            Order::Cast { spell, unit, .. } => {
-                strike(spell, unit).filter(|_| cooldowns.is_ready(spell) && inventory.knows(spell))
-            }
-            Order::Attack(unit) => inventory
-                .spell(SpellKey::Q)
-                .and_then(|spell| strike(spell, unit)),
-            Order::OpenChest => Some((map.arena.chest, REACH, None)),
+            Order::Cast { spell, unit, .. } => characters
+                .get(unit)
+                .ok()
+                .filter(|_| cooldowns.is_ready(spell) && inventory.knows(spell))
+                .map(|(_, target, body)| (target.0, spell.def().range + body.0)),
+            Order::Attack(unit) => characters
+                .get(unit)
+                .ok()
+                .filter(|(other, ..)| side_of(own.into(), (*other).into()) == Side::Hostile)
+                .map(|(_, target, body)| (target.0, arms.0.map_or(REACH, |a| a.range) + body.0)),
+            Order::OpenChest => Some((map.arena.chest, REACH)),
             Order::PickUp(item) => items
                 .get(item)
                 .ok()
                 .filter(|_| !taken.contains(&item))
-                .map(|(target, _)| (target.0, REACH, None)),
+                .map(|(target, _)| (target.0, REACH)),
         };
         // The target died, or was taken, or the spell was used in the meantime.
-        let Some((target, reach, attack)) = errand else {
-            if matches!(*order, Order::Attack(_)) {
-                mover.stop();
-            }
-            *order = Order::None;
+        let Some((target, reach)) = errand else {
+            mover.stop();
+            auto.target = None;
+            *order = match *order {
+                Order::Cast {
+                    then: Some(unit), ..
+                } => Order::Attack(unit),
+                _ => Order::None,
+            };
             continue;
         };
 
@@ -101,14 +113,16 @@ pub(in crate::actors) fn follow_orders(
                 mover.go_to(&map, position.0, target);
                 if !mover.is_moving() {
                     *order = Order::None;
+                    auto.target = None;
                 }
             }
             continue;
         }
 
         mover.stop();
-        if let Some((spell, unit)) = attack {
-            if cooldowns.is_ready(spell) {
+        let next = match *order {
+            Order::Attack(unit) => Order::Attack(unit),
+            Order::Cast { spell, unit, then } => {
                 requests.write(CastRequest {
                     caster: entity,
                     spell,
@@ -117,15 +131,8 @@ pub(in crate::actors) fn follow_orders(
                         unit: Some(unit),
                     },
                 });
+                then.map_or(Order::None, Order::Attack)
             }
-            // Never looks away from the enemy between two blows.
-            if let Some(direction) = (target - position.0).try_normalize() {
-                facing.set_if_neq(Facing(direction));
-            }
-        }
-        let next = match *order {
-            Order::Attack(unit) => Order::Attack(unit),
-            Order::Cast { then, .. } => then.map_or(Order::None, Order::Attack),
             Order::OpenChest => {
                 if chest.is_unlocked {
                     commands.entity(entity).insert(AtChest);
