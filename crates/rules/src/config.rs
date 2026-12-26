@@ -112,14 +112,17 @@ pub const BASE_RADIUS: f32 = 7.0;
 pub const BAG_SLOTS: usize = 24;
 /// Pieces of a material in one slot, at most.
 pub const STACK: u8 = 99;
+/// Slots in the vault of the city, the same for everybody. The database knows
+/// this number too.
+pub const VAULT_SLOTS: usize = 48;
 /// Slots in the dragon's chest.
 pub const CHEST_SLOTS: usize = 6;
 /// Dragon scales in the chest after each victory: enough for one spear.
 pub const SCALES: u8 = 5;
-/// Distance at which the player can use the chest, talk, gather or pick up an
+/// Distance at which the player can use a chest, talk, gather or pick up an
 /// item.
 pub const REACH: f32 = 1.8;
-/// Walking farther than this from the chest or from a crafter closes the window.
+/// Walking farther than this from a chest or from a crafter closes the window.
 pub const WALK_AWAY: f32 = 4.0;
 
 /// Radius of the city around the starting point. Inside nobody can be hurt.

@@ -59,6 +59,11 @@ pub enum PlayerCommand {
     Stop,
     OpenChest,
     CloseChest,
+    /// Walks to the vault of the city and opens it.
+    OpenVault,
+    CloseVault,
+    /// Moves the materials of the bag to the open vault.
+    DepositMaterials,
     PickUp(#[entities] Entity),
     MoveItem {
         from: Place,
@@ -116,6 +121,7 @@ pub enum Order {
     },
     Attack(#[entities] Entity),
     OpenChest,
+    OpenVault,
     PickUp(#[entities] Entity),
     Talk(NpcId),
     /// The tile of a tree or of a rock.

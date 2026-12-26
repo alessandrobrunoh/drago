@@ -38,6 +38,7 @@ use crate::{
         crafting::AtCrafter,
         drops::GroundItem,
         inventory::{Held, Inventory},
+        vault::AtVault,
     },
     mounts::{self, Calling, Near, Parked, Riding},
     social::{self, ChatLine, Companions, Invitation, Party, Roster, SocialCommand},
@@ -50,7 +51,7 @@ use crate::{
 /// map is not: whoever changes it must change this number too. That includes the
 /// city, who lives in it and where, and the rules of `world/sources.rs` that say
 /// what each tile gives.
-pub const PROTOCOL: u64 = 0x0D2A_7003;
+pub const PROTOCOL: u64 = 0x0D2A_7004;
 
 /// Chunks around a player whose content is sent to them. One more than those
 /// that are drawn, so that things exist before they enter the screen.
@@ -65,11 +66,21 @@ pub struct Online;
 #[component(immutable)]
 pub struct Controller(pub Option<ClientId>);
 
-/// Bag, equipment, values, cooldowns and orders of a player are nobody else's
-/// business, and neither is the wait for an animal or the talk with a crafter.
+/// Bag, equipment, vault, values, cooldowns and orders of a player are nobody
+/// else's business, and neither is the wait for an animal, the talk with a
+/// crafter or the visit to the vault.
 impl VisibilityFilter for Controller {
     type ClientComponent = AuthorizedClient;
-    type Scope = (Inventory, Sheet, Cooldowns, Order, Calling, Near, AtCrafter);
+    type Scope = (
+        Inventory,
+        Sheet,
+        Cooldowns,
+        Order,
+        Calling,
+        Near,
+        AtCrafter,
+        AtVault,
+    );
 
     fn is_visible(&self, client: Entity, _: Option<&Self::ClientComponent>) -> bool {
         self.0 == Some(ClientId::Client(client))
@@ -145,6 +156,7 @@ impl Plugin for NetPlugin {
             .replicate::<Respawning>()
             .replicate::<AtChest>()
             .replicate::<AtCrafter>()
+            .replicate::<AtVault>()
             .replicate::<Gathering>()
             .replicate::<Deposit>()
             .replicate::<Held>()

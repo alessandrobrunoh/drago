@@ -55,6 +55,7 @@ fn group(
                             | "GIANTS"
                             | "PALISADE"
                             | "BUILDINGS"
+                            | "VAULT"
                             | "CHEST"
                             | "TOWER"
                             | "FLAGS"
@@ -95,6 +96,7 @@ fn sheets() -> [(&'static str, Vec<Group>); 6] {
         group("GIANTS", 4, 4, (176, 240), (88, 222), giants::giant),
         group("PALISADE", 1, 4, (64, 60), (32, 48), city::palisade),
         group("BUILDINGS", 3, 1, (176, 160), (88, 116), city::building),
+        group("VAULT", 1, 1, (56, 60), (28, 42), city::vault),
         group("CHEST", 1, 5, (48, 48), (24, 35), scenery::chest),
         // Island in the sky. Towers: of nobody, then of each team.
         group("TOWER", 1, 3, (88, 152), (44, 132), scenery::tower),
@@ -510,6 +512,7 @@ mod tests {
                             | "GIANTS"
                             | "PALISADE"
                             | "BUILDINGS"
+                            | "VAULT"
                             | "CHEST"
                             | "TOWER"
                             | "FLAGS"

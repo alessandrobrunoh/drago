@@ -19,6 +19,7 @@ use crate::{
         chest::{AtChest, Chest},
         crafting::AtCrafter,
         inventory::{Held, Inventory},
+        vault::AtVault,
     },
     mounts::Riding,
     online::LocalPlayer,
@@ -477,6 +478,7 @@ pub(super) fn hear_interface(
     mut pressed: MessageReader<Pressed>,
     mut notices: MessageReader<Notice>,
     player: Query<(Ref<Inventory>, Has<AtCrafter>, Has<AtChest>), With<LocalPlayer>>,
+    at_vault: Query<(), (With<LocalPlayer>, With<AtVault>)>,
     window: Res<InventoryWindow>,
     settings: Res<SettingsWindow>,
     mut were_open: Local<(bool, bool)>,
@@ -500,7 +502,7 @@ pub(super) fn hear_interface(
         }
         Err(_) => *owned = None,
     }
-    let are_open = (window.is_open, settings.is_open);
+    let are_open = (window.is_open || !at_vault.is_empty(), settings.is_open);
     if are_open != *were_open {
         *were_open = are_open;
         speaker.play(Sound::Window, 0.5);

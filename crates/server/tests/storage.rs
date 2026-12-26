@@ -96,6 +96,97 @@ fn what_is_saved_is_what_is_read() {
 }
 
 #[test]
+fn a_save_cut_short_leaves_items_in_the_bag_or_in_the_vault() {
+    with_database(|pool| async move {
+        let id = create_account(&pool, "Anna", "impronta").await.unwrap();
+        let mut before = load(&pool, id).await.unwrap();
+        assert!(before.inventory.add(Item::stack(ItemId::LightWood, 90)));
+        let pile = Place::Bag(2);
+        assert!(before.inventory.swap(pile, Place::Vault(5), None));
+        assert!(before.inventory.add(Item::stack(ItemId::LightWood, 5)));
+        number_items(&mut before.inventory);
+        save(&pool, &before).await.unwrap();
+        assert_eq!(load(&pool, id).await.unwrap(), before);
+
+        // A bow takes a slot, two weapons swap places, and a pile fills another.
+        let mut after = before.clone();
+        assert!(after.inventory.swap(Place::Bag(0), Place::Vault(47), None));
+        assert!(after.inventory.swap(HAND, Place::Vault(47), None));
+        assert!(after.inventory.deposit_materials());
+        assert_eq!(after.inventory.vault_used(), 2);
+
+        // The database stops the save at each of its three changes to the rows,
+        // and then at the very end.
+        for (name, moment) in [
+            ("logged", "BEFORE INSERT ON item_log"),
+            ("deleted", "AFTER DELETE ON items"),
+            ("written", "AFTER INSERT OR UPDATE ON items"),
+        ] {
+            stop_saves(&pool, name, &format!("TRIGGER {name} {moment}")).await;
+            assert!(save(&pool, &after).await.is_err(), "{name}");
+            let is_log = name == "logged";
+            let table = if is_log { "item_log" } else { "items" };
+            run(&pool, format!("DROP TRIGGER {name} ON {table}")).await;
+            assert_eq!(load(&pool, id).await.unwrap(), before, "{name}");
+        }
+        stop_saves(
+            &pool,
+            "ended",
+            "CONSTRAINT TRIGGER ended AFTER INSERT OR UPDATE ON items
+             DEFERRABLE INITIALLY DEFERRED",
+        )
+        .await;
+        assert!(save(&pool, &after).await.is_err());
+        run(&pool, "DROP TRIGGER ended ON items".to_owned()).await;
+        assert_eq!(load(&pool, id).await.unwrap(), before);
+
+        save(&pool, &after).await.unwrap();
+        assert_eq!(load(&pool, id).await.unwrap(), after);
+    });
+}
+
+async fn run(pool: &PgPool, change: String) {
+    sqlx::raw_sql(sqlx::AssertSqlSafe(change))
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// From now on the database refuses to go on at some point of a save.
+async fn stop_saves(pool: &PgPool, name: &str, trigger: &str) {
+    run(
+        pool,
+        format!(
+            "CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql
+                 AS $$ BEGIN RAISE EXCEPTION 'stopped'; END $$;
+             CREATE {trigger} FOR EACH ROW EXECUTE FUNCTION {name}();"
+        ),
+    )
+    .await;
+}
+
+#[test]
+fn an_item_is_never_in_two_places() {
+    with_database(|pool| async move {
+        create_account(&pool, "Anna", "impronta").await.unwrap();
+        for change in [
+            // In the bag and in the vault at once.
+            "UPDATE items SET vault = 0, vault_city = 'start' WHERE kind = 'bow'",
+            // Nowhere.
+            "UPDATE items SET bag = NULL WHERE kind = 'bow'",
+            // In a vault of no city, and out of the vault.
+            "UPDATE items SET bag = NULL, vault = 0 WHERE kind = 'bow'",
+            "UPDATE items SET bag = NULL, vault = 48, vault_city = 'start' WHERE kind = 'bow'",
+            // Two items in the same slot.
+            "UPDATE items SET bag = NULL, vault = 0, vault_city = 'start' WHERE bag IS NOT NULL",
+        ] {
+            let result = sqlx::query(change).execute(&pool).await;
+            assert!(result.is_err(), "{change}");
+        }
+    });
+}
+
+#[test]
 fn old_choices_become_names_of_spells() {
     with_database(|pool| async move {
         let id = create_account(&pool, "Anna", "impronta").await.unwrap();
