@@ -14,21 +14,3 @@ use drago_macros::item;
     recipe = [(Ore, 8), (Wood, 4)],
 )]
 pub struct WheelAxe {}
-
-#[item(
-    key = "wheel_axe_2",
-    tier = 2,
-    like = WheelAxe,
-    attack = melee(Physical, 48.0, 1.0),
-    damage = 0.08
-)]
-pub struct WheelAxe2 {}
-
-#[item(
-    key = "wheel_axe_3",
-    tier = 3,
-    like = WheelAxe,
-    attack = melee(Physical, 57.0, 1.0),
-    damage = 0.17
-)]
-pub struct WheelAxe3 {}

@@ -14,27 +14,3 @@ use drago_macros::item;
     recipe = [(Ore, 2), (Wood, 4)],
 )]
 pub struct LeatherBoots {}
-
-#[item(
-    key = "leather_boots_2",
-    tier = 2,
-    like = LeatherBoots,
-    health = 45.0,
-    physical_defence = 5.0,
-    magic_defence = 5.0,
-    speed = 0.11,
-    attack_speed = 0.08
-)]
-pub struct LeatherBoots2 {}
-
-#[item(
-    key = "leather_boots_3",
-    tier = 3,
-    like = LeatherBoots,
-    health = 60.0,
-    physical_defence = 8.0,
-    magic_defence = 8.0,
-    speed = 0.12,
-    attack_speed = 0.12
-)]
-pub struct LeatherBoots3 {}

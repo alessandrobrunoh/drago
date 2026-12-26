@@ -1,3 +1,9 @@
 pub mod cloth_hood;
+pub mod cloth_hood_2;
+pub mod cloth_hood_3;
 pub mod leather_helmet;
+pub mod leather_helmet_2;
+pub mod leather_helmet_3;
 pub mod plate_helmet;
+pub mod plate_helmet_2;
+pub mod plate_helmet_3;

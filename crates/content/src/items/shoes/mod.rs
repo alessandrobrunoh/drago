@@ -1,3 +1,9 @@
 pub mod cloth_sandals;
+pub mod cloth_sandals_2;
+pub mod cloth_sandals_3;
 pub mod leather_boots;
+pub mod leather_boots_2;
+pub mod leather_boots_3;
 pub mod plate_boots;
+pub mod plate_boots_2;
+pub mod plate_boots_3;
