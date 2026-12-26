@@ -5,8 +5,8 @@ pub const MAP_SEED: u64 = 0x00D2_A607;
 /// Side of the open world, the square where everybody lives.
 pub const WORLD_SIZE: usize = 704;
 /// Side of the whole map: beyond the open world there is the void, with the
-/// island of the battles in the last corner.
-pub const MAP_SIZE: usize = 864;
+/// floors of the dungeons, and the island of the battles in the last corner.
+pub const MAP_SIZE: usize = 1088;
 /// Side of a map chunk, the unit in which scenery and enemies are activated.
 pub const CHUNK_SIZE: usize = 16;
 /// Chunks kept active on each side of a player's chunk.
@@ -163,6 +163,8 @@ pub const TOOL_FACTORS: [f32; 3] = [0.6, 0.4, 0.25];
 
 /// Seconds to stand still at a portal before going through.
 pub const PORTAL_TIME: f32 = 3.0;
+/// The same at the ways between the floors of a dungeon.
+pub const STAIRS_TIME: f32 = 1.0;
 /// Seconds of the loading screen after a portal. Who plays gives no orders.
 pub const LOADING_TIME: f32 = 1.5;
 /// Seconds after the loading during which nobody can hurt who arrived.
@@ -183,6 +185,14 @@ pub const DUNGEON_ABANDONED: f32 = 30.0 * 60.0;
 pub const DUNGEON_PIECES: u8 = 10;
 /// Chance that the chest of a dungeon also holds a frost wolf.
 pub const DUNGEON_WOLF: f32 = 0.1;
+/// Enemies left on a floor when the map starts to show them.
+pub const STRAGGLERS: u16 = 3;
+/// A small chest is closed while somebody who lives this close to it is alive.
+pub const CHEST_GUARD: f32 = 10.0;
+/// Pieces of a material of the second tier in a small chest.
+pub const SMALL_PIECES: u8 = 4;
+/// Chance that a small chest also holds a piece of equipment.
+pub const SMALL_LUCK: f32 = 0.25;
 
 /// Seconds to stand still at a brazier to light it, and to put it out.
 pub const LIGHT_TIME: f32 = 1.5;

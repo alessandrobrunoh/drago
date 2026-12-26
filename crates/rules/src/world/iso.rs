@@ -15,7 +15,7 @@ pub const STEP_HEIGHT: f32 = 12.0;
 pub const LAYER_GROUND: f32 = -20.0;
 pub const LAYER_GROUND_SIGNAL: f32 = -10.0;
 pub const LAYER_SHADOW: f32 = -5.0;
-pub const LAYER_EFFECT: f32 = 200.0;
+pub const LAYER_EFFECT: f32 = 230.0;
 pub const LAYER_LABEL: f32 = 300.0;
 
 /// Ground position to Bevy world position, whose Y axis points up.

@@ -19,7 +19,7 @@ pub use actor::{ActorDef, Faction};
 pub use attack::AttackDef;
 pub use command::CommandDef;
 pub use describe::number;
-pub use dungeon::{DungeonDef, MAP_SIDE, MapDef};
+pub use dungeon::{DungeonDef, MAP_SIDE, MOST_FLOORS, MapDef, SECRETS};
 pub use item::{Ingredient, ItemDef, MOST_GROUPS, MountDef, Need, Slot, Source, SpellGroups};
 pub use loot::{GoldRange, Loot};
 pub use market::MarketDef;

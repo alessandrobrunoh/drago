@@ -91,8 +91,8 @@ pub enum PlayerCommand {
     CloseCrafter,
     /// Asks the crafter of the open window for an item, of this very tier.
     Craft(ItemId),
-    /// Asks the guide of the open window for a dungeon.
-    Explore(DungeonId),
+    /// Asks the guide of the open window for a floor of a dungeon, from zero.
+    Explore(DungeonId, u8),
     /// Walks to a tree or a rock and gathers from it.
     Gather(IVec2),
     /// Destroys the item in a place, if it is still this one.

@@ -36,7 +36,7 @@ use crate::{
     },
     config::STEPS_PER_UPDATE,
     dungeons::{
-        Arriving, Boss, Closing, Dungeon, Fixture, Using, copies, doors,
+        Arriving, Boss, Closing, Dungeon, Fixture, Stragglers, Using, copies, doors,
         lighthouse::{Shade, light::Glowing},
         masquerade::{Gaze, Guise},
     },
@@ -62,7 +62,7 @@ use crate::{
 /// city, who lives in it and where, and the rules of `world/sources.rs` that say
 /// what each tile gives. The maps of the dungeons are content, and compared as
 /// such, but where their copies are is a rule: see `dungeons/slots.rs`.
-pub const PROTOCOL: u64 = 0x0D2A_7009;
+pub const PROTOCOL: u64 = 0x0D2A_700A;
 
 /// Chunks around a player whose content is sent to them. One more than those
 /// that are drawn, so that things exist before they enter the screen.
@@ -213,6 +213,7 @@ impl Plugin for NetPlugin {
             .replicate::<Using>()
             .replicate::<Arriving>()
             .replicate::<Dungeon>()
+            .replicate::<Stragglers>()
             .replicate::<Closing>()
             .replicate::<DungeonChest>()
             .replicate::<Guise>()

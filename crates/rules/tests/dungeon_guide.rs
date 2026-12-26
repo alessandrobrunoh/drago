@@ -5,8 +5,8 @@ mod common;
 use bevy::prelude::*;
 use common::{ARENA, Game, START};
 use drago_rules::{
-    actors::player::PlayerCommand,
-    dungeons::{Dungeon, DungeonId, Fixture, Inside, SLOTS, Slot},
+    actors::{Position, player::PlayerCommand},
+    dungeons::{Dungeon, DungeonId, Fixture, Inside, SLOTS, Slot, Storey, Way},
     items::catalog::NpcId,
     social::Party,
     world::grid::Map,
@@ -37,15 +37,19 @@ fn visitor(game: &mut Game, id: u64, party: Option<u32>) -> Entity {
     visitor
 }
 
-fn ask(game: &mut Game, player: Entity, dungeon: DungeonId) {
+fn ask(game: &mut Game, player: Entity, dungeon: DungeonId, level: u8) {
     game.command_from(player, PlayerCommand::Talk(NpcId::DungeonGuide));
     game.steps(3);
-    game.command_from(player, PlayerCommand::Explore(dungeon));
+    game.command_from(player, PlayerCommand::Explore(dungeon, level));
     game.steps(3);
 }
 
+fn floor(game: &Game, player: Entity) -> Option<Storey> {
+    Storey::at(game.get::<Position>(player).0)
+}
+
 fn explore(game: &mut Game, player: Entity, dungeon: DungeonId) -> Slot {
-    ask(game, player, dungeon);
+    ask(game, player, dungeon, 0);
     let slot = game.get::<Inside>(player).slot;
     assert_eq!(slot.dungeon(), dungeon);
     slot
@@ -74,7 +78,7 @@ fn a_party_that_asks_together_stays_together() {
     }
     game.steps(3);
     for person in [anna, bruno] {
-        game.command_from(person, PlayerCommand::Explore(DungeonId::Lighthouse));
+        game.command_from(person, PlayerCommand::Explore(DungeonId::Lighthouse, 0));
     }
     game.steps(3);
     let slot = game.get::<Inside>(anna).slot;
@@ -119,4 +123,52 @@ fn a_copy_without_a_portal_takes_nobody_else() {
         .map(|(entity, _)| entity);
     world.despawn(portal.expect("still open"));
     assert_ne!(explore(&mut game, bruno, DungeonId::Masquerade), slot);
+}
+
+#[test]
+fn he_brings_to_any_floor_and_those_before_are_free() {
+    let mut game = city();
+    let anna = visitor(&mut game, 1, None);
+    let dungeon = DungeonId::DeadDragon;
+    // What comes from a client can be anything.
+    for level in [3, u8::MAX] {
+        ask(&mut game, anna, dungeon, level);
+        assert!(!game.has::<Inside>(anna));
+    }
+
+    ask(&mut game, anna, dungeon, 1);
+    let storey = floor(&game, anna).expect("in the dungeon");
+    assert_eq!(storey.level, 1);
+    let world = game.app.world_mut();
+    let mut dungeons = world.query::<&Dungeon>();
+    let copy = dungeons.iter(world).find(|copy| copy.slot == storey.slot);
+    let copy = copy.unwrap();
+    assert_eq!(copy.reached, 1);
+    assert!(copy.is_clear(0) && !copy.is_clear(1) && !copy.is_clear(2));
+
+    let mut ways = world.query::<(&Fixture, &Position)>();
+    for (fixture, at) in ways.iter(world) {
+        if let Fixture::Passage {
+            way: Way::On,
+            is_open,
+            ..
+        } = *fixture
+        {
+            let floor = Storey::at(at.0).unwrap();
+            assert_eq!(is_open, floor.level == 0, "{floor:?}");
+        }
+    }
+}
+
+#[test]
+fn he_brings_nobody_beyond_their_party() {
+    let mut game = city();
+    let people = [1, 2, 3].map(|id| visitor(&mut game, id, Some(7)));
+    let dungeon = DungeonId::Lighthouse;
+    ask(&mut game, people[0], dungeon, 2);
+    ask(&mut game, people[1], dungeon, 4);
+    ask(&mut game, people[2], dungeon, 1);
+    let floors = people.map(|person| floor(&game, person).unwrap());
+    assert_eq!(floors.map(|floor| floor.level), [2, 2, 1]);
+    assert!(floors.iter().all(|floor| floor.slot == floors[0].slot));
 }

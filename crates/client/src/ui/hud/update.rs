@@ -24,7 +24,7 @@ use crate::{
         status::{Statuses, id_of},
     },
     config::{BAG_SLOTS, COMBAT_TIME, DRAGON_RESPAWN, SACK_TIME},
-    dungeons::{Boss, Closing, Dungeon, Slot, Using},
+    dungeons::{Boss, Closing, Dungeon, Slot, Storey, Using},
     input::{Aiming, Notice},
     items::inventory::{Inventory, Place, SpellKey},
     mounts::{Calling, Riding},
@@ -34,7 +34,9 @@ use crate::{
         dungeons::Unseen,
     },
     ui::{
-        EDGE, GOLD, ICON, MUTED, RED, set_text, shown,
+        EDGE, GOLD, ICON, MUTED, RED,
+        dungeon::floor_text,
+        set_text, shown,
         statuses::{Subject, Subjects},
     },
     world::{grid::Map, island::is_in_the_sky},
@@ -310,11 +312,14 @@ pub(super) fn update_dragon(
     if let Some(kind) = boss.and_then(|boss| kinds.get(boss).ok()) {
         set_text(&mut name, kind.def().name.to_owned());
     }
-    if let Some(slot) = Slot::at(player.0) {
-        let here = dungeons.iter().find(|(dungeon, _)| dungeon.slot == slot);
+    if let Some(storey) = Storey::at(player.0) {
+        let mut copies = dungeons.iter();
+        let here = copies.find(|(dungeon, _)| dungeon.slot == storey.slot);
         let news = here
             .filter(|_| !is_fighting)
-            .map_or_else(String::new, |(dungeon, closing)| news_of(dungeon, closing));
+            .map_or_else(String::new, |(dungeon, closing)| {
+                news_of(dungeon, storey, closing)
+            });
         set_text(&mut text, news);
         return;
     }
@@ -329,17 +334,20 @@ pub(super) fn update_dragon(
     set_text(&mut text, value);
 }
 
-/// What is left to do in a dungeon, for who is inside.
-fn news_of(dungeon: &Dungeon, closing: Option<&Closing>) -> String {
-    let boss = dungeon.slot.dungeon().def().boss.def().name;
-    match (closing, dungeon.left) {
+/// What is left to do on a floor of a dungeon, for who is there.
+fn news_of(dungeon: &Dungeon, storey: Storey, closing: Option<&Closing>) -> String {
+    match (closing, dungeon.left_on(storey.level)) {
         (Some(closing), _) => {
             let left = closing.0.max(0.0).ceil() as u32;
             format!("Il dungeon si chiude tra {}:{:02}", left / 60, left % 60)
         }
-        (None, 0) => format!("La strada è libera: {boss} ti aspetta"),
-        (None, 1) => format!("Un solo nemico prima di {boss}"),
-        (None, left) => format!("Nemici rimasti prima di {boss}: {left}"),
+        (None, 0) if storey.is_last() => {
+            let boss = storey.slot.dungeon().def().boss.def().name;
+            format!("La strada è libera: {boss} ti aspetta")
+        }
+        (None, 0) => "Piano libero: la strada è aperta".to_owned(),
+        (None, 1) => "Un solo nemico su questo piano".to_owned(),
+        (None, left) => format!("Nemici rimasti su questo piano: {left}"),
     }
 }
 
@@ -365,8 +373,8 @@ pub(super) fn update_zone(
     let is_arrived = map.arena.contains(player.0);
     let is_above = is_in_the_sky(player.0);
     let is_safe = map.is_safe(player.0);
-    let dungeon = Slot::at(player.0).map(Slot::dungeon);
-    let display = if is_arrived || is_above || dungeon.is_some() {
+    let storey = Storey::at(player.0);
+    let display = if is_arrived || is_above {
         Display::None
     } else {
         Display::Flex
@@ -374,14 +382,14 @@ pub(super) fn update_zone(
     if hint.display != display {
         hint.display = display;
     }
-    let advice = if is_safe {
-        "Zona sicura"
-    } else {
-        "Segui il sentiero fino al drago"
+    let advice = match storey {
+        Some(storey) => floor_text(storey),
+        None if is_safe => "Zona sicura".to_owned(),
+        None => "Segui il sentiero fino al drago".to_owned(),
     };
-    set_text(&mut hint_text, advice.to_owned());
-    let name = if let Some(dungeon) = dungeon {
-        dungeon.def().name
+    set_text(&mut hint_text, advice);
+    let name = if let Some(storey) = storey {
+        storey.slot.dungeon().def().name
     } else if is_arrived {
         "Tana di Vharok"
     } else if is_above {

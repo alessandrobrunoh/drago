@@ -167,6 +167,14 @@ fn sheets() -> [(&'static str, Vec<Group>); 7] {
         (64, 104),
         dungeons::portal,
     )];
+    dungeons.push(group(
+        "PASSAGES",
+        dungeons::COUNT * dungeons::passages::ROWS,
+        dungeons::passages::FRAMES,
+        dungeons::passages::SIZE,
+        dungeons::passages::ANCHOR,
+        dungeons::passage,
+    ));
     // How the Faceless steals a face.
     dungeons.push(group(
         "THIEF_MIRROR",
@@ -622,6 +630,7 @@ mod tests {
                             | "DUNGEON_PROPS"
                             | "DUNGEON_WALLS"
                             | "PORTALS"
+                            | "PASSAGES"
                     ) || dungeons::is_boss(group.name);
                     let fits = x > 0 && y > 0 && x + w < image.width() && y + h < image.height();
                     if must_fit && !fits {

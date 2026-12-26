@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use bevy_replicon::prelude::Replicated;
 use drago_content::DungeonId;
 
-use super::super::{Belongs, Dungeon, Fixture, Phase, Slot, Used, Using};
+use super::super::{Belongs, Dungeon, Fixture, Phase, Storey, Used, Using};
 use crate::{
     actors::{Mover, Position, player::Order},
     state::AppState,
@@ -20,8 +20,8 @@ const BRAZIER: char = '5';
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct Flame(pub f32);
 
-/// The brazier of the arrival. The enemies leave it alone, so that who comes in
-/// always has a light to go back to.
+/// The brazier at the arrival of a floor. The enemies leave it alone, so that who
+/// comes in always has a light to go back to.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Beacon;
 
@@ -42,7 +42,8 @@ pub(super) fn switch(
     }
 }
 
-/// A copy that has just been opened has only one light, at the arrival. When it
+/// Each floor of a copy that has just been opened has only one light, at the
+/// arrival. When it
 /// starts over its braziers go away with everything else, and come back so.
 pub(super) fn furnish(
     mut commands: Commands,
@@ -58,14 +59,16 @@ pub(super) fn furnish(
             .iter()
             .any(|(fixture, owner)| owner.0 == slot && matches!(fixture, Fixture::Brazier { .. }));
         if !is_furnished {
-            place(&mut commands, slot);
+            for storey in slot.storeys() {
+                place(&mut commands, storey);
+            }
         }
     }
 }
 
-fn place(commands: &mut Commands, slot: Slot) {
-    let arrival = slot.layout().arrival;
-    let places: Vec<Vec2> = slot.tiles_with(BRAZIER).map(tile_center).collect();
+fn place(commands: &mut Commands, storey: Storey) {
+    let arrival = storey.layout().arrival;
+    let places: Vec<Vec2> = storey.tiles_with(BRAZIER).map(tile_center).collect();
     let first = places.iter().copied().min_by(|a, b| {
         let gap = |place: &Vec2| place.distance_squared(arrival);
         gap(a).total_cmp(&gap(b))
@@ -75,7 +78,7 @@ fn place(commands: &mut Commands, slot: Slot) {
         let mut brazier = commands.spawn((
             Fixture::Brazier { is_lit },
             Position(at),
-            Belongs(slot),
+            Belongs(storey.slot),
             Replicated,
             DespawnOnExit(AppState::Playing),
         ));

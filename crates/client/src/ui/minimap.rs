@@ -1,6 +1,8 @@
 //! The map in the bottom right corner, turned like the screen: walking up on
 //! the map is walking up in the game.
 
+use std::array;
+
 use bevy::{
     asset::RenderAssetUsages,
     prelude::*,
@@ -13,7 +15,7 @@ use crate::{
     battle::{Battle, Team},
     combat::damage::Dead,
     config::{MAP_SIZE, WORLD_SIZE},
-    dungeons::{DungeonId, MAP_SIDE, Slot},
+    dungeons::{FLOORS, MAP_SIDE, Slot, Storey, Stragglers},
     online::LocalPlayer,
     render::{DrawSet, dungeons::Unseen},
     selection::Tracked,
@@ -38,6 +40,8 @@ pub(super) const MARKS: usize = 48;
 const BASE_SIDE: f32 = 22.0;
 const TOWER_SIDE: f32 = 12.0;
 const CRAFTER_SIDE: f32 = 9.0;
+/// One of the last enemies of a floor.
+const LAST_SIDE: f32 = 9.0;
 
 /// Part of the map in one picture: a square, from its first tile.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -63,20 +67,25 @@ impl Default for Area {
 }
 
 impl Area {
-    /// The one of who stands there: the world, the island or a dungeon.
+    /// The one of who stands there: the world, the island or a floor of a dungeon.
     pub(super) fn around(at: Vec2) -> Self {
         if is_in_the_sky(at) {
             SKY
         } else {
-            Slot::at(at).map_or(WORLD, Self::of)
+            Storey::at(at).map_or(WORLD, Self::of)
         }
     }
 
-    fn of(slot: Slot) -> Self {
+    fn of(storey: Storey) -> Self {
         Self {
-            from: slot.corner().as_vec2(),
+            from: storey.corner().as_vec2(),
             side: MAP_SIDE as f32,
         }
+    }
+
+    fn contains(self, ground: Vec2) -> bool {
+        let local = ground - self.from;
+        local.min_element() >= 0.0 && local.max_element() < self.side
     }
 
     /// Width of the picture; it is half as tall.
@@ -111,8 +120,9 @@ impl Area {
 pub(super) struct Pictures {
     world: Handle<Image>,
     sky: Handle<Image>,
-    /// In the order of [`DungeonId`]. The copies of a dungeon are all the same.
-    dungeons: [Handle<Image>; DungeonId::ALL.len()],
+    /// In the order of [`Storey::floor`]. The copies of a dungeon are all the
+    /// same.
+    floors: [Handle<Image>; FLOORS],
 }
 
 impl Pictures {
@@ -120,8 +130,8 @@ impl Pictures {
     pub(super) fn around(&self, at: Vec2) -> &Handle<Image> {
         if is_in_the_sky(at) {
             &self.sky
-        } else if let Some(slot) = Slot::at(at) {
-            &self.dungeons[slot.dungeon() as usize]
+        } else if let Some(storey) = Storey::at(at) {
+            &self.floors[storey.floor()]
         } else {
             &self.world
         }
@@ -156,7 +166,9 @@ fn paint(map: &Map, area: Area) -> Image {
     for y in 0..height {
         for x in 0..width {
             let ground = area.ground(Vec2::new(x as f32, y as f32) + 0.5);
-            let color = color(map, tile_of(ground));
+            // The corners of the picture are outside: there may be other floors.
+            let is_inside = area.contains(ground);
+            let color = is_inside.then(|| color(map, tile_of(ground))).flatten();
             let [r, g, b] = color.unwrap_or_default();
             pixels.extend([r, g, b, if color.is_some() { 255 } else { 0 }]);
         }
@@ -236,9 +248,10 @@ fn spawn(
             commands.insert_resource(Pictures {
                 world: world.clone(),
                 sky: images.add(paint(&map, SKY)),
-                dungeons: DungeonId::ALL.map(|dungeon| {
-                    let slot = Slot::all().find(|slot| slot.dungeon() == dungeon);
-                    let area = slot.map_or(SKY, Area::of);
+                floors: array::from_fn(|index| {
+                    let mut storeys = Slot::all().flat_map(Slot::storeys);
+                    let storey = storeys.find(|storey| storey.floor() == index);
+                    let area = storey.map_or(SKY, Area::of);
                     images.add(paint(&map, area))
                 }),
             });
@@ -356,7 +369,7 @@ fn update(
     pictures: Res<Pictures>,
     (companions, tracked, waypoint): (Res<Companions>, Res<Tracked>, Res<Waypoint>),
     player: Single<(&Position, Option<&Team>), With<LocalPlayer>>,
-    others: Seen,
+    (others, last): (Seen, Query<&Stragglers>),
     picture: Single<(&mut Node, &mut ImageNode), With<Picture>>,
     mut marks: Query<(&Mark, &mut Node, &mut BackgroundColor, &mut Visibility), Without<Picture>>,
 ) {
@@ -393,7 +406,7 @@ fn update(
         &companions,
         me.0,
         own_team,
-        &others,
+        (&others, &last),
         &waypoint,
     );
     let chosen = companions.0.iter().find(|companion| {
@@ -429,9 +442,12 @@ pub(super) fn points(
     companions: &Companions,
     me: Vec2,
     own_team: Option<&Team>,
-    others: &Seen,
+    (others, last): (&Seen, &Query<&Stragglers>),
     waypoint: &Waypoint,
 ) -> Vec<Point> {
+    /// The last enemies are told once a second: closer than this to one that is
+    /// seen, it is the same.
+    const SAME: f32 = 5.0;
     let mut points = Vec::new();
     if is_in_the_sky(me) {
         for team in Team::ALL {
@@ -450,8 +466,13 @@ pub(super) fn points(
         let crafters = map.city.iter().flat_map(City::npcs);
         points.extend(crafters.map(|(_, place)| Point::round(place, CRAFTER_SIDE, GOLD)));
     }
+    let area = Area::around(me);
     // Only what the server already sends because it is near.
     for (kind, position, team) in others {
+        // Alone one knows about everybody, on the other floors too.
+        if !area.contains(position.0) {
+            continue;
+        }
         let is_companion = own_team.is_some() && team == own_team
             || companions
                 .0
@@ -466,6 +487,26 @@ pub(super) fn points(
             _ => (4.0, RED),
         };
         points.push(Point::square(position.0, side, color));
+    }
+    if let Some(here) = Storey::at(me) {
+        // Where it is now, if it is near enough to know.
+        let now = |at: Vec2| {
+            others
+                .iter()
+                .filter(|(kind, ..)| **kind != ActorKind::Player)
+                .map(|(_, position, _)| position.0)
+                .filter(|position| position.distance(at) < SAME)
+                .min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))
+                .unwrap_or(at)
+        };
+        let last = last
+            .iter()
+            .flat_map(|last| last.0.iter().copied())
+            .filter(|at| Storey::at(*at) == Some(here));
+        points.extend(last.map(|at| Point {
+            is_kept: true,
+            ..Point::round(now(at), LAST_SIDE, RED)
+        }));
     }
     let friend = own_team.map_or(GREEN, |team| team_color(*team).lighter(0.2));
     for companion in &companions.0 {

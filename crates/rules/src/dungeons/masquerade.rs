@@ -7,7 +7,7 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use super::{Belongs, Boss, Inside, Slot, copies};
+use super::{Belongs, Boss, Inside, Slot, Storey, copies};
 use crate::{
     GameSet,
     actors::{
@@ -190,11 +190,8 @@ fn outfit(kind: ActorKind) -> Option<(ItemId, f32)> {
 }
 
 /// Gives each mask its weapon and its name: the same place has always the same.
-fn dress(
-    mut commands: Commands,
-    newcomers: Query<(Entity, &ActorKind, &Minion, &Belongs), Added<Minion>>,
-) {
-    for (entity, &kind, minion, &Belongs(slot)) in &newcomers {
+fn dress(mut commands: Commands, newcomers: Query<(Entity, &ActorKind, &Minion), Added<Minion>>) {
+    for (entity, &kind, minion) in &newcomers {
         if kind == ActorKind::Faceless {
             commands
                 .entity(entity)
@@ -204,8 +201,8 @@ fn dress(
         let Some((weapon, distance)) = outfit(kind) else {
             continue;
         };
-        let mobs = slot.layout().mobs;
-        let place = mobs.iter().position(|(_, home)| *home == minion.home);
+        let mobs = Storey::at(minion.home).map(|storey| storey.layout().mobs);
+        let place = mobs.and_then(|mobs| mobs.iter().position(|(_, home)| *home == minion.home));
         let name = NAMES[place.unwrap_or(0) % NAMES.len()];
         let tactics = Tactics {
             distance,

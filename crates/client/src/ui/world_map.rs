@@ -25,6 +25,7 @@ use super::{
 use crate::{
     actors::{ActorKind, Position},
     battle::{Battle, Queued, Team},
+    dungeons::Stragglers,
     input::notches,
     items::{chest::AtChest, crafting::AtCrafter, sack::AtSack},
     keys::{Action, KeyText},
@@ -482,7 +483,7 @@ fn update(
     screen: Single<&Window, With<PrimaryWindow>>,
     scale: Res<UiScale>,
     player: Single<(&Position, Option<&Team>), With<LocalPlayer>>,
-    others: Seen,
+    (others, last): (Seen, Query<&Stragglers>),
     frame: Single<&mut Node, With<Frame>>,
     picture: Single<(&mut Node, &mut ImageNode), (With<Picture>, Without<Frame>)>,
     mut marks: Query<
@@ -529,7 +530,7 @@ fn update(
         &companions,
         me.0,
         own_team,
-        &others,
+        (&others, &last),
         &waypoint,
     );
     let skipped = points.len().saturating_sub(MARKS);

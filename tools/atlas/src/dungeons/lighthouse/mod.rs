@@ -17,6 +17,7 @@ pub const LOOK: Look = Look {
     wall,
     prop,
     portal: |c, row, frame| [tower, daylight][row](c, frame),
+    ways: super::passages::TOWER,
     boss: Some(Boss {
         actor: "GreatMoth",
         group: "GREAT_MOTH",

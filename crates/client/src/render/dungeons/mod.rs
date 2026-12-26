@@ -20,7 +20,7 @@ use super::{
 };
 use crate::{
     actors::Position,
-    dungeons::{DungeonId, Fixture, Slot},
+    dungeons::{DungeonId, Fixture, Slot, Way},
     input::Pointer,
     items::chest::DungeonChest,
     ui::{GOLD, TEXT},
@@ -120,9 +120,21 @@ pub fn picture(fixture: Fixture) -> (Sheet, &'static Frame) {
     match fixture {
         Fixture::Portal(slot) => (Sheet::Dungeons, &frames::PORTALS[row(slot, false)][0]),
         Fixture::Exit(slot) => (Sheet::Dungeons, &frames::PORTALS[row(slot, true)][0]),
-        Fixture::Chest => (Sheet::Environment, &frames::CHEST[0][0]),
+        Fixture::Passage {
+            dungeon,
+            way,
+            is_open,
+        } => (Sheet::Dungeons, &passage(dungeon, way, is_open)[0]),
+        Fixture::Chest | Fixture::SmallChest => (Sheet::Environment, &frames::CHEST[0][0]),
         Fixture::Brazier { is_lit } => (Sheet::Dungeons, &frames::BRAZIERS[usize::from(is_lit)][0]),
     }
+}
+
+/// Each way closed and then open, in the order of [`Way`], for each dungeon.
+fn passage(dungeon: DungeonId, way: Way, is_open: bool) -> &'static [Frame] {
+    const WAYS: usize = 5;
+    let row = (dungeon as usize * WAYS + way as usize) * 2 + usize::from(is_open);
+    &frames::PASSAGES[row]
 }
 
 fn row(slot: Slot, is_exit: bool) -> usize {
@@ -134,10 +146,41 @@ fn sign(fixture: Fixture) -> [&'static str; 2] {
     match fixture {
         Fixture::Portal(slot) => [slot.dungeon().def().name, "Clic per entrare"],
         Fixture::Exit(_) => ["Uscita", "Clic per tornare indietro"],
+        Fixture::Passage {
+            dungeon,
+            way,
+            is_open,
+        } => sign_of_way(way, is_open, dungeon == DungeonId::Lighthouse),
         Fixture::Chest => ["Cassa", "Si apre quando cade il boss"],
+        Fixture::SmallChest => ["Cassa piccola", "Si apre senza nemici vicini"],
         Fixture::Brazier { is_lit: false } => ["Braciere spento", "Clic per accenderlo"],
         Fixture::Brazier { is_lit: true } => ["Braciere acceso", "Clic per spegnerlo"],
     }
+}
+
+/// The tower climbs, and the other dungeons go down.
+fn sign_of_way(way: Way, is_open: bool, climbs: bool) -> [&'static str; 2] {
+    let name = match way {
+        Way::On if climbs => "Scala che sale",
+        Way::On => "Scala che scende",
+        Way::Back if climbs => "Scala che scende",
+        Way::Back => "Scala che sale",
+        Way::Hole if climbs => "Corda",
+        Way::Hole => "Buco",
+        Way::Secret => "Passaggio segreto",
+        Way::Shortcut => "Scorciatoia",
+    };
+    let hint = match way {
+        Way::Shortcut if !is_open => "Si apre da un altro piano",
+        _ if !is_open => "Si apre senza nemici sul piano",
+        Way::On => "Clic per andare avanti",
+        Way::Back => "Clic per tornare indietro",
+        Way::Hole if climbs => "Clic per arrampicarti",
+        Way::Hole => "Clic per buttarti giù",
+        Way::Secret => "Clic per passare",
+        Way::Shortcut => "Clic per cambiare piano",
+    };
+    [name, hint]
 }
 
 fn dress(
@@ -158,13 +201,16 @@ fn dress(
             continue;
         }
         let place = standing(&map, position.0);
-        entity
-            .insert((atlas.sprite(sheet, frame), place))
-            .with_child((
-                atlas.sprite(Sheet::Environment, &frames::SHADOW_MEDIUM[0][0]),
-                Transform::from_xyz(0.0, 0.0, LAYER_SHADOW - place.translation.z),
-            ));
-        if fixture == Fixture::Chest {
+        entity.insert((atlas.sprite(sheet, frame), place));
+        if matches!(fixture, Fixture::Passage { .. }) {
+            // It is part of the ground.
+            continue;
+        }
+        entity.with_child((
+            atlas.sprite(Sheet::Environment, &frames::SHADOW_MEDIUM[0][0]),
+            Transform::from_xyz(0.0, 0.0, LAYER_SHADOW - place.translation.z),
+        ));
+        if matches!(fixture, Fixture::Chest | Fixture::SmallChest) {
             entity.insert(Lid::default());
         }
     }
@@ -179,10 +225,15 @@ fn turn_portals(
         // The flames of two braziers never move together.
         let phase = position.0.x.abs() as usize * 3;
         let step = (time.elapsed_secs() / PORTAL_FRAME) as usize + phase;
-        let frames = match *fixture {
+        let frames: Option<&[Frame]> = match *fixture {
             Fixture::Portal(slot) => Some(&frames::PORTALS[row(slot, false)]),
             Fixture::Exit(slot) => Some(&frames::PORTALS[row(slot, true)]),
-            Fixture::Chest => None,
+            Fixture::Passage {
+                dungeon,
+                way,
+                is_open,
+            } => Some(passage(dungeon, way, is_open)),
+            Fixture::Chest | Fixture::SmallChest => None,
             Fixture::Brazier { is_lit } => Some(&frames::BRAZIERS[usize::from(is_lit)]),
         };
         if let Some(frames) = frames {

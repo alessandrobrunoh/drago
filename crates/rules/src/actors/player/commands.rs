@@ -329,9 +329,11 @@ pub(crate) fn handle_commands(
                     }
                 }
             }
-            PlayerCommand::Explore(dungeon) => {
+            PlayerCommand::Explore(dungeon, level) => {
                 if at_crafter.is_some_and(|at| at.0.def().opens_dungeons) {
-                    commands.queue(move |world: &mut World| explore(world, entity, dungeon));
+                    commands.queue(move |world: &mut World| {
+                        explore(world, entity, dungeon, level);
+                    });
                 }
             }
             PlayerCommand::Gather(at) => {

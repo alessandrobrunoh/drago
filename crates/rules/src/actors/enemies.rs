@@ -18,7 +18,7 @@ use crate::{
         status::Statuses,
     },
     config::CAMP_RESPAWN,
-    dungeons::{Belongs, Boss},
+    dungeons::{Belongs, Boss, Storey, floors::busy_floors},
     gold::Ledger,
     items::{drops::sack_of, sack::Fallen},
     state::AppState,
@@ -229,6 +229,8 @@ pub(super) fn think(
     mut requests: MessageWriter<CastRequest>,
 ) {
     let players = see_players(&players);
+    // The dungeons are full of enemies that nobody can meet yet.
+    let busy = busy_floors(players.iter().map(|player| player.position));
     let allies: Vec<Seen> = minions
         .iter()
         .map(|(entity, kind, position, _, health, ..)| {
@@ -251,6 +253,14 @@ pub(super) fn think(
         (casting, channeling, tactics),
     ) in &mut minions
     {
+        let is_resting = auto.target.is_none()
+            && !minion.is_returning
+            && health.current >= health.max
+            && position.0.distance(minion.home) < 0.5
+            && statuses.iter().next().is_none();
+        if is_resting && Storey::at(minion.home).is_some_and(|floor| !busy.contains(&floor)) {
+            continue;
+        }
         minion.repath -= time.delta_secs();
         minion.pause -= time.delta_secs();
         threat.forget_missing(&players);

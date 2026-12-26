@@ -5,7 +5,7 @@ mod common;
 
 use bevy::prelude::*;
 use common::Game;
-use drago_content::DungeonId;
+use drago_content::{DungeonId, definition::MOST_FLOORS};
 use drago_rules::{
     actors::{Actor, ActorKind, Position, enemies::Minion, player::Order},
     combat::{
@@ -13,7 +13,7 @@ use drago_rules::{
         damage::{Health, Shielded},
     },
     dungeons::{
-        Belongs, Boss, Dungeon, Fixture, Inside, Phase, Slot,
+        Belongs, Boss, Dungeon, Fixture, Inside, Phase, Slot, Storey,
         lighthouse::{Shade, braziers::Flame, light::Glowing},
     },
     social::Party,
@@ -32,7 +32,7 @@ fn lighthouse() -> Slot {
 /// there are neither braziers nor enemies.
 fn in_the_dark() -> (Game, Entity, Vec2) {
     let mut game = Game::new();
-    let at = lighthouse().corner().as_vec2() + Vec2::new(5.5, 9.5);
+    let at = lighthouse().first().corner().as_vec2() + Vec2::new(5.5, 9.5);
     let player = game.player();
     game.set(player, Position(at));
     game.steps(2);
@@ -130,20 +130,21 @@ fn a_click_lights_a_brazier_and_another_puts_it_out() {
 fn in_the_lamp_room() -> (Game, Entity, Entity) {
     let mut game = Game::new();
     let slot = lighthouse();
-    let layout = slot.layout();
+    let home = slot.lair().boss;
     let world = game.app.world_mut();
     world.spawn(Dungeon {
         slot,
         phase: Phase::Open,
-        left: 0,
+        left: [0; MOST_FLOORS],
+        reached: slot.last().level,
     });
     let boss = world
         .spawn((
-            Actor::new(ActorKind::GreatMoth, layout.boss),
-            Minion::new(None, layout.boss),
+            Actor::new(ActorKind::GreatMoth, home),
+            Minion::new(None, home),
             Boss {
                 slot,
-                home: layout.boss,
+                home,
                 arena: DungeonId::Lighthouse.def().arena,
             },
             Shielded,
@@ -153,7 +154,7 @@ fn in_the_lamp_room() -> (Game, Entity, Entity) {
     let player = game.player();
     let way_back = game.get::<Position>(player).0;
     game.set(player, Inside { slot, way_back });
-    game.set(player, Position(layout.boss + Vec2::new(0.0, 11.0)));
+    game.set(player, Position(home + Vec2::new(0.0, 11.0)));
     game.steps(3);
     (game, player, boss)
 }
@@ -173,16 +174,23 @@ fn around(game: &mut Game, boss: Entity) -> Vec<(Entity, Vec2)> {
 }
 
 #[test]
-fn a_new_copy_has_one_light() {
+fn each_floor_of_a_new_copy_has_one_light_at_its_arrival() {
     let (mut game, _, boss) = in_the_lamp_room();
     assert_eq!(around(&mut game, boss).len(), 5);
     let world = game.app.world_mut();
-    let lit = world
-        .query::<&Fixture>()
+    let lit: Vec<Vec2> = world
+        .query::<(&Fixture, &Position)>()
         .iter(world)
-        .filter(|fixture| **fixture == LIT)
-        .count();
-    assert_eq!(lit, 1);
+        .filter(|(fixture, _)| **fixture == LIT)
+        .map(|(_, at)| at.0)
+        .collect();
+    assert_eq!(lit.len(), lighthouse().storeys().count());
+    for storey in lighthouse().storeys() {
+        let mut here = lit.iter().filter(|at| Storey::at(**at) == Some(storey));
+        let gap = here.next().unwrap().distance(storey.layout().arrival);
+        assert!(gap < 8.0, "{gap} tiles from the arrival of {storey:?}");
+        assert_eq!(here.next(), None);
+    }
 }
 
 #[test]
@@ -220,7 +228,7 @@ fn left_alone_the_great_moth_starts_over_in_the_dark() {
         game.set(fire, Flame(0.0));
     }
     game.steps(3);
-    game.set(player, Position(lighthouse().layout().arrival));
+    game.set(player, Position(lighthouse().last().layout().arrival));
     game.steps(3);
     assert!(game.has::<Shielded>(boss));
     for (fire, _) in around(&mut game, boss) {

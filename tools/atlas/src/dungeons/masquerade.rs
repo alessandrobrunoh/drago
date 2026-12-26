@@ -15,6 +15,7 @@ pub const LOOK: Look = Look {
     wall,
     prop,
     portal,
+    ways: super::passages::PALACE,
     boss: None,
 };
 

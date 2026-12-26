@@ -2,7 +2,7 @@
 
 use drago_client::{
     combat::{cast::Casting, damage::Dead},
-    dungeons::masquerade::Guise,
+    dungeons::{Slot as DungeonSlot, Stragglers, masquerade::Guise},
     keys::{Action, Keys},
     selection::Tracked,
     ui::{settings::Tab, waypoint::Waypoint},
@@ -428,11 +428,50 @@ fn companions_out_of_the_screen_have_a_name_on_its_border() {
     assert!(is_on_border(&mut game) && is_seen(&mut game, "Bruno   60"));
 
     // In a dungeon there is no direction to go.
-    let slot = drago_client::dungeons::Slot::all().next().unwrap();
-    game.resource_mut::<Companions>().0[1].position = slot.corner().as_vec2() + 5.0;
+    let slot = DungeonSlot::all().next().unwrap();
+    game.resource_mut::<Companions>().0[1].position = slot.first().corner().as_vec2() + 5.0;
     game.steps(3);
     assert!(!is_on_border(&mut game));
     assert!(is_seen(&mut game, "in un dungeon"));
+}
+
+/// Also in a crowd: the small map has a limited number of marks.
+#[test]
+fn the_last_enemies_of_a_floor_stay_on_the_small_map() {
+    /// Only their mark is this wide.
+    const SIDE: f32 = 9.0;
+    let mut game = start_playing();
+    let player = game.player();
+    let floor = DungeonSlot::all().next().unwrap().first().layout();
+    game.place(player, floor.arrival);
+    for index in 0..60 {
+        let side = Vec2::from_angle(index as f32) * 3.0;
+        game.dummy(ActorKind::Goblin, floor.arrival + side);
+    }
+    let marks = |game: &mut Game| -> Vec<Entity> {
+        let world = game.app.world_mut();
+        world
+            .query::<(Entity, &Node, &InheritedVisibility)>()
+            .iter(world)
+            .filter(|(_, node, seen)| node.width == px(SIDE) && seen.get())
+            .map(|(entity, ..)| entity)
+            .collect()
+    };
+    game.steps(3);
+    assert!(marks(&mut game).is_empty());
+
+    // Too far to be seen: it is on the border, whole.
+    game.app
+        .world_mut()
+        .spawn(Stragglers(vec![floor.on.unwrap()]));
+    game.steps(3);
+    let found = marks(&mut game);
+    assert_eq!(found.len(), 1);
+    let world = game.app.world_mut();
+    let mut maps = world.query_filtered::<Entity, With<Minimap>>();
+    let map = maps.single(world).unwrap();
+    let (map, mark) = (area(&game, map), area(&game, found[0]));
+    assert!(map.contains(mark.min) && map.contains(mark.max));
 }
 
 #[test]

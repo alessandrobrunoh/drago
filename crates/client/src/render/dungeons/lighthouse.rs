@@ -24,7 +24,7 @@ use crate::{
         shapes::Area,
     },
     dungeons::{
-        Fixture,
+        Fixture, Way,
         lighthouse::{
             Shade, is_dark,
             light::{BRAZIER_LIGHT, NEAR, SPELL_LIGHT},
@@ -250,7 +250,17 @@ impl Shining<'_, '_> {
                 // Its last ember is enough to find it again.
                 Fixture::Brazier { is_lit: false } => add(Source::Mark, at.0, 0.9, 34.0, 0.45),
                 Fixture::Exit(_) | Fixture::Portal(_) => add(Source::Mark, at.0, 2.2, 40.0, 1.0),
-                Fixture::Chest => add(Source::Mark, at.0, 0.9, 10.0, 0.45),
+                // A secret has to be looked for.
+                Fixture::Passage {
+                    way: Way::Secret, ..
+                }
+                | Fixture::Chest
+                | Fixture::SmallChest => add(Source::Mark, at.0, 0.9, 10.0, 0.45),
+                // The way to go on is seen better when it opens.
+                Fixture::Passage { is_open, .. } => {
+                    let strength = if *is_open { 1.0 } else { 0.6 };
+                    add(Source::Mark, at.0, 1.8, 30.0, strength);
+                }
             }
             // What is written over it must be read.
             if self.pointer.fixture == Some(entity) {

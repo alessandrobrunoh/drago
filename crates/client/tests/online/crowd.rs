@@ -1,27 +1,34 @@
-//! How much work a full battle and a crowded city are for the server.
+//! How much work a full battle, a crowded city and ten full dungeons are for the
+//! server.
 //!
 //! `cargo test --release -p drago-client --test online -- --ignored --nocapture full_battle`,
-//! then the same with `crowded_city`.
+//! then the same with `crowded_city` and with `busy_dungeons`.
 
 use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
 use drago_client::{
-    actors::{Position, player::PlayerCommand},
+    actors::{
+        Position,
+        enemies::Minion,
+        player::{Order, PlayerCommand},
+    },
     battle::Team,
     combat::{
         cast::{Aim, Cooldowns},
         damage::Health,
+        fight::InCombat,
         mana::Mana,
         spells::SpellId,
     },
     config::PIECES,
+    dungeons::{Fixture, Inside, Slot as DungeonSlot},
     items::{
         catalog::{ItemId, Slot, Source},
         inventory::{Inventory, Place},
     },
     mounts::Riding,
-    world::island::ISLAND,
+    world::{grid::Map, island::ISLAND},
 };
 use drago_rules::gathering::{Deposit, Gathering};
 
@@ -136,6 +143,91 @@ fn crowded_city() {
     }
     let bag = net.on_server::<Inventory>(1).unwrap();
     assert!(bag.count(ItemId::LightWood) > 0);
+    check(times);
+}
+
+/// Ten copies full of enemies, with two people in each one, on different floors
+/// and always in the middle of a fight.
+#[test]
+#[ignore = "measures time: run it alone and in release"]
+fn busy_dungeons() {
+    const COPIES: usize = 10;
+    let mut net = Network::with(|server| {
+        let spots = (0..64).map(|index| Vec2::new((index % 8) as f32, (index / 8) as f32));
+        let mut map = server.world_mut().resource_mut::<Map>();
+        map.portals = spots
+            .map(|spot| Vec2::new(60.5, 420.5) + spot * 50.0)
+            .collect();
+    });
+    let copies: Vec<DungeonSlot> = DungeonSlot::all().take(COPIES).collect();
+    for id in 1..=PEOPLE {
+        net.join(id, START + Vec2::X * (id as f32 * 1.5));
+    }
+    net.seconds(1.0);
+    let world = net.server.world_mut();
+    let mut fixtures = world.query::<(Entity, &Fixture, &Position)>();
+    let portals: Vec<(Entity, Fixture, Vec2)> = fixtures
+        .iter(world)
+        .map(|(entity, fixture, at)| (entity, *fixture, at.0))
+        .collect();
+    for id in 1..=PEOPLE {
+        let slot = copies[id as usize % COPIES];
+        let mut all = portals.iter();
+        let portal = all.find(|(_, fixture, _)| *fixture == Fixture::Portal(slot));
+        let (portal, _, at) = *portal.expect("every copy has a portal");
+        net.place(id, at + Vec2::X);
+        let player = find(&mut net.server, id).expect("in the world");
+        let mut player = net.server.world_mut().entity_mut(player);
+        player.insert(Order::Use(portal));
+    }
+    net.until("everybody is inside", |net| {
+        (1..=PEOPLE).all(|id| net.on_server::<Inside>(id).is_some())
+    });
+    net.seconds(5.0);
+
+    // Next to an enemy in the middle of a floor.
+    let places: Vec<Vec2> = (1..=PEOPLE)
+        .map(|id| {
+            let storeys: Vec<_> = copies[id as usize % COPIES].storeys().collect();
+            let storey = storeys[id as usize % storeys.len()];
+            let mobs = storey.layout().mobs;
+            mobs[mobs.len() / 2].1
+        })
+        .collect();
+    for id in 1..=PEOPLE {
+        net.place(id, places[id as usize - 1] + Vec2::splat(0.3));
+    }
+    let world = net.server.world_mut();
+    let enemies = world.query::<&Minion>().iter(world).count();
+    println!("{enemies} enemies");
+    assert!(enemies > 600);
+
+    let mut times = Vec::new();
+    for step in 0..60 * 20 {
+        for (index, person) in net.people.iter_mut().enumerate() {
+            if (step + index) % 6 != 0 {
+                continue;
+            }
+            let point = places[index] + Vec2::from_angle((step / 6 + index) as f32) * 2.0;
+            person.order(PlayerCommand::MoveTo(point));
+        }
+        if step % 30 == 0 {
+            for id in 1..=PEOPLE {
+                let player = find(&mut net.server, id).expect("in a dungeon");
+                let world = net.server.world_mut();
+                let mut health = world.get_mut::<Health>(player).unwrap();
+                health.current = health.max;
+            }
+        }
+        let start = Instant::now();
+        net.server.update();
+        times.push(start.elapsed());
+        for person in &mut net.people {
+            person.0.update();
+        }
+    }
+    let fighting = (1..=PEOPLE).filter(|id| net.on_server::<InCombat>(*id).is_some());
+    assert!(fighting.count() > PEOPLE as usize / 2);
     check(times);
 }
 

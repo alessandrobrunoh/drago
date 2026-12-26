@@ -461,16 +461,19 @@ pub(super) fn hear_chest(
     chest: Res<Chest>,
     others: Query<(Entity, &DungeonChest), Changed<DungeonChest>>,
     mut was_unlocked: Local<bool>,
-    mut open: Local<HashSet<Entity>>,
+    mut closed: Local<HashSet<Entity>>,
     mut speaker: ResMut<Speaker>,
 ) {
     if chest.is_unlocked && !*was_unlocked {
         speaker.play(Sound::ChestOpen, 0.9);
     }
     *was_unlocked = chest.is_unlocked;
-    // Only those of the dungeon where the player is are known here.
+    // Only those near the player are known here. One that was already open when
+    // the player came makes no sound.
     for (entity, chest) in &others {
-        if chest.0.is_unlocked && open.insert(entity) {
+        if !chest.0.is_unlocked {
+            closed.insert(entity);
+        } else if closed.remove(&entity) {
             speaker.play(Sound::ChestOpen, 0.9);
         }
     }

@@ -23,7 +23,7 @@ use crate::{
         status::Statuses,
     },
     config::CAST_BUFFER,
-    dungeons::{Fixture, Slot},
+    dungeons::{Fixture, Slot, Way},
     items::{
         catalog::NpcId,
         chest::{AtChest, Chest, DungeonChest},
@@ -831,15 +831,28 @@ fn use_fixture(
     fixtures: &Query<(&Fixture, Option<&DungeonChest>)>,
     is_fighting: bool,
 ) -> Result<PlayerCommand, Notice> {
-    if let Ok((fixture, chest)) = fixtures.get(entity) {
-        if fixture.is_passage() && is_fighting {
-            return Err(Notice("Non puoi attraversare un portale in combattimento"));
+    let Ok((fixture, chest)) = fixtures.get(entity) else {
+        return Ok(PlayerCommand::Use(entity));
+    };
+    let is_locked = chest.is_some_and(|chest| !chest.0.is_unlocked);
+    let problem = match fixture {
+        Fixture::Passage {
+            way: Way::Shortcut,
+            is_open: false,
+            ..
+        } => "Nessuno è ancora arrivato a un altro piano",
+        Fixture::Passage { is_open: false, .. } => {
+            "Prima vanno sconfitti tutti i nemici di questo piano"
         }
-        if chest.is_some_and(|chest| !chest.0.is_unlocked) {
-            return Err(Notice("La cassa si apre solo quando cade il boss"));
+        Fixture::Passage { .. } if is_fighting => "Non puoi cambiare piano in combattimento",
+        _ if fixture.is_passage() && is_fighting => {
+            "Non puoi attraversare un portale in combattimento"
         }
-    }
-    Ok(PlayerCommand::Use(entity))
+        Fixture::SmallChest if is_locked => "La cassa si apre senza nemici vicini",
+        _ if is_locked => "La cassa si apre solo quando cade il boss",
+        _ => return Ok(PlayerCommand::Use(entity)),
+    };
+    Err(Notice(problem))
 }
 
 /// What a left click on a tree or on a rock asks for, or why it asks nothing.
