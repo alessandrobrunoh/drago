@@ -6,7 +6,7 @@ use bevy::{
     prelude::*,
 };
 
-use super::Signal;
+use super::{Bar, Signal};
 use crate::{
     combat::{definition::Shape, shapes::Area},
     world::{
@@ -34,6 +34,23 @@ impl<'a> Rows<'a> {
             positions: Vec::new(),
             colors: Vec::new(),
             indices: Vec::new(),
+        }
+    }
+
+    /// Under the feet of a character. It never bends with the ground.
+    pub(super) fn bar(&mut self, at: Vec2, bar: Bar) {
+        self.lift = Some(self.map.height(at) * STEP_HEIGHT);
+        let center = to_screen(at).round();
+        let left = center.x - 18.0;
+        let top = center.y - 14.0;
+        let end = left + (36.0 * bar.fraction).round();
+        for row in 0..5 {
+            let y = top - row as f32;
+            self.block(left - 1.0, left + 37.0, y, bar.border.to_f32_array());
+            if (1..4).contains(&row) {
+                self.block(left, left + 36.0, y, [0.02, 0.02, 0.03, 1.0]);
+                self.block(left, end, y, bar.color.to_f32_array());
+            }
         }
     }
 
@@ -174,7 +191,11 @@ impl<'a> Rows<'a> {
 /// The same area at a part of its size.
 fn grown(area: Area, part: f32) -> Area {
     let shape = match area.shape {
-        Shape::Unit => Shape::Unit,
+        Shape::Unit | Shape::Contact => area.shape,
+        Shape::Wall { length, width } => Shape::Wall {
+            length: length * part,
+            width,
+        },
         Shape::Circle { radius } => Shape::Circle {
             radius: radius * part,
         },

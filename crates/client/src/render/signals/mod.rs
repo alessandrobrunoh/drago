@@ -18,7 +18,7 @@ use crate::{
     },
     battle::Battle,
     combat::{
-        cast::{ActiveSpell, Casting, CombatEvent, LockedAim},
+        cast::{ActiveSpell, Casting, Channeling, CombatEvent, LockedAim},
         damage::Dead,
         definition::{Look, Shape, Side},
         shapes::Area,
@@ -29,7 +29,11 @@ use crate::{
     online::LocalPlayer,
     selection::Selection,
     state::AppState,
-    world::{grid::Map, island::is_in_the_sky, iso::LAYER_GROUND_SIGNAL},
+    world::{
+        grid::Map,
+        island::is_in_the_sky,
+        iso::{LAYER_GROUND_SIGNAL, LAYER_LABEL},
+    },
 };
 use rows::Rows;
 use warnings::{
@@ -68,7 +72,46 @@ struct Signal {
 struct Flashes(Vec<(Area, LinearRgba, f32)>);
 
 #[derive(Component)]
-struct SignalMesh;
+enum SignalMesh {
+    Ground,
+    Bars,
+}
+
+struct Bar {
+    fraction: f32,
+    color: LinearRgba,
+    border: LinearRgba,
+}
+
+impl Bar {
+    fn cast(casting: &Casting) -> Self {
+        Self::new(
+            casting.progress(),
+            LinearRgba::new(1.0, 0.62, 0.12, 1.0),
+            casting.spell.def().interruptible,
+        )
+    }
+
+    fn channel(channel: &Channeling) -> Self {
+        Self::new(
+            channel.left(),
+            LinearRgba::new(0.1, 0.85, 0.95, 1.0),
+            channel.spell.def().interruptible,
+        )
+    }
+
+    fn new(fraction: f32, color: LinearRgba, interruptible: bool) -> Self {
+        Self {
+            fraction,
+            color,
+            border: if interruptible {
+                LinearRgba::BLACK
+            } else {
+                LinearRgba::new(0.55, 0.55, 0.55, 1.0)
+            },
+        }
+    }
+}
 
 pub struct SignalsPlugin;
 
@@ -91,18 +134,24 @@ fn spawn_mesh(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
-    commands.spawn((
-        SignalMesh,
-        Mesh2d(meshes.add(Rows::new(&map).into_mesh())),
-        MeshMaterial2d(materials.add(ColorMaterial {
-            alpha_mode: AlphaMode2d::Blend,
-            ..default()
-        })),
-        Transform::from_xyz(0.0, 0.0, LAYER_GROUND_SIGNAL),
-        // The mesh changes in every frame, its old bounds would hide it.
-        NoFrustumCulling,
-        DespawnOnExit(AppState::Playing),
-    ));
+    let material = materials.add(ColorMaterial {
+        alpha_mode: AlphaMode2d::Blend,
+        ..default()
+    });
+    for (kind, layer) in [
+        (SignalMesh::Ground, LAYER_GROUND_SIGNAL),
+        (SignalMesh::Bars, LAYER_LABEL),
+    ] {
+        commands.spawn((
+            kind,
+            Mesh2d(meshes.add(Rows::new(&map).into_mesh())),
+            MeshMaterial2d(material.clone()),
+            Transform::from_xyz(0.0, 0.0, layer),
+            // The mesh changes in every frame, its old bounds would hide it.
+            NoFrustumCulling,
+            DespawnOnExit(AppState::Playing),
+        ));
+    }
 }
 
 fn collect_flashes(
@@ -116,7 +165,7 @@ fn collect_flashes(
     flashes.0.retain(|(_, _, left)| *left > 0.0);
     for event in events.read() {
         if let CombatEvent::Step { spell, area, .. } = event
-            && area.shape != Shape::Unit
+            && !matches!(area.shape, Shape::Unit | Shape::Contact)
         {
             let color = look_color(spell.def().look);
             flashes.0.push((*area, color, FLASH));
@@ -132,11 +181,12 @@ fn draw_signals(
     (aiming, pointer, selection): (Res<Aiming>, Res<Pointer>, Res<Selection>),
     player: Single<(Allegiance, &Drawn, Option<&Order>, Option<&Near>), With<LocalPlayer>>,
     casters: Casters,
+    channels: Query<(&Channeling, &Drawn), Without<Dead>>,
     spells: Query<&ActiveSpell>,
     characters: Query<&Drawn>,
     bodies: Query<(&Drawn, &ActorKind)>,
     stances: Query<Allegiance>,
-    mesh: Single<&Mesh2d, With<SignalMesh>>,
+    layers: Query<(&SignalMesh, &Mesh2d)>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
     let (me, my_place, order, near) = *player;
@@ -192,7 +242,12 @@ fn draw_signals(
     };
     add_ring(target, TARGET, 0.8);
     add_ring(selection.0.filter(|_| selection.0 != target), SELECTED, 0.7);
+    let mut bars = Rows::new(&map);
+    for (channel, drawn) in &channels {
+        bars.bar(drawn.0, Bar::channel(channel));
+    }
     for (caster, casting, drawn) in &casters {
+        bars.bar(drawn.0, Bar::cast(casting));
         let def = casting.spell.def();
         let coming = Coming {
             def,
@@ -240,5 +295,14 @@ fn draw_signals(
     for signal in &signals {
         rows.push(signal);
     }
-    let _ = meshes.insert(&mesh.0, rows.into_mesh());
+    let (mut rows, mut bars) = (Some(rows), Some(bars));
+    for (layer, mesh) in &layers {
+        let data = match layer {
+            SignalMesh::Ground => rows.take(),
+            SignalMesh::Bars => bars.take(),
+        };
+        if let Some(data) = data {
+            let _ = meshes.insert(&mesh.0, data.into_mesh());
+        }
+    }
 }

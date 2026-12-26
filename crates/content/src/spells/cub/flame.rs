@@ -7,6 +7,7 @@ use drago_macros::spell;
     cooldown = 20.0,
     cast_time = SLOW,
     mana = 25.0,
+    school = Magic,
     targeting = Direction,
     look = Fire,
     steps = repeat::<4>(0.4, cone(6.0, 55.0), &[damage(45.0)]),

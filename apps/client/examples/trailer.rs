@@ -145,8 +145,8 @@ fn meadow(film: &mut Film) {
     film.wait(0.7);
     film.approach(1.5, 1.0);
     film.cast(SpellKey::E);
-    film.wait(2.4);
-    film.fight(&[SpellKey::Q], 1.8, 4.0);
+    film.wait(0.8);
+    film.fight(&[SpellKey::W, SpellKey::Q], 1.8, 5.6);
     film.wait(0.9);
     film.fade_out();
 }
@@ -168,11 +168,13 @@ fn forest(film: &mut Film) {
 fn rocks(film: &mut Film) {
     film.go_to_camp(ActorKind::Shaman, 8.5);
     film.equip(ItemId::HolyStaff);
+    film.choose(Slot::Weapon, SpellId::Light);
+    film.choose(Slot::Helmet, SpellId::Purify);
     // Some health to give back, for the healing to be seen.
-    film.set_health::<Player>(0.45);
+    film.set_health::<Player>(0.3);
     film.fade_in();
     film.approach(5.0, 2.0);
-    film.aim_at_enemy(SpellKey::E, 0.5);
+    film.aim_at_enemy(SpellKey::Q, 0.5);
     film.wait(1.3);
     // Their curse goes away with the helmet's spell.
     film.wait_until(2.0, |film| film.is_cursed());
@@ -183,8 +185,9 @@ fn rocks(film: &mut Film) {
     film.glide(Spot::Player, 0.4);
     film.click(MouseButton::Left);
     film.wait(1.0);
-    film.fight(&[SpellKey::E, SpellKey::Q], 5.5, 5.0);
-    film.wait(0.8);
+    film.fight(&[SpellKey::Q], 5.5, 3.5);
+    film.cast(SpellKey::E);
+    film.wait(2.3);
     film.fade_out();
 }
 
@@ -202,8 +205,8 @@ fn dragon(film: &mut Film) {
     film.aim_at_enemy(SpellKey::W, 0.3);
     film.wait(0.6);
     film.cast(SpellKey::E);
-    film.wait(2.5);
-    film.fight(&[SpellKey::Q], 2.6, 2.0);
+    film.wait(0.6);
+    film.fight(&[SpellKey::Q], 2.6, 3.9);
     film.fade_out();
 }
 
@@ -219,7 +222,8 @@ fn rage(film: &mut Film) {
     film.walk(center + Vec2::new(1.0, 7.5), 2.2);
     film.approach(2.6, 2.5);
     film.cast(SpellKey::E);
-    film.wait(2.3);
+    film.wait(0.6);
+    film.fight(&[SpellKey::Q], 2.6, 1.7);
     film.aim_at_enemy(SpellKey::W, 0.3);
     film.wait(0.6);
     // The next blow is the last one.
@@ -519,8 +523,9 @@ impl Film {
         let player = self.player();
         let mut player = self.app.world_mut().entity_mut(player);
         player.insert(Cooldowns::default());
-        player.insert(Mana::default());
         player.insert(Statuses::default());
+        let mut mana = player.get_mut::<Mana>().expect("the player has mana");
+        mana.current = mana.max;
     }
 
     fn title(&mut self) {
@@ -930,6 +935,16 @@ impl Film {
         }
         let place = find(&inventory).expect("there is room in the bag");
         inventory.swap(place, Place::Equipped(Slot::Weapon), None);
+    }
+
+    /// Chooses a spell of something the player wears.
+    fn choose(&mut self, slot: Slot, spell: SpellId) {
+        let player = self.player();
+        self.app
+            .world_mut()
+            .get_mut::<Inventory>(player)
+            .expect("the player has an inventory")
+            .choose_spell(Place::Equipped(slot), spell);
     }
 
     /// Waits for the last frames, which come back from the graphics card late.

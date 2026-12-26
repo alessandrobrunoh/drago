@@ -6,12 +6,17 @@
 //! #[item(
 //!     key = "dragon_spear",
 //!     name = "Lancia del drago",
+//!     tier = 1,
 //!     slot = Weapon,
-//!     power = 0.25,
-//!     spells = [Claw, Scales, FireBreath],
+//!     attack = melee(Physical, 30.0, 1.1).reaching(3.0),
+//!     damage = 0.25,
+//!     spells = [[Claw], [Scales], [FireBreath]],
 //! )]
 //! pub struct DragonSpear {}
 //! ```
+//!
+//! What data cannot say goes in an `impl Action` next to the spell: see
+//! [`definition::Action`].
 //!
 //! To add one: a new file, and its `pub mod` line in the `mod.rs` of the folder.
 //! The build then asks for whatever else is missing, such as sounds and pictures.

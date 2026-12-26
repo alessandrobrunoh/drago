@@ -2,6 +2,7 @@
 //! follow what happened and never decide it.
 
 mod ambient;
+mod live;
 mod motion;
 mod numbers;
 mod spells;
@@ -16,9 +17,9 @@ use bevy::prelude::*;
 use super::{DrawSet, atlas::Frame};
 use crate::{combat::definition::Look, world::random::Rng};
 use ambient::{ambient, animals_come_and_go, mark_clicks, raise_dust};
-use motion::{move_falls, move_particles, move_projectiles, play_animations};
+use motion::{move_particles, move_projectiles, play_animations};
 use numbers::{move_numbers, show_numbers};
-use spells::{prepare_falls, show_steps};
+use spells::show_steps;
 
 /// Seconds a meteor or an arrow takes to come down.
 const FALL_TIME: f32 = 0.45;
@@ -60,18 +61,11 @@ struct Projectile {
     look: Look,
 }
 
-/// Something that will fall from the sky when a step hits.
-#[derive(Component)]
-struct Falling {
-    to: Vec2,
-    delay: f32,
-    age: f32,
-    caster: Entity,
-    look: Look,
-}
-
 #[derive(Component)]
 struct FloatingText {
+    target: Entity,
+    amount: f32,
+    tint: Color,
     at: Vec2,
     /// Negative until the blow is seen.
     age: f32,
@@ -90,12 +84,16 @@ pub struct EffectsPlugin;
 
 impl Plugin for EffectsPlugin {
     fn build(&self, app: &mut App) {
+        app.init_resource::<stage::Budget>();
         app.add_systems(
             Update,
             (
+                stage::count_effects,
                 (
                     show_steps,
-                    prepare_falls,
+                    live::draw_live,
+                    spells::show_attacks,
+                    spells::show_movements,
                     show_numbers,
                     mark_clicks,
                     raise_dust,
@@ -106,7 +104,6 @@ impl Plugin for EffectsPlugin {
                     play_animations,
                     move_particles,
                     move_projectiles,
-                    move_falls,
                     move_numbers,
                 ),
             )

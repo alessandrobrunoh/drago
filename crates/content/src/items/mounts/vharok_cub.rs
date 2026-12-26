@@ -7,6 +7,7 @@ use drago_macros::item;
     name = "Cucciolo di Vharok",
     slot = Mount,
     mount = steed(0.5, 500.0, 5.0),
-    spells = [CubClaw, WingBeat, Flame],
+    attack = melee(Physical, 20.0, 1.2),
+    spells = [[CubClaw], [WingBeat], [Flame]],
 )]
 pub struct VharokCub {}

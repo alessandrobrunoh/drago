@@ -3,9 +3,9 @@
 use bevy::prelude::*;
 
 use super::{
-    CallBar, CallFill, CallText, Chip, DeathScreen, DeathTime, DragonBar, DragonReturn, FightText,
+    CallBar, CallFill, CallText, DeathScreen, DeathTime, DragonBar, DragonReturn, FightText,
     HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime, NoticeText,
-    Owner, SpellIcon, SpellShade, SpellSlot, SpellTime, ZoneHint, ZoneName,
+    SpellBlock, SpellIcon, SpellShade, SpellSlot, SpellTime, Subject, ZoneHint, ZoneName,
 };
 use crate::{
     actors::ActorKind,
@@ -16,7 +16,7 @@ use crate::{
         frames,
     },
     state::AppState,
-    ui::{EDGE, GOLD, GREEN, ICON, INK, MUTED, RED, SADDLE, SLOT, TEXT, label, minimap},
+    ui::{EDGE, GOLD, GREEN, ICON, INK, MUTED, RED, SADDLE, SLOT, TEXT, label, minimap, statuses},
 };
 
 const HEALTH_WIDTH: f32 = 372.0;
@@ -25,9 +25,6 @@ const CALL_WIDTH: f32 = 240.0;
 
 /// Wider, it would touch the badge of who is selected.
 const DRAGON_WIDTH: f32 = 440.0;
-
-/// Statuses shown for each character.
-const CHIPS: usize = 6;
 
 fn row(gap: f32) -> Node {
     Node {
@@ -126,8 +123,8 @@ fn spawn_dragon(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
     hud.spawn((DragonBar, top.clone(), Visibility::Hidden, Pickable::IGNORE))
         .with_children(|top| {
             top.spawn(label(atlas, ActorKind::Dragon.def().name, 32.0, GOLD));
-            spawn_bar(top, Owner::Dragon, DRAGON_WIDTH, 20.0, RED, None);
-            spawn_chips(top, atlas, Owner::Dragon);
+            spawn_bar(top, Subject::Dragon, DRAGON_WIDTH, 20.0, RED, None);
+            top.spawn(statuses::row(Subject::Dragon));
         });
     hud.spawn((top, Pickable::IGNORE))
         .with_child((DragonReturn, label(atlas, "", 24.0, MUTED)));
@@ -152,10 +149,9 @@ fn spawn_player(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
             label(atlas, "In combattimento", 20.0, RED.lighter(0.15)),
             Visibility::Hidden,
         ));
-        spawn_chips(bottom, atlas, Owner::Player);
         spawn_bar(
             bottom,
-            Owner::Player,
+            Subject::Player,
             HEALTH_WIDTH,
             24.0,
             GREEN,
@@ -186,7 +182,7 @@ fn spawn_player(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
 
 fn spawn_bar(
     parent: &mut ChildSpawnerCommands,
-    owner: Owner,
+    owner: Subject,
     width: f32,
     height: f32,
     color: Color,
@@ -222,24 +218,9 @@ fn spawn_bar(
                 BorderColor::all(color.lighter(0.12)),
                 Pickable::IGNORE,
             ));
+            bar.spawn(statuses::shield(owner));
             if let Some(atlas) = text {
                 bar.spawn((HealthText, label(atlas, "", 21.0, TEXT)));
-            }
-        });
-}
-
-fn spawn_chips(parent: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Owner) {
-    parent
-        .spawn((
-            Node {
-                min_height: px(22),
-                ..row(12.0)
-            },
-            Pickable::IGNORE,
-        ))
-        .with_children(|chips| {
-            for index in 0..CHIPS {
-                chips.spawn((Chip { owner, index }, label(atlas, "", 20.0, TEXT)));
             }
         });
 }
@@ -305,7 +286,21 @@ fn spawn_spell(parent: &mut ChildSpawnerCommands, atlas: &Atlas, key: SpellKey) 
         SpellShade(key),
         SpellTime(key),
     );
-    spawn_slot(parent, atlas, key.label(), marks);
+    // What keeps the spell from starting, in a corner of the slot.
+    spawn_slot(parent, atlas, key.label(), marks).with_child((
+        SpellBlock(key),
+        Node {
+            position_type: PositionType::Absolute,
+            right: px(0),
+            bottom: px(0),
+            width: px(24),
+            height: px(24),
+            ..default()
+        },
+        atlas.picture(Sheet::Effects, &frames::SPELL_ICONS[0][0]),
+        Visibility::Hidden,
+        Pickable::IGNORE,
+    ));
 }
 
 /// A key with its icon, a shade that goes down and the seconds left.

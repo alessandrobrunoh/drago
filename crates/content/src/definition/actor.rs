@@ -1,6 +1,7 @@
 use bevy::prelude::Component;
 use serde::{Deserialize, Serialize};
 
+use super::{AttackDef, Control, Stats};
 use crate::SpellId;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -12,12 +13,12 @@ pub enum Faction {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ActorDef {
     pub name: &'static str,
-    pub health: f32,
-    /// What spells cost. Only for players: enemies cast for free.
-    pub mana: f32,
-    pub power: f32,
-    /// Tiles per second, without buffs.
-    pub speed: f32,
+    /// Without equipment and without buffs.
+    pub stats: Stats,
+    /// The player's depends on the weapon.
+    pub attack: Option<AttackDef>,
+    /// What never works on it.
+    pub immune_to: &'static [Control],
     /// Size of the body on the ground.
     pub radius: f32,
     pub faction: Faction,
@@ -28,10 +29,9 @@ pub struct ActorDef {
 impl ActorDef {
     pub(crate) const PLAYER: Self = Self {
         name: "",
-        health: 0.0,
-        mana: 0.0,
-        power: 0.0,
-        speed: 0.0,
+        stats: Stats::BASE,
+        attack: None,
+        immune_to: &[],
         radius: 0.35,
         faction: Faction::Player,
         spells: &[],
@@ -43,10 +43,17 @@ impl ActorDef {
     };
 
     pub(crate) const fn check(&self) {
-        assert!(self.health > 0.0, "the health must be more than zero");
+        assert!(self.stats.health > 0.0, "the health must be more than zero");
         assert!(
             matches!(self.faction, Faction::Player) || !self.spells.is_empty(),
             "an enemy needs at least one spell"
         );
+        assert!(
+            matches!(self.faction, Faction::Player) == self.attack.is_none(),
+            "an enemy needs an `attack`, the player has that of the weapon"
+        );
+        if let Some(attack) = &self.attack {
+            attack.check();
+        }
     }
 }

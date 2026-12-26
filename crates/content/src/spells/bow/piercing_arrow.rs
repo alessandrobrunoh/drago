@@ -1,13 +1,18 @@
 use drago_macros::spell;
 
+/// It pierces the defences, not the characters: it stops at the first.
 #[spell(
     key = "piercing_arrow",
     name = "Freccia perforante",
-    cooldown = 25.0,
-    cast_time = NORMAL,
-    mana = 35.0,
+    cooldown = RHYTHM,
+    cast_time = QUICK,
+    mana = 0.0,
+    school = Physical,
+    delivery = projectile(16.0, 0.4),
+    is_arrow = true,
     targeting = Direction,
+    range = 8.5,
     look = Arrow,
-    steps = [hit(line(10.0, 1.0), &[damage(280.0), inflict(Exposed)])],
+    steps = [hit(Shape::Unit, &[damage(30.0), inflict(Pierced)])],
 )]
 pub struct PiercingArrow {}

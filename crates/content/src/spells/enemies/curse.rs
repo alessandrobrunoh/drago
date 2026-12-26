@@ -5,6 +5,8 @@ use drago_macros::spell;
     name = "Maledizione",
     cooldown = 6.0,
     cast_time = NORMAL,
+    mana = 15.0,
+    school = Magic,
     targeting = Unit(Hostile),
     range = 6.0,
     look = Dark,

@@ -1,12 +1,22 @@
 //! What can be said about a spell, a status, an item and a character.
 
+mod action;
 mod actor;
+mod attack;
 mod describe;
 mod item;
 mod spell;
+mod stats;
 mod status;
 
+pub use action::{Action, Cast};
 pub use actor::{ActorDef, Faction};
-pub use item::{ItemDef, ItemSpells, MountDef, Slot};
-pub use spell::{Effect, EffectKind, Look, Shape, Side, SpellDef, Step, Targeting};
-pub use status::StatusDef;
+pub use attack::AttackDef;
+pub use describe::number;
+pub use item::{ItemDef, MOST_GROUPS, MountDef, Slot, SpellGroups};
+pub use spell::{
+    Delivery, Effect, EffectKind, Look, Motion, School, Shape, Side, SpellDef, Step, Targeting,
+    Walk,
+};
+pub use stats::Stats;
+pub use status::{ArrowBurst, Control, Dose, LONGEST_STUN, StatusDef};

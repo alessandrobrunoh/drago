@@ -11,11 +11,146 @@ use drago_rules::{
     },
     combat::{
         cast::{Aim, Casting, Cooldowns},
-        damage::{Health, Power},
+        damage::Health,
         definition::{EffectKind, Side, Targeting},
+        mana::Mana,
         spells::{SpellId, StatusId},
+        stats::Sheet,
     },
+    items::{catalog::Slot, inventory::Place},
 };
+
+#[test]
+fn area_spells_pay_once_and_deal_their_full_damage() {
+    use SpellId::*;
+
+    // Include the first burn and any ticks up to the end of the spell.
+    for (spell, cost, cooldown, damage) in [
+        (Thrust, 0.0, 1.2, 42.0),
+        (Slash, 0.0, 1.2, 37.0),
+        (Cleave, 15.0, 10.0, 80.0),
+        (FuriousBlade, 35.0, 25.0, 0.0),
+        (SkyArrow, 20.0, 12.0, 70.0),
+        (ExplosiveArrows, 25.0, 20.0, 0.0),
+        (QuickHand, 20.0, 18.0, 0.0),
+        (ArrowRain, 40.0, 25.0, 300.0),
+        (FirePool, 0.0, 4.0, 56.0 + 5.0 + 12.0),
+        (FireTongue, 30.0, 12.0, 160.0 + 5.0 + 12.0),
+        (Meteor, 45.0, 28.0, 265.0),
+        (HolyTouch, 4.0, 1.2, 0.0),
+        (Light, 0.0, 1.2, 40.0),
+        (HolyCircle, 35.0, 14.0, 0.0),
+        (HolyShield, 25.0, 10.0, 0.0),
+        (Miracle, 60.0, 35.0, 0.0),
+        (HeavyBlow, 0.0, 1.2, 26.0),
+        (Stomp, 25.0, 14.0, 40.0),
+        (Earthquake, 50.0, 35.0, 100.0),
+        (ArcaneShield, -40.0, 25.0, 0.0),
+        (Taunt, 15.0, 18.0, 0.0),
+        (BattleRoar, 25.0, 25.0, 0.0),
+        (WarCry, 20.0, 25.0, 0.0),
+        (Purify, 20.0, 20.0, 0.0),
+        (Purity, 30.0, 25.0, 0.0),
+        (Inspiration, -50.0, 40.0, 0.0),
+        (ProtectionCircle, 30.0, 28.0, 0.0),
+        (StoneSkin, 20.0, 25.0, 0.0),
+        (Spikes, 20.0, 25.0, 0.0),
+        (Bloodthirst, 25.0, 28.0, 0.0),
+        (Adrenaline, 20.0, 22.0, 0.0),
+        (Regeneration, 25.0, 25.0, 0.0),
+        (Barrier, 30.0, 28.0, 0.0),
+        (Sprint, 10.0, 15.0, 0.0),
+        (HeavyStep, 15.0, 20.0, 0.0),
+        (FrostField, 20.0, 18.0, 0.0),
+        (Tailwind, 20.0, 22.0, 0.0),
+        (Claw, 0.0, 1.6, 54.0),
+        (Scales, 15.0, 14.0, 0.0),
+        (FireBreath, 40.0, 25.0, 360.0 + 5.0 + 6.0),
+        (Arrow, 0.0, 1.2, 34.0),
+        (Curse, 15.0, 6.0, 40.0),
+        (Heal, 20.0, 10.0, 0.0),
+        (StunningBlow, 15.0, 10.0, 80.0),
+        (TailSweep, 20.0, 12.0, 150.0),
+        (MeteorRain, 40.0, 18.0, 120.0),
+        (Roar, 20.0, 20.0, 0.0),
+    ] {
+        let mut game = Game::new();
+        let from = START + Vec2::X * 30.0;
+        let point = from + Vec2::X * 2.0;
+        let caster = game.dummy(ActorKind::Player, from);
+        let target = game.dummy(ActorKind::Goblin, point);
+        let mut sheet = game.get::<Sheet>(caster);
+        sheet.0.mana_regen = 0.0;
+        game.set(caster, sheet);
+        game.set(
+            caster,
+            Mana {
+                current: 100.0,
+                max: 200.0,
+            },
+        );
+        let mut sheet = game.get::<Sheet>(target);
+        sheet.0.physical_defence = 0.0;
+        sheet.0.magic_defence = 0.0;
+        game.set(target, sheet);
+        game.set(target, Health::full(1000.0));
+        let unit = match spell.def().targeting {
+            Targeting::Unit(Side::Allied) => Some(caster),
+            Targeting::Unit(Side::Hostile) => Some(target),
+            _ => None,
+        };
+        game.cast(caster, spell, point, unit);
+        game.seconds(f64::from(spell.def().cast_time) + 0.05);
+        let left = game.get::<Cooldowns>(caster).remaining(spell);
+        assert!((cooldown - left).abs() < 0.1, "{spell:?}: {left}");
+        assert_eq!(game.get::<Mana>(caster).current, 100.0 - cost, "{spell:?}");
+        game.seconds(f64::from(spell.def().duration()) + 0.05);
+        assert_eq!(game.health(target), 1000.0 - damage, "{spell:?}");
+    }
+}
+
+#[test]
+fn arrow_rain_stays_put_but_uses_the_casters_current_damage() {
+    let mut game = Game::new();
+    let caster = game.dummy(ActorKind::Player, START + Vec2::X * 5.0);
+    let enemy = game.dummy(ActorKind::Goblin, START + Vec2::X * 9.0);
+    game.cast(caster, SpellId::ArrowRain, START + Vec2::X * 9.0, None);
+    game.seconds(0.5);
+    let first = 320.0 - game.health(enemy);
+    assert!(first > 0.0);
+    game.place(caster, START + Vec2::Y * 10.0);
+    game.cast(caster, SpellId::WarCry, START, None);
+    game.seconds(0.4);
+    let second = 320.0 - game.health(enemy) - first;
+    assert!((second - first * 1.25).abs() < 0.01);
+}
+
+#[test]
+fn a_spell_without_enough_mana_never_starts() {
+    let mut game = Game::new();
+    let player = game.player();
+    game.set(player, Mana::full(1.0));
+    game.cast(player, SpellId::Meteor, START, None);
+    game.cast(player, SpellId::Sprint, START, None);
+    game.steps(2);
+    assert!(!game.has::<Casting>(player));
+    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Sprint));
+}
+
+#[test]
+fn light_heals_only_the_wounded_ally_nearest_the_target() {
+    let mut game = Game::new();
+    let caster = game.dummy(ActorKind::Goblin, START + Vec2::X * 4.0);
+    let ally = game.dummy(ActorKind::Goblin, START + Vec2::Y * 2.0);
+    let target = game.player();
+    game.set_health(caster, 100.0);
+    game.set_health(ally, 100.0);
+    game.cast(caster, SpellId::Light, START, Some(target));
+    game.seconds(0.5);
+    assert_eq!(game.health(caster), 100.0);
+    let healing = game.get::<Sheet>(caster).0.healing;
+    assert_eq!(game.health(ally), 100.0 + 15.0 * healing);
+}
 
 /// Damage that a Fire Breath aimed to the right deals to targets placed around
 /// the caster.
@@ -48,7 +183,7 @@ fn breath(caster_kind: ActorKind, caster_side: Faction, target_side: Faction) ->
         .iter()
         .map(|target| 100_000.0 - game.health(*target))
         .collect();
-    (damage, game.get::<Power>(caster).0)
+    (damage, game.get::<Sheet>(caster).0.damage)
 }
 
 #[test]
@@ -66,11 +201,11 @@ fn dragon_and_player_share_the_same_breath() {
 }
 
 #[test]
-fn breath_hits_harder_step_after_step() {
+fn breath_only_adds_one_burn() {
     let (damage, power) = breath(ActorKind::Player, Faction::Player, Faction::Enemies);
-    // Four steps of 90: the burn of the first one raises the other three by 10%.
-    let expected = 90.0 * power * (1.0 + 3.0 * 1.1);
-    assert!((damage[0] - expected).abs() < 0.5, "{}", damage[0]);
+    // The third tick may fall on the boundary of the fourth second.
+    let direct = (4.0 * 90.0 + 5.0) * power / 1.1;
+    assert!((10.0..17.0).contains(&(damage[0] - direct)));
 }
 
 #[test]
@@ -84,10 +219,10 @@ fn a_unit_out_of_range_cannot_be_hit() {
     let mut game = Game::new();
     let player = game.player();
     let far = game.dummy(ActorKind::Goblin, START + Vec2::X * 12.0);
-    game.cast(player, SpellId::Arrow, START, Some(far));
+    game.cast(player, SpellId::Thrust, START, Some(far));
     game.seconds(1.0);
-    assert_eq!(game.health(far), 250.0);
-    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Arrow));
+    assert_eq!(game.health(far), 320.0);
+    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Thrust));
 }
 
 #[test]
@@ -95,25 +230,24 @@ fn the_player_walks_close_enough_to_cast() {
     let mut game = Game::new();
     let player = game.player();
     let far = game.dummy(ActorKind::Goblin, START + Vec2::X * 12.0);
-    // The bow is the first item in the bag.
-    game.wield(player, 0);
     game.command(PlayerCommand::Cast {
-        spell: SpellId::Arrow,
+        spell: SpellId::Thrust,
         aim: Aim {
             point: START,
             unit: Some(far),
         },
     });
     game.seconds(3.0);
-    assert!(game.health(far) < 250.0);
+    assert!(game.health(far) < 320.0);
     let walked = game.get::<Position>(player).0.distance(START);
-    assert!((3.0..6.0).contains(&walked), "{walked}");
+    assert!((9.0..11.0).contains(&walked), "{walked}");
 }
 
 #[test]
 fn walking_cancels_a_cast_without_cooldown() {
     let mut game = Game::new();
     let player = game.player();
+    let before = game.get::<Mana>(player);
     game.cast(player, SpellId::FireBreath, START + Vec2::X, None);
     game.seconds(0.3);
     assert!(game.has::<Casting>(player));
@@ -121,6 +255,7 @@ fn walking_cancels_a_cast_without_cooldown() {
     game.seconds(0.2);
     assert!(!game.has::<Casting>(player));
     assert!(game.get::<Cooldowns>(player).is_ready(SpellId::FireBreath));
+    assert_eq!(game.get::<Mana>(player), before);
 }
 
 #[test]
@@ -208,6 +343,10 @@ fn a_buff_can_start_in_the_middle_of_a_cast() {
 fn a_spell_asked_a_little_early_starts_when_it_can() {
     let mut game = Game::new();
     let player = game.player();
+    game.command(PlayerCommand::ChooseSpell {
+        place: Place::Equipped(Slot::Weapon),
+        spell: SpellId::Slash,
+    });
     let slash = PlayerCommand::Cast {
         spell: SpellId::Slash,
         aim: Aim {
@@ -240,10 +379,10 @@ fn an_attack_order_chases_and_repeats_until_the_enemy_falls() {
     game.command(PlayerCommand::Attack(enemy));
     game.seconds(3.0);
     let first = game.health(enemy);
-    assert!(first < 250.0);
+    assert!(first < 320.0);
     // Another spell does not make the character forget its enemy.
     game.command(PlayerCommand::Cast {
-        spell: SpellId::Whirlwind,
+        spell: SpellId::Cleave,
         aim: Aim {
             point: START,
             unit: None,
@@ -253,7 +392,7 @@ fn an_attack_order_chases_and_repeats_until_the_enemy_falls() {
     assert_eq!(game.get::<Order>(player), Order::Attack(enemy));
     game.set(enemy, Health::full(1000.0));
     game.seconds(6.0);
-    assert!(game.health(enemy) < 850.0, "{}", game.health(enemy));
+    assert!(game.health(enemy) < 900.0, "{}", game.health(enemy));
     game.set_health(enemy, 0.0);
     game.seconds(0.2);
     assert_eq!(game.get::<Order>(player), Order::None);
@@ -269,10 +408,12 @@ fn a_stun_interrupts_a_cast_and_starts_the_cooldown() {
     game.seconds(0.1);
     assert!(!game.has::<Casting>(player));
     assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::FireBreath));
+    let mana = game.get::<Mana>(player);
+    assert_eq!(mana.current, mana.max);
 }
 
 #[test]
-fn the_holy_circle_heals_the_caster_and_hurts_enemies() {
+fn the_holy_circle_heals_only_allies() {
     let mut game = Game::new();
     let player = game.player();
     let enemy = game.dummy(ActorKind::Goblin, START + Vec2::X * 2.0);
@@ -280,7 +421,7 @@ fn the_holy_circle_heals_the_caster_and_hurts_enemies() {
     game.cast(player, SpellId::HolyCircle, START + Vec2::X, None);
     game.seconds(6.0);
     assert!(game.health(player) > 500.0);
-    assert!(game.health(enemy) <= 0.0 || game.health(enemy) < 250.0);
+    assert_eq!(game.health(enemy), 320.0);
 }
 
 #[test]
@@ -315,13 +456,13 @@ fn every_kind_of_effect_is_present() {
     assert!(any(|kind| matches!(kind, EffectKind::Heal(_))));
     assert!(any(|kind| matches!(kind, EffectKind::Cleanse)));
     assert!(any(
-        |kind| matches!(kind, EffectKind::Apply(status) if status.stun)
+        |kind| matches!(kind, EffectKind::Apply(status) if status.def.stun)
     ));
     assert!(any(
-        |kind| matches!(kind, EffectKind::Apply(status) if status.taken < 0.0)
+        |kind| matches!(kind, EffectKind::Apply(status) if status.def.taken < 0.0)
     ));
     assert!(any(
-        |kind| matches!(kind, EffectKind::Apply(status) if status.dealt > 0.0)
+        |kind| matches!(kind, EffectKind::Apply(status) if status.def.dealt > 0.0)
     ));
 }
 
@@ -332,13 +473,7 @@ fn every_spell_can_be_described_and_reaches_someone() {
         assert!(!def.name.is_empty());
         assert!(def.describe().contains("Ricarica"), "{}", def.name);
         assert!(def.cooldown > 0.0 && def.cast_time >= 0.0);
-        // Only what needs no aim can start without a warning.
-        assert!(!def.is_instant() || def.targeting == Targeting::Caster);
-        let hurts = def
-            .effects()
-            .any(|effect| matches!(effect.kind, EffectKind::Damage(_)));
-        assert!(!def.is_instant() || !hurts, "{}", def.name);
         assert!(def.steps.windows(2).all(|pair| pair[0].at <= pair[1].at));
-        assert!(def.affects(Side::Hostile) || def.affects(Side::Allied));
+        assert!(def.motion.is_some() || def.affects(Side::Hostile) || def.affects(Side::Allied));
     }
 }

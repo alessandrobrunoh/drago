@@ -19,6 +19,7 @@ ramps! {
     LEATHER = [0x50283a,0x9a4b35,0xdb8350];
     STEEL = [0x535381,0x92b7d4,0xe8ffff];
     GOLD = [0xb45632,0xffb52d,0xfff597];
+    BRONZE = [0x743841,0xc96a40,0xffbf79];
     GOBLIN = [0x26724c,0x76c440,0xc3ee5e];
     BONE = [0x917786,0xe9cc9e,0xfff7ce];
     VIOLET = [0x48236e,0x8e40d0,0xea85ff];
@@ -54,3 +55,4 @@ ramps! {
     ICE_FUR = [0x526fa6,0x93d4f4,0xf5ffff];
 }
 pub const INK: Color = NIGHT[0];
+pub const FITTINGS: [Ramp; 3] = [BRONZE, STEEL, GOLD];

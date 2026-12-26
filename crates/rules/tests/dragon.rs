@@ -11,12 +11,14 @@ use drago_rules::{
         player::PlayerCommand,
     },
     combat::{
-        cast::{ActiveSpell, Cooldowns},
+        attack::AutoAttack,
+        cast::{ActiveSpell, Aim, Cooldowns},
         damage::{Dead, Health, Shielded},
+        mana::Mana,
         spells::{SpellId, StatusId},
     },
     items::{
-        catalog::{ItemId, ItemSpells, Slot},
+        catalog::{ItemId, Slot},
         chest::{AtChest, Chest},
         inventory::{Place, SpellKey},
     },
@@ -114,13 +116,11 @@ fn every_victory_fills_the_chest_again() {
 
 #[test]
 fn the_spear_breathes_the_dragons_fire() {
-    let ItemSpells::All(spear) = ItemId::DragonSpear.def().spells else {
-        panic!("a weapon has three spells");
-    };
+    let spear = ItemId::DragonSpear.def().spells;
     let mut game = fight();
     let dragon = game.dragon();
     let known = drago_rules::actors::dragon::spells(&game.get::<Health>(dragon));
-    assert!(known.contains(&spear[2]) && known.contains(&spear[0]));
+    assert!(known.contains(&spear[2][0]) && known.contains(&spear[0][0]));
 
     // From the chest to the hand, then the ultimate.
     kill_dragon(&mut game);
@@ -174,12 +174,17 @@ fn leaving_the_arena_heals_the_dragon() {
     let mut game = fight();
     let dragon = game.dragon();
     game.set_health(dragon, 4000.0);
+    let mut mana = game.get::<Mana>(dragon);
+    mana.current = 0.0;
+    game.set(dragon, mana);
     game.apply(dragon, StatusId::Exposed.def());
     let player = game.player();
     game.place(player, START);
     game.steps(3);
     assert_eq!(game.get::<Health>(dragon).fraction(), 1.0);
     assert!(!game.has_status(dragon, StatusId::Exposed.def()));
+    assert_eq!(game.get::<Mana>(dragon).fraction(), 1.0);
+    assert_eq!(game.get::<AutoAttack>(dragon).target, None);
     assert!(game.has::<Shielded>(dragon));
 }
 
@@ -204,7 +209,7 @@ fn dying_returns_to_the_start_with_the_same_items() {
     let chest = Chest::default();
     let bow = game.inventory(player).get(Place::Bag(0), &chest);
     game.set_health(dragon, 4000.0);
-    game.apply(player, StatusId::Burned.def());
+    game.apply(player, StatusId::Burning.def());
     game.set_health(player, 0.0);
     game.steps(3);
     assert!(game.has::<Dead>(player));
@@ -214,7 +219,7 @@ fn dying_returns_to_the_start_with_the_same_items() {
     assert!(!game.has::<Dead>(player));
     assert_eq!(game.get::<Position>(player).0, START);
     assert_eq!(game.get::<Health>(player).fraction(), 1.0);
-    assert!(!game.has_status(player, StatusId::Burned.def()));
+    assert!(!game.has_status(player, StatusId::Burning.def()));
     let after = game.inventory(player).get(Place::Bag(0), &chest);
     assert_eq!(bow, after);
 }
@@ -235,4 +240,31 @@ fn it_never_leaves_its_arena() {
             .unwrap();
         assert!(position.0.distance(ARENA.center) < 8.0);
     }
+}
+
+#[test]
+fn a_sword_and_leather_take_two_to_four_minutes() {
+    let mut game = fight();
+    let player = game.player();
+    let dragon = game.dragon();
+    game.command(PlayerCommand::Attack(dragon));
+    // Keep the player alive to measure damage, not survival.
+    for second in 1..=240 {
+        game.set_health(player, 1e9);
+        for _ in 0..5 {
+            game.command(PlayerCommand::Cast {
+                spell: SpellId::Thrust,
+                aim: Aim {
+                    point: game.get::<Position>(dragon).0,
+                    unit: Some(dragon),
+                },
+            });
+            game.seconds(0.2);
+            if phase(&game) != DragonPhase::Alive {
+                assert!(second >= 120, "only {second} seconds");
+                return;
+            }
+        }
+    }
+    panic!("still {} health after four minutes", game.health(dragon));
 }

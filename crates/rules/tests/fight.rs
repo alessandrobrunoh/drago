@@ -8,8 +8,9 @@ use drago_rules::{
     actors::{ActorKind, player::PlayerCommand},
     combat::{
         damage::{Dead, Health, Shielded},
+        definition::{Dose, EffectKind},
         fight::InCombat,
-        spells::SpellId,
+        spells::{SpellId, StatusId},
     },
     config::COMBAT_TIME,
     items::{
@@ -29,7 +30,7 @@ fn a_blow_puts_both_players_in_combat() {
     let far = game.guest(8, START + Vec2::X * 9.0);
     game.steps(2);
     assert!(!game.has::<InCombat>(host));
-    game.cast(host, SpellId::Slash, START + Vec2::X, None);
+    game.hit(host, SpellId::Slash, &[near], 37.0);
     game.seconds(1.0);
     assert!(game.has::<InCombat>(host) && game.has::<InCombat>(near));
     assert!(!game.has::<InCombat>(far));
@@ -60,19 +61,35 @@ fn enemies_put_a_player_in_combat_too() {
     let mut game = Game::new();
     let host = game.player();
     let goblin = game.dummy(ActorKind::Goblin, START + Vec2::X);
-    game.cast(goblin, SpellId::Slash, START, None);
+    game.hit(goblin, SpellId::Slash, &[host], 37.0);
     game.seconds(1.0);
     assert!(game.has::<InCombat>(host));
-    // The state is for players: enemies already heal when they go home.
-    assert!(!game.has::<InCombat>(goblin));
+    assert!(game.has::<InCombat>(goblin));
 
     let other = game.guest(7, START + Vec2::Y * 9.0);
     let archer = game.dummy(ActorKind::Archer, START + Vec2::new(1.0, 9.0));
     game.steps(2);
-    game.cast(other, SpellId::Slash, START + Vec2::new(1.0, 9.0), None);
+    game.hit(other, SpellId::Slash, &[archer], 37.0);
     game.seconds(1.0);
     assert!(game.get::<Health>(archer).fraction() < 1.0);
     assert!(game.has::<InCombat>(other));
+    assert!(game.has::<InCombat>(archer));
+}
+
+#[test]
+fn each_tick_keeps_both_sides_fighting() {
+    let mut game = Game::new();
+    let player = game.player();
+    let target = game.dummy(ActorKind::Goblin, START + Vec2::X);
+    game.give(target, player, Dose::new(StatusId::Burning.def()), 1);
+    game.seconds(f64::from(COMBAT_TIME) + 2.0);
+    for who in [player, target] {
+        assert!(game.has::<InCombat>(who));
+    }
+    game.seconds(2.1);
+    for who in [player, target] {
+        assert!(!game.has::<InCombat>(who));
+    }
 }
 
 #[test]
@@ -80,15 +97,15 @@ fn spells_that_hurt_nobody_are_not_a_fight() {
     let mut game = Game::new();
     let host = game.player();
     game.set_health(host, 500.0);
-    game.cast(host, SpellId::Heal, START, Some(host));
+    game.affect(host, host, EffectKind::Heal(32.0));
     game.seconds(1.0);
-    game.cast(host, SpellId::Slash, START + Vec2::X, None);
+    game.hit(host, SpellId::Slash, &[], 37.0);
     game.seconds(1.0);
     assert!(!game.has::<InCombat>(host), "nobody was there");
 
     let dummy = game.dummy(ActorKind::Goblin, START + Vec2::X);
     game.set(dummy, Shielded);
-    game.cast(host, SpellId::Whirlwind, START, None);
+    game.hit(host, SpellId::Slash, &[dummy], 37.0);
     game.seconds(1.0);
     assert!(!game.has::<InCombat>(host), "the target was protected");
 }
@@ -99,14 +116,14 @@ fn spells_and_equipment_cannot_change_in_combat() {
     let host = game.player();
     let guest = game.guest(7, START + Vec2::X);
     game.steps(2);
-    game.cast(guest, SpellId::Slash, START, None);
+    game.hit(guest, SpellId::Slash, &[host], 37.0);
     game.seconds(1.0);
     assert!(game.has::<InCombat>(host));
 
     let helmet = Place::Equipped(Slot::Helmet);
     let choose = PlayerCommand::ChooseSpell {
         place: helmet,
-        choice: 1,
+        spell: SpellId::Purify,
     };
     let wear = PlayerCommand::MoveItem {
         from: Place::Bag(0),
@@ -128,9 +145,9 @@ fn spells_and_equipment_cannot_change_in_combat() {
     assert_eq!(game.weapon(host), Some(ItemId::Sword));
     let choice = |game: &mut Game| {
         let helmet = game.inventory(host).get(helmet, &chest).unwrap();
-        helmet.choice()
+        helmet.spell(0)
     };
-    assert_eq!(choice(&mut game), 0);
+    assert_eq!(choice(&mut game), Some(SpellId::WarCry));
     // The bag can always be put in order.
     assert!(game.inventory(host).get(Place::Bag(5), &chest).is_some());
 
@@ -140,7 +157,7 @@ fn spells_and_equipment_cannot_change_in_combat() {
     }
     game.steps(3);
     assert_eq!(game.weapon(host), Some(ItemId::Bow));
-    assert_eq!(choice(&mut game), 1);
+    assert_eq!(choice(&mut game), Some(SpellId::Purify));
 }
 
 #[test]
@@ -150,7 +167,7 @@ fn health_comes_back_only_in_peace() {
     let guest = game.guest(7, START + Vec2::X);
     game.steps(2);
     let max = game.get::<Health>(host).max;
-    game.cast(guest, SpellId::Slash, START, None);
+    game.hit(guest, SpellId::Slash, &[host], 37.0);
     game.seconds(1.0);
     game.set_health(host, max / 2.0);
     game.seconds(5.0);
@@ -176,7 +193,7 @@ fn death_ends_the_fight() {
     let guest = game.guest(7, START + Vec2::X);
     game.steps(2);
     game.set_health(host, 1.0);
-    game.cast(guest, SpellId::Slash, START, None);
+    game.hit(guest, SpellId::Slash, &[host], 37.0);
     game.seconds(1.0);
     assert!(game.has::<Dead>(host));
     assert!(!game.has::<InCombat>(host));

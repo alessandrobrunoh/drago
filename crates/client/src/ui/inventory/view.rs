@@ -4,22 +4,21 @@ use bevy::prelude::*;
 
 use super::{
     InventoryWindow, ItemSlot, close,
-    hands::{Hands, click_slot, drop_on_slot, paint_on_out, paint_on_over, start_drag},
+    hands::{choose_spell, click_slot, drop_on_slot, paint_on_out, paint_on_over, start_drag},
 };
 use crate::{
-    actors::{Speed, player::PlayerCommand},
-    combat::{
-        damage::{Health, Power},
-        spells::SpellId,
-    },
+    actors::player::PlayerCommand,
     config::{BAG_SLOTS, CHEST_SLOTS},
     items::{
-        catalog::{ItemDef, ItemSpells, Slot},
+        catalog::Slot,
         chest::Chest,
-        inventory::{Inventory, Item, Place},
+        inventory::{Inventory, Place},
     },
-    render::atlas::{Atlas, Sheet, item_icon, spell_icon},
-    ui::{EDGE, GOLD, ICON, INK, MUTED, SLOT, TEXT, label, panel},
+    render::atlas::{Atlas, Sheet, item_icon},
+    ui::{
+        EDGE, GOLD, ICON, INK, MUTED, SLOT, TEXT, item_card, label, panel, stats::StatsWindow,
+        text_button,
+    },
 };
 
 const SLOT_SIZE: f32 = ICON + 6.0;
@@ -68,17 +67,14 @@ impl View<'_> {
         });
     }
 
-    pub(super) fn inventory(
-        &self,
-        parent: &mut ChildSpawnerCommands,
-        (health, power, speed): (&Health, &Power, &Speed),
-    ) {
+    pub(super) fn inventory(&self, parent: &mut ChildSpawnerCommands) {
         parent.spawn(panel(Node::default())).with_children(|panel| {
             self.header(panel, "Inventario");
             panel
                 .spawn((
                     Node {
                         column_gap: px(20),
+                        align_items: AlignItems::Center,
                         ..default()
                     },
                     Pickable::IGNORE,
@@ -112,18 +108,11 @@ impl View<'_> {
                             });
                         }
                     });
-                    top.spawn(label(
-                        self.atlas,
-                        format!(
-                            "Vita {:.0}\nPotenza {:.0}%\nVelocità {:.1}",
-                            health.max,
-                            power.0 * 100.0,
-                            speed.0
-                        )
-                        .replace('.', ","),
-                        19.0,
-                        TEXT,
-                    ));
+                    text_button(top, self.atlas, "i", SLOT).observe(
+                        |_: On<PointerClick>, mut stats: ResMut<StatsWindow>| {
+                            stats.is_open = !stats.is_open;
+                        },
+                    );
                 });
             panel
                 .spawn((grid(BAG_COLUMNS), Pickable::IGNORE))
@@ -202,6 +191,25 @@ impl View<'_> {
                 self.atlas.picture(Sheet::Effects, item_icon(item.id)),
                 Pickable::IGNORE,
             ));
+            if let Some(tier) = item.def().tier {
+                slot.with_child((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        right: px(0),
+                        bottom: px(0),
+                        padding: UiRect::horizontal(px(4)),
+                        ..default()
+                    },
+                    BackgroundColor(INK),
+                    Pickable::IGNORE,
+                    children![label(
+                        self.atlas,
+                        tier.to_string(),
+                        18.0,
+                        item_card::tier_color(tier),
+                    )],
+                ));
+            }
         }
         slot.observe(paint_on_over)
             .observe(paint_on_out)
@@ -210,120 +218,21 @@ impl View<'_> {
             .observe(drop_on_slot);
     }
 
-    pub(super) fn details(&self, parent: &mut ChildSpawnerCommands) {
-        let Some((place, item)) = self
-            .selected
-            .and_then(|place| Some((place, self.inventory.get(place, self.chest)?)))
-        else {
+    pub(super) fn details(&self, parent: &mut ChildSpawnerCommands, is_at_chest: bool) {
+        let Some(place) = self.selected else {
             return;
         };
-        let def = item.def();
-        parent
-            .spawn(panel(Node {
-                width: px(312),
-                ..default()
-            }))
-            .with_children(|panel| {
-                panel.spawn(label(self.atlas, def.name, 30.0, GOLD));
-                let stats = [def.slot.name().to_owned(), stats(def)].join("  ");
-                panel.spawn(label(self.atlas, stats, 20.0, TEXT));
-                match def.spells {
-                    ItemSpells::None => {}
-                    ItemSpells::All(spells) => {
-                        for (spell, key) in spells.into_iter().zip(["Q", "W", "E"]) {
-                            self.spell(panel, spell, key, None);
-                        }
-                    }
-                    ItemSpells::One(spells) => {
-                        let hint = match place {
-                            Place::Chest(_) => "Prendilo per scegliere la spell",
-                            _ => "Scegli una spell",
-                        };
-                        panel.spawn(label(self.atlas, hint, 19.0, MUTED));
-                        let key = match def.slot {
-                            Slot::Helmet => "R",
-                            Slot::Armor => "D",
-                            _ => "F",
-                        };
-                        for (index, spell) in spells.into_iter().enumerate() {
-                            let choice = Choice { place, item, index };
-                            self.spell(panel, spell, key, Some(choice));
-                        }
-                    }
-                }
-            });
-    }
-
-    fn spell(
-        &self,
-        parent: &mut ChildSpawnerCommands,
-        spell: SpellId,
-        key: &str,
-        choice: Option<Choice>,
-    ) {
-        let is_chosen = choice.is_none_or(|choice| choice.item.choice() == choice.index);
-        let (back, border) = match (choice, is_chosen) {
-            (Some(_), true) => (SLOT, GOLD),
-            (Some(_), false) => (INK, EDGE),
-            (None, _) => (Color::NONE, Color::NONE),
+        let Some(item) = self.inventory.get(place, self.chest) else {
+            return;
         };
-        let mut card = parent.spawn((
-            Node {
-                column_gap: px(10),
-                padding: px(6).all(),
-                border: px(2).all(),
-                ..default()
-            },
-            BackgroundColor(back),
-            BorderColor::all(border),
-        ));
-        card.with_children(|card| {
-            card.spawn((
-                Node {
-                    flex_shrink: 0.0,
-                    ..icon_node()
-                },
-                self.atlas.picture(Sheet::Effects, spell_icon(spell)),
-                Pickable::IGNORE,
-            ));
-            card.spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .with_children(|text| {
-                let def = spell.def();
-                let color = if is_chosen { TEXT } else { MUTED };
-                text.spawn(label(
-                    self.atlas,
-                    format!("{key}  {}", def.name),
-                    22.0,
-                    color,
-                ));
-                text.spawn(label(self.atlas, def.describe(), 17.0, MUTED));
-            });
-        });
-        if let Some(Choice { place, index, .. }) = choice {
-            card.observe(move |_: On<PointerClick>, mut hands: Hands| {
-                hands.order(PlayerCommand::ChooseSpell {
-                    place,
-                    choice: index,
-                });
-            });
+        if place.is_in_chest() {
+            if is_at_chest {
+                item_card::draw(parent, self.atlas, item, None);
+            }
         } else {
-            card.insert(Pickable::IGNORE);
+            item_card::draw(parent, self.atlas, item, Some(&choose_spell(place)));
         }
     }
-}
-
-/// One of the two spells of an item.
-#[derive(Clone, Copy)]
-struct Choice {
-    place: Place,
-    item: Item,
-    index: usize,
 }
 
 pub(super) fn icon_node() -> Node {
@@ -332,23 +241,4 @@ pub(super) fn icon_node() -> Node {
         height: px(ICON),
         ..default()
     }
-}
-
-fn stats(def: &ItemDef) -> String {
-    let mut parts = Vec::new();
-    if def.health > 0.0 {
-        parts.push(format!("+{:.0} vita", def.health));
-    }
-    if def.power > 0.0 {
-        parts.push(format!("+{:.0}% potenza", def.power * 100.0));
-    }
-    if def.speed > 0.0 {
-        parts.push(format!("+{:.0}% velocità", def.speed * 100.0));
-    }
-    if let Some(mount) = def.mount {
-        parts.push(format!("+{:.0}% velocità in sella", mount.speed * 100.0));
-        parts.push(format!("{:.0} vita", mount.health));
-        parts.push(format!("arriva in {:.0} secondi", mount.call));
-    }
-    parts.join("  ")
 }

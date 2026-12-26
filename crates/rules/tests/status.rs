@@ -1,4 +1,4 @@
-//! Buffs, debuffs, stuns and cleanse.
+//! Status levels belong to the target, but keep the strength of each author.
 
 mod common;
 
@@ -7,87 +7,88 @@ use common::{Game, START};
 use drago_rules::{
     actors::{ActorKind, Position, player::PlayerCommand},
     combat::{
-        damage::damage_amount,
-        definition::StatusDef,
+        definition::{Dose, EffectKind, StatusDef},
         spells::{SpellId, StatusId},
-        status::Statuses,
+        stats::Stat,
+        status::{Given, Statuses},
     },
 };
 
-const fn change(name: &'static str, dealt: f32, taken: f32) -> StatusDef {
-    StatusDef {
-        name,
-        is_debuff: false,
-        duration: 5.0,
-        dealt,
-        taken,
-        speed: 0.0,
-        stun: false,
-    }
-}
-
-static HARDER: StatusDef = change("harder", 0.0, -0.4);
-static HARDEST: StatusDef = change("hardest", 0.0, -0.9);
-static WEAKER: StatusDef = change("weaker", 0.0, 0.2);
-static STRONGER: StatusDef = change("stronger", 0.25, 0.0);
-static HUGE: StatusDef = change("huge", 9.0, 0.0);
-
-fn with(defs: &[&'static StatusDef]) -> Statuses {
-    let mut statuses = Statuses::default();
-    for def in defs {
-        statuses.apply(def);
-    }
-    statuses
-}
-
 #[test]
-fn changes_to_damage_add_up_and_have_limits() {
-    let plain = with(&[]);
-    let amount = |caster: &Statuses, target: &Statuses| damage_amount(100.0, 1.2, caster, target);
-    let close = |a: f32, b: f32| assert!((a - b).abs() < 0.01, "{a} {b}");
-
-    close(amount(&plain, &plain), 120.0);
-    close(
-        amount(&with(&[&STRONGER]), &with(&[&WEAKER])),
-        120.0 * 1.25 * 1.2,
-    );
-    close(amount(&plain, &with(&[&HARDER, &WEAKER])), 120.0 * 0.8);
-    // Nobody becomes invulnerable, and nobody deals endless damage.
-    close(amount(&plain, &with(&[&HARDER, &HARDEST])), 120.0 * 0.25);
-    close(amount(&with(&[&HUGE]), &plain), 120.0 * 3.0);
-}
-
-#[test]
-fn the_same_status_restarts_without_adding_up() {
-    let mut statuses = with(&[&WEAKER]);
-    statuses.tick(4.0);
-    statuses.apply(&WEAKER);
-    assert_eq!(statuses.iter().count(), 1);
-    statuses.tick(4.0);
-    assert_eq!(statuses.iter().count(), 1);
-    statuses.tick(1.1);
-    assert_eq!(statuses.iter().count(), 0);
-}
-
-#[test]
-fn cleanse_removes_debuffs_and_keeps_buffs() {
+fn only_the_three_strongest_levels_tick() {
     let mut game = Game::new();
-    let player = game.player();
-    let shaman = game.dummy(ActorKind::Shaman, START + Vec2::X * 4.0);
+    let target = game.player();
+    let burn = Dose::new(StatusId::Burning.def());
+    let first = game.dummy(ActorKind::Goblin, START + Vec2::X);
+    assert_eq!(game.give(target, first, burn, 1), Given::Added);
+    assert_eq!(game.give(target, first, burn, 1), Given::Renewed);
+    assert_eq!(game.get::<Statuses>(target).level_of(burn.def), 1);
+    for damage in [12.0, 9.0, 15.0, 4.0] {
+        let author = game.dummy(ActorKind::Goblin, START + Vec2::Y);
+        game.give(target, author, burn.dealing(damage), 2);
+    }
+    let mut statuses = game.get::<Statuses>(target);
+    assert_eq!(statuses.level_of(burn.def), 3);
+    let ticks = statuses.tick(5.0);
+    assert_eq!(ticks.len(), 12);
+    for second in ticks.as_chunks::<3>().0 {
+        assert_eq!(second.iter().map(|tick| tick.damage).sum::<f32>(), 36.0);
+        assert!(second.iter().all(|tick| tick.author != first));
+    }
+    assert_eq!(statuses.level_of(burn.def), 0);
+}
 
-    game.cast(player, SpellId::WarCry, START, None);
-    game.seconds(0.6);
-    game.cast(shaman, SpellId::Curse, START, Some(player));
-    game.seconds(0.7);
-    assert!(game.has_status(player, StatusId::Cursed.def()));
-    assert!(game.get::<Statuses>(player).taken_multiplier() > 1.0);
+#[test]
+fn a_renewal_extends_all_levels_without_another_initial_hit() {
+    let mut game = Game::new();
+    let author = game.player();
+    let target = game.dummy(ActorKind::Goblin, START + Vec2::X);
+    let burn = Dose::new(StatusId::Burning.def());
+    let before = game.health(target);
+    game.affect(author, target, EffectKind::Apply(burn));
+    let after = game.health(target);
+    assert!(after < before);
+    game.affect(author, target, EffectKind::Apply(burn));
+    assert_eq!(game.health(target), after);
+    game.give(target, author, burn, 2);
+    game.seconds(3.5);
+    assert_eq!(game.give(target, author, burn, 2), Given::Renewed);
+    game.seconds(1.0);
+    assert_eq!(game.get::<Statuses>(target).level_of(burn.def), 2);
+}
 
-    game.cast(player, SpellId::Purify, START, None);
-    game.seconds(0.7);
-    let statuses = game.get::<Statuses>(player);
-    assert!(!game.has_status(player, StatusId::Cursed.def()));
-    assert_eq!(statuses.taken_multiplier(), 1.0);
-    assert!(statuses.dealt_multiplier() > 1.0, "the buff is still there");
+static FIXED_BUFF: StatusDef = StatusDef {
+    cleansable: false,
+    ..*StatusId::Hasted.def()
+};
+static FIXED_DEBUFF: StatusDef = StatusDef {
+    cleansable: false,
+    ..*StatusId::Chilled.def()
+};
+static WOUND: StatusDef = StatusDef {
+    immunity: 6.0,
+    ..*StatusId::Wounded.def()
+};
+
+#[test]
+fn cleanse_and_purge_leave_protected_effects_and_start_immunity() {
+    let mut game = Game::new();
+    let who = game.player();
+    for def in [&FIXED_BUFF, &FIXED_DEBUFF, &WOUND, StatusId::Enraged.def()] {
+        game.apply(who, def);
+    }
+    game.affect(who, who, EffectKind::Cleanse);
+    assert!(!game.has_status(who, &WOUND));
+    assert!(game.get::<Statuses>(who).multiplier(Stat::Damage) > 1.0);
+    assert_eq!(game.apply(who, &WOUND), Given::Refused);
+    game.affect(who, who, EffectKind::Purge);
+    assert!(!game.has_status(who, StatusId::Enraged.def()));
+    assert!(game.has_status(who, &FIXED_BUFF));
+    assert!(game.has_status(who, &FIXED_DEBUFF));
+    game.seconds(6.0);
+    assert_eq!(game.apply(who, &WOUND), Given::Added);
+    game.seconds(f64::from(WOUND.duration));
+    assert_eq!(game.apply(who, &WOUND), Given::Refused);
 }
 
 #[test]
@@ -99,24 +100,7 @@ fn a_stunned_character_neither_walks_nor_casts() {
     game.cast(player, SpellId::Purify, START, None);
     game.seconds(0.6);
     assert_eq!(game.get::<Position>(player).0, START);
-    assert!(
-        game.has_status(player, StatusId::Stunned.def()),
-        "no cleanse either"
-    );
-}
-
-#[test]
-fn a_stun_is_followed_by_immunity() {
-    let mut statuses = Statuses::default();
-    assert!(statuses.apply(StatusId::Stunned.def()));
-    assert!(!statuses.apply(StatusId::Knocked.def()), "already stunned");
-    statuses.tick(StatusId::Stunned.def().duration + 0.01);
-    assert!(!statuses.is_stunned());
-    assert!(!statuses.apply(StatusId::Stunned.def()));
-    statuses.tick(2.9);
-    assert!(!statuses.apply(StatusId::Stunned.def()));
-    statuses.tick(0.2);
-    assert!(statuses.apply(StatusId::Stunned.def()));
+    assert!(game.has_status(player, StatusId::Stunned.def()));
 }
 
 #[test]
@@ -132,10 +116,7 @@ fn speed_changes_how_far_one_walks() {
         game.get::<Position>(player).0.distance(START)
     };
     let normal = walked(None);
-    assert!(
-        (normal - 4.4).abs() < 0.2,
-        "4 tiles per second, +10% from boots"
-    );
+    assert!((normal - 4.4).abs() < 0.2);
     assert!(walked(Some(StatusId::Hasted.def())) > normal * 1.5);
     assert!(walked(Some(StatusId::Chilled.def())) < normal * 0.7);
 }

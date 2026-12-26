@@ -5,12 +5,15 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     Actor, ActorKind, Mover, Player, Position,
-    ai::{LivingPlayers, choose_spell, nearest, see_players},
+    ai::{LivingPlayers, Readiness, choose_spell, nearest, see_players},
 };
 use crate::{
     combat::{
-        cast::{CastRequest, Casting, Cooldowns},
+        attack::{Arms, AutoAttack},
+        cast::{CastRequest, Casting, Channeling, Cooldowns},
         damage::{Dead, Health, Shielded},
+        mana::Mana,
+        shove::Shove,
         spells::SpellId,
         status::Statuses,
     },
@@ -30,8 +33,6 @@ pub const ENRAGED_SPELLS: &[SpellId] = &[
 
 /// The dragon walks only in the middle of its arena.
 const ROAM: f32 = 7.0;
-/// Distance from its opponent at which it stops walking: within reach of its claw.
-const CLOSE: f32 = 2.8;
 const REPATH: f32 = 0.4;
 
 #[derive(Component, Debug, Default, Serialize, Deserialize)]
@@ -92,8 +93,12 @@ type DragonData<'w, 's> = Single<
         &'static mut Statuses,
         &'static mut Cooldowns,
         &'static mut Dragon,
-        Has<Casting>,
+        (Has<Casting>, Has<Channeling>),
         Has<Shielded>,
+        &'static mut Mana,
+        &'static Arms,
+        &'static mut AutoAttack,
+        Option<&'static Shove>,
     ),
     (Without<Dead>, Without<Player>),
 >;
@@ -114,8 +119,12 @@ pub(super) fn think(
         mut statuses,
         mut cooldowns,
         mut dragon,
-        is_casting,
+        (is_casting, is_channeling),
         is_shielded,
+        mut mana,
+        arms,
+        mut auto,
+        shove,
     ) = dragon.into_inner();
 
     // Without opponents in the arena the fight starts over.
@@ -125,8 +134,13 @@ pub(super) fn think(
         .filter(|foe| map.arena.contains(foe.position));
     let Some(foe) = nearest(position.0, inside) else {
         if !is_shielded {
-            commands.entity(entity).insert(Shielded).remove::<Casting>();
+            commands
+                .entity(entity)
+                .insert(Shielded)
+                .remove::<(Casting, Channeling)>();
+            *auto = AutoAttack::default();
             health.current = health.max;
+            mana.current = mana.max;
             statuses.clear();
             cooldowns.clear();
             mover.go_to(&map, position.0, map.arena.center);
@@ -136,17 +150,25 @@ pub(super) fn think(
     if is_shielded {
         commands.entity(entity).remove::<Shielded>();
         dragon.pause = DRAGON_PAUSE;
+        dragon.repath = 0.0;
     }
 
+    auto.target = Some(foe.entity);
     dragon.pause -= time.delta_secs();
     dragon.repath -= time.delta_secs();
-    if is_casting || statuses.is_stunned() {
+    if is_casting || is_channeling || statuses.is_stunned() {
         return;
     }
+    let ready = Readiness {
+        cooldowns: &cooldowns,
+        mana: &mana,
+        statuses: &statuses,
+        shove,
+    };
     if dragon.pause <= 0.0
-        && let Some((spell, aim)) =
-            choose_spell(&map, spells(&health), position.0, &cooldowns, foe, &[])
+        && let Some((spell, aim)) = choose_spell(&map, spells(&health), position.0, ready, foe, &[])
     {
+        mover.stop();
         requests.write(CastRequest {
             caster: entity,
             spell,
@@ -160,7 +182,8 @@ pub(super) fn think(
     }
     if dragon.repath <= 0.0 {
         dragon.repath = REPATH;
-        if position.0.distance(foe.position) > CLOSE {
+        let reach = arms.0.map_or(0.0, |attack| attack.range) + foe.radius;
+        if position.0.distance(foe.position) > reach {
             let center = map.arena.center;
             let target = center + (foe.position - center).clamp_length_max(ROAM);
             mover.go_to(&map, position.0, target);

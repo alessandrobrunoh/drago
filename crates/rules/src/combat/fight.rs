@@ -1,4 +1,4 @@
-//! Which players are fighting, and the health that comes back in peace.
+//! Who is fighting, and the health that comes back in peace.
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -6,16 +6,18 @@ use serde::{Deserialize, Serialize};
 use super::{
     damage::{Dead, Health},
     definition::Side,
+    stats::Sheet,
 };
 use crate::{
-    config::{COMBAT_TIME, HEALTH_PER_SECOND},
+    config::{COMBAT_TIME, MOUNT_REGEN},
     mounts::{Riding, Wounds},
 };
 
-/// A spell reached a character. Only for the rules: clients receive
-/// [`super::cast::CombatEvent`], which does not say who the author is.
+/// Something reached a character. Only for the rules: clients receive
+/// [`super::cast::CombatEvent`], which does not always say who the author is.
 #[derive(Message, Clone, Copy, Debug)]
 pub struct Blow {
+    /// It may be gone, when a status is still working.
     pub author: Entity,
     pub target: Entity,
     pub side: Side,
@@ -24,8 +26,8 @@ pub struct Blow {
     pub restored: f32,
 }
 
-/// The player gave or took a blow a short time ago: spells and equipment cannot
-/// change and health does not come back.
+/// The character gave or took a blow a short time ago: health does not come
+/// back, mana is slower, and a player cannot change spells and equipment.
 #[derive(Component, Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct InCombat {
     /// Seconds before the fight ends. They run on each computer, without
@@ -47,52 +49,54 @@ impl InCombat {
     }
 }
 
-/// What the server remembers about the fights of a player.
+/// What the server remembers about the fights of a character.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct Fight {
     /// Seconds since health came back for the last time.
     rest: f32,
-    /// Who hurt the player last, until the fight ends.
+    /// Who hurt the character last, until the fight ends.
     pub foe: Option<Entity>,
 }
 
 pub(crate) fn remember_blows(
     mut commands: Commands,
     mut blows: MessageReader<Blow>,
-    mut players: Query<&mut Fight>,
+    mut characters: Query<&mut Fight, Without<Dead>>,
 ) {
     for blow in blows.read().filter(|blow| blow.side == Side::Hostile) {
-        for (player, foe) in [(blow.author, None), (blow.target, Some(blow.author))] {
-            if let Ok(mut fight) = players.get_mut(player) {
+        for (who, foe) in [(blow.author, None), (blow.target, Some(blow.author))] {
+            if let Ok(mut fight) = characters.get_mut(who) {
                 fight.foe = foe.or(fight.foe);
-                commands.entity(player).insert(InCombat::default());
+                commands.entity(who).insert(InCombat::default());
             }
         }
     }
 }
 
 /// On a client only the clock runs: the server says when a fight ends.
-pub(crate) fn follow_fights(time: Res<Time>, mut players: Query<&mut InCombat>) {
-    for mut combat in &mut players {
+pub(crate) fn follow_fights(time: Res<Time>, mut characters: Query<&mut InCombat>) {
+    for mut combat in &mut characters {
         combat.bypass_change_detection().left -= time.delta_secs();
     }
 }
 
-type Resting = (
-    Entity,
-    &'static mut Fight,
-    &'static mut Health,
-    Option<&'static mut InCombat>,
-    Option<&'static mut Riding>,
-    &'static mut Wounds,
-);
+type Resting<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static mut Fight,
+        &'static mut Health,
+        &'static Sheet,
+        Option<&'static mut InCombat>,
+        Option<&'static mut Riding>,
+        Option<&'static mut Wounds>,
+    ),
+    Without<Dead>,
+>;
 
-pub(super) fn recover(
-    mut commands: Commands,
-    time: Res<Time>,
-    mut players: Query<Resting, Without<Dead>>,
-) {
-    for (entity, mut fight, mut health, combat, riding, mut wounds) in &mut players {
+pub(super) fn recover_health(mut commands: Commands, time: Res<Time>, mut characters: Resting) {
+    for (entity, mut fight, mut health, sheet, combat, riding, wounds) in &mut characters {
         if let Some(mut combat) = combat {
             let combat = combat.bypass_change_detection();
             combat.left -= time.delta_secs();
@@ -104,20 +108,22 @@ pub(super) fn recover(
         }
         fight.rest += time.delta_secs();
         // Once per second: every change of health is sent to the clients.
-        if fight.rest >= 1.0 {
+        if fight.rest >= 1.0 - 0.0001 {
             fight.rest -= 1.0;
-            if health.current < health.max {
-                let amount = health.max * HEALTH_PER_SECOND;
+            if health.current < health.max && sheet.0.health_regen > 0.0 {
+                let amount = health.max * sheet.0.health_regen;
                 health.heal(amount);
             }
             // The animals recover like their player.
             if let Some(mut riding) = riding
                 && riding.health.current < riding.health.max
             {
-                let amount = riding.health.max * HEALTH_PER_SECOND;
+                let amount = riding.health.max * MOUNT_REGEN;
                 riding.health.heal(amount);
             }
-            wounds.heal(HEALTH_PER_SECOND);
+            if let Some(mut wounds) = wounds {
+                wounds.heal(MOUNT_REGEN);
+            }
         }
     }
 }

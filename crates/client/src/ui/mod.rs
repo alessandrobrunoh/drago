@@ -8,6 +8,7 @@ pub mod battle;
 pub mod chat;
 pub mod hud;
 pub mod inventory;
+pub mod item_card;
 pub mod lobby;
 pub mod login;
 pub mod menu;
@@ -15,6 +16,8 @@ pub mod minimap;
 pub mod party;
 pub mod scoreboard;
 pub mod settings;
+pub mod stats;
+pub mod statuses;
 
 use crate::render::atlas::Atlas;
 
@@ -44,6 +47,8 @@ impl Plugin for InterfacePlugin {
             login::LoginPlugin,
             hud::HudPlugin,
             badges::BadgesPlugin,
+            stats::StatsPlugin,
+            statuses::StatusesPlugin,
             inventory::InventoryPlugin,
             settings::SettingsWindowPlugin,
             chat::ChatPlugin,

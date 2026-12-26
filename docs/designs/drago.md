@@ -250,10 +250,12 @@ tornano al punto di partenza con la vita piena.
 *   **Clic destro sul terreno:** muove il personaggio. Se il punto non è
     raggiungibile, va al più vicino raggiungibile. Tenuto premuto, il personaggio
     segue il mouse.
-*   **Clic destro su un nemico:** lo seleziona, lo insegue e ripete la spell Q
+*   **Clic destro su un nemico:** lo seleziona, lo insegue e lo colpisce con l'arma
     finché cade o arriva un altro ordine.
-*   **Clic sinistro su un personaggio:** lo seleziona senza attaccarlo, anche se è
-    un'altra persona. Su terreno vuoto toglie la selezione.
+*   **Clic sinistro su un personaggio:** lo seleziona, anche se è un'altra persona.
+    Un secondo clic su un nemico lo attacca; nelle impostazioni può bastare il
+    primo. Su terreno vuoto toglie la selezione.
+*   **Spazio:** attacca il nemico selezionato, o quello più vicino al mouse.
 *   **Q, W, E, R, D, F:** lanciano le spell, nel modo scelto nelle impostazioni.
     Il clic destro annulla la mira.
 *   **A:** chiama la cavalcatura e sale in sella, o scende.
@@ -357,6 +359,10 @@ riduce i tempi delle ricompilazioni. Le misure sono nella sezione
 "Compilazione".
 
 ### Danni e stati
+
+> Superato da [combattimento.md](combattimento.md), che descrive statistiche,
+> difese, controllo, mana di tutti i personaggi e attacco automatico. Da qui
+> restano valide le fazioni e la regola dei 10 secondi.
 
 Ogni personaggio ha vita massima, potenza e velocità. L'equipaggiamento le
 modifica. Il danno finale è:
@@ -640,6 +646,9 @@ I percorsi partono dalla cartella principale di un nuovo repository. Il nome del
 programma è provvisorio: `drago`.
 
 ### Contenuti della prima versione
+
+> I valori di oggi sono in [combattimento.md](combattimento.md), "Valori di
+> partenza". Quelli qui sotto sono della prima versione.
 
 I valori sono un punto di partenza da bilanciare giocando. L'obiettivo è uno
 scontro con il drago di 2-4 minuti. In una simulazione che lancia ogni spell

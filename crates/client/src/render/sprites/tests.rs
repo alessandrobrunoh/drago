@@ -3,13 +3,16 @@ use std::f32::consts::{FRAC_PI_4, TAU};
 use bevy::prelude::*;
 
 use super::{
-    animate::{Visual, turn_between},
-    clips::{Body, strike},
+    animate::{Visual, glide_shoves, read_events, turn_between},
+    attached::widths,
+    clips::{Body, attack, strike},
     view,
 };
 use crate::{
-    combat::spells::SpellId,
-    items::catalog::{ItemId, ItemSpells},
+    actors::{ActorKind, Position},
+    combat::{cast::CombatEvent, damage::Health, definition::Look, shove::Shove, spells::SpellId},
+    items::catalog::ItemId,
+    render::{Drawn, Glide, follow_updates},
     world::iso::to_screen,
 };
 
@@ -39,12 +42,12 @@ fn a_turn_takes_the_short_way() {
 }
 
 #[test]
-fn the_blow_is_shown_when_the_spell_hits() {
+fn release_matches_the_cast_even_without_steps_or_with_a_delayed_hit() {
     for spell in SpellId::ALL {
         for body in [Body::OnFoot, Body::Rider, Body::Dragon] {
             let def = spell.def();
             let strike = strike(body, spell);
-            let blow = def.cast_time + def.steps[0].at;
+            let blow = def.cast_time;
             let hit = strike.frames.start + strike.windup;
             assert_eq!(strike.frame(spell, blow + 0.001), hit, "{}", def.name);
             if !def.is_instant() {
@@ -58,13 +61,75 @@ fn the_blow_is_shown_when_the_spell_hits() {
 }
 
 #[test]
+fn auto_attacks_start_at_release_and_channels_keep_moving() {
+    let player = Body::OnFoot;
+    assert_eq!(attack(player, Look::Slash).released(0.0), 17);
+    assert_eq!(attack(player, Look::Arrow).released(0.0), 31);
+    assert_eq!(attack(Body::Dragon, Look::Slash).released(0.0), 18);
+    for spell in [SpellId::FireTongue, SpellId::Whirlwind] {
+        let clip = strike(player, spell);
+        assert_ne!(clip.released(0.5), clip.released(0.59));
+    }
+}
+
+#[test]
 fn the_cub_has_a_movement_for_each_spell() {
-    let ItemSpells::All(spells) = ItemId::VharokCub.def().spells else {
-        panic!("the cub has three spells");
-    };
-    let hits = spells.map(|spell| {
-        let strike = strike(Body::Rider, spell);
-        strike.frames.start + strike.windup
-    });
+    let spells = ItemId::VharokCub.def().all_spells();
+    let hits: Vec<_> = spells
+        .map(|spell| {
+            let strike = strike(Body::Rider, spell);
+            strike.frames.start + strike.windup
+        })
+        .collect();
     assert_eq!(hits, [25, 32, 41]);
+}
+
+#[test]
+fn a_shield_fits_even_at_full_health() {
+    let mut health = Health::full(100.0);
+    assert_eq!(widths(&health, 25.0), (16.0, 4.0));
+    health.current = 40.0;
+    assert_eq!(widths(&health, 25.0), (8.0, 5.0));
+    assert_eq!(widths(&health, 0.0), (8.0, 0.0));
+    assert_eq!(widths(&health, 0.1), (8.0, 1.0));
+}
+
+#[test]
+fn short_blinks_snap_but_large_dash_and_push_updates_glide() {
+    let mut app = App::new();
+    let mut time = Time::<()>::default();
+    time.advance_by(std::time::Duration::from_millis(16));
+    app.insert_resource(time)
+        .add_message::<CombatEvent>()
+        .add_systems(Update, (read_events, glide_shoves, follow_updates).chain());
+    let mut spawn = |distance: f32| {
+        app.world_mut()
+            .spawn((
+                ActorKind::Player,
+                Position(Vec2::X * distance),
+                Glide::still(Vec2::ZERO),
+                Drawn(Vec2::ZERO),
+                Visual::new(Vec2::ZERO, Vec2::X),
+            ))
+            .id()
+    };
+    let blink = spawn(1.0);
+    let dash = spawn(3.0);
+    let push = spawn(3.0);
+    app.world_mut().write_message(CombatEvent::Released {
+        caster: blink,
+        spell: SpellId::LightStep,
+    });
+    app.world_mut()
+        .entity_mut(dash)
+        .insert(Shove::dash(Vec2::X, 5.0, 0.25, 1));
+    app.world_mut()
+        .entity_mut(push)
+        .insert(Shove::forced(Vec2::X, 3.0, 0.3));
+    app.update();
+    let drawn = |id| app.world().get::<Drawn>(id).unwrap().0;
+    assert_eq!(drawn(blink), Vec2::X);
+    for id in [dash, push] {
+        assert!(drawn(id).x > 0.0 && drawn(id).x < 3.0);
+    }
 }

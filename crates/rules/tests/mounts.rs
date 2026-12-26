@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use common::{Game, START};
 use drago_rules::{
     actors::{
-        ActorKind, Mover, Position, Speed,
+        ActorKind, Mover, Position,
         player::{Order, PlayerCommand},
     },
     combat::{
@@ -14,6 +14,7 @@ use drago_rules::{
         damage::{Dead, Health},
         fight::InCombat,
         spells::{SpellId, StatusId},
+        stats::Sheet,
     },
     config::{COMBAT_TIME, MOUNT_RANGE, REMOUNT_TIME},
     items::{
@@ -290,7 +291,7 @@ fn a_rider_follows_the_enemy_and_strikes_once_on_foot() {
 fn riding_is_faster() {
     let (mut game, player) = rider();
     // The boots give a tenth more.
-    let speed = |game: &Game| game.get::<Speed>(player).0;
+    let speed = |game: &Game| game.get::<Sheet>(player).0.speed;
     assert!((speed(&game) - 7.2).abs() < 1e-3, "{}", speed(&game));
     let bag = game.inventory(player).first_free().unwrap();
     let boots = Place::Equipped(Slot::Shoes);
@@ -325,7 +326,7 @@ fn the_wolf_is_the_fastest_and_the_frailest() {
     let riding = game.get::<Riding>(player);
     assert_eq!(riding.animal, ItemId::FrostWolf);
     assert_eq!(riding.health, Health::full(150.0));
-    assert!((game.get::<Speed>(player).0 - 8.0).abs() < 1e-3);
+    assert!((game.get::<Sheet>(player).0.speed - 8.0).abs() < 1e-3);
 }
 
 #[test]
@@ -346,7 +347,7 @@ fn the_cub_is_slow_to_come_and_strong() {
     assert!(!game.has::<Riding>(player));
     game.seconds(0.3);
     assert_eq!(game.get::<Riding>(player).health, Health::full(500.0));
-    assert!((game.get::<Speed>(player).0 - 6.0).abs() < 1e-3);
+    assert!((game.get::<Sheet>(player).0.speed - 6.0).abs() < 1e-3);
 }
 
 #[test]

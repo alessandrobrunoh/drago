@@ -17,6 +17,8 @@ const fn meteor(index: usize, x: f32, y: f32) -> Step {
     name = "Pioggia di meteore",
     cooldown = 18.0,
     cast_time = SLOW,
+    mana = 40.0,
+    school = Magic,
     targeting = Ground,
     range = 12.0,
     look = Fire,

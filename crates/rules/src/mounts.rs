@@ -21,7 +21,7 @@ use crate::{
     battle::Queued,
     combat::{
         self,
-        cast::Casting,
+        cast::{Casting, Channeling},
         damage::{Dead, Health},
         fight::InCombat,
         status::Statuses,
@@ -136,7 +136,9 @@ fn follow_equipment(
         let animal = inventory.mount();
         if let Some(riding) = riding.filter(|riding| Some(riding.animal) != animal) {
             wounds.0.insert(riding.animal, riding.health);
-            commands.entity(entity).remove::<(Riding, Casting)>();
+            commands
+                .entity(entity)
+                .remove::<(Riding, Casting, Channeling)>();
         }
         if calling.is_some_and(|calling| Some(calling.animal) != animal) {
             commands.entity(entity).remove::<Calling>();
@@ -161,7 +163,7 @@ type Riders<'w, 's> = Query<
         Option<&'static Riding>,
         Has<Near>,
         Has<Calling>,
-        Has<Casting>,
+        (Has<Casting>, Has<Channeling>),
         Has<InCombat>,
     ),
     (Without<Dead>, Without<Queued>),
@@ -207,7 +209,7 @@ fn obey(
             riding,
             is_near,
             is_calling,
-            is_casting,
+            (is_casting, is_channeling),
             is_fighting,
         )) = riders.get_mut(owner)
         else {
@@ -217,7 +219,7 @@ fn obey(
             wounds.0.insert(riding.animal, riding.health);
             commands
                 .entity(entity)
-                .remove::<(Riding, Casting)>()
+                .remove::<(Riding, Casting, Channeling)>()
                 .insert(Near(position.0));
             commands.spawn((
                 Parked(riding.animal),
@@ -232,6 +234,7 @@ fn obey(
         } else if let Some(animal) = inventory.mount()
             && !is_fighting
             && !is_casting
+            && !is_channeling
             && !statuses.is_stunned()
         {
             mover.stop();
@@ -257,7 +260,9 @@ fn lose_dead(mut commands: Commands, mut riders: Query<(Entity, &Riding, &mut Wo
         if riding.health.current <= 0.0 {
             // The next one that comes is in good health.
             wounds.0.remove(&riding.animal);
-            commands.entity(entity).remove::<(Riding, Casting)>();
+            commands
+                .entity(entity)
+                .remove::<(Riding, Casting, Channeling)>();
         }
     }
 }

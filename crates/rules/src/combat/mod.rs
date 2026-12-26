@@ -1,12 +1,20 @@
-//! Spells, statuses, damage and death.
+//! Spells, statuses, auto attacks, damage and death.
 
 use bevy::prelude::*;
 
+pub mod action;
+pub mod attack;
 pub mod cast;
+pub mod control;
+pub mod crowd;
 pub mod damage;
+pub mod effects;
 pub mod fight;
 pub mod mana;
+pub mod projectile;
 pub mod shapes;
+pub mod shove;
+pub mod stats;
 pub mod status;
 
 pub use drago_content::definition;
@@ -22,22 +30,39 @@ pub struct CombatPlugin;
 
 impl Plugin for CombatPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<cast::CastRequest>()
+        app.init_resource::<cast::CastCount>()
+            .add_message::<cast::CastRequest>()
             .add_message::<cast::CombatEvent>()
             .add_message::<damage::Died>()
             .add_message::<fight::Blow>()
             .add_systems(
                 FixedUpdate,
+                // Always in this order, or the same fight could end differently.
                 (
-                    status::tick_statuses,
-                    cast::tick_cooldowns,
-                    mana::recover_mana,
-                    cast::start_casts,
-                    cast::progress_casts,
-                    cast::run_spells,
-                    fight::remember_blows,
-                    damage::mark_dead,
-                    fight::recover,
+                    (
+                        status::run_statuses,
+                        crowd::forget_assailants,
+                        cast::tick_cooldowns,
+                        mana::recover_mana,
+                    )
+                        .chain(),
+                    (
+                        cast::start_casts,
+                        cast::progress_casts,
+                        cast::progress_channels,
+                        cast::run_spells,
+                        projectile::fly,
+                        attack::strike,
+                    )
+                        .chain(),
+                    shove::move_shoved,
+                    shove::strike_contacts,
+                    (
+                        fight::remember_blows,
+                        damage::mark_dead,
+                        fight::recover_health,
+                    )
+                        .chain(),
                 )
                     .chain()
                     .in_set(GameSet::Combat),

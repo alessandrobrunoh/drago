@@ -1,9 +1,7 @@
-//! Health, damage and death. One formula for player, enemies and dragon.
+//! Health and death. How much a blow takes away is in [`super::effects`].
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
-
-use super::status::Statuses;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Health {
@@ -31,10 +29,6 @@ impl Health {
     }
 }
 
-/// Multiplies damage dealt and healing done.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Power(pub f32);
-
 /// The character has no health left and can no longer act or be hit.
 #[derive(Component, Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct Dead;
@@ -42,10 +36,6 @@ pub struct Dead;
 /// The character ignores hostile effects, like the dragon seen from outside its arena.
 #[derive(Component, Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct Shielded;
-
-pub fn damage_amount(base: f32, power: f32, caster: &Statuses, target: &Statuses) -> f32 {
-    base * power * caster.dealt_multiplier() * target.taken_multiplier()
-}
 
 /// Sent once when a character runs out of health.
 #[derive(Message, Clone, Copy, Debug)]

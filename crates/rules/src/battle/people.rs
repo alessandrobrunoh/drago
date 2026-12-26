@@ -9,10 +9,13 @@ use crate::{
         player::{Order, Queue, Respawning},
     },
     combat::{
-        cast::{ActiveSpell, Casting, Cooldowns},
+        attack::AutoAttack,
+        cast::{ActiveSpell, Casting, Channeling, Cooldowns, Standing},
+        crowd::Assailants,
         damage::{Dead, Health, Shielded},
         fight::{Fight, InCombat},
         mana::Mana,
+        shove::Shove,
         status::Statuses,
     },
     config::TEAM_SIZE,
@@ -118,8 +121,13 @@ fn halt(world: &mut World, player: Entity) {
     }
     world
         .entity_mut(player)
-        .remove::<(Casting, AtChest, Calling)>()
-        .insert((Mover::default(), Order::None, Queue::default()));
+        .remove::<(Casting, Channeling, Standing, Shove, AtChest, Calling)>()
+        .insert((
+            Mover::default(),
+            Order::None,
+            Queue::default(),
+            AutoAttack::default(),
+        ));
 }
 
 /// Moves a player and makes them as good as new, without anything pending.
@@ -132,10 +140,13 @@ fn renew(world: &mut World, player: Entity, to: Vec2) {
             Wounds::default(),
             Position(to),
             Fight::default(),
-            Mana::default(),
+            Assailants::default(),
         ));
     if let Some(mut health) = player.get_mut::<Health>() {
         health.current = health.max;
+    }
+    if let Some(mut mana) = player.get_mut::<Mana>() {
+        mana.current = mana.max;
     }
     if let Some(mut statuses) = player.get_mut::<Statuses>() {
         statuses.clear();

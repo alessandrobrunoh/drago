@@ -4,18 +4,51 @@
 //! writes the lists (`SpellId`, `ItemId` and so on) that name them.
 //!
 //! Every field goes in the definition of its family as it is written, with
-//! three exceptions: `key` is only for the lists, `spells` holds names of
-//! structs, and `steps` does not need a `&`.
+//! these exceptions:
+//!
+//! * `key` is only for the lists;
+//! * `spells` holds names of structs, or groups of them;
+//! * lists do not need a `&`, and optional values do not need a `Some`;
+//! * the values of a character, such as `health`, are collected in `stats`;
+//! * `like` takes from another item everything that is not written.
 
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;
 use quote::{format_ident, quote};
 use syn::{
-    Error, Expr, ItemStruct, Lit, MetaNameValue, Result, Token, parse_macro_input,
+    Error, Expr, ExprArray, ItemStruct, Lit, MetaNameValue, Result, Token, parse_macro_input,
     punctuated::Punctuated, spanned::Spanned,
 };
 
 type Fields = Punctuated<MetaNameValue, Token![,]>;
+
+/// Fields of `Stats`.
+const STATS: &[&str] = &[
+    "health",
+    "health_regen",
+    "mana",
+    "mana_regen",
+    "damage",
+    "healing",
+    "physical_defence",
+    "magic_defence",
+    "speed",
+    "attack_speed",
+];
+
+/// Fields that hold a list.
+const LISTS: &[&str] = &["steps", "on_apply", "tick", "immune_to"];
+
+/// Fields that can be missing, and are written without `Some`.
+const OPTIONS: &[&str] = &[
+    "school",
+    "walk",
+    "motion",
+    "note",
+    "attack",
+    "tier",
+    "arrow_burst",
+];
 
 struct Family {
     /// Type of the definition.
@@ -23,6 +56,8 @@ struct Family {
     /// Constant with the values of the fields that are not written.
     base: &'static str,
     required: &'static [&'static str],
+    /// Whether it has the values of a character.
+    has_stats: bool,
 }
 
 /// Something to hold or wear: see `ItemDef`.
@@ -32,6 +67,7 @@ pub fn item(fields: TokenStream, body: TokenStream) -> TokenStream {
         def: "ItemDef",
         base: "PLAIN",
         required: &["name", "slot", "spells"],
+        has_stats: true,
     };
     entry(&family, fields, body)
 }
@@ -44,12 +80,14 @@ pub fn spell(fields: TokenStream, body: TokenStream) -> TokenStream {
         base: "PLAIN",
         required: &[
             "name",
+            "mana",
             "cooldown",
             "cast_time",
             "targeting",
             "look",
             "steps",
         ],
+        has_stats: false,
     };
     entry(&family, fields, body)
 }
@@ -63,22 +101,24 @@ pub fn buff(fields: TokenStream, body: TokenStream) -> TokenStream {
         def: "StatusDef",
         base: "BUFF",
         required: STATUS,
+        has_stats: false,
     };
     entry(&family, fields, body)
 }
 
-/// A status that harms who has it, and that can be cleansed: see `StatusDef`.
+/// A status that harms who has it: see `StatusDef`.
 #[proc_macro_attribute]
 pub fn debuff(fields: TokenStream, body: TokenStream) -> TokenStream {
     let family = Family {
         def: "StatusDef",
         base: "DEBUFF",
         required: STATUS,
+        has_stats: false,
     };
     entry(&family, fields, body)
 }
 
-const ACTOR: &[&str] = &["name", "health", "power", "speed"];
+const ACTOR: &[&str] = &["name", "health", "mana", "damage", "speed"];
 
 /// A character controlled by a person: see `ActorDef`.
 #[proc_macro_attribute]
@@ -87,6 +127,7 @@ pub fn player(fields: TokenStream, body: TokenStream) -> TokenStream {
         def: "ActorDef",
         base: "PLAYER",
         required: ACTOR,
+        has_stats: true,
     };
     entry(&family, fields, body)
 }
@@ -98,6 +139,7 @@ pub fn enemy(fields: TokenStream, body: TokenStream) -> TokenStream {
         def: "ActorDef",
         base: "ENEMY",
         required: ACTOR,
+        has_stats: true,
     };
     entry(&family, fields, body)
 }
@@ -113,21 +155,46 @@ fn entry(family: &Family, fields: TokenStream, body: TokenStream) -> TokenStream
 fn expand(family: &Family, fields: &Fields, body: &ItemStruct) -> Result<Tokens> {
     let name = &body.ident;
     check_key(fields, body)?;
-    for required in family.required {
+    let model = find(fields, "like");
+    // Whoever copies another entry finds there what is missing.
+    let required = family.required.iter().filter(|_| model.is_none());
+    for required in required {
         if find(fields, required).is_none() {
             return Err(Error::new_spanned(name, format!("missing `{required}`")));
         }
     }
     let def = format_ident!("{}", family.def);
-    let base = format_ident!("{}", family.base);
+    let base = match model {
+        Some(model) => quote!((*<#model as crate::Entry>::DEF)),
+        None => {
+            let base = format_ident!("{}", family.base);
+            quote!(crate::definition::#def::#base)
+        }
+    };
+
+    let is_stat = |field: &MetaNameValue| {
+        family.has_stats && STATS.iter().any(|stat| field.path.is_ident(stat))
+    };
     let values = fields
         .iter()
-        .filter(|field| !field.path.is_ident("key"))
+        .filter(|field| !field.path.is_ident("key") && !is_stat(field))
         .map(|field| {
             let (path, value) = (&field.path, value(field, fields)?);
             Ok(quote!(#path: #value))
         })
         .collect::<Result<Vec<_>>>()?;
+    let stats = family.has_stats.then(|| {
+        let stats = fields.iter().filter(|field| is_stat(field)).map(|field| {
+            let (path, value) = (&field.path, &field.value);
+            quote!(#path: #value)
+        });
+        quote! {
+            stats: crate::definition::Stats {
+                #(#stats,)*
+                ..#base.stats
+            },
+        }
+    });
     Ok(quote! {
         #body
 
@@ -140,7 +207,8 @@ fn expand(family: &Family, fields: &Fields, body: &ItemStruct) -> Result<Tokens>
                 #[allow(clippy::needless_update)]
                 const DEF: crate::definition::#def = crate::definition::#def {
                     #(#values,)*
-                    ..crate::definition::#def::#base
+                    #stats
+                    ..#base
                 };
                 DEF.check();
                 &DEF
@@ -160,10 +228,10 @@ fn check_key(fields: &Fields, body: &ItemStruct) -> Result<()> {
         return Err(Error::new_spanned(&body.ident, "missing `key`"));
     };
     let is_simple = |text: &str| {
-        !text.is_empty()
-            && text
-                .chars()
-                .all(|letter| letter.is_ascii_lowercase() || letter == '_')
+        text.starts_with(|letter: char| letter.is_ascii_lowercase())
+            && text.chars().all(|letter| {
+                letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == '_'
+            })
     };
     match value {
         Expr::Lit(literal) if matches!(&literal.lit, Lit::Str(text) if is_simple(&text.value())) => {
@@ -171,15 +239,22 @@ fn check_key(fields: &Fields, body: &ItemStruct) -> Result<()> {
         }
         _ => Err(Error::new(
             value.span(),
-            "the key is a text of lowercase letters and `_`",
+            "the key is a text of lowercase letters, digits and `_` that starts with a letter",
         )),
     }
 }
 
 fn value(field: &MetaNameValue, fields: &Fields) -> Result<Tokens> {
     let value = &field.value;
-    if field.path.is_ident("steps") {
+    let is_one_of = |names: &[&str]| names.iter().any(|name| field.path.is_ident(name));
+    if is_one_of(LISTS) {
         return Ok(quote!(&#value));
+    }
+    if is_one_of(OPTIONS) {
+        return Ok(quote!(Some(#value)));
+    }
+    if field.path.is_ident("like") {
+        return Ok(quote!(Some(crate::ItemId::#value)));
     }
     if !field.path.is_ident("spells") {
         return Ok(quote!(#value));
@@ -187,11 +262,31 @@ fn value(field: &MetaNameValue, fields: &Fields) -> Result<Tokens> {
     let Expr::Array(list) = value else {
         return Err(Error::new_spanned(value, "expected a list of spells"));
     };
-    let spells = list.elems.iter();
-    let spells = quote!(&[#(crate::SpellId::#spells),*]);
-    // Only items have a slot, which decides how many spells they give.
-    Ok(match find(fields, "slot") {
-        Some(slot) => quote!(crate::definition::ItemSpells::new(#slot, #spells)),
-        None => spells,
+    // Only items have a slot, and the player chooses inside each group. Whoever
+    // copies another item may not write the slot.
+    if find(fields, "slot").is_none() && find(fields, "like").is_none() {
+        return Ok(names(list));
+    }
+    let groups: Option<Vec<_>> = list
+        .elems
+        .iter()
+        .map(|group| match group {
+            Expr::Array(group) => Some(names(group)),
+            _ => None,
+        })
+        .collect();
+    Ok(match groups {
+        Some(groups) => quote!(&[#(#groups),*]),
+        // Names without groups are one group.
+        None => {
+            let group = names(list);
+            quote!(&[#group])
+        }
     })
+}
+
+/// Names of structs as entries of `SpellId`.
+fn names(list: &ExprArray) -> Tokens {
+    let spells = list.elems.iter();
+    quote!(&[#(crate::SpellId::#spells),*])
 }

@@ -3,7 +3,7 @@
 use bevy::{asset::RenderAssetUsages, image::ImageLoaderSettings, prelude::*, sprite::Anchor};
 
 use super::frames;
-pub use super::frames::{item_icon, spell_icon};
+pub use super::frames::{item_icon, spell_icon, status_icon};
 use crate::items::catalog::{ItemId, Slot};
 
 /// A picture inside one of the images. The anchor is the pixel, counted from

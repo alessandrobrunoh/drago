@@ -15,16 +15,19 @@ use std::time::Duration;
 
 use crate::{
     actors::{
-        ActorKind, Facing, Faction, Player, Position, Speed,
+        ActorKind, Facing, Faction, Player, Position,
         dragon::{Dragon, DragonState},
         player::{Order, PlayerCommand, Respawning},
     },
     battle::{self, Battle, Lobby, Queued, Standings, Team},
     combat::{
-        cast::{self, ActiveSpell, Casting, CombatEvent, Cooldowns},
-        damage::{Dead, Health, Power, Shielded},
+        cast::{self, ActiveSpell, Casting, Channeling, CombatEvent, Cooldowns, Standing},
+        crowd::Focused,
+        damage::{Dead, Health, Shielded},
         fight::{self, InCombat},
         mana::{self, Mana},
+        shove::Shove,
+        stats::Sheet,
         status::{self, Statuses},
     },
     config::STEPS_PER_UPDATE,
@@ -57,11 +60,11 @@ pub struct Online;
 #[component(immutable)]
 pub struct Controller(pub Option<ClientId>);
 
-/// Bag, equipment, cooldowns and orders of a player are nobody else's business,
-/// and neither is the wait for an animal.
+/// Bag, equipment, values, cooldowns and orders of a player are nobody else's
+/// business, and neither is the wait for an animal.
 impl VisibilityFilter for Controller {
     type ClientComponent = AuthorizedClient;
-    type Scope = (Inventory, Cooldowns, Power, Speed, Order, Calling, Near);
+    type Scope = (Inventory, Sheet, Cooldowns, Order, Calling, Near);
 
     fn is_visible(&self, client: Entity, _: Option<&Self::ClientComponent>) -> bool {
         self.0 == Some(ClientId::Client(client))
@@ -127,6 +130,10 @@ impl Plugin for NetPlugin {
             .replicate::<Mana>()
             .replicate::<Statuses>()
             .replicate::<Casting>()
+            .replicate::<Channeling>()
+            .replicate::<Standing>()
+            .replicate::<Shove>()
+            .replicate::<Focused>()
             .replicate::<Dead>()
             .replicate::<Shielded>()
             .replicate::<Respawning>()
@@ -135,8 +142,7 @@ impl Plugin for NetPlugin {
             .replicate::<Inventory>()
             .replicate::<Order>()
             .replicate_filtered::<Cooldowns, With<Player>>()
-            .replicate_filtered::<Power, With<Player>>()
-            .replicate_filtered::<Speed, With<Player>>()
+            .replicate_filtered::<Sheet, With<Player>>()
             .replicate::<InCombat>()
             .replicate::<Riding>()
             .replicate::<Calling>()
@@ -188,7 +194,7 @@ impl Plugin for NetPlugin {
                     hear_arena,
                     social::hear_people,
                     battle::hear_battle,
-                    status::tick_statuses,
+                    status::follow_statuses,
                     cast::tick_cooldowns,
                     mana::recover_mana,
                     fight::follow_fights,
@@ -258,13 +264,23 @@ fn tell_events(
         // see everything the event talks about.
         let (first, second) = match *event {
             CombatEvent::Step { caster, at, .. } => (Some(chunk_of(at)), chunk_of_unit(caster)),
-            CombatEvent::Damaged { source, target, .. } => {
-                (chunk_of_unit(target), chunk_of_unit(source))
-            }
+            CombatEvent::Burst { caster, at, .. } => (Some(chunk_of(at)), chunk_of_unit(caster)),
+            CombatEvent::Attacked { source, target }
+            | CombatEvent::Damaged {
+                source: Some(source),
+                target,
+                ..
+            } => (chunk_of_unit(target), chunk_of_unit(source)),
             CombatEvent::Released { caster: unit, .. }
+            | CombatEvent::Interrupted { caster: unit, .. }
+            | CombatEvent::Damaged { target: unit, .. }
+            | CombatEvent::Absorbed { target: unit, .. }
             | CombatEvent::Healed { target: unit, .. }
+            | CombatEvent::Restored { target: unit, .. }
+            | CombatEvent::Shoved { target: unit }
             | CombatEvent::StatusApplied { target: unit, .. }
-            | CombatEvent::Cleansed { target: unit } => {
+            | CombatEvent::Cleansed { target: unit }
+            | CombatEvent::Purged { target: unit } => {
                 let chunk = chunk_of_unit(unit);
                 (chunk, chunk)
             }

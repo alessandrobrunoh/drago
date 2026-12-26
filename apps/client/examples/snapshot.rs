@@ -32,12 +32,13 @@ use drago_client::{
     },
     battle::{Battle, Lobby, Phase, Queued, Score, Seat, Standing, Standings, Team, towers::Tower},
     combat::{
-        cast::{Aim, CastRequest, Cooldowns},
+        cast::{Aim, CastRequest, Casting, Channeling, Cooldowns},
         damage::{Health, Shielded},
+        definition::Dose,
         fight::InCombat,
         mana::Mana,
-        spells::SpellId,
-        status::Statuses,
+        spells::{SpellId, StatusId},
+        status::{Giver, Statuses},
     },
     config::{MAP_SEED, WORLD_SIZE},
     input::{Aiming, Pointer},
@@ -52,7 +53,7 @@ use drago_client::{
     selection::Selection,
     social::{ChatLine, Companion, Companions, Invitation, Party, Roster, Voice},
     state::AppState,
-    ui::{inventory::InventoryWindow, settings::SettingsWindow},
+    ui::{inventory::InventoryWindow, settings::SettingsWindow, stats::StatsWindow},
     world::{
         generate::generate,
         grid::{Map, Prop, Tile, tile_center, tile_of},
@@ -162,8 +163,42 @@ const SCENES: &[Scene] = &[
     },
     Scene {
         name: "whirlwind",
-        prepare: |world| cast(world, SpellId::Whirlwind, Vec2::ZERO),
+        prepare: |world| cast(world, SpellId::Whirlwind, Vec2::new(-1.0, 0.3)),
         wait: 0.95,
+    },
+    Scene {
+        name: "fire",
+        prepare: |world| {
+            equip(world, ItemId::FireStaff);
+            go_to_camp(world, ActorKind::Goblin, 5.0);
+            cast(world, SpellId::FireWall, Vec2::new(4.0, 0.0));
+        },
+        wait: 1.2,
+    },
+    Scene {
+        name: "fire_tongue",
+        prepare: |world| cast(world, SpellId::FireTongue, Vec2::new(4.0, 0.0)),
+        wait: 0.8,
+    },
+    Scene {
+        name: "earthquake",
+        prepare: |world| {
+            equip(world, ItemId::Mace);
+            cast(world, SpellId::Earthquake, Vec2::ZERO);
+        },
+        wait: 1.6,
+    },
+    Scene {
+        name: "statuses",
+        prepare: |world| {
+            select_nearest(world);
+            let me = player(world);
+            let other = world.resource::<Selection>().0;
+            for who in [Some(me), other].into_iter().flatten() {
+                give_all(world, who);
+            }
+        },
+        wait: 0.4,
     },
     Scene {
         name: "forest",
@@ -254,8 +289,22 @@ const SCENES: &[Scene] = &[
         wait: 0.5,
     },
     Scene {
+        name: "weapon_card",
+        prepare: |world| {
+            equip(world, ItemId::Bow3);
+            world.resource_mut::<InventoryWindow>().selected = Some(Place::Equipped(Slot::Weapon));
+        },
+        wait: 0.5,
+    },
+    Scene {
+        name: "stats",
+        prepare: |world| world.resource_mut::<StatsWindow>().is_open = true,
+        wait: 0.5,
+    },
+    Scene {
         name: "dragon",
         prepare: |world| {
+            world.resource_mut::<StatsWindow>().is_open = false;
             world.resource_mut::<InventoryWindow>().is_open = false;
             equip(world, ItemId::DragonSpear);
             let center = world.resource::<Map>().arena.center;
@@ -916,11 +965,10 @@ fn cast(world: &mut World, spell: SpellId, toward: Vec2) {
     let caster = player(world);
     let point = player_position(world) + toward;
     world.get_mut::<Cooldowns>(caster).unwrap().clear();
+    world.entity_mut(caster).remove::<(Casting, Channeling)>();
     // Enough for any spell, and not full to show the bar.
-    world.entity_mut(caster).insert(Mana {
-        current: 140.0,
-        ..default()
-    });
+    let mut mana = world.get_mut::<Mana>(caster).unwrap();
+    mana.current = mana.max * 0.7;
     // A stun would refuse the spell.
     world.get_mut::<Statuses>(caster).unwrap().clear();
     world.write_message(CastRequest {
@@ -928,6 +976,20 @@ fn cast(world: &mut World, spell: SpellId, toward: Vec2) {
         spell,
         aim: Aim { point, unit: None },
     });
+}
+
+/// Every status at once, to look at their icons.
+fn give_all(world: &mut World, who: Entity) {
+    let mut statuses = world.get_mut::<Statuses>(who).unwrap();
+    for id in StatusId::ALL {
+        let giver = Giver {
+            author: who,
+            cast: 0,
+            damage: 1.0,
+            healing: 1.0,
+        };
+        statuses.apply(Dose::new(id.def()), giver);
+    }
 }
 
 fn dragon_casts(world: &mut World, spell: SpellId) {
@@ -939,9 +1001,7 @@ fn dragon_casts(world: &mut World, spell: SpellId) {
         .query_filtered::<Entity, With<Dragon>>()
         .single(world)
         .expect("the dragon exists");
-    world
-        .entity_mut(caster)
-        .remove::<drago_client::combat::cast::Casting>();
+    world.entity_mut(caster).remove::<(Casting, Channeling)>();
     // The others wait, or one of them would cover the spell in the picture.
     let mut cooldowns = world.get_mut::<Cooldowns>(caster).unwrap();
     cooldowns.clear();

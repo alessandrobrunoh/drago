@@ -138,12 +138,12 @@ fn run(
     mut commands: Commands,
     mut bench: ResMut<Bench>,
     map: Res<Map>,
-    player: Single<(Entity, &mut Health, &mut Cooldowns), With<Player>>,
+    player: Single<(Entity, &mut Health, &mut Mana, &mut Cooldowns), With<Player>>,
     minions: Query<&Position, (With<Minion>, Without<Player>)>,
     mut requests: MessageWriter<CastRequest>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    let (entity, mut health, mut cooldowns) = player.into_inner();
+    let (entity, mut health, mut mana, mut cooldowns) = player.into_inner();
     health.current = health.max;
     let index = bench.frame / STOP;
     bench.frame += 1;
@@ -171,7 +171,7 @@ fn run(
     };
     if cooldowns.is_ready(SpellId::HolyCircle) {
         cooldowns.clear();
-        commands.entity(entity).insert(Mana::default());
+        mana.current = mana.max;
         requests.write(CastRequest {
             caster: entity,
             spell: SpellId::HolyCircle,

@@ -12,11 +12,12 @@ use crate::{
     actors::{ActorKind, Allegiance, Stance, player::PlayerCommand, side_of},
     battle::Team,
     combat::{
-        cast::{Aim, Casting, Cooldowns},
+        cast::{self, Aim, Casting, Channeling, Cooldowns, Refusal},
         damage::{Dead, Shielded},
         definition::{Side, Targeting},
         fight::InCombat,
         mana::Mana,
+        shove::Shove,
         spells::SpellId,
         status::Statuses,
     },
@@ -38,6 +39,7 @@ use crate::{
 
 /// Seconds between two orders while the right button is held down.
 const REPEAT: f32 = 0.05;
+const DOUBLE_CLICK: f64 = 0.3;
 /// Pixels around a character that still count as pointing at it.
 const TOLERANCE: f32 = 5.0;
 /// Pixels within which an aimed spell finds a target on its own.
@@ -66,6 +68,8 @@ pub struct Pointer {
     pub is_on_interface: bool,
     /// Enemy right under the mouse.
     pub enemy: Option<Entity>,
+    /// Space has no distance limit or aim assistance setting.
+    nearest_enemy: Option<Entity>,
     /// Whoever is right under the mouse, friend or enemy, but not oneself.
     pub character: Option<Entity>,
     /// Characters that a spell cast now would take.
@@ -151,21 +155,26 @@ struct Targets<'w, 's> {
 
 impl Targets<'_, '_> {
     /// Character of the wanted side nearest to the mouse, with its distance.
-    fn nearest(&self, mouse: Vec2, side: Side) -> Option<(Entity, f32)> {
+    fn nearest(&self, mouse: Vec2, view: Rect, side: Side) -> Option<(Entity, f32)> {
         let me = self.player.single().ok()?;
-        self.nearest_of(mouse, |other| side_of(me.into(), other) == side)
+        self.nearest_of(mouse, view, |other| side_of(me.into(), other) == side)
     }
 
-    fn nearest_other(&self, mouse: Vec2) -> Option<(Entity, f32)> {
+    fn nearest_other(&self, mouse: Vec2, view: Rect) -> Option<(Entity, f32)> {
         let me = Stance::from(self.player.single().ok()?);
-        self.nearest_of(mouse, |other| other.entity() != me.entity())
+        self.nearest_of(mouse, view, |other| other.entity() != me.entity())
     }
 
-    fn nearest_of(&self, mouse: Vec2, is_wanted: impl Fn(Stance) -> bool) -> Option<(Entity, f32)> {
+    fn nearest_of(
+        &self,
+        mouse: Vec2,
+        view: Rect,
+        is_wanted: impl Fn(Stance) -> bool,
+    ) -> Option<(Entity, f32)> {
         self.characters
             .iter()
             .filter(|(other, ..)| is_wanted((*other).into()))
-            .map(|((entity, ..), kind, drawn, is_riding)| {
+            .filter_map(|((entity, ..), kind, drawn, is_riding)| {
                 let half = match kind {
                     ActorKind::Dragon => 39.0,
                     _ if is_riding => 16.0,
@@ -176,7 +185,8 @@ impl Targets<'_, '_> {
                     feet - Vec2::new(half, 3.0),
                     feet + Vec2::new(half, height(*kind, is_riding)),
                 );
-                (entity, mouse.distance(mouse.clamp(body.min, body.max)))
+                (!view.intersect(body).is_empty())
+                    .then(|| (entity, mouse.distance(mouse.clamp(body.min, body.max))))
             })
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
@@ -203,13 +213,16 @@ fn read_pointer(
 ) {
     *pointer = Pointer::default();
     let (camera, transform) = *camera;
-    let Some(mouse) = window.cursor_position().and_then(|cursor| {
-        camera
-            .viewport_to_world_2d(&GlobalTransform::from(*transform), cursor)
-            .ok()
-    }) else {
+    let transform = GlobalTransform::from(*transform);
+    let world = |point| camera.viewport_to_world_2d(&transform, point).ok();
+    let Some(mouse) = window.cursor_position().and_then(world) else {
         return;
     };
+    // The dragon exists even when its arena is far off screen.
+    let (Some(a), Some(b)) = (world(Vec2::ZERO), world(window.size())) else {
+        return;
+    };
+    let view = Rect::from_corners(a, b);
     let map = &targets.map;
     pointer.ground = Some(map.to_ground(mouse));
 
@@ -223,10 +236,11 @@ fn read_pointer(
     } else {
         TOLERANCE
     };
-    let enemy = targets.nearest(mouse, Side::Hostile);
+    let enemy = targets.nearest(mouse, view, Side::Hostile);
+    pointer.nearest_enemy = enemy.map(|(entity, _)| entity);
     pointer.hostile = within(enemy, reach);
     // Healing without pointing at anybody is for oneself.
-    pointer.allied = within(targets.nearest(mouse, Side::Allied), TOLERANCE)
+    pointer.allied = within(targets.nearest(mouse, view, Side::Allied), TOLERANCE)
         .or_else(|| targets.player.single().ok().map(|me| me.0));
 
     pointer.is_on_interface = hovered
@@ -237,7 +251,7 @@ fn read_pointer(
         return;
     }
     pointer.enemy = within(enemy, TOLERANCE);
-    pointer.character = within(targets.nearest_other(mouse), TOLERANCE);
+    pointer.character = within(targets.nearest_other(mouse, view), TOLERANCE);
     pointer.item = targets.item(mouse);
     let chest: &Frame = &frames::CHEST[0][0];
     pointer.is_on_chest = chest
@@ -253,6 +267,8 @@ type SpellOwner<'w, 's> = Single<
         &'static Inventory,
         &'static Cooldowns,
         &'static Mana,
+        &'static Statuses,
+        Option<&'static Shove>,
         Has<Dead>,
         Has<Shielded>,
         Has<Team>,
@@ -266,11 +282,23 @@ fn use_spells(
     settings: Res<Settings>,
     player: SpellOwner,
     pointer: Res<Pointer>,
+    targets: Targets,
+    mut selection: ResMut<Selection>,
     mut aiming: ResMut<Aiming>,
     mut commands: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
 ) {
-    let (inventory, cooldowns, mana, is_dead, is_shielded, is_in_battle, is_riding) = *player;
+    let (
+        inventory,
+        cooldowns,
+        mana,
+        statuses,
+        shove,
+        is_dead,
+        is_shielded,
+        is_in_battle,
+        is_riding,
+    ) = *player;
     if is_dead || keys.just_pressed(KeyCode::Escape) {
         aiming.0 = None;
         return;
@@ -278,6 +306,23 @@ fn use_spells(
     if keys.just_pressed(KeyCode::KeyS) {
         aiming.0 = None;
         commands.write(PlayerCommand::Stop);
+    } else if keys.just_pressed(KeyCode::Space) {
+        let selected = selection.0.filter(|&unit| {
+            let Ok((other, ..)) = targets.characters.get(unit) else {
+                return false;
+            };
+            targets
+                .player
+                .single()
+                .is_ok_and(|me| side_of(me.into(), other.into()) == Side::Hostile)
+        });
+        if let Some(enemy) = selected.or(pointer.nearest_enemy) {
+            aiming.0 = None;
+            selection.0 = Some(enemy);
+            commands.write(PlayerCommand::Attack(enemy));
+        } else {
+            notices.write(Notice("Nessun nemico da attaccare"));
+        }
     }
     for (code, key) in KEYS {
         let spell = inventory.spell(key, is_riding);
@@ -292,12 +337,15 @@ fn use_spells(
             };
             let starts_now =
                 settings.cast_mode == CastMode::Click || spell.def().targeting == Targeting::Caster;
+            let mut ready = cast::check(spell, cooldowns, Some(mana), statuses, shove);
+            if ready == Err(Refusal::Cooldown) && cooldowns.remaining(spell) <= CAST_BUFFER {
+                // Ignore only the cooldown, not the mana check that follows it.
+                ready = cast::check(spell, &Cooldowns::default(), Some(mana), statuses, shove);
+            }
             if is_shielded && is_in_battle {
                 notices.write(Notice("Esci dalla base per lanciare le spell"));
-            } else if cooldowns.remaining(spell) > CAST_BUFFER {
-                notices.write(Notice("Spell in ricarica"));
-            } else if !mana.affords(spell) {
-                notices.write(Notice("Mana insufficiente"));
+            } else if let Err(reason) = ready {
+                notices.write(Notice(reason.text()));
             } else if starts_now {
                 aiming.0 = None;
                 cast(spell, &pointer, &mut commands, &mut notices);
@@ -334,6 +382,7 @@ type MountOwner<'w, 's> = Single<
         Has<Calling>,
         Has<InCombat>,
         Has<Casting>,
+        Has<Channeling>,
     ),
     (With<LocalPlayer>, Without<Dead>),
 >;
@@ -349,7 +398,8 @@ fn use_mount(
     if !keys.just_pressed(KeyCode::KeyA) {
         return;
     }
-    let (inventory, statuses, is_riding, is_calling, is_fighting, is_casting) = *player;
+    let (inventory, statuses, is_riding, is_calling, is_fighting, is_casting, is_channeling) =
+        *player;
     if !is_riding && !is_calling {
         let problem = if inventory.mount().is_none() {
             Some("Nessuna cavalcatura equipaggiata")
@@ -357,7 +407,7 @@ fn use_mount(
             Some("Non puoi salire in combattimento")
         } else if statuses.is_stunned() {
             Some("Sei stordito")
-        } else if is_casting {
+        } else if is_casting || is_channeling {
             Some("Stai lanciando una spell")
         } else {
             None
@@ -408,12 +458,15 @@ fn use_wheel(
 #[derive(Default)]
 struct Held {
     since: f32,
+    first_click: Option<(Entity, f64)>,
     /// The button went down to walk, not to cancel a spell or on something.
     is_walking: bool,
 }
 
 fn use_mouse(
     time: Res<Time>,
+    real: Res<Time<Real>>,
+    settings: Res<Settings>,
     buttons: Res<ButtonInput<MouseButton>>,
     pointer: Res<Pointer>,
     chest: Res<Chest>,
@@ -438,6 +491,11 @@ fn use_mouse(
     let is_blocked = pointer.is_on_interface;
     let left = buttons.just_pressed(MouseButton::Left) && !is_blocked;
     let right = buttons.just_pressed(MouseButton::Right) && !is_blocked;
+    let previous = if buttons.just_pressed(MouseButton::Left) || right {
+        held.first_click.take()
+    } else {
+        None
+    };
 
     if let Some(spell) = aiming.0 {
         if right {
@@ -464,6 +522,20 @@ fn use_mouse(
         } else if left {
             // On the empty ground nobody is selected any more.
             selection.0 = pointer.character;
+            if let Some(enemy) = pointer
+                .enemy
+                .filter(|unit| Some(*unit) == pointer.character)
+            {
+                let now = real.elapsed_secs_f64();
+                let double =
+                    previous.is_some_and(|(first, at)| first == enemy && now - at <= DOUBLE_CLICK);
+                if settings.attacks_on_first_click || double {
+                    held.is_walking = false;
+                    commands.write(PlayerCommand::Attack(enemy));
+                } else {
+                    held.first_click = Some((enemy, now));
+                }
+            }
         } else if let Some(enemy) = pointer.enemy {
             selection.0 = Some(enemy);
             commands.write(PlayerCommand::Attack(enemy));

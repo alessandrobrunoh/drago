@@ -16,7 +16,12 @@ use serde::{Deserialize, Serialize};
 
 use super::{Actor, ActorKind};
 use crate::{
-    combat::{cast::Aim, damage::Health, fight::Fight, mana::Mana, spells::SpellId},
+    combat::{
+        attack::Arms,
+        cast::Aim,
+        crowd::{Assailants, Focused},
+        spells::SpellId,
+    },
     config::MAP_SIZE,
     items::inventory::{Held, Inventory, Place},
     mounts::Wounds,
@@ -45,7 +50,7 @@ pub enum PlayerCommand {
         #[entities]
         aim: Aim,
     },
-    /// Chases an enemy and repeats the primary spell of the weapon.
+    /// Chases an enemy and strikes it with the weapon until it falls.
     Attack(#[entities] Entity),
     /// Drops whatever the character is doing, spells included.
     Stop,
@@ -56,9 +61,10 @@ pub enum PlayerCommand {
         from: Place,
         to: Place,
     },
+    /// Chooses one of the spells of an item, in place of the other of its group.
     ChooseSpell {
         place: Place,
-        choice: usize,
+        spell: SpellId,
     },
     /// Gets off the animal, or calls it, or stops calling it: see
     /// [`crate::mounts`].
@@ -123,24 +129,22 @@ pub struct NewPlayer {
 
 impl NewPlayer {
     pub fn into_bundle(self) -> impl Bundle {
-        let mut actor = Actor::new(ActorKind::Player, self.position);
         let stats = self.inventory.stats(false);
-        actor.health = Health::full(stats.health);
-        actor.power.0 = stats.power;
-        actor.speed.0 = stats.speed;
+        let mut actor = Actor::new(ActorKind::Player, self.position)
+            .wearing(stats, Arms(self.inventory.attack(false)));
         if let Some(health) = self.health {
             actor.health.current = health.clamp(1.0, stats.health);
         }
         (
             actor,
-            Mana::default(),
             self.player,
             self.controller,
             Held(self.inventory.weapon()),
             self.inventory,
             Order::None,
             Queue::default(),
-            Fight::default(),
+            Assailants::default(),
+            Focused::default(),
             Wounds::default(),
             DespawnOnExit(AppState::Playing),
         )

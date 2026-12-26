@@ -6,9 +6,12 @@ use super::{Order, Player, Queue};
 use crate::{
     actors::{Mover, Position},
     combat::{
-        cast::{Aim, CastRequest, Casting, Cooldowns},
+        cast::{Aim, CastRequest, Casting, Channeling, Cooldowns, Refusal, check, pace},
+        control::Freedom,
         damage::Dead,
         definition::Targeting,
+        mana::Mana,
+        shove::Shove,
         spells::SpellId,
         status::Statuses,
     },
@@ -32,7 +35,10 @@ type Waiting<'w, 's> = Query<
         &'static Inventory,
         &'static Cooldowns,
         &'static Statuses,
-        Has<Casting>,
+        &'static Mana,
+        Option<&'static Shove>,
+        Option<&'static Casting>,
+        Option<&'static Channeling>,
         Has<Riding>,
         Has<Calling>,
     ),
@@ -55,26 +61,36 @@ pub(crate) fn run_queues(
         inventory,
         cooldowns,
         statuses,
-        is_casting,
+        mana,
+        shove,
+        casting,
+        channel,
         is_riding,
         is_calling,
     ) in &mut players
     {
+        if !Freedom::of(statuses, shove).walk {
+            queue.walk = None;
+        }
         if let Some((spell, aim, left)) = queue.cast {
-            let is_free = !is_casting || spell.def().is_instant();
+            let busy = casting.is_some() || channel.is_some();
+            let ready = check(spell, cooldowns, Some(mana), statuses, shove);
             // The weapon can change while its spell waits, or give way to an animal.
-            if !inventory.knows(spell, is_riding) {
+            let is_known = inventory.knows(spell, is_riding);
+            if !is_known || !matches!(ready, Ok(()) | Err(Refusal::Cooldown)) {
                 queue.cast = None;
-            } else if is_free && cooldowns.is_ready(spell) && !statuses.is_stunned() {
+            } else if ready.is_ok() && (!busy || spell.def().is_effortless()) {
                 queue.cast = None;
                 start(entity, spell, aim, &mut order, &mut requests);
-            } else if !is_casting {
+            } else if !busy {
                 let left = left - time.delta_secs();
                 queue.cast = (left > 0.0).then_some((spell, aim, left));
             }
         }
-        let is_still = is_casting || is_calling;
-        if !is_still && let Some(target) = queue.walk.take() {
+        if !is_calling
+            && pace(casting, channel, None) > 0.0
+            && let Some(target) = queue.walk.take()
+        {
             mover.go_to(&map, position.0, target);
         }
     }
@@ -104,7 +120,7 @@ pub(super) fn start(
     }
     // Attacks go on after the spell; any other errand is dropped, unless the
     // spell does not even slow the character down.
-    if enemy.is_none() && !spell.def().is_instant() {
+    if enemy.is_none() && !spell.def().is_effortless() {
         order.set_if_neq(Order::None);
     }
     requests.write(CastRequest { caster, spell, aim });

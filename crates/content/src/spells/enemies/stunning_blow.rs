@@ -6,6 +6,7 @@ use drago_macros::spell;
     cooldown = 10.0,
     cast_time = NORMAL,
     mana = 15.0,
+    school = Physical,
     targeting = Unit(Hostile),
     range = 2.5,
     look = Slash,
