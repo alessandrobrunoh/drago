@@ -3,5 +3,6 @@
 pub mod archer;
 pub mod dragon;
 pub mod goblin;
+pub mod masquerade;
 pub mod player;
 pub mod shaman;
