@@ -2,7 +2,7 @@
 
 Dalla radice del progetto eseguire `cargo run --manifest-path tools/atlas/Cargo.toml`.
 Il codice disegna i fotogrammi, salva la tavolozza in `art/palette.png`, compone
-i cinque fogli in `apps/client/assets/atlas` e scrive le coordinate in `crates/client/src/render/frames.rs`.
+i sei fogli in `apps/client/assets/atlas` e scrive le coordinate in `crates/client/src/render/frames.rs`.
 I fogli sono larghi 2048 px. Le dimensioni qui sotto sono quelle delle **celle
 prima del ritaglio**: lo strumento elimina i margini vuoti e corregge il punto
 di ancoraggio, tranne per le icone che restano intere.
@@ -43,7 +43,9 @@ l'indice è `direzione * 49 + fotogramma`, a partire da zero.
 * `CRAFTERS`: 6 fotogrammi di respiro lento, una sola direzione. 0 Bruna, fabbra
   con crocchia scura, fascia rossa, grembiule di cuoio e martello in spalla,
   guarda in basso a sinistra; 1 Oreste, vecchio con barba bianca, berretto e
-  camicia blu, che porge un regalo, guarda in basso a destra.
+  camicia blu, che porge un regalo, guarda in basso a destra; 2 Caronte,
+  scheletro con cappuccio blu e tunica viola, che alza una lanterna azzurra,
+  guarda in basso a sinistra.
 
 | Intervallo | Movimento |
 |---|---|
@@ -84,6 +86,12 @@ Un rombo misura 48×24 px. Uno spostamento di `(x, y)` caselle corrisponde a
   sentieri nello stesso ordine, l'arena, l'isola e il lastricato della città,
   a lastre chiare con fughe poco più scure. `EDGES`: stessi materiali,
   lati −X, +X, −Y, +Y. Ancoraggio in alto a sinistra per entrambi.
+  Dalla striscia 11 di `TILES`, i due pavimenti di ogni dungeon.
+* `DUNGEON_WALLS`: celle 48×84, base (24, 71), quattro varianti. Sedici pezzi di
+  muro per dungeon, uno per ogni modo di unirsi a quelli accanto: sommare 1 in
+  basso a destra, 2 in basso a sinistra, 4 in alto a sinistra, 8 in alto a destra.
+* `DUNGEON_PROPS`: celle e base di `PROPS`, quattro varianti. Nove arredi per
+  dungeon, da `1` a `9` nelle mappe. Gli ultimi due sono piatti, a terra.
 * `PROPS`: celle 96×108, base (48, 93), quattro varianti per quercia, betulla,
   pino, albero secco, masso, cristallo, pilastro, ceppo, cespuglio, felce,
   fiori, erba, funghi, ciottoli, ossa. Chiome a gruppi di foglie ben distinti.
@@ -163,6 +171,16 @@ Il cavaliere è l'avventuriero senza arma, disegnato insieme alla cavalcatura.
 Solo il cucciolo usa le abilità; per cavallo e lupo ripetere il fotogramma 6
 da 22 a 44. `CUB_MOUTH` indica le fauci durante il soffio rispetto al punto
 a terra, come `DRAGON_MOUTH` (ordinata positiva verso l'alto).
+
+## `dungeons.png`
+
+I disegni sono in `tools/atlas/src/dungeons`, un modulo per dungeon, nell'ordine
+di `DungeonId`: drago morto, faro, maschere.
+
+* `PORTALS`: celle 128×128, base (64, 104), otto fotogrammi in ciclo. Per ogni
+  dungeon il portale nel mondo aperto, poi quello per uscire.
+* Un gruppo per ogni boss grande quanto Vharok, con celle, direzioni e
+  fotogrammi di `dragon.png`.
 
 ## Sostituire una striscia
 

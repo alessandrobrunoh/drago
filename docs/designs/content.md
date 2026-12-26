@@ -46,8 +46,10 @@ spell che la scheda non basta a descrivere, sono in
 | `#[item]` | Ciò che si impugna, si indossa o si cavalca | `ItemId` |
 | `#[material]` | Ciò che serve solo per creare. Non si indossa e si somma in mucchi | `ItemId` |
 | `#[tool]` | Un attrezzo, che fa raccogliere più in fretta. Occupa da solo il posto `Tool` | `ItemId` |
-| `#[npc]` | Chi abita in città: nome, mestiere e se crea gratis | `NpcId` |
+| `#[npc]` | Chi abita in città: nome, mestiere, se crea gratis e se porta nei dungeon | `NpcId` |
 | `#[player]`, `#[enemy]` | Un personaggio | `ActorKind` |
+| `#[dungeon]` | Un dungeon: nome, frase del caricamento, mappa, boss e stanza del boss | `DungeonId` |
+| `#[map]` | La mappa di un dungeon, disegnata a lettere: vedi [dungeon.md](dungeon.md) | `MapId` |
 
 ### Tier e ricette
 

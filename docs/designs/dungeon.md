@@ -1,0 +1,158 @@
+# Dungeon istanziati
+
+*   **Author:** Alessandro Bruno
+*   **Status:** In corso
+*   **Date:** 2026-12-26
+
+--------------------------------------------------------------------------------
+
+## Overview
+
+Nel mondo aperto compaiono dei portali, in punti sempre diversi. Dietro ciascuno c'è una
+copia di un dungeon: stanze scritte dall'autore, nemici sempre negli stessi punti, un
+boss e la sua cassa. Due portali dello stesso tipo portano a due copie uguali ma
+separate. Lo stesso portale porta sempre alla stessa copia, e resta aperto: chi passa
+dopo, anche un nemico, trova chi è già dentro.
+
+I dungeon sono tre, e ognuno ha una regola che gli altri non hanno.
+
+| Dungeon | Che cosa ha di suo | Boss |
+|---|---|---|
+| **Dentro il drago morto** | La carcassa della madre di Vharok. Il boss non si muove: a ogni battito parte un'onda di fuoco, e ci si salva dietro una costola | Il Cuore |
+| **La Corte delle Maschere** | Un palazzo di nemici che sembrano giocatori, con armi, vestiti e spell veri | Il Senza Volto, che ruba la faccia, l'arma e le spell di chi ha davanti |
+| **Il Faro Spento** | È buio: si vede solo accanto ai bracieri accesi, e chi è al buio è nascosto davvero | La Falena, che vola verso la luce e attacca chi le sta vicino |
+
+## Goals
+
+### Portali
+
+*   Ci sono 12 portali, quattro per ogni dungeon, ad almeno 60 caselle l'uno dall'altro.
+    Uno nuovo non compare a meno di 20 caselle da un giocatore.
+*   Non stanno mai in città, sopra un ostacolo, in un punto irraggiungibile, nell'arena del
+    drago o nell'accampamento.
+*   Passandoci sopra con il mouse si legge il nome del dungeon. Ogni dungeon ha un portale
+    con un aspetto suo.
+
+### Entrare e uscire
+
+*   Con un clic il personaggio raggiunge il portale, si ferma e aspetta **3 secondi**, con
+    una barra come quella della cavalcatura. Muoversi, lanciare una spell, essere colpiti
+    o storditi interrompe l'attesa.
+*   Non si passa durante un combattimento, da morti, in coda per l'arena o in battaglia: il
+    portale non è un modo per scappare.
+*   Dopo l'attesa c'è una schermata di caricamento di 1,5 secondi con il nome del dungeon.
+    Finché dura, e per altri **3 secondi**, nessuno può colpire chi è arrivato. La
+    protezione finisce prima se si attacca o si lancia una spell.
+*   All'ingresso c'è il portale per uscire. Funziona allo stesso modo e riporta accanto al
+    portale da cui si è entrati.
+
+### Dentro
+
+*   Tra giocatori valgono le regole del mondo aperto: tutti contro tutti, tranne il proprio
+    gruppo. Nessun punto è una zona sicura, e chi è dentro non viene avvisato quando entra
+    qualcuno.
+*   Un nemico ucciso resta morto finché esiste quella copia.
+*   Il boss è protetto e fermo finché è vivo un altro nemico. Chi lo raggiunge prima legge
+    quanti ne mancano. Se nella sua stanza non resta nessuno vivo, torna al suo posto con
+    la vita piena.
+*   Quando il boss muore si apre la cassa. È una sola per tutti e ogni oggetto va a chi lo
+    prende per primo. Contiene due pezzi a caso di tier 2, 10 unità di un materiale di
+    tier 3 e, una volta su dieci, un lupo del gelo.
+*   Si va a piedi: le cavalcature restano fuori.
+*   Chi muore ricompare in città e può rientrare dallo stesso portale.
+
+### Quando si chiude
+
+*   Un minuto dopo la morte del boss il portale sparisce. Chi è dentro ha 5 minuti in
+    tutto, poi viene portato fuori.
+*   La copia si chiude quando esce l'ultima persona. Ciò che è rimasto a terra è perso.
+*   Una copia iniziata e abbandonata si chiude dopo 30 minuti senza nessuno dentro.
+*   Un minuto dopo la chiusura compare un altro portale dello stesso tipo, altrove.
+*   Chi si scollega resta nel dungeon per 20 secondi e può essere ucciso. Se torna più
+    tardi, o dopo un riavvio del server, si ritrova nel mondo aperto accanto al portale.
+
+### Caronte
+
+*   Caronte è un NPC della città che porta subito in un dungeon a scelta. **Serve solo per
+    provarli**: va tolto prima di aprire il gioco a tutti, perché evita la ricerca dei
+    portali e il rischio di incontrare qualcuno.
+*   Ogni volta si entra in una copia senza nessuno e con tutti i nemici al loro posto. Due
+    persone che parlano con lui finiscono quindi in due copie diverse. Per stare insieme
+    bisogna usare un portale.
+*   Uscendo si torna accanto a lui.
+
+### Limiti misurabili
+
+*   Con 10 copie occupate insieme, un passo del server resta entro gli 8 ms già fissati per
+    l'arena, sul Mac M1.
+*   Quando una copia si chiude, sul server non resta niente di suo.
+
+## Non-Goals
+
+*   Mappe generate a caso.
+*   Difficoltà che cambia in base a quante persone entrano.
+*   Un programma per disegnare le mappe.
+*   Classifiche e tempi record.
+*   Ritrovare un dungeon lasciato a metà dopo un riavvio del server.
+
+## Technical Plan
+
+### Le copie stanno nella stessa mappa
+
+Ogni copia ha un posto fisso sulla mappa del mondo, fuori dalla parte che si può
+raggiungere a piedi, come già l'arena delle battaglie. Il posto si chiama `Slot`. Così
+movimento, combattimento, spell, nemici e oggetti a terra funzionano senza modifiche, e
+due copie non si toccano perché sono lontane. Dai client una copia si nasconde con lo
+stesso filtro che nasconde ciò che è lontano.
+
+```mermaid
+flowchart LR
+    A["Clic sul portale"] --> B["Order::Use"]
+    B --> C["Using: 3 secondi"]
+    C --> D["Used"]
+    D --> E["Inside e Arriving: dentro la copia"]
+    E --> F["Muore il boss: cassa aperta"]
+    F --> G["Closing: la copia si chiude"]
+    H["Caronte: Explore"] --> E
+```
+
+### Dove sta il codice
+
+*   `crates/content/src/dungeons`: una scheda `#[dungeon]` e una mappa `#[map]` per
+    dungeon. Una mappa sbagliata blocca la compilazione con un messaggio.
+*   `crates/rules/src/dungeons`: `slots.rs` i posti e ciò che c'è in ogni mappa, `doors.rs`
+    i clic, le attese e i passaggi, `copies.rs` la vita di una copia, poi un modulo per
+    dungeon con ciò che fa il suo boss.
+*   `crates/client/src/render/dungeons`: i disegni in comune e un modulo per dungeon.
+*   `crates/client/src/ui/dungeon.rs`: il caricamento e la finestra di Caronte.
+*   `tools/atlas/src/dungeons`: i disegni, un modulo per dungeon.
+
+### Come si scrive una mappa
+
+Ogni riga del disegno è una riga di caselle. Le colonne scendono verso destra sullo
+schermo, le righe verso sinistra.
+
+| Lettera | Casella |
+|---|---|
+| spazio | Niente |
+| `.` `,` | I due pavimenti |
+| `#` | Muro, che si unisce a quelli accanto |
+| `1`–`5` | Arredo che blocca il passo |
+| `6`–`9` | Arredo che si attraversa |
+| `@` `<` | Arrivo e uscita |
+| `B` `C` | Boss e cassa |
+| altre | Un nemico, scelto in `mobs` |
+
+Per un dungeon che usa solo nemici e boss già esistenti bastano la mappa e la scheda, i
+disegni e un modulo vuoto nelle regole. Il comportamento di un boss nuovo va scritto ogni
+volta.
+
+## Alternatives Considered
+
+*   **Un server per ogni copia.** Le copie sarebbero separate del tutto, ma servirebbe
+    passare i giocatori da un processo all'altro, con gruppo, inventario e salvataggio.
+    Troppo per poche decine di persone.
+*   **Una copia privata per gruppo.** Rifiutata dall'autore: il portale deve restare aperto,
+    e chi lo attraversa deve poter incontrare un nemico.
+*   **Un solo dungeon, con i nemici di oggi.** Rifiutata dall'autore, che ha chiesto tre
+    dungeon con una regola propria ciascuno.

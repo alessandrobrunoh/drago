@@ -17,6 +17,9 @@ si possono creare:
     [cavalcature](mounts.md), che non hanno una ricetta e che l'altro non offre.
 *   **L'artigiano normale** chiede i materiali della ricetta e li consuma.
 
+Un terzo abitante, **Caronte**, porta subito dentro un dungeon a scelta. Serve solo per
+provarli: vedi [dungeon.md](dungeon.md).
+
 I materiali si raccolgono da alberi e massi lungo la strada. Ognuno ha un numero
 limitato di pezzi. Alcuni oggetti, gli attrezzi, fanno raccogliere più in fretta un
 determinato materiale.
