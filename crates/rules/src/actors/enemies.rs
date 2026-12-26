@@ -6,6 +6,7 @@ use bevy_replicon::prelude::Replicated;
 use super::{
     Actor, ActorKind, Faction, Mover, Player, Position,
     ai::{LivingPlayers, Readiness, Seen, choose_spell, nearest, see_players},
+    threat::{Prey, Threat},
 };
 use crate::{
     combat::{
@@ -31,7 +32,8 @@ use crate::{
 
 /// Distance at which an enemy notices a player.
 const SIGHT: f32 = 7.5;
-/// Distance from home at which an enemy gives up.
+/// Distance from home at which an enemy gives up, and at which it leaves alone
+/// who made it angry.
 const LEASH: f32 = 15.0;
 /// Seconds between two changes of path.
 const REPATH: f32 = 0.35;
@@ -109,6 +111,8 @@ pub(super) fn update_camps(
                         repath: 0.0,
                         pause: 0.0,
                     },
+                    Threat::default(),
+                    Prey::default(),
                     DespawnOnExit(AppState::Playing),
                 ));
             }
@@ -139,7 +143,7 @@ type Thinking<'w, 's> = Query<
         &'static Cooldowns,
         &'static mut Statuses,
         &'static mut Mana,
-        (&'static Arms, &'static mut AutoAttack),
+        (&'static Arms, &'static mut AutoAttack, &'static mut Threat),
         Option<&'static Shove>,
         (Has<Casting>, Has<Channeling>),
     ),
@@ -171,13 +175,21 @@ pub(super) fn think(
         cooldowns,
         mut statuses,
         mut mana,
-        (arms, mut auto),
+        (arms, mut auto, mut threat),
         shove,
         (casting, channeling),
     ) in &mut minions
     {
         minion.repath -= time.delta_secs();
         minion.pause -= time.delta_secs();
+        threat.forget_missing(&players);
+        let taunter = statuses
+            .taunted_by()
+            .and_then(|who| players.iter().find(|p| p.entity == who).copied());
+        if let Some(taunter) = taunter {
+            // It stays its target when the taunt ends, until somebody does more.
+            threat.raise_to_top(taunter.entity);
+        }
         if casting || channeling || statuses.is_stunned() {
             continue;
         }
@@ -187,9 +199,13 @@ pub(super) fn think(
         } else {
             SIGHT
         };
-        let foe = statuses
-            .taunted_by()
-            .and_then(|who| players.iter().find(|p| p.entity == who).copied())
+        let foe = taunter
+            .or_else(|| {
+                let near_home = players
+                    .iter()
+                    .filter(|p| minion.home.distance(p.position) <= LEASH);
+                threat.choose(auto.target, near_home)
+            })
             .or_else(|| {
                 nearest(position.0, &players).filter(|p| position.0.distance(p.position) < sight)
             })
@@ -197,6 +213,7 @@ pub(super) fn think(
             .filter(|_| !minion.is_returning && from_home <= LEASH && !map.is_safe(position.0));
         let Some(foe) = foe else {
             auto.target = None;
+            threat.clear();
             if !minion.is_returning && from_home >= 0.5 {
                 minion.is_returning = true;
                 mover.go_to(&map, position.0, minion.home);

@@ -15,6 +15,7 @@ use drago_client::{
         Mover, Position,
         dragon::{Dragon, DragonPhase, DragonState},
         player::{Order, PlayerCommand},
+        threat::Prey,
     },
     battle::{Battle, Phase, Standings, Team},
     combat::{
@@ -285,6 +286,22 @@ fn two_people_fight_the_same_dragon() {
             net.people.iter_mut().all(|person| health(person) < before)
         });
     }
+    // Each screen knows the target by its own entity for that player.
+    net.until("both see whom the dragon attacks", |net| {
+        let dragon = only::<Dragon>(&mut net.server).unwrap();
+        let target = net.server.world().get::<Prey>(dragon).unwrap().0;
+        let Some(id) = [1, 2]
+            .into_iter()
+            .find(|&id| target.is_some() && find(&mut net.server, id) == target)
+        else {
+            return false;
+        };
+        net.people.iter_mut().all(|person| {
+            let dragon = person.only::<Dragon>().unwrap();
+            let target = person.player(id);
+            target.is_some() && person.get::<Prey>(dragon) == Some(&Prey(target))
+        })
+    });
 
     // Anna closes the game in the middle of the fight: Bruno goes on.
     net.people.remove(anna);

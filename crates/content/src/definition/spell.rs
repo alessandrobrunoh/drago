@@ -195,6 +195,9 @@ pub struct SpellDef {
     pub motion: Option<Motion>,
     /// Whether what makes arrows stronger works on it.
     pub is_arrow: bool,
+    /// Threat that each step adds on every enemy it hits, on top of that of its
+    /// damage. Nothing multiplies it.
+    pub threat: f32,
     /// What its [`super::Action`] does, for the player.
     pub note: Option<&'static str>,
 }
@@ -218,11 +221,17 @@ impl SpellDef {
         stand: 0.0,
         motion: None,
         is_arrow: false,
+        threat: 0.0,
         note: None,
     };
 
     pub(crate) const fn check(&self) {
         assert!(self.mana >= 0.0, "a spell cannot cost less than nothing");
+        assert!(self.threat >= 0.0, "a spell cannot take threat away");
+        assert!(
+            self.threat <= 0.0 || hits_enemies(self.steps),
+            "a spell with `threat` needs an effect on enemies"
+        );
         // A dodge is complete without steps.
         assert!(
             !self.steps.is_empty() || self.motion.is_some(),
@@ -349,4 +358,21 @@ impl SpellDef {
     pub fn effects(&self) -> impl Iterator<Item = &'static Effect> {
         self.steps.iter().flat_map(|step| step.effects.iter())
     }
+}
+
+/// [`SpellDef::affects`] for the enemies, while the game is being compiled.
+const fn hits_enemies(steps: &[Step]) -> bool {
+    let mut index = 0;
+    while index < steps.len() {
+        let effects = steps[index].effects;
+        let mut other = 0;
+        while other < effects.len() {
+            if matches!(effects[other].side, Side::Hostile) && !effects[other].on_caster {
+                return true;
+            }
+            other += 1;
+        }
+        index += 1;
+    }
+    false
 }

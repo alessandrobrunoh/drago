@@ -24,6 +24,8 @@ pub struct Blow {
     /// Health really taken away and given back.
     pub lost: f32,
     pub restored: f32,
+    /// Threat of the spell itself: see [`super::definition::SpellDef::threat`].
+    pub threat: f32,
 }
 
 /// The character gave or took a blow a short time ago: health does not come
