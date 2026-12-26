@@ -147,7 +147,8 @@ impl<'a> Patch<'a> {
         let mut kinds: Vec<(Spot, Blend)> = Vec::new();
         for y in -2..=2 {
             for x in -2..=2 {
-                let Some(tile) = map.tile(at + IVec2::new(x, y)) else {
+                let near = at + IVec2::new(x, y);
+                let Some(tile) = map.tile(near) else {
                     continue;
                 };
                 if tile.stairs().is_some() {
@@ -155,7 +156,7 @@ impl<'a> Patch<'a> {
                 }
                 let spot = Spot {
                     floor: tile.height() / FLOOR,
-                    ground: (!tile.is_void()).then(|| material(tile)),
+                    ground: (!tile.is_void()).then(|| material(map, near, tile)),
                 };
                 let index = kinds.iter().position(|(kind, _)| *kind == spot);
                 let index = index.unwrap_or_else(|| {
@@ -223,13 +224,16 @@ impl<'a> Patch<'a> {
             .filter(|(kind, _)| kind.floor == floor)
             .map(|(kind, blend)| {
                 // Tufts and pebbles over the line. Masonry is cut better.
-                let is_loose = kind.ground.is_some_and(|row| row != PAVED);
+                let is_loose = kind.ground.is_some_and(|row| row != PAVED && row != CITY);
                 let tuft = cell(MAP_SEED ^ 21, place.x.div_euclid(3), place.y.div_euclid(2));
                 let more = if is_loose { 0.1 * tuft } else { 0.05 };
                 (kind.ground, blend.at(inside) + more)
             })
             .max_by(|a, b| a.1.total_cmp(&b.1))
-            .map_or(Some(material(self.tile)), |(ground, _)| ground);
+            .map_or_else(
+                || Some(material(self.map, self.at, self.tile)),
+                |(ground, _)| ground,
+            );
         Spot { floor, ground }
     }
 
@@ -284,7 +288,7 @@ pub(super) fn draw_tile(layers: &mut Layers, map: &Map, at: IVec2, tile: Tile) {
     if patch.is_plain() {
         if !tile.is_void() {
             let corner = tile_corner(at) + Vec2::new(0.0, floor as f32 * FLOOR_HEIGHT);
-            let frame = &frames::TILES[material(tile)][tile.variant()];
+            let frame = &frames::TILES[material(map, at, tile)][tile.variant()];
             let light = light(at, tile.height().into());
             layers.floors[floor].0.push(frame, corner, light);
         }
@@ -392,11 +396,15 @@ fn tile_corner(at: IVec2) -> Vec2 {
 /// Row of [`frames::TILES`] with the slabs of arenas and towers.
 const PAVED: usize = 8;
 
+/// Row of [`frames::TILES`] with the paving of the city.
+const CITY: usize = 10;
+
 /// Row of [`frames::TILES`].
-fn material(tile: Tile) -> usize {
+fn material(map: &Map, at: IVec2, tile: Tile) -> usize {
     let zone = tile.zone() as usize;
     match tile.ground() {
         Ground::Wild => zone,
+        Ground::Path if map.is_paved(at) => CITY,
         Ground::Path => 4 + zone,
         Ground::Arena => PAVED,
         Ground::Sky => 9,
@@ -406,7 +414,7 @@ fn material(tile: Tile) -> usize {
 /// Row of [`frames::FACES`] under a kind of ground.
 fn face(ground: usize) -> usize {
     match ground {
-        PAVED => 5,
+        PAVED | CITY => 5,
         9 => 4,
         zone => zone % 4,
     }

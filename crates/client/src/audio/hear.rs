@@ -15,15 +15,16 @@ use crate::{
     },
     input::Notice,
     items::{
-        catalog::ItemId,
-        chest::Chest,
+        catalog::{ItemId, Source},
+        chest::{AtChest, Chest},
+        crafting::AtCrafter,
         inventory::{Held, Inventory},
     },
     mounts::Riding,
     online::LocalPlayer,
-    render::sprites::{Footstep, attack_of},
+    render::sprites::{Blow, Footstep, attack_of},
     ui::{Pressed, inventory::InventoryWindow, settings::SettingsWindow},
-    world::grid::{Ground, Map, Zone},
+    world::grid::{Ground, Map, Zone, tile_center},
 };
 
 /// Tiles at which a sound can no longer be heard.
@@ -283,14 +284,62 @@ pub(super) fn hear_chest(
     *was_unlocked = chest.is_unlocked;
 }
 
+/// The strokes of who gathers.
+pub(super) fn hear_gathering(
+    mut speaker: ResMut<Speaker>,
+    mut blows: MessageReader<Blow>,
+    map: Res<Map>,
+    player: Single<&Position, With<LocalPlayer>>,
+) {
+    for blow in blows.read() {
+        let Some(vein) = map.vein(blow.0) else {
+            continue;
+        };
+        let (sound, volume, speed) = match vein.source {
+            Source::Wood => (Sound::Chop, 0.6, 1.0),
+            Source::Stone => (Sound::Mine, 0.6, 0.85),
+            Source::Ore => (Sound::Mine, 0.6, 1.1),
+        };
+        let near = loudness(player.0, tile_center(blow.0));
+        speaker.cue(sound, volume * near, speed, 0.0);
+    }
+}
+
+/// Sound of a change in what the player owns. A gathered piece has none: its
+/// blows were heard already.
+pub(super) fn bag_sound(
+    before: &Inventory,
+    now: &Inventory,
+    is_at_crafter: bool,
+    is_at_chest: bool,
+) -> Option<Sound> {
+    let count = |inventory: &Inventory, id: ItemId| -> u32 {
+        let same = inventory.items().filter(|(_, item)| item.id == id);
+        same.map(|(_, item)| u32::from(item.count)).sum()
+    };
+    let has_gained = |is_wanted: fn(ItemId) -> bool| {
+        ItemId::ALL
+            .into_iter()
+            .any(|id| is_wanted(id) && count(now, id) > count(before, id))
+    };
+    if is_at_crafter && has_gained(ItemId::is_craftable) {
+        Some(Sound::Craft)
+    } else if !is_at_chest && has_gained(|id| id.def().source.is_some()) {
+        None
+    } else {
+        Some(Sound::Equip)
+    }
+}
+
 pub(super) fn hear_interface(
     mut speaker: ResMut<Speaker>,
     mut pressed: MessageReader<Pressed>,
     mut notices: MessageReader<Notice>,
-    inventory: Query<Ref<Inventory>, With<LocalPlayer>>,
+    player: Query<(Ref<Inventory>, Has<AtCrafter>, Has<AtChest>), With<LocalPlayer>>,
     window: Res<InventoryWindow>,
     settings: Res<SettingsWindow>,
     mut were_open: Local<(bool, bool)>,
+    mut owned: Local<Option<Inventory>>,
 ) {
     if pressed.read().count() > 0 {
         speaker.play(Sound::Button, 0.6);
@@ -298,11 +347,17 @@ pub(super) fn hear_interface(
     if notices.read().count() > 0 {
         speaker.play(Sound::Error, 0.45);
     }
-    if inventory
-        .iter()
-        .any(|inventory| inventory.is_changed() && !inventory.is_added())
-    {
-        speaker.play(Sound::Equip, 0.7);
+    match player.single() {
+        Ok((inventory, is_at_crafter, is_at_chest)) => {
+            // Whoever has just entered the world got nothing new.
+            if (inventory.is_changed() || owned.is_none())
+                && let Some(before) = owned.replace(Inventory::clone(&inventory))
+                && let Some(sound) = bag_sound(&before, &inventory, is_at_crafter, is_at_chest)
+            {
+                speaker.play(sound, 0.7);
+            }
+        }
+        Err(_) => *owned = None,
     }
     let are_open = (window.is_open, settings.is_open);
     if are_open != *were_open {

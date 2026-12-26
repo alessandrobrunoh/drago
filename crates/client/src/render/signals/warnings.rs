@@ -12,9 +12,9 @@ use crate::{
         projectile,
         shapes::Area,
     },
-    config::{BASE_RADIUS, TOWER_RADIUS},
+    config::{BASE_RADIUS, CITY_RADIUS, TOWER_RADIUS},
     render::battle::team_light,
-    world::island::ISLAND,
+    world::{grid::Map, island::ISLAND},
 };
 
 pub(super) const DANGER: LinearRgba = LinearRgba::new(0.86, 0.06, 0.03, 1.0);
@@ -33,6 +33,9 @@ pub(super) const SELECTED: LinearRgba = LinearRgba::new(0.95, 0.9, 0.7, 1.0);
 /// Around an animal that waits for its player.
 pub(super) const WAITING: LinearRgba = LinearRgba::new(0.45, 0.85, 0.3, 1.0);
 
+/// Around the city, where nobody can be hurt.
+const SAFE: LinearRgba = LinearRgba::new(0.4, 0.95, 0.75, 1.0);
+
 const OUT_OF_RANGE: LinearRgba = LinearRgba::new(0.45, 0.45, 0.5, 1.0);
 
 /// Radius of the ring under a single target.
@@ -43,6 +46,24 @@ pub(super) fn circle(center: Vec2, radius: f32) -> Area {
         shape: Shape::Circle { radius },
         origin: center,
         direction: Vec2::X,
+    }
+}
+
+/// The border of the city, when it can be on the screen.
+pub(super) fn add_safe_zone(signals: &mut Vec<Signal>, map: &Map, from: Vec2) {
+    /// Tiles from the player to the corners of the screen, at most.
+    const SIGHT: f32 = 16.0;
+    let Some(city) = map.city else {
+        return;
+    };
+    if (from.distance(city.center) - CITY_RADIUS).abs() < SIGHT {
+        signals.push(Signal {
+            area: circle(city.center, CITY_RADIUS),
+            color: SAFE,
+            fill: 0.0,
+            border: 0.8,
+            progress: 0.0,
+        });
     }
 }
 

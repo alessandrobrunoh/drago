@@ -102,7 +102,8 @@ impl<'a> Rows<'a> {
     }
 
     fn block(&mut self, from: f32, to: f32, top: f32, color: [f32; 4]) {
-        if to <= from {
+        // The inside of a large circle without a color would be a lot of work.
+        if to <= from || color[3] == 0.0 {
             return;
         }
         if let Some(lift) = self.lift {

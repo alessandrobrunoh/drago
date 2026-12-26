@@ -9,9 +9,11 @@ use bevy::{
 
 pub mod atlas;
 pub mod battle;
+mod city;
 mod cover;
 pub mod effects;
 pub mod frames;
+mod gathering;
 pub mod ground;
 pub mod names;
 pub mod signals;
@@ -158,7 +160,9 @@ impl Plugin for RenderPlugin {
             .add_plugins((
                 sprites::SpritesPlugin,
                 ground::GroundPlugin,
+                city::CityPlugin,
                 cover::CoverPlugin,
+                gathering::GatheringPlugin,
                 names::NamesPlugin,
                 signals::SignalsPlugin,
                 effects::EffectsPlugin,

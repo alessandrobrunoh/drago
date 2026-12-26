@@ -37,7 +37,8 @@ use crate::{
 };
 use rows::Rows;
 use warnings::{
-    Coming, DANGER, RING, SELECTED, TARGET, WAITING, add_battlefield, add_preview, circle,
+    Coming, DANGER, RING, SELECTED, TARGET, WAITING, add_battlefield, add_preview, add_safe_zone,
+    circle,
 };
 
 /// Seconds of light left on an area after a hit.
@@ -198,6 +199,8 @@ fn draw_signals(
     let mut signals = Vec::new();
     if is_in_the_sky(my_place.0) {
         add_battlefield(&mut signals, &battle);
+    } else {
+        add_safe_zone(&mut signals, &map, my_place.0);
     }
     // Out of here the animal goes away.
     if let Some(near) = near {

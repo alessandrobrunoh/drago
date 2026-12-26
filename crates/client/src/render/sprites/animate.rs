@@ -3,10 +3,11 @@
 use std::f32::consts::{FRAC_PI_4, PI, TAU};
 
 use bevy::{prelude::*, sprite::Anchor};
+use drago_rules::gathering::Gathering;
 
 use super::{
-    Footstep, IDLE_FRAME,
-    clips::{Body, MOUNT_VIEW, STRIKE_FRAME, STRIKE_HOLD, attack, clips, strike},
+    Blow, Footstep, IDLE_FRAME,
+    clips::{Body, MOUNT_VIEW, STRIKE_FRAME, STRIKE_HOLD, attack, clips, gather, strike},
     frame_of, sector, view,
 };
 use crate::{
@@ -28,7 +29,7 @@ use crate::{
         atlas::{Atlas, Sheet, set_color, set_frame, set_sheet},
         frames,
     },
-    world::{grid::Map, iso::to_screen},
+    world::{grid::Map, island::is_in_the_sky, iso::to_screen},
 };
 
 /// How long a blow shows on whoever takes it.
@@ -65,6 +66,8 @@ pub struct Visual {
     /// Shift on the screen after a blow, in art pixels.
     push: Vec2,
     since_death: f32,
+    /// Blows landed on the piece being gathered.
+    blows: usize,
 }
 
 pub(super) fn read_events(
@@ -166,7 +169,7 @@ type Animated<'w, 's> = Query<
         &'static mut Sprite,
         &'static mut Anchor,
         &'static mut Transform,
-        Option<&'static Casting>,
+        (Option<&'static Casting>, Option<&'static Gathering>),
         Option<&'static Channeling>,
         Option<&'static Shove>,
         Has<Dead>,
@@ -183,6 +186,7 @@ pub(super) fn animate(
     pointer: Res<Pointer>,
     mut characters: Animated,
     mut footsteps: MessageWriter<Footstep>,
+    mut blows: MessageWriter<Blow>,
 ) {
     let seconds = time.delta_secs();
     for (
@@ -194,7 +198,7 @@ pub(super) fn animate(
         mut sprite,
         mut anchor,
         mut transform,
-        casting,
+        (casting, gathering),
         channel,
         shove,
         dead,
@@ -226,7 +230,14 @@ pub(super) fn animate(
         let old_step = (visual.walked * 2.0) as usize;
         let mounted = riding.and_then(|riding| frames::mount(riding.animal));
         let body = Body::of(*kind, mounted.is_some());
-        visual.frame = visual.advance(body, drawn.0, casting, dead, seconds);
+        let work = gathering.map(gather);
+        let landed = work.map_or(0, |(_, landed)| landed);
+        if let Some(gathering) = gathering.filter(|_| landed > visual.blows && !dead) {
+            blows.write(Blow(gathering.at));
+        }
+        visual.blows = landed;
+        let work = work.map(|(frame, _)| frame);
+        visual.frame = visual.advance(body, drawn.0, casting, work, dead, seconds);
         visual.turn(facing.0, seconds);
         if (visual.walked * 2.0) as usize != old_step && !dead && !displaced {
             footsteps.write(Footstep {
@@ -261,7 +272,9 @@ pub(super) fn animate(
         } else {
             1.0
         };
-        let shade = if shielded { 0.78 } else { 1.0 };
+        // In the city everybody is protected: only its border tells it.
+        let is_dimmed = shielded && (*kind == ActorKind::Dragon || is_in_the_sky(drawn.0));
+        let shade = if is_dimmed { 0.78 } else { 1.0 };
         let fade = (visual.since_death - clips(body).death_time - 0.05).max(0.0) * 4.0;
         let alpha = if *kind == ActorKind::Player {
             1.0
@@ -294,6 +307,7 @@ impl Visual {
             freeze: 0.0,
             push: Vec2::ZERO,
             since_death: 0.0,
+            blows: 0,
         }
     }
 
@@ -329,12 +343,14 @@ impl Visual {
         }
     }
 
-    /// Moves the clocks forward and returns the frame to show.
+    /// Moves the clocks forward and returns the frame to show. `work` is the one
+    /// of who gathers.
     fn advance(
         &mut self,
         body: Body,
         at: Vec2,
         casting: Option<&Casting>,
+        work: Option<usize>,
         dead: bool,
         seconds: f32,
     ) -> usize {
@@ -409,6 +425,8 @@ impl Visual {
         }
         if is_walking {
             clips.walk.start + (self.walked * clips.walk.len() as f32) as usize
+        } else if let Some(frame) = work.filter(|_| body == Body::OnFoot) {
+            frame
         } else if self.hurt > 0.0 && !clips.hurt.is_empty() {
             let part = 1.0 - self.hurt / HURT;
             let index = (part * clips.hurt.len() as f32) as usize;

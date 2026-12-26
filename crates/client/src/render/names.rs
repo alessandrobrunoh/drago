@@ -65,13 +65,19 @@ fn write_names(
             }
             commands.entity(tag).despawn();
         }
-        commands.entity(entity).with_child((
-            new,
-            Text2d::new(player.name.clone()),
-            atlas.font(SIZE / zoom.scale),
-            TextColor(color),
-            Transform::from_xyz(0.0, rise, 0.04).with_scale(Vec3::splat(zoom.scale)),
-            children![atlas.text_shadow(player.name.clone(), SIZE, zoom.scale)],
-        ));
+        commands
+            .entity(entity)
+            .with_child((new, line(&atlas, &zoom, &player.name, color, rise)));
     }
+}
+
+/// A line of text over something, sharp at this zoom.
+pub(super) fn line(atlas: &Atlas, zoom: &Zoom, text: &str, color: Color, rise: f32) -> impl Bundle {
+    (
+        Text2d::new(text),
+        atlas.font(SIZE / zoom.scale),
+        TextColor(color),
+        Transform::from_xyz(0.0, rise, 0.04).with_scale(Vec3::splat(zoom.scale)),
+        children![atlas.text_shadow(text.to_owned(), SIZE, zoom.scale)],
+    )
 }

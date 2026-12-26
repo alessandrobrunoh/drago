@@ -2,6 +2,8 @@
 
 use std::ops::Range;
 
+use drago_rules::gathering::Gathering;
+
 use crate::{
     actors::ActorKind,
     combat::{definition::Look, spells::SpellId},
@@ -119,6 +121,27 @@ pub(super) fn attack(body: Body, look: Look) -> Strike {
         (_, Look::Arrow) => Strike::new(27..33, 4, 1),
         _ => Strike::new(33..40, 4, 1),
     }
+}
+
+/// Frame of who gathers, and blows landed on this piece so far. They are repeated
+/// for as long as the piece takes, always a whole number of times.
+pub(super) fn gather(gathering: &Gathering) -> (usize, usize) {
+    /// Seconds from a blow to the next one, more or less.
+    const PACE: f32 = 0.7;
+    /// Part of that time in which the arms go up.
+    const LIFT: f32 = 0.6;
+    let blows = (gathering.time / PACE).round().max(1.0);
+    let pace = gathering.time / blows;
+    let turns = gathering.elapsed / pace;
+    let (landed, part) = (turns.floor(), turns.fract());
+    let strike = attack(Body::OnFoot, Look::Slash);
+    if part < LIFT {
+        let index = (part / LIFT * strike.windup as f32) as usize;
+        let frame = strike.frames.start + index.min(strike.windup - 1);
+        return (frame, landed as usize);
+    }
+    let frame = strike.released((part - LIFT) * pace);
+    (frame, landed as usize + 1)
 }
 
 impl Strike {

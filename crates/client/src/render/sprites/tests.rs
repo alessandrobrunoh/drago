@@ -1,19 +1,20 @@
 use std::f32::consts::{FRAC_PI_4, TAU};
 
 use bevy::prelude::*;
+use drago_rules::gathering::Gathering;
 
 use super::{
     animate::{Visual, glide_shoves, read_events, turn_between},
     attached::widths,
-    clips::{Body, attack, strike},
+    clips::{Body, attack, gather, strike},
     view,
 };
 use crate::{
     actors::{ActorKind, Position},
     combat::{cast::CombatEvent, damage::Health, definition::Look, shove::Shove, spells::SpellId},
-    items::catalog::ItemId,
+    items::catalog::{ItemId, Source},
     render::{Drawn, Glide, follow_updates},
-    world::iso::to_screen,
+    world::{iso::to_screen, sources::Vein},
 };
 
 #[test]
@@ -69,6 +70,34 @@ fn auto_attacks_start_at_release_and_channels_keep_moving() {
     for spell in [SpellId::FireTongue, SpellId::Whirlwind] {
         let clip = strike(player, spell);
         assert_ne!(clip.released(0.5), clip.released(0.59));
+    }
+}
+
+#[test]
+fn every_piece_takes_a_whole_number_of_blows() {
+    let vein = Vein {
+        source: Source::Wood,
+        tier: 1,
+    };
+    for (tool, expected) in [
+        (None, 3),
+        (Some(ItemId::Axe), 2),
+        (Some(ItemId::Axe2), 1),
+        (Some(ItemId::Axe3), 1),
+        // It is for something else.
+        (Some(ItemId::Pickaxe3), 3),
+    ] {
+        let mut gathering = Gathering::new(IVec2::ZERO, vein, tool);
+        assert_eq!(gather(&gathering), (14, 0));
+        let mut last = 0;
+        while gathering.elapsed < gathering.time - 0.01 {
+            let (frame, landed) = gather(&gathering);
+            assert!((14..21).contains(&frame), "{frame}");
+            assert!((last..=last + 1).contains(&landed));
+            last = landed;
+            gathering.elapsed += 1.0 / 60.0;
+        }
+        assert_eq!(last, expected, "{tool:?}");
     }
 }
 

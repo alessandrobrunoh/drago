@@ -1,6 +1,7 @@
 //! What follows a character: shadow, weapon, health, stars and glow.
 
 use bevy::{prelude::*, sprite::Anchor};
+use drago_rules::gathering::Gathering;
 
 use super::{
     Aura, BAR_WIDTH, Bar, BarFill, Shadow, Stars, WeaponSprite, animate::Visual, clips::VIEW,
@@ -56,16 +57,24 @@ pub(super) fn place_shadows(
     }
 }
 
+type Armed = (
+    &'static Visual,
+    &'static Sprite,
+    &'static Held,
+    Option<&'static Gathering>,
+);
+
 /// The weapon is a second sprite with the same frames as the body. In the saddle
-/// it is put away.
+/// it is put away. Who gathers holds the tool in its place, or nothing.
 pub(super) fn show_weapon(
-    owners: Query<(&Visual, &Sprite, &Held), (Without<WeaponSprite>, Without<Riding>)>,
+    owners: Query<Armed, (Without<WeaponSprite>, Without<Riding>)>,
     mut weapons: Query<(&ChildOf, &mut Sprite, &mut Anchor, &mut Visibility), With<WeaponSprite>>,
 ) {
     for (owner, mut sprite, mut anchor, mut visibility) in &mut weapons {
         let owner = owners.get(owner.parent()).ok();
-        let Some((visual, body, strip)) = owner.and_then(|(visual, body, held)| {
-            let strip = held.0.and_then(frames::weapon)?;
+        let Some((visual, body, strip)) = owner.and_then(|(visual, body, held, gathering)| {
+            let in_hand = gathering.map_or(held.0, |gathering| gathering.tool);
+            let strip = in_hand.and_then(frames::weapon)?;
             Some((visual, body, strip))
         }) else {
             visibility.set_if_neq(Visibility::Hidden);

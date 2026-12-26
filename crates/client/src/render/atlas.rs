@@ -129,18 +129,19 @@ impl Atlas {
     }
 }
 
-/// Stops the build if a weapon has no picture in the hand of who holds it, or an
-/// animal none under who rides it.
+/// Stops the build if a weapon or a tool has no picture in the hand of who holds
+/// it, or an animal none under who rides it.
 const _: () = {
     let mut index = 0;
     while index < ItemId::ALL.len() {
         let item = ItemId::ALL[index];
+        let is_held = matches!(item.def().slot, Some(Slot::Weapon | Slot::Tool));
         assert!(
-            !matches!(item.def().slot, Slot::Weapon) || frames::weapon(item).is_some(),
-            "a weapon is missing from `WEAPONS` in tools/atlas"
+            !is_held || frames::weapon(item).is_some(),
+            "a weapon or a tool is missing from `WEAPONS` in tools/atlas"
         );
         assert!(
-            !matches!(item.def().slot, Slot::Mount) || frames::mount(item).is_some(),
+            !matches!(item.def().slot, Some(Slot::Mount)) || frames::mount(item).is_some(),
             "a mount is missing from `MOUNTS` in tools/atlas"
         );
         index += 1;

@@ -64,6 +64,10 @@ pub struct Footstep {
     pub animal: Option<ItemId>,
 }
 
+/// Somebody struck the tree or the rock on this tile, to gather from it.
+#[derive(Message, Clone, Copy, Debug)]
+pub struct Blow(pub IVec2);
+
 #[derive(Component)]
 struct Shadow;
 #[derive(Component)]
@@ -87,6 +91,7 @@ pub struct SpritesPlugin;
 impl Plugin for SpritesPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<Footstep>()
+            .add_message::<Blow>()
             .add_systems(OnEnter(AppState::Playing), spawn_chest)
             .add_systems(
                 Update,

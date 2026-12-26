@@ -7,7 +7,9 @@ mod mix;
 use bevy::{audio::Volume, prelude::*};
 
 use crate::{state::AppState, world::random::Rng};
-use hear::{hear_animals, hear_chest, hear_combat, hear_deaths, hear_interface, hear_steps};
+use hear::{
+    hear_animals, hear_chest, hear_combat, hear_deaths, hear_gathering, hear_interface, hear_steps,
+};
 use mix::{REST, mix_loops, play_cues};
 
 macro_rules! sounds {
@@ -67,6 +69,9 @@ sounds! {
     PlayerDeath = "player_death",
     ChestOpen = "chest_open",
     Equip = "equip",
+    Chop = "chop",
+    Mine = "mine",
+    Craft = "craft",
     Window = "window",
     Button = "button",
     Error = "error",
@@ -162,6 +167,7 @@ impl Plugin for SoundPlugin {
                         hear_animals,
                         hear_deaths,
                         hear_chest,
+                        hear_gathering,
                     )
                         .run_if(in_state(AppState::Playing)),
                     hear_interface,
@@ -187,7 +193,14 @@ fn start_loops(mut commands: Commands, speaker: Res<Speaker>) {
 mod tests {
     use std::path::Path;
 
-    use super::{hear::loudness, *};
+    use super::{
+        hear::{bag_sound, loudness},
+        *,
+    };
+    use crate::items::{
+        catalog::{ItemId, Slot},
+        inventory::{Inventory, Item, Place},
+    };
 
     #[test]
     fn every_sound_has_its_file() {
@@ -204,5 +217,39 @@ mod tests {
         let far = loudness(Vec2::ZERO, Vec2::X * 10.0);
         assert!(near > far && far > 0.0);
         assert_eq!(loudness(Vec2::ZERO, Vec2::X * 20.0), 0.0);
+    }
+
+    #[test]
+    fn the_bag_sounds_like_what_changed_in_it() {
+        let before = Inventory::default();
+
+        let mut gathered = before.clone();
+        gathered.add(Item::new(ItemId::LightWood));
+        assert_eq!(bag_sound(&before, &gathered, false, false), None);
+        // From the chest somebody takes it by hand.
+        assert_eq!(
+            bag_sound(&before, &gathered, false, true),
+            Some(Sound::Equip)
+        );
+
+        let mut crafted = gathered.clone();
+        crafted.take(ItemId::LightWood, 1);
+        crafted.add(Item::new(ItemId::Axe));
+        assert_eq!(
+            bag_sound(&gathered, &crafted, true, false),
+            Some(Sound::Craft)
+        );
+        assert_eq!(
+            bag_sound(&gathered, &crafted, false, false),
+            Some(Sound::Equip)
+        );
+
+        let mut undressed = before.clone();
+        let free = before.first_free().expect("there is room in the bag");
+        undressed.swap(Place::Equipped(Slot::Helmet), free, None);
+        assert_eq!(
+            bag_sound(&before, &undressed, true, false),
+            Some(Sound::Equip)
+        );
     }
 }
