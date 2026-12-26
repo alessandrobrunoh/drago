@@ -851,7 +851,10 @@ pub fn sack(c: &mut Canvas, _: usize, _: usize) {
     c.rect((-3, -13), 7, 2, GOLD[0]);
     c.rect((-3, -13), 4, 1, GOLD[1]);
     // The cloth over the cord.
-    c.poly(&[(-3, -14), (-5, -17), (0, -16), (5, -17), (3, -14)], LEATHER[1]);
+    c.poly(
+        &[(-3, -14), (-5, -17), (0, -16), (5, -17), (3, -14)],
+        LEATHER[1],
+    );
     c.line((-4, -17), (-1, -15), LEATHER[2]);
     c.outline(INK);
 }

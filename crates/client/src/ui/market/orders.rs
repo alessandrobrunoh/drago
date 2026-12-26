@@ -33,9 +33,10 @@ impl View<'_> {
                 rows.spawn(label(self.atlas, "Niente da ritirare", 20.0, MUTED));
                 return;
             }
-            rows.spawn((line(8.0), Pickable::IGNORE)).with_children(|row| {
-                self.ask(row, "Ritira tutto", Some(MarketCommand::Collect(None)));
-            });
+            rows.spawn((line(8.0), Pickable::IGNORE))
+                .with_children(|row| {
+                    self.ask(row, "Ritira tutto", Some(MarketCommand::Collect(None)));
+                });
             for (place, item) in stored.iter().enumerate() {
                 let name = item.def().full_name();
                 let (text, shown) = if item.def().stacks() {
@@ -44,12 +45,13 @@ impl View<'_> {
                     (name, Some(*item))
                 };
                 let what = u8::try_from(place).ok().map(|place| (place, item.id));
-                rows.spawn((line(10.0), Pickable::IGNORE)).with_children(|row| {
-                    self.cell(row, item.id, text, author(item), shown);
-                    // Beyond this number only "everything" works.
-                    let command = what.map(|what| MarketCommand::Collect(Some(what)));
-                    self.ask(row, "Ritira", command);
-                });
+                rows.spawn((line(10.0), Pickable::IGNORE))
+                    .with_children(|row| {
+                        self.cell(row, item.id, text, author(item), shown);
+                        // Beyond this number only "everything" works.
+                        let command = what.map(|what| MarketCommand::Collect(Some(what)));
+                        self.ask(row, "Ritira", command);
+                    });
             }
         });
     }
@@ -84,7 +86,11 @@ impl View<'_> {
         };
         let name = order.kind.def().full_name();
         let text = if order.kind.def().stacks() {
-            format!("{verb} {name} x{} a {}", order.left, gold_text(order.price.into()))
+            format!(
+                "{verb} {name} x{} a {}",
+                order.left,
+                gold_text(order.price.into())
+            )
         } else {
             format!("{verb} {name} a {}", gold_text(order.price.into()))
         };
@@ -92,10 +98,11 @@ impl View<'_> {
             hours @ ..48 => format!("scade tra {hours} ore"),
             hours => format!("scade tra {} giorni", hours / 24),
         };
-        rows.spawn((line(10.0), Pickable::IGNORE)).with_children(|row| {
-            self.cell(row, order.kind, text, end, order.item);
-            self.ask(row, "Annulla", Some(MarketCommand::Cancel(order.id)));
-        });
+        rows.spawn((line(10.0), Pickable::IGNORE))
+            .with_children(|row| {
+                self.cell(row, order.kind, text, end, order.item);
+                self.ask(row, "Annulla", Some(MarketCommand::Cancel(order.id)));
+            });
     }
 
     fn cell(

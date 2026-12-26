@@ -156,7 +156,10 @@ impl Plugin for RecordsPlugin {
                 (
                     // First what changed: it gives a number to the new items. Who
                     // enters now must already have what they sold.
-                    (save_changes, save_everybody.run_if(on_real_timer(SAVE_EVERY)))
+                    (
+                        save_changes,
+                        save_everybody.run_if(on_real_timer(SAVE_EVERY)),
+                    )
                         .chain()
                         .before(people::welcome),
                     (save_left, read_news).chain().after(people::leave),

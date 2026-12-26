@@ -92,10 +92,13 @@ fn two_people_cannot_buy_the_same_bow() {
     let mut seen = Vec::new();
     for person in buyers {
         net.until("the bow is on the screen", |net| {
-            let singles = net.people[person].pages().iter().filter_map(|page| match page {
-                MarketPage::Detail(detail) => detail.singles.first().copied(),
-                _ => None,
-            });
+            let singles = net.people[person]
+                .pages()
+                .iter()
+                .filter_map(|page| match page {
+                    MarketPage::Detail(detail) => detail.singles.first().copied(),
+                    _ => None,
+                });
             let last = singles.last();
             seen.extend(last);
             last.is_some()
@@ -166,10 +169,7 @@ fn false_requests_change_nothing() {
             Refusal::NoGold,
         ),
         // Wood is not bought from a single order, and not at this price.
-        (
-            MarketCommand::BuySingle { order, price: 1 },
-            Refusal::Gone,
-        ),
+        (MarketCommand::BuySingle { order, price: 1 }, Refusal::Gone),
         // An order of somebody else, and wood that he does not have.
         (MarketCommand::Cancel(order), Refusal::Gone),
         (sale(goods, 5), Refusal::NoItem),
@@ -208,8 +208,7 @@ fn who_sold_is_told_and_paid_at_once() {
     net.until("Anna reads it and sees her Gold", |net| {
         let me = net.people[anna].me().unwrap();
         let gold = *net.people[anna].get::<Gold>(me).unwrap();
-        net.people[anna].heard("hai venduto Legno chiaro x20") == 1
-            && gold.0 >= after_order.0 + 95
+        net.people[anna].heard("hai venduto Legno chiaro x20") == 1 && gold.0 >= after_order.0 + 95
     });
 }
 

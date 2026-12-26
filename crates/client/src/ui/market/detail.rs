@@ -3,9 +3,7 @@
 
 use bevy::prelude::*;
 
-use super::{
-    Choice, Field, MarketWindow, RIGHT_WIDTH, Tab, View, line, percent_text, show_card,
-};
+use super::{Choice, Field, MarketWindow, RIGHT_WIDTH, Tab, View, line, percent_text, show_card};
 use crate::{
     config::ORDER_PIECES,
     items::{
@@ -248,7 +246,11 @@ impl View<'_> {
             column.spawn(label(self.atlas, text, 20.0, MUTED));
             return;
         }
-        self.sum(column, "Fee del mercato", percent_text(Rate::of_sales(self.market)));
+        self.sum(
+            column,
+            "Fee del mercato",
+            percent_text(Rate::of_sales(self.market)),
+        );
         self.sum(column, "Fee del mercante", percent_text(self.merchant_rate));
 
         self.gap(column);
@@ -292,7 +294,11 @@ impl View<'_> {
             if order.count > 0 {
                 self.sum(column, "Vendi subito", order.count.to_string());
             }
-            self.sum(column, "Fee dell'ordine, adesso", gold_text(order.order_fee));
+            self.sum(
+                column,
+                "Fee dell'ordine, adesso",
+                gold_text(order.order_fee),
+            );
             self.sum(column, "Fee della vendita", gold_text(order.fee));
             self.sum(column, "Riceverai", gold_text(order.received));
         }
@@ -354,94 +360,102 @@ impl View<'_> {
         if from == 0 && all <= page {
             return;
         }
-        column.spawn((line(8.0), Pickable::IGNORE)).with_children(|row| {
-            let last = (from + page).min(all);
-            let text = format!("{} - {last} di {all}", (from + 1).min(last));
-            row.spawn(label(self.atlas, text, 18.0, MUTED));
-            let mut turn = |text: &str, to: u32| {
-                text_button(row, self.atlas, text, SLOT).observe(
-                    move |_: On<PointerClick>, mut window: ResMut<MarketWindow>| {
-                        window.from = to;
-                    },
-                );
-            };
-            if from > 0 {
-                turn("Indietro", from.saturating_sub(page));
-            }
-            if last < all {
-                turn("Avanti", from + page);
-            }
-        });
+        column
+            .spawn((line(8.0), Pickable::IGNORE))
+            .with_children(|row| {
+                let last = (from + page).min(all);
+                let text = format!("{} - {last} di {all}", (from + 1).min(last));
+                row.spawn(label(self.atlas, text, 18.0, MUTED));
+                let mut turn = |text: &str, to: u32| {
+                    text_button(row, self.atlas, text, SLOT).observe(
+                        move |_: On<PointerClick>, mut window: ResMut<MarketWindow>| {
+                            window.from = to;
+                        },
+                    );
+                };
+                if from > 0 {
+                    turn("Indietro", from.saturating_sub(page));
+                }
+                if last < all {
+                    turn("Avanti", from + page);
+                }
+            });
     }
 
     fn single(&self, column: &mut ChildSpawnerCommands, single: &SinglePiece) {
         let SinglePiece { order, price, item } = *single;
-        column.spawn((line(8.0), Pickable::IGNORE)).with_children(|row| {
-            let mut cell = row.spawn((
-                Node {
-                    flex_grow: 1.0,
-                    padding: px(2).all(),
-                    border: px(2).all(),
-                    ..line(8.0)
-                },
-                BackgroundColor(SLOT),
-                BorderColor::all(EDGE),
-            ));
-            cell.with_children(|cell| {
-                self.icon(cell, item.id);
-                cell.spawn((
+        column
+            .spawn((line(8.0), Pickable::IGNORE))
+            .with_children(|row| {
+                let mut cell = row.spawn((
                     Node {
                         flex_grow: 1.0,
-                        ..default()
+                        padding: px(2).all(),
+                        border: px(2).all(),
+                        ..line(8.0)
                     },
-                    label(self.atlas, author(&item), 18.0, MUTED),
+                    BackgroundColor(SLOT),
+                    BorderColor::all(EDGE),
                 ));
-                cell.spawn(label(self.atlas, gold_text(price.into()), 20.0, TEXT));
+                cell.with_children(|cell| {
+                    self.icon(cell, item.id);
+                    cell.spawn((
+                        Node {
+                            flex_grow: 1.0,
+                            ..default()
+                        },
+                        label(self.atlas, author(&item), 18.0, MUTED),
+                    ));
+                    cell.spawn(label(self.atlas, gold_text(price.into()), 20.0, TEXT));
+                });
+                show_card(&mut cell, item);
+                let can_buy = self.gold.0 >= u64::from(price);
+                let command = MarketCommand::BuySingle { order, price };
+                self.ask(row, "Compra", can_buy.then_some(command));
             });
-            show_card(&mut cell, item);
-            let can_buy = self.gold.0 >= u64::from(price);
-            let command = MarketCommand::BuySingle { order, price };
-            self.ask(row, "Compra", can_buy.then_some(command));
-        });
     }
 
     /// The number of pieces, and who sells can take them all.
     fn quantity(&self, column: &mut ChildSpawnerCommands, owned: Option<u32>) {
-        column.spawn((line(6.0), Pickable::IGNORE)).with_children(|row| {
-            self.title(row, "Quantità");
-            let count = u32::from(self.window.count());
-            let mut set = |text: &str, to: u32| {
-                text_button(row, self.atlas, text, SLOT).observe(
-                    move |_: On<PointerClick>, mut window: ResMut<MarketWindow>| {
-                        window.set_count(to);
-                    },
-                );
-            };
-            set("-10", count.saturating_sub(10));
-            set("-", count.saturating_sub(1));
-            self.field(row, Field::Count, 64.0);
-            let mut set = |text: &str, to: u32| {
-                text_button(row, self.atlas, text, SLOT).observe(
-                    move |_: On<PointerClick>, mut window: ResMut<MarketWindow>| {
-                        window.set_count(to);
-                    },
-                );
-            };
-            set("+", count + 1);
-            // From one, ten more would be a strange number.
-            set("+10", if count == 1 { 10 } else { count + 10 });
-            if let Some(owned) = owned {
-                set("Tutti", owned);
-            }
-        });
+        column
+            .spawn((line(6.0), Pickable::IGNORE))
+            .with_children(|row| {
+                self.title(row, "Quantità");
+                let count = u32::from(self.window.count());
+                let mut set = |text: &str, to: u32| {
+                    text_button(row, self.atlas, text, SLOT).observe(
+                        move |_: On<PointerClick>, mut window: ResMut<MarketWindow>| {
+                            window.set_count(to);
+                        },
+                    );
+                };
+                set("-10", count.saturating_sub(10));
+                set("-", count.saturating_sub(1));
+                self.field(row, Field::Count, 64.0);
+                let mut set = |text: &str, to: u32| {
+                    text_button(row, self.atlas, text, SLOT).observe(
+                        move |_: On<PointerClick>, mut window: ResMut<MarketWindow>| {
+                            window.set_count(to);
+                        },
+                    );
+                };
+                set("+", count + 1);
+                // From one, ten more would be a strange number.
+                set("+10", if count == 1 { 10 } else { count + 10 });
+                if let Some(owned) = owned {
+                    set("Tutti", owned);
+                }
+            });
     }
 
     fn price_row(&self, column: &mut ChildSpawnerCommands, title: &str) {
-        column.spawn((line(8.0), Pickable::IGNORE)).with_children(|row| {
-            self.title(row, title);
-            self.field(row, Field::Price, 120.0);
-            row.spawn(label(self.atlas, "Gold", 20.0, MUTED));
-        });
+        column
+            .spawn((line(8.0), Pickable::IGNORE))
+            .with_children(|row| {
+                self.title(row, title);
+                self.field(row, Field::Price, 120.0);
+                row.spawn(label(self.atlas, "Gold", 20.0, MUTED));
+            });
     }
 
     fn title(&self, row: &mut ChildSpawnerCommands, text: &str) {
@@ -456,10 +470,12 @@ impl View<'_> {
 
     /// A number with its name.
     fn sum(&self, column: &mut ChildSpawnerCommands, title: &str, value: String) {
-        column.spawn((line(8.0), Pickable::IGNORE)).with_children(|row| {
-            self.title(row, title);
-            row.spawn(label(self.atlas, value, 20.0, GOLD));
-        });
+        column
+            .spawn((line(8.0), Pickable::IGNORE))
+            .with_children(|row| {
+                self.title(row, title);
+                row.spawn(label(self.atlas, value, 20.0, GOLD));
+            });
     }
 
     fn gap(&self, column: &mut ChildSpawnerCommands) {
@@ -522,10 +538,7 @@ mod tests {
 
     #[test]
     fn who_offers_pays_the_price_of_who_was_there_first() {
-        let asks = [
-            Level { price: 5, count: 2 },
-            Level { price: 7, count: 9 },
-        ];
+        let asks = [Level { price: 5, count: 2 }, Level { price: 7, count: 9 }];
         let request = Request::new(&asks, MarketId::Market, 4, 6);
         assert_eq!((request.count, request.order_fee), (2, 1));
         // Two at 5, two that wait at 6, and the fee.

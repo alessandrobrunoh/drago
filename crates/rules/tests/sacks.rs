@@ -247,9 +247,7 @@ fn sacks_never_hide_each_other_and_an_empty_one_is_not_left() {
     let mut game = Game::new();
     let spot = START + Vec2::X * 5.0;
     for index in 0..12 {
-        game.app
-            .world_mut()
-            .write_message(fallen(spot, index, &[]));
+        game.app.world_mut().write_message(fallen(spot, index, &[]));
     }
     game.steps(3);
     let places = sacks(&mut game);

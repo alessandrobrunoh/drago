@@ -488,22 +488,24 @@ impl View<'_> {
     }
 
     fn header(&self, parent: &mut ChildSpawnerCommands) {
-        parent.spawn((line(14.0), Pickable::IGNORE)).with_children(|header| {
-            header.spawn(label(self.atlas, self.market.def().name, 30.0, GOLD));
-            header.spawn((
-                Node {
-                    flex_grow: 1.0,
-                    ..default()
-                },
-                label(self.atlas, self.npc.def().name, 22.0, TEXT),
-            ));
-            header.spawn(label(self.atlas, gold_text(self.gold.0), 24.0, GOLD));
-            text_button(header, self.atlas, "X", SLOT).observe(
-                |_: On<PointerClick>, mut orders: MessageWriter<PlayerCommand>| {
-                    orders.write(PlayerCommand::CloseCrafter);
-                },
-            );
-        });
+        parent
+            .spawn((line(14.0), Pickable::IGNORE))
+            .with_children(|header| {
+                header.spawn(label(self.atlas, self.market.def().name, 30.0, GOLD));
+                header.spawn((
+                    Node {
+                        flex_grow: 1.0,
+                        ..default()
+                    },
+                    label(self.atlas, self.npc.def().name, 22.0, TEXT),
+                ));
+                header.spawn(label(self.atlas, gold_text(self.gold.0), 24.0, GOLD));
+                text_button(header, self.atlas, "X", SLOT).observe(
+                    |_: On<PointerClick>, mut orders: MessageWriter<PlayerCommand>| {
+                        orders.write(PlayerCommand::CloseCrafter);
+                    },
+                );
+            });
     }
 
     fn tabs(&self, parent: &mut ChildSpawnerCommands) {
@@ -518,16 +520,18 @@ impl View<'_> {
             (Tab::Orders, with_count("I miei ordini", own.orders.len())),
             (Tab::Collect, with_count("Ritiri", own.stored.len())),
         ];
-        parent.spawn((line(8.0), Pickable::IGNORE)).with_children(|row| {
-            for (tab, name) in tabs {
-                let color = if tab == self.window.tab { RED } else { SLOT };
-                text_button(row, self.atlas, &name, color).observe(
-                    move |_: On<PointerClick>, mut window: ResMut<MarketWindow>| {
-                        window.open_tab(tab);
-                    },
-                );
-            }
-        });
+        parent
+            .spawn((line(8.0), Pickable::IGNORE))
+            .with_children(|row| {
+                for (tab, name) in tabs {
+                    let color = if tab == self.window.tab { RED } else { SLOT };
+                    text_button(row, self.atlas, &name, color).observe(
+                        move |_: On<PointerClick>, mut window: ResMut<MarketWindow>| {
+                            window.open_tab(tab);
+                        },
+                    );
+                }
+            });
     }
 
     fn body(

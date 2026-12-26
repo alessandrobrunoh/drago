@@ -17,7 +17,9 @@ use crate::{
         atlas::{Atlas, Sheet},
         frames,
     },
-    ui::{EDGE, GOLD, MUTED, RED, SLOT, TEXT, gold_text, label, panel, scroll, set_text, text_button},
+    ui::{
+        EDGE, GOLD, MUTED, RED, SLOT, TEXT, gold_text, label, panel, scroll, set_text, text_button,
+    },
 };
 
 /// Seconds at the end in which the time is red.
@@ -124,8 +126,7 @@ impl View<'_> {
                         height: px(36),
                         ..default()
                     },
-                    self.atlas
-                        .picture(Sheet::Effects, &frames::GOLD_ICON[0][0]),
+                    self.atlas.picture(Sheet::Effects, &frames::GOLD_ICON[0][0]),
                     Pickable::IGNORE,
                 ));
                 row.spawn((

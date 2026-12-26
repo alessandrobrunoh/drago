@@ -28,7 +28,6 @@ use crate::{
         catalog::{ItemId, NpcId},
         inventory::{Inventory, Item},
     },
-    net::Controller,
     social::{find, tell},
     world::grid::Map,
 };
@@ -297,9 +296,7 @@ fn serve(
     match command {
         MarketCommand::Look { .. } => Ok(Receipt::default()),
         MarketCommand::Buy { kind, count, most } => exchange.buy(who, kind, count, most, ledger),
-        MarketCommand::BuySingle { order, price } => {
-            exchange.buy_single(who, order, price, ledger)
-        }
+        MarketCommand::BuySingle { order, price } => exchange.buy_single(who, order, price, ledger),
         MarketCommand::Sell { goods, least } => exchange.sell(who, goods, least, ledger),
         MarketCommand::PlaceSale { goods, price } => {
             exchange.place_sale(who, goods, price, now(), ledger)
@@ -353,7 +350,10 @@ fn words(notice: &Notice) -> String {
         Event::Sold => format!("{market}: hai venduto {what}, +{} Gold", notice.gold),
         Event::Bought => format!("{market}: hai comprato {what}, è nei tuoi Ritiri"),
         Event::Ended if notice.gold > 0 => {
-            format!("{market}: l'ordine per {what} è scaduto, +{} Gold", notice.gold)
+            format!(
+                "{market}: l'ordine per {what} è scaduto, +{} Gold",
+                notice.gold
+            )
         }
         Event::Ended => format!("{market}: la vendita di {what} è scaduta, è nei tuoi Ritiri"),
     }

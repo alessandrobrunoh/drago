@@ -128,9 +128,7 @@ pub(super) fn describe(
         return;
     };
     let mut node = window_place();
-    if is_in_inventory
-        && let Val::Px(right) = node.right
-    {
+    if is_in_inventory && let Val::Px(right) = node.right {
         node.right = px(right + INVENTORY_WIDTH);
     }
     commands

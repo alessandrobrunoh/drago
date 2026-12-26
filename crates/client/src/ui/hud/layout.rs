@@ -4,9 +4,9 @@ use bevy::prelude::*;
 
 use super::{
     CallBar, CallFill, CallText, DeathLoss, DeathScreen, DeathTime, DragonBar, DragonName,
-    DragonReturn, FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime,
-    NoticeText, SpellBlock, SpellIcon, SpellShade, SpellSlot, SpellTime, Subject, ZoneHint,
-    ZoneName,
+    DragonReturn, FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot,
+    MountTime, NoticeText, SpellBlock, SpellIcon, SpellShade, SpellSlot, SpellTime, Subject,
+    ZoneHint, ZoneName,
 };
 use crate::{
     actors::ActorKind,

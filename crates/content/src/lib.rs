@@ -52,9 +52,8 @@ pub fn fingerprint() -> u64 {
     let markets = MarketId::ALL.map(|id| (id.key(), id.def()));
     let dungeons = DungeonId::ALL.map(|id| (id.key(), id.def()));
     let maps = MapId::ALL.map(|id| (id.key(), id.def()));
-    let text = format!(
-        "{spells:?}{statuses:?}{items:?}{actors:?}{npcs:?}{markets:?}{dungeons:?}{maps:?}"
-    );
+    let text =
+        format!("{spells:?}{statuses:?}{items:?}{actors:?}{npcs:?}{markets:?}{dungeons:?}{maps:?}");
     // FNV-1a: the same on every system.
     text.bytes().fold(0xCBF2_9CE4_8422_2325, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01B3)

@@ -11,7 +11,10 @@ impl GoldRange {
     pub(crate) const NONE: Self = Self { least: 0, most: 0 };
 
     pub(crate) const fn check(&self) {
-        assert!(self.least <= self.most, "`gold`: the least is over the most");
+        assert!(
+            self.least <= self.most,
+            "`gold`: the least is over the most"
+        );
     }
 }
 

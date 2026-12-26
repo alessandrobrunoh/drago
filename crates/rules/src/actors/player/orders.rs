@@ -105,10 +105,7 @@ pub(crate) fn follow_orders(
                 .city
                 .and_then(|city| city.nearest_vault(position.0))
                 .map(|place| (place, REACH)),
-            Order::OpenSack(sack) => sacks
-                .get(sack)
-                .ok()
-                .map(|(target, ..)| (target.0, REACH)),
+            Order::OpenSack(sack) => sacks.get(sack).ok().map(|(target, ..)| (target.0, REACH)),
             Order::Talk(npc) => map
                 .city
                 .and_then(|city| city.place_of(npc))

@@ -77,44 +77,48 @@ impl View<'_> {
     }
 
     fn filters(&self, parent: &mut ChildSpawnerCommands) {
-        parent.spawn((line(8.0), Pickable::IGNORE)).with_children(|row| {
-            row.spawn(label(self.atlas, "Cerca", 20.0, TEXT));
-            self.field(row, Field::Search, 150.0);
-            let family = format!("Tipo: {}", self.window.family.name());
-            text_button(row, self.atlas, &family, SLOT).observe(
-                |_: On<PointerClick>, mut window: ResMut<MarketWindow>| {
-                    window.family = window.family.next();
-                },
-            );
-            let tier = match self.window.tier {
-                Some(tier) => format!("Tier: {tier}"),
-                None => "Tier: tutti".to_owned(),
-            };
-            text_button(row, self.atlas, &tier, SLOT).observe(
-                |_: On<PointerClick>, mut window: ResMut<MarketWindow>| {
-                    window.tier = match window.tier {
-                        None => Some(1),
-                        Some(3) => None,
-                        Some(tier) => Some(tier + 1),
-                    };
-                },
-            );
-        });
+        parent
+            .spawn((line(8.0), Pickable::IGNORE))
+            .with_children(|row| {
+                row.spawn(label(self.atlas, "Cerca", 20.0, TEXT));
+                self.field(row, Field::Search, 150.0);
+                let family = format!("Tipo: {}", self.window.family.name());
+                text_button(row, self.atlas, &family, SLOT).observe(
+                    |_: On<PointerClick>, mut window: ResMut<MarketWindow>| {
+                        window.family = window.family.next();
+                    },
+                );
+                let tier = match self.window.tier {
+                    Some(tier) => format!("Tier: {tier}"),
+                    None => "Tier: tutti".to_owned(),
+                };
+                text_button(row, self.atlas, &tier, SLOT).observe(
+                    |_: On<PointerClick>, mut window: ResMut<MarketWindow>| {
+                        window.tier = match window.tier {
+                            None => Some(1),
+                            Some(3) => None,
+                            Some(tier) => Some(tier + 1),
+                        };
+                    },
+                );
+            });
     }
 
     fn titles(&self, parent: &mut ChildSpawnerCommands) {
-        parent.spawn((line(8.0), Pickable::IGNORE)).with_children(|row| {
-            row.spawn((
-                Node {
-                    flex_grow: 1.0,
-                    ..default()
-                },
-                label(self.atlas, "Oggetto", 18.0, MUTED),
-            ));
-            for title in ["Da", "Offerta"] {
-                self.price(row, title.to_owned(), MUTED);
-            }
-        });
+        parent
+            .spawn((line(8.0), Pickable::IGNORE))
+            .with_children(|row| {
+                row.spawn((
+                    Node {
+                        flex_grow: 1.0,
+                        ..default()
+                    },
+                    label(self.atlas, "Oggetto", 18.0, MUTED),
+                ));
+                for title in ["Da", "Offerta"] {
+                    self.price(row, title.to_owned(), MUTED);
+                }
+            });
     }
 
     fn price(&self, row: &mut ChildSpawnerCommands, text: String, color: Color) {

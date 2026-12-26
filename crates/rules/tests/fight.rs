@@ -207,9 +207,8 @@ fn a_wooden_sword_is_enough_for_a_goblin() {
         .query_filtered::<Entity, With<Minion>>()
         .single(world)
         .expect("one goblin");
-    let is_standing = |game: &Game| {
-        game.app.world().get_entity(goblin).is_ok() && !game.has::<Dead>(goblin)
-    };
+    let is_standing =
+        |game: &Game| game.app.world().get_entity(goblin).is_ok() && !game.has::<Dead>(goblin);
     for _ in 0..60 {
         if !is_standing(&game) {
             break;

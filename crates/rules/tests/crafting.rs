@@ -193,15 +193,11 @@ fn the_stableman_sells_horses_for_gold() {
     assert!(!ask(&mut game, anna, ItemId::Horse));
     assert_eq!(game.get::<Gold>(anna), Gold(5000));
     assert_eq!(spent(&game), 200);
-    let refusal = |bag: &Inventory, gold| {
-        craft(bag, Gold(gold), ItemId::Horse, NpcId::Stableman, None).err()
-    };
+    let refusal =
+        |bag: &Inventory, gold| craft(bag, Gold(gold), ItemId::Horse, NpcId::Stableman, None).err();
     let full = game.get::<Inventory>(anna);
     assert_eq!(refusal(&full, 200), Some(Refusal::FullBag));
-    assert_eq!(
-        refusal(&Inventory::empty(), 199),
-        Some(Refusal::NoGold)
-    );
+    assert_eq!(refusal(&Inventory::empty(), 199), Some(Refusal::NoGold));
     assert_eq!(refusal(&Inventory::empty(), 200), None);
 }
 

@@ -16,9 +16,7 @@ use crate::{
 };
 
 /// Lower numbers came first. A number belongs to one order of all the markets.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct OrderId(pub u64);
 
 /// What the owner of an order wants to do.

@@ -39,8 +39,7 @@ impl NpcDef {
             "who `opens` a market does nothing else"
         );
         assert!(
-            self.sells.is_empty()
-                || !(self.is_free || self.opens_dungeons || self.opens.is_some()),
+            self.sells.is_empty() || !(self.is_free || self.opens_dungeons || self.opens.is_some()),
             "who `sells` does nothing else"
         );
         let mut index = 0;

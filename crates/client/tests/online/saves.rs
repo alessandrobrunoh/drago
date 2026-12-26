@@ -325,7 +325,10 @@ fn who_dies_after_closing_the_game_loses_everything() {
     assert_eq!(inside(&mut net), carried);
     let anna = enter(&mut net, Entrance::Login, "Anna");
     let (_, _, inventory) = own(&mut net, anna);
-    let left: Vec<_> = inventory.items().map(|(place, it)| (place, it.id)).collect();
+    let left: Vec<_> = inventory
+        .items()
+        .map(|(place, it)| (place, it.id))
+        .collect();
     let hand = Place::Equipped(Slot::Weapon);
     assert_eq!(left, [(hand, ItemId::WoodenSword)]);
     let me = net.people[anna].me().unwrap();

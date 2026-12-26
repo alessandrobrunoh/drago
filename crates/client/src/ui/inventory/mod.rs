@@ -86,10 +86,7 @@ pub(super) fn use_keys(
     keys: Res<ButtonInput<KeyCode>>,
     mut window: ResMut<InventoryWindow>,
     mut discarding: ResMut<Discarding>,
-    player: Single<
-        (Has<AtChest>, Has<AtVault>, Has<AtSack>, Has<AtCrafter>),
-        With<LocalPlayer>,
-    >,
+    player: Single<(Has<AtChest>, Has<AtVault>, Has<AtSack>, Has<AtCrafter>), With<LocalPlayer>>,
     mut orders: MessageWriter<PlayerCommand>,
 ) {
     let is_leaving = keys.just_pressed(KeyCode::Escape);
@@ -160,7 +157,11 @@ fn rebuild(
     let (inventory, gold, at_chest, is_at_vault, sack) = player.into_inner();
     let is_at_chest = at_chest.is_some();
     let chest = chests.open(at_chest);
-    let visit = (is_at_chest, is_at_vault, sack.as_ref().map(|open| open.sack));
+    let visit = (
+        is_at_chest,
+        is_at_vault,
+        sack.as_ref().map(|open| open.sack),
+    );
     let is_another = window.is_changed() || *last_visit != visit;
     *is_stale |= inventory.is_changed() || gold.is_changed();
     *is_stale |= sack.as_ref().is_some_and(|open| open.is_changed());
@@ -210,7 +211,7 @@ fn rebuild(
                 view.chest(windows);
             }
             if is_at_vault {
-                view.vault(windows, list_at);
+                view.vault(windows, list_at.clone());
             }
             if let Some(sack) = &sack {
                 view.sack(windows, sack, list_at);

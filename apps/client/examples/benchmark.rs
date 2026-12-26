@@ -201,9 +201,7 @@ fn measure_rules(map: Map) {
             world.entity_mut(entity).insert(Order::Attack(dragon));
             fighters.push(entity);
         } else {
-            world
-                .entity_mut(entity)
-                .insert(AtCrafter(NpcId::Merchant));
+            world.entity_mut(entity).insert(AtCrafter(NpcId::Merchant));
             buyers.push((entity, client));
         }
     }

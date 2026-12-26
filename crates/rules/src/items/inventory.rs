@@ -541,10 +541,7 @@ impl Inventory {
 
 /// Puts the pieces of a material on the piles of the same one, and gives back
 /// those that do not fit. Anything else comes back as it is.
-pub(crate) fn join<'a>(
-    piles: impl Iterator<Item = &'a mut Item>,
-    mut item: Item,
-) -> Option<Item> {
+pub(crate) fn join<'a>(piles: impl Iterator<Item = &'a mut Item>, mut item: Item) -> Option<Item> {
     if !item.def().stacks() {
         return Some(item);
     }

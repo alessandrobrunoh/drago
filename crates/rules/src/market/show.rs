@@ -182,13 +182,7 @@ fn quotes(exchange: &Exchange, market: MarketId, person: u64) -> Vec<Quote> {
         .collect()
 }
 
-fn detail(
-    exchange: &Exchange,
-    market: MarketId,
-    person: u64,
-    kind: ItemId,
-    from: u32,
-) -> Detail {
+fn detail(exchange: &Exchange, market: MarketId, person: u64, kind: ItemId, from: u32) -> Detail {
     let levels = |side| {
         let mut levels: Vec<Level> = Vec::new();
         for order in others(exchange, market, person, kind, side) {

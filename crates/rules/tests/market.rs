@@ -9,8 +9,8 @@ use bevy::prelude::*;
 use bevy_replicon::prelude::*;
 use common::{ARENA, Game, START};
 use drago_rules::{
-    config::{BAG_SLOTS, HIGHEST_PRICE, MARKET_REQUESTS, ORDER_DAYS, ORDER_PIECES, ORDER_PLACES},
     combat::spells::SpellId,
+    config::{BAG_SLOTS, HIGHEST_PRICE, MARKET_REQUESTS, ORDER_DAYS, ORDER_PIECES, ORDER_PLACES},
     gold::{Gold, GoldReason, Ledger},
     items::{
         catalog::{ItemId, MarketId, NpcId},
@@ -225,7 +225,10 @@ fn who_buys_a_bow_chooses_which_one() {
         .line(ItemId::Bow2, Side::Sell)
         .map(|order| (order.id, order.price, order.items[0]))
         .collect();
-    assert_eq!(line.iter().map(|it| it.1).collect::<Vec<_>>(), [200, 250, 300]);
+    assert_eq!(
+        line.iter().map(|it| it.1).collect::<Vec<_>>(),
+        [200, 250, 300]
+    );
     let (id, price, bow) = line[1];
 
     let mut bruno = person(BRUNO, &[]);
@@ -703,9 +706,11 @@ fn everybody_sees_only_what_they_are_looking_at() {
         price: 5,
         count: 10,
     };
-    assert!(of(bruno_is).iter().any(|page| {
-        matches!(page, MarketPage::Detail(detail) if detail.asks == [level])
-    }));
+    assert!(
+        of(bruno_is)
+            .iter()
+            .any(|page| { matches!(page, MarketPage::Detail(detail) if detail.asks == [level]) })
+    );
     let own_pages = of(anna_is);
     let has = |wanted: fn(&MarketPage) -> bool| own_pages.iter().any(wanted);
     assert!(has(|page| matches!(page, MarketPage::Answer(Ok(_)))));
