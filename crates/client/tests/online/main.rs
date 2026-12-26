@@ -28,13 +28,14 @@ use drago_client::{
         catalog::{ItemId, Slot},
         inventory::{Held, Inventory, Place},
     },
+    mounts::{Calling, Near, Parked, Riding},
     net::{Controller, Online},
     online::ConnectionProblem,
     social::{Channel, Companions, Party, Roster, SocialCommand},
     state::AppState,
     world::island::{ISLAND, is_in_the_sky},
 };
-use network::{ARENA, Network, START, find, only};
+use network::{ARENA, Network, Person, START, find, only};
 
 fn take_bow() -> PlayerCommand {
     PlayerCommand::MoveItem {
@@ -113,6 +114,85 @@ fn two_people_see_each_other() {
     net.until("Anna is near again", |net| {
         net.people[bruno].player(1).is_some()
     });
+}
+
+#[test]
+fn everybody_sees_the_animals() {
+    let mut net = Network::new();
+    let anna = net.join(1, START);
+    let bruno = net.join(2, START + Vec2::X * 3.0);
+    net.people[anna].order(PlayerCommand::Mount);
+    net.until("Anna waits for the horse", |net| {
+        let me = net.people[anna].me().unwrap();
+        net.people[anna].get::<Calling>(me).is_some()
+    });
+    net.seconds(1.0);
+    // The clock runs on the computer of the player too.
+    let me = net.people[anna].me().unwrap();
+    let progress = net.people[anna].get::<Calling>(me).unwrap().progress();
+    assert!((0.2..0.6).contains(&progress), "{progress}");
+    let seen = net.people[bruno].player(1).unwrap();
+    assert!(net.people[bruno].get::<Calling>(seen).is_none());
+
+    let on_a_horse = |net: &mut Network, person: usize| {
+        let anna = net.people[person].player(1).unwrap();
+        let riding = net.people[person].get::<Riding>(anna);
+        riding.is_some_and(|riding| riding.animal == ItemId::Horse)
+    };
+    net.until("both see Anna on the horse", |net| {
+        on_a_horse(net, anna) && on_a_horse(net, bruno)
+    });
+
+    net.people[anna].order(PlayerCommand::Mount);
+    net.until("both see the horse on the ground", |net| {
+        [anna, bruno]
+            .into_iter()
+            .all(|person| net.people[person].only::<Parked>().is_some() && !on_a_horse(net, person))
+    });
+    // Only its player knows where it waits.
+    let me = net.people[anna].me().unwrap();
+    net.until("Anna sees the circle", |net| {
+        net.people[anna].get::<Near>(me) == Some(&Near(START))
+    });
+    let seen = net.people[bruno].player(1).unwrap();
+    assert!(net.people[bruno].get::<Near>(seen).is_none());
+
+    net.place(1, START + Vec2::Y * 9.0);
+    net.until("the horse has gone", |net| {
+        let is_gone = |person: &mut Person| person.only::<Parked>().is_none();
+        net.people.iter_mut().all(is_gone) && net.people[anna].get::<Near>(me).is_none()
+    });
+}
+
+#[test]
+fn who_loses_the_connection_stops_calling() {
+    let mut net = Network::new();
+    let anna = net.join(1, START);
+    net.join(2, START + Vec2::X * 3.0);
+    // During a battle the character stays in the world for a while.
+    net.battle();
+    net.people[anna].order(PlayerCommand::Mount);
+    net.until("the call starts", |net| {
+        net.on_server::<Calling>(1).is_some()
+    });
+    let just_started = net.on_server::<Calling>(1).unwrap();
+    net.people.remove(anna);
+    net.until("the server notices", |net| {
+        let is_lost = net.on_server::<Controller>(1) == Some(Controller(None));
+        if !is_lost {
+            // It may take longer than the horse to arrive.
+            let player = find(&mut net.server, 1).unwrap();
+            net.server
+                .world_mut()
+                .entity_mut(player)
+                .insert(just_started);
+        }
+        is_lost
+    });
+    assert!(net.on_server::<Calling>(1).is_none());
+    net.seconds(3.5);
+    assert!(net.on_server::<Position>(1).is_some());
+    assert!(net.on_server::<Riding>(1).is_none());
 }
 
 #[test]

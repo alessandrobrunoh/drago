@@ -149,6 +149,33 @@ fn everything_is_found_again_after_a_restart() {
 }
 
 #[test]
+fn who_was_here_before_the_horses_gets_one() {
+    let database = Database::new();
+    let mut net = serve(&database);
+    enter(&mut net, Entrance::Register, "Anna");
+    close(net);
+    // As the tables were when nobody could ride.
+    database.execute("DELETE FROM items WHERE worn = 'mount'");
+    database.execute("DELETE FROM item_log WHERE kind = 'horse'");
+    database.execute("DELETE FROM _sqlx_migrations WHERE version = 2");
+
+    let mut serials = Vec::new();
+    for _ in 0..2 {
+        let mut net = serve(&database);
+        let anna = enter(&mut net, Entrance::Login, "Anna");
+        let (_, _, inventory) = own(&mut net, anna);
+        assert_eq!(inventory.mount(), Some(ItemId::Horse));
+        let horses = inventory.items().filter(|(_, it)| it.id == ItemId::Horse);
+        assert_eq!(horses.count(), 1);
+        let id = net.people[anna].own_id();
+        let saved = net.on_server::<Inventory>(id).unwrap();
+        serials.push(saved.equipped(Slot::Mount).unwrap().serial);
+        close(net);
+    }
+    assert!(serials[0].is_some() && serials[0] == serials[1]);
+}
+
+#[test]
 fn leaving_and_coming_back_without_a_restart() {
     let database = Database::new();
     let mut net = serve(&database);
