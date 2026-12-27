@@ -402,7 +402,7 @@ Ogni soggetto è disegnato dal codice finché non c'è un'immagine che lo
 sostituisce in `art/source`. Nomi, misure e richieste per generare le immagini
 sono in [art/prompts.md](art/prompts.md).
 
-Il carattere è Jersey 10, con licenza OFL
+I caratteri sono Jersey 10, Jersey 15 e Jersey 20, con licenza OFL
 (`apps/client/assets/fonts/OFL.txt`).
 
 ## Suoni

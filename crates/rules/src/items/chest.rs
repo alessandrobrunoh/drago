@@ -92,6 +92,16 @@ impl Chest {
             self.items[1] = rng.pick(&ItemId::PIECES).tiers().nth(1).map(Item::new);
         }
     }
+
+    /// Some material of the second tier and, with some luck, a piece of it.
+    pub fn fill_a_small_one(&mut self, rng: &mut Rng) {
+        self.items = [None; CHEST_SLOTS];
+        let source = rng.pick(&Source::ALL);
+        self.items[0] = ItemId::material(source, 2).map(|id| Item::stack(id, SMALL_PIECES));
+        if rng.unit() < SMALL_LUCK {
+            self.items[1] = rng.pick(&ItemId::PIECES).tiers().nth(1).map(Item::new);
+        }
+    }
 }
 
 pub(super) fn follow_dragon(

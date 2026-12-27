@@ -1,6 +1,7 @@
 //! What makes the game more comfortable, without changing its rules.
 
 use drago_client::{
+    actors::player::PlayerCommand,
     combat::{cast::Casting, damage::Dead},
     dungeons::{Slot as DungeonSlot, Stragglers, masquerade::Guise},
     keys::{Action, Keys},
@@ -34,6 +35,7 @@ fn every_tab_of_the_settings_fits() {
         (Tab::Game, "Gioco", "Mira assistita"),
         (Tab::Keys, "Tasti", "Ripristina"),
         (Tab::Screen, "Audio e schermo", "Volume della musica"),
+        (Tab::Appearance, "Aspetto", "Tema dell'interfaccia"),
     ] {
         click_word(&mut game, name);
         game.steps(3);
@@ -48,6 +50,53 @@ fn every_tab_of_the_settings_fits() {
             );
             assert!(is_seen(&mut game, text), "{name}: {text}");
         }
+    }
+}
+
+#[test]
+fn profile_opens_centered_stats_and_moves_them_beside_the_bag() {
+    let mut game = start_in_city(UVec2::new(1920, 1080));
+    game.click(Vec2::new(44., 44.), MouseButton::Left);
+    game.steps(3);
+    let title = text_entity(&mut game, "Statistiche");
+    let centered = window_around(&game, title);
+    assert!((centered.center().x - 960.).abs() < 2.);
+    game.press(KeyCode::KeyI);
+    game.steps(3);
+    let beside = window_around(&game, title);
+    assert!(beside.max.x < game.slot(Place::Bag(0)).x);
+    game.press(KeyCode::Escape);
+    assert!(game.resource::<InventoryWindow>().is_open);
+}
+
+#[test]
+fn bag_uses_the_available_width_without_changing_slots() {
+    for (size, columns) in [(UVec2::new(1280, 720), 6), (UVec2::new(1920, 1080), 8)] {
+        let mut game = start_in_city(size);
+        game.press(KeyCode::KeyI);
+        game.steps(3);
+        let first = game.slot(Place::Bag(0));
+        let last = game.slot(Place::Bag(columns - 1));
+        let next = game.slot(Place::Bag(columns));
+        assert_eq!(first.y, last.y);
+        assert_eq!(first.x, next.x);
+        assert!(next.y > first.y);
+    }
+}
+
+#[test]
+fn theme_changes_without_closing_settings() {
+    use drago_client::settings::Theme;
+    let mut game = start_playing();
+    game.press(KeyCode::Escape);
+    click_word(&mut game, "Aspetto");
+    for (name, theme) in [("Ferro", Theme::Iron), ("Cuoio", Theme::Leather)] {
+        game.steps(3);
+        click_word(&mut game, name);
+        game.steps(3);
+        assert_eq!(game.resource::<Settings>().theme, theme);
+        assert_eq!(game.resource::<SettingsWindow>().tab, Tab::Appearance);
+        assert!(game.shows("Tema dell'interfaccia"));
     }
 }
 
@@ -81,12 +130,13 @@ fn a_key_is_changed_and_every_text_knows_it() {
     assert!(!game.resource::<SettingsWindow>().is_open);
     assert!(game.shows("Q: inventario"));
 
-    // They do what they say.
+    // They do what they say. This blow needs no enemy.
+    let player = game.player();
+    choose_slash(&mut game, player);
     game.press(KeyCode::KeyI);
     assert!(!game.resource::<InventoryWindow>().is_open);
     game.seconds(0.5);
-    let player = game.player();
-    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::Thrust));
+    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
     game.press(KeyCode::KeyQ);
     assert!(game.resource::<InventoryWindow>().is_open);
     game.press(KeyCode::KeyQ);
@@ -194,7 +244,14 @@ fn alt_and_the_key_of_a_spell_are_for_oneself() {
     game.key(KeyCode::AltLeft, ButtonState::Released);
 
     game.wield(me, 1);
+    // During a fight health comes back only from spells.
+    let fight = |game: &mut Game| {
+        game.set(me, InCombat::default());
+        game.set(friend, InCombat::default());
+    };
+    fight(&mut game);
     game.set_health(me, 300.0);
+    game.set_health(friend, 300.0);
     game.key(KeyCode::AltLeft, ButtonState::Pressed);
     game.press(KeyCode::KeyQ);
     game.key(KeyCode::AltLeft, ButtonState::Released);
@@ -207,6 +264,7 @@ fn alt_and_the_key_of_a_spell_are_for_oneself() {
     // Without it, the companion who is selected.
     game.seconds(8.0);
     game.resource_mut::<Settings>().cast_mode = CastMode::Click;
+    fight(&mut game);
     let before = game.health(friend);
     game.press(KeyCode::KeyQ);
     game.seconds(0.8);
@@ -370,14 +428,27 @@ fn a_spell_on_a_name_is_for_that_companion() {
     let name = text_entity(&mut game, "Bruno");
     let far = area(&game, name).center();
 
+    /// Everything ordered to the server, which is not there.
+    #[derive(Resource, Default)]
+    struct Ordered(Vec<PlayerCommand>);
+    game.app.init_resource::<Ordered>().add_systems(
+        Update,
+        |mut orders: MessageReader<FromClient<PlayerCommand>>, mut ordered: ResMut<Ordered>| {
+            ordered.0.extend(orders.read().map(|order| order.message));
+        },
+    );
+    // Whom the only spell ordered is for.
     let aims = |game: &mut Game| {
-        let aim = game
-            .app
-            .world()
-            .get::<Casting>(me)
-            .map(|casting| casting.aim.unit);
-        game.seconds(4.0);
-        aim
+        let ordered = std::mem::take(&mut game.resource_mut::<Ordered>().0);
+        let units: Vec<_> = ordered
+            .iter()
+            .filter_map(|order| match order {
+                PlayerCommand::Cast { aim, .. } => Some(aim.unit),
+                _ => None,
+            })
+            .collect();
+        assert!(units.len() <= 1, "{units:?}");
+        units.first().copied()
     };
     for mode in [CastMode::Click, CastMode::Release, CastMode::Confirm] {
         game.resource_mut::<Settings>().cast_mode = mode;
@@ -423,7 +494,15 @@ fn companions_out_of_the_screen_have_a_name_on_its_border() {
     game.resource_mut::<Companions>().0[1].position = START + Vec2::X * 60.0;
     game.steps(3);
     assert!(!is_on_border(&mut game));
-    click_word(&mut game, "Bruno");
+    // The name that was on the border is still written, but not seen.
+    let world = game.app.world_mut();
+    let (_, _, name) = world
+        .query::<(&Text, &InheritedVisibility, &UiGlobalTransform)>()
+        .iter(world)
+        .find(|(text, seen, _)| text.0 == "Bruno" && seen.get())
+        .expect("the name in the window of the party");
+    let name = name.translation;
+    game.click(name, MouseButton::Left);
     game.steps(3);
     assert!(is_on_border(&mut game) && is_seen(&mut game, "Bruno   60"));
 

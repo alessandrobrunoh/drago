@@ -118,7 +118,7 @@ mondo, perché è condiviso.
 *   `bevy_replicon` con `renet`, su UDP. Il server aggiorna i giocatori 20 volte
     al secondo e simula 60 passi al secondo.
 *   Ognuno riceve solo ciò che si trova entro due blocchi di mappa. Borsa, Deposito,
-    ricariche, statistiche e nemico inseguito arrivano solo al proprietario.
+    ricariche, statistiche, Fama e nemico inseguito arrivano solo al proprietario.
     L'arma in mano la vedono tutti.
 *   Chi è in sella, la vita del suo animale e gli animali lasciati a terra li
     vedono tutti. La chiamata in corso e il cerchio arrivano solo al proprietario.
@@ -180,7 +180,8 @@ PostgreSQL. Lo schema è in `crates/server/migrations`.
 | Tabella | Contenuto |
 |---|---|
 | `accounts` | Nome, impronta della password, data di creazione |
-| `characters` | Account, nome, posizione, vita, Gold |
+| `characters` | Account, nome, posizione, vita, Gold, Fama |
+| `character_statuses` | I buff che restano dopo la morte, con i secondi rimasti |
 | `items` | Numero unico, tipo, proprietario o sacchetta, posto, spell scelte, quantità, firma di chi l'ha creato |
 | `item_log` | Chi ha ottenuto o ceduto un oggetto, e quando |
 | `sacks` | Le sacchette a terra: nome, posizione, Gold, secondi rimasti |
@@ -201,8 +202,11 @@ PostgreSQL. Lo schema è in `crates/server/migrations`.
     non cambia più. Materiali e oggetti trovati non ce l'hanno.
 *   Le statistiche restano nel codice. Il database conosce solo il nome fisso
     dell'oggetto (`ItemId::key`), che non deve mai cambiare.
-*   Oggetti, Gold, ordini e sacchette si salvano a ogni cambiamento. Posizione, vita e tempo
-    rimasto alle sacchette ogni 30 secondi, all'uscita e quando il server si spegne.
+*   Oggetti, Gold, ordini e sacchette si salvano a ogni cambiamento. Posizione, vita, Fama,
+    tempo rimasto ai buff e alle sacchette ogni 30 secondi, all'uscita e quando il server si
+    spegne.
+*   Il tempo di un buff salvato non passa mentre il personaggio è fuori dal gioco. Un buff che
+    non esiste più si ignora e non impedisce di entrare.
 *   Nemici, drago, la sua cassa, gruppi e battaglie non si salvano, e
     nemmeno i pezzi presi da alberi e massi: dopo un riavvio sono tutti pieni. Di
     chi è in battaglia si salva il posto in cui era prima, con la vita piena: un

@@ -247,6 +247,7 @@ impl StatusDef {
             ("difesa magica", self.magic_defence),
             ("movimento", self.speed),
             ("velocità di attacco", self.attack_speed),
+            ("Fama guadagnata", self.fame),
             ("danni recuperati come vita", self.lifesteal),
             ("danni restituiti", self.reflect),
         ] {

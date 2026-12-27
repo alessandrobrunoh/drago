@@ -11,7 +11,7 @@ use drago_content::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    config::{MAP_SEED, WORLD_SIZE},
+    config::{FAME_RANGE, MAP_SEED, WORLD_SIZE},
     world::{
         grid::{Ground, Map, Prop, Tile, tile_center, tile_of},
         random::cell,
@@ -49,6 +49,11 @@ pub const FLOORS: usize = floors_before(DungeonId::ALL.len());
 const _: () = assert!(
     FLOORS * SLOTS.div_ceil(DungeonId::ALL.len()) <= SQUARES,
     "too many floors for the map: raise `MAP_SIZE` and the lines of squares"
+);
+
+const _: () = assert!(
+    FAME_RANGE < (PITCH - MAP_SIDE as i32) as f32,
+    "a party would share the Fame of another floor"
 );
 
 /// Look of the furniture, from `1` to `9`: what can be walked through is last.

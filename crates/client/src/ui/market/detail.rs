@@ -20,7 +20,7 @@ use crate::{
         total_of,
         trade::{Goods, order_fee},
     },
-    ui::{EDGE, GOLD, MUTED, RED, SLOT, TEXT, gold_text, label, scroll, text_button},
+    ui::{EDGE, GOLD, MUTED, SLOT, TEXT, gold_text, label, scroll, style::Surface, text_button},
 };
 
 /// Prices shown on each side. The others are too far from the best one.
@@ -195,7 +195,7 @@ impl View<'_> {
         if found < count {
             self.sum(column, "In vendita ora", found.to_string());
         }
-        self.sum(column, "Totale", gold_text(total));
+        self.total(column, "Totale", total);
         let can_buy = found > 0 && self.gold.0 >= total;
         self.ask(
             column,
@@ -226,7 +226,7 @@ impl View<'_> {
                 self.sum(column, "Compri subito", request.count.to_string());
             }
             self.sum(column, "Fee dell'ordine", gold_text(request.order_fee));
-            self.sum(column, "Paghi adesso", gold_text(request.cost));
+            self.total(column, "Paghi adesso", request.cost);
         }
         let can_ask = is_ready && self.gold.0 >= request.cost;
         self.ask(
@@ -289,8 +289,7 @@ impl View<'_> {
                     (Way::Order, "Ordine di vendita"),
                 ] {
                     let is_chosen = self.window.way == Some(way);
-                    let color = if is_chosen { RED } else { SLOT };
-                    text_button(row, self.atlas, name, color).observe(
+                    self.tab_button(row, name, is_chosen).observe(
                         move |_: On<PointerClick>, mut window: ResMut<MarketWindow>| {
                             window.way = Some(way);
                         },
@@ -315,7 +314,7 @@ impl View<'_> {
             self.sum(column, "Richiesti ora", sale.count.to_string());
         }
         self.sum(column, "Fee", gold_text(sale.fee));
-        self.sum(column, "Riceverai", gold_text(sale.received));
+        self.total(column, "Riceverai", sale.received);
         let goods = match goods {
             Goods::Pieces { kind, .. } => Goods::Pieces {
                 kind,
@@ -361,7 +360,7 @@ impl View<'_> {
                 gold_text(order.order_fee),
             );
             self.sum(column, "Fee della vendita", gold_text(order.fee));
-            self.sum(column, "Riceverai", gold_text(order.received));
+            self.total(column, "Riceverai", order.received);
         }
         self.ask(
             column,
@@ -451,11 +450,12 @@ impl View<'_> {
                 let mut cell = row.spawn((
                     Node {
                         flex_grow: 1.0,
-                        padding: px(2).all(),
+                        padding: UiRect::axes(px(6), px(2)),
                         border: px(2).all(),
                         ..line(8.0)
                     },
                     BackgroundColor(SLOT),
+                    Surface::Trim,
                     BorderColor::all(EDGE),
                 ));
                 cell.with_children(|cell| {
@@ -467,7 +467,7 @@ impl View<'_> {
                         },
                         label(self.atlas, author(&item), 18.0, MUTED),
                     ));
-                    cell.spawn(label(self.atlas, gold_text(price.into()), 20.0, TEXT));
+                    cell.spawn(label(self.atlas, gold_text(price.into()), 21.0, GOLD));
                 });
                 show_card(&mut cell, item);
                 let can_buy = self.gold.0 >= u64::from(price);
@@ -535,7 +535,24 @@ impl View<'_> {
             .spawn((line(8.0), Pickable::IGNORE))
             .with_children(|row| {
                 self.title(row, title);
-                row.spawn(label(self.atlas, value, 20.0, GOLD));
+                row.spawn(label(self.atlas, value, 20.0, TEXT));
+            });
+    }
+
+    fn total(&self, column: &mut ChildSpawnerCommands, title: &str, amount: u64) {
+        column
+            .spawn((
+                Node {
+                    padding: UiRect::axes(px(10), px(4)),
+                    ..line(8.0)
+                },
+                BackgroundColor(SLOT),
+                Surface::Trim,
+                Pickable::IGNORE,
+            ))
+            .with_children(|row| {
+                self.title(row, title);
+                row.spawn(label(self.atlas, gold_text(amount), 26.0, GOLD));
             });
     }
 

@@ -7,6 +7,7 @@ use crate::{
 };
 
 pub mod armors;
+pub mod consumables;
 pub mod helmets;
 pub mod materials;
 pub mod mounts;
@@ -72,14 +73,15 @@ impl ItemId {
     }
 
     /// Whether this crafter can make it. Who asks for nothing gives the animals
-    /// too, to try them: they have no recipe. Who sells has only what it sells.
+    /// and what is used too, to try them: they have no recipe. Who sells has only
+    /// what it sells.
     pub fn is_made_by(self, crafter: NpcId) -> bool {
         let crafter = crafter.def();
         if !crafter.sells.is_empty() {
             return crafter.price(self).is_some();
         }
-        crafter.is_crafter()
-            && (self.is_craftable() || (crafter.is_free && self.def().mount.is_some()))
+        let is_for_trial = self.def().mount.is_some() || self.def().gives.is_some();
+        crafter.is_crafter() && (self.is_craftable() || (crafter.is_free && is_for_trial))
     }
 
     /// What this crafter can make: only the first tier of each item. The others
@@ -117,7 +119,10 @@ const _: () = {
         while place < item.def().recipe.len() {
             if let Need::Exact(other) = item.def().recipe[place].need {
                 assert!(other as u8 != item as u8, "an item asks for itself");
-                assert!(other.def().stacks(), "a recipe can ask only for materials");
+                assert!(
+                    other.def().is_material(),
+                    "a recipe can ask only for materials"
+                );
             }
             place += 1;
         }

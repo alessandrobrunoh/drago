@@ -7,7 +7,7 @@ use drago_macros::item;
     name = "Spada di legno",
     tier = 1,
     slot = Weapon,
-    attack = melee(Physical, 26.0, 1.0),
+    attack = melee(Physical, 34.0, 1.0),
     spells = [
         [Thrust, Slash, Riposte],
         [Cleave, Whirlwind, Onslaught, CrossedGuard, ThrownBlade],

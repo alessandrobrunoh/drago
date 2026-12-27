@@ -20,10 +20,11 @@ use crate::{
         attack::Arms,
         cast::Aim,
         crowd::{Assailants, Focused},
-        spells::SpellId,
+        spells::{SpellId, StatusId},
     },
     config::MAP_SIZE,
     dungeons::DungeonId,
+    fame::Fame,
     gold::Gold,
     items::{
         catalog::{ItemId, NpcId},
@@ -100,6 +101,12 @@ pub enum PlayerCommand {
         place: Place,
         item: ItemId,
     },
+    /// Uses up a piece of the item in a place of the bag, if it is still this
+    /// one.
+    Consume {
+        place: Place,
+        item: ItemId,
+    },
 }
 
 impl PlayerCommand {
@@ -164,6 +171,9 @@ pub struct NewPlayer {
     pub health: Option<f32>,
     pub inventory: Inventory,
     pub gold: Gold,
+    pub fame: Fame,
+    /// What stays from the last visit, with the seconds left.
+    pub lasting: Vec<(StatusId, f32)>,
 }
 
 impl NewPlayer {
@@ -174,6 +184,9 @@ impl NewPlayer {
         if let Some(health) = self.health {
             actor.health.current = health.clamp(1.0, stats.health);
         }
+        for (status, seconds) in self.lasting {
+            actor.statuses.restore(status, seconds);
+        }
         (
             actor,
             self.player,
@@ -181,7 +194,7 @@ impl NewPlayer {
             Held(self.inventory.weapon()),
             Worn::from(&self.inventory),
             self.inventory,
-            self.gold,
+            (self.gold, self.fame),
             Order::None,
             Queue::default(),
             Assailants::default(),
@@ -200,6 +213,8 @@ pub(crate) fn spawn_solo(mut commands: Commands, map: Res<Map>) {
         health: None,
         inventory: Inventory::default(),
         gold: Gold::default(),
+        fame: Fame::default(),
+        lasting: Vec::new(),
     };
     commands.spawn(player.into_bundle());
 }

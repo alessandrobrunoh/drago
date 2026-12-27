@@ -4,8 +4,10 @@
 use bevy::{ecs::system::SystemParam, prelude::*};
 
 use super::{
-    EDGE, GREEN, INK, RED, SADDLE, SLOT, TEXT, label, set_text, shown,
+    EDGE, GOLD, GREEN, INK, RED, SADDLE, SLOT, TEXT, button, label, set_text, shown,
+    stats::StatsWindow,
     statuses::{self, Subject, Subjects},
+    style::Surface,
     text_button,
 };
 use crate::{
@@ -25,7 +27,7 @@ use crate::{
         DrawSet,
         atlas::{Atlas, Sheet},
         names::name_color,
-        sprites::{look, portrait},
+        sprites::{Portrait, look, portrait},
     },
     selection::Selection,
     social::{Companions, SocialCommand},
@@ -108,7 +110,8 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>) {
 }
 
 fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject) {
-    row.spawn((
+    let paper = INK.with_alpha(0.94);
+    let mut badge = row.spawn((
         Badge(owner),
         Node {
             padding: px(5).all(),
@@ -116,31 +119,30 @@ fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject) {
             align_items: AlignItems::Center,
             ..default()
         },
-        BackgroundColor(INK.with_alpha(0.78)),
+        Surface::Trim,
+        BackgroundColor(paper),
         Visibility::Hidden,
         Pickable::IGNORE,
-    ))
-    .with_children(|badge| {
+    ));
+    // Ours is a button too: it tells everything about us.
+    if owner == Subject::Player {
+        button(&mut badge, paper);
+        badge.insert(Pickable::default()).observe(
+            |click: On<PointerClick>, mut window: ResMut<StatsWindow>| {
+                if click.button == PointerButton::Primary {
+                    window.is_open = !window.is_open;
+                }
+            },
+        );
+    }
+    badge.with_children(|badge| {
         badge.spawn(statuses::row(owner));
-        badge
-            .spawn((
-                Node {
-                    width: px(FACE + 4.0),
-                    height: px(FACE + 4.0),
-                    border: px(2).all(),
-                    overflow: Overflow::clip(),
-                    ..default()
-                },
-                BackgroundColor(Color::srgb_u8(74, 66, 98)),
-                BorderColor::all(EDGE),
-                Pickable::IGNORE,
-            ))
-            .with_child((
-                Face(owner),
-                Node::default(),
-                atlas.picture(Sheet::Characters, portrait(ActorKind::Player).frame),
-                Pickable::IGNORE,
-            ));
+        badge.spawn(face_frame()).with_child((
+            Face(owner),
+            Node::default(),
+            atlas.picture(Sheet::Characters, portrait(ActorKind::Player).frame),
+            Pickable::IGNORE,
+        ));
         badge
             .spawn((
                 Node {
@@ -165,7 +167,7 @@ fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject) {
                     ))
                     .with_child((
                         NameText(owner),
-                        label(atlas, "", 21.0, TEXT),
+                        label(atlas, "", 21.0, GOLD),
                         TextLayout::no_wrap(),
                     ));
                 spawn_meter(column, atlas, owner, Measure::Health);
@@ -246,6 +248,7 @@ fn spawn_spell(column: &mut ChildSpawnerCommands, atlas: &Atlas) {
             meter.spawn((
                 SpellFill,
                 Node {
+                    border: px(2).top(),
                     position_type: PositionType::Absolute,
                     left: px(0),
                     top: px(0),
@@ -253,6 +256,7 @@ fn spawn_spell(column: &mut ChildSpawnerCommands, atlas: &Atlas) {
                     ..default()
                 },
                 BackgroundColor(SPELL),
+                BorderColor::all(SPELL.lighter(0.16)),
                 Pickable::IGNORE,
             ));
             meter.spawn((
@@ -331,7 +335,7 @@ fn spawn_meter(column: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject,
             if measure == Measure::Health {
                 meter.spawn(statuses::shield(owner));
             }
-            meter.spawn((Amount(owner, measure), label(atlas, "", 17.0, TEXT)));
+            meter.spawn((Amount(owner, measure), label(atlas, "", 18.0, Color::WHITE)));
         });
 }
 
@@ -392,22 +396,45 @@ fn show_faces(
             continue;
         };
         let portrait = portrait(look(*kind, guise));
-        let corner = Vec2::splat(FACE / 2.0) - portrait.middle * portrait.zoom;
-        let size = portrait.frame.size() * portrait.zoom;
-        node.set_if_neq(Node {
-            position_type: PositionType::Absolute,
-            left: px(corner.x),
-            top: px(corner.y),
-            width: px(size.x),
-            height: px(size.y),
-            ..default()
-        });
+        node.set_if_neq(face_node(&portrait));
         let rect = Some(portrait.frame.rect());
         if image.rect != rect {
             image.image = atlas.image(portrait.sheet);
             image.rect = rect;
         }
     }
+}
+
+/// Where a picture goes, in a square of [`FACE`] that cuts the rest away.
+pub(super) fn face_node(portrait: &Portrait) -> Node {
+    let corner = Vec2::splat(FACE / 2.0) - portrait.middle * portrait.zoom;
+    let size = portrait.frame.size() * portrait.zoom;
+    Node {
+        position_type: PositionType::Absolute,
+        left: px(corner.x),
+        top: px(corner.y),
+        width: px(size.x),
+        height: px(size.y),
+        ..default()
+    }
+}
+
+/// The square with a face, empty.
+pub(super) fn face_frame() -> impl Bundle {
+    (
+        Node {
+            width: px(FACE + 4.0),
+            height: px(FACE + 4.0),
+            flex_shrink: 0.0,
+            border: px(2).all(),
+            overflow: Overflow::clip(),
+            ..default()
+        },
+        Surface::Trim,
+        BackgroundColor(SLOT),
+        BorderColor::all(EDGE),
+        Pickable::IGNORE,
+    )
 }
 
 fn write_names(people: Shown, mut names: Query<(&NameText, &mut Text, &mut TextColor)>) {

@@ -5,8 +5,9 @@ mod common;
 use bevy::math::Vec2;
 use common::Database;
 use drago_rules::{
-    combat::spells::SpellId,
+    combat::spells::{SpellId, StatusId},
     config::START_GOLD,
+    fame::Fame,
     gold::{Gold, GoldReason, Ledger},
     items::{
         catalog::{ItemId, MarketId, Slot},
@@ -67,6 +68,7 @@ fn a_new_character_has_the_starting_equipment() {
         let anna = load(&pool, id).await.unwrap();
         assert_eq!((anna.id, anna.name.as_str()), (id, "Anna"));
         assert_eq!((anna.position, anna.health), (None, None));
+        assert_eq!((anna.fame, anna.lasting.len()), (Fame(0), 0));
         let kinds = |inventory: &Inventory| -> Vec<_> {
             inventory
                 .items()
@@ -105,12 +107,60 @@ fn what_is_saved_is_what_is_read() {
         anna.inventory.add(Item::new(ItemId::PlateArmor));
         assert!(number_items(&mut anna.inventory));
         assert!(!number_items(&mut anna.inventory));
+        anna.fame = Fame(1_300_000_000_000);
+        anna.lasting = vec![(StatusId::Renowned, 1234.5)];
         for _ in 0..2 {
             save(&pool, &anna).await.unwrap();
             assert_eq!(load(&pool, id).await.unwrap(), anna);
         }
         // Seven at the beginning and one found later, each written down once.
         assert_eq!(count(&pool, "SELECT count(*) FROM item_log").await, 8);
+    });
+}
+
+#[test]
+fn who_was_here_before_the_fame_starts_from_nothing_and_loses_nothing() {
+    with_database(|pool| async move {
+        let mut anna = person(&pool, "Anna").await;
+        anna.gold = Gold(4321);
+        assert!(anna.inventory.add(Item::stack(ItemId::LightWood, 12)));
+        number_items(&mut anna.inventory);
+        anna.fame = Fame(77);
+        anna.lasting = vec![(StatusId::Renowned, 60.0)];
+        save(&pool, &anna).await.unwrap();
+        // The tables as they were.
+        let old = "ALTER TABLE characters DROP COLUMN fame; DROP TABLE character_statuses;";
+        for change in [old, include_str!("../migrations/0008_fame.sql")] {
+            sqlx::raw_sql(change).execute(&pool).await.unwrap();
+        }
+        anna.fame = Fame(0);
+        anna.lasting.clear();
+        assert_eq!(load(&pool, anna.id).await.unwrap(), anna);
+    });
+}
+
+#[test]
+fn a_buff_ends_in_the_save_too_and_an_unknown_one_stops_nobody() {
+    with_database(|pool| async move {
+        let mut anna = person(&pool, "Anna").await;
+        let mut bruno = person(&pool, "Bruno").await;
+        for person in [&mut anna, &mut bruno] {
+            person.lasting = vec![(StatusId::Renowned, 60.0)];
+            save(&pool, person).await.unwrap();
+        }
+        anna.lasting.clear();
+        save(&pool, &anna).await.unwrap();
+        assert_eq!(load(&pool, anna.id).await.unwrap().lasting, []);
+        assert_eq!(load(&pool, bruno.id).await.unwrap(), bruno);
+
+        let gone = "UPDATE character_statuses SET kind = 'gone'";
+        run(&pool, gone.to_owned()).await;
+        assert_eq!(
+            count(&pool, "SELECT count(*) FROM character_statuses").await,
+            1
+        );
+        bruno.lasting.clear();
+        assert_eq!(load(&pool, bruno.id).await.unwrap(), bruno);
     });
 }
 

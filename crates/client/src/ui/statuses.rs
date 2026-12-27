@@ -27,7 +27,7 @@ use crate::{
 
 const SIDE: f32 = 22.0;
 const TOOLTIP: Vec2 = Vec2::new(340.0, 270.0);
-const FIXED: Color = Color::srgb_u8(155, 155, 155);
+const FIXED: Color = Color::srgb_u8(184, 176, 173);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Subject {
@@ -102,6 +102,9 @@ struct Row {
 #[derive(Component)]
 struct Details;
 
+#[derive(Component)]
+struct DetailsText;
+
 pub(super) fn row(subject: Subject) -> impl Bundle {
     let place = if subject == Subject::Boss {
         Node::default()
@@ -158,8 +161,8 @@ impl Icon {
     fn border(self) -> Color {
         match self {
             Self::Status(id) if !id.def().cleansable => FIXED,
-            Self::Status(id) if id.def().is_debuff => RED,
-            Self::Status(_) => GREEN,
+            Self::Status(id) if id.def().is_debuff => RED.lighter(0.12),
+            Self::Status(_) => GREEN.lighter(0.12),
             _ => FIXED,
         }
     }
@@ -234,8 +237,17 @@ impl Effect<'_> {
                 "\nNon si può togliere",
             ),
         };
-        let seconds = format!("{left:.1}").replace('.', ",");
-        format!("{name}\n{description}\nLivello {level}   {seconds} s{removal}")
+        let left = time_text(left);
+        format!("{name}\n{description}\nLivello {level}   {left}{removal}")
+    }
+}
+
+/// "4,2 s", or "59 min" for what lasts long.
+pub(super) fn time_text(seconds: f32) -> String {
+    if seconds >= 60.0 {
+        format!("{:.0} min", (seconds / 60.0).ceil())
+    } else {
+        format!("{seconds:.1} s").replace('.', ",")
     }
 }
 
@@ -279,7 +291,7 @@ fn spawn_icon(row: &mut ChildSpawnerCommands, atlas: &Atlas, effect: Effect) {
                 height: effect.shade(),
                 ..default()
             },
-            BackgroundColor(INK.with_alpha(0.6)),
+            BackgroundColor(INK.with_alpha(0.72)),
             Pickable::IGNORE,
         ));
         let level = effect.level();
@@ -295,7 +307,7 @@ fn spawn_icon(row: &mut ChildSpawnerCommands, atlas: &Atlas, effect: Effect) {
                 right: px(0),
                 ..default()
             },
-            label(atlas, label_text, 17.0, TEXT),
+            label(atlas, label_text, 18.0, Color::WHITE),
         ));
     });
 }
@@ -308,8 +320,9 @@ fn update(
     mut rows: Query<(Entity, &mut Row, Option<&Children>)>,
     icons: Query<(&Hovered, &Children)>,
     mut nodes: Query<&mut Node, Without<Details>>,
-    mut texts: Query<&mut Text, Without<Details>>,
-    details: Single<(&mut Node, &mut Text, &mut Visibility), With<Details>>,
+    mut texts: Query<&mut Text, Without<DetailsText>>,
+    details: Single<(&mut Node, &mut Visibility), With<Details>>,
+    mut text: Single<&mut Text, With<DetailsText>>,
     screen: Single<&Window, With<PrimaryWindow>>,
     scale: Res<UiScale>,
 ) {
@@ -353,7 +366,7 @@ fn update(
             }
         }
     }
-    let (mut node, mut text, mut visibility) = details.into_inner();
+    let (mut node, mut visibility) = details.into_inner();
     visibility.set_if_neq(shown(tooltip.is_some()));
     set_text(&mut text, tooltip.unwrap_or_default());
     if !text.is_empty()
@@ -382,7 +395,8 @@ fn spawn_details(mut commands: Commands, atlas: Res<Atlas>) {
             overflow: Overflow::clip(),
             ..default()
         }),
-        label(&atlas, "", 20.0, TEXT),
+        Pickable::IGNORE,
+        children![(DetailsText, label(&atlas, "", 20.0, TEXT))],
         Visibility::Hidden,
         GlobalZIndex(9),
         DespawnOnExit(AppState::Playing),

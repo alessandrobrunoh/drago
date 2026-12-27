@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 
 use super::{
-    GOLD, MUTED, SLOT, TEXT, battle::team_color, chat, label, market::MarketWindow, panel,
+    GOLD, MUTED, SLOT, TEXT, battle::team_text, chat, label, market::MarketWindow, panel,
     text_button,
 };
 use crate::{
@@ -147,7 +147,7 @@ fn spawn_results(
                         let titles = FIELDS.map(|(title, _)| title.to_owned());
                         let mut titles = titles;
                         titles[0] = team.name().to_owned();
-                        let color = team_color(team).lighter(0.12);
+                        let color = team_text(team);
                         spawn_row(table, atlas, &titles, 18.0, color, MUTED);
                         for line in standings.iter().filter(|line| line.team == team) {
                             let score = line.score;
@@ -209,7 +209,7 @@ fn spawn_names(
             1 => "Una persona sta giocando".to_owned(),
             count => format!("{count} persone stanno giocando"),
         };
-        panel.spawn(label(atlas, title, 28.0, GOLD));
+        panel.spawn(super::style::heading(atlas, title));
         panel
             .spawn((
                 Node {
@@ -228,7 +228,7 @@ fn spawn_names(
             });
         let hidden = names.len().saturating_sub(MOST_NAMES);
         if hidden > 0 {
-            panel.spawn(label(atlas, format!("e altri {hidden}"), 20.0, MUTED));
+            panel.spawn(label(atlas, format!("e altri {hidden}"), 18.0, MUTED));
         }
     });
 }
@@ -251,7 +251,13 @@ fn spawn_name(
         Pickable::IGNORE,
     ))
     .with_children(|cell| {
-        let color = if is_known { GOLD } else { TEXT };
+        let color = if name == own_name {
+            GOLD
+        } else if is_known {
+            super::GREEN.lighter(0.15)
+        } else {
+            TEXT
+        };
         cell.spawn(label(atlas, name, 20.0, color));
         if is_known {
             return;

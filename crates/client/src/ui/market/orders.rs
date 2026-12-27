@@ -116,11 +116,12 @@ impl View<'_> {
         let mut cell = row.spawn((
             Node {
                 width: px(CELL_WIDTH),
-                padding: px(2).all(),
+                padding: UiRect::axes(px(6), px(2)),
                 border: px(2).all(),
                 ..line(8.0)
             },
             BackgroundColor(SLOT),
+            super::Surface::Trim,
             BorderColor::all(EDGE),
         ));
         cell.with_children(|cell| {

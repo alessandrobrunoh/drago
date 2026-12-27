@@ -10,7 +10,7 @@ use bevy::{
 };
 use bevy_replicon::prelude::ClientStats;
 
-use super::{MUTED, label, set_text, shown};
+use super::{INK, TEXT, label, set_text, shown};
 use crate::{net::Online, render::atlas::Atlas, settings::Settings, state::AppState};
 
 #[derive(Component)]
@@ -46,7 +46,8 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>, settings: Res<Settings>) {
             top: px(-3),
             ..default()
         },
-        label(&atlas, "", 15.0, MUTED),
+        BackgroundColor(INK.with_alpha(0.85)),
+        label(&atlas, "", 18.0, TEXT),
         shown(settings.shows_speed),
         DespawnOnExit(AppState::Playing),
     ));

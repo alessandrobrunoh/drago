@@ -72,7 +72,7 @@ fn show_label(
         } else {
             needed_tool(vein.material().def())
         };
-        let left = pieces_left(at, &deposits);
+        let left = pieces_left(at, deposits);
         Some((vein, HarvestLabel { at, left, missing }))
     });
     let mut is_there = false;

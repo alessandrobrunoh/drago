@@ -5,7 +5,10 @@ use bevy::{
     prelude::*,
 };
 
-use super::{EDGE, GOLD, INK, MUTED, RED, SLOT, TEXT, button, label, panel};
+use super::{
+    GOLD, INK, MUTED, SLOT, TEXT, button, label, panel,
+    style::{Surface, heading},
+};
 use crate::{
     net::Online,
     online::{ConnectionProblem, Entrance, ServerAddress, Waiting, log_in},
@@ -177,7 +180,7 @@ fn rebuild(
     }
     let (notice, color) = match &problem.0 {
         _ if is_busy => ("Mi collego al server...", MUTED),
-        Some(problem) => (problem.as_str(), RED),
+        Some(problem) => (problem.as_str(), Color::srgb_u8(255, 151, 141)),
         None => ("Tab: campo successivo     Invio: entra", MUTED),
     };
     commands
@@ -204,11 +207,11 @@ fn rebuild(
                     ..default()
                 }))
                 .with_children(|panel| {
-                    panel.spawn(label(&atlas, "Mondo condiviso", 44.0, GOLD));
+                    panel.spawn(heading(&atlas, "Mondo condiviso"));
                     let hidden = "*".repeat(form.password.chars().count());
                     spawn_field(panel, &atlas, Field::Name, &form.name, form.field);
                     spawn_field(panel, &atlas, Field::Password, &hidden, form.field);
-                    panel.spawn(label(&atlas, notice, 22.0, color));
+                    panel.spawn(label(&atlas, notice, 21.0, color));
                     if !is_busy {
                         spawn_buttons(panel, &atlas);
                     }
@@ -242,25 +245,31 @@ fn spawn_field(
         .with_children(|row| {
             row.spawn((
                 Node {
-                    width: px(120),
+                    width: px(96),
                     ..default()
                 },
                 Pickable::IGNORE,
             ))
-            .with_child(label(atlas, title, 26.0, TEXT));
+            .with_child(label(
+                atlas,
+                title,
+                21.0,
+                if is_active { GOLD } else { TEXT },
+            ));
             row.spawn((
                 Node {
                     height: px(44),
                     flex_grow: 1.0,
                     flex_basis: px(0),
                     border: px(2).all(),
-                    padding: px(10).horizontal(),
+                    padding: px(14).horizontal(),
                     align_items: AlignItems::Center,
                     overflow: Overflow::clip(),
                     ..default()
                 },
-                BackgroundColor(SLOT),
-                BorderColor::all(if is_active { GOLD } else { EDGE }),
+                Surface::Trim,
+                BackgroundColor(if is_active { SLOT } else { INK }),
+                BorderColor::all(if is_active { GOLD } else { INK }),
             ))
             .with_child(label(atlas, format!("{text}{cursor}"), 26.0, TEXT))
             .observe(move |_: On<PointerClick>, mut form: ResMut<LoginForm>| {
@@ -270,17 +279,16 @@ fn spawn_field(
 }
 
 fn spawn_buttons(panel: &mut ChildSpawnerCommands, atlas: &Atlas) {
-    let framed = |text: &'static str| {
+    let framed = |text: &'static str, surface: Surface, size: f32| {
         (
             Node {
                 height: px(46),
-                border: px(2).all(),
-                padding: px(16).horizontal(),
+                padding: px(22).horizontal(),
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BorderColor::all(EDGE),
-            children![label(atlas, text, 26.0, TEXT)],
+            surface,
+            children![label(atlas, text, size, TEXT)],
         )
     };
     let enter = |entrance: Entrance| {
@@ -301,13 +309,13 @@ fn spawn_buttons(panel: &mut ChildSpawnerCommands, atlas: &Atlas) {
             Pickable::IGNORE,
         ))
         .with_children(|row| {
-            let mut login = row.spawn(framed("Entra"));
-            button(&mut login, RED);
+            let mut login = row.spawn(framed("Entra", Surface::Trim, 26.0));
+            button(&mut login, Color::srgb_u8(143, 32, 56));
             login.observe(enter(Entrance::Login));
-            let mut register = row.spawn(framed("Crea personaggio"));
+            let mut register = row.spawn(framed("Crea personaggio", Surface::Button, 21.0));
             button(&mut register, SLOT);
             register.observe(enter(Entrance::Register));
-            let mut back = row.spawn(framed("Indietro"));
+            let mut back = row.spawn(framed("Indietro", Surface::Button, 21.0));
             button(&mut back, SLOT);
             back.observe(|_: On<PointerClick>, mut form: ResMut<LoginForm>| {
                 form.is_open = false;

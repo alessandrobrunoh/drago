@@ -46,13 +46,18 @@ pub fn item_names() -> impl Iterator<Item = String> {
         .chain(ANIMALS.iter().map(|icon| icon.0.to_owned()))
         .chain(MATERIALS.iter().map(|icon| icon.0.to_owned()))
         .chain(GIVEN.iter().map(|icon| icon.0.to_owned()))
+        .chain(CONSUMABLES.iter().map(|icon| icon.0.to_owned()))
 }
 
 pub fn item(c: &mut Canvas, _: usize, index: usize) {
     let count = tiered().count();
     let tier = index / count;
     if let Some(alone) = index.checked_sub(count * TIERS.len()) {
-        let mut icons = ANIMALS.iter().chain(MATERIALS).chain(GIVEN);
+        let mut icons = ANIMALS
+            .iter()
+            .chain(MATERIALS)
+            .chain(GIVEN)
+            .chain(CONSUMABLES);
         let &(_, (materials, rows)) = icons.nth(alone).expect("one for each name");
         stamp(c, materials, rows);
         c.outline(INK);
@@ -111,6 +116,12 @@ pub fn focus(c: &mut Canvas, _: usize, _: usize) {
 pub fn gold(c: &mut Canvas, _: usize, _: usize) {
     let rows = "..2222.. .233332. 23311332 23312332 23312332 23311332 .222221. ..1111..";
     sign(c, ("Gold", GOLD, GOLD, rows));
+}
+
+/// A star, far from the round and yellow Gold.
+pub fn fame(c: &mut Canvas, _: usize, _: usize) {
+    let rows = "...33... ...33... 33366333 .336633. ..3333.. .332233. .32..23. 22....22";
+    sign(c, ("Fame", VIOLET, HOLY, rows));
 }
 
 pub fn resist(c: &mut Canvas, _: usize, index: usize) {
@@ -194,6 +205,8 @@ pub const STATUSES: &[Sign] = &[
     ("Runic", VIOLET, FROST, "33333333 3..66..3 3.6..6.3 3.6666.3 2.6..6.2 2.6..6.2 .2....2. ..2222.."),
     // Armorer.
     ("Visored", STEEL, GOLD, "...66... ..3663.. .333332. 33333322 3......2 22266222 .2.66.1. ..2211.."),
+    // What is used.
+    ("Renowned", VIOLET, GOLD, "...3..6. ...3.666 3333366. .333..6. .323..6. 33.33... 2...2... ........"),
 ];
 
 /// Ink between the effects doubles as a keyline against the HUD.
@@ -1426,6 +1439,32 @@ const GIVEN: &[Icon] = &[(
             ".887......4.....",
             "888.............",
             "78..............",
+        ],
+    ),
+)];
+
+/// What is gone once used, after everything else.
+const CONSUMABLES: &[Icon] = &[(
+    "FameElixir",
+    (
+        [CRYSTAL, VIOLET, BARK],
+        [
+            "................",
+            "......8998......",
+            "......7887......",
+            ".....322221.....",
+            "......3..1......",
+            "......3..1......",
+            ".....3....1.....",
+            "....3......1....",
+            "...3.666655.1...",
+            "..3.66655554.1..",
+            "..3666565554.1..",
+            "..3.65555544.1..",
+            "..3.55555444.1..",
+            "...3.555444.1...",
+            "....32222211....",
+            "................",
         ],
     ),
 )];

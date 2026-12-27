@@ -1,5 +1,5 @@
 //! Interface: starting screen, combat information and inventory. Sizes are
-//! designed for a window of 1280x720 and scaled by `render::fit_window`.
+//! designed at 1920x1080 and kept usable down to 1280x720.
 
 use bevy::{input::mouse::MouseScrollUnit, prelude::*};
 
@@ -25,6 +25,7 @@ pub mod settings;
 mod speed;
 pub mod stats;
 pub mod statuses;
+mod style;
 pub mod waypoint;
 pub mod world_map;
 
@@ -35,6 +36,7 @@ pub const PANEL: Color = Color::srgb(0.105, 0.09, 0.165);
 pub const SLOT: Color = Color::srgb_u8(44, 38, 62);
 pub const EDGE: Color = Color::srgb_u8(110, 84, 66);
 pub const GOLD: Color = Color::srgb_u8(254, 188, 72);
+pub const FAME: Color = Color::srgb_u8(204, 160, 255);
 pub const TEXT: Color = Color::srgb_u8(240, 226, 200);
 pub const MUTED: Color = Color::srgb_u8(170, 155, 160);
 pub const RED: Color = Color::srgb_u8(214, 48, 58);
@@ -51,6 +53,10 @@ pub struct InterfacePlugin;
 
 impl Plugin for InterfacePlugin {
     fn build(&self, app: &mut App) {
+        app.add_systems(
+            PostUpdate,
+            style::apply.before(bevy::ui::UiSystems::Prepare),
+        );
         app.add_plugins((
             companions::CompanionsPlugin,
             dungeon::DungeonInterfacePlugin,
@@ -92,13 +98,19 @@ pub fn button(entity: &mut EntityCommands, color: Color) {
     entity
         .insert((Paint(color), BackgroundColor(color)))
         .observe(|over: On<PointerOver>, mut buttons: Buttons| {
-            if let Ok((paint, mut color)) = buttons.get_mut(over.event_target()) {
+            if let Ok((paint, mut color, image)) = buttons.get_mut(over.event_target()) {
                 color.0 = paint.0.lighter(0.1);
+                if let Some((style::Surface::Button, mut image)) = image {
+                    image.color = Color::WHITE;
+                }
             }
         })
         .observe(|out: On<PointerOut>, mut buttons: Buttons| {
-            if let Ok((paint, mut color)) = buttons.get_mut(out.event_target()) {
+            if let Ok((paint, mut color, image)) = buttons.get_mut(out.event_target()) {
                 color.0 = paint.0;
+                if let Some((style::Surface::Button, mut image)) = image {
+                    image.color = style::BUTTON_TINT;
+                }
             }
         })
         .observe(|_: On<PointerClick>, mut pressed: MessageWriter<Pressed>| {
@@ -106,13 +118,21 @@ pub fn button(entity: &mut EntityCommands, color: Color) {
         });
 }
 
-type Buttons<'w, 's> = Query<'w, 's, (&'static Paint, &'static mut BackgroundColor)>;
+type Buttons<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static Paint,
+        &'static mut BackgroundColor,
+        Option<(&'static style::Surface, &'static mut ImageNode)>,
+    ),
+>;
 
 /// Text that never gets in the way of the mouse.
 pub fn label(atlas: &Atlas, text: impl Into<String>, size: f32, color: Color) -> impl Bundle {
     (
         Text::new(text),
-        atlas.font(size),
+        atlas.interface_font(size),
         TextColor(color),
         TextShadow {
             offset: Vec2::splat(2.0),
@@ -124,6 +144,10 @@ pub fn label(atlas: &Atlas, text: impl Into<String>, size: f32, color: Color) ->
 
 /// Frame around a group of controls.
 pub fn panel(node: Node) -> impl Bundle {
+    framed(node, style::Surface::Frame)
+}
+
+fn framed(node: Node, surface: style::Surface) -> impl Bundle {
     (
         Node {
             border: px(2).all(),
@@ -133,7 +157,7 @@ pub fn panel(node: Node) -> impl Bundle {
             ..node
         },
         BackgroundColor(PANEL),
-        BorderColor::all(EDGE),
+        surface,
     )
 }
 
@@ -164,15 +188,20 @@ pub fn text_button<'a>(
         children![label(atlas, text, 20.0, TEXT)],
     ));
     button(&mut entity, color);
+    if color == SLOT {
+        entity.insert(style::Surface::Button);
+    }
     entity
 }
+
+const WINDOW_RIGHT: f32 = minimap::WIDTH + 30.0;
 
 /// Where the large windows are: beside the map of the corner, which stays
 /// readable, and above the spells.
 pub fn window_place() -> Node {
     Node {
         position_type: PositionType::Absolute,
-        right: px(minimap::WIDTH + 30.0),
+        right: px(WINDOW_RIGHT),
         top: px(0),
         bottom: px(70),
         align_items: AlignItems::Center,
@@ -193,9 +222,14 @@ pub fn scroll(event: On<PointerScroll>, mut lists: Query<(&ComputedNode, &mut Sc
     }
 }
 
-/// "12.500 Gold", written like every large number in Italian.
+/// "12.500 Gold".
 pub fn gold_text(gold: u64) -> String {
-    let digits = gold.to_string();
+    number_text(gold) + " Gold"
+}
+
+/// "12.500", as every large number is written in Italian.
+pub fn number_text(number: u64) -> String {
+    let digits = number.to_string();
     let mut text = String::new();
     for (index, digit) in digits.chars().enumerate() {
         if index > 0 && (digits.len() - index).is_multiple_of(3) {
@@ -203,7 +237,7 @@ pub fn gold_text(gold: u64) -> String {
         }
         text.push(digit);
     }
-    text + " Gold"
+    text
 }
 
 /// Changes a text only when needed, to avoid laying it out again.

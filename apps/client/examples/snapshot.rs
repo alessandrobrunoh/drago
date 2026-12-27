@@ -2,7 +2,7 @@
 //! look of the game after changing art, spells or interface. No window is
 //! opened, and time advances in equal steps: the pictures are always the same.
 //!
-//! `cargo run --features dev --example snapshot -- <folder> [scene...]`
+//! `cargo run --features dev --example snapshot -- <folder> [--full-hd] [scene...]`
 
 use std::{path::PathBuf, time::Duration};
 
@@ -41,6 +41,7 @@ use drago_client::{
         status::{Giver, Statuses},
     },
     config::{CITY_RADIUS, MAP_SEED, SACK_TIME, WORLD_SIZE},
+    fame::Fame,
     gold::Gold,
     input::{Aiming, Pointer},
     items::{
@@ -53,11 +54,15 @@ use drago_client::{
     net::{Controller, Online},
     render::{Closeness, DrawSet},
     selection::Selection,
+    settings::{Settings, Theme},
     social::{ChatLine, Companion, Companions, Invitation, Party, Roster, Voice},
     state::AppState,
     ui::{
-        crafting::CraftingWindow, inventory::InventoryWindow, settings::SettingsWindow,
-        stats::StatsWindow, world_map::WorldMap,
+        crafting::CraftingWindow,
+        inventory::InventoryWindow,
+        settings::{SettingsWindow, Tab},
+        stats::StatsWindow,
+        world_map::WorldMap,
     },
     world::{
         generate::generate,
@@ -91,8 +96,14 @@ const SCENES: &[Scene] = &[
         wait: 0.5,
     },
     Scene {
+        name: "appearance",
+        prepare: |world| world.resource_mut::<SettingsWindow>().tab = Tab::Appearance,
+        wait: 0.5,
+    },
+    Scene {
         name: "start",
         prepare: |world| {
+            world.resource_mut::<SettingsWindow>().tab = Tab::Game;
             world.resource_mut::<SettingsWindow>().is_open = false;
             world
                 .resource_mut::<NextState<AppState>>()
@@ -435,8 +446,14 @@ const SCENES: &[Scene] = &[
         wait: 0.5,
     },
     Scene {
+        name: "inventory_iron",
+        prepare: |world| world.resource_mut::<Settings>().theme = Theme::Iron,
+        wait: 0.5,
+    },
+    Scene {
         name: "weapon_card",
         prepare: |world| {
+            world.resource_mut::<Settings>().theme = Theme::Leather;
             equip(world, ItemId::Bow3);
             world.resource_mut::<InventoryWindow>().selected = Some(Place::Equipped(Slot::Weapon));
         },
@@ -446,6 +463,41 @@ const SCENES: &[Scene] = &[
         name: "stats",
         prepare: |world| world.resource_mut::<StatsWindow>().is_open = true,
         wait: 0.5,
+    },
+    Scene {
+        name: "elixir",
+        prepare: |world| {
+            world.resource_mut::<StatsWindow>().is_open = false;
+            let player = player(world);
+            let mut inventory = world.get_mut::<Inventory>(player).unwrap();
+            inventory.add(Item::stack(ItemId::FameElixir, 3));
+            let place = inventory
+                .items()
+                .find(|(_, item)| item.id == ItemId::FameElixir)
+                .map(|(place, _)| place);
+            world.resource_mut::<InventoryWindow>().selected = place;
+        },
+        wait: 0.5,
+    },
+    Scene {
+        name: "profile",
+        prepare: |world| {
+            let mut inventory = world.resource_mut::<InventoryWindow>();
+            inventory.is_open = false;
+            inventory.selected = None;
+            world.resource_mut::<StatsWindow>().is_open = true;
+        },
+        wait: 0.5,
+    },
+    Scene {
+        name: "gains",
+        prepare: |world| {
+            world.resource_mut::<StatsWindow>().is_open = false;
+            let player = player(world);
+            world.get_mut::<Fame>(player).unwrap().add(300_000);
+            world.get_mut::<Gold>(player).unwrap().add(12_500);
+        },
+        wait: 0.6,
     },
     Scene {
         name: "sack",
@@ -789,6 +841,8 @@ fn start_battle(world: &mut World) {
             health: Some(1000.0 - index as f32 * 90.0),
             inventory: Inventory::default(),
             gold: Gold::default(),
+            fame: Fame::default(),
+            lasting: Vec::new(),
         };
         world.spawn((player.into_bundle(), team, Shielded));
         lines.push(Standing {
@@ -889,6 +943,12 @@ fn main() -> AppExit {
             .unwrap_or_else(|| "target/snapshots".into()),
     );
     std::fs::create_dir_all(&folder).expect("the folder can be created");
+    let mut arguments = arguments.peekable();
+    let size = if arguments.next_if(|arg| arg == "--full-hd").is_some() {
+        UVec2::new(1920, 1080)
+    } else {
+        SIZE
+    };
     let wanted: Vec<String> = arguments.collect();
 
     let wanted = Wanted(wanted);
@@ -900,7 +960,7 @@ fn main() -> AppExit {
         .collect();
     // Never shown: the game only reads its size.
     let window = Window {
-        resolution: WindowResolution::new(SIZE.x, SIZE.y),
+        resolution: WindowResolution::new(size.x, size.y),
         ..default()
     };
     App::new()
@@ -952,9 +1012,11 @@ struct Canvas(Handle<Image>);
 fn draw_on_canvas(
     mut commands: Commands,
     camera: Single<Entity, With<Camera2d>>,
+    window: Single<&Window, With<PrimaryWindow>>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    let image = Image::new_target_texture(SIZE.x, SIZE.y, TextureFormat::Rgba8UnormSrgb, None);
+    let size = window.physical_size();
+    let image = Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None);
     let image = images.add(image);
     commands
         .entity(*camera)

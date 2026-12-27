@@ -260,6 +260,7 @@ fn sheets() -> [(&'static str, Vec<Group>); 7] {
                 icons("FOCUS_ICON", 1, icons::focus),
                 icons("RESIST_ICON", 4, icons::resist),
                 icons("GOLD_ICON", 1, icons::gold),
+                icons("FAME_ICON", 1, icons::fame),
                 icons("ITEM_ICONS", icons::item_names().count(), icons::item),
             ],
         ),

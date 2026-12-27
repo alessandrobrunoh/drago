@@ -9,9 +9,11 @@ use drago_client::{
     combat::{
         damage::{Dead, Health},
         fight::InCombat,
-        spells::SpellId,
+        spells::{SpellId, StatusId},
+        status::Statuses,
     },
     config::START_GOLD,
+    fame::Fame,
     gold::Gold,
     items::{
         catalog::{ItemId, Slot},
@@ -130,6 +132,30 @@ fn open_sack(net: &mut Network, person: usize) {
     });
 }
 
+/// Puts a sack on the ground of the server.
+fn leave_sack(net: &mut Network, position: Vec2, gold: u64, items: Vec<Item>) {
+    let fallen = Fallen {
+        name: "Luca".to_owned(),
+        position,
+        gold,
+        items,
+    };
+    net.server.world_mut().spawn(fallen.into_bundle(100.0));
+}
+
+/// The person walks to the only sack in sight and looks inside.
+fn open_sack(net: &mut Network, person: usize) {
+    net.until("the sack is on the screen", |net| {
+        net.people[person].only::<Sack>().is_some()
+    });
+    let sack = net.people[person].only::<Sack>().unwrap();
+    net.people[person].order(PlayerCommand::OpenSack(sack));
+    net.until("the sack is open", |net| {
+        let me = net.people[person].me().unwrap();
+        net.people[person].get::<AtSack>(me).is_some()
+    });
+}
+
 #[test]
 fn everything_is_found_again_after_a_restart() {
     let database = Database::new();
@@ -196,6 +222,112 @@ fn everything_is_found_again_after_a_restart() {
 }
 
 #[test]
+fn fame_is_private_and_its_elixir_goes_on_after_a_restart() {
+    let database = Database::new();
+    let mut net = serve(&database);
+    let anna = enter(&mut net, Entrance::Register, "Anna");
+    let bruno = enter(&mut net, Entrance::Register, "Bruno");
+    let id = net.people[anna].own_id();
+    let player = find(&mut net.server, id).unwrap();
+    let mut player = net.server.world_mut().entity_mut(player);
+    assert_eq!(*player.get::<Fame>().unwrap(), Fame(0));
+    player.get_mut::<Fame>().unwrap().add(1234);
+    let mut bag = player.get_mut::<Inventory>().unwrap();
+    assert!(bag.add(Item::new(ItemId::FameElixir)));
+
+    /// What a person sees of a character: its fame and the time of the elixir.
+    fn seen(net: &mut Network, person: usize, id: u64) -> (Option<Fame>, Option<f32>) {
+        let Some(who) = find(&mut net.people[person].0, id) else {
+            return (None, None);
+        };
+        let person = &net.people[person];
+        let statuses = person.get::<Statuses>(who);
+        let left = statuses.and_then(|statuses| statuses.lasting().next());
+        (person.get::<Fame>(who).copied(), left.map(|(_, left)| left))
+    }
+    net.until("the elixir is in the bag", |net| {
+        own(net, anna).2.count(ItemId::FameElixir) == 1
+    });
+    let elixir = |item: &(Place, Item)| item.1.id == ItemId::FameElixir;
+    let (place, _) = own(&mut net, anna).2.items().find(elixir).unwrap();
+    net.people[anna].order(PlayerCommand::Consume {
+        place,
+        item: ItemId::FameElixir,
+    });
+    net.until("Anna sees her fame and what she drank", |net| {
+        matches!(seen(net, anna, id), (Some(Fame(1234)), Some(_)))
+    });
+    net.until("Bruno sees Anna", |net| {
+        find(&mut net.people[bruno].0, id).is_some()
+    });
+    net.seconds(1.0);
+    assert_eq!(seen(&mut net, bruno, id).0, None, "it is not for him");
+    let own_fame = |net: &mut Network, person: usize| {
+        let id = net.people[person].own_id();
+        seen(net, person, id).0
+    };
+    assert_eq!(own_fame(&mut net, bruno), Some(Fame(0)));
+    let before = net.on_server::<Statuses>(id).unwrap();
+    let (_, before) = before.lasting().next().unwrap();
+    close(net);
+
+    let mut net = serve(&database);
+    let anna = enter(&mut net, Entrance::Login, "Anna");
+    assert_eq!(own_fame(&mut net, anna), Some(Fame(1234)));
+    assert_eq!(own(&mut net, anna).2.count(ItemId::FameElixir), 0);
+    let after = net.on_server::<Statuses>(id).unwrap();
+    let (status, after) = after.lasting().next().expect("it goes on");
+    assert_eq!(status, StatusId::Renowned);
+    assert!(before - after < 20.0 && after <= before && after < 3600.0);
+}
+
+#[test]
+fn a_sack_is_still_there_after_a_restart() {
+    let database = Database::new();
+    let mut net = serve(&database);
+    let anna = enter(&mut net, Entrance::Register, "Anna");
+    let spot = START + Vec2::new(4.0, 0.0);
+    let items = vec![
+        Item::new(ItemId::PlateHelmet),
+        Item::stack(ItemId::LightWood, 12),
+    ];
+    leave_sack(&mut net, spot, 40, items);
+    open_sack(&mut net, anna);
+    // Half of it is taken before the end.
+    net.people[anna].order(PlayerCommand::Take(Taking::Gold));
+    net.people[anna].order(PlayerCommand::Take(Taking::Item(1)));
+    net.until("the wood is in the bag", |net| {
+        own(net, anna).2.count(ItemId::LightWood) == 12
+    });
+    close(net);
+
+    let mut net = serve(&database);
+    let sack = only::<Sack>(&mut net.server).expect("only one sack");
+    let content = net.server.world().get::<SackContent>(sack).unwrap();
+    let inside: Vec<ItemId> = content.items().map(|item| item.id).collect();
+    assert_eq!((content.gold(), inside), (0, vec![ItemId::PlateHelmet]));
+    assert!(content.left() < 100.0 && content.left() > 60.0);
+
+    let anna = enter(&mut net, Entrance::Login, "Anna");
+    assert_eq!(own(&mut net, anna).2.count(ItemId::LightWood), 12);
+    let me = net.people[anna].me().unwrap();
+    let gold = *net.people[anna].get::<Gold>(me).unwrap();
+    assert_eq!(gold, Gold(START_GOLD + 40));
+    open_sack(&mut net, anna);
+    net.people[anna].order(PlayerCommand::Take(Taking::All));
+    net.until("the sack is gone", |net| {
+        only::<Sack>(&mut net.server).is_none()
+    });
+    close(net);
+
+    // Empty, it does not come back.
+    let mut net = serve(&database);
+    assert!(only::<Sack>(&mut net.server).is_none());
+    let anna = enter(&mut net, Entrance::Login, "Anna");
+    assert_eq!(own(&mut net, anna).2.count(ItemId::PlateHelmet), 1);
+}
+
+#[test]
 fn a_sack_is_still_there_after_a_restart() {
     let database = Database::new();
     let mut net = serve(&database);
@@ -259,8 +391,10 @@ fn who_was_here_before_the_horses_gets_one() {
          ADD COLUMN choice smallint NOT NULL DEFAULT 0",
     );
     database.execute("ALTER TABLE items ALTER COLUMN choice DROP DEFAULT");
-    database.execute("ALTER TABLE characters DROP COLUMN gold");
-    database.execute("DROP TABLE sacks, gold_totals, market_orders, trades, last_addition");
+    database.execute("ALTER TABLE characters DROP COLUMN gold, DROP COLUMN fame");
+    database.execute(
+        "DROP TABLE sacks, gold_totals, market_orders, trades, last_addition, character_statuses",
+    );
     database.execute("DELETE FROM _sqlx_migrations WHERE version >= 2");
 
     let mut serials = Vec::new();

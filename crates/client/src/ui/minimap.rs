@@ -9,7 +9,9 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 
-use super::{BUFF, EDGE, GOLD, GREEN, INK, RED, TEXT, battle::team_color, waypoint::Waypoint};
+use super::{
+    BUFF, GOLD, GREEN, INK, RED, TEXT, battle::team_color, style::Surface, waypoint::Waypoint,
+};
 use crate::{
     actors::{ActorKind, Position},
     battle::{Battle, Team},
@@ -28,9 +30,11 @@ use crate::{
     },
 };
 
-/// Size on the screen, borders excluded.
-pub const WIDTH: f32 = 224.0;
-pub const HEIGHT: f32 = 136.0;
+const VIEW: Vec2 = Vec2::new(224.0, 136.0);
+const TRIM: f32 = 4.0;
+/// Footprint used by adjacent windows, including the frame.
+pub const WIDTH: f32 = VIEW.x + 2.0 * TRIM;
+pub const HEIGHT: f32 = VIEW.y + 2.0 * TRIM;
 /// Pixels of the interface for each pixel of the picture.
 const ZOOM: f32 = 2.0;
 /// Marks drawn at most, besides the fixed ones.
@@ -81,6 +85,11 @@ impl Area {
             from: storey.corner().as_vec2(),
             side: MAP_SIDE as f32,
         }
+    }
+
+    fn contains(self, ground: Vec2) -> bool {
+        let local = ground - self.from;
+        local.min_element() >= 0.0 && local.max_element() < self.side
     }
 
     fn contains(self, ground: Vec2) -> bool {
@@ -265,35 +274,46 @@ fn spawn(
                 position_type: PositionType::Absolute,
                 right: px(14),
                 bottom: px(16),
-                width: px(WIDTH + 4.0),
-                height: px(HEIGHT + 4.0),
-                border: px(2).all(),
-                overflow: Overflow::clip(),
+                width: px(WIDTH),
+                height: px(HEIGHT),
+                padding: px(TRIM).all(),
                 ..default()
             },
             BackgroundColor(INK),
-            BorderColor::all(EDGE),
+            Surface::Trim,
             // A window dragged here must stay above, or nobody could take it.
             GlobalZIndex(-1),
             DespawnOnExit(AppState::Playing),
         ))
-        .with_children(|frame| {
-            frame.spawn((
-                Picture,
-                Node {
-                    position_type: PositionType::Absolute,
-                    ..default()
-                },
-                ImageNode {
-                    image: world,
-                    image_mode: NodeImageMode::Stretch,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ));
-            for index in 0..MARKS {
-                frame.spawn((Mark(index), blank_mark()));
-            }
+        .with_children(|outer| {
+            outer
+                .spawn((
+                    Node {
+                        width: px(VIEW.x),
+                        height: px(VIEW.y),
+                        overflow: Overflow::clip(),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .with_children(|frame| {
+                    frame.spawn((
+                        Picture,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            ..default()
+                        },
+                        ImageNode {
+                            image: world,
+                            image_mode: NodeImageMode::Stretch,
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ));
+                    for index in 0..MARKS {
+                        frame.spawn((Mark(index), blank_mark()));
+                    }
+                });
         });
 }
 
@@ -375,11 +395,11 @@ fn update(
 ) {
     let (me, own_team) = *player;
     let is_above = is_in_the_sky(me.0);
-    let size = Vec2::new(WIDTH, HEIGHT);
+    let size = VIEW;
     // The island fits whole, the world moves under the player.
     let (area, image) = (Area::around(me.0), pictures.around(me.0));
     let (middle, zoom) = if is_above {
-        (area.pixel(ISLAND.center), WIDTH / area.width())
+        (area.pixel(ISLAND.center), size.x / area.width())
     } else {
         (area.pixel(me.0), ZOOM)
     };
@@ -487,6 +507,26 @@ pub(super) fn points(
             _ => (4.0, RED),
         };
         points.push(Point::square(position.0, side, color));
+    }
+    if let Some(here) = Storey::at(me) {
+        // Where it is now, if it is near enough to know.
+        let now = |at: Vec2| {
+            others
+                .iter()
+                .filter(|(kind, ..)| **kind != ActorKind::Player)
+                .map(|(_, position, _)| position.0)
+                .filter(|position| position.distance(at) < SAME)
+                .min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))
+                .unwrap_or(at)
+        };
+        let last = last
+            .iter()
+            .flat_map(|last| last.0.iter().copied())
+            .filter(|at| Storey::at(*at) == Some(here));
+        points.extend(last.map(|at| Point {
+            is_kept: true,
+            ..Point::round(now(at), LAST_SIDE, RED)
+        }));
     }
     if let Some(here) = Storey::at(me) {
         // Where it is now, if it is near enough to know.

@@ -18,7 +18,10 @@ use crate::{
         frames,
     },
     state::AppState,
-    ui::{EDGE, GOLD, GREEN, ICON, INK, MUTED, RED, SADDLE, SLOT, TEXT, label, minimap, statuses},
+    ui::{
+        EDGE, GOLD, GREEN, ICON, INK, MUTED, RED, SADDLE, SLOT, TEXT, label, minimap, statuses,
+        style::Surface,
+    },
 };
 
 const HEALTH_WIDTH: f32 = 372.0;
@@ -106,7 +109,18 @@ pub(super) fn spawn_hud(mut commands: Commands, atlas: Res<Atlas>, online: Optio
             DespawnOnExit(AppState::Playing),
         ))
         .with_children(|screen| {
-            screen.spawn(label(&atlas, "Sei caduto", 84.0, RED));
+            screen
+                .spawn((
+                    Node {
+                        padding: UiRect::axes(px(32), px(6)),
+                        max_width: percent(100),
+                        ..default()
+                    },
+                    Surface::Ribbon,
+                    BackgroundColor(INK),
+                    Pickable::IGNORE,
+                ))
+                .with_child(label(&atlas, "Sei caduto", 64.0, TEXT));
             screen.spawn((DeathTime, label(&atlas, "", 32.0, TEXT)));
             screen.spawn((DeathLoss, label(&atlas, "", 24.0, TEXT)));
         });
@@ -118,8 +132,8 @@ fn spawn_zone(hud: &mut ChildSpawnerCommands, atlas: &Atlas, help: KeyText) {
             position_type: PositionType::Absolute,
             // Right above the small map, and as wide.
             right: px(14),
-            bottom: px(16.0 + minimap::HEIGHT + 4.0 + 6.0),
-            width: px(minimap::WIDTH + 4.0),
+            bottom: px(16.0 + minimap::HEIGHT + 6.0),
+            width: px(minimap::WIDTH),
             flex_direction: FlexDirection::Column,
             row_gap: px(8),
             ..default()
@@ -130,17 +144,18 @@ fn spawn_zone(hud: &mut ChildSpawnerCommands, atlas: &Atlas, help: KeyText) {
         side.spawn((recap::frame(), Node::default()));
         side.spawn((
             Node {
-                padding: UiRect::axes(px(10), px(4)),
+                padding: UiRect::axes(px(10), px(7)),
                 flex_direction: FlexDirection::Column,
                 ..default()
             },
             // Dark enough to read over grass and trees.
-            BackgroundColor(INK.with_alpha(0.72)),
+            Surface::Trim,
+            BackgroundColor(INK.with_alpha(0.9)),
             Pickable::IGNORE,
         ))
         .with_children(|corner| {
-            corner.spawn((ZoneName, label(atlas, "", 28.0, TEXT)));
-            corner.spawn((ZoneHint, label(atlas, "", 18.0, MUTED)));
+            corner.spawn((ZoneName, label(atlas, "", 26.0, GOLD)));
+            corner.spawn((ZoneHint, label(atlas, "", 18.0, TEXT)));
             corner.spawn((BagText, label(atlas, "", 18.0, MUTED)));
             corner.spawn((help, label(atlas, "", 18.0, MUTED)));
         });
@@ -157,7 +172,19 @@ fn spawn_dragon(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
     hud.spawn((DragonBar, top.clone(), Visibility::Hidden, Pickable::IGNORE))
         .with_children(|top| {
             let name = ActorKind::Dragon.def().name;
-            top.spawn((DragonName, label(atlas, name, 32.0, GOLD)));
+            top.spawn((
+                Node {
+                    width: px(DRAGON_WIDTH),
+                    max_width: percent(100),
+                    justify_content: JustifyContent::Center,
+                    padding: px(4).vertical(),
+                    ..default()
+                },
+                Surface::Ribbon,
+                BackgroundColor(INK),
+                Pickable::IGNORE,
+            ))
+            .with_child((DragonName, label(atlas, name, 26.0, GOLD)));
             spawn_bar(top, Subject::Boss, DRAGON_WIDTH, 20.0, RED, None);
             top.spawn(statuses::row(Subject::Boss));
         });
@@ -169,7 +196,7 @@ fn spawn_player(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
     hud.spawn((
         Node {
             position_type: PositionType::Absolute,
-            bottom: px(16),
+            bottom: px(22),
             width: percent(100),
             ..column(7.0)
         },
@@ -215,6 +242,45 @@ fn spawn_player(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
     });
 }
 
+/// Keep the entire fill and shield inside the four-pixel frame, even at 1 HP.
+fn track(
+    parent: &mut ChildSpawnerCommands,
+    width: f32,
+    height: f32,
+    marker: impl Bundle,
+    display: Display,
+    fill: impl FnOnce(&mut ChildSpawnerCommands),
+) {
+    parent
+        .spawn((
+            marker,
+            Node {
+                display,
+                width: px(width),
+                max_width: percent(100),
+                height: px(height),
+                padding: px(4).all(),
+                ..default()
+            },
+            Surface::Trim,
+            BackgroundColor(INK),
+            Pickable::IGNORE,
+        ))
+        .with_children(|frame| {
+            frame
+                .spawn((
+                    Node {
+                        width: percent(100),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .with_children(fill);
+        });
+}
+
 fn spawn_bar(
     parent: &mut ChildSpawnerCommands,
     owner: Subject,
@@ -223,76 +289,46 @@ fn spawn_bar(
     color: Color,
     text: Option<&Atlas>,
 ) {
-    parent
-        .spawn((
+    track(parent, width, height, (), Display::Flex, |bar| {
+        bar.spawn((
+            HealthFill(owner),
             Node {
-                width: px(width),
-                height: px(height),
-                border: px(2).all(),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
+                position_type: PositionType::Absolute,
+                left: px(0),
+                top: px(0),
+                width: percent(100),
+                height: percent(100),
+                border: px(3).top(),
                 ..default()
             },
-            BackgroundColor(INK),
-            BorderColor::all(EDGE),
+            BackgroundColor(color),
+            BorderColor::all(color.lighter(0.12)),
             Pickable::IGNORE,
-        ))
-        .with_children(|bar| {
-            bar.spawn((
-                HealthFill(owner),
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: px(0),
-                    top: px(0),
-                    width: percent(100),
-                    height: percent(100),
-                    border: px(4).top(),
-                    ..default()
-                },
-                BackgroundColor(color),
-                BorderColor::all(color.lighter(0.12)),
-                Pickable::IGNORE,
-            ));
-            bar.spawn(statuses::shield(owner));
-            if let Some(atlas) = text {
-                bar.spawn((HealthText, label(atlas, "", 21.0, TEXT)));
-            }
-        });
+        ));
+        bar.spawn(statuses::shield(owner));
+        if let Some(atlas) = text {
+            bar.spawn((HealthText, label(atlas, "", 21.0, TEXT)));
+        }
+    });
 }
 
 /// How long an animal takes to come, only while it is on its way.
 fn spawn_call(parent: &mut ChildSpawnerCommands, atlas: &Atlas) {
-    parent
-        .spawn((
-            CallBar,
+    track(parent, CALL_WIDTH, 24.0, CallBar, Display::None, |bar| {
+        bar.spawn((
+            CallFill,
             Node {
-                display: Display::None,
-                width: px(CALL_WIDTH),
-                height: px(24),
-                border: px(2).all(),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
+                position_type: PositionType::Absolute,
+                left: px(0),
+                top: px(0),
+                height: percent(100),
                 ..default()
             },
-            BackgroundColor(INK),
-            BorderColor::all(EDGE),
+            BackgroundColor(SADDLE),
             Pickable::IGNORE,
-        ))
-        .with_children(|bar| {
-            bar.spawn((
-                CallFill,
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: px(0),
-                    top: px(0),
-                    height: percent(100),
-                    ..default()
-                },
-                BackgroundColor(SADDLE),
-                Pickable::IGNORE,
-            ));
-            bar.spawn((CallText, label(atlas, "", 20.0, TEXT)));
-        });
+        ));
+        bar.spawn((CallText, label(atlas, "", 20.0, TEXT)));
+    });
 }
 
 fn spawn_mount(parent: &mut ChildSpawnerCommands, atlas: &Atlas) {
@@ -340,6 +376,7 @@ fn spawn_spell(parent: &mut ChildSpawnerCommands, atlas: &Atlas, key: SpellKey) 
     // What keeps the spell from starting, in a corner of the slot.
     slot.with_child((
         SpellBlock(key),
+        BackgroundColor(INK),
         Node {
             position_type: PositionType::Absolute,
             right: px(0),
@@ -375,6 +412,7 @@ fn spawn_slot<'a>(
             border: px(3).all(),
             ..default()
         },
+        Surface::Trim,
         BackgroundColor(SLOT),
         BorderColor::all(EDGE),
         Pickable::IGNORE,
@@ -388,7 +426,7 @@ fn spawn_slot<'a>(
                 bottom: px(0),
                 ..cover.clone()
             },
-            BackgroundColor(Color::srgba(0.05, 0.04, 0.09, 0.78)),
+            BackgroundColor(INK.with_alpha(0.84)),
             Pickable::IGNORE,
         ));
         slot.spawn((
@@ -399,17 +437,25 @@ fn spawn_slot<'a>(
             },
             Pickable::IGNORE,
         ))
-        .with_child((time, label(atlas, "", 30.0, TEXT)));
+        .with_child((time, label(atlas, "", 26.0, Color::WHITE)));
         slot.spawn((
             Node {
                 position_type: PositionType::Absolute,
-                left: px(3),
-                top: px(-4),
+                width: px(ICON),
+                height: px(19),
+                bottom: px(-22),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
                 ..default()
             },
+            BackgroundColor(INK.with_alpha(0.94)),
             Pickable::IGNORE,
         ))
-        .with_child((KeyText::of(action), label(atlas, "", 22.0, GOLD)));
+        .with_child((
+            KeyText::of(action),
+            label(atlas, "", 18.0, GOLD),
+            TextLayout::no_wrap(),
+        ));
     });
     slot
 }

@@ -174,6 +174,26 @@ fn name_sacks(
     }
 }
 
+/// Who left each sack, written again when the zoom changes.
+fn name_sacks(
+    mut commands: Commands,
+    atlas: Res<Atlas>,
+    zoom: Res<Zoom>,
+    sacks: Query<(Entity, &Sack, Option<&Named>)>,
+) {
+    for (entity, sack, old) in &sacks {
+        if old.is_some() && !zoom.is_changed() {
+            continue;
+        }
+        if let Some(Named(tag)) = old {
+            commands.entity(*tag).despawn();
+        }
+        let text = line(&atlas, &zoom, &sack.name, NEUTRAL, SACK_RISE);
+        let tag = commands.spawn((text, ChildOf(entity))).id();
+        commands.entity(entity).insert(Named(tag));
+    }
+}
+
 /// A line of text over something, sharp at this zoom.
 pub(super) fn line(atlas: &Atlas, zoom: &Zoom, text: &str, color: Color, rise: f32) -> impl Bundle {
     line_of(SIZE, atlas, zoom, text, color, rise)

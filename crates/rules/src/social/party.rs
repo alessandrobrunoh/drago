@@ -26,7 +26,7 @@ pub(super) fn invite(world: &mut World, player: Entity, wanted: &str) {
     // Names are unique without looking at capital letters.
     let lower = wanted.trim().to_lowercase();
     let guest = find(world, |other, controller| {
-        controller.0.is_some() && other.name.to_lowercase() == lower
+        !lower.is_empty() && controller.0.is_some() && other.name.to_lowercase() == lower
     });
     let Some(guest) = guest else {
         tell(world, player, "Nessuno con questo nome sta giocando");

@@ -114,6 +114,22 @@ I nemici diventano il modo in cui ne entrano di nuovi nel gioco.
     minimo più alto del massimo o un oggetto inesistente non compilano.
 *   Le sacchette sostituiscono gli oggetti sparsi a terra di oggi.
 
+### Fama
+
+*   Ogni nemico che lascia Gold vale anche una quantità fissa di Fama: 100 un goblin,
+    5.000 un boss, 20.000 il drago. La Fama non si raccoglie, non si perde e non si dà a
+    nessuno. Parte da 0 e per ora serve solo ad accumularla.
+*   La prende chi ha combattuto quel nemico, chi ha curato chi lo combatteva, e i
+    compagni di gruppo di questi. Tutti devono essere vivi ed entro 30 caselle, meno di
+    quante separano due piani di un dungeon.
+*   Si divide in parti uguali, arrotondate per difetto e mai sotto 1. Due gruppi sullo
+    stesso nemico si dividono la stessa somma.
+*   Il bonus di un buff vale solo per la parte di chi lo ha, e non toglie niente agli
+    altri.
+*   I nemici chiamati da un boss o con `/spawn` non ne danno.
+*   L'**Elisir della Fama** dà il 50% in più per un'ora di gioco. Lo regala Oreste, l'artigiano
+    delle prove. Usarne un altro riporta il tempo a un'ora: i bonus non si sommano.
+
 ### Limiti misurabili
 
 *   Un oggetto non esiste mai due volte e non sparisce prima della scadenza. Una

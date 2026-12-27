@@ -1,0 +1,11 @@
+use drago_macros::consumable;
+
+/// Oreste gives it for nothing: whoever could sell it would make Gold out of
+/// thin air.
+#[consumable(
+    key = "fame_elixir",
+    name = "Elisir della Fama",
+    gives = Renowned,
+    tradable = false,
+)]
+pub struct FameElixir {}

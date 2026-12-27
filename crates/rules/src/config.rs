@@ -64,6 +64,25 @@ pub const COMBAT_TIME: f32 = 10.0;
 /// How many times faster the mana comes back in peace.
 pub const PEACE_MANA: f32 = 3.5;
 
+/// Seconds that a character defeated by an enemy stays on the ground.
+pub const KO_TIME: f32 = 30.0;
+/// The same for who was also fighting against another player.
+pub const KO_PVP_TIME: f32 = 180.0;
+/// Seconds after a blow between players in which one still fights them.
+pub const PVP_MEMORY: f32 = 10.0;
+/// Seconds to finish who is on the ground.
+pub const FINISH_TIME: f32 = 5.0;
+/// Share of the health of who gets up alone.
+pub const REVIVE_HEALTH: f32 = 0.3;
+/// Seconds after getting up in which the enemies do not attack.
+pub const REVIVE_GRACE: f32 = 3.0;
+/// Seconds of a fight that the recap of the damage tells, at most.
+pub const RECAP_MEMORY: f64 = 60.0;
+/// Seconds without blows after which the recap starts again.
+pub const RECAP_PAUSE: f64 = 10.0;
+/// Opponents told one by one in the recap: the others are summed.
+pub const RECAP_ROWS: usize = 6;
+
 /// Distance from an animal left on the ground at which it goes away.
 pub const MOUNT_RANGE: f32 = 8.0;
 /// Seconds to climb back on an animal that is still there.
@@ -78,6 +97,8 @@ pub const MESSAGES: usize = 5;
 pub const MESSAGES_TIME: f32 = 10.0;
 /// People in a party.
 pub const PARTY_SIZE: usize = 5;
+/// Distance from a fallen enemy at which one has a part of its Fame.
+pub const FAME_RANGE: f32 = 30.0;
 /// Seconds to answer an invitation.
 pub const INVITATION_TIME: f32 = 30.0;
 /// Enemies that a person creates with a single `/spawn`.
@@ -129,6 +150,20 @@ pub const SACK_TIME: f32 = 180.0;
 pub const REACH: f32 = 1.8;
 /// Walking farther than this from a chest or from a crafter closes the window.
 pub const WALK_AWAY: f32 = 4.0;
+
+/// Highest price of one piece in a market.
+pub const HIGHEST_PRICE: u32 = 1_000_000;
+/// Pieces of a material in one order, at most.
+pub const ORDER_PIECES: u16 = 999;
+/// Orders and things to collect that a person can have in each market.
+pub const ORDER_PLACES: usize = 20;
+/// Real days after which an order ends.
+pub const ORDER_DAYS: u64 = 30;
+/// Percentage of a sale asked by a merchant in the middle of the city. It goes
+/// down to zero at its border.
+pub const MERCHANT_FEE: f32 = 2.0;
+/// Requests to a market that a person can make each second.
+pub const MARKET_REQUESTS: usize = 10;
 
 /// Highest price of one piece in a market.
 pub const HIGHEST_PRICE: u32 = 1_000_000;

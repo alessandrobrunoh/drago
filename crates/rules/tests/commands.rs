@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use bevy_replicon::prelude::{SendTargets, ToClients};
 use common::{Game, START};
 use drago_rules::{
+    GameSet,
     actors::{
         Position,
         enemies::{Called, Fleeting},
@@ -13,7 +14,7 @@ use drago_rules::{
     },
     battle::Team,
     combat::{
-        damage::{Dead, Shielded},
+        damage::{Dead, Health, Shielded},
         fight::InCombat,
     },
     config::{MESSAGES, MESSAGES_TIME, MOST_SUMMONED, SUMMONED_TIME},
@@ -28,7 +29,8 @@ struct Told(Vec<ToClients<ChatLine>>);
 
 fn start(mut game: Game) -> Game {
     game.app.init_resource::<Told>().add_systems(
-        Last,
+        // Later they are already on their way, and gone from here.
+        Update,
         |mut lines: MessageReader<ToClients<ChatLine>>, mut told: ResMut<Told>| {
             told.0.extend(lines.read().cloned());
         },
@@ -109,9 +111,18 @@ fn enemies_have_limits_and_leave_nothing() {
         .query_filtered::<Entity, With<Called>>()
         .iter(world)
         .collect();
-    for enemy in &called[..20] {
-        game.set_health(*enemy, 0.0);
-    }
+    // Apply lethal damage after the idle AI resets health, just as combat does.
+    game.app.add_systems(
+        FixedUpdate,
+        (move |mut health: Query<&mut Health>| {
+            for &enemy in &called[..20] {
+                health.get_mut(enemy).unwrap().current = 0.0;
+            }
+        })
+        .after(GameSet::Decide)
+        .before(GameSet::Combat)
+        .run_if(run_once),
+    );
     game.seconds(2.0);
     assert_eq!(alive(&mut game), 10);
     let world = game.app.world_mut();

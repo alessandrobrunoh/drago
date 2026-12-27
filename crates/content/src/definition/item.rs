@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{AttackDef, Stats};
-use crate::{ItemId, SpellId};
+use crate::{ItemId, SpellId, StatusId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(u8)]
@@ -148,6 +148,8 @@ pub struct ItemDef {
     /// For the materials that are gathered, the lowest tier of the tool that
     /// takes them. Without it bare hands are enough.
     pub needs_tool: Option<u8>,
+    /// Status left on who uses it. The piece is gone.
+    pub gives: Option<StatusId>,
     /// What the crafters ask for it. Without a recipe nobody crafts it.
     pub recipe: &'static [Ingredient],
     /// Whether the markets accept it.
@@ -171,12 +173,15 @@ impl ItemDef {
         source: None,
         gathers: None,
         needs_tool: None,
+        gives: None,
         recipe: &[],
         tradable: true,
         bound: false,
     };
 
     pub(crate) const MATERIAL: Self = Self::PLAIN;
+
+    pub(crate) const CONSUMABLE: Self = Self::PLAIN;
 
     pub(crate) const TOOL: Self = Self {
         slot: Some(Slot::Tool),
@@ -207,6 +212,10 @@ impl ItemDef {
         assert!(
             self.slot.is_none() || self.source.is_none(),
             "only materials have a `source`"
+        );
+        assert!(
+            self.gives.is_none() || (self.slot.is_none() && self.source.is_none()),
+            "what has `gives` is neither worn nor gathered"
         );
         if let Some(needed) = self.needs_tool {
             // A tool is made of materials of its own tier: with the same tier
@@ -284,9 +293,15 @@ impl ItemDef {
         }
     }
 
-    /// Whether many pieces share one place of the bag. Only materials do.
+    /// Whether many pieces share one place of the bag: materials and what is used
+    /// do, what is worn does not.
     pub const fn stacks(&self) -> bool {
         self.slot.is_none()
+    }
+
+    /// Whether it only serves to craft.
+    pub const fn is_material(&self) -> bool {
+        self.slot.is_none() && self.gives.is_none()
     }
 
     /// Every spell it can give.

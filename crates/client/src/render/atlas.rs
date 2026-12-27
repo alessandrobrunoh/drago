@@ -53,13 +53,17 @@ pub enum Sheet {
     Mounts,
     Dungeons,
     Weapons,
+    Leather,
+    Iron,
 }
 
-/// Handles of the images and of the only font.
+/// Handles shared by the world and the interface.
 #[derive(Resource)]
 pub struct Atlas {
-    sheets: [Handle<Image>; 7],
+    sheets: [Handle<Image>; 9],
     font: Handle<Font>,
+    body: Handle<Font>,
+    figures: Handle<Font>,
 }
 
 impl FromWorld for Atlas {
@@ -83,8 +87,12 @@ impl FromWorld for Atlas {
                 load("mounts"),
                 load("dungeons"),
                 load("weapons"),
+                load("leather"),
+                load("iron"),
             ],
             font: assets.load("fonts/Jersey10-Regular.ttf"),
+            body: assets.load("fonts/Jersey15-Regular.ttf"),
+            figures: assets.load("fonts/Jersey20-Regular.ttf"),
         }
     }
 }
@@ -109,6 +117,23 @@ impl Atlas {
             image: self.image(sheet),
             rect: Some(frame.rect()),
             image_mode: NodeImageMode::Stretch,
+            ..default()
+        }
+    }
+
+    pub fn interface_font(&self, size: f32) -> TextFont {
+        if size >= 26. {
+            return self.font(size);
+        }
+        TextFont {
+            font: if size <= 18. {
+                &self.figures
+            } else {
+                &self.body
+            }
+            .clone()
+            .into(),
+            font_size: FontSize::Px(size),
             ..default()
         }
     }

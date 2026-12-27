@@ -41,7 +41,7 @@ const FAMILIES: [Family; 9] = [
         folder: "items",
         id: "ItemId",
         def: "ItemDef",
-        attributes: &["item", "material", "tool"],
+        attributes: &["item", "material", "tool", "consumable"],
         is_component: false,
     },
     Family {

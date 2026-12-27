@@ -92,14 +92,14 @@ fn two_people_cannot_buy_the_same_bow() {
     let mut seen = Vec::new();
     for person in buyers {
         net.until("the bow is on the screen", |net| {
-            let singles = net.people[person]
+            let mut singles = net.people[person]
                 .pages()
                 .iter()
                 .filter_map(|page| match page {
                     MarketPage::Detail(detail) => detail.singles.first().copied(),
                     _ => None,
                 });
-            let last = singles.last();
+            let last = singles.next_back();
             seen.extend(last);
             last.is_some()
         });

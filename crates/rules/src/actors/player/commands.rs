@@ -13,10 +13,11 @@ use crate::{
     combat::{
         cast::{ActiveSpell, Aim, Casting, Channeling, Cooldowns, cancel_channel},
         damage::Dead,
-        definition::Walk,
+        definition::{Dose, Walk},
         fight::InCombat,
         mana::Mana,
         shove::Shove,
+        status::{Giver, Statuses},
     },
     config::{CAST_BUFFER, WALK_AWAY},
     dungeons::{Arriving, Using, doors::explore},
@@ -51,7 +52,7 @@ type Commanded<'w, 's> = Query<
         &'static mut Queue,
         (&'static mut Inventory, &'static mut Gold),
         &'static Cooldowns,
-        &'static Mana,
+        (&'static Mana, &'static mut Statuses),
         (
             Option<&'static Casting>,
             Option<&'static Channeling>,
@@ -128,7 +129,7 @@ pub(crate) fn handle_commands(
             mut queue,
             (mut inventory, mut gold),
             cooldowns,
-            mana,
+            (mana, mut statuses),
             (casting, channel, shove),
             (at_chest, is_at_vault, at_crafter, at_sack),
             (is_dead, arriving),
@@ -207,6 +208,20 @@ pub(crate) fn handle_commands(
             }
             // The rest is not for the dead.
             _ if is_dead => {}
+            // The piece and the status change in the same step, and are saved
+            // together.
+            PlayerCommand::Consume { place, item } => {
+                if let Some(status) = inventory.bypass_change_detection().use_one(place, item) {
+                    inventory.set_changed();
+                    let giver = Giver {
+                        author: entity,
+                        cast: 0,
+                        damage: 1.0,
+                        healing: 1.0,
+                    };
+                    statuses.apply(Dose::new(status.def()), giver);
+                }
+            }
             PlayerCommand::MoveTo(target) => {
                 let Some(target) = on_map(target) else {
                     continue;

@@ -6,6 +6,7 @@ mod ambush;
 mod armorer;
 mod dawn;
 mod forge;
+mod gains;
 mod live;
 mod motion;
 mod numbers;
@@ -25,6 +26,7 @@ use bevy::prelude::*;
 use super::{DrawSet, atlas::Frame};
 use crate::{combat::definition::Look, world::random::Rng};
 use ambient::{ambient, animals_come_and_go, mark_clicks, raise_dust};
+use gains::{move_gains, show_gains};
 use motion::{move_particles, move_projectiles, play_animations};
 use numbers::{move_numbers, show_numbers};
 use spells::show_steps;
@@ -104,6 +106,7 @@ impl Plugin for EffectsPlugin {
                     spells::show_movements,
                     forge::show_flare_ups,
                     show_numbers,
+                    show_gains,
                     mark_clicks,
                     raise_dust,
                     animals_come_and_go,
@@ -114,6 +117,7 @@ impl Plugin for EffectsPlugin {
                     move_particles,
                     move_projectiles,
                     move_numbers,
+                    move_gains,
                 ),
             )
                 .chain()

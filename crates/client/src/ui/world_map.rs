@@ -11,7 +11,7 @@ use bevy::{
 };
 
 use super::{
-    GOLD, INK, MUTED, SLOT, TEXT,
+    GOLD, INK, SLOT, TEXT,
     chat::is_not_writing,
     inventory::{self, InventoryWindow},
     label,
@@ -19,7 +19,9 @@ use super::{
     minimap::{Area, MARKS, Pictures, Seen, WORLD, blank_mark, points},
     panel, set_text,
     settings::SettingsWindow,
-    shown, stats, text_button,
+    shown, stats,
+    style::heading,
+    text_button,
     waypoint::Waypoint,
 };
 use crate::{
@@ -348,7 +350,11 @@ fn display(
                             keys.label(Action::Map)
                         )
                     });
-                    panel.spawn((help, label(&atlas, "", 20.0, MUTED)));
+                    panel.spawn((
+                        help,
+                        label(&atlas, "", 18.0, TEXT),
+                        TextLayout::justify(Justify::Center),
+                    ));
                 });
         });
 }
@@ -364,7 +370,15 @@ fn spawn_header(panel: &mut ChildSpawnerCommands, atlas: &Atlas) {
             Pickable::IGNORE,
         ))
         .with_children(|header| {
-            header.spawn(label(atlas, "Mappa", 32.0, GOLD));
+            header
+                .spawn((
+                    Node {
+                        width: px(200),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .with_child(heading(atlas, "Mappa"));
             header
                 .spawn((
                     Node {
@@ -422,7 +436,14 @@ fn spawn_frame(panel: &mut ChildSpawnerCommands, atlas: &Atlas) {
                     Visibility::Hidden,
                     Pickable::IGNORE,
                 ))
-                .with_child(label(atlas, "", 20.0, TEXT));
+                .with_child((
+                    label(atlas, "", 21.0, TEXT),
+                    Node {
+                        padding: px(6).horizontal(),
+                        ..default()
+                    },
+                    BackgroundColor(INK.with_alpha(0.9)),
+                ));
         }
     });
 }

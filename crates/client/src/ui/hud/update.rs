@@ -43,7 +43,8 @@ use crate::{
 };
 
 /// Tint of the spells that cost more than the mana left.
-const NO_MANA: Color = Color::srgb(0.3, 0.4, 0.85);
+const NO_MANA: Color = Color::srgb_u8(78, 146, 255);
+const BLOCKED: Color = Color::srgb_u8(92, 82, 86);
 /// Part of the health under which the screen turns red.
 const DANGER: f32 = 0.3;
 const FLASH_TIME: f32 = 0.3;
@@ -174,7 +175,7 @@ pub(super) fn update_spells(
             image.rect = rect;
         }
         let color = if blocked[icon.0 as usize].is_some() {
-            Color::srgb(0.28, 0.28, 0.28)
+            BLOCKED
         } else if spell.is_some_and(|spell| !mana.affords(spell)) {
             NO_MANA
         } else {

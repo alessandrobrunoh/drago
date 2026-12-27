@@ -66,7 +66,7 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>) {
                     padding: UiRect::axes(px(8), px(0)),
                     ..default()
                 },
-                BackgroundColor(INK.with_alpha(0.7)),
+                BackgroundColor(INK.with_alpha(0.9)),
                 label(&atlas, "", 21.0, GREEN),
                 TextLayout::no_wrap(),
             )],
@@ -113,7 +113,7 @@ fn update(
                 companion.name.clone()
             };
             let color = match (companion.health > 0.0, is_chosen) {
-                (false, _) => RED,
+                (false, _) => RED.lighter(0.24),
                 (true, true) => TEXT,
                 (true, false) => GREEN.lighter(0.15),
             };

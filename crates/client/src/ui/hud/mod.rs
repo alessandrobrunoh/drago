@@ -4,6 +4,7 @@ mod layout;
 mod recap;
 mod tips;
 mod update;
+mod wear;
 
 use bevy::prelude::*;
 
@@ -13,7 +14,7 @@ use crate::{
 };
 use layout::spawn_hud;
 use update::{
-    flash_ready, update_bag, update_call, update_danger, update_death, update_dragon, update_fight,
+    flash_ready, update_bag, update_call, update_danger, update_dragon, update_fight,
     update_health, update_mount, update_notice, update_spells, update_zone,
 };
 
@@ -105,6 +106,12 @@ impl Plugin for HudPlugin {
             .add_systems(OnExit(AppState::Playing), recap::forget)
             .add_systems(
                 Update,
+                wear::update_wear
+                    .after(DrawSet::Input)
+                    .run_if(in_state(AppState::Playing)),
+            )
+            .add_systems(
+                Update,
                 (
                     (recap::remember, recap::draw).chain(),
                     (update_danger, flash_ready, tips::update_tip),
@@ -117,7 +124,6 @@ impl Plugin for HudPlugin {
                     update_zone,
                     update_bag,
                     update_notice,
-                    update_death,
                 )
                     .after(DrawSet::Input)
                     .run_if(in_state(AppState::Playing)),

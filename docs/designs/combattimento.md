@@ -458,6 +458,8 @@ Tutti i campi nuovi sono facoltativi:
 | `max_stacks` | Quante volte si può accumulare | `1` |
 | `immunity` | Secondi di immunità a questo effetto quando finisce | `0.0` |
 | `cleansable` | Se si può togliere. Un debuff lo tolgono le spell con `cleanse()`, un buff quelle con `purge()` | `true` |
+| `persist_death` | Se resta dopo la morte e una battaglia, e si salva uscendo dal gioco. Solo per un buff con `cleansable = false` | `false` |
+| `fame` | Fama in più da ogni nemico | `0.0` |
 | `stun`, `root`, `silence` | Controllo | `false` |
 | `heal_dealt`, `heal_taken`, `physical_defence`, `magic_defence`, `attack_speed` | Cambi in percentuale, oltre a `dealt`, `taken` e `speed` attuali | `0.0` |
 | `shield`, `lifesteal`, `reflect`, `immune_to`, `arrow_burst` | Effetti speciali | Nessuno |
@@ -751,6 +753,11 @@ attaccano chi ha più minaccia. Le regole sono in
     È disegnabile anche fuori dall'inventario, perché la usa l'artigiano.
 *   Lo scudo è una parte bianca sulla barra della vita.
 *   I numeri del danno fisico e magico hanno colori diversi.
+*   Un clic sul proprio profilo, in alto a sinistra, apre al centro la scheda del
+    personaggio, con Fama, Gold e tutte le statistiche. Con l'inventario aperto si sposta
+    a sinistra, per confrontare l'equipaggiamento.
+*   La Fama e i Gold guadagnati compaiono con la loro icona sopra la testa, scritti per
+    intero, salgono e svaniscono. Li vede solo chi li guadagna.
 
 **Icone di buff e debuff.** Ogni effetto ha la propria icona, disegnata come quelle
 delle spell. Se manca, il gioco non compila.

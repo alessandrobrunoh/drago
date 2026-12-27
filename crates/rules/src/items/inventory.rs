@@ -14,7 +14,7 @@ use crate::{
         damage::Health,
         definition::AttackDef,
         mana::Mana,
-        spells::SpellId,
+        spells::{SpellId, StatusId},
         stats::{Sheet, Stats},
     },
     config::{BAG_SLOTS, CHEST_SLOTS, STACK, VAULT_SLOTS},
@@ -266,7 +266,7 @@ impl Inventory {
         // is room for another one on its pile.
         for fills_piles in [true, false] {
             for index in 0..BAG_SLOTS {
-                while let Some(item) = self.bag[index].filter(|item| item.def().stacks())
+                while let Some(item) = self.bag[index].filter(|item| item.def().is_material())
                     && let Some(slot) = find_room(&self.vault, item)
                     && (self.vault[slot].is_some() || !fills_piles)
                 {
@@ -274,7 +274,11 @@ impl Inventory {
                 }
             }
         }
-        !self.bag.iter().flatten().any(|item| item.def().stacks())
+        !self
+            .bag
+            .iter()
+            .flatten()
+            .any(|item| item.def().is_material())
     }
 
     /// Slots of the vault that hold something.
@@ -329,6 +333,18 @@ impl Inventory {
             Place::Chest(_) | Place::Vault(_) => None,
         };
         slot?.take_if(|item| item.id == id && !item.def().bound)
+    }
+
+    /// Uses up one piece of what is in a place of the bag, if it is still the
+    /// item that the player saw there. Returns the status that it leaves.
+    pub fn use_one(&mut self, place: Place, id: ItemId) -> Option<StatusId> {
+        let Place::Bag(index) = place else {
+            return None;
+        };
+        let slot = self.bag.get_mut(index)?;
+        let status = slot.filter(|item| item.id == id)?.def().gives?;
+        split(slot, 1);
+        Some(status)
     }
 
     /// Empties equipment and bag, for who dies. The vault is not touched, and

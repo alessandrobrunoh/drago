@@ -27,6 +27,8 @@ pub struct ActorDef {
     /// What an enemy leaves when it dies.
     pub gold: GoldRange,
     pub loot: &'static [Loot],
+    /// What an enemy is worth, shared among those who defeat it.
+    pub fame: u32,
 }
 
 impl ActorDef {
@@ -40,6 +42,7 @@ impl ActorDef {
         spells: &[],
         gold: GoldRange::NONE,
         loot: &[],
+        fame: 0,
     };
 
     pub(crate) const ENEMY: Self = Self {
@@ -59,6 +62,16 @@ impl ActorDef {
         );
         if let Some(attack) = &self.attack {
             attack.check();
+        }
+        self.gold.check();
+        assert!(
+            (self.gold.most > 0) == (self.fame > 0),
+            "who leaves `gold` gives `fame` too, and nobody else does"
+        );
+        let mut index = 0;
+        while index < self.loot.len() {
+            self.loot[index].check();
+            index += 1;
         }
         self.gold.check();
         let mut index = 0;

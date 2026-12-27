@@ -133,6 +133,14 @@ pub(super) fn choose_spell(place: Place) -> impl Fn(&mut EntityCommands, SpellId
     }
 }
 
+pub(super) fn use_item(place: Place, item: ItemId) -> impl Fn(On<PointerClick>, Hands) {
+    move |click, mut hands| {
+        if click.button == PointerButton::Primary {
+            hands.order(PlayerCommand::Consume { place, item });
+        }
+    }
+}
+
 /// Left click selects an item, right click moves it where it is most useful.
 pub(super) fn click_slot(click: On<PointerClick>, slots: Query<&ItemSlot>, mut hands: Hands) {
     let Ok(&ItemSlot(place)) = slots.get(click.event_target()) else {

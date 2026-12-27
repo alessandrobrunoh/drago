@@ -19,7 +19,11 @@ use crate::{
     online::LocalPlayer,
     render::atlas::Atlas,
     state::AppState,
-    ui::{MUTED, item_card, label, panel, scroll, window_place},
+    ui::{
+        framed, item_card, scroll,
+        style::{Surface, paper_text},
+        window_place,
+    },
 };
 
 /// Rows that can be seen at once. The half one says that there are others.
@@ -53,37 +57,39 @@ impl View<'_> {
         container: Container,
         buttons: impl FnOnce(&mut ChildSpawnerCommands),
     ) {
-        parent.spawn(panel(Node::default())).with_children(|panel| {
-            let used = format!("{}/{}", container.used, container.slots);
-            self.header(panel, container.title, Some(used), false);
-            panel
-                .spawn((
-                    SlotList,
-                    Node {
-                        max_height: px(ROWS * (SLOT_SIZE + GAP)),
-                        overflow: Overflow::scroll_y(),
-                        ..grid(BAG_COLUMNS)
-                    },
-                    container.at,
-                ))
-                .observe(scroll)
-                .with_children(|slots| {
-                    for index in 0..container.slots {
-                        self.slot(slots, (container.place)(index));
-                    }
-                });
-            panel
-                .spawn((
-                    Node {
-                        justify_content: JustifyContent::Center,
-                        column_gap: px(12),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .with_children(buttons);
-            panel.spawn(label(self.atlas, container.hint, 18.0, MUTED));
-        });
+        parent
+            .spawn(framed(Node::default(), Surface::Paper))
+            .with_children(|panel| {
+                let used = format!("{}/{}", container.used, container.slots);
+                self.header(panel, container.title, Some(used), false);
+                panel
+                    .spawn((
+                        SlotList,
+                        Node {
+                            max_height: px(ROWS * (SLOT_SIZE + GAP)),
+                            overflow: Overflow::scroll_y(),
+                            ..grid(BAG_COLUMNS)
+                        },
+                        container.at,
+                    ))
+                    .observe(scroll)
+                    .with_children(|slots| {
+                        for index in 0..container.slots {
+                            self.slot(slots, (container.place)(index));
+                        }
+                    });
+                panel
+                    .spawn((
+                        Node {
+                            justify_content: JustifyContent::Center,
+                            column_gap: px(12),
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(buttons);
+                panel.spawn(paper_text(self.atlas, container.hint, 18.0));
+            });
     }
 }
 

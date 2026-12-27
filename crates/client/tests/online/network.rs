@@ -18,6 +18,7 @@ use drago_client::{
     actors::{Mover, Player, Position, player::PlayerCommand},
     battle::{Battle, Lobby, Phase},
     config::{CITY_RADIUS, TICKS_PER_SECOND},
+    fame::Fame,
     gold::Gold,
     items::{catalog::Source, inventory::Inventory},
     market::{
@@ -121,6 +122,24 @@ impl Person {
 
     pub fn ask(&mut self, command: SocialCommand) {
         self.0.world_mut().write_message(command);
+    }
+
+    pub fn trade(&mut self, command: MarketCommand) {
+        self.0.world_mut().write_message(command);
+    }
+
+    /// What the markets sent, from the first page.
+    pub fn pages(&self) -> &[MarketPage] {
+        &self.0.world().resource::<Shown>().0
+    }
+
+    /// How the requests to the markets went, from the first one.
+    pub fn answers(&self) -> Vec<Result<Receipt, Refusal>> {
+        let answers = self.pages().iter().filter_map(|page| match page {
+            MarketPage::Answer(answer) => Some(*answer),
+            _ => None,
+        });
+        answers.collect()
     }
 
     pub fn trade(&mut self, command: MarketCommand) {
@@ -264,6 +283,8 @@ impl Network {
             health: None,
             inventory: Inventory::default(),
             gold: Gold::default(),
+            fame: Fame::default(),
+            lasting: Vec::new(),
         };
         let ticket = admit(self.server.world_mut(), id, Some(character)).expect("a ticket");
         self.people.push(Person::on(self.map).connected(ticket));

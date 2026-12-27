@@ -12,8 +12,14 @@ const FARTHEST: Vec2 = Vec2::new(640.0, 360.0);
 const CLOSEST: f32 = 120.0;
 /// How fast the camera reaches the new distance: higher is stiffer.
 const PULL: f32 = 18.0;
-/// Size of an icon and of the interface, in units for each art pixel.
-const INTERFACE_ZOOM: f32 = 3.0;
+/// Keep text at native size from 720p through 1080p. Larger screens follow
+/// the design canvas; smaller ones must still fit the largest windows.
+fn interface_scale(size: Vec2) -> f32 {
+    let fit = |canvas: Vec2| (size / canvas).min_element();
+    fit(Vec2::new(1920., 1080.))
+        .max(1.)
+        .min(fit(Vec2::new(1280., 720.)))
+}
 
 /// Relation between art pixels and window.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
@@ -130,7 +136,7 @@ pub(super) fn fit_window(
     zoom.set_if_neq(wanted);
 
     // The interface follows the window, never the wheel.
-    let interface = usual / (INTERFACE_ZOOM * window.scale_factor());
+    let interface = interface_scale(size) / window.scale_factor();
     let is_new_window = ui_scale.0 != interface;
     if is_new_window {
         ui_scale.0 = interface;
@@ -156,6 +162,14 @@ pub(super) fn fit_window(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interface_fits_without_a_jump_above_1080p() {
+        assert_eq!(interface_scale(Vec2::new(1280., 720.)), 1.);
+        assert_eq!(interface_scale(Vec2::new(1920., 1080.)), 1.);
+        assert_eq!(interface_scale(Vec2::new(3840., 2160.)), 2.);
+        assert_eq!(interface_scale(Vec2::new(960., 720.)), 0.75);
+    }
 
     #[test]
     fn moving_things_stay_on_screen_pixels() {

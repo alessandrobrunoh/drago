@@ -11,7 +11,7 @@ use drago_rules::{
         cast::{Casting, Cooldowns},
         damage::{Dead, Health, Shielded},
         fight::InCombat,
-        spells::SpellId,
+        spells::{SpellId, StatusId},
     },
     config::{
         BASE_RADIUS, BATTLE_POINTS, BATTLE_RESPAWN, COUNTDOWN_TIME, DEATH_POINTS, RESULT_TIME,
@@ -541,6 +541,23 @@ fn nothing_is_lost_in_a_battle() {
     game.seconds(f64::from(BATTLE_RESPAWN) + 0.2);
     assert!(!game.has::<Dead>(blue));
     assert_eq!(game.get::<Inventory>(blue), before);
+}
+
+#[test]
+fn the_elixir_lasts_through_a_battle() {
+    let (renowned, hasted) = (StatusId::Renowned.def(), StatusId::Hasted.def());
+    let (mut game, people) = queue(2);
+    for status in [renowned, hasted] {
+        game.apply(people[0], status);
+    }
+    game.seconds(f64::from(COUNTDOWN_TIME) + 0.1);
+    assert_eq!(phase(&game), Phase::Fighting);
+    assert!(game.has_status(people[0], renowned) && !game.has_status(people[0], hasted));
+
+    game.resource_mut::<Battle>().clock = 0.5;
+    game.seconds(0.6 + f64::from(RESULT_TIME) + 0.1);
+    assert_eq!(phase(&game), Phase::Empty);
+    assert!(game.has_status(people[0], renowned));
 }
 
 #[test]

@@ -10,7 +10,7 @@ use crate::{
         inventory::{Item, Place},
     },
     ui::{
-        EDGE, GOLD, INK, MUTED, SLOT, button,
+        EDGE, GOLD, INK, SLOT, TEXT, button,
         inventory::{BAG_COLUMNS, SLOT_SIZE, draw_item, grid},
         label, scroll,
     },
@@ -39,7 +39,7 @@ impl View<'_> {
             .observe(scroll)
             .with_children(|column| {
                 let text = "La tua borsa: clicca ciò che vuoi vendere";
-                column.spawn(label(self.atlas, text, 20.0, MUTED));
+                column.spawn(label(self.atlas, text, 21.0, TEXT));
                 column
                     .spawn((grid(BAG_COLUMNS), Pickable::IGNORE))
                     .with_children(|slots| {
@@ -67,6 +67,7 @@ impl View<'_> {
                 ..default()
             },
             BackgroundColor(SLOT),
+            super::Surface::Trim,
             BorderColor::all(if is_chosen { GOLD } else { EDGE }),
         ));
         let (Some(item), Some(choice)) = (item, choice) else {

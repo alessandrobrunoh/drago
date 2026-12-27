@@ -59,6 +59,8 @@ fn escalation_only_counts_and_benefits_players() {
         assert!((320.0 - game.health(goblin) - 122.0 / 1.3).abs() < 0.001);
     }
     let before = game.health(targets[1]);
-    game.hit(goblin, SpellId::Slash, &targets[1..], 122.0);
-    assert!((before - game.health(targets[1]) - 75.0).abs() < 0.001);
+    // The same blow as a person, whatever the strength of the goblins.
+    let amount = 122.0 / ActorKind::Goblin.def().stats.damage;
+    game.hit(goblin, SpellId::Slash, &targets[1..], amount);
+    assert!((before - game.health(targets[1]) - 100.0).abs() < 0.001);
 }

@@ -22,7 +22,9 @@ use bevy::{
 use super::{
     EDGE, GOLD, GREEN, MUTED, RED, SLOT, TEXT, button, button_frame, chat, gold_text,
     inventory::{self, InventoryWindow},
-    item_card, label, panel, text_button, window_place,
+    item_card, label, panel,
+    style::{Surface, heading},
+    text_button, window_place,
 };
 use crate::{
     actors::player::PlayerCommand,
@@ -261,7 +263,14 @@ impl Plugin for MarketPlugin {
             .init_resource::<Received>()
             .add_systems(
                 Update,
-                (open_or_close, receive, write, ask_prices, rebuild)
+                (
+                    open_or_close,
+                    receive,
+                    write,
+                    ask_prices,
+                    rebuild,
+                    fit_counter,
+                )
                     .chain()
                     .after(DrawSet::Input)
                     .after(inventory::use_keys)
@@ -271,6 +280,28 @@ impl Plugin for MarketPlugin {
             )
             .add_systems(OnExit(AppState::Playing), forget);
     }
+}
+
+/// Keep both columns beside the minimap, even after a resize. The layout
+/// width is measured before the transform, so scaling cannot feed back.
+fn fit_counter(
+    window: Single<&Window, With<bevy::window::PrimaryWindow>>,
+    counter: Single<(&ComputedNode, &mut UiTransform), With<Counter>>,
+) {
+    let (node, mut transform) = counter.into_inner();
+    let width = node.size().x;
+    if width == 0.0 {
+        return;
+    }
+    let reserved = super::WINDOW_RIGHT / node.inverse_scale_factor();
+    let available = window.physical_width() as f32 - reserved - 1.0;
+    let scale = (available / width).clamp(0.0, 1.0);
+    // Scale around the right edge rather than the centre.
+    transform.set_if_neq(UiTransform {
+        scale: Vec2::splat(scale),
+        translation: Val2::percent(50.0 * (1.0 - scale), 0.0),
+        ..default()
+    });
 }
 
 fn forget(mut window: ResMut<MarketWindow>, mut received: ResMut<Received>) {
@@ -514,15 +545,15 @@ impl View<'_> {
         parent
             .spawn((line(14.0), Pickable::IGNORE))
             .with_children(|header| {
-                header.spawn(label(self.atlas, self.market.def().name, 30.0, GOLD));
+                header.spawn(heading(self.atlas, self.market.def().name));
                 header.spawn((
                     Node {
                         flex_grow: 1.0,
                         ..default()
                     },
-                    label(self.atlas, self.npc.def().name, 22.0, TEXT),
+                    label(self.atlas, self.npc.def().name, 21.0, TEXT),
                 ));
-                header.spawn(label(self.atlas, gold_text(self.gold.0), 24.0, GOLD));
+                header.spawn(label(self.atlas, gold_text(self.gold.0), 26.0, GOLD));
                 text_button(header, self.atlas, "X", SLOT).observe(
                     |_: On<PointerClick>, mut orders: MessageWriter<PlayerCommand>| {
                         orders.write(PlayerCommand::CloseCrafter);
@@ -548,14 +579,30 @@ impl View<'_> {
             .spawn((line(8.0), Pickable::IGNORE))
             .with_children(|row| {
                 for (tab, name) in tabs {
-                    let color = if tab == self.window.tab { RED } else { SLOT };
-                    text_button(row, self.atlas, &name, color).observe(
+                    self.tab_button(row, &name, tab == self.window.tab).observe(
                         move |_: On<PointerClick>, mut window: ResMut<MarketWindow>| {
                             window.open_tab(tab);
                         },
                     );
                 }
             });
+    }
+
+    fn tab_button<'a>(
+        &self,
+        row: &'a mut ChildSpawnerCommands,
+        name: &str,
+        active: bool,
+    ) -> EntityCommands<'a> {
+        let (surface, ink) = if active {
+            (Surface::Ribbon, GOLD)
+        } else {
+            (Surface::Button, TEXT)
+        };
+        let mut tab = row.spawn((button_frame(SLOT), surface));
+        tab.with_child(label(self.atlas, name, 21.0, ink));
+        button(&mut tab, SLOT);
+        tab
     }
 
     fn body(
@@ -608,7 +655,7 @@ impl View<'_> {
     fn answer(&self, parent: &mut ChildSpawnerCommands) {
         let (text, color) = match self.received.answer {
             Some(Ok(receipt)) => (done(receipt), GREEN.lighter(0.15)),
-            Some(Err(refusal)) => (reason(refusal).to_owned(), RED.lighter(0.15)),
+            Some(Err(refusal)) => (reason(refusal).to_owned(), RED.lighter(0.28)),
             None => ("Rotella: scorri".to_owned(), MUTED),
         };
         parent.spawn(label(self.atlas, text, 20.0, color));
@@ -634,8 +681,8 @@ impl View<'_> {
         } else {
             (SLOT, MUTED)
         };
-        let mut entity = parent.spawn(button_frame(color));
-        entity.with_child(label(self.atlas, text, 22.0, ink));
+        let mut entity = parent.spawn((button_frame(color), Surface::Trim));
+        entity.with_child(label(self.atlas, text, 21.0, ink));
         let Some(command) = command else {
             return;
         };
@@ -669,10 +716,11 @@ impl View<'_> {
                     overflow: Overflow::clip(),
                     ..default()
                 },
-                BackgroundColor(SLOT),
+                BackgroundColor(super::INK),
+                Surface::Trim,
                 BorderColor::all(if is_active { GOLD } else { EDGE }),
             ))
-            .with_child(label(self.atlas, format!("{text}{cursor}"), 22.0, TEXT))
+            .with_child(label(self.atlas, format!("{text}{cursor}"), 21.0, TEXT))
             .observe(
                 move |_: On<PointerClick>, mut window: ResMut<MarketWindow>| {
                     window.field = Some(field);

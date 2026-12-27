@@ -7,7 +7,8 @@ use crate::{
     items::catalog::ItemId,
     market::Quote,
     ui::{
-        EDGE, GOLD, MUTED, SLOT, TEXT, button, item_card::tier_color, label, scroll, text_button,
+        EDGE, GOLD, MUTED, SLOT, TEXT, button, item_card::tier_color, label, scroll,
+        style::Surface, text_button,
     },
 };
 
@@ -96,7 +97,13 @@ impl View<'_> {
 
     fn titles(&self, parent: &mut ChildSpawnerCommands) {
         parent
-            .spawn((line(8.0), Pickable::IGNORE))
+            .spawn((
+                Node {
+                    padding: px(8).horizontal(),
+                    ..line(8.0)
+                },
+                Pickable::IGNORE,
+            ))
             .with_children(|row| {
                 row.spawn((
                     Node {
@@ -158,11 +165,12 @@ impl View<'_> {
         let is_chosen = self.window.choice == Some(choice);
         let mut row = list.spawn((
             Node {
-                padding: px(2).all(),
+                padding: UiRect::axes(px(6), px(2)),
                 border: px(2).all(),
                 ..line(8.0)
             },
             BackgroundColor(SLOT),
+            Surface::Trim,
             BorderColor::all(if is_chosen { GOLD } else { EDGE }),
         ));
         let ink = def.tier.map_or(TEXT, tier_color);
@@ -182,7 +190,7 @@ impl View<'_> {
             let (ask, bid) = quote.map_or((None, None), |quote| (quote.ask, quote.bid));
             for price in [ask, bid] {
                 let text = price.map_or("-".to_owned(), |price| price.to_string());
-                self.price(row, text, TEXT);
+                self.price(row, text, if price.is_some() { GOLD } else { MUTED });
             }
         });
         button(&mut row, SLOT);

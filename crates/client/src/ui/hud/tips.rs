@@ -11,12 +11,12 @@ use crate::{
     online::LocalPlayer,
     render::atlas::Atlas,
     settings::Settings,
-    ui::{GOLD, TEXT, label, panel, set_text, shown},
+    ui::{GOLD, INK, TEXT, label, panel, set_text, shown, style::Surface},
 };
 
 const WIDTH: f32 = 340.0;
 /// Right above the bar of the health.
-const BOTTOM: f32 = 118.0;
+const BOTTOM: f32 = 124.0;
 
 #[derive(Component)]
 pub(super) struct Tip;
@@ -44,12 +44,22 @@ pub(super) fn spawn(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
             .spawn((
                 panel(Node {
                     width: px(WIDTH),
+                    max_width: percent(100),
                     ..default()
                 }),
                 Pickable::IGNORE,
             ))
             .with_children(|tip| {
-                tip.spawn((TipTitle, label(atlas, "", 24.0, GOLD)));
+                tip.spawn((
+                    Node {
+                        padding: UiRect::axes(px(10), px(5)),
+                        ..default()
+                    },
+                    Surface::Ribbon,
+                    BackgroundColor(INK),
+                    Pickable::IGNORE,
+                ))
+                .with_child((TipTitle, label(atlas, "", 26.0, GOLD)));
                 tip.spawn((TipText, label(atlas, "", 18.0, TEXT)));
             });
     });

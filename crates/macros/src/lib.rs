@@ -13,6 +13,7 @@
 //! * `like` takes from another item everything that is not written;
 //! * `source`, `gathers` and `recipe` know `Wood`, `Stone` and `Ore` as sources
 //!   of materials. Any other name in a recipe is an item;
+//! * `gives` holds the name of a status;
 //! * `floors` holds the names of some maps, `boss` that of a character, `opens`
 //!   that of a market, and `mobs` pairs like `('g', Goblin)`;
 //! * `sells` holds pairs like `(Horse, 200)`, an item with its price;
@@ -93,6 +94,18 @@ pub fn material(fields: TokenStream, body: TokenStream) -> TokenStream {
         def: "ItemDef",
         base: "MATERIAL",
         required: &["name"],
+        has_stats: false,
+    };
+    entry(&family, fields, body)
+}
+
+/// Something that is gone once used, and leaves a status: see `ItemDef`.
+#[proc_macro_attribute]
+pub fn consumable(fields: TokenStream, body: TokenStream) -> TokenStream {
+    let family = Family {
+        def: "ItemDef",
+        base: "CONSUMABLE",
+        required: &["name", "gives"],
         has_stats: false,
     };
     entry(&family, fields, body)
@@ -357,6 +370,9 @@ fn value(field: &MetaNameValue, fields: &Fields) -> Result<Tokens> {
     }
     if field.path.is_ident("like") {
         return Ok(quote!(Some(crate::ItemId::#value)));
+    }
+    if field.path.is_ident("gives") {
+        return Ok(quote!(Some(crate::StatusId::#value)));
     }
     if field.path.is_ident("recipe") {
         return recipe(value);

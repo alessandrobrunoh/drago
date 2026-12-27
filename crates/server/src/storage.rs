@@ -7,8 +7,9 @@ use bevy::{
     math::Vec2,
 };
 use drago_rules::{
-    combat::spells::SpellId,
+    combat::spells::{SpellId, StatusId},
     config::{STACK, START_GOLD},
+    fame::Fame,
     gold::{Gold, GoldReason, Ledger},
     items::{
         catalog::{ItemId, MarketId, Slot},
@@ -434,10 +435,12 @@ async fn write_characters(
     let ys: Vec<Option<f32>> = characters.iter().map(|it| Some(it.position?.y)).collect();
     let healths: Vec<Option<f32>> = characters.iter().map(|it| it.health).collect();
     let gold: Vec<i64> = characters.iter().map(|it| amount(it.gold.0)).collect();
+    let fame: Vec<i64> = characters.iter().map(|it| amount(it.fame.0)).collect();
     sqlx::query(
         "UPDATE characters
-         SET x = new.x, y = new.y, health = new.health, gold = new.gold, saved_at = now()
-         FROM unnest($1, $2, $3, $4, $5) AS new (id, x, y, health, gold)
+         SET x = new.x, y = new.y, health = new.health, gold = new.gold, fame = new.fame,
+             saved_at = now()
+         FROM unnest($1, $2, $3, $4, $5, $6) AS new (id, x, y, health, gold, fame)
          WHERE characters.id = new.id",
     )
     .bind(&ids)
@@ -445,6 +448,40 @@ async fn write_characters(
     .bind(&ys)
     .bind(&healths)
     .bind(&gold)
+    .bind(&fame)
+    .execute(&mut *change)
+    .await?;
+    write_statuses(change, &ids, characters).await
+}
+
+/// The buffs that stay, as they are now: those that ended are gone.
+async fn write_statuses(
+    change: &mut PgConnection,
+    ids: &[i64],
+    characters: &[Character],
+) -> Result<(), sqlx::Error> {
+    let kept = || {
+        characters
+            .iter()
+            .flat_map(|it| it.lasting.iter().map(|lasting| (it.id as i64, lasting)))
+    };
+    let owners: Vec<i64> = kept().map(|(owner, _)| owner).collect();
+    let kinds: Vec<&str> = kept().map(|(_, (status, _))| status.key()).collect();
+    let seconds: Vec<f32> = kept().map(|(_, (_, seconds))| *seconds).collect();
+    sqlx::query("DELETE FROM character_statuses WHERE owner = ANY($1)")
+        .bind(ids)
+        .execute(&mut *change)
+        .await?;
+    if owners.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "INSERT INTO character_statuses (owner, kind, seconds)
+         SELECT owner, kind, seconds FROM unnest($1, $2, $3) AS new (owner, kind, seconds)",
+    )
+    .bind(&owners)
+    .bind(&kinds)
+    .bind(&seconds)
     .execute(change)
     .await?;
     Ok(())
@@ -848,7 +885,7 @@ fn read_gold(row: &PgRow) -> Result<u64, sqlx::Error> {
 }
 
 pub async fn load(pool: &PgPool, id: u64) -> Result<Character, sqlx::Error> {
-    let row = sqlx::query("SELECT name, x, y, health, gold FROM characters WHERE id = $1")
+    let row = sqlx::query("SELECT name, x, y, health, gold, fame FROM characters WHERE id = $1")
         .bind(id as i64)
         .fetch_one(pool)
         .await?;
@@ -869,6 +906,17 @@ pub async fn load(pool: &PgPool, id: u64) -> Result<Character, sqlx::Error> {
             return Err(unknown("item place", format!("{place:?}")));
         }
     }
+    let rows = sqlx::query("SELECT kind, seconds FROM character_statuses WHERE owner = $1")
+        .bind(id as i64)
+        .fetch_all(pool)
+        .await?;
+    let mut lasting = Vec::new();
+    for row in &rows {
+        // One that left the game is only a bonus less: it does not stop anybody.
+        if let Some(status) = StatusId::from_key(row.try_get("kind")?) {
+            lasting.push((status, row.try_get("seconds")?));
+        }
+    }
     Ok(Character {
         id,
         name: row.try_get("name")?,
@@ -876,6 +924,8 @@ pub async fn load(pool: &PgPool, id: u64) -> Result<Character, sqlx::Error> {
         health: row.try_get("health")?,
         inventory,
         gold: Gold(read_gold(&row)?),
+        fame: Fame(row.try_get::<i64, _>("fame")? as u64),
+        lasting,
     })
 }
 

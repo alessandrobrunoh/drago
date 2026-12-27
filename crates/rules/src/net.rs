@@ -40,6 +40,7 @@ use crate::{
         lighthouse::{Shade, light::Glowing},
         masquerade::{Gaze, Guise},
     },
+    fame::Fame,
     gathering::{self, Deposit, Gathering},
     gold::Gold,
     items::{
@@ -98,6 +99,21 @@ impl VisibilityFilter for Controller {
 
     fn is_visible(&self, client: Entity, _: Option<&Self::ClientComponent>) -> bool {
         self.0 == Some(ClientId::Client(client))
+    }
+}
+
+/// The client of a player, who alone receives its Fame. The library takes no more
+/// components than those that [`Controller`] hides already.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[component(immutable)]
+struct FameOwner(Option<Entity>);
+
+impl VisibilityFilter for FameOwner {
+    type ClientComponent = AuthorizedClient;
+    type Scope = SingleComponent<Fame>;
+
+    fn is_visible(&self, client: Entity, _: Option<&Self::ClientComponent>) -> bool {
+        self.0 == Some(client)
     }
 }
 
@@ -206,6 +222,7 @@ impl Plugin for NetPlugin {
             .replicate_once::<Sack>()
             .replicate::<AtSack>()
             .replicate::<Gold>()
+            .replicate::<Fame>()
             .replicate_once::<ActiveSpell>()
             // The braziers change.
             .replicate::<Fixture>()
@@ -220,6 +237,7 @@ impl Plugin for NetPlugin {
             .replicate::<Gaze>()
             .replicate::<Glowing>()
             .add_visibility_filter::<Controller>()
+            .add_visibility_filter::<FameOwner>()
             .add_visibility_filter::<Spot>()
             .add_visibility_filter::<Veil>()
             .add_mapped_client_message::<PlayerCommand>(Channel::Ordered)
@@ -310,6 +328,9 @@ fn place_things(
         let next = Spot { chunk, owner };
         if spot != Some(&next) {
             commands.entity(entity).insert(next);
+        }
+        if controller.is_some() && spot.is_none_or(|spot| spot.owner != owner) {
+            commands.entity(entity).insert(FameOwner(owner));
         }
         if let Some(client) = owner
             && views.get(client).ok() != Some(&View(chunk))

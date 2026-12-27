@@ -170,6 +170,21 @@ fn only_the_free_crafter_gives_the_animals() {
 }
 
 #[test]
+fn only_the_free_crafter_gives_the_elixir() {
+    for crafter in [NpcId::Crafter, NpcId::Stableman] {
+        let (mut game, anna) = customer(crafter, &[]);
+        game.set(anna, Gold(5000));
+        assert!(!ask(&mut game, anna, ItemId::FameElixir), "{crafter:?}");
+    }
+    let (mut game, anna) = customer(NpcId::FreeCrafter, &[]);
+    for count in [1, 2] {
+        assert!(ask(&mut game, anna, ItemId::FameElixir));
+        let elixir = owned(&game, anna, ItemId::FameElixir);
+        assert_eq!((elixir.count, elixir.created_by), (count, None), "one pile");
+    }
+}
+
+#[test]
 fn the_stableman_sells_horses_for_gold() {
     let (mut game, anna) = customer(NpcId::Stableman, &[]);
     let spent = |game: &Game| game.resource::<Ledger>().total(GoldReason::Shops);

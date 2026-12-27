@@ -54,8 +54,27 @@ impl CastMode {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Theme {
+    #[default]
+    Leather,
+    Iron,
+}
+
+impl Theme {
+    pub const ALL: [Self; 2] = [Self::Leather, Self::Iron];
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Leather => "leather",
+            Self::Iron => "iron",
+        }
+    }
+}
+
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
+    pub theme: Theme,
     pub cast_mode: CastMode,
     pub attacks_on_first_click: bool,
     /// Spells on a single target take the nearest one to the mouse.
@@ -81,6 +100,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            theme: Theme::default(),
             cast_mode: CastMode::default(),
             attacks_on_first_click: false,
             assists_aim: true,
@@ -109,6 +129,11 @@ impl Settings {
             let level = |old: u8| value.parse().map_or(old, |level: u8| level.min(LEVELS));
             let flag = |old: bool| value.parse().unwrap_or(old);
             match key.trim() {
+                "theme" => {
+                    if let Some(theme) = Theme::ALL.into_iter().find(|theme| theme.key() == value) {
+                        settings.theme = theme;
+                    }
+                }
                 "cast_mode" => {
                     if let Some(mode) = CastMode::ALL.iter().find(|mode| mode.key() == value) {
                         settings.cast_mode = *mode;
@@ -147,9 +172,10 @@ impl Settings {
 
     pub fn to_text(self) -> String {
         format!(
-            "cast_mode={}\nassists_aim={}\neffects={}\nmusic={}\nshake={}\n\
+            "theme={}\ncast_mode={}\nassists_aim={}\neffects={}\nmusic={}\nshake={}\n\
              shows_numbers={}\nis_fullscreen={}\nparty_window={},{}\nattacks_on_first_click={}\n\
              zoom={}\nmutes_in_background={}\nshows_speed={}\nkeys={}\naims_at_selected={}\n",
+            self.theme.key(),
             self.cast_mode.key(),
             self.assists_aim,
             self.effects,
@@ -251,6 +277,7 @@ mod tests {
         let mut keys = Keys::default();
         keys.set(crate::keys::Action::Bag, KeyCode::KeyB);
         let settings = Settings {
+            theme: Theme::Iron,
             cast_mode: CastMode::Confirm,
             attacks_on_first_click: true,
             assists_aim: false,
@@ -271,7 +298,7 @@ mod tests {
 
     #[test]
     fn wrong_values_are_ignored() {
-        let text = "cast_mode=wizard\neffects=99\nmusic=-1\nshake\n\nother=1\nshows_numbers=no\n\
+        let text = "theme=unknown\ncast_mode=wizard\neffects=99\nmusic=-1\nshake\n\nother=1\nshows_numbers=no\n\
                     party_window=12\nzoom=near\nkeys=KeyB,KeyB";
         let expected = Settings {
             effects: LEVELS,

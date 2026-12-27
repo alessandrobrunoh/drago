@@ -19,6 +19,7 @@ use drago_macros::enemy;
     attack = melee(Physical, 22.0, 1.0),
     spells = [FuriousBlade, Cleave, Adrenaline, Thrust],
     gold = between(8, 14),
+    fame = 250,
     loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
 )]
 pub struct MaskedBlade {}
@@ -37,6 +38,7 @@ pub struct MaskedBlade {}
     attack = melee(Physical, 17.0, 1.2),
     spells = [StoneSkin, Stomp, Charge, HeavyBlow],
     gold = between(8, 14),
+    fame = 250,
     loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
 )]
 pub struct MaskedGuard {}
@@ -53,6 +55,7 @@ pub struct MaskedGuard {}
     attack = arrows(19.0, 1.0, 8.0),
     spells = [SkyArrow, QuickHand, TripleArrow, PiercingArrow],
     gold = between(8, 14),
+    fame = 250,
     loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
 )]
 pub struct MaskedArcher {}
@@ -70,6 +73,7 @@ pub struct MaskedArcher {}
     attack = bolts(17.0, 1.1, 7.0, Fire),
     spells = [Meteor, FireTongue, FirePool, Fireball],
     gold = between(8, 14),
+    fame = 250,
     loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
 )]
 pub struct MaskedMage {}
@@ -88,6 +92,7 @@ pub struct MaskedMage {}
     attack = bolts(14.0, 1.1, 7.0, Light),
     spells = [HolyShield, HolyCircle, HolyTouch, Light],
     gold = between(8, 14),
+    fame = 250,
     loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
 )]
 pub struct MaskedHealer {}
@@ -114,6 +119,7 @@ pub struct MaskedHealer {}
     radius = 0.45,
     spells = [VainCurse, MirrorCut],
     gold = between(120, 200),
+    fame = 5_000,
     loot = [any_of(PIECES, 50.0)],
 )]
 pub struct Faceless {}

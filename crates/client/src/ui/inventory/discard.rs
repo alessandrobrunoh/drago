@@ -14,7 +14,7 @@ use crate::{
     online::LocalPlayer,
     render::atlas::Atlas,
     state::AppState,
-    ui::{GOLD, INK, MUTED, RED, SLOT, label, panel, text_button},
+    ui::{INK, MUTED, RED, SLOT, label, panel, style::heading, text_button},
 };
 
 /// What was dragged out of the inventory, until the player answers.
@@ -91,7 +91,7 @@ fn spawn(commands: &mut Commands, atlas: &Atlas, item: Item) {
                     ..default()
                 }))
                 .with_children(|panel| {
-                    panel.spawn(label(atlas, question, 28.0, GOLD));
+                    panel.spawn(heading(atlas, question));
                     panel.spawn(label(atlas, "Non si può più riavere", 20.0, MUTED));
                     panel
                         .spawn((

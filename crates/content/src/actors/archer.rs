@@ -12,6 +12,7 @@ use drago_macros::enemy;
     attack = arrows(22.0, 1.2, 8.0),
     spells = [QuickHand, TripleArrow, Arrow],
     gold = between(5, 10),
+    fame = 150,
     loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
 )]
 pub struct Archer {}

@@ -2,16 +2,23 @@
 
 use bevy::prelude::*;
 
-use super::{BUFF, DEBUFF, EDGE, GOLD, INK, MUTED, SLOT, TEXT, label, panel};
+use super::{
+    BUFF, DEBUFF, EDGE, GOLD, INK, SLOT, TEXT, framed, label,
+    statuses::time_text,
+    style::{Surface, paper_text},
+};
 use crate::{
-    combat::{spells::SpellId, stats::Stat},
+    combat::{
+        spells::{SpellId, StatusId},
+        stats::Stat,
+    },
     config::TOOL_FACTORS,
     items::{
         catalog::{ItemDef, ItemId, Slot, Source},
         inventory::{Item, SpellKey},
     },
     keys::{Action, KeyText},
-    render::atlas::{Atlas, Sheet, spell_icon},
+    render::atlas::{Atlas, Sheet, item_icon, spell_icon},
 };
 
 pub(super) fn tier_color(tier: u8) -> Color {
@@ -44,32 +51,90 @@ pub fn draw(
 ) {
     let def = item.def();
     parent
-        .spawn(panel(Node {
-            width: px(348),
-            ..default()
-        }))
+        .spawn(framed(
+            Node {
+                width: px(348),
+                ..default()
+            },
+            Surface::Paper,
+        ))
         .with_children(|card| {
-            card.spawn(label(atlas, def.name, 28.0, GOLD));
-            let kind = def.slot.map_or("Materiale", Slot::name);
-            if let Some(tier) = def.tier {
-                let title = format!("Tier {tier}   {kind}");
-                card.spawn(label(atlas, title, 20.0, tier_color(tier)));
-            } else {
-                card.spawn(label(atlas, kind, 20.0, TEXT));
-            }
+            card.spawn((
+                Node {
+                    padding: px(8).all(),
+                    align_items: AlignItems::Center,
+                    column_gap: px(8),
+                    ..default()
+                },
+                Surface::Ribbon,
+                Pickable::IGNORE,
+            ))
+            .with_children(|header| {
+                header.spawn((
+                    Node {
+                        width: px(36),
+                        height: px(36),
+                        flex_shrink: 0.,
+                        ..default()
+                    },
+                    atlas.picture(Sheet::Effects, item_icon(item.id)),
+                    Pickable::IGNORE,
+                ));
+                header
+                    .spawn((
+                        Node {
+                            flex_direction: FlexDirection::Column,
+                            flex_basis: px(0),
+                            flex_grow: 1.,
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|title| {
+                        title.spawn(label(atlas, def.name, 28.0, GOLD));
+                        let kind = match def.slot {
+                            Some(slot) => slot.name(),
+                            None if def.is_material() => "Materiale",
+                            None => "Consumabile",
+                        };
+                        if let Some(tier) = def.tier {
+                            title.spawn(label(
+                                atlas,
+                                format!("Tier {tier}   {kind}"),
+                                20.0,
+                                tier_color(tier),
+                            ));
+                        } else {
+                            title.spawn(label(atlas, kind, 20.0, TEXT));
+                        }
+                    });
+            });
             if let Some(line) = tool_line(def).or_else(|| origin_line(def)) {
-                card.spawn(label(atlas, line, 18.0, TEXT));
+                card.spawn(paper_text(atlas, line, 18.0));
             }
             if let Some(line) = needed_tool(def) {
-                card.spawn(label(atlas, line, 18.0, TEXT));
+                card.spawn(paper_text(atlas, line, 18.0));
+            }
+            if let Some(status) = def.gives.map(StatusId::def) {
+                let effect = format!(
+                    "{}: {}\nDura {}",
+                    status.name,
+                    status.describe(),
+                    time_text(status.duration)
+                );
+                card.spawn(label(atlas, effect, 18.0, BUFF));
+                if status.persist_death {
+                    let line = "Resta anche dopo la morte. Il tempo passa solo mentre giochi";
+                    card.spawn(paper_text(atlas, line, 18.0));
+                }
             }
             if let Some(attack) = def.attack {
                 let attack = format!("Attacco automatico: {}", attack.describe());
-                card.spawn(label(atlas, attack, 18.0, TEXT));
+                card.spawn(paper_text(atlas, attack, 18.0));
             }
             let bonuses = bonuses(item);
             if !bonuses.is_empty() {
-                card.spawn(label(atlas, bonuses, 18.0, TEXT));
+                card.spawn(paper_text(atlas, bonuses, 18.0));
             }
             if let Some(mount) = def.mount {
                 let text = format!(
@@ -78,7 +143,7 @@ pub fn draw(
                     mount.health,
                     mount.call
                 );
-                card.spawn(label(atlas, text, 18.0, TEXT));
+                card.spawn(paper_text(atlas, text, 18.0));
             }
             if let Some(signature) = item.created_by {
                 let author = match signature.name() {
@@ -86,13 +151,13 @@ pub fn draw(
                     "" => "te",
                     name => name,
                 };
-                card.spawn(label(atlas, format!("Creato da {author}"), 18.0, MUTED));
+                card.spawn(paper_text(atlas, format!("Creato da {author}"), 18.0));
             }
             if def.bound {
                 let line = "Resta con te finché non la sostituisci";
-                card.spawn(label(atlas, line, 18.0, MUTED));
+                card.spawn(paper_text(atlas, line, 18.0));
             } else if !def.tradable {
-                card.spawn(label(atlas, "Non si può vendere", 18.0, MUTED));
+                card.spawn(paper_text(atlas, "Non si può vendere", 18.0));
             }
             // Tools, materials and the animals that only run have no spells.
             let Some(first) = item.spell(0) else {
@@ -107,14 +172,14 @@ pub fn draw(
                     ..default()
                 })
                 .id();
-            let title = card.spawn(label(atlas, first.def().name, 21.0, GOLD)).id();
+            let title = card.spawn(paper_text(atlas, first.def().name, 24.0)).id();
             let text = card
                 .spawn((
                     Node {
                         height: px(176),
                         ..default()
                     },
-                    label(atlas, first.def().describe(), 17.0, TEXT),
+                    paper_text(atlas, first.def().describe(), 18.0),
                 ))
                 .id();
             let preview = Preview { title, text };
@@ -138,7 +203,7 @@ pub fn draw(
                         .with_children(|row| {
                             row.spawn((
                                 KeyText::of(Action::Spell(key)),
-                                label(atlas, key.label(), 21.0, GOLD),
+                                paper_text(atlas, key.label(), 21.0),
                             ));
                             for &spell in def.spells[group] {
                                 let chosen = item.spell(group) == Some(spell);
@@ -188,7 +253,7 @@ pub fn needed_tool(def: &ItemDef) -> Option<&'static str> {
 
 /// Where a material is found.
 fn origin_line(def: &ItemDef) -> Option<String> {
-    if !def.stacks() {
+    if !def.is_material() {
         return None;
     }
     let Some(source) = def.source else {
@@ -236,6 +301,7 @@ fn spell_button(
     // Up to six in a row: the name is in the preview.
     let mut button = row.spawn((
         SpellButton(spell),
+        Surface::Trim,
         Node {
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,

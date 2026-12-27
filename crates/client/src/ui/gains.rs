@@ -171,7 +171,14 @@ fn draw(
     list.despawn_children();
     list.with_children(|list| {
         for text in &texts {
-            list.spawn(label(&atlas, text.clone(), 21.0, GOLD));
+            list.spawn((
+                Node {
+                    padding: UiRect::horizontal(px(8)),
+                    ..default()
+                },
+                BackgroundColor(super::INK.with_alpha(0.85)),
+                label(&atlas, text.clone(), 21.0, GOLD),
+            ));
         }
     });
     *drawn = texts;

@@ -6,7 +6,9 @@ use bevy::prelude::*;
 use super::{
     EDGE, GOLD, INK, MUTED, RED, SLOT, TEXT,
     inventory::{self, InventoryWindow},
-    label, panel, text_button, window_place,
+    label, panel,
+    style::{Surface, heading},
+    text_button, window_place,
 };
 use crate::{
     actors::player::PlayerCommand,
@@ -94,16 +96,16 @@ fn spawn_curtain(commands: &mut Commands, atlas: &Atlas, place: Option<Storey>) 
             DespawnOnExit(AppState::Playing),
         ))
         .with_children(|screen| {
-            screen.spawn(label(atlas, name, 64.0, GOLD));
+            screen.spawn(heading(atlas, name));
             if let Some(storey) = place {
-                screen.spawn(label(atlas, &floor_text(storey), 34.0, TEXT));
+                screen.spawn(label(atlas, &floor_text(storey), 26.0, GOLD));
             }
             screen.spawn((
                 Node {
                     max_width: px(HINT_WIDTH),
                     ..default()
                 },
-                label(atlas, hint, 26.0, TEXT),
+                label(atlas, hint, 21.0, TEXT),
                 TextLayout::justify(Justify::Center),
             ));
             screen
@@ -168,19 +170,14 @@ fn draw_guide(
                         .spawn((
                             Node {
                                 align_items: AlignItems::Center,
+                                justify_content: JustifyContent::SpaceBetween,
                                 column_gap: px(14),
                                 ..default()
                             },
                             Pickable::IGNORE,
                         ))
                         .with_children(|header| {
-                            header.spawn((
-                                Node {
-                                    flex_grow: 1.0,
-                                    ..default()
-                                },
-                                label(&atlas, guide.name, 30.0, GOLD),
-                            ));
+                            header.spawn(heading(&atlas, guide.name));
                             text_button(header, &atlas, "X", SLOT).observe(
                                 |_: On<PointerClick>, mut orders: MessageWriter<PlayerCommand>| {
                                     orders.write(PlayerCommand::CloseCrafter);
@@ -190,8 +187,8 @@ fn draw_guide(
                     panel.spawn(label(
                         &atlas,
                         "Scegli un piano: se il tuo gruppo è già dentro, ti porto da loro.",
-                        20.0,
-                        MUTED,
+                        21.0,
+                        TEXT,
                     ));
                     for dungeon in DungeonId::ALL {
                         spawn_choice(panel, &atlas, dungeon);
@@ -212,10 +209,10 @@ fn spawn_choice(parent: &mut ChildSpawnerCommands, atlas: &Atlas, dungeon: Dunge
                 ..default()
             },
             BackgroundColor(SLOT),
-            BorderColor::all(EDGE),
+            Surface::Trim,
         ))
         .with_children(|choice| {
-            choice.spawn(label(atlas, def.name, 24.0, TEXT));
+            choice.spawn(label(atlas, def.name, 26.0, GOLD));
             choice.spawn(label(atlas, def.hint, 18.0, MUTED));
             choice
                 .spawn((
@@ -230,7 +227,7 @@ fn spawn_choice(parent: &mut ChildSpawnerCommands, atlas: &Atlas, dungeon: Dunge
                     floors.spawn(label(atlas, "Piano", 20.0, TEXT));
                     for level in 0..def.floors.len() as u8 {
                         let name = (level + 1).to_string();
-                        text_button(floors, atlas, &name, RED).observe(
+                        text_button(floors, atlas, &name, RED).insert(Surface::Trim).observe(
                             move |click: On<PointerClick>,
                                   mut orders: MessageWriter<PlayerCommand>| {
                                 if click.button == PointerButton::Primary {

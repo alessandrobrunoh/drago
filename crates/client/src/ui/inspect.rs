@@ -4,7 +4,7 @@ use bevy::{input::InputSystems, prelude::*};
 
 use super::{
     GOLD, MUTED, SLOT, TEXT, chat::is_not_writing, label, lobby::is_waiting, panel, scroll,
-    set_text, settings::SettingsWindow, text_button, world_map::WorldMap,
+    set_text, settings::SettingsWindow, style::Surface, text_button, world_map::WorldMap,
 };
 use crate::{
     actors::{ActorKind, Player, Position},
@@ -12,21 +12,29 @@ use crate::{
         damage::{Dead, Health},
         definition::{ActorDef, Control},
         mana::Mana,
+        spells::SpellId,
         stats::{Sheet, Stat},
         status::Statuses,
     },
     dungeons::{Slot, masquerade::Guise},
     input::{Notice, Pointer},
-    items::inventory::{Held, Worn},
+    items::{
+        catalog::ItemId,
+        inventory::{Held, Worn},
+    },
     keys::Action,
     online::LocalPlayer,
-    render::{DrawSet, atlas::Atlas, dungeons::Unseen},
+    render::{
+        DrawSet,
+        atlas::{Atlas, Sheet as Art, item_icon, spell_icon},
+        dungeons::Unseen,
+    },
     selection::Selection,
     settings::Settings,
     state::AppState,
 };
 
-const WIDTH: f32 = 350.0;
+const WIDTH: f32 = 390.0;
 /// Under the badges.
 const TOP: f32 = 132.0;
 /// Health and mana are apart, with what is left of them.
@@ -47,6 +55,8 @@ enum Tone {
     Title,
     Plain,
     Dim,
+    Equipment(ItemId),
+    Spell(SpellId),
 }
 
 impl Tone {
@@ -54,8 +64,9 @@ impl Tone {
         match self {
             Self::Name => (28.0, GOLD),
             Self::Title => (21.0, GOLD),
-            Self::Plain => (19.0, TEXT),
-            Self::Dim => (17.0, MUTED),
+            Self::Plain => (21.0, TEXT),
+            Self::Dim => (18.0, MUTED),
+            Self::Equipment(_) | Self::Spell(_) => (22.0, TEXT),
         }
     }
 }
@@ -216,12 +227,16 @@ fn spawn(commands: &mut Commands, atlas: &Atlas, page: Page, lines: Vec<Line>) {
                     // The first line is the name.
                     let mut lines = lines.into_iter().enumerate();
                     window
-                        .spawn(Node {
-                            justify_content: JustifyContent::SpaceBetween,
-                            align_items: AlignItems::Center,
-                            flex_shrink: 0.0,
-                            ..default()
-                        })
+                        .spawn((
+                            Node {
+                                padding: UiRect::axes(px(10), px(6)),
+                                justify_content: JustifyContent::SpaceBetween,
+                                align_items: AlignItems::Center,
+                                flex_shrink: 0.0,
+                                ..default()
+                            },
+                            Surface::Ribbon,
+                        ))
                         .with_children(|header| {
                             if let Some((index, line)) = lines.next() {
                                 spawn_line(header, atlas, index, line);
@@ -255,6 +270,39 @@ fn spawn(commands: &mut Commands, atlas: &Atlas, page: Page, lines: Vec<Line>) {
 
 fn spawn_line(parent: &mut ChildSpawnerCommands, atlas: &Atlas, index: usize, (tone, text): Line) {
     let (size, color) = tone.look();
+    let icon = match tone {
+        Tone::Equipment(item) => Some(item_icon(item)),
+        Tone::Spell(spell) => Some(spell_icon(spell)),
+        _ => None,
+    };
+    if let Some(frame) = icon {
+        parent
+            .spawn((
+                Node {
+                    flex_shrink: 0.,
+                    align_items: AlignItems::Center,
+                    column_gap: px(8),
+                    padding: UiRect::axes(px(6), px(2)),
+                    ..default()
+                },
+                BackgroundColor(super::INK),
+                Pickable::IGNORE,
+            ))
+            .with_children(|row| {
+                row.spawn((
+                    Node {
+                        width: px(36),
+                        height: px(36),
+                        flex_shrink: 0.,
+                        ..default()
+                    },
+                    atlas.picture(Art::Effects, frame),
+                    Pickable::IGNORE,
+                ));
+                row.spawn((LineText(index), label(atlas, text, size, color)));
+            });
+        return;
+    }
     parent.spawn((
         LineText(index),
         Node {
@@ -301,10 +349,9 @@ fn describe(
         for (item, spells) in worn.iter().flat_map(|worn| &worn.0) {
             let def = item.def();
             let tier = def.tier.map(|tier| format!(" T{tier}")).unwrap_or_default();
-            say(Tone::Plain, format!("{}{tier}", def.name));
-            let names: Vec<_> = spells.iter().map(|spell| spell.def().name).collect();
-            if !names.is_empty() {
-                say(Tone::Dim, names.join(", "));
+            say(Tone::Equipment(*item), format!("{}{tier}", def.name));
+            for &spell in spells {
+                say(Tone::Spell(spell), spell.def().name.to_owned());
             }
         }
     } else {
@@ -331,7 +378,7 @@ fn describe(
     if !is_person {
         say(Tone::Title, "Spell".to_owned());
         for spell in def.spells {
-            say(Tone::Plain, spell.def().name.to_owned());
+            say(Tone::Spell(*spell), spell.def().name.to_owned());
             say(Tone::Dim, spell.def().describe());
         }
     }
@@ -361,7 +408,6 @@ fn values(def: &ActorDef, statuses: &Statuses) -> Vec<Line> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{combat::spells::SpellId, items::catalog::ItemId};
 
     /// What one reads about somebody who holds a sword, without the values.
     fn labels(

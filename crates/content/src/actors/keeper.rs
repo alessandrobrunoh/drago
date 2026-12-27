@@ -14,6 +14,7 @@ use drago_macros::enemy;
     attack = melee(Physical, 30.0, 1.4).reaching(2.3),
     spells = [StunningBlow, Chain, HeavyBlow],
     gold = between(8, 15),
+    fame = 250,
     loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
 )]
 pub struct Keeper {}

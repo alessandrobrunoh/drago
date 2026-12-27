@@ -71,7 +71,8 @@ fn healing_uses_both_sides_and_the_authors_sheet() {
     game.apply(target, StatusId::Blessed.def());
     game.set_health(target, 500.0);
     game.affect(healer, target, EffectKind::Heal(100.0));
-    close(game.health(target), 500.0 + 100.0 * 0.6 * 1.25 * 0.8);
+    let healing = ActorKind::Shaman.def().stats.healing;
+    close(game.health(target), 500.0 + 100.0 * healing * 1.25 * 0.8);
 }
 
 #[test]

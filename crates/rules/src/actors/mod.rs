@@ -28,6 +28,7 @@ use crate::{
         stats::{Sheet, Stats},
         status::Statuses,
     },
+    fame,
     net::Online,
     social::Party,
     state::AppState,
@@ -186,6 +187,8 @@ impl Plugin for ActorsPlugin {
                         .chain()
                         .in_set(GameSet::Move),
                     (
+                        // Before anybody comes back to life.
+                        fame::earn,
                         player::respawn,
                         enemies::update_camps,
                         enemies::fade,

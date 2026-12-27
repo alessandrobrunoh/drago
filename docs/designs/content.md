@@ -95,6 +95,7 @@ Il perché di materiali, attrezzi e ricette è in [city.md](city.md).
     name = "Goblin",
     // vita, attacco e spell
     gold = between(4, 8),
+    fame = 100,
     loot = [
         any_of(PLATE, 15.0),
         drop(DragonScale, 5.0).times(1, 3),
@@ -104,6 +105,8 @@ Il perché di materiali, attrezzi e ricette è in [city.md](city.md).
 ```
 
 * `gold` dice quanti Gold lascia, estremi compresi.
+* `fame` dice quanta Fama vale in tutto, da dividere tra chi l'ha sconfitto. Va scritta
+  insieme a `gold`: o ci sono tutti e due o nessuno.
 * Ogni riga di `loot` si estrae per conto suo, con una probabilità su cento.
   `drop` è un oggetto, `any_of` uno a caso di un gruppo di `ItemId`, `times` la quantità.
 * Senza questi campi il nemico non lascia niente.
@@ -153,6 +156,22 @@ pub struct WoodenSword {}
 
 Il perché è in [loot.md](loot.md).
 
+### Oggetti da usare
+
+```rust
+#[consumable(
+    key = "fame_elixir",
+    name = "Elisir della Fama",
+    gives = Renowned,
+    tradable = false,
+)]
+pub struct FameElixir {}
+```
+
+* `gives` dice quale buff lascia. Si usa dalla sua scheda, nell'inventario, e ne sparisce
+  uno. Si ammucchia nella borsa come un materiale.
+* Senza una ricetta lo regala solo Oreste, l'artigiano delle prove.
+
 ### Come nasce l'elenco
 
 1. `crates/content/build.rs` legge le cartelle dei contenuti e trova gli
@@ -184,6 +203,9 @@ Il resto del gioco usa `SpellId::FireBreath` come un enum normale.
 | Probabilità di un bottino sbagliata | ``  `loot`: the chance goes from more than 0 to 100  `` |
 | Quantità su ciò che non si somma | ``  `loot`: only materials have `times`  `` |
 | Gold con il minimo sopra il massimo | ``  `gold`: the least is over the most  `` |
+| Gold senza Fama, o il contrario | ``who leaves `gold` gives `fame` too, and nobody else does`` |
+| `gives` su un oggetto che si indossa o si raccoglie | ``what has `gives` is neither worn nor gathered`` |
+| `persist_death` su un effetto che non si può salvare | ``with `persist_death` only the time left is saved: …`` |
 | Fee di un mercato sbagliata | `` `fee` is a percentage from 0 to 50 `` |
 | NPC con un mercato e un altro mestiere | ``who `opens` a market does nothing else`` |
 | NPC che vende e fa un altro mestiere | ``who `sells` does nothing else`` |

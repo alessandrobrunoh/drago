@@ -6,7 +6,8 @@ use std::{net::SocketAddr, sync::mpsc, time::Duration};
 use bevy::{platform::collections::HashMap, prelude::*, time::common_conditions::on_real_timer};
 use drago_rules::{
     actors::{Player, Position},
-    combat::damage::Health,
+    combat::{damage::Health, status::Statuses},
+    fame::Fame,
     gold::{Gold, Ledger},
     items::{
         inventory::Inventory,
@@ -26,13 +27,13 @@ use tokio::{
 
 use crate::{
     Ticket, accounts, market,
-    people::{self, Away, Character, Expected, Left, admit, is_present},
+    people::{self, Away, Belongings, Character, Expected, Left, admit, is_present},
     sacks::{self, Numbers},
     storage::{self, Changes, Saved, Work},
 };
 
-/// Time between two saves of position and health, and of the time that the sacks
-/// have left.
+/// Time between two saves of position, health and Fame, and of the time that the
+/// sacks have left.
 const SAVE_EVERY: Duration = Duration::from_secs(30);
 /// Longest wait for the last saves when the server closes.
 const LAST_WAIT: Duration = Duration::from_secs(15);
@@ -120,6 +121,11 @@ impl Records {
         self.saved.take()
     }
 
+    /// What the last run left, only once.
+    pub(crate) fn take_saved(&mut self) -> Option<Saved> {
+        self.saved.take()
+    }
+
     fn save(&mut self, changes: Changes) {
         if changes.is_empty() {
             return;
@@ -179,11 +185,17 @@ type Changing = (
     &'static Player,
     &'static Position,
     &'static Health,
-    (&'static mut Inventory, &'static Gold),
+    (
+        &'static mut Inventory,
+        &'static Gold,
+        &'static Fame,
+        &'static Statuses,
+    ),
     Away<'static>,
 );
 
-/// Items and Gold are saved at every change. All that changed since the last
+/// Items and Gold are saved at every change. Fame changes with every fallen
+/// enemy: alone it waits for [`save_everybody`], as position and health do. All that changed since the last
 /// time goes in one piece: whoever gives, whoever takes and what is in between.
 fn save_changes(
     mut records: ResMut<Records>,
@@ -198,10 +210,12 @@ fn save_changes(
     // Numbers concern only the database: they are not a change to send.
     let characters = players
         .iter_mut()
-        .map(|(player, position, health, (mut inventory, gold), away)| {
+        .map(|(player, position, health, belongings, away)| {
+            let (mut inventory, gold, fame, statuses) = belongings;
             let inventory = inventory.bypass_change_detection();
             storage::number_items(inventory);
-            Character::of(player, position, health, (inventory, gold), away)
+            let belongings = (&*inventory, gold, fame, statuses);
+            Character::of(player, position, health, belongings, away)
         })
         .collect();
     let sacks = sacks
@@ -225,7 +239,7 @@ type Kept = (
     &'static Player,
     &'static Position,
     &'static Health,
-    (&'static Inventory, &'static Gold),
+    Belongings<'static>,
     Away<'static>,
 );
 

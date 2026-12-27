@@ -221,6 +221,40 @@ fn a_wooden_sword_is_enough_for_a_goblin() {
     assert_eq!(game.weapon(player), Some(ItemId::WoodenSword));
 }
 
+/// Who lost everything can start again: no armor, and only its blows.
+#[test]
+fn a_wooden_sword_is_enough_for_a_goblin() {
+    let camp = START + Vec2::X * 8.0;
+    let mut map = Map::open(START, ARENA);
+    map.camps.push(Camp {
+        position: camp,
+        members: vec![ActorKind::Goblin],
+    });
+    let mut game = Game::on(map);
+    let player = game.player();
+    let mut inventory = Inventory::empty();
+    assert!(inventory.arm());
+    *game.inventory(player) = inventory;
+    game.steps(3);
+    let world = game.app.world_mut();
+    let goblin = world
+        .query_filtered::<Entity, With<Minion>>()
+        .single(world)
+        .expect("one goblin");
+    let is_standing =
+        |game: &Game| game.app.world().get_entity(goblin).is_ok() && !game.has::<Dead>(goblin);
+    for _ in 0..60 {
+        if !is_standing(&game) {
+            break;
+        }
+        game.command(PlayerCommand::Attack(goblin));
+        game.seconds(1.0);
+        assert!(!game.has::<Dead>(player));
+    }
+    assert!(!is_standing(&game));
+    assert_eq!(game.weapon(player), Some(ItemId::WoodenSword));
+}
+
 #[test]
 fn death_ends_the_fight() {
     let mut game = Game::new();

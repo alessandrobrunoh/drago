@@ -50,6 +50,9 @@ pub struct StatusDef {
     pub immunity: f32,
     /// Whether `cleanse()` removes it from an ally, or `purge()` from an enemy.
     pub cleansable: bool,
+    /// Whether it stays after a death and a battle, and is saved for the next
+    /// visit. Its time passes only while the character is in the world.
+    pub persist_death: bool,
 
     /// Blocks walking, spells and attacks.
     pub stun: bool,
@@ -71,6 +74,8 @@ pub struct StatusDef {
     /// Change to the walking speed.
     pub speed: f32,
     pub attack_speed: f32,
+    /// Change to the Fame that the character earns.
+    pub fame: f32,
 
     /// Damage absorbed before health.
     pub shield: f32,
@@ -94,6 +99,7 @@ impl StatusDef {
         max_stacks: 1,
         immunity: 0.0,
         cleansable: true,
+        persist_death: false,
         stun: false,
         root: false,
         silence: false,
@@ -106,6 +112,7 @@ impl StatusDef {
         magic_defence: 0.0,
         speed: 0.0,
         attack_speed: 0.0,
+        fame: 0.0,
         shield: 0.0,
         lifesteal: 0.0,
         reflect: 0.0,
@@ -153,6 +160,17 @@ impl StatusDef {
             self.school.is_some() || !(deals_damage(self.on_apply) || deals_damage(self.tick)),
             "a status that deals damage needs a `school`"
         );
+        assert!(
+            !self.persist_death
+                || !(self.is_debuff
+                    || self.cleansable
+                    || self.max_stacks > 1
+                    || self.shield > 0.0
+                    || !self.on_apply.is_empty()
+                    || !self.tick.is_empty()),
+            "with `persist_death` only the time left is saved: it is for a buff with \
+             `cleansable = false`, without stacks, shield, `on_apply` and `tick`"
+        );
         if let Some(burst) = &self.arrow_burst {
             // So that against one target it never does more than twice as much.
             assert!(
@@ -167,7 +185,8 @@ impl StatusDef {
             || self.physical_defence != 0.0
             || self.magic_defence != 0.0
             || self.speed != 0.0
-            || self.attack_speed != 0.0;
+            || self.attack_speed != 0.0
+            || self.fame != 0.0;
         let acts = !self.on_apply.is_empty()
             || !self.tick.is_empty()
             || self.shield > 0.0

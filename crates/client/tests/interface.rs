@@ -31,8 +31,12 @@ use drago_client::{
     ClientPlugin, RulesPlugin,
     actors::{ActorKind, Facing, Player, Position, player::Order, threat::Prey},
     battle::{Battle, Lobby, Phase, Queued, Score, Seat, Standing, Standings, Team},
-    combat::{attack::AutoAttack, cast::Cooldowns, fight::InCombat, mana::Mana, spells::SpellId},
+    combat::{
+        attack::AutoAttack, cast::Cooldowns, fight::InCombat, mana::Mana, spells::SpellId,
+        status::Statuses,
+    },
     config::{MOUNT_RANGE, SCALES, START_GOLD, TICKS_PER_SECOND},
+    fame::Fame,
     gold::{Gold, Ledger},
     input::Aiming,
     items::{
@@ -114,11 +118,15 @@ fn start_on(map: Map, size: UVec2) -> Game {
 
 /// Texts change size when their font arrives, and buttons move with them.
 fn wait_for_font(game: &mut Game) {
-    let font: Handle<Font> = game
-        .resource::<AssetServer>()
-        .load("fonts/Jersey10-Regular.ttf");
+    let fonts = [10, 15, 20].map(|size| {
+        game.resource::<AssetServer>()
+            .load::<Font>(format!("fonts/Jersey{size}-Regular.ttf"))
+    });
     for _ in 0..1000 {
-        if game.resource::<AssetServer>().is_loaded(&font) {
+        if fonts
+            .iter()
+            .all(|font| game.resource::<AssetServer>().is_loaded(font))
+        {
             return;
         }
         std::thread::sleep(Duration::from_millis(10));
@@ -1406,8 +1414,8 @@ fn the_room_covers_the_game_until_the_battle() {
 /// Where something of the interface is.
 fn area(game: &Game, entity: Entity) -> Rect {
     let node = game.get::<ComputedNode>(entity);
-    let middle = game.get::<UiGlobalTransform>(entity).translation;
-    Rect::from_center_size(middle, node.size())
+    let transform = game.get::<UiGlobalTransform>(entity);
+    Rect::from_center_size(transform.translation, transform.matrix2.abs() * node.size())
 }
 
 #[test]
@@ -1444,7 +1452,7 @@ fn check_window(game: &mut Game, inside: Entity, size: Vec2) {
     let mut entity = inside;
     while game.has::<ChildOf>(entity) {
         entity = game.get::<ChildOf>(entity).parent();
-        if game.has::<BackgroundColor>(entity) {
+        if game.get::<BackgroundColor>(entity).0.alpha() > 0.0 {
             window = window.union(area(game, entity));
         }
     }
@@ -1625,6 +1633,48 @@ fn a_horse_is_bought_with_the_mouse() {
 }
 
 #[test]
+fn a_horse_is_bought_with_the_mouse() {
+    let mut game = start_in_city(UVec2::new(1280, 720));
+    let player = game.player();
+    let npc = NpcId::Stableman;
+    visit(&mut game, npc);
+    // The sword that was chosen before is not his: here is what he has.
+    for text in [
+        npc.def().trade,
+        "+70% velocità",
+        "200 Gold",
+        "ne hai 1.000 Gold",
+    ] {
+        assert!(game.shows(text), "{text}");
+    }
+    assert!(!game.shows("Ricetta"));
+    click_word(&mut game, "Compra");
+    game.steps(3);
+    assert!(game.shows("Nella borsa: 1") && game.shows("ne hai 800 Gold"));
+    assert_eq!(game.get::<Gold>(player), Gold(800));
+
+    game.set(player, Gold(199));
+    game.steps(3);
+    assert!(game.shows("Non hai abbastanza Gold"));
+    click_word(&mut game, "Compra");
+    game.steps(3);
+    assert_eq!(game.get::<Gold>(player), Gold(199));
+    assert_eq!(game.inventory(player).count(ItemId::Horse), 1);
+}
+
+#[test]
+fn who_falls_is_told_where_everything_is() {
+    let mut game = start_playing();
+    let player = game.player();
+    // Dead for good, not only knocked out.
+    game.set(player, Dead);
+    game.set_health(player, 0.0);
+    game.steps(5);
+    assert!(game.shows("Sei morto") && game.shows("resta a terra per 3 minuti"));
+    assert!(game.shows("Rinasci"));
+}
+
+#[test]
 fn who_falls_is_told_where_everything_is() {
     let mut game = start_playing();
     let player = game.player();
@@ -1645,6 +1695,234 @@ fn the_window_of_a_crafter_fits_in_small_screens_too() {
             check_window(&mut game, inside, size.as_vec2());
         }
     }
+}
+
+/// In front of a merchant, with the screen of who plays with others. The rules
+/// run here as well, in place of the server: they stop only for who is online.
+fn start_at_market(size: UVec2) -> Game {
+    let mut game = start_in_city(size);
+    game.app
+        .add_systems(FixedFirst, |mut commands: Commands| {
+            commands.remove_resource::<Online>();
+        })
+        .add_systems(FixedLast, |mut commands: Commands| {
+            commands.insert_resource(Online);
+        });
+    game.steps(5);
+    // Nobody becomes online with a window already open.
+    visit(&mut game, NpcId::Merchant);
+    game
+}
+
+/// Somebody who is not playing sells wood at 5 and asks for more at 4.
+fn fill_market(game: &mut Game) {
+    let mut who = Customer {
+        id: 99,
+        market: MarketId::Market,
+        rate: Rate::of_sales(MarketId::Market),
+        inventory: Inventory::empty(),
+        gold: Gold(1000),
+    };
+    let kind = ItemId::LightWood;
+    assert!(who.inventory.add(Item::stack(kind, 20)));
+    let mut ledger = Ledger::default();
+    let mut exchange = game.resource_mut::<Exchange>();
+    let goods = Goods::Pieces { kind, count: 20 };
+    exchange
+        .place_sale(&mut who, goods, 5, now(), &mut ledger)
+        .unwrap();
+    exchange
+        .place_request(&mut who, kind, 8, 4, now(), &mut ledger)
+        .unwrap();
+    // Until the next prices arrive.
+    game.seconds(0.7);
+}
+
+/// Writes in the field that comes after this title.
+fn fill(game: &mut Game, title: &str, text: &str) {
+    let title = text_entity(game, title);
+    let title = area(game, title);
+    let field = Vec2::new(title.max.x + 25.0, title.center().y);
+    game.click(field, MouseButton::Left);
+    game.write(text);
+}
+
+/// Where an item of the bag is, in the window of the market.
+fn bag_slot(game: &mut Game, kind: ItemId) -> Vec2 {
+    let player = game.player();
+    let inventory = game.get::<Inventory>(player);
+    let holds = |index: usize| {
+        let item = inventory.get(Place::Bag(index), &Chest::default());
+        item.is_some_and(|item| item.id == kind)
+    };
+    let world = game.app.world_mut();
+    world
+        .query::<(&BagSlot, &UiGlobalTransform)>()
+        .iter(world)
+        .find(|(slot, _)| holds(slot.0))
+        .expect("the item is on the screen")
+        .1
+        .translation
+}
+
+/// Moves the prices of the market until this text is whole on the screen, and
+/// returns the texts that can be read there.
+fn reach(game: &mut Game, text: &str) -> Vec<String> {
+    for _ in 0..10 {
+        let entity = text_entity(game, text);
+        let at = area(game, entity);
+        if at.max.y < 598.0 {
+            break;
+        }
+        game.point(Vec2::new(at.center().x, 400.0));
+        game.wheel(-1);
+    }
+    let world = game.app.world_mut();
+    let mut texts = world.query::<&Text>();
+    texts.iter(world).map(|text| text.0.clone()).collect()
+}
+
+#[test]
+fn what_the_market_shows_is_what_happens() {
+    let mut game = start_at_market(UVec2::new(1280, 720));
+    let player = game.player();
+    let wood = ItemId::LightWood;
+    let had = game.get::<Inventory>(player).count(wood);
+    // Only the players fill the market: there is nothing until somebody sells.
+    assert!(game.shows("Nessun giocatore vende qualcosa adesso"));
+    assert!(!game.shows("Legno chiaro") && !game.shows("Arco 2"));
+    fill_market(&mut game);
+    assert!(game.shows("Legno chiaro") && !game.shows("Arco 2"));
+
+    // Who asks for something can choose among everything.
+    click_word(&mut game, "Ordina");
+    game.steps(3);
+    assert!(game.shows("Arco 2"));
+    fill(&mut game, "Cerca", "legno chiaro");
+    assert!(game.shows("legno chiaro_") && !game.shows("Arco 2"));
+
+    // Buying: the button is worth the total that is written.
+    click_word(&mut game, "Compra");
+    game.steps(3);
+    click_word(&mut game, "Legno chiaro");
+    game.steps(5);
+    assert!(game.shows("20 a 5") && game.shows("8 a 4"));
+    click_word(&mut game, "+10");
+    game.steps(3);
+    let before = game.get::<Gold>(player).0;
+    let texts = reach(&mut game, "Compra subito");
+    click_word(&mut game, "Compra subito");
+    game.steps(5);
+    let paid = before - game.get::<Gold>(player).0;
+    assert_eq!(paid, 50);
+    assert!(texts.contains(&gold_text(paid)), "{texts:?}");
+    assert_eq!(game.get::<Inventory>(player).count(wood), had + 10);
+    assert!(game.shows("Fatto: pezzi: 10"));
+
+    // Selling starts from the bag. Then one decides how.
+    click_word(&mut game, "Vendi");
+    game.steps(3);
+    let pile = bag_slot(&mut game, wood);
+    game.click(pile, MouseButton::Left);
+    game.seconds(0.7);
+    click_word(&mut game, "Tutti");
+    game.steps(3);
+    assert!(!game.shows("Conferma la vendita") && !game.shows("Metti in vendita"));
+
+    // At once: somebody wants eight, and the fees are taken away.
+    click_word(&mut game, "Vendi subito");
+    game.steps(3);
+    let before = game.get::<Gold>(player).0;
+    let texts = reach(&mut game, "Conferma la vendita");
+    click_word(&mut game, "Conferma la vendita");
+    game.steps(5);
+    let received = game.get::<Gold>(player).0 - before;
+    // Eight at 4, less a fee between 3% and 5%.
+    assert_eq!(received, 30);
+    assert!(texts.contains(&gold_text(received)), "{texts:?}");
+    assert_eq!(game.get::<Inventory>(player).count(wood), had + 2);
+
+    // An order takes the wood and its own fee now.
+    game.seconds(0.7);
+    assert!(game.shows("Nessuno lo vuole comprare adesso."));
+    reach(&mut game, "Ordine di vendita");
+    click_word(&mut game, "Ordine di vendita");
+    game.steps(3);
+    reach(&mut game, "Chiedi a pezzo");
+    fill(&mut game, "Chiedi a pezzo", "150");
+    game.press(KeyCode::Enter);
+    let before = game.get::<Gold>(player).0;
+    let texts = reach(&mut game, "Metti in vendita");
+    click_word(&mut game, "Metti in vendita");
+    game.steps(5);
+    let paid = before - game.get::<Gold>(player).0;
+    assert_eq!(paid, (150 * (u64::from(had) + 2)).div_ceil(100));
+    assert!(texts.contains(&gold_text(paid)), "{texts:?}");
+    assert_eq!(game.get::<Inventory>(player).count(wood), 0);
+
+    // Who changes idea finds the wood among the things to collect.
+    click_word(&mut game, "I miei ordini 1");
+    game.steps(3);
+    click_word(&mut game, "Annulla");
+    game.steps(5);
+    click_word(&mut game, "Ritiri 1");
+    game.steps(3);
+    click_word(&mut game, "Ritira tutto");
+    game.steps(5);
+    assert!(game.shows("Niente da ritirare"));
+    assert_eq!(game.get::<Inventory>(player).count(wood), had + 2);
+}
+
+#[test]
+fn who_writes_at_the_market_does_not_play() {
+    let mut game = start_at_market(UVec2::new(1280, 720));
+    let player = game.player();
+    fill_market(&mut game);
+    fill(&mut game, "Cerca", "qwei");
+    assert!(game.shows("qwei_"));
+    assert_eq!(game.resource::<Aiming>().0, None);
+    assert!(!game.resource::<InventoryWindow>().is_open);
+    assert!(game.shows("Niente da mostrare"));
+    game.press(KeyCode::Backspace);
+    assert!(game.shows("qwe_"));
+
+    // Enter leaves the field, and does not open the chat.
+    game.press(KeyCode::Enter);
+    assert!(!game.shows("qwe_") && !game.shows("Globale: _"));
+
+    // Esc closes one thing at a time.
+    fill(&mut game, "Cerca", "e");
+    assert!(game.shows("qwee_"));
+    game.press(KeyCode::Escape);
+    assert!(game.has::<AtCrafter>(player) && !game.shows("qwee_"));
+    game.press(KeyCode::Escape);
+    game.steps(3);
+    assert!(!game.has::<AtCrafter>(player) && !game.shows("Cerca"));
+    assert!(!game.resource::<SettingsWindow>().is_open);
+    game.press(KeyCode::Escape);
+    assert!(game.resource::<SettingsWindow>().is_open);
+}
+
+#[test]
+fn the_window_of_the_market_fits_in_small_screens_too() {
+    for size in [UVec2::new(1280, 720), UVec2::new(640, 360)] {
+        let mut game = start_at_market(size);
+        for text in ["X", "Cerca", "Scegli un oggetto dalla lista"] {
+            let inside = text_entity(&mut game, text);
+            check_window(&mut game, inside, size.as_vec2());
+        }
+        click_word(&mut game, "Vendi");
+        game.steps(3);
+        let inside = text_entity(&mut game, "Scegli un oggetto dalla borsa");
+        check_window(&mut game, inside, size.as_vec2());
+    }
+}
+
+#[test]
+fn there_is_no_market_alone() {
+    let mut game = start_in_city(UVec2::new(1280, 720));
+    visit(&mut game, NpcId::Merchant);
+    assert!(game.shows("solo nel mondo condiviso") && !game.shows("Cerca"));
 }
 
 /// In front of a merchant, with the screen of who plays with others. The rules
@@ -2165,6 +2443,57 @@ fn a_sack_is_opened_and_emptied_with_the_mouse() {
 }
 
 #[test]
+fn a_sack_is_opened_and_emptied_with_the_mouse() {
+    let mut game = start_playing();
+    let player = game.player();
+    let at = START + Vec2::X * 3.0;
+    let fallen = Fallen {
+        name: "Luca".to_owned(),
+        position: at,
+        gold: 1234,
+        items: vec![
+            Item::new(ItemId::PlateHelmet),
+            Item::new(ItemId::PlateBoots),
+            Item::stack(ItemId::LightWood, 8),
+        ],
+    };
+    let bundle = fallen.into_bundle(65.0);
+    let sack = game.app.world_mut().spawn(bundle).id();
+    game.steps(5);
+    let on_ground = game.on_screen(at) - Vec2::Y * 10.0;
+    game.click(on_ground, MouseButton::Left);
+    game.seconds(1.5);
+    assert!(game.has::<AtSack>(player));
+    assert!(game.shows("Sacchetta di Luca") && game.shows("1.234 Gold"));
+    // The bag is beside it, and the time goes down by itself.
+    assert!(game.shows("Inventario") && game.shows("Sparisce tra 1:0"));
+    game.seconds(5.0);
+    assert!(game.shows("Sparisce tra 0:5"));
+
+    // The right button takes one thing.
+    let world = game.app.world_mut();
+    let first = world
+        .query::<(&SackSlot, &UiGlobalTransform)>()
+        .iter(world)
+        .find(|(slot, _)| slot.0 == 0)
+        .expect("the slot is on the screen")
+        .1
+        .translation;
+    game.click(first, MouseButton::Right);
+    game.steps(3);
+    assert_eq!(game.inventory(player).count(ItemId::PlateHelmet), 1);
+    assert_eq!(game.inventory(player).count(ItemId::PlateBoots), 0);
+
+    game.click_text("Prendi tutto");
+    game.steps(3);
+    assert_eq!(game.inventory(player).count(ItemId::PlateBoots), 1);
+    assert_eq!(game.inventory(player).count(ItemId::LightWood), 8);
+    assert_eq!(game.get::<Gold>(player).0, START_GOLD + 1234);
+    assert!(game.app.world().get_entity(sack).is_err());
+    assert!(!game.shows("Sacchetta di Luca"));
+}
+
+#[test]
 fn two_quick_clicks_attack_and_a_ground_order_stops_it() {
     let mut game = start_playing();
     let player = game.player();
@@ -2365,13 +2694,16 @@ fn every_item_has_a_card_and_a_tier_mark() {
             .iter(world)
             .map(|(button, entity)| (button.0, entity))
             .collect();
-        let card = world
+        let title = world
             .query::<(&Text, &ChildOf)>()
             .iter(world)
             .find(|(text, _)| text.starts_with("Tier "))
             .unwrap()
             .1
             .parent();
+        // The title is inside the ribbon, not the full item card.
+        let ribbon = game.get::<ChildOf>(title).parent();
+        let card = game.get::<ChildOf>(ribbon).parent();
         let screen = Rect::new(0.0, 0.0, 1280.0, 720.0);
         let bounds = area(&game, card);
         assert!(
@@ -2417,12 +2749,179 @@ fn inventory_info_button_toggles_stats() {
     }
 }
 
+/// Inside of our own badge.
+const PROFILE: Vec2 = Vec2::new(40.0, 40.0);
+
+#[test]
+fn a_click_on_the_profile_opens_the_sheet_in_the_middle() {
+    use drago_client::ui::stats::StatsWindow;
+
+    let mut game = start_playing();
+    let player = game.player();
+    let is_open = |game: &Game| game.resource::<StatsWindow>().is_open;
+    // The panel, whose parent is as large as the screen.
+    let sheet = |game: &mut Game| {
+        let mut panel = text_entity(game, "0 Fama");
+        while game.has::<ChildOf>(game.get::<ChildOf>(panel).parent()) {
+            panel = game.get::<ChildOf>(panel).parent();
+        }
+        area(game, panel)
+    };
+    assert!(!game.shows("0 Fama"));
+    game.click(PROFILE, MouseButton::Left);
+    game.steps(3);
+    assert!(is_open(&game));
+    let middle = sheet(&mut game).center();
+    assert!(
+        (middle - Vec2::new(640.0, 360.0)).length() < 2.0,
+        "{middle}"
+    );
+    for text in [
+        "Avventuriero",
+        "0 Fama",
+        &gold_text(START_GOLD),
+        "Attacco",
+        "Magia",
+        "Difesa",
+        "Movimento",
+    ] {
+        assert!(is_seen(&mut game, text), "{text}");
+    }
+    let inside = text_entity(&mut game, "0 Fama");
+    check_window(&mut game, inside, Vec2::new(1280.0, 720.0));
+
+    // What changes is written at once.
+    game.set(player, Fame(1_250_300));
+    game.steps(3);
+    assert!(is_seen(&mut game, "1.250.300 Fama"));
+    game.set(player, Fame(0));
+    game.steps(3);
+
+    // The inventory needs the room.
+    game.press(KeyCode::KeyI);
+    game.steps(3);
+    assert!(sheet(&mut game).min.x < 20.0);
+    game.press(KeyCode::KeyI);
+    game.steps(3);
+
+    game.click(PROFILE, MouseButton::Left);
+    assert!(!is_open(&game), "the same click closes it");
+    game.click(PROFILE, MouseButton::Right);
+    assert!(!is_open(&game));
+    game.click(PROFILE, MouseButton::Left);
+    game.press(KeyCode::Escape);
+    assert!(!is_open(&game));
+    assert!(!game.resource::<SettingsWindow>().is_open);
+
+    game.seconds(0.5);
+    assert_eq!(game.get::<Position>(player).0, START, "nobody walked");
+    assert_eq!(game.get::<Order>(player), Order::None);
+}
+
+#[test]
+fn the_sheet_fits_in_small_screens_too() {
+    use drago_client::ui::stats::StatsWindow;
+
+    for size in [UVec2::new(1024, 600), UVec2::new(1024, 768)] {
+        let mut game = start_in_city(size);
+        game.resource_mut::<StatsWindow>().is_open = true;
+        game.steps(5);
+        let inside = text_entity(&mut game, "0 Fama");
+        check_window(&mut game, inside, size.as_vec2());
+    }
+}
+
+#[test]
+fn an_elixir_is_used_from_its_card() {
+    let mut game = start_playing();
+    let player = game.player();
+    assert!(
+        game.inventory(player)
+            .add(Item::stack(ItemId::FameElixir, 2))
+    );
+    let bag = game.get::<Inventory>(player);
+    let place_of = |id| {
+        let is_there =
+            |(place, item): &(Place, Item)| matches!(place, Place::Bag(_)) && item.id == id;
+        bag.items().find(is_there).unwrap().0
+    };
+    game.press(KeyCode::KeyI);
+    let bow = game.slot(place_of(ItemId::Bow));
+    game.click(bow, MouseButton::Left);
+    game.steps(3);
+    assert!(!is_seen(&mut game, "Usa"), "nobody drinks a bow");
+
+    let elixir = game.slot(place_of(ItemId::FameElixir));
+    game.click(elixir, MouseButton::Left);
+    game.steps(3);
+    assert!(is_seen(&mut game, "Consumabile"));
+    assert!(game.shows("Fama guadagnata +50%") && game.shows("Dura 60 min"));
+    click_word(&mut game, "Usa");
+    game.steps(3);
+    assert_eq!(game.inventory(player).count(ItemId::FameElixir), 1);
+    assert_eq!(game.get::<Statuses>(player).fame_multiplier(), 1.5);
+
+    // With the last one its card goes away.
+    click_word(&mut game, "Usa");
+    game.steps(3);
+    assert_eq!(game.inventory(player).count(ItemId::FameElixir), 0);
+    assert!(!is_seen(&mut game, "Usa"));
+}
+
+#[test]
+fn what_is_earned_rises_from_the_head() {
+    fn seen(game: &mut Game, text: &str) -> Option<Vec2> {
+        let world = game.app.world_mut();
+        world
+            .query::<(&Text2d, &Transform, Has<ChildOf>)>()
+            .iter(world)
+            .find(|(shown, _, is_shadow)| shown.0 == text && !is_shadow)
+            .map(|(_, transform, _)| transform.translation.xy())
+    }
+    fn count(game: &mut Game) -> usize {
+        let world = game.app.world_mut();
+        world
+            .query::<&Text2d>()
+            .iter(world)
+            .filter(|shown| shown.0.starts_with('+'))
+            .count()
+    }
+
+    let mut game = start_playing();
+    let player = game.player();
+    // Not with the numbers of the damage.
+    game.resource_mut::<Settings>().shows_numbers = false;
+    game.seconds(0.5);
+    assert_eq!(count(&mut game), 0, "what one starts with is no news");
+
+    game.set(player, Fame(300_000));
+    game.set(player, Gold(START_GOLD + 70));
+    game.steps(3);
+    let fame = seen(&mut game, "+300.000").expect("the fame");
+    let gold = seen(&mut game, "+70").expect("the gold");
+    assert!(fame.y > gold.y + 8.0, "one over the other");
+    let head = game.resource::<Map>().to_screen(START);
+    assert!((fame.x - head.x).abs() < 40.0 && gold.y > head.y + 40.0);
+
+    // What comes at once is added to the same text.
+    game.set(player, Gold(START_GOLD + 100));
+    game.steps(3);
+    assert!(seen(&mut game, "+70").is_none() && seen(&mut game, "+100").is_some());
+    game.seconds(0.4);
+    assert!(seen(&mut game, "+300.000").unwrap().y > fame.y + 8.0);
+    game.seconds(1.5);
+    assert_eq!(count(&mut game), 0);
+
+    // Spending is not earning.
+    game.set(player, Gold(5));
+    game.steps(3);
+    assert_eq!(count(&mut game), 0);
+}
+
 mod combat_hud {
     use super::*;
     use drago_client::{
-        combat::{
-            crowd::Focused, definition::Dose, spells::StatusId, stats::Stat, status::Statuses,
-        },
+        combat::{crowd::Focused, definition::Dose, spells::StatusId, stats::Stat},
         render::{
             atlas::{Frame, spell_icon, status_icon},
             frames,

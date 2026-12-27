@@ -7,11 +7,11 @@ use super::{
     container::Container,
     hands::{
         choose_spell, click_slot, deposit_materials, drop_on_slot, drop_outside, paint_on_out,
-        paint_on_over, start_drag,
+        paint_on_over, start_drag, use_item,
     },
 };
 use crate::{
-    actors::player::PlayerCommand,
+    actors::{ActorKind, player::PlayerCommand},
     config::{BAG_SLOTS, CHEST_SLOTS, VAULT_SLOTS},
     gold::Gold,
     items::{
@@ -21,8 +21,10 @@ use crate::{
     },
     render::atlas::{Atlas, Sheet, item_icon},
     ui::{
-        EDGE, GOLD, ICON, INK, MUTED, SLOT, TEXT, gold_text, item_card, label, panel,
-        stats::StatsWindow, text_button,
+        EDGE, GOLD, ICON, INK, SLOT, TEXT, framed, gold_text, item_card, label,
+        stats::StatsWindow,
+        style::{Surface, paper_text},
+        text_button,
     },
 };
 
@@ -59,22 +61,23 @@ pub fn grid(columns: usize) -> Node {
 
 impl View<'_> {
     pub(super) fn chest(&self, parent: &mut ChildSpawnerCommands) {
-        parent.spawn(panel(Node::default())).with_children(|panel| {
-            self.header(panel, self.owner, None, false);
-            panel
-                .spawn((grid(CHEST_COLUMNS), Pickable::IGNORE))
-                .with_children(|slots| {
-                    for index in 0..CHEST_SLOTS {
-                        self.slot(slots, Place::Chest(index));
-                    }
-                });
-            panel.spawn(label(
-                self.atlas,
-                "Trascina gli oggetti\nnell'inventario",
-                20.0,
-                MUTED,
-            ));
-        });
+        parent
+            .spawn(framed(Node::default(), Surface::Paper))
+            .with_children(|panel| {
+                self.header(panel, self.owner, None, false);
+                panel
+                    .spawn((grid(CHEST_COLUMNS), Pickable::IGNORE))
+                    .with_children(|slots| {
+                        for index in 0..CHEST_SLOTS {
+                            self.slot(slots, Place::Chest(index));
+                        }
+                    });
+                panel.spawn(paper_text(
+                    self.atlas,
+                    "Trascina gli oggetti\nnell'inventario",
+                    20.0,
+                ));
+            });
     }
 
     pub(super) fn vault(&self, parent: &mut ChildSpawnerCommands, at: ScrollPosition) {
@@ -91,54 +94,115 @@ impl View<'_> {
         });
     }
 
-    pub(super) fn inventory(&self, parent: &mut ChildSpawnerCommands) {
-        parent.spawn(panel(Node::default())).with_children(|panel| {
-            self.header(panel, "Inventario", Some(gold_text(self.gold.0)), true);
-            // As wide as the bag.
+    pub(super) fn inventory(&self, parent: &mut ChildSpawnerCommands, wide: bool, name: &str) {
+        let columns = if wide { 8 } else { BAG_COLUMNS };
+        parent
+            .spawn(framed(Node::default(), Surface::Paper))
+            .with_children(|panel| {
+                self.header(panel, "Inventario", Some(gold_text(self.gold.0)), true);
+                panel
+                    .spawn((
+                        Node {
+                            column_gap: px(GAP),
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|row| {
+                        row.spawn((grid(if wide { 3 } else { BAG_COLUMNS }), Pickable::IGNORE))
+                            .with_children(|worn| {
+                                for slot in Slot::ALL {
+                                    worn.spawn((
+                                        Node {
+                                            // A long name does not move the squares.
+                                            width: px(SLOT_SIZE),
+                                            flex_direction: FlexDirection::Column,
+                                            align_items: AlignItems::Center,
+                                            ..default()
+                                        },
+                                        Pickable::IGNORE,
+                                    ))
+                                    .with_children(|column| {
+                                        self.slot(column, Place::Equipped(slot));
+                                        column.spawn((
+                                            paper_text(self.atlas, slot.name(), 18.0),
+                                            TextLayout::no_wrap(),
+                                        ));
+                                    });
+                                }
+                            });
+                        if wide {
+                            self.portrait(row, name);
+                        }
+                    });
+                panel
+                    .spawn((grid(columns), Pickable::IGNORE))
+                    .with_children(|slots| {
+                        for index in 0..BAG_SLOTS {
+                            self.slot(slots, Place::Bag(index));
+                        }
+                    });
+                let clicks = if self.is_at_vault {
+                    "Trascina: sposta    Clic destro: deposita"
+                } else {
+                    "Clic: scheda    Trascina: sposta    Clic destro: indossa"
+                };
+                for line in [clicks, "Trascina fuori dalla finestra: distruggi"] {
+                    panel.spawn(paper_text(self.atlas, line, 18.0));
+                }
+            });
+    }
+
+    fn portrait(&self, row: &mut ChildSpawnerCommands, name: &str) {
+        let portrait = crate::render::sprites::portrait(ActorKind::Player);
+        let size = portrait.frame.size() * portrait.zoom;
+        let used = (0..BAG_SLOTS)
+            .filter(|&i| self.inventory.get(Place::Bag(i), self.chest).is_some())
+            .count();
+        row.spawn((
+            Node {
+                flex_grow: 1.,
+                flex_basis: px(0),
+                height: px(150),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(INK),
+            Pickable::IGNORE,
+        ))
+        .with_children(|panel| {
+            panel.spawn((
+                Node {
+                    width: px(size.x),
+                    height: px(size.y),
+                    flex_shrink: 0.,
+                    ..default()
+                },
+                self.atlas.picture(portrait.sheet, portrait.frame),
+                Pickable::IGNORE,
+            ));
             panel
                 .spawn((
                     Node {
-                        column_gap: px(GAP),
+                        flex_direction: FlexDirection::Column,
+                        max_width: px(180),
                         ..default()
                     },
                     Pickable::IGNORE,
                 ))
-                .with_children(|worn| {
-                    for slot in Slot::ALL {
-                        worn.spawn((
-                            Node {
-                                // A long name does not move the squares.
-                                width: px(SLOT_SIZE),
-                                flex_direction: FlexDirection::Column,
-                                align_items: AlignItems::Center,
-                                ..default()
-                            },
-                            Pickable::IGNORE,
-                        ))
-                        .with_children(|column| {
-                            self.slot(column, Place::Equipped(slot));
-                            column.spawn((
-                                label(self.atlas, slot.name(), 16.0, MUTED),
-                                TextLayout::no_wrap(),
-                            ));
-                        });
-                    }
+                .with_children(|info| {
+                    let name = if name.is_empty() { "Personaggio" } else { name };
+                    info.spawn(label(self.atlas, name, 26., GOLD));
+                    info.spawn(label(
+                        self.atlas,
+                        format!("Borsa  {used} / {BAG_SLOTS}"),
+                        22.,
+                        TEXT,
+                    ));
                 });
-            panel
-                .spawn((grid(BAG_COLUMNS), Pickable::IGNORE))
-                .with_children(|slots| {
-                    for index in 0..BAG_SLOTS {
-                        self.slot(slots, Place::Bag(index));
-                    }
-                });
-            let clicks = if self.is_at_vault {
-                "Trascina: sposta    Clic destro: deposita"
-            } else {
-                "Clic: scheda    Trascina: sposta    Clic destro: indossa"
-            };
-            for line in [clicks, "Trascina fuori dalla finestra: distruggi"] {
-                panel.spawn(label(self.atlas, line, 18.0, MUTED));
-            }
         });
     }
 
@@ -154,8 +218,10 @@ impl View<'_> {
                 Node {
                     align_items: AlignItems::Center,
                     column_gap: px(16),
+                    padding: UiRect::axes(px(10), px(6)),
                     ..default()
                 },
+                Surface::Ribbon,
                 Pickable::IGNORE,
             ))
             .with_children(|header| {
@@ -209,6 +275,7 @@ impl View<'_> {
         };
         let mut slot = parent.spawn((
             ItemSlot(place),
+            Surface::Trim,
             Node {
                 width: px(SLOT_SIZE),
                 height: px(SLOT_SIZE),
@@ -245,7 +312,22 @@ impl View<'_> {
                 item_card::draw(parent, self.atlas, item, None);
             }
         } else {
-            item_card::draw(parent, self.atlas, item, Some(&choose_spell(place)));
+            parent
+                .spawn((
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: px(6),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .with_children(|column| {
+                    item_card::draw(column, self.atlas, item, Some(&choose_spell(place)));
+                    if matches!(place, Place::Bag(_)) && item.def().gives.is_some() {
+                        text_button(column, self.atlas, "Usa", SLOT)
+                            .observe(use_item(place, item.id));
+                    }
+                });
         }
     }
 }

@@ -14,17 +14,20 @@ use super::{
     inventory::InventoryWindow,
     label,
     login::{self, LoginForm},
-    panel, text_button,
+    panel,
+    style::Surface,
+    text_button,
 };
 use crate::{
     battle::Team,
     input::Aiming,
     items::{chest::AtChest, crafting::AtCrafter, sack::AtSack, vault::AtVault},
     keys::{Action, Keys, is_known},
+    keys::{Action, Keys, is_known},
     net::Online,
     online::{LeaveGame, LocalPlayer},
     render::{DrawSet, atlas::Atlas},
-    settings::{CastMode, LEVELS, Settings},
+    settings::{CastMode, LEVELS, Settings, Theme},
     state::AppState,
 };
 
@@ -35,16 +38,18 @@ pub enum Tab {
     Game,
     Keys,
     Screen,
+    Appearance,
 }
 
 impl Tab {
-    const ALL: [Self; 3] = [Self::Game, Self::Keys, Self::Screen];
+    const ALL: [Self; 4] = [Self::Game, Self::Keys, Self::Screen, Self::Appearance];
 
     fn name(self) -> &'static str {
         match self {
             Self::Game => "Gioco",
             Self::Keys => "Tasti",
             Self::Screen => "Audio e schermo",
+            Self::Appearance => "Aspetto",
         }
     }
 }
@@ -87,6 +92,7 @@ impl Farewell {
 /// What a control of the window changes.
 #[derive(Clone, Copy)]
 enum Change {
+    Theme(Theme),
     Mode(CastMode),
     FirstClick(bool),
     Assistance,
@@ -119,6 +125,7 @@ impl Level {
 impl Change {
     fn apply(self, settings: &mut Settings) {
         match self {
+            Self::Theme(theme) => settings.theme = theme,
             Self::Mode(mode) => settings.cast_mode = mode,
             Self::FirstClick(first) => settings.attacks_on_first_click = first,
             Self::Assistance => settings.assists_aim ^= true,
@@ -150,7 +157,7 @@ impl Plugin for SettingsWindowPlugin {
                     (pause, rebuild).after(DrawSet::Input),
                     fill_screen,
                 ),
-            );
+                );
     }
 }
 
@@ -182,7 +189,35 @@ fn take_key(
     }
 }
 
-type Visiting = Or<(With<AtChest>, With<AtVault>, With<AtSack>, With<AtCrafter>)>;
+/// The key pressed while an action waits for one. Nobody else sees it.
+fn take_key(
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    mut window: ResMut<SettingsWindow>,
+    mut settings: ResMut<Settings>,
+) {
+    let Some(action) = window.waiting else {
+        return;
+    };
+    if !window.is_open {
+        window.waiting = None;
+        return;
+    }
+    let Some(code) = keys.get_just_pressed().next().copied() else {
+        return;
+    };
+    keys.clear();
+    window.is_refused = false;
+    if code == KeyCode::Escape {
+        window.waiting = None;
+    } else if is_known(code) {
+        window.waiting = None;
+        settings.keys.set(action, code);
+    } else {
+        window.is_refused = true;
+    }
+}
+
+type Visiting = Or<(With<AtChest>, With<AtVault>, With<AtSack>, With<AtSack>, With<AtCrafter>)>;
 
 fn use_escape(
     keys: Res<ButtonInput<KeyCode>>,
@@ -290,6 +325,7 @@ fn rebuild(
                         Tab::Game => spawn_game(panel, &atlas, &settings),
                         Tab::Keys => spawn_keys(panel, &atlas, &settings.keys, &window),
                         Tab::Screen => spawn_screen(panel, &atlas, *settings),
+                        Tab::Appearance => spawn_appearance(panel, &atlas, settings.theme),
                     }
                     if is_playing {
                         spawn_exit(panel, &atlas, is_leaving.then_some(farewell));
@@ -359,6 +395,49 @@ fn spawn_tabs(panel: &mut ChildSpawnerCommands, atlas: &Atlas, open: Tab) {
                 );
             }
         });
+}
+
+fn spawn_appearance(panel: &mut ChildSpawnerCommands, atlas: &Atlas, current: Theme) {
+    title(panel, atlas, "Tema dell'interfaccia");
+    panel
+        .spawn((line(), Pickable::IGNORE))
+        .with_children(|row| {
+            for theme in Theme::ALL {
+                let (name, description) = match theme {
+                    Theme::Leather => ("Cuoio", "Pergamena chiara e borchie dorate"),
+                    Theme::Iron => ("Ferro", "Fondo scuro e borchie di rame"),
+                };
+                row.spawn((
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        flex_grow: 1.,
+                        flex_basis: px(0),
+                        row_gap: px(6),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .with_children(|column| {
+                    control(
+                        column,
+                        atlas,
+                        name,
+                        current == theme,
+                        Node {
+                            height: px(48),
+                            ..default()
+                        },
+                    )
+                    .observe(on_click(Change::Theme(theme)));
+                    hint(column, atlas, description);
+                });
+            }
+        });
+    hint(
+        panel,
+        atlas,
+        "La scelta si applica subito e resta salvata su questo dispositivo.",
+    );
 }
 
 fn spawn_game(panel: &mut ChildSpawnerCommands, atlas: &Atlas, settings: &Settings) {
@@ -569,29 +648,32 @@ fn line() -> Node {
 
 fn spawn_header(panel: &mut ChildSpawnerCommands, atlas: &Atlas) {
     let node = Node {
+        padding: UiRect::horizontal(px(10)),
         justify_content: JustifyContent::SpaceBetween,
         ..line()
     };
-    panel.spawn((node, Pickable::IGNORE)).with_children(|line| {
-        line.spawn(label(atlas, "Impostazioni", 40.0, GOLD));
-        let mut close = line.spawn((
-            Node {
-                width: px(34),
-                height: px(34),
-                border: px(2).all(),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            BorderColor::all(EDGE),
-        ));
-        button(&mut close, SLOT);
-        close.with_child(label(atlas, "X", 26.0, TEXT)).observe(
-            |_: On<PointerClick>, mut window: ResMut<SettingsWindow>| {
-                window.is_open = false;
-            },
-        );
-    });
+    panel
+        .spawn((node, Surface::Ribbon, Pickable::IGNORE))
+        .with_children(|line| {
+            line.spawn(label(atlas, "Impostazioni", 40.0, GOLD));
+            let mut close = line.spawn((
+                Node {
+                    width: px(34),
+                    height: px(34),
+                    border: px(2).all(),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                BorderColor::all(EDGE),
+            ));
+            button(&mut close, SLOT);
+            close.with_child(label(atlas, "X", 26.0, TEXT)).observe(
+                |_: On<PointerClick>, mut window: ResMut<SettingsWindow>| {
+                    window.is_open = false;
+                },
+            );
+        });
 }
 
 fn title(panel: &mut ChildSpawnerCommands, atlas: &Atlas, text: &str) {
@@ -611,9 +693,9 @@ fn control<'a>(
     node: Node,
 ) -> EntityCommands<'a> {
     let (back, edge, ink) = if is_chosen {
-        (RED, GOLD, TEXT)
+        (RED, GOLD, GOLD)
     } else {
-        (SLOT, EDGE, MUTED)
+        (SLOT, EDGE, TEXT)
     };
     let mut control = parent.spawn((
         Node {
@@ -623,9 +705,14 @@ fn control<'a>(
             ..node
         },
         BorderColor::all(edge),
+        if is_chosen {
+            Surface::Ribbon
+        } else {
+            Surface::Button
+        },
     ));
     button(&mut control, back);
-    control.with_child(label(atlas, text, 24.0, ink));
+    control.with_child(label(atlas, text, 21.0, ink));
     control
 }
 

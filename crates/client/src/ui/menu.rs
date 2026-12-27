@@ -3,7 +3,10 @@
 use bevy::prelude::*;
 
 use super::{
-    EDGE, GOLD, MUTED, RED, SLOT, TEXT, button, label, login::LoginForm, settings::SettingsWindow,
+    GOLD, INK, SLOT, TEXT, button, label,
+    login::LoginForm,
+    settings::SettingsWindow,
+    style::{Surface, heading},
 };
 use crate::{
     render::{
@@ -65,7 +68,7 @@ fn spawn_menu(mut commands: Commands, atlas: Res<Atlas>) {
                 ))
                 .with_children(|title| {
                     title.spawn(label(&atlas, "DRAGO DI CENERE", 104.0, GOLD));
-                    title.spawn(label(&atlas, "La cassa di Vharok ti aspetta", 30.0, TEXT));
+                    title.spawn(heading(&atlas, "La cassa di Vharok ti aspetta"));
                 });
             screen
                 .spawn((
@@ -78,17 +81,16 @@ fn spawn_menu(mut commands: Commands, atlas: Res<Atlas>) {
                     Pickable::IGNORE,
                 ))
                 .with_children(|bottom| {
-                    let framed = |width: f32, height: f32, color: Color| {
+                    let framed = |width: f32, surface: Surface| {
                         (
                             Node {
                                 width: px(width),
-                                height: px(height),
-                                border: px(4).all(),
+                                height: px(60),
                                 align_items: AlignItems::Center,
                                 justify_content: JustifyContent::Center,
                                 ..default()
                             },
-                            BorderColor::all(color),
+                            surface,
                         )
                     };
                     // Side by side, to leave the ground to the dragon.
@@ -97,29 +99,42 @@ fn spawn_menu(mut commands: Commands, atlas: Res<Atlas>) {
                         ..default()
                     };
                     bottom.spawn((row, Pickable::IGNORE)).with_children(|row| {
-                        let mut play = row.spawn(framed(230.0, 66.0, GOLD));
-                        button(&mut play, RED);
-                        play.with_child(label(&atlas, "Play", 44.0, TEXT)).observe(
+                        let mut play = row.spawn(framed(230.0, Surface::Trim));
+                        button(&mut play, Color::srgb_u8(143, 32, 56));
+                        play.with_child(label(&atlas, "Play", 26.0, TEXT)).observe(
                             |_: On<PointerClick>, mut next: ResMut<NextState<AppState>>| {
                                 next.set(AppState::Playing);
                             },
                         );
-                        let mut online = row.spawn(framed(230.0, 66.0, GOLD));
-                        button(&mut online, RED);
+                        let mut online = row.spawn(framed(230.0, Surface::Button));
+                        button(&mut online, SLOT);
                         online
-                            .with_child(label(&atlas, "Online", 44.0, TEXT))
+                            .with_child(label(&atlas, "Online", 26.0, TEXT))
                             .observe(|_: On<PointerClick>, mut form: ResMut<LoginForm>| {
                                 form.is_open = true;
                             });
-                        let mut settings = row.spawn(framed(230.0, 66.0, EDGE));
+                        let mut settings = row.spawn(framed(230.0, Surface::Button));
                         button(&mut settings, SLOT);
                         settings
-                            .with_child(label(&atlas, "Impostazioni", 32.0, TEXT))
+                            .with_child(label(&atlas, "Impostazioni", 21.0, TEXT))
                             .observe(|_: On<PointerClick>, mut window: ResMut<SettingsWindow>| {
                                 window.is_open = true;
                             });
                     });
-                    bottom.spawn(label(&atlas, CONTROLS, 22.0, MUTED));
+                    bottom
+                        .spawn((
+                            Node {
+                                padding: UiRect::axes(px(18), px(10)),
+                                ..default()
+                            },
+                            BackgroundColor(INK),
+                            Surface::Trim,
+                            Pickable::IGNORE,
+                        ))
+                        .with_child((
+                            label(&atlas, CONTROLS, 18.0, TEXT),
+                            TextLayout::justify(Justify::Center),
+                        ));
                 });
         });
 }

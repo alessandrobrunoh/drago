@@ -10,7 +10,7 @@ use crate::{
     dungeons::masquerade::Guise,
     online::LocalPlayer,
     render::atlas::Atlas,
-    ui::{MUTED, RED, SLOT, TEXT, label, panel, text_button},
+    ui::{GOLD, INK, SLOT, TEXT, label, panel, style::Surface, text_button},
 };
 
 /// Seconds before the fall that are told.
@@ -214,16 +214,27 @@ pub(super) fn draw(
         frame
             .spawn(panel(Node {
                 width: percent(100),
-                padding: px(8).all(),
-                row_gap: px(3),
                 ..default()
             }))
             .with_children(|panel| {
-                row(panel, |row| {
-                    row.spawn(label(&atlas, "Ti ha sconfitto", 22.0, RED.lighter(0.15)));
-                    text_button(row, &atlas, "X", SLOT)
-                        .observe(|_: On<PointerClick>, mut recap: ResMut<Recap>| recap.left = 0.0);
-                });
+                panel
+                    .spawn((
+                        Node {
+                            padding: UiRect::axes(px(8), px(4)),
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::Center,
+                            ..default()
+                        },
+                        Surface::Ribbon,
+                        BackgroundColor(INK),
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|row| {
+                        row.spawn(label(&atlas, "Ti ha sconfitto", 21.0, TEXT));
+                        text_button(row, &atlas, "X", SLOT).observe(
+                            |_: On<PointerClick>, mut recap: ResMut<Recap>| recap.left = 0.0,
+                        );
+                    });
                 for line in lines {
                     row(panel, |row| {
                         row.spawn((
@@ -235,7 +246,7 @@ pub(super) fn draw(
                             label(&atlas, line.text.clone(), 18.0, TEXT),
                         ));
                         let amount = format!("{:.0}", line.amount.ceil());
-                        row.spawn(label(&atlas, amount, 18.0, MUTED));
+                        row.spawn(label(&atlas, amount, 18.0, GOLD));
                     });
                 }
             });

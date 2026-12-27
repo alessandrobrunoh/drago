@@ -11,6 +11,7 @@ pub mod battle;
 pub mod combat;
 pub mod config;
 pub mod dungeons;
+pub mod fame;
 pub mod gathering;
 pub mod gold;
 pub mod items;

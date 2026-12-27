@@ -4,8 +4,9 @@
 use bevy::{picking::hover::Hovered, prelude::*, window::PrimaryWindow};
 
 use super::{
-    EDGE, GOLD, GREEN, INK, MUTED, PANEL, RED, SLOT, TEXT, label, minimap::Area, panel, set_text,
-    shown, text_button,
+    GOLD, GREEN, INK, MUTED, PANEL, RED, SLOT, TEXT, label, minimap::Area, panel, set_text,
+    shown,
+    text_button,
 };
 use crate::{
     actors::{Player, Position, player::PlayerCommand},
@@ -111,14 +112,13 @@ fn spawn_window(mut commands: Commands, atlas: Res<Atlas>) {
         Node {
             position_type: PositionType::Absolute,
             width: px(WIDTH),
-            border: px(2).all(),
-            padding: px(6).all(),
+            padding: px(8).all(),
             flex_direction: FlexDirection::Column,
             row_gap: px(5),
             ..default()
         },
         BackgroundColor(PANEL.with_alpha(0.9)),
-        BorderColor::all(EDGE),
+        super::style::Surface::Trim,
         Visibility::Hidden,
         DespawnOnExit(AppState::Playing),
     ));
@@ -127,7 +127,7 @@ fn spawn_window(mut commands: Commands, atlas: Res<Atlas>) {
         window
             .spawn((
                 Node {
-                    height: px(26),
+                    height: px(32),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::SpaceBetween,
                     ..default()
@@ -303,7 +303,7 @@ fn show_people(
 /// The first is oneself, who has fallen is red.
 fn person_color(index: usize, health: f32) -> Color {
     match index {
-        _ if health <= 0.0 => RED,
+        _ if health <= 0.0 => RED.lighter(0.24),
         0 => GOLD,
         _ => TEXT,
     }
@@ -345,7 +345,7 @@ fn spawn_person(
             ));
             line.spawn((
                 PersonPlace(index),
-                label(atlas, "", 16.0, MUTED),
+                label(atlas, "", 18.0, MUTED),
                 TextLayout::no_wrap(),
             ));
         });
@@ -526,7 +526,7 @@ fn show_invitation(
             .with_children(|panel| {
                 let text = format!("{from} ti invita nel gruppo");
                 panel.spawn(label(&atlas, text, 26.0, TEXT));
-                panel.spawn((InvitationTime, label(&atlas, "", 19.0, MUTED)));
+                panel.spawn((InvitationTime, label(&atlas, "", 18.0, MUTED)));
                 panel
                     .spawn((
                         Node {

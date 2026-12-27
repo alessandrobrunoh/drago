@@ -5,8 +5,9 @@
 use bevy::prelude::*;
 
 use super::{
-    GOLD, GREEN, INK, MUTED, Paint, RED, SLOT, TEXT, battle::team_color, button, button_frame,
-    label, panel, set_text,
+    GOLD, GREEN, INK, MUTED, Paint, RED, SLOT, TEXT,
+    battle::{team_color, team_text},
+    button, button_frame, label, panel, set_text,
 };
 use crate::{
     actors::Player,
@@ -108,7 +109,7 @@ fn spawn(commands: &mut Commands, atlas: &Atlas) {
                     ..default()
                 }))
                 .with_children(|room| {
-                    room.spawn(label(atlas, "Arena: cattura i punti", 40.0, GOLD));
+                    room.spawn(super::style::heading(atlas, "Arena: cattura i punti"));
                     room.spawn((News, label(atlas, "", 26.0, TEXT)));
                     room.spawn((
                         Node {
@@ -138,14 +139,11 @@ fn spawn_team(teams: &mut ChildSpawnerCommands, atlas: &Atlas, team: Team) {
             table
                 .spawn((spread(40.0), Pickable::IGNORE))
                 .with_children(|header| {
-                    header.spawn((
-                        TeamTitle(team),
-                        label(atlas, "", 28.0, team_color(team).lighter(0.12)),
-                    ));
+                    header.spawn((TeamTitle(team), label(atlas, "", 26.0, team_text(team))));
                     let mut entity = header.spawn((TeamButton(team), button_frame(SLOT)));
                     button(&mut entity, SLOT);
                     entity
-                        .with_child((TeamButtonText(team), label(atlas, "", 20.0, TEXT)))
+                        .with_child((TeamButtonText(team), label(atlas, "", 21.0, TEXT)))
                         .observe(
                             move |_: On<PointerClick>,
                                   mut commands: MessageWriter<SocialCommand>| {
@@ -155,7 +153,11 @@ fn spawn_team(teams: &mut ChildSpawnerCommands, atlas: &Atlas, team: Team) {
                 });
             for place in 0..TEAM_SIZE {
                 table
-                    .spawn((spread(ROW_HEIGHT), Pickable::IGNORE))
+                    .spawn((
+                        spread(ROW_HEIGHT),
+                        BackgroundColor(INK.with_alpha(if place % 2 == 0 { 0.42 } else { 0.0 })),
+                        Pickable::IGNORE,
+                    ))
                     .with_children(|row| {
                         row.spawn((SeatName(team, place), label(atlas, "", 21.0, TEXT)));
                         row.spawn((SeatState(team, place), label(atlas, "", 21.0, MUTED)));
@@ -186,7 +188,7 @@ fn spawn_controls(room: &mut ChildSpawnerCommands, atlas: &Atlas) {
         let mut ready = row.spawn((ReadyButton, button_frame(GREEN)));
         button(&mut ready, GREEN);
         ready
-            .with_child((ReadyText, label(atlas, "", 30.0, TEXT)))
+            .with_child((ReadyText, label(atlas, "", 26.0, TEXT)))
             .observe(
                 |_: On<PointerClick>,
                  own: Single<&Queued, With<LocalPlayer>>,
@@ -198,7 +200,7 @@ fn spawn_controls(room: &mut ChildSpawnerCommands, atlas: &Atlas) {
         let mut way_out = row.spawn(button_frame(RED));
         button(&mut way_out, RED);
         way_out
-            .with_child(label(atlas, "Esci dalla coda", 30.0, TEXT))
+            .with_child(label(atlas, "Esci dalla coda", 21.0, TEXT))
             .observe(
                 |_: On<PointerClick>, mut commands: MessageWriter<SocialCommand>| {
                     commands.write(SocialCommand::LeaveBattle);
@@ -303,7 +305,7 @@ fn update_names(
 fn update_states(lobby: Res<Lobby>, mut states: Query<(&SeatState, &mut Text, &mut TextColor)>) {
     for (place, mut text, mut color) in &mut states {
         let (word, shade) = match seat(&lobby, place.0, place.1) {
-            Some(seat) if seat.is_ready => ("Pronto", GREEN),
+            Some(seat) if seat.is_ready => ("Pronto", GREEN.lighter(0.15)),
             Some(_) => ("In attesa", MUTED),
             None => ("", MUTED),
         };

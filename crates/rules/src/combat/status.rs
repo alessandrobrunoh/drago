@@ -8,6 +8,7 @@ use super::{
     control::Resistance,
     definition::{ArrowBurst, Control, Dose, EffectKind, School, StatusDef},
     effects::Field,
+    spells::StatusId,
     stats::Stat,
 };
 
@@ -42,8 +43,8 @@ pub(super) mod by_number {
     }
 }
 
-pub fn id_of(def: &StatusDef) -> Option<super::spells::StatusId> {
-    super::spells::StatusId::ALL
+pub fn id_of(def: &StatusDef) -> Option<StatusId> {
+    StatusId::ALL
         .into_iter()
         .find(|id| id.def().name == def.name && id.def().is_debuff == def.is_debuff)
 }
@@ -287,8 +288,44 @@ impl Statuses {
         self.remove(|status| !status.def.is_debuff && status.def.cleansable)
     }
 
+    /// Everything goes away but what stays after a death.
     pub fn clear(&mut self) {
-        *self = Self::immune_to(self.innate);
+        let mut active = std::mem::take(&mut self.active);
+        active.retain(|status| status.def.persist_death);
+        *self = Self {
+            active,
+            ..Self::immune_to(self.innate)
+        };
+    }
+
+    /// What to save, with the seconds left.
+    pub fn lasting(&self) -> impl Iterator<Item = (StatusId, f32)> {
+        self.active
+            .iter()
+            .filter(|status| status.def.persist_death)
+            .filter_map(|status| Some((id_of(status.def)?, status.remaining)))
+    }
+
+    /// Puts back something that was saved. Nobody gave it.
+    pub fn restore(&mut self, status: StatusId, seconds: f32) {
+        let def = status.def();
+        if !def.persist_death || seconds.is_nan() || seconds <= ALMOST {
+            return;
+        }
+        let remaining = seconds.min(def.duration);
+        self.active.push(ActiveStatus {
+            def,
+            remaining,
+            duration: def.duration,
+            levels: vec![Level {
+                author: None,
+                cast: 0,
+                damage: 0.0,
+                healing: 0.0,
+            }],
+            shield: 0.0,
+            wait: def.every,
+        });
     }
 
     /// Time passes. Returns what the statuses do in the meantime.
@@ -404,6 +441,10 @@ impl Statuses {
 
     pub fn heal_taken_multiplier(&self) -> f32 {
         self.limited(|def| def.heal_taken)
+    }
+
+    pub fn fame_multiplier(&self) -> f32 {
+        self.limited(|def| def.fame)
     }
 
     /// How the statuses change the defence against a kind of damage.

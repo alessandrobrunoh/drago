@@ -44,6 +44,7 @@ use drago_client::{
         spells::SpellId,
     },
     config::{CITY_RADIUS, MAP_SEED, SACK_TIME, TICKS_PER_SECOND, WORLD_SIZE},
+    fame::Fame,
     gold::{Gold, Ledger},
     items::{
         catalog::{ItemId, MarketId, NpcId},
@@ -195,6 +196,8 @@ fn measure_rules(map: Map) {
             health: None,
             inventory: Inventory::default(),
             gold: Gold(1_000_000_000),
+            fame: Fame::default(),
+            lasting: Vec::new(),
         };
         let entity = world.spawn(person.into_bundle()).id();
         if fights {
@@ -354,6 +357,8 @@ fn fill_city(commands: &mut Commands, map: &Map) {
             health: None,
             inventory: Inventory::default(),
             gold: Gold::default(),
+            fame: Fame::default(),
+            lasting: Vec::new(),
         };
         commands.spawn(person.into_bundle()).insert(order);
     }

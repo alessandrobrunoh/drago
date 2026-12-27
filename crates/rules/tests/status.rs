@@ -7,6 +7,7 @@ use common::{Game, START};
 use drago_rules::{
     actors::{ActorKind, Position, player::PlayerCommand},
     combat::{
+        damage::Dead,
         definition::{Dose, EffectKind, StatusDef},
         spells::{SpellId, StatusId},
         stats::Stat,
@@ -89,6 +90,44 @@ fn cleanse_and_purge_leave_protected_effects_and_start_immunity() {
     assert_eq!(game.apply(who, &WOUND), Given::Added);
     game.seconds(f64::from(WOUND.duration));
     assert_eq!(game.apply(who, &WOUND), Given::Refused);
+}
+
+#[test]
+fn what_persists_stays_after_a_purge_and_a_death() {
+    let mut game = Game::new();
+    let who = game.player();
+    let (renowned, hasted) = (StatusId::Renowned.def(), StatusId::Hasted.def());
+    game.apply(who, renowned);
+    game.apply(who, hasted);
+    game.affect(who, who, EffectKind::Purge);
+    assert!(game.has_status(who, renowned) && !game.has_status(who, hasted));
+
+    game.apply(who, hasted);
+    game.set_health(who, 0.0);
+    game.steps(3);
+    assert!(game.has::<Dead>(who));
+    game.seconds(3.2);
+    assert!(!game.has::<Dead>(who));
+    assert!(game.has_status(who, renowned) && !game.has_status(who, hasted));
+    let statuses = game.get::<Statuses>(who);
+    let (_, left) = statuses.lasting().next().expect("it is there");
+    assert!((3590.0..3600.0).contains(&left), "{left}");
+}
+
+#[test]
+fn only_what_persists_comes_back_from_a_save() {
+    let mut statuses = Statuses::default();
+    for (status, seconds) in [
+        (StatusId::Hasted, 5.0),
+        (StatusId::Renowned, 0.0),
+        (StatusId::Renowned, f32::NAN),
+    ] {
+        statuses.restore(status, seconds);
+        assert_eq!(statuses.iter().count(), 0, "{status:?} {seconds}");
+    }
+    statuses.restore(StatusId::Renowned, 1e9);
+    let lasting: Vec<_> = statuses.lasting().collect();
+    assert_eq!(lasting, [(StatusId::Renowned, 3600.0)], "never more");
 }
 
 #[test]

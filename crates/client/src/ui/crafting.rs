@@ -11,7 +11,9 @@ use bevy::prelude::*;
 use super::{
     EDGE, GOLD, GREEN, MUTED, RED, SLOT, TEXT, button, button_frame, gold_text,
     inventory::{self, InventoryWindow},
-    item_card, label, panel, scroll, text_button, window_place,
+    item_card, label, panel, scroll,
+    style::{Surface, heading},
+    text_button, window_place,
 };
 use crate::{
     actors::player::PlayerCommand,
@@ -193,13 +195,13 @@ impl View<'_> {
                 Pickable::IGNORE,
             ))
             .with_children(|header| {
-                header.spawn(label(self.atlas, def.name, 30.0, GOLD));
+                header.spawn(heading(self.atlas, def.name));
                 header.spawn((
                     Node {
                         flex_grow: 1.0,
                         ..default()
                     },
-                    label(self.atlas, def.trade, 22.0, TEXT),
+                    label(self.atlas, def.trade, 21.0, TEXT),
                 ));
                 header.spawn(label(self.atlas, "Rotella: scorri", 18.0, MUTED));
                 text_button(header, self.atlas, "X", SLOT).observe(
@@ -227,9 +229,10 @@ impl View<'_> {
             ))
             .observe(scroll)
             .with_children(|list| {
-                for slot in Slot::ALL {
+                // What is not worn, but used, comes last.
+                for slot in Slot::ALL.into_iter().map(Some).chain([None]) {
                     let mut items = ItemId::made_by(self.crafter)
-                        .filter(|item| item.def().slot == Some(slot))
+                        .filter(|item| item.def().slot == slot)
                         .peekable();
                     if items.peek().is_none() {
                         continue;
@@ -239,7 +242,7 @@ impl View<'_> {
                             flex_shrink: 0.0,
                             ..default()
                         },
-                        label(self.atlas, group_name(slot), 20.0, MUTED),
+                        label(self.atlas, slot.map_or("Da usare", group_name), 21.0, GOLD),
                     ));
                     for item in items {
                         self.entry(list, item);
@@ -265,6 +268,7 @@ impl View<'_> {
                 ..default()
             },
             BorderColor::all(edge),
+            Surface::Trim,
         ));
         button(&mut entry, SLOT);
         entry
@@ -344,8 +348,11 @@ impl View<'_> {
                     let Some(tier) = item.def().tier else {
                         continue;
                     };
-                    let color = if item == self.chosen { RED } else { SLOT };
-                    text_button(row, self.atlas, &format!("T{tier}"), color).observe(
+                    let mut tier_button = text_button(row, self.atlas, &format!("T{tier}"), SLOT);
+                    if item == self.chosen {
+                        tier_button.insert((Surface::Ribbon, BorderColor::all(GOLD)));
+                    }
+                    tier_button.observe(
                         move |_: On<PointerClick>, mut window: ResMut<CraftingWindow>| {
                             window.chosen = item;
                         },
@@ -393,7 +400,12 @@ impl View<'_> {
                     Pickable::IGNORE,
                 ))
                 .with_children(|column| {
-                    column.spawn(label(self.atlas, news, 20.0, GOLD));
+                    let ink = if answer.is_some() {
+                        RED.lighter(0.28)
+                    } else {
+                        GOLD
+                    };
+                    column.spawn(label(self.atlas, news, 21.0, ink));
                     match price {
                         Some(price) => self.price(column, price.into()),
                         None => self.materials(column, is_free),
@@ -402,9 +414,9 @@ impl View<'_> {
                 // With a full bag it still answers, to say why it does nothing.
                 let is_on = matches!(answer, None | Some(Refusal::FullBag));
                 let (color, ink) = if is_on { (RED, TEXT) } else { (SLOT, MUTED) };
-                let mut create = row.spawn(button_frame(color));
+                let mut create = row.spawn((button_frame(color), Surface::Trim));
                 let verb = if price.is_some() { "Compra" } else { "Crea" };
-                create.with_child(label(self.atlas, verb, 28.0, ink));
+                create.with_child(label(self.atlas, verb, 26.0, ink));
                 if is_on {
                     button(&mut create, color);
                     create.observe(ask_to_craft);
@@ -416,9 +428,9 @@ impl View<'_> {
         let color = if self.gold.0 >= price {
             GREEN.lighter(0.15)
         } else {
-            RED.lighter(0.15)
+            RED.lighter(0.28)
         };
-        parent.spawn(label(self.atlas, gold_text(price), 24.0, color));
+        parent.spawn(label(self.atlas, gold_text(price), 26.0, color));
         let owned = format!("ne hai {}", gold_text(self.gold.0));
         parent.spawn(label(self.atlas, owned, 18.0, MUTED));
     }
@@ -442,7 +454,7 @@ impl View<'_> {
                     } else if owned >= count {
                         GREEN.lighter(0.15)
                     } else {
-                        RED.lighter(0.15)
+                        RED.lighter(0.28)
                     };
                     row.spawn((
                         Node {

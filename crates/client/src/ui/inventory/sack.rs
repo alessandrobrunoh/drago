@@ -18,7 +18,8 @@ use crate::{
         frames,
     },
     ui::{
-        EDGE, GOLD, MUTED, RED, SLOT, TEXT, gold_text, label, panel, scroll, set_text, text_button,
+        EDGE, GOLD, MUTED, RED, SLOT, TEXT, gold_text, label, panel, scroll, set_text,
+        style::Surface, text_button,
     },
 };
 
@@ -116,6 +117,7 @@ impl View<'_> {
                     ..default()
                 },
                 BackgroundColor(SLOT),
+                Surface::Trim,
                 BorderColor::all(EDGE),
                 Pickable::IGNORE,
             ))
@@ -150,6 +152,7 @@ impl View<'_> {
     fn kept(&self, parent: &mut ChildSpawnerCommands, kept: Kept) {
         let mut slot = parent.spawn((
             SackSlot(kept.number),
+            Surface::Trim,
             Node {
                 width: px(SLOT_SIZE),
                 height: px(SLOT_SIZE),

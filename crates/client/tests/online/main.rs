@@ -646,8 +646,11 @@ fn there_is_time_to_come_back_to_a_battle() {
     let anna = net.join(1, START);
     assert_eq!(net.on_server::<Team>(1), Some(team));
     assert!(is_in_the_sky(net.on_server::<Position>(1).unwrap().0));
-    let battle = net.people[anna].0.world().resource::<Battle>();
-    assert_eq!(battle.phase, Phase::Fighting);
+    // The news about the battle come a moment after her character.
+    net.until("Anna sees the battle again", |net| {
+        let battle = net.people[anna].0.world().resource::<Battle>();
+        battle.phase == Phase::Fighting
+    });
 
     // This time she does not.
     net.people.remove(anna);

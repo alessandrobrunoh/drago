@@ -13,7 +13,7 @@ use bevy::prelude::*;
 
 use super::{chat::is_not_writing, window_place};
 use crate::{
-    actors::player::PlayerCommand,
+    actors::{Player, player::PlayerCommand},
     dungeons::Slot,
     gold::Gold,
     items::{
@@ -90,7 +90,7 @@ pub(super) fn use_keys(
     settings: Res<Settings>,
     mut window: ResMut<InventoryWindow>,
     mut discarding: ResMut<Discarding>,
-    player: Single<(Has<AtChest>, Has<AtVault>, Has<AtSack>, Has<AtCrafter>), With<LocalPlayer>>,
+    player: Single<(Has<AtChest>, Has<AtVault>, Has<AtSack>, Has<AtSack>, Has<AtCrafter>), With<LocalPlayer>>,
     mut orders: MessageWriter<PlayerCommand>,
 ) {
     let is_leaving = keys.just_pressed(KeyCode::Escape);
@@ -136,6 +136,7 @@ fn close(window: &mut InventoryWindow, orders: &mut MessageWriter<PlayerCommand>
 }
 
 type Owner = (
+    &'static Player,
     Ref<'static, Inventory>,
     Ref<'static, Gold>,
     Option<&'static AtChest>,
@@ -153,12 +154,15 @@ fn rebuild(
     chests: Chests,
     buttons: Res<ButtonInput<MouseButton>>,
     player: Single<Owner, With<LocalPlayer>>,
+    screen: Single<&Window, With<bevy::window::PrimaryWindow>>,
+    scale: Res<UiScale>,
+    mut last_wide: Local<bool>,
     (mut last_visit, mut is_stale): (Local<Visit>, Local<bool>),
     mut last_chest: Local<Chest>,
     lists: Query<&ScrollPosition, With<SlotList>>,
     drawn: Query<Entity, With<Windows>>,
 ) {
-    let (inventory, gold, at_chest, is_at_vault, sack) = player.into_inner();
+    let (player, inventory, gold, at_chest, is_at_vault, sack) = player.into_inner();
     let is_at_chest = at_chest.is_some();
     let chest = chests.open(at_chest);
     let visit = (
@@ -167,6 +171,11 @@ fn rebuild(
         sack.as_ref().map(|open| open.sack),
     );
     let is_another = window.is_changed() || *last_visit != visit;
+    // Keep the compact width beside containers, where tips use the space
+    // of the other window. Never rebuild a drag target during a resize.
+    let wide = screen.width() / scale.0 >= 1600.0 && !is_at_vault && sack.is_none();
+    *is_stale |= wide != *last_wide;
+    *last_wide = wide;
     *is_stale |= inventory.is_changed() || gold.is_changed();
     *is_stale |= sack.as_ref().is_some_and(|open| open.is_changed());
     if *last_chest != *chest {
@@ -221,6 +230,6 @@ fn rebuild(
                 view.sack(windows, sack, list_at);
             }
             view.details(windows, is_at_chest);
-            view.inventory(windows);
+            view.inventory(windows, wide, &player.name);
         });
 }

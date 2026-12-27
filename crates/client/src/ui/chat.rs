@@ -9,7 +9,7 @@ use bevy::{
 };
 
 use super::{
-    BUFF, EDGE, GOLD, GREEN, INK, MUTED, SLOT, TEXT, inventory, label, market::MarketWindow,
+    BUFF, GOLD, GREEN, INK, MUTED, SLOT, TEXT, inventory, label, market::MarketWindow,
     settings::SettingsWindow,
 };
 use crate::{
@@ -88,7 +88,55 @@ impl Past {
     }
 }
 
+impl Chat {
+    fn hear(&mut self, line: ChatLine, now: f32) {
+        self.lines.push_back((line, now));
+        if self.lines.len() > KEPT {
+            self.lines.pop_front();
+        }
+    }
+}
+
+/// What this person wrote since the game started, from the oldest.
+#[derive(Debug, Default)]
+struct Past {
+    lines: VecDeque<String>,
+    /// How many lines back the one on the screen is.
+    back: usize,
+}
+
+impl Past {
+    fn add(&mut self, text: &str) {
+        self.back = 0;
+        if text.trim().is_empty() || self.lines.back().is_some_and(|last| last == text) {
+            return;
+        }
+        self.lines.push_back(text.to_owned());
+        if self.lines.len() > REMEMBERED {
+            self.lines.pop_front();
+        }
+    }
+
+    /// The line before the one on the screen. The oldest one stays there.
+    fn older(&mut self) -> Option<String> {
+        self.back = (self.back + 1).min(self.lines.len());
+        self.current()
+    }
+
+    /// The line after; an empty one after the last.
+    fn newer(&mut self) -> String {
+        self.back = self.back.saturating_sub(1);
+        self.current().unwrap_or_default()
+    }
+
+    fn current(&self) -> Option<String> {
+        let index = self.lines.len().checked_sub(self.back)?;
+        self.lines.get(index).cloned()
+    }
+}
+
 /// Condition of whatever else reads the keyboard. The market has fields to write
+/// in too. The market has fields to write
 /// in too.
 pub fn is_not_writing(chat: Res<Chat>, market: Res<MarketWindow>) -> bool {
     !chat.is_open && !market.is_writing()
@@ -122,6 +170,7 @@ fn forget(mut chat: ResMut<Chat>) {
 }
 
 pub(super) fn write(
+    time: Res<Time>,
     time: Res<Time>,
     mut keys: MessageReader<KeyboardInput>,
     held: Res<ButtonInput<KeyCode>>,
@@ -273,7 +322,8 @@ fn rebuild(
                 row_gap: px(2),
                 ..default()
             },
-            BackgroundColor(INK.with_alpha(if chat.is_open { 0.85 } else { 0.55 })),
+            BackgroundColor(INK.with_alpha(if chat.is_open { 0.94 } else { 0.78 })),
+            super::style::Surface::Trim,
             Pickable::IGNORE,
             DespawnOnExit(AppState::Playing),
         ))
@@ -281,7 +331,10 @@ fn rebuild(
             for (line, _) in chat.lines.iter().skip(chat.lines.len() - recent) {
                 let (text, color) = match &line.voice {
                     Voice::World(name) => (format!("{name}: {}", line.text), TEXT),
-                    Voice::Party(name) => (format!("[Gruppo] {name}: {}", line.text), GREEN),
+                    Voice::Party(name) => (
+                        format!("[Gruppo] {name}: {}", line.text),
+                        GREEN.lighter(0.15),
+                    ),
                     Voice::Game => (line.text.clone(), GOLD),
                 };
                 chat_box.spawn(label(&atlas, text, 20.0, color));
@@ -296,7 +349,7 @@ fn spawn_field(chat_box: &mut ChildSpawnerCommands, atlas: &Atlas, chat: &Chat, 
     let (channel, color) = match chat.channel {
         _ if is_alone => ("Comando", GOLD),
         Channel::World => ("Globale", BUFF),
-        Channel::Party => ("Gruppo", GREEN),
+        Channel::Party => ("Gruppo", GREEN.lighter(0.15)),
     };
     let help = if is_alone {
         "Invio: manda    /aiuto: i comandi"
@@ -312,16 +365,16 @@ fn spawn_field(chat_box: &mut ChildSpawnerCommands, atlas: &Atlas, chat: &Chat, 
                 ..default()
             },
             BackgroundColor(SLOT),
-            BorderColor::all(EDGE),
+            BorderColor::all(color),
             Pickable::IGNORE,
         ))
         .with_child(label(
             atlas,
             format!("{channel}: {}_", chat.text),
-            20.0,
+            21.0,
             color,
         ));
-    chat_box.spawn(label(atlas, help, 17.0, MUTED));
+    chat_box.spawn(label(atlas, help, 18.0, MUTED));
 }
 
 #[cfg(test)]

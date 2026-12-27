@@ -66,6 +66,7 @@ fn cold_blood_hastens_the_healthy_and_heals_the_wounded() {
     for (health, healed, is_thrilled) in [(400.0, 15.0, true), (100.0, 105.0, false)] {
         let mut game = Game::new();
         let caster = goblin(&mut game, 0.0);
+        game.set(caster, Health::full(600.0));
         game.set_health(caster, health);
         game.cast(caster, SpellId::ColdBlood, FIELD, None);
         game.steps(3);

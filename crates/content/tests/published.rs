@@ -84,6 +84,10 @@ const MATERIALS: [&str; 10] = [
     "dragon_scale",
 ];
 
+/// What is used, in the saved games, with the status that it leaves. The time
+/// left of the status is saved too.
+const CONSUMABLES: [(&str, &str); 1] = [("fame_elixir", "renowned")];
+
 /// Spells that a player can choose: their keys are saved with the items. One
 /// that is gone is replaced by the first of its group, so its key must not come
 /// back with another meaning.
@@ -307,10 +311,16 @@ fn published_items_never_change() {
         let item = ItemId::from_key(key).unwrap_or_else(|| panic!("{key} is gone"));
         assert_eq!(item.def().slot, None, "{key}");
     }
+    for (key, status) in CONSUMABLES {
+        let item = ItemId::from_key(key).unwrap_or_else(|| panic!("{key} is gone"));
+        let given = item.def().gives.expect("a status");
+        assert_eq!(given.key(), status, "{key}");
+        assert!(given.def().persist_death, "{status}");
+    }
     assert_eq!(
         ItemId::ALL.len(),
         // And the wooden sword.
-        PUBLISHED.len() * 3 + ANIMALS.len() + MATERIALS.len() + 1,
+        PUBLISHED.len() * 3 + ANIMALS.len() + MATERIALS.len() + CONSUMABLES.len() + 1,
         "add the new items to the list of what is published"
     );
 }

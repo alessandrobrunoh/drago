@@ -28,6 +28,14 @@ pub fn team_color(team: Team) -> Color {
     }
 }
 
+/// Light ink for dark panels, separate from the saturated arena markers.
+pub(super) fn team_text(team: Team) -> Color {
+    match team {
+        Team::Blue => Color::srgb_u8(144, 204, 255),
+        Team::Red => Color::srgb_u8(255, 151, 139),
+    }
+}
+
 #[derive(Component)]
 struct EntryButton;
 #[derive(Component)]
@@ -110,7 +118,7 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>) {
             entry
                 .with_child((EntryText, label(&atlas, "", 26.0, TEXT)))
                 .observe(ask);
-            corner.spawn((EntryHint, label(&atlas, "", 20.0, TEXT)));
+            corner.spawn((EntryHint, label(&atlas, "", 18.0, TEXT)));
         });
     commands
         .spawn((
@@ -123,7 +131,7 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>) {
         .with_children(|bar| {
             spawn_points(bar, &atlas);
             spawn_towers(bar, &atlas);
-            bar.spawn((TowerHint, label(&atlas, "", 24.0, GOLD)));
+            bar.spawn((TowerHint, label(&atlas, "", 21.0, GOLD)));
         });
     commands
         .spawn((
@@ -132,8 +140,8 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>) {
             DespawnOnExit(AppState::Playing),
         ))
         .with_children(|middle| {
-            middle.spawn((ResultText, label(&atlas, "", 72.0, GOLD)));
-            middle.spawn((ResultHint, label(&atlas, "", 24.0, TEXT)));
+            middle.spawn((ResultText, label(&atlas, "", 34.0, GOLD)));
+            middle.spawn((ResultHint, label(&atlas, "", 21.0, TEXT)));
         });
 }
 
@@ -155,10 +163,11 @@ fn spawn_points(bar: &mut ChildSpawnerCommands, atlas: &Atlas) {
         Node {
             align_items: AlignItems::Center,
             column_gap: px(16),
-            padding: UiRect::axes(px(16), px(2)),
+            padding: UiRect::axes(px(16), px(5)),
             ..default()
         },
-        BackgroundColor(INK.with_alpha(0.8)),
+        BackgroundColor(INK.with_alpha(0.94)),
+        super::style::Surface::Trim,
         Pickable::IGNORE,
     ))
     .with_children(|row| {
@@ -171,10 +180,7 @@ fn spawn_points(bar: &mut ChildSpawnerCommands, atlas: &Atlas) {
                     ..default()
                 },
                 Pickable::IGNORE,
-                children![(
-                    Points(team),
-                    label(atlas, "", 32.0, team_color(team).lighter(0.12))
-                )],
+                children![(Points(team), label(atlas, "", 26.0, team_text(team)))],
             )
         };
         row.spawn(side(Team::Blue));
@@ -307,7 +313,7 @@ fn update_towers(
         if node.width != width {
             node.width = width;
         }
-        color.set_if_neq(BackgroundColor(team_color(holder(hold))));
+        color.set_if_neq(BackgroundColor(team_color(holder(hold)).darker(0.18)));
     }
     for (tower, mut text) in &mut texts {
         let mark = if battle.towers[tower.0].is_contested {
