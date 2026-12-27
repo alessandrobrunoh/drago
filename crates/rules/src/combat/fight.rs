@@ -6,9 +6,11 @@ use serde::{Deserialize, Serialize};
 use super::{
     damage::{Dead, Health},
     definition::Side,
+    pvp_fight::PvpFight,
     stats::Sheet,
 };
 use crate::{
+    actors::Faction,
     config::{COMBAT_TIME, MOUNT_REGEN},
     mounts::{Riding, Wounds},
 };
@@ -64,12 +66,23 @@ pub(crate) fn remember_blows(
     mut commands: Commands,
     mut blows: MessageReader<Blow>,
     mut characters: Query<&mut Fight, Without<Dead>>,
+    factions: Query<&Faction>,
 ) {
+    let is_player = |who| {
+        factions
+            .get(who)
+            .is_ok_and(|faction| *faction == Faction::Player)
+    };
     for blow in blows.read().filter(|blow| blow.side == Side::Hostile) {
+        let is_between_players =
+            blow.author != blow.target && is_player(blow.author) && is_player(blow.target);
         for (who, foe) in [(blow.author, None), (blow.target, Some(blow.author))] {
             if let Ok(mut fight) = characters.get_mut(who) {
                 fight.foe = foe.or(fight.foe);
                 commands.entity(who).insert(InCombat::default());
+                if is_between_players {
+                    commands.entity(who).insert(PvpFight::default());
+                }
             }
         }
     }

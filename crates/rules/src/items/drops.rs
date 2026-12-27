@@ -34,16 +34,6 @@ fn range(least: u32, most: u32, rng: &mut Rng) -> u32 {
     least + rng.below(options) as u32
 }
 
-fn draw(loot: &Loot, rng: &mut Rng) -> Option<Item> {
-    if rng.unit() * 100.0 >= loot.chance {
-        return None;
-    }
-    let mut item = Item::new(rng.pick(loot.items));
-    let count = range(loot.least.into(), loot.most.into(), rng);
-    item.count = u8::try_from(count).unwrap_or(loot.most);
-    Some(item)
-}
-
 /// The sack of an enemy, and the new Gold written down.
 pub(crate) fn sack_of(
     kind: ActorKind,

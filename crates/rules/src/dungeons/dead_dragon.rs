@@ -150,7 +150,11 @@ fn beat(
             requests.write(CastRequest {
                 caster: heart,
                 spell,
-                aim: Aim { point, unit: None },
+                aim: Aim {
+                    point,
+                    second_point: None,
+                    unit: None,
+                },
             });
         };
         if pulse.beat <= 0.0 && !is_casting {
@@ -241,6 +245,7 @@ fn swell(bloats: Bloats, mut requests: MessageWriter<CastRequest>) {
                 spell: SpellId::Rupture,
                 aim: Aim {
                     point: position.0,
+                    second_point: None,
                     unit: None,
                 },
             });
@@ -254,6 +259,7 @@ fn burst(mut events: MessageReader<CombatEvent>, mut bloats: Query<&mut Health, 
         if let CombatEvent::Released {
             caster,
             spell: SpellId::Rupture,
+            ..
         } = event
             && let Ok(mut health) = bloats.get_mut(*caster)
         {

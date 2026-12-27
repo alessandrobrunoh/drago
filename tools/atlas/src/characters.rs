@@ -7,6 +7,8 @@ use crate::{
 };
 use image::imageops;
 
+mod townsfolk;
+
 pub struct Pose {
     /// Direction, from the front to the back, and frame inside it.
     pub d: usize,
@@ -435,14 +437,21 @@ pub const BODIES: [&str; 17] = [
     "Snuffer",
 ];
 /// Names in the game of what [`equip`] draws. The others are in [`arsenal`].
-const WEAPONS: [&str; 6] = [
+const WEAPONS: [&str; 12] = [
     "Sword",
     "Bow",
     "HolyStaff",
     "DragonSpear",
     "FireStaff",
     "Mace",
+    "RunicSabre",
+    "RunicFlamberge",
+    "RunicRecurve",
+    "RunicLongbow",
+    "RunicCrook",
+    "RunicRod",
 ];
+const CLASSIC_WEAPONS: usize = 6;
 /// Names in the game of what [`weapon`] draws for each tier.
 pub fn weapons() -> Vec<&'static str> {
     let others = arsenal::weapons().map(|weapon| weapon.icon.0);
@@ -454,7 +463,7 @@ pub const TOOLS: [&str; 3] = ["Axe", "Mallet", "Pickaxe"];
 /// What [`weapon`] draws at the end: weapons without tiers.
 pub const GIVEN: [&str; 1] = ["WoodenSword"];
 /// Names in the game of who [`crafter`] draws.
-pub const CRAFTERS: [&str; 7] = [
+pub const CRAFTERS: [&str; 10] = [
     "Crafter",
     "FreeCrafter",
     "DungeonGuide",
@@ -462,6 +471,9 @@ pub const CRAFTERS: [&str; 7] = [
     "GateMerchant",
     "Smuggler",
     "Stableman",
+    "RuneMerchant",
+    "RuneKeeper",
+    "Repairer",
 ];
 
 pub fn body(c: &mut Canvas, who: usize, index: usize) {
@@ -499,7 +511,14 @@ pub fn weapon(c: &mut Canvas, row: usize, index: usize) {
     let (kind, tier) = (row % count, row / count);
     // The tools, then what has no tiers.
     if let Some(other) = row.checked_sub(count * FITTINGS.len()) {
-        equip(c, &p, WEAPONS.len() + other, 1);
+        equip(c, &p, CLASSIC_WEAPONS + other, 1);
+    } else if (6..12).contains(&kind) {
+        let body = [0, 0, 1, 1, 2, 4][kind - 6];
+        equip(c, &p, body, tier);
+        runic_socket(c, &p, tier);
+        if kind == 7 {
+            runic_flame_edge(c, &p);
+        }
     } else if let Some(other) = kind.checked_sub(WEAPONS.len()) {
         arsenal::draw(c, &p, other, FITTINGS[tier]);
     } else {
@@ -508,6 +527,51 @@ pub fn weapon(c: &mut Canvas, row: usize, index: usize) {
     c.outline(INK);
     hide(c, &p);
     p.fall(c);
+}
+
+/// A faceted rune setting at the weapon's grip, visible across every pose and
+/// tier without changing the silhouette of the classic weapons.
+fn runic_socket(c: &mut Canvas, p: &Pose, tier: usize) {
+    let (x, y) = p.hands[0];
+    let radius = 2 + i32::from(tier == 2);
+    c.poly(
+        &[
+            (x, y - radius),
+            (x + radius, y),
+            (x, y + radius),
+            (x - radius, y),
+        ],
+        VIOLET[0],
+    );
+    c.poly(
+        &[(x, y - radius + 1), (x + radius - 1, y), (x, y + 1)],
+        CRYSTAL[2],
+    );
+}
+
+/// A separate ember-colored, undulating edge makes the flamberge read as more
+/// than a jeweled copy of the sabre in the smallest in-hand frames.
+fn runic_flame_edge(c: &mut Canvas, p: &Pose) {
+    let (sin, cos) = (p.blade as f32).to_radians().sin_cos();
+    let point = |u: i32, v: i32| {
+        (
+            p.hands[0].0 + (u as f32 * cos - v as f32 * sin).round() as i32,
+            p.hands[0].1 + (u as f32 * sin + v as f32 * cos).round() as i32,
+        )
+    };
+    let points = [
+        point(11, -1),
+        point(15, -3),
+        point(18, 1),
+        point(21, -2),
+        point(25, 0),
+        point(21, 2),
+        point(18, -1),
+        point(15, 3),
+        point(11, 1),
+    ];
+    c.poly(&points, FIRE[0]);
+    c.line(point(13, 0), point(23, 0), FIRE[2]);
 }
 
 /// Somebody who lives in the city, breathing. Each one looks at whoever comes to
@@ -522,7 +586,10 @@ pub fn crafter(c: &mut Canvas, who: usize, index: usize) {
         3 => ezio(c, &p),
         4 => livia(c, &p),
         5 => corvo(c, &p),
-        _ => tullio(c, &p),
+        6 => tullio(c, &p),
+        7 => townsfolk::agata(c, &p),
+        8 => townsfolk::selce(c, &p),
+        _ => townsfolk::martino(c, &p),
     }
     let (source, axis) = (c.image.clone(), 2 * c.anchor.0);
     for (x, y, pixel) in c.image.enumerate_pixels_mut() {

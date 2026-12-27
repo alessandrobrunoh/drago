@@ -7,12 +7,13 @@ use super::{
     action,
     cast::{ActiveSpell, CombatEvent},
     damage::{Dead, Health, Shielded},
-    definition::{Motion, Shape, Side},
+    definition::{DodgeDirection, Motion, Shape, Side},
     effects::Field,
+    runic::RunicArea,
     shapes::{Area, contact},
 };
 use crate::{
-    actors::{Allegiance, Body, Mover, Position, side_of},
+    actors::{Allegiance, Body, Mover, Position, movement::stopped_by_walls, side_of},
     world::{grid::Map, pathfinding::is_line_clear},
 };
 
@@ -61,20 +62,58 @@ pub(super) fn leap(
     who: Entity,
     from: Vec2,
     direction: Vec2,
+    facing: Vec2,
     motion: Motion,
     cast: u32,
 ) {
     let mut actor = commands.entity(who);
     actor.insert(Mover::default());
-    match motion {
-        Motion::Dash { distance, time } => {
-            actor.insert(Shove::dash(direction, distance, time, cast));
-        }
-        Motion::Blink { distance } => {
-            let end = from + direction * distance;
-            actor.insert(Position(landing(map, from, end, true)));
+    if let Motion::Dash { distance, time } = motion {
+        actor.insert(Shove::dash(direction, distance, time, cast));
+    } else if let Some(end) = arrival(map, from, direction, facing, motion) {
+        actor.insert(Position(end));
+        // A teleport passes the walls of the spells, a jump does not.
+        if matches!(motion, Motion::Dodge { .. }) {
+            actor.insert(Jumped { from });
         }
     }
+}
+
+/// Where a jump left from, until the walls on its way are looked at.
+#[derive(Component)]
+pub(super) struct Jumped {
+    from: Vec2,
+}
+
+/// Where a jump ends, so that the preview shows the same place. `None` for a
+/// dash, which covers the way over time.
+pub fn arrival(
+    map: &Map,
+    from: Vec2,
+    direction: Vec2,
+    facing: Vec2,
+    motion: Motion,
+) -> Option<Vec2> {
+    let end = match motion {
+        Motion::Dash { .. } => return None,
+        Motion::Blink { distance } => from + direction * distance,
+        Motion::Dodge {
+            distance,
+            direction: dodge,
+        } => {
+            let back = -facing;
+            let requested = direction.try_normalize().unwrap_or(back);
+            let direction = match dodge {
+                DodgeDirection::Back => back,
+                DodgeDirection::BackOrSide => [back, facing.perp(), -facing.perp()]
+                    .into_iter()
+                    .max_by(|a, b| a.dot(requested).total_cmp(&b.dot(requested)))
+                    .unwrap_or(back),
+            };
+            from + direction * distance
+        }
+    };
+    Some(landing(map, from, end, true))
 }
 
 /// Use walking clearance, but for a blink only the landing has to be clear.
@@ -115,7 +154,8 @@ fn landing(map: &Map, from: Vec2, to: Vec2, blink: bool) -> Vec2 {
 #[derive(Component)]
 pub(super) struct Contact(Entity);
 
-/// Moves who is pushed, pulled or dashing, up to the first obstacle.
+/// Moves who is pushed, pulled or dashing, up to the first obstacle, and stops
+/// at a wall of a spell who jumped over it.
 pub(super) fn move_shoved(
     mut commands: Commands,
     time: Res<Time>,
@@ -131,7 +171,17 @@ pub(super) fn move_shoved(
     )>,
     targets: Query<(Allegiance, &Position, &Body, &Health), (Without<Dead>, Without<Shielded>)>,
     spells: Query<(Entity, &ActiveSpell)>,
+    jumpers: Query<(Entity, &Jumped, &Position, &Body)>,
+    walls: Query<(&RunicArea, &ActiveSpell)>,
+    stances: Query<Allegiance>,
 ) {
+    for (who, jump, position, body) in &jumpers {
+        let end = stopped_by_walls(&walls, &stances, who, jump.from, position.0, body.0);
+        commands
+            .entity(who)
+            .insert(Position(end))
+            .remove::<Jumped>();
+    }
     for (own, position, body, health, dead, mut mover, mut shove) in &mut moving {
         let who = own.0;
         mover.stop();
@@ -142,7 +192,8 @@ pub(super) fn move_shoved(
         let dt = shove.left.min(time.delta_secs());
         let from = position.0;
         let to = from + shove.velocity * dt;
-        let mut end = landing(&map, from, to, false);
+        let free = landing(&map, from, to, false);
+        let mut end = stopped_by_walls(&walls, &stances, who, from, free, body.0);
         shove.left -= dt;
         let mut done = end != to || shove.left <= 0.00001;
         if let Some(cast) = shove.dash
@@ -151,7 +202,7 @@ pub(super) fn move_shoved(
                     && active.cast == cast
                     && active
                         .spell
-                        .def()
+                        .runic_def(active.rune)
                         .steps
                         .iter()
                         .any(|s| s.shape == Shape::Contact)
@@ -191,17 +242,19 @@ pub(super) fn strike_contacts(mut field: Field, contacts: Query<(Entity, &Active
             continue;
         };
         for step in spell
-            .def()
+            .runic_def(active.rune)
             .steps
             .iter()
             .filter(|s| s.shape == Shape::Contact)
         {
-            let Some(strike) = field.spell_strike(caster, spell, active.cast) else {
+            let Some(strike) =
+                field.spell_strike(caster, spell, active.rune, active.recast, active.cast)
+            else {
                 break;
             };
             let area = Area {
                 shape: step.shape,
-                origin: at,
+                origin: at + Vec2::from(step.offset) + active.aim.direction * step.aim_offset,
                 direction: active.aim.direction,
             };
             let touched = field.touched(own, &area, Some(contact.0));
@@ -210,6 +263,7 @@ pub(super) fn strike_contacts(mut field: Field, contacts: Query<(Entity, &Active
             field.tell(CombatEvent::Step {
                 caster,
                 spell,
+                rune: active.rune,
                 area,
                 from: strike.from,
                 at,

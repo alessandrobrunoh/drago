@@ -4,20 +4,22 @@
 use bevy::{picking::hover::Hovered, prelude::*, window::PrimaryWindow};
 
 use super::{
-    GOLD, GREEN, INK, MUTED, PANEL, RED, SLOT, TEXT, label, minimap::Area, panel, set_text,
-    shown,
+    GOLD, GREEN, INK, MUTED, PANEL, RED, SLOT, TEXT, label, minimap::Area, panel, set_text, shown,
     text_button,
 };
 use crate::{
     actors::{Player, Position, player::PlayerCommand},
     battle::Team,
     combat::{
+        cast::Aim,
         damage::{Dead, Health},
-        definition::Side,
+        definition::{Side, Targeting},
     },
     config::{INVITATION_TIME, PARTY_SIZE},
     dungeons::Slot,
-    input::{Aiming, Notice, Pointer, cast},
+    input::{Aiming, Anchor, Notice, Pointer, cast},
+    items::inventory::Inventory,
+    mounts::Riding,
     online::LocalPlayer,
     render::{atlas::Atlas, dungeons::Unseen},
     selection::{Selection, Tracked},
@@ -380,9 +382,9 @@ fn choose(
     window: Single<&PartyWindow>,
     settings: Res<Settings>,
     pointer: Res<Pointer>,
-    me: Single<&Player, With<LocalPlayer>>,
+    me: Single<(&Player, &Inventory, Has<Riding>), With<LocalPlayer>>,
     people: Query<(Entity, &Player), (Without<LocalPlayer>, Without<Unseen>, Without<Dead>)>,
-    mut aiming: ResMut<Aiming>,
+    (mut aiming, mut anchor): (ResMut<Aiming>, ResMut<Anchor>),
     mut selection: ResMut<Selection>,
     mut tracked: ResMut<Tracked>,
     mut commands: MessageWriter<PlayerCommand>,
@@ -398,8 +400,31 @@ fn choose(
     if click.button != PointerButton::Primary || was_dragged {
         return;
     }
-    if let Some(spell) = aiming.0.filter(|spell| spell.def().affects(Side::Allied)) {
-        let aim = pointer.aim(spell);
+    let (me, inventory, is_riding) = *me;
+    let rune = inventory.weapon_rune(is_riding);
+    if let Some(spell) = aiming.0
+        && let def = spell.runic_def(rune)
+        && def.affects(Side::Allied)
+    {
+        let aim = if def.targeting != Targeting::TwoPoints {
+            pointer.aim(def)
+        } else {
+            let Some(at) = pointer.named_point() else {
+                notices.write(Notice("Compagno troppo lontano"));
+                return;
+            };
+            // The name is one point: the first one if there is none yet, or
+            // else the second, which gives the direction.
+            let Some(first) = anchor.0 else {
+                anchor.0 = Some(at);
+                return;
+            };
+            Ok(Aim {
+                point: first,
+                second_point: Some(at),
+                unit: None,
+            })
+        };
         if aim.is_ok() {
             aiming.0 = None;
         }

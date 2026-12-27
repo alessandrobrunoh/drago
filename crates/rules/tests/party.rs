@@ -213,6 +213,7 @@ fn players_fight_each_other() {
     assert!(game.has::<Dead>(guest));
     game.place(host, START + Vec2::X * 20.0);
     game.seconds(3.5);
+    game.ask_respawn(guest);
     assert!(!game.has::<Dead>(guest));
     assert_eq!(game.get::<Position>(guest).0, START);
     assert_eq!(game.weapon(guest), Some(ItemId::WoodenSword));
@@ -377,7 +378,11 @@ fn impossible_orders_are_ignored() {
     let player = game.player();
     let cast = |spell, point| PlayerCommand::Cast {
         spell,
-        aim: Aim { point, unit: None },
+        aim: Aim {
+            point,
+            second_point: None,
+            unit: None,
+        },
     };
     let gone = game.app.world_mut().spawn_empty().id();
     game.app.world_mut().despawn(gone);
@@ -429,7 +434,7 @@ fn impossible_orders_are_ignored() {
 fn the_dead_can_only_look_at_their_items() {
     let mut game = Game::new();
     let player = game.player();
-    game.set_health(player, 0.0);
+    game.slay(player);
     game.steps(3);
     // What was in the bag is on the ground: this is only to have something.
     assert!(game.inventory(player).add(Item::new(ItemId::Bow)));

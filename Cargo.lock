@@ -2582,6 +2582,7 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "drago-macros",
+ "proc-macro2",
  "quote",
  "serde",
  "syn 2.0.119",

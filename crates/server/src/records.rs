@@ -121,11 +121,6 @@ impl Records {
         self.saved.take()
     }
 
-    /// What the last run left, only once.
-    pub(crate) fn take_saved(&mut self) -> Option<Saved> {
-        self.saved.take()
-    }
-
     fn save(&mut self, changes: Changes) {
         if changes.is_empty() {
             return;
@@ -195,8 +190,9 @@ type Changing = (
 );
 
 /// Items and Gold are saved at every change. Fame changes with every fallen
-/// enemy: alone it waits for [`save_everybody`], as position and health do. All that changed since the last
-/// time goes in one piece: whoever gives, whoever takes and what is in between.
+/// enemy: alone it waits for [`save_everybody`], as position and health do. All
+/// that changed since the last time goes in one piece: whoever gives, whoever
+/// takes and what is in between.
 fn save_changes(
     mut records: ResMut<Records>,
     mut numbers: ResMut<Numbers>,

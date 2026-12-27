@@ -60,7 +60,11 @@ impl Building {
 
 /// Where each one stands, from the center. Whoever moves or removes one changes
 /// `net::PROTOCOL` too. The merchants ask for less when they are farther.
-const PEOPLE: [(NpcId, IVec2); 7] = [
+const PEOPLE: [(NpcId, IVec2); 10] = [
+    // Runes and repairs stand in a row: one is often needed after the other.
+    (NpcId::RuneMerchant, IVec2::new(-4, 6)),
+    (NpcId::RuneKeeper, IVec2::new(-6, 8)),
+    (NpcId::Repairer, IVec2::new(-8, 10)),
     (NpcId::FreeCrafter, IVec2::new(-6, 0)),
     (NpcId::Crafter, IVec2::new(0, -6)),
     (NpcId::DungeonGuide, IVec2::new(5, -5)),

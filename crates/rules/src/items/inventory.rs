@@ -1,11 +1,16 @@
 //! Bag, equipment, vault and the rules to move items around, chest included.
 
-use bevy::prelude::*;
+use std::sync::LazyLock;
+
+use bevy::{platform::collections::HashMap, prelude::*};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    catalog::{ItemDef, ItemId, MOST_GROUPS, Slot},
+    catalog::{ItemDef, ItemId, MOST_GROUPS, Rune, Slot},
     chest::Chest,
+    durability::{FULL, RUNE_BREAKS},
+    rarity::Rarity,
+    worn_piece::WornPiece,
 };
 use crate::{
     actors::ActorKind,
@@ -58,6 +63,19 @@ impl std::fmt::Debug for Signature {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Item {
     pub id: ItemId,
+    /// Rune permanently set in this individual item. Only runic weapons accept one.
+    #[serde(default)]
+    pub rune: Option<Rune>,
+    /// The rune of the weapon is destroyed: repairing does not bring it back.
+    #[serde(default)]
+    pub rune_broken: bool,
+    /// Drawn when the item was made. Only weapons and clothes are not Normal.
+    #[serde(default)]
+    pub rarity: Rarity,
+    /// Hundredths of a percentage, from [`SPENT`](super::durability::SPENT) to
+    /// [`FULL`].
+    #[serde(default = "full")]
+    pub durability: u16,
     /// From 1 to [`STACK`]. Always 1 for what does not stack.
     pub count: u8,
     /// Who crafted it, if somebody did. Materials have none.
@@ -74,6 +92,10 @@ impl Item {
     pub fn new(id: ItemId) -> Self {
         Self {
             id,
+            rune: None,
+            rune_broken: false,
+            rarity: Rarity::Normal,
+            durability: FULL,
             count: 1,
             created_by: None,
             chosen: [0; MOST_GROUPS],
@@ -117,6 +139,11 @@ impl Item {
     pub fn spells(&self) -> impl Iterator<Item = SpellId> {
         (0..self.def().spells.len()).filter_map(|group| self.spell(group))
     }
+}
+
+/// Durability of what was saved without it.
+fn full() -> u16 {
+    FULL
 }
 
 /// A place that can hold an item.
@@ -175,6 +202,25 @@ impl SpellKey {
             Self::F => (Slot::Shoes, 0),
         }
     }
+}
+
+/// Item that gives a spell to a player, and group of its spells: always the same
+/// ones, whatever the item. `None` for the spells that no item has.
+pub fn source_of(spell: SpellId) -> Option<(Slot, u8)> {
+    static SOURCES: LazyLock<HashMap<SpellId, (Slot, u8)>> = LazyLock::new(|| {
+        let mut sources = HashMap::default();
+        for item in ItemId::ALL {
+            let def = item.def();
+            let Some(slot) = def.slot else {
+                continue;
+            };
+            for (group, spells) in (0..).zip(def.spells) {
+                sources.extend(spells.iter().map(|spell| (*spell, (slot, group))));
+            }
+        }
+        sources
+    });
+    SOURCES.get(&spell).copied()
 }
 
 /// What a player owns.
@@ -385,8 +431,91 @@ impl Inventory {
         self.equipped[slot as usize]
     }
 
+    /// Item in an equipment slot, without copying its state.
+    pub fn equipped_item(&self, slot: Slot) -> Option<&Item> {
+        self.equipped[slot as usize].as_ref()
+    }
+
     pub fn weapon(&self) -> Option<ItemId> {
         self.equipped(Slot::Weapon).map(|item| item.id)
+    }
+
+    /// The weapon in hand, if any.
+    pub fn weapon_item(&self) -> Option<&Item> {
+        self.equipped_item(Slot::Weapon)
+    }
+
+    /// Rune of the weapon actually used on foot. Mounts do not carry runes.
+    pub fn weapon_rune(&self, is_riding: bool) -> Option<Rune> {
+        if is_riding {
+            return None;
+        }
+        self.weapon_item().and_then(Item::active_rune)
+    }
+
+    /// The item carried or worn in a place. Not what is in the chest or vault.
+    pub fn carried(&self, place: Place) -> Option<Item> {
+        match place {
+            Place::Bag(index) => self.bag.get(index).copied().flatten(),
+            Place::Equipped(slot) => self.equipped(slot),
+            Place::Chest(_) | Place::Vault(_) => None,
+        }
+    }
+
+    /// Wears the items worn in these slots.
+    pub(crate) fn wear(&mut self, slots: &[Slot], amount: u16) {
+        for slot in slots {
+            if let Some(item) = &mut self.equipped[*slot as usize] {
+                item.wear(amount);
+            }
+        }
+    }
+
+    /// Brings an item back to 100%. A broken rune stays broken.
+    pub(super) fn restore(&mut self, place: Place) {
+        if let Some(item) = self.item_mut(place) {
+            item.durability = FULL;
+        }
+    }
+
+    /// Permanently sets a rune on a runic weapon, consuming one rune item from
+    /// the bag. Replacement is explicit so callers can authorize it separately.
+    pub fn set_rune(&mut self, weapon: Place, rune: Place, replace: bool) -> bool {
+        let Place::Bag(rune_index) = rune else {
+            return false;
+        };
+        let Some(rune_item) = self.bag.get(rune_index).copied().flatten() else {
+            return false;
+        };
+        let Some(rune) = Rune::from_item(rune_item.id) else {
+            return false;
+        };
+        let Some(weapon_item) = self.item_mut(weapon) else {
+            return false;
+        };
+        if !weapon_item.id.is_runic()
+            || weapon_item.rune.is_some() != replace
+            // It would break at once.
+            || weapon_item.durability < RUNE_BREAKS
+        {
+            return false;
+        }
+        weapon_item.rune = Some(rune);
+        weapon_item.rune_broken = false;
+        if rune_item.count == 1 {
+            self.bag[rune_index] = None;
+        } else {
+            self.bag[rune_index].as_mut().unwrap().count -= 1;
+        }
+        true
+    }
+
+    fn item_mut(&mut self, place: Place) -> Option<&mut Item> {
+        match place {
+            Place::Bag(index) => self.bag.get_mut(index)?.as_mut(),
+            Place::Equipped(slot) => self.equipped.get_mut(slot as usize)?.as_mut(),
+            Place::Chest(_) | Place::Vault(_) => None,
+        }
     }
 
     /// The animal that comes when it is called.
@@ -401,17 +530,15 @@ impl Inventory {
             (_, true) => return None,
             (source, false) => source,
         };
-        self.equipped(slot)?.spell(group)
+        self.equipped_item(slot)
+            .filter(|item| !item.is_spent())?
+            .spell(group)
     }
 
     /// Auto attack of the weapon in hand, or of the animal in the saddle.
     pub fn attack(&self, is_riding: bool) -> Option<AttackDef> {
-        let striker = if is_riding {
-            self.mount()
-        } else {
-            self.weapon()
-        };
-        striker?.def().attack
+        let slot = if is_riding { Slot::Mount } else { Slot::Weapon };
+        self.equipped_item(slot)?.attack()
     }
 
     /// Whether the player can cast a spell right now, on foot or in the saddle.
@@ -547,7 +674,7 @@ impl Inventory {
     pub fn stats(&self, is_riding: bool) -> Stats {
         let base = ActorKind::Player.def().stats;
         let worn = self.equipped.iter().flatten();
-        let mut stats = worn.fold(base, |stats, item| stats.wearing(&item.def().stats));
+        let mut stats = worn.fold(base, |stats, item| stats.wearing(&item.stats()));
         if is_riding && let Some(mount) = self.mount().and_then(|animal| animal.def().mount) {
             stats.speed += base.speed * mount.speed;
         }
@@ -618,18 +745,16 @@ fn fits(item: Option<Item>, place: Place) -> bool {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Held(pub Option<ItemId>);
 
-/// What a player wears and the spells chosen on it, for who inspects them.
-/// Nothing about the bag, the vault, or who made the items.
+/// What a player wears, with rune, rarity and chosen spells, for who inspects
+/// them. Nothing about the bag, the vault, who made the items or how worn they
+/// are.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Worn(pub Vec<(ItemId, Vec<SpellId>)>);
+pub struct Worn(pub Vec<WornPiece>);
 
 impl From<&Inventory> for Worn {
     fn from(inventory: &Inventory) -> Self {
         let worn = inventory.equipped.iter().flatten();
-        Self(
-            worn.map(|item| (item.id, item.spells().collect()))
-                .collect(),
-        )
+        Self(worn.map(WornPiece::from).collect())
     }
 }
 

@@ -799,6 +799,7 @@ fn reason(refusal: Refusal) -> &'static str {
         Refusal::NoItem => "Non è più nella tua borsa",
         Refusal::NoPlace => "Hai troppi ordini e ritiri in questo mercato",
         Refusal::FullBag => "La borsa è piena",
+        Refusal::NotAsNew => "Usato o con runa: puoi solo metterlo in vendita",
     }
 }
 

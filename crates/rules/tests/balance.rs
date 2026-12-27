@@ -311,6 +311,7 @@ impl Fight {
             let def = spell.def();
             let is_ready = check(
                 *spell,
+                None,
                 &self.game.get::<Cooldowns>(entity),
                 Some(&self.game.get::<Mana>(entity)),
                 &self.game.get::<Statuses>(entity),
@@ -345,6 +346,7 @@ impl Fight {
             let is_single = matches!(spell.def().targeting, Targeting::Unit(_));
             let aim = Aim {
                 point,
+                second_point: None,
                 unit: is_single.then_some(target),
             };
             self.order(entity, PlayerCommand::Cast { spell, aim });

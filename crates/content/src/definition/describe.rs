@@ -1,8 +1,8 @@
 //! Text for the player, built from the same data that runs the spells.
 
 use super::{
-    AttackDef, Control, Delivery, Dose, Effect, EffectKind, Motion, School, Shape, Side, SpellDef,
-    StatusDef, Targeting, Walk,
+    AttackDef, Control, Delivery, DodgeDirection, Dose, Effect, EffectKind, Motion, School, Shape,
+    Side, SpellDef, StatusDef, Targeting, Walk,
 };
 
 impl School {
@@ -49,6 +49,17 @@ impl SpellDef {
             Motion::Blink { distance } => {
                 format!("Ti sposti all'istante di {} caselle", number(distance))
             }
+            Motion::Dodge {
+                distance,
+                direction: DodgeDirection::BackOrSide,
+            } => format!(
+                "Schivi all'indietro o di lato di {} caselle",
+                number(distance)
+            ),
+            Motion::Dodge {
+                distance,
+                direction: DodgeDirection::Back,
+            } => format!("Salti indietro di {} caselle", number(distance)),
         }));
         // Identical steps are told once, with their count.
         let mut index = 0;
@@ -63,12 +74,39 @@ impl SpellDef {
             }
             index += count;
         }
+        if self.max_targets > 0 {
+            lines.push(format!("Massimo {} bersagli", self.max_targets));
+        }
+        if let Some(recast) = self.recast {
+            lines.push(format!(
+                "Fino a {} rilanci entro {} s",
+                recast.count,
+                number(recast.within)
+            ));
+        }
+        if let Some(toggle) = self.toggle {
+            lines.push(format!(
+                "Interruttore: {} mana al secondo",
+                number(toggle.mana_per_second)
+            ));
+        }
+        if self.area_duration > 0.0 {
+            lines.push(format!("Area attiva per {} s", number(self.area_duration)));
+        }
         if self.threat > 0.0 {
             let threat = number(self.threat);
             lines.push(format!("+{threat} minaccia a ogni nemico colpito"));
         }
         lines.extend(self.note.map(str::to_owned));
         lines.extend(self.describe_channel());
+        if !self.even_while.is_empty() {
+            let names: Vec<_> = self
+                .even_while
+                .iter()
+                .map(|control| control.name())
+                .collect();
+            lines.push(format!("Si lancia anche sotto {}", names.join(" e ")));
+        }
         if self.mana > 0.0 {
             lines.push(format!("Costa {} mana", number(self.mana)));
         }
@@ -86,6 +124,11 @@ impl SpellDef {
         let area = match shape {
             Shape::Unit => String::new(),
             Shape::Contact => ", il primo nemico che tocchi".to_owned(),
+            Shape::Path { length, width } => format!(
+                ", striscia di {} lunga e {} larga lungo lo scatto",
+                number(length),
+                number(width)
+            ),
             Shape::Circle { radius } => format!(", cerchio di raggio {}", number(radius)),
             Shape::Cone { length, angle } => {
                 format!(", cono di {} gradi lungo {}", number(angle), number(length))
@@ -108,6 +151,10 @@ impl SpellDef {
             }
             Targeting::Unit(Side::Hostile) => format!("Un nemico entro {}", number(self.range)),
             Targeting::Ground => format!("Un punto entro {}", number(self.range)),
+            Targeting::TwoPoints => format!(
+                "Un punto entro {} e un secondo punto per la direzione",
+                number(self.range)
+            ),
             Targeting::Direction => match self.delivery {
                 Delivery::Area | Delivery::Wave { .. } => "In una direzione".to_owned(),
                 Delivery::Projectile { count, pierces, .. } => {
@@ -126,7 +173,12 @@ impl SpellDef {
     /// How long it must be held, what ends it, and how one can move meanwhile.
     fn describe_channel(&self) -> Option<String> {
         let mut parts = Vec::new();
-        if self.is_channelled() {
+        if self.held {
+            parts.push(format!(
+                "Finché tieni premuto, al massimo {} s",
+                number(self.channel)
+            ));
+        } else if self.is_channelled() {
             parts.push(format!("Canalizzata per {} s", number(self.channel)));
         }
         if !self.interruptible {
@@ -165,16 +217,47 @@ fn describe_effect(effect: &Effect, school: Option<School>, count: usize) -> Str
             let school = school.map_or("", School::name);
             format!("{times}{} danni {school}", number(amount))
         }
+        EffectKind::ConditionalDamage { amount, .. } => {
+            let school = school.map_or("", School::name);
+            format!(
+                "{times}{} danni aggiuntivi condizionali {school}",
+                number(amount)
+            )
+        }
         EffectKind::Heal(amount) => format!("{times}cura {}", number(amount)),
+        EffectKind::HealCaster(amount) => format!("Cura te di {}", number(amount)),
         EffectKind::RestoreMana(amount) => format!("{times}ridà {} mana", number(amount)),
+        EffectKind::ApplyAfterHits { dose, hits, within } => format!(
+            "Dopo {hits} colpi in {} s: {}",
+            number(within),
+            describe_dose(&dose)
+        ),
+        EffectKind::ApplyOnRecast { dose, cast } => {
+            format!("Al rilancio {cast}: {}", describe_dose(&dose))
+        }
+        EffectKind::ShieldPerTarget { amount, duration } => format!(
+            "Scudo di {} per nemico colpito, {} s",
+            number(amount),
+            number(duration)
+        ),
         EffectKind::Cleanse => "Rimuove i debuff".to_owned(),
         EffectKind::Purge => "Toglie i buff ai nemici".to_owned(),
         EffectKind::Push(tiles) => format!("Spinge indietro di {} caselle", number(tiles)),
         EffectKind::Pull(_) => "Tira il nemico davanti a te".to_owned(),
+        EffectKind::PullToPoint(forward) => {
+            format!("Raduna a {} caselle davanti a te", number(forward))
+        }
+        EffectKind::PullToCenter(tiles) => {
+            format!(
+                "Raduna al centro dell'area, fino a {} caselle",
+                number(tiles)
+            )
+        }
         EffectKind::Repel(_) => "Respinge chi prova a passare".to_owned(),
+        EffectKind::DenyPassage => "Impedisce ai nemici di passare".to_owned(),
         EffectKind::Apply(dose) => describe_dose(&dose),
     };
-    if effect.on_caster {
+    if effect.on_caster && !matches!(effect.kind, EffectKind::HealCaster(_)) {
         format!("Su di te, se colpisci: {text}")
     } else {
         text
@@ -269,6 +352,22 @@ impl StatusDef {
                 burst.bonus * 100.0,
                 number(burst.radius),
                 burst.share * 100.0
+            ));
+        }
+        if self.stops_projectiles {
+            parts.push("ferma i proiettili nemici".to_owned());
+        }
+        if self.parries > 0.0 {
+            parts.push(format!(
+                "-{:.0}% ai danni della prima spell nemica che tocca, poi In scia",
+                self.parries * 100.0
+            ));
+        }
+        if self.longest > 0.0 {
+            parts.push(format!(
+                "al massimo {} s di fila, poi non torna per {} s",
+                number(self.longest),
+                number(self.immunity)
             ));
         }
         if self.max_stacks > 1 {

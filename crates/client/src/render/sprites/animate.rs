@@ -85,9 +85,14 @@ pub(super) fn read_events(
 ) {
     for event in events.read() {
         match *event {
-            CombatEvent::Released { caster, spell } => {
+            CombatEvent::Released {
+                caster,
+                spell,
+                rune,
+            } => {
                 if let Ok((mut visual, _, kind)) = characters.get_mut(caster) {
-                    if matches!(spell.def().motion, Some(Motion::Blink { .. }))
+                    let def = spell.runic_def(rune);
+                    if matches!(def.motion, Some(Motion::Blink { .. }))
                         && let Ok((position, mut glide)) = positions.get_mut(caster)
                     {
                         *glide = Glide::still(position.0);
@@ -97,8 +102,9 @@ pub(super) fn read_events(
                     visual.attack = None;
                     visual.strike = Some((spell, 0.0));
                     // A small lunge gives weight to blows with a weapon.
+                    // The weapon decides, not the color that a rune gives.
                     let is_close = spell.def().look == Look::Slash;
-                    if is_close && !is_big(*kind) && spell.def().motion.is_none() {
+                    if is_close && !is_big(*kind) && def.motion.is_none() {
                         let way = to_screen(Vec2::from_angle(visual.heading));
                         visual.push = way.normalize_or_zero() * 4.0;
                     }

@@ -18,7 +18,7 @@ use crate::{
     },
     config::{BATTLE_RESPAWN, PLAYER_RESPAWN},
     dungeons::Inside,
-    items::{chest::AtChest, inventory::Inventory, sack::Fallen},
+    items::{inventory::Inventory, sack::Fallen},
     mounts,
     net::Controller,
     world::grid::Map,
@@ -30,7 +30,7 @@ type DeadPlayers<'w, 's> = Query<
     's,
     (
         Entity,
-        (&'static Player, &'static mut Inventory),
+        (&'static Player, &'static mut Inventory, &'static Controller),
         &'static mut Position,
         (&'static mut Health, &'static mut Mana),
         &'static mut Statuses,
@@ -43,7 +43,7 @@ type DeadPlayers<'w, 's> = Query<
         Option<&'static Team>,
         Option<&'static mut Respawning>,
     ),
-    With<Dead>,
+    (With<Dead>, Without<KnockedOut>),
 >;
 
 /// A death empties the player at once. They come back only when they ask, after a
@@ -52,6 +52,7 @@ pub(crate) fn respawn(
     mut commands: Commands,
     time: Res<Time>,
     map: Res<Map>,
+    mut inbox: MessageReader<FromClient<PlayerCommand>>,
     mut fallen: MessageWriter<Fallen>,
     mut players: DeadPlayers,
 ) {
@@ -62,7 +63,7 @@ pub(crate) fn respawn(
         .collect();
     for (
         entity,
-        (player, mut inventory),
+        (player, mut inventory, controller),
         mut position,
         (mut health, mut mana),
         mut statuses,
@@ -94,9 +95,7 @@ pub(crate) fn respawn(
             }
             let wait = team.map_or(PLAYER_RESPAWN, |_| BATTLE_RESPAWN);
             let mut player = commands.entity(entity);
-            player
-                // The chest too: what the dead took from it would be safe.
-                .remove::<(Casting, Channeling, Standing, Shove, InCombat, AtChest)>()
+            still(&mut player);
             player.insert(Respawning(wait));
             mounts::forget(&mut player);
             continue;
@@ -105,12 +104,7 @@ pub(crate) fn respawn(
         let left = &mut waiting.bypass_change_detection().0;
         *left -= time.delta_secs();
         let is_asking = controller.0.is_some_and(|client| asking.contains(&client));
-            inventory.arm();
-            health.current = health.max;
-            mana.current = mana.max;
-            statuses.clear();
-            cooldowns.clear();
-            // Who dies in a dungeon comes back out of it.
+        if *left > 0.0 || !is_asking {
             continue;
         }
         position.0 = team.map_or(map.start, |team| team.base());

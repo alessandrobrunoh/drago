@@ -13,6 +13,7 @@ use crate::{
         cast::CastRequest,
         damage::{Dead, Shielded},
         fight::InCombat,
+        knocked_out::KnockedOut,
         shove::Shove,
         status::Statuses,
     },
@@ -317,8 +318,9 @@ pub(super) fn bring_back(world: &mut World, player: Entity) {
         return;
     };
     world.entity_mut(player).remove::<Inside>();
-    // The dead come back at the starting point, as everywhere.
-    if world.get::<Dead>(player).is_none() {
+    // The dead come back at the starting point, as everywhere. Who is only
+    // knocked out will get up, so not inside a copy that is going away.
+    if world.get::<Dead>(player).is_none() || world.get::<KnockedOut>(player).is_some() {
         carry(world, player, inside.way_back, None);
     }
 }

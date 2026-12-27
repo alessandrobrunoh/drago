@@ -111,7 +111,10 @@ pub(super) fn strike(
                 kind: EffectKind::Damage(attack.damage),
                 on_caster: false,
             };
-            field.hit(&blow, &area, &[(target, Side::Hostile)], &[damage]);
+            let reached = field.hit(&blow, &area, &[(target, Side::Hostile)], &[damage]);
+            if blow.attack_heal > 0.0 && !reached.is_empty() {
+                field.affect(&blow, source, EffectKind::Heal(blow.attack_heal));
+            }
             auto.wait += attack.every;
         }
     }

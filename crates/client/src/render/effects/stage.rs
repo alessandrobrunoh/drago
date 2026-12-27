@@ -4,15 +4,18 @@ use std::f32::consts::TAU;
 
 use bevy::{ecs::system::SystemParam, prelude::*};
 
-use super::{Animation, FLIGHT_HEIGHT, FLIGHT_SPEED, Particle, Projectile, VisualRng, WAVE_FRAMES};
+use super::{
+    Animation, FLIGHT_HEIGHT, FLIGHT_SPEED, Particle, Projectile, RuneMark, VisualRng, WAVE_FRAMES,
+};
 use crate::{
     combat::{
         definition::{Delivery, Look, Shape, Side, Targeting},
         shapes::Area,
         spells::SpellId,
     },
+    items::catalog::Rune,
     render::{
-        atlas::{Atlas, Frame, Sheet},
+        atlas::{Atlas, Frame, Sheet, rune_icon},
         frames,
     },
     state::AppState,
@@ -151,6 +154,22 @@ impl Stage<'_, '_> {
         ));
     }
 
+    /// Rune identity is an accent, not a second telegraph: the fixed geometry
+    /// stays in the spell's `Area`, with this sigil layered at its center.
+    pub(super) fn rune_mark(&mut self, rune: Rune, at: Vec2, life: f32) {
+        self.commands.spawn((
+            RuneMark {
+                rune,
+                age: 0.0,
+                life,
+            },
+            self.atlas.sprite(Sheet::Runes, rune_icon(rune)),
+            Transform::from_translation(at.round().extend(LAYER_GROUND_SIGNAL + 3.0))
+                .with_scale(Vec3::splat(0.45)),
+            DespawnOnExit(AppState::Playing),
+        ));
+    }
+
     /// Particles going up around a character.
     pub(super) fn rise(&mut self, look: Look, feet: Vec2, count: usize) {
         for _ in 0..count {
@@ -192,7 +211,7 @@ impl Stage<'_, '_> {
                 let turn = (self.rng.0.unit() - 0.5) * angle.to_radians();
                 area.origin + Vec2::from_angle(turn).rotate(area.direction) * length * part.sqrt()
             }
-            Shape::Line { length, width } => {
+            Shape::Line { length, width } | Shape::Path { length, width } => {
                 let aside = (self.rng.0.unit() - 0.5) * width;
                 area.origin + area.direction * length * part + area.direction.perp() * aside
             }

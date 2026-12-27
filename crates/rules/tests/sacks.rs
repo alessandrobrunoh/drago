@@ -11,7 +11,7 @@ use drago_rules::{
         player::{Order, PlayerCommand},
     },
     combat::{damage::Dead, fight::InCombat},
-    config::{PLAYER_RESPAWN, SACK_TIME, START_GOLD, WALK_AWAY},
+    config::{SACK_TIME, START_GOLD, WALK_AWAY},
     gold::{Gold, GoldReason, Ledger},
     items::{
         catalog::{ItemId, Slot},
@@ -216,7 +216,7 @@ fn a_sack_closes_far_away_and_at_death_but_not_for_a_blow() {
 
     game.place(player, START);
     open(&mut game, player, sack);
-    game.set_health(player, 0.0);
+    game.slay(player);
     game.steps(3);
     assert!(game.has::<Dead>(player) && !game.has::<AtSack>(player));
 }
@@ -261,14 +261,14 @@ fn sacks_never_hide_each_other_and_an_empty_one_is_not_left() {
 
 /// Somebody falls: what they carried is on the ground in the same step.
 fn kill(game: &mut Game, player: Entity) {
-    game.set_health(player, 0.0);
+    game.slay(player);
     game.steps(2);
     assert!(game.has::<Dead>(player));
 }
 
 /// Until who fell is back at the start.
 fn wake_up(game: &mut Game, player: Entity) {
-    game.seconds(f64::from(PLAYER_RESPAWN) + 0.2);
+    game.respawn(player);
     assert!(!game.has::<Dead>(player));
 }
 

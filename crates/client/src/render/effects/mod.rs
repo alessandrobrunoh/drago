@@ -24,7 +24,7 @@ pub use stage::flight_time;
 use bevy::prelude::*;
 
 use super::{DrawSet, atlas::Frame};
-use crate::{combat::definition::Look, world::random::Rng};
+use crate::{combat::definition::Look, items::catalog::Rune, world::random::Rng};
 use ambient::{ambient, animals_come_and_go, mark_clicks, raise_dust};
 use gains::{move_gains, show_gains};
 use motion::{move_particles, move_projectiles, play_animations};
@@ -46,6 +46,14 @@ const WAVE_FRAMES: f32 = 4.0;
 #[derive(Component)]
 struct Animation {
     frames: &'static [Frame],
+    age: f32,
+    life: f32,
+}
+
+/// A rune sigil that appears at the center of the rune-backed spell's effect.
+#[derive(Component)]
+struct RuneMark {
+    rune: Rune,
     age: f32,
     life: f32,
 }
@@ -118,10 +126,28 @@ impl Plugin for EffectsPlugin {
                     move_projectiles,
                     move_numbers,
                     move_gains,
+                    move_rune_marks,
                 ),
             )
                 .chain()
                 .in_set(DrawSet::Effects),
         );
+    }
+}
+
+fn move_rune_marks(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut marks: Query<(Entity, &mut RuneMark, &mut Sprite, &mut Transform)>,
+) {
+    for (entity, mut mark, mut sprite, mut transform) in &mut marks {
+        mark.age += time.delta_secs();
+        let progress = (mark.age / mark.life).clamp(0.0, 1.0);
+        if progress == 1.0 {
+            commands.entity(entity).despawn();
+            continue;
+        }
+        transform.scale = Vec3::splat(0.45 + progress * 0.45);
+        sprite.color = super::atlas::rune_color(mark.rune).with_alpha(1.0 - progress);
     }
 }

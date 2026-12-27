@@ -46,12 +46,16 @@ pub(in crate::combat) fn progress_channels(
     }
     for (caster, mut channel, statuses, shove, dead) in &mut channels {
         let spell = channel.spell;
-        let def = spell.def();
+        let def = spell.runic_def(channel.rune);
         let interrupted = def.interruptible && !Freedom::of(statuses, shove).keeps_casting();
         if dead || interrupted {
             cancel_channel(&mut commands, caster, &channel, shove, &spells);
             if !dead {
-                events.write(CombatEvent::Interrupted { caster, spell });
+                events.write(CombatEvent::Interrupted {
+                    caster,
+                    spell,
+                    rune: channel.rune,
+                });
             }
             continue;
         }

@@ -16,12 +16,12 @@ use drago_rules::{
     },
     combat::{
         cast::{Aim, CastRequest},
-        damage::Health,
+        damage::{Dead, Health},
         definition::{Dose, StatusDef},
         spells::SpellId,
         status::{Given, Giver, Statuses},
     },
-    config::TICKS_PER_SECOND,
+    config::{PLAYER_RESPAWN, TICKS_PER_SECOND},
     fame::Fame,
     gold::Gold,
     items::{
@@ -146,6 +146,30 @@ impl Game {
         health.current = value;
     }
 
+    /// The end for good, as when a person finishes them: everything falls, with
+    /// no time on the ground before.
+    pub fn slay(&mut self, player: Entity) {
+        self.set(player, Dead);
+        self.set_health(player, 0.0);
+    }
+
+    /// A player asks to be born again.
+    pub fn ask_respawn(&mut self, player: Entity) {
+        let message = PlayerCommand::Respawn;
+        if self.get::<Player>(player).id == 0 {
+            self.command(message);
+        } else {
+            self.command_from(player, message);
+        }
+        self.steps(2);
+    }
+
+    /// Waits as long as needed after a death and asks to be born again.
+    pub fn respawn(&mut self, player: Entity) {
+        self.seconds(f64::from(PLAYER_RESPAWN) + 0.2);
+        self.ask_respawn(player);
+    }
+
     /// Gives a status as it is written, as if the character gave it to itself.
     pub fn apply(&mut self, entity: Entity, status: &'static StatusDef) -> Given {
         self.give(entity, entity, Dose::new(status), 0)
@@ -181,7 +205,11 @@ impl Game {
         self.app.world_mut().write_message(CastRequest {
             caster,
             spell,
-            aim: Aim { point, unit },
+            aim: Aim {
+                point,
+                second_point: None,
+                unit,
+            },
         });
     }
 
@@ -270,7 +298,7 @@ impl Game {
         self.app
             .world_mut()
             .run_system_once(move |mut field: Field| {
-                let strike = field.spell_strike(author, spell, 1).unwrap();
+                let strike = field.spell_strike(author, spell, None, 0, 1).unwrap();
                 let own = field.stance(author).unwrap();
                 let touched: Vec<_> = targets
                     .iter()
@@ -303,7 +331,9 @@ impl Game {
         self.app
             .world_mut()
             .run_system_once(move |mut field: Field| {
-                let strike = field.spell_strike(author, SpellId::Slash, 1).unwrap();
+                let strike = field
+                    .spell_strike(author, SpellId::Slash, None, 0, 1)
+                    .unwrap();
                 field.affect(&strike, target, effect);
             })
             .unwrap();

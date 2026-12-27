@@ -20,7 +20,7 @@ use crate::{
     gold::Gold,
     input::{FULL_BAG, Notice},
     items::{
-        catalog::{ItemId, NpcId, Slot},
+        catalog::{ItemId, NpcId, Rune, Slot},
         crafting::{AtCrafter, Refusal, craft},
         inventory::{Inventory, Item},
     },
@@ -212,7 +212,7 @@ impl View<'_> {
             });
     }
 
-    /// Everything that can be crafted, by place where it is worn.
+    /// What can be crafted, grouped by slot; Oreste also has trial runes.
     fn list(&self, parent: &mut ChildSpawnerCommands, at: ScrollPosition) {
         parent
             .spawn((
@@ -246,6 +246,29 @@ impl View<'_> {
                     ));
                     for item in items {
                         self.entry(list, item);
+                    }
+                }
+                // Runic weapons and runes have no recipe: only a debug build
+                // gives them away, to try them.
+                if cfg!(debug_assertions) && self.crafter == NpcId::FreeCrafter {
+                    let weapons = ItemId::ALL
+                        .into_iter()
+                        .filter(|item| item.is_runic() && item.def().like.is_none());
+                    let runes = Rune::ALL.into_iter().map(Rune::item);
+                    for (title, items) in [
+                        ("Armi runiche per la prova", weapons.collect::<Vec<_>>()),
+                        ("Rune per la prova", runes.collect()),
+                    ] {
+                        list.spawn((
+                            Node {
+                                flex_shrink: 0.0,
+                                ..default()
+                            },
+                            label(self.atlas, title, 20.0, MUTED),
+                        ));
+                        for item in items {
+                            self.entry(list, item);
+                        }
                     }
                 }
             });

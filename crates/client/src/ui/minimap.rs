@@ -92,11 +92,6 @@ impl Area {
         local.min_element() >= 0.0 && local.max_element() < self.side
     }
 
-    fn contains(self, ground: Vec2) -> bool {
-        let local = ground - self.from;
-        local.min_element() >= 0.0 && local.max_element() < self.side
-    }
-
     /// Width of the picture; it is half as tall.
     fn width(self) -> f32 {
         self.side * 2.0
@@ -507,26 +502,6 @@ pub(super) fn points(
             _ => (4.0, RED),
         };
         points.push(Point::square(position.0, side, color));
-    }
-    if let Some(here) = Storey::at(me) {
-        // Where it is now, if it is near enough to know.
-        let now = |at: Vec2| {
-            others
-                .iter()
-                .filter(|(kind, ..)| **kind != ActorKind::Player)
-                .map(|(_, position, _)| position.0)
-                .filter(|position| position.distance(at) < SAME)
-                .min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))
-                .unwrap_or(at)
-        };
-        let last = last
-            .iter()
-            .flat_map(|last| last.0.iter().copied())
-            .filter(|at| Storey::at(*at) == Some(here));
-        points.extend(last.map(|at| Point {
-            is_kept: true,
-            ..Point::round(now(at), LAST_SIDE, RED)
-        }));
     }
     if let Some(here) = Storey::at(me) {
         // Where it is now, if it is near enough to know.

@@ -9,7 +9,7 @@ use crate::{
         cast::{Aim, CastRequest, Casting, Channeling, Cooldowns, Refusal, check, pace},
         control::Freedom,
         damage::Dead,
-        definition::Targeting,
+        definition::{SpellDef, Targeting},
         mana::Mana,
         shove::Shove,
         spells::SpellId,
@@ -74,14 +74,16 @@ pub(crate) fn run_queues(
         }
         if let Some((spell, aim, left)) = queue.cast {
             let busy = casting.is_some() || channel.is_some();
-            let ready = check(spell, cooldowns, Some(mana), statuses, shove);
+            let rune = inventory.weapon_rune(is_riding);
+            let def = spell.runic_def(rune);
+            let ready = check(spell, rune, cooldowns, Some(mana), statuses, shove);
             // The weapon can change while its spell waits, or give way to an animal.
             let is_known = inventory.knows(spell, is_riding);
             if !is_known || !matches!(ready, Ok(()) | Err(Refusal::Cooldown)) {
                 queue.cast = None;
-            } else if ready.is_ok() && (!busy || spell.def().is_effortless()) {
+            } else if ready.is_ok() && (!busy || def.is_effortless()) {
                 queue.cast = None;
-                start(entity, spell, aim, &mut order, &mut requests);
+                start(entity, (spell, def), aim, &mut order, &mut requests);
             } else if !busy {
                 let left = left - time.delta_secs();
                 queue.cast = (left > 0.0).then_some((spell, aim, left));
@@ -99,7 +101,7 @@ pub(crate) fn run_queues(
 /// Asks for a spell. Units out of range are approached first.
 pub(super) fn start(
     caster: Entity,
-    spell: SpellId,
+    (spell, def): (SpellId, &SpellDef),
     aim: Aim,
     order: &mut Mut<Order>,
     requests: &mut MessageWriter<CastRequest>,
@@ -108,7 +110,7 @@ pub(super) fn start(
         Order::Attack(unit) => Some(unit),
         _ => None,
     };
-    if let Targeting::Unit(_) = spell.def().targeting {
+    if let Targeting::Unit(_) = def.targeting {
         if let Some(unit) = aim.unit {
             order.set_if_neq(Order::Cast {
                 spell,
@@ -120,7 +122,7 @@ pub(super) fn start(
     }
     // Attacks go on after the spell; any other errand is dropped, unless the
     // spell does not even slow the character down.
-    if enemy.is_none() && !spell.def().is_effortless() {
+    if enemy.is_none() && !def.is_effortless() {
         order.set_if_neq(Order::None);
     }
     requests.write(CastRequest { caster, spell, aim });

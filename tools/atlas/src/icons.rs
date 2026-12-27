@@ -19,6 +19,7 @@ pub fn spell_names() -> impl Iterator<Item = &'static str> {
         .map(|icon| icon.0)
         .chain(spells::DRAWN.iter().map(|icon| icon.0))
         .chain(arsenal::spells().map(|icon| icon.0))
+        .chain(RUNIC_SPELLS)
 }
 
 /// What has a look for each tier.
@@ -26,15 +27,93 @@ fn tiered() -> impl Iterator<Item = &'static Icon> {
     ITEMS
         .iter()
         .chain(arsenal::weapons().map(|weapon| &weapon.icon))
+        .chain(RUNIC_ITEMS.iter())
 }
 
 pub fn spell(c: &mut Canvas, _: usize, index: usize) {
     c.rect((0, 0), 18, 18, INK);
     if let Some(&(_, (materials, rows))) = SPELLS.get(index) {
         stamp(c, materials, rows);
+    } else if index >= SPELLS.len() + spells::DRAWN.len() + arsenal::spells().count() {
+        rune_spell(
+            c,
+            index - SPELLS.len() - spells::DRAWN.len() - arsenal::spells().count(),
+        );
     } else {
         spells::draw(c, index - SPELLS.len());
     }
+}
+
+const RUNIC_SPELLS: [&str; 24] = [
+    "RunicSlice",
+    "RunicThrust",
+    "RunicFlank",
+    "RunicFury",
+    "RunicWave",
+    "RunicOverhead",
+    "RunicDance",
+    "RunicTidalPull",
+    "RunicArrow",
+    "RunicRunningShot",
+    "RunicBackflip",
+    "RunicFan",
+    "RunicExplosiveArrows",
+    "RunicTrap",
+    "RunicDragonArrow",
+    "RunicSkyRain",
+    "RunicOrb",
+    "RunicSpark",
+    "RunicLeap",
+    "RunicCircle",
+    "RunicBarrier",
+    "RunicHalo",
+    "RunicGrip",
+    "RunicCataclysm",
+];
+
+fn rune_spell(c: &mut Canvas, index: usize) {
+    let accent = match index / 8 {
+        0 => STEEL[2],
+        1 => TEAL[2],
+        _ => HOLY[2],
+    };
+    match index / 8 {
+        0 => {
+            let offset = index % 8;
+            c.poly(
+                &[
+                    (4, 14 - offset as i32 / 2),
+                    (9, 3),
+                    (11, 3 + offset as i32 / 2),
+                    (8, 14),
+                ],
+                accent,
+            );
+            c.line((3, 14), (12, 14), GOLD[1]);
+        }
+        1 => {
+            let spread = 2 + (index % 4) as i32;
+            for dx in [-spread, 0, spread] {
+                c.poly(
+                    &[(8 + dx, 3), (9 + dx, 5), (8 + dx, 13), (7 + dx, 5)],
+                    accent,
+                );
+            }
+            c.line((4, 14), (12, 14), BONE[1]);
+        }
+        _ => {
+            c.oval(
+                (8, 8),
+                4 + (index % 2) as i32,
+                4 + (index % 2) as i32,
+                accent,
+            );
+            c.oval((8, 8), 2, 2, HOLY[2]);
+            c.line((8, 1), (8, 4), GOLD[2]);
+            c.line((8, 12), (8, 15), GOLD[2]);
+        }
+    }
+    c.outline(INK);
 }
 
 /// Names of the items in the order of their icons: all of a tier, then the next,
@@ -47,12 +126,18 @@ pub fn item_names() -> impl Iterator<Item = String> {
         .chain(MATERIALS.iter().map(|icon| icon.0.to_owned()))
         .chain(GIVEN.iter().map(|icon| icon.0.to_owned()))
         .chain(CONSUMABLES.iter().map(|icon| icon.0.to_owned()))
+        .chain(["FireRune", "StoneRune", "HolyRune"].map(str::to_owned))
 }
 
 pub fn item(c: &mut Canvas, _: usize, index: usize) {
     let count = tiered().count();
     let tier = index / count;
     if let Some(alone) = index.checked_sub(count * TIERS.len()) {
+        let standard = ANIMALS.len() + MATERIALS.len() + GIVEN.len() + CONSUMABLES.len();
+        if alone >= standard {
+            rune(c, alone - standard);
+            return;
+        }
         let mut icons = ANIMALS
             .iter()
             .chain(MATERIALS)
@@ -105,6 +190,85 @@ fn sign(c: &mut Canvas, (_, a, b, rows): Sign) {
 pub fn status(c: &mut Canvas, _: usize, index: usize) {
     c.rect((0, 0), 18, 18, INK);
     sign(c, STATUSES[index]);
+}
+
+/// A clear, repeatable silhouette for each rune: diamond/flame, square/peak,
+/// and sun. The geometry is shared by inventory, HUD and in-world effects.
+pub fn rune(c: &mut Canvas, index: usize) {
+    c.rect((0, 0), 18, 18, INK);
+    match index {
+        0 => rune_fire(c),
+        1 => rune_stone(c),
+        _ => rune_holy(c),
+    }
+    c.outline(INK);
+}
+
+fn rune_fire(c: &mut Canvas) {
+    c.poly(&[(8, 1), (15, 8), (8, 16), (1, 8)], FIRE[1]);
+    c.poly(&[(8, 3), (13, 8), (8, 14), (3, 8)], FIRE[2]);
+    c.poly(
+        &[
+            (8, 5),
+            (10, 8),
+            (9, 10),
+            (11, 12),
+            (8, 14),
+            (6, 12),
+            (7, 10),
+        ],
+        FIRE[0],
+    );
+    c.line((8, 7), (8, 12), HOLY[2]);
+    c.oval((8, 7), 1, 1, HOLY[2]);
+}
+
+fn rune_stone(c: &mut Canvas) {
+    c.poly(
+        &[
+            (3, 2),
+            (13, 2),
+            (15, 4),
+            (15, 13),
+            (13, 15),
+            (3, 15),
+            (1, 13),
+            (1, 4),
+        ],
+        ROCK[0],
+    );
+    c.poly(&[(3, 4), (13, 4), (13, 13), (3, 13)], BRONZE[1]);
+    c.poly(
+        &[
+            (3, 11),
+            (7, 6),
+            (9, 8),
+            (11, 5),
+            (14, 11),
+            (14, 12),
+            (3, 12),
+        ],
+        BONE[1],
+    );
+    c.line((4, 12), (13, 12), BONE[2]);
+}
+
+fn rune_holy(c: &mut Canvas) {
+    c.oval((8, 8), 6, 6, HOLY[0]);
+    c.oval((8, 8), 4, 4, HOLY[1]);
+    c.oval((8, 8), 2, 2, HOLY[2]);
+    for (from, to) in [
+        ((8, 1), (8, 3)),
+        ((8, 13), (8, 15)),
+        ((1, 8), (3, 8)),
+        ((13, 8), (15, 8)),
+        ((3, 3), (4, 4)),
+        ((12, 12), (13, 13)),
+        ((3, 13), (4, 12)),
+        ((12, 4), (13, 3)),
+    ] {
+        c.line(from, to, HOLY[2]);
+    }
 }
 
 pub fn focus(c: &mut Canvas, _: usize, _: usize) {
@@ -193,6 +357,10 @@ pub const STATUSES: &[Sign] = &[
     // Steel.
     ("Parrying", STEEL, GOLD, "3......3 33....33 .33..33. ..3333.. ...22... .53..35. 55....55 6......6"),
     ("Feverish", LEAF, RED, "...33... ..3366.. .336665. .366655. .266555. .22655.. ..2255.. ...1...."),
+    // Armour.
+    ("CircleWard", HOLY, CRYSTAL, "..3333.. .3....3. 3..66..3 3.6556.3 3.6556.3 3..66..3 .2....2. ..2222.."),
+    ("Countering", STEEL, FIRE, ".....6.. 333..6.. 32223... 32223.66 32223... .323..6. ..3..6.. ........"),
+    ("ShieldRaised", STEEL, GOLD, "66666666 63333336 63222236 63222236 63222236 .622226. ..6226.. ...66..."),
     // Weight.
     ("Ironclad", STEEL, GOLD, ".333..6. 33322..6 3222.6.6 3111.6.6 3222.6.6 33322..6 .222..6. ........"),
     // Ambush.
@@ -207,6 +375,18 @@ pub const STATUSES: &[Sign] = &[
     ("Visored", STEEL, GOLD, "...66... ..3663.. .333332. 33333322 3......2 22266222 .2.66.1. ..2211.."),
     // What is used.
     ("Renowned", VIOLET, GOLD, "...3..6. ...3.666 3333366. .333..6. .323..6. 33.33... 2...2... ........"),
+    // Runic weapons: the glyph says what it does, its color which rune.
+    ("RunicBurning", FIRE, VIOLET, "....2... ...32... .2.332.. .32332.. .233632. .236632. ..2332.. ...11..."),
+    ("RunicWeakened", STEEL, VIOLET, ".33..... .332.... ..22.66. ....566. ...6.55. ..66666. ...555.. ....5..."),
+    ("RunicSlowed15", FROST, VIOLET, "...66... ..6..6.. ...55... ..3333.. .332222. .322221. ..2111.. ........"),
+    ("RunicTorch", FIRE, BONE, "...33... ..3223.. ..2332.. ...22... ..6666.. ...55... ...55... ...44..."),
+    ("RunicHaloStone", ROCK, VIOLET, "..6666.. .6....6. 6.3333.6 6.3223.6 6.3223.6 6..22..6 .6....6. ..6666.."),
+    ("RunicFireFury", RED, FIRE, "........ 33....33 233..332 .233332. ..6556.. .65..56. 55....55 ........"),
+    ("RunicStoneFury", RED, ROCK, "........ 33....33 233..332 .233332. ..6556.. .65..56. 55....55 ........"),
+    ("RunicHolyFury", RED, HOLY, "........ 33....33 233..332 .233332. ..6556.. .65..56. 55....55 ........"),
+    ("RunicFireExplosive", FIRE, STEEL, ".....33. ....3..2 ...56... ..6666.. .665555. .655554. ..5544.. ...44..."),
+    ("RunicStoneExplosive", ROCK, STEEL, ".....33. ....3..2 ...56... ..6666.. .665555. .655554. ..5544.. ...44..."),
+    ("RunicHolyExplosive", HOLY, STEEL, ".....33. ....3..2 ...56... ..6666.. .665555. .655554. ..5544.. ...44..."),
 ];
 
 /// Ink between the effects doubles as a keyline against the HUD.
@@ -1412,6 +1592,155 @@ const MATERIALS: &[Icon] = &[
                 ".....322221.....",
                 "......3221......",
                 ".......21.......",
+            ],
+        ),
+    ),
+];
+
+/// Runic weapons have their own silhouettes in the item grid. The small inset
+/// gem is deliberately common: its actual rune is rendered separately.
+const RUNIC_ITEMS: [Icon; 6] = [
+    (
+        "RunicSabre",
+        (
+            [STEEL, GOLD, FIRE],
+            [
+                "...........3333.",
+                "..........33221.",
+                ".........33221..",
+                "........33221...",
+                ".......33221....",
+                "......33221.....",
+                ".....33221......",
+                "....33221.......",
+                "...33221........",
+                "..33221.........",
+                ".33221..........",
+                ".6554...........",
+                "..54............",
+                "..54............",
+                ".6554...........",
+                "................",
+            ],
+        ),
+    ),
+    (
+        "RunicFlamberge",
+        (
+            [STEEL, GOLD, FIRE],
+            [
+                "............3333",
+                "...........33221",
+                "..........33221.",
+                "........33221...",
+                ".......33221....",
+                "......33221.....",
+                ".....33221......",
+                "....33221.......",
+                "...33221........",
+                "....33221.......",
+                "...33221........",
+                ".6554...........",
+                "..54............",
+                "..54............",
+                ".6554...........",
+                "................",
+            ],
+        ),
+    ),
+    (
+        "RunicRecurve",
+        (
+            [BARK, TEAL, GOLD],
+            [
+                ".....3333.......",
+                "....332221......",
+                "...332...21.....",
+                "..332.....21....",
+                ".332.......21...",
+                "332.........21..",
+                "221.........32..",
+                "221.........32..",
+                "332.........21..",
+                ".332.......21...",
+                "..332.....21....",
+                "...332...21.....",
+                "....332221......",
+                ".....3333.......",
+                ".......6........",
+                ".......5........",
+            ],
+        ),
+    ),
+    (
+        "RunicLongbow",
+        (
+            [BARK, TEAL, GOLD],
+            [
+                ".......33.......",
+                "......3321......",
+                ".....332.21.....",
+                "....332...21....",
+                "...332.....21...",
+                "..332.......21..",
+                ".332.........21.",
+                "332...........21",
+                "332...........21",
+                ".332.........21.",
+                "..332.......21..",
+                "...332.....21...",
+                "....332...21....",
+                ".....332.21.....",
+                "......3321......",
+                ".......33.......",
+            ],
+        ),
+    ),
+    (
+        "RunicCrook",
+        (
+            [BARK, GOLD, HOLY],
+            [
+                "...333333.......",
+                "..33222233......",
+                ".332....223.....",
+                "332......223....",
+                "32........23....",
+                "32........23....",
+                "32........23....",
+                "32........23....",
+                "32........23....",
+                "32........23....",
+                "32........23....",
+                "32........23....",
+                "32........23....",
+                "32........23....",
+                "6554......54....",
+                ".54.......54....",
+            ],
+        ),
+    ),
+    (
+        "RunicRod",
+        (
+            [BARK, GOLD, HOLY],
+            [
+                "......3333......",
+                ".....332223.....",
+                "....332..223....",
+                "...332....223...",
+                "....332..223....",
+                ".....332223.....",
+                "......3333......",
+                "........6.......",
+                "........5.......",
+                "........5.......",
+                "........5.......",
+                "........5.......",
+                "........5.......",
+                "........5.......",
+                ".......654......",
+                "........54......",
             ],
         ),
     ),

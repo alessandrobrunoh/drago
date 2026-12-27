@@ -90,7 +90,7 @@ pub(super) fn use_keys(
     settings: Res<Settings>,
     mut window: ResMut<InventoryWindow>,
     mut discarding: ResMut<Discarding>,
-    player: Single<(Has<AtChest>, Has<AtVault>, Has<AtSack>, Has<AtSack>, Has<AtCrafter>), With<LocalPlayer>>,
+    player: Single<(Has<AtChest>, Has<AtVault>, Has<AtSack>, Has<AtCrafter>), With<LocalPlayer>>,
     mut orders: MessageWriter<PlayerCommand>,
 ) {
     let is_leaving = keys.just_pressed(KeyCode::Escape);

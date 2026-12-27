@@ -3,18 +3,16 @@
 use bevy::prelude::*;
 
 use super::{
-    BagText, CallBar, CallFill, CallText, DangerBand, DeathLoss, DeathScreen, DeathTime, DragonBar,
-    DragonName, DragonReturn, FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade,
-    MountSlot, MountTime, NEWS_TIME, NOTICE_TIME, NoticeText, SpellBlock, SpellFlash, SpellIcon,
-    SpellShade, SpellSlot, SpellTime, ZoneHint, ZoneName,
+    BagText, CallBar, CallFill, CallText, DangerBand, DragonBar, DragonName, DragonReturn,
+    FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime,
+    NEWS_TIME, NOTICE_TIME, NoticeText, SpellBlock, SpellFlash, SpellIcon, SpellShade, SpellSlot,
+    SpellTime, ZoneHint, ZoneName,
 };
 use crate::{
     actors::{
         ActorKind, Position,
         dragon::{Dragon, DragonPhase, DragonState},
-        player::Respawning,
     },
-    battle::Team,
     combat::{
         cast::{self, Cooldowns, Refusal},
         damage::{Dead, Health, Shielded},
@@ -23,7 +21,7 @@ use crate::{
         shove::Shove,
         status::{Statuses, id_of},
     },
-    config::{BAG_SLOTS, COMBAT_TIME, DRAGON_RESPAWN, SACK_TIME},
+    config::{BAG_SLOTS, COMBAT_TIME, DRAGON_RESPAWN},
     dungeons::{Boss, Closing, Dungeon, Slot, Storey, Using},
     input::{Aiming, Notice},
     items::inventory::{Inventory, Place, SpellKey},
@@ -149,9 +147,10 @@ pub(super) fn update_spells(
     mut times: Query<(&SpellTime, &mut Text)>,
 ) {
     let (inventory, cooldowns, mana, statuses, shove, is_riding) = *player;
+    let rune = inventory.weapon_rune(is_riding);
     let blocked = SpellKey::ALL.map(|key| {
         let spell = inventory.spell(key, is_riding)?;
-        let refusal = cast::check(spell, cooldowns, Some(mana), statuses, shove).err()?;
+        let refusal = cast::check(spell, rune, cooldowns, Some(mana), statuses, shove).err()?;
         let status = statuses.iter().find(|status| match refusal {
             Refusal::Stunned => status.def.stun,
             Refusal::Silenced => status.def.silence,
@@ -176,7 +175,7 @@ pub(super) fn update_spells(
         }
         let color = if blocked[icon.0 as usize].is_some() {
             BLOCKED
-        } else if spell.is_some_and(|spell| !mana.affords(spell)) {
+        } else if spell.is_some_and(|spell| !mana.affords(spell.runic_def(rune))) {
             NO_MANA
         } else {
             Color::WHITE
@@ -196,8 +195,7 @@ pub(super) fn update_spells(
     let left = |key: SpellKey| {
         let spell = inventory.spell(key, is_riding);
         spell.map_or((0.0, 0.0), |spell| {
-            let seconds = cooldowns.remaining(spell);
-            (seconds, seconds / spell.def().cooldown)
+            (cooldowns.remaining(spell), cooldowns.share_left(spell))
         })
     };
     for (shade, mut node) in &mut shades {
@@ -443,27 +441,6 @@ pub(super) fn update_notice(
     }
 }
 
-pub(super) fn update_death(
-    player: Single<(Option<&Respawning>, Has<Team>), With<LocalPlayer>>,
-    mut screen: Single<&mut Visibility, With<DeathScreen>>,
-    mut text: Single<&mut Text, With<DeathTime>>,
-    mut loss: Single<&mut Text, (With<DeathLoss>, Without<DeathTime>)>,
-) {
-    let (waiting, is_in_battle) = *player;
-    screen.set_if_neq(shown(waiting.is_some()));
-    if let Some(waiting) = waiting {
-        let left = waiting.0.max(0.0).ceil();
-        set_text(&mut text, format!("Ti risvegli tra {left:.0}"));
-        let lost = if is_in_battle {
-            String::new()
-        } else {
-            let minutes = SACK_TIME / 60.0;
-            format!("Ciò che portavi resta a terra per {minutes:.0} minuti")
-        };
-        set_text(&mut loss, lost);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use bevy::ecs::system::RunSystemOnce;
@@ -478,7 +455,7 @@ mod tests {
         let inventory = Inventory::default();
         let spell = inventory.spell(SpellKey::Q, false).expect("a weapon");
         let mut waiting = Cooldowns::default();
-        waiting.start(spell);
+        waiting.start(spell, None);
         let player = world
             .spawn((LocalPlayer, inventory, Cooldowns::default()))
             .id();

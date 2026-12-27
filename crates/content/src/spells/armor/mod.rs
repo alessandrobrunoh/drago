@@ -3,6 +3,7 @@
 pub mod adrenaline;
 pub mod barrier;
 pub mod bloodthirst;
+pub mod counter_beat;
 pub mod protection_circle;
 pub mod regeneration;
 pub mod spikes;
@@ -14,7 +15,9 @@ pub mod chrysalis;
 pub mod patch_up;
 pub mod rune_lining;
 pub mod smoke_screen;
+pub mod wind_wall;
 // Armorer.
 pub mod bulwark;
 pub mod lodestone;
 pub mod plate_burst;
+pub mod shield_wall;

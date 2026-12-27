@@ -90,7 +90,7 @@ pub(super) fn update_tip(
     tip.set_if_neq(shown(spell.is_some()));
     if let Some((key, spell)) = spell {
         let key = settings.keys.label(Action::Spell(key));
-        let def = spell.def();
+        let def = spell.runic_def(inventory.weapon_rune(is_riding));
         set_text(&mut title, format!("{key}   {}", def.name));
         set_text(&mut text, def.describe());
     }

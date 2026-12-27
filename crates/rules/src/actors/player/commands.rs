@@ -6,7 +6,10 @@ use bevy::{
 };
 use bevy_replicon::prelude::*;
 
-use super::{Order, Player, PlayerCommand, Queue, on_map, orders::HERE, queue::COMMITTED};
+use super::{
+    Executing, Order, Player, PlayerCommand, Queue, on_map, orders::HERE, queue::COMMITTED,
+    services,
+};
 use crate::{
     actors::{Mover, Position},
     battle::Queued,
@@ -15,6 +18,7 @@ use crate::{
         damage::Dead,
         definition::{Dose, Walk},
         fight::InCombat,
+        knocked_out::KnockedOut,
         mana::Mana,
         shove::Shove,
         status::{Giver, Statuses},
@@ -25,15 +29,16 @@ use crate::{
     gold::{Gold, GoldReason, Ledger},
     items::{
         chest::{AtChest, Chest, DungeonChest},
-        crafting::{AtCrafter, craft},
+        crafting::{AtCrafter, craft_drawn},
         inventory::{Inventory, Signature},
+        rarity::Rarity,
         sack::{AtSack, SackContent, Taking},
         vault::AtVault,
     },
     mounts::{Calling, Riding},
     net::Controller,
     social::tell,
-    world::grid::Map,
+    world::{grid::Map, random::Rng},
 };
 
 /// Commands accepted from each person in a single step. A person cannot give
@@ -64,7 +69,12 @@ type Commanded<'w, 's> = Query<
             Option<&'static AtCrafter>,
             Option<&'static AtSack>,
         ),
-        (Has<Dead>, Option<&'static Arriving>),
+        (
+            Has<Dead>,
+            Has<KnockedOut>,
+            Option<&'static Arriving>,
+            Option<&'static Executing>,
+        ),
         Has<InCombat>,
         Has<Riding>,
         Has<Calling>,
@@ -83,6 +93,7 @@ pub(crate) fn handle_commands(
     mut dungeon_chests: Query<(&Position, &mut DungeonChest)>,
     mut sacks: Query<(&Position, &mut SackContent)>,
     mut ledger: ResMut<Ledger>,
+    mut rng: ResMut<Rng>,
 ) {
     if inbox.is_empty() {
         return;
@@ -132,7 +143,7 @@ pub(crate) fn handle_commands(
             (mana, mut statuses),
             (casting, channel, shove),
             (at_chest, is_at_vault, at_crafter, at_sack),
-            (is_dead, arriving),
+            (is_dead, is_down, arriving, executing),
             is_fighting,
             is_riding,
             is_calling,
@@ -144,11 +155,33 @@ pub(crate) fn handle_commands(
         if arriving.is_some_and(Arriving::is_loading) {
             continue;
         }
+        if let Some(executing) = executing
+            && command.message.stops_finishing()
+            // One more click on who is being finished must not start over.
+            && !matches!(command.message, PlayerCommand::Finish(it) if it == executing.target)
+        {
+            commands.entity(entity).remove::<Executing>();
+        }
         let casting = casting.filter(|_| !cancelled.contains(&entity));
         let channel = channel.filter(|_| !cancelled.contains(&entity));
-        let still = casting.is_some_and(|cast| cast.spell.def().walk() == Walk::Still)
-            || channel.is_some_and(|cast| cast.spell.def().walk() == Walk::Still);
+        let still = casting
+            .is_some_and(|cast| cast.spell.runic_def(cast.rune).walk() == Walk::Still)
+            || channel.is_some_and(|cast| cast.spell.runic_def(cast.rune).walk() == Walk::Still);
         match command.message {
+            // On the ground one can do nothing at all.
+            _ if is_down => {}
+            PlayerCommand::Finish(victim) => {
+                let is_same = executing.is_some_and(|it| it.target == victim);
+                if !is_dead && victim != entity && !is_same {
+                    queue.walk = None;
+                    queue.cast = None;
+                    if still {
+                        cancel(&mut commands, entity, channel, shove, &spells);
+                        cancelled.insert(entity);
+                    }
+                    order.set_if_neq(Order::Finish(victim));
+                }
+            }
             // Changing weapon would be another way to change spells.
             message if is_fighting && message.changes_equipment() => {}
             // Nobody reaches into the vault from far away.
@@ -181,6 +214,30 @@ pub(crate) fn handle_commands(
                 inventory.swap(from, to, Some(chest));
             }
             PlayerCommand::ChooseSpell { place, spell } => inventory.choose_spell(place, spell),
+            message if !is_dead && services::is_for_service(message, at_crafter) => {
+                let customer = services::Customer {
+                    at_crafter,
+                    position: position.0,
+                    is_fighting,
+                    is_riding,
+                };
+                let answer = services::serve(
+                    message,
+                    &customer,
+                    &map,
+                    &mut inventory,
+                    &mut gold,
+                    &mut ledger,
+                );
+                if let Err(refusal) = answer {
+                    commands.queue(move |world: &mut World| {
+                        tell(world, entity, refusal.message());
+                    });
+                }
+            }
+            message @ (PlayerCommand::SocketRune { .. } | PlayerCommand::ReplaceRune { .. }) => {
+                super::runic::handle_command(&mut inventory, message, at_crafter);
+            }
             PlayerCommand::CloseChest => {
                 commands.entity(entity).remove::<AtChest>();
             }
@@ -261,10 +318,22 @@ pub(crate) fn handle_commands(
                     continue;
                 };
                 if inventory.knows(spell, is_riding)
-                    && mana.affords(spell)
+                    && mana.affords(spell.runic_def(inventory.weapon_rune(is_riding)))
                     && cooldowns.remaining(spell) <= CAST_BUFFER
                 {
                     queue.cast = Some((spell, Aim { point, ..aim }, CAST_BUFFER));
+                }
+            }
+            PlayerCommand::ReleaseSpell { spell } => {
+                // A tap can come before the spell starts: then it never does.
+                if queue.cast.is_some_and(|(queued, ..)| queued == spell) {
+                    queue.cast = None;
+                }
+                let held = channel
+                    .filter(|channel| channel.spell == spell && spell.runic_def(channel.rune).held);
+                if let Some(held) = held {
+                    cancel_channel(&mut commands, entity, held, shove, &spells);
+                    cancelled.insert(entity);
                 }
             }
             PlayerCommand::Attack(unit) => {
@@ -333,8 +402,10 @@ pub(crate) fn handle_commands(
             PlayerCommand::Craft(item) => {
                 // The name is the one the server knows: nobody signs for others.
                 let signature = Signature::new(&player.name);
+                let rarity = Rarity::draw(rng.unit());
                 if let Some(AtCrafter(crafter)) = at_crafter
-                    && let Ok((after, left)) = craft(&inventory, *gold, item, *crafter, signature)
+                    && let Ok((after, left)) =
+                        craft_drawn(&inventory, *gold, item, *crafter, signature, rarity)
                 {
                     *inventory = after;
                     let paid = gold.0 - left.0;
@@ -357,8 +428,10 @@ pub(crate) fn handle_commands(
                     order.set_if_neq(Order::Gather(at));
                 }
             }
-            // The mounts read it on their own.
-            PlayerCommand::Mount => {}
+            // The mounts read it on their own, and so do the returns.
+            PlayerCommand::Mount | PlayerCommand::Respawn => {}
+            // Served above: here only for the dead, who were skipped already.
+            PlayerCommand::BuyRune(_) | PlayerCommand::Repair { .. } => {}
         }
     }
 }

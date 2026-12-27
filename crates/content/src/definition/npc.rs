@@ -1,10 +1,11 @@
+use super::NpcService;
 use crate::{ItemId, MarketId};
 
 /// Somebody friendly who lives in the city. For the rules it is only a place on
 /// the map: nothing can hit it, or aim at it.
 ///
 /// Each one does a single thing: crafts, sells at a fixed price, brings into the
-/// dungeons or opens a market.
+/// dungeons, opens a market or looks after runes and wear.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NpcDef {
     pub name: &'static str,
@@ -19,6 +20,8 @@ pub struct NpcDef {
     /// What it sells instead of crafting, each item with its price in Gold. It
     /// never runs out.
     pub sells: &'static [(ItemId, u32)],
+    /// What it does with runes and wear, instead of crafting.
+    pub service: Option<NpcService>,
 }
 
 impl NpcDef {
@@ -29,6 +32,7 @@ impl NpcDef {
         opens_dungeons: false,
         opens: None,
         sells: &[],
+        service: None,
     };
 
     pub(crate) const fn check(&self) {
@@ -42,6 +46,17 @@ impl NpcDef {
             self.sells.is_empty() || !(self.is_free || self.opens_dungeons || self.opens.is_some()),
             "who `sells` does nothing else"
         );
+        assert!(
+            self.service.is_none()
+                || !(self.is_free
+                    || self.opens_dungeons
+                    || self.opens.is_some()
+                    || !self.sells.is_empty()),
+            "who has a `service` does nothing else"
+        );
+        if let Some(NpcService::Repairs { fee }) = self.service {
+            assert!(fee <= 100, "a fee higher than the price");
+        }
         let mut index = 0;
         while index < self.sells.len() {
             assert!(self.sells[index].1 > 0, "something on sale for nothing");
@@ -52,7 +67,7 @@ impl NpcDef {
     /// Whether its window is the one of the crafters. Who sells uses it too, with
     /// a price in place of the recipe.
     pub const fn is_crafter(&self) -> bool {
-        !self.opens_dungeons && self.opens.is_none()
+        !self.opens_dungeons && self.opens.is_none() && self.service.is_none()
     }
 
     /// What it asks for this item, if it sells it.

@@ -6,7 +6,7 @@ use super::{LastTicket, Queued, ReturnPoint, Score, Team};
 use crate::{
     actors::{
         Mover, Position,
-        player::{Order, Queue, Respawning},
+        player::{Executing, Order, Queue, Respawning, RevivedGrace},
     },
     combat::{
         attack::AutoAttack,
@@ -14,7 +14,10 @@ use crate::{
         crowd::Assailants,
         damage::{Dead, Health, Shielded},
         fight::{Fight, InCombat},
+        knocked_out::KnockedOut,
         mana::Mana,
+        pvp_fight::PvpFight,
+        recap::{DamageLedger, DamageRecap},
         shove::Shove,
         status::Statuses,
     },
@@ -130,7 +133,7 @@ pub(crate) fn halt(world: &mut World, player: Entity) {
         .entity_mut(player)
         .remove::<(Casting, Channeling, Standing, Shove, Calling)>()
         .remove::<(AtChest, AtCrafter, AtSack, AtVault)>()
-        .remove::<(Gathering, Using, Arriving)>()
+        .remove::<(Gathering, Using, Arriving, Executing)>()
         .insert((
             Mover::default(),
             Order::None,
@@ -145,7 +148,9 @@ fn renew(world: &mut World, player: Entity, to: Vec2) {
     let mut player = world.entity_mut(player);
     player
         .remove::<(InCombat, Dead, Respawning, Shielded, Riding)>()
+        .remove::<(KnockedOut, PvpFight, RevivedGrace, DamageRecap)>()
         .insert((
+            DamageLedger::default(),
             Wounds::default(),
             Position(to),
             Fight::default(),

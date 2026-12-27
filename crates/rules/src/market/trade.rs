@@ -39,6 +39,9 @@ pub enum Refusal {
     /// Too many orders and things to collect.
     NoPlace,
     FullBag,
+    /// A request takes only items without wear and without a rune: this one can
+    /// only be put on sale.
+    NotAsNew,
 }
 
 /// What a person takes out of the bag to sell it.
@@ -83,6 +86,17 @@ impl Goods {
             }
         };
         is_there.then_some(()).ok_or(Refusal::NoItem)
+    }
+
+    /// Whether these goods can answer a request, which names only the kind.
+    /// Needs [`Self::check`] first.
+    pub fn answers_requests(self, inventory: &Inventory) -> bool {
+        match self {
+            Self::Pieces { .. } => true,
+            Self::Single { slot, .. } => inventory
+                .get(Place::Bag(slot.into()), &Chest::default())
+                .is_some_and(|item| item.is_untouched()),
+        }
     }
 
     /// Takes so many pieces out of the bag. Needs [`Self::check`] first.
@@ -378,6 +392,9 @@ impl Exchange {
         if deals.is_empty() {
             return Err(Refusal::Gone);
         }
+        if !goods.answers_requests(&who.inventory) {
+            return Err(Refusal::NotAsNew);
+        }
         let mut taker = Taker {
             id: who.id,
             goods: goods.take(&mut who.inventory, count_of(&deals)),
@@ -408,7 +425,13 @@ impl Exchange {
         check_price(price)?;
         goods.check(&who.inventory)?;
         let (kind, count) = (goods.kind(), goods.count());
-        let deals = self.find_deals(who, kind, Side::Buy, count, price, u64::MAX);
+        // What is worn or has a rune waits for who chooses it, whatever the
+        // requests offer.
+        let deals = if goods.answers_requests(&who.inventory) {
+            self.find_deals(who, kind, Side::Buy, count, price, u64::MAX)
+        } else {
+            Vec::new()
+        };
         let sold = deals.iter().map(Deal::value).sum::<u64>();
         let left = count - count_of(&deals);
         let order_fee = self.price_of_waiting(who, price, left)?;
@@ -650,7 +673,9 @@ impl Exchange {
             if left == 0 || !side.suits(order.price, limit) {
                 break;
             }
-            if order.owner == who.id {
+            // A request never takes something worn or with a rune.
+            let is_touched = order.items.first().is_some_and(|item| !item.is_untouched());
+            if order.owner == who.id || is_touched {
                 continue;
             }
             let affordable = budget / u64::from(order.price);

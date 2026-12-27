@@ -13,6 +13,7 @@ use drago_rules::{
     combat::{
         damage::{Dead, Health},
         fight::InCombat,
+        knocked_out::KnockedOut,
         spells::StatusId,
         status::Statuses,
     },
@@ -209,6 +210,7 @@ fn set_aside(commands: &mut Commands, player: Entity, time: Duration) {
             Calling,
             Gathering,
             Using,
+            Executing,
         )>();
 }
 

@@ -414,6 +414,7 @@ fn steal_faces(
                         spell: SpellId::MirrorStep,
                         aim: Aim {
                             point: at,
+                            second_point: None,
                             unit: None,
                         },
                     });

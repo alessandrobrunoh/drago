@@ -20,7 +20,7 @@ use crate::{
     gold::Gold,
     input::Notice,
     items::{
-        catalog::{ItemId, Source},
+        catalog::{ItemId, NpcService, Source},
         chest::{AtChest, Chest, DungeonChest},
         crafting::AtCrafter,
         inventory::{Held, Inventory},
@@ -51,6 +51,31 @@ pub(super) fn loudness(ear: Vec2, at: Vec2) -> f32 {
 /// Sound of a spell, with volume and speed.
 fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
     match spell {
+        // Runic weapons.
+        SpellId::RunicSlice => (Sound::Swing, 0.7, 1.05),
+        SpellId::RunicThrust => (Sound::Swing, 0.65, 1.3),
+        SpellId::RunicDance => (Sound::Whirl, 0.8, 1.2),
+        SpellId::RunicFlank => (Sound::Dash, 0.85, 1.15),
+        SpellId::RunicOverhead => (Sound::HeavyHit, 0.95, 0.85),
+        SpellId::RunicTidalPull => (Sound::Chain, 0.85, 0.75),
+        SpellId::RunicWave => (Sound::Whirl, 0.85, 0.8),
+        SpellId::RunicFury => (Sound::Rage, 0.7, 1.1),
+        SpellId::RunicArrow => (Sound::Shot, 0.7, 1.05),
+        SpellId::RunicRunningShot => (Sound::Shot, 0.75, 1.2),
+        SpellId::RunicBackflip => (Sound::Dash, 0.65, 1.35),
+        SpellId::RunicFan => (Sound::Shot, 0.9, 1.15),
+        SpellId::RunicExplosiveArrows => (Sound::Fire, 0.6, 1.3),
+        SpellId::RunicTrap => (Sound::Chain, 0.7, 1.4),
+        SpellId::RunicSkyRain => (Sound::ArrowHit, 0.9, 0.85),
+        SpellId::RunicDragonArrow => (Sound::Shot, 1.0, 0.65),
+        SpellId::RunicOrb => (Sound::LightCast, 0.7, 0.95),
+        SpellId::RunicSpark => (Sound::LightCast, 0.55, 1.5),
+        SpellId::RunicBarrier => (Sound::Shield, 0.8, 1.1),
+        SpellId::RunicCircle => (Sound::Holy, 0.7, 1.05),
+        SpellId::RunicHalo => (Sound::Holy, 0.85, 1.2),
+        SpellId::RunicLeap => (Sound::Dash, 0.85, 0.95),
+        SpellId::RunicGrip => (Sound::Chain, 0.8, 1.1),
+        SpellId::RunicCataclysm => (Sound::Explosion, 1.0, 0.75),
         // Ambush.
         SpellId::Prick => (Sound::Swing, 0.6, 1.4),
         SpellId::TwinCut => (Sound::Claw, 0.7, 1.3),
@@ -263,6 +288,9 @@ fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
         SpellId::QuakeLeap => (Sound::Dash, 0.9, 0.65),
         SpellId::Furrow => (Sound::Quake, 0.7, 1.45),
         SpellId::Planted => (Sound::Stone, 0.6, 0.75),
+        SpellId::WindWall => (Sound::Whirl, 0.85, 0.75),
+        SpellId::CounterBeat => (Sound::Shield, 0.7, 1.6),
+        SpellId::ShieldWall => (Sound::Shield, 0.95, 0.7),
     }
 }
 
@@ -340,7 +368,7 @@ pub(super) fn hear_combat(
     }
     for event in events.read() {
         let ((sound, volume, speed), gain) = match *event {
-            CombatEvent::Released { caster, spell } if on_release(spell) => {
+            CombatEvent::Released { caster, spell, .. } if on_release(spell) => {
                 (spell_sound(spell), near(caster))
             }
             CombatEvent::Step {
@@ -620,6 +648,8 @@ pub(super) fn hear_interface(
         Ok((inventory, gold, at, is_at_chest, is_at_sack)) => {
             let is_at_crafter = at.is_some_and(|at| at.0.def().is_crafter());
             let is_at_market = at.is_some_and(|at| at.0.def().opens.is_some());
+            let is_at_repairer =
+                at.is_some_and(|at| matches!(at.0.def().service, Some(NpcService::Repairs { .. })));
             // Whoever has just entered the world got nothing new.
             let is_new = inventory.is_changed() || gold.is_changed() || owned.is_none();
             let now = (Inventory::clone(&inventory), *gold);
@@ -628,8 +658,12 @@ pub(super) fn hear_interface(
                     speaker.play(Sound::Coins, 0.7);
                 }
                 let by_hand = is_at_chest || is_at_sack || is_at_market;
+                // A repair that was paid sounds like the work of a smith.
+                let is_repaired = is_at_repairer && *gold < coins;
                 if bag != *inventory
-                    && let Some(sound) = bag_sound(&bag, &inventory, is_at_crafter, by_hand)
+                    && let Some(sound) = is_repaired
+                        .then_some(Sound::Craft)
+                        .or_else(|| bag_sound(&bag, &inventory, is_at_crafter, by_hand))
                 {
                     speaker.play(sound, 0.7);
                 }

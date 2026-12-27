@@ -73,11 +73,5 @@ impl ActorDef {
             self.loot[index].check();
             index += 1;
         }
-        self.gold.check();
-        let mut index = 0;
-        while index < self.loot.len() {
-            self.loot[index].check();
-            index += 1;
-        }
     }
 }

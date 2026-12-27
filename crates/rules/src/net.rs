@@ -18,9 +18,10 @@ use std::time::Duration;
 
 use crate::{
     actors::{
-        ActorKind, Facing, Faction, Player, Position,
+        ActorKind, Allegiance, Facing, Faction, Player, Position, Stance,
         dragon::{Dragon, DragonState},
-        player::{Order, PlayerCommand, Respawning},
+        player::{Executing, Order, PlayerCommand, Respawning},
+        side_of,
         threat::Prey,
     },
     battle::{self, Battle, Lobby, Queued, Standings, Team},
@@ -28,8 +29,11 @@ use crate::{
         cast::{self, ActiveSpell, Casting, Channeling, CombatEvent, Cooldowns, Standing},
         crowd::Focused,
         damage::{Dead, Health, Shielded},
+        definition::{Side, Trigger},
         fight::{self, InCombat},
+        knocked_out::KnockedOut,
         mana::{self, Mana},
+        recap::{DamageRecap, RecapReader},
         shove::Shove,
         stats::Sheet,
         status::{self, Statuses},
@@ -63,7 +67,7 @@ use crate::{
 /// city, who lives in it and where, and the rules of `world/sources.rs` that say
 /// what each tile gives. The maps of the dungeons are content, and compared as
 /// such, but where their copies are is a rule: see `dungeons/slots.rs`.
-pub const PROTOCOL: u64 = 0x0D2A_700A;
+pub const PROTOCOL: u64 = 0x0D2A_7010;
 
 /// Chunks around a player whose content is sent to them. One more than those
 /// that are drawn, so that things exist before they enter the screen.
@@ -162,6 +166,25 @@ impl VisibilityFilter for Veil {
     }
 }
 
+/// Tiles within which an enemy notices a trap.
+pub const TRAP_SIGHT: f32 = 3.0;
+
+/// Clients that receive a trap: those of who set it and of their companions, and
+/// the enemies who came close. A trap hidden only by the drawing could be read
+/// by a changed program.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+#[component(immutable)]
+struct Buried(Vec<Entity>);
+
+impl VisibilityFilter for Buried {
+    type ClientComponent = AuthorizedClient;
+    type Scope = Entity;
+
+    fn is_visible(&self, client: Entity, _: Option<&Self::ClientComponent>) -> bool {
+        self.0.contains(&client)
+    }
+}
+
 /// State of dragon and chest, sent to everybody when it changes.
 #[derive(Message, Clone, Debug, Serialize, Deserialize)]
 struct ArenaNews {
@@ -200,6 +223,9 @@ impl Plugin for NetPlugin {
             .replicate::<Shielded>()
             .replicate::<Prey>()
             .replicate::<Respawning>()
+            .replicate::<KnockedOut>()
+            .replicate::<Executing>()
+            .replicate::<DamageRecap>()
             .replicate::<AtChest>()
             .replicate::<AtCrafter>()
             .replicate::<AtVault>()
@@ -240,6 +266,8 @@ impl Plugin for NetPlugin {
             .add_visibility_filter::<FameOwner>()
             .add_visibility_filter::<Spot>()
             .add_visibility_filter::<Veil>()
+            .add_visibility_filter::<Buried>()
+            .add_visibility_filter::<RecapReader>()
             .add_mapped_client_message::<PlayerCommand>(Channel::Ordered)
             .add_mapped_server_message::<CombatEvent>(Channel::Ordered)
             .add_server_message::<ArenaNews>(Channel::Ordered)
@@ -263,6 +291,9 @@ impl Plugin for NetPlugin {
                 PostUpdate,
                 (
                     place_things,
+                    // Every time, so a new trap never leaves uncovered.
+                    bury_traps,
+                    address_recaps,
                     veil_characters.run_if(resource_changed::<ServerTick>),
                     tell_events,
                     tell_arena,
@@ -347,6 +378,16 @@ fn place_things(
     }
 }
 
+/// The recap goes to who plays the character, who may have changed connection.
+fn address_recaps(mut commands: Commands, recaps: Query<(Entity, &Controller, &RecapReader)>) {
+    for (entity, controller, reader) in &recaps {
+        let next = RecapReader(controller.0.and_then(ClientId::entity));
+        if *reader != next {
+            commands.entity(entity).insert(next);
+        }
+    }
+}
+
 /// Tells the clients only the characters that their player can see. It runs when
 /// the state of the world is about to leave: in between nobody appears and
 /// nobody disappears, so a veil always says what the clients know.
@@ -368,6 +409,37 @@ fn veil_characters(
                 .collect(),
         );
         if veil != Some(&next) {
+            commands.entity(entity).insert(next);
+        }
+    }
+}
+
+/// Tells a trap only to the clients whose player can notice it.
+fn bury_traps(
+    mut commands: Commands,
+    traps: Query<(Entity, &ActiveSpell, Option<&Buried>)>,
+    setters: Query<Allegiance>,
+    players: Query<(&Controller, &Position, Allegiance)>,
+) {
+    for (entity, spell, buried) in &traps {
+        let def = spell.spell.runic_def(spell.rune);
+        if !matches!(def.trigger, Trigger::FirstEligible { .. }) {
+            continue;
+        }
+        let setter = setters.get(spell.caster).ok().map(Stance::from);
+        let next = Buried(
+            players
+                .iter()
+                .filter(|(_, position, stance)| {
+                    position.0.distance(spell.aim.point) <= TRAP_SIGHT
+                        || setter.is_some_and(|setter| {
+                            side_of(setter, Stance::from(*stance)) == Side::Allied
+                        })
+                })
+                .filter_map(|(controller, ..)| controller.0.and_then(ClientId::entity))
+                .collect(),
+        );
+        if buried != Some(&next) {
             commands.entity(entity).insert(next);
         }
     }
@@ -510,9 +582,18 @@ fn follow_clocks(
     time: Res<Time>,
     mut dragon: ResMut<DragonState>,
     mut respawning: Query<&mut Respawning>,
+    mut fallen: Query<&mut KnockedOut>,
+    mut finishing: Query<&mut Executing>,
 ) {
     dragon.since_death += time.delta_secs();
     for mut waiting in &mut respawning {
         waiting.0 = (waiting.0 - time.delta_secs()).max(0.0);
+    }
+    for mut knocked in &mut fallen {
+        let knocked = knocked.bypass_change_detection();
+        knocked.left = (knocked.left - time.delta_secs()).max(0.0);
+    }
+    for mut executing in &mut finishing {
+        executing.bypass_change_detection().elapsed += time.delta_secs();
     }
 }

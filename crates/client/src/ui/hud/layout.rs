@@ -3,10 +3,10 @@
 use bevy::prelude::*;
 
 use super::{
-    BagText, CallBar, CallFill, CallText, DangerBand, DeathLoss, DeathScreen, DeathTime, DragonBar,
-    DragonName, DragonReturn, FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade,
-    MountSlot, MountTime, NoticeText, SpellBlock, SpellFlash, SpellIcon, SpellShade, SpellSlot,
-    SpellTime, Subject, ZoneHint, ZoneName, recap, tips,
+    BagText, CallBar, CallFill, CallText, DangerBand, DragonBar, DragonName, DragonReturn,
+    FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime,
+    NoticeText, SpellBlock, SpellFlash, SpellIcon, SpellShade, SpellSlot, SpellTime, Subject,
+    ZoneHint, ZoneName, tips,
 };
 use crate::{
     actors::ActorKind,
@@ -94,36 +94,6 @@ pub(super) fn spawn_hud(mut commands: Commands, atlas: Res<Atlas>, online: Optio
             spawn_player(hud, &atlas);
             tips::spawn(hud, &atlas);
         });
-    commands
-        .spawn((
-            DeathScreen,
-            Node {
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                ..screen
-            },
-            BackgroundColor(Color::srgba(0.12, 0.02, 0.06, 0.6)),
-            Visibility::Hidden,
-            Pickable::IGNORE,
-            DespawnOnExit(AppState::Playing),
-        ))
-        .with_children(|screen| {
-            screen
-                .spawn((
-                    Node {
-                        padding: UiRect::axes(px(32), px(6)),
-                        max_width: percent(100),
-                        ..default()
-                    },
-                    Surface::Ribbon,
-                    BackgroundColor(INK),
-                    Pickable::IGNORE,
-                ))
-                .with_child(label(&atlas, "Sei caduto", 64.0, TEXT));
-            screen.spawn((DeathTime, label(&atlas, "", 32.0, TEXT)));
-            screen.spawn((DeathLoss, label(&atlas, "", 24.0, TEXT)));
-        });
 }
 
 fn spawn_zone(hud: &mut ChildSpawnerCommands, atlas: &Atlas, help: KeyText) {
@@ -141,7 +111,6 @@ fn spawn_zone(hud: &mut ChildSpawnerCommands, atlas: &Atlas, help: KeyText) {
         Pickable::IGNORE,
     ))
     .with_children(|side| {
-        side.spawn((recap::frame(), Node::default()));
         side.spawn((
             Node {
                 padding: UiRect::axes(px(10), px(7)),

@@ -91,7 +91,10 @@ fn two_people_are_taken_to_their_bases() {
     game.set_health(people[0], 100.0);
     let cooldowns = |game: &mut Game| {
         let mut entity = game.app.world_mut().entity_mut(people[0]);
-        entity.get_mut::<Cooldowns>().unwrap().start(SpellId::Slash);
+        entity
+            .get_mut::<Cooldowns>()
+            .unwrap()
+            .start(SpellId::Slash, None);
     };
     cooldowns(&mut game);
     assert!(at(&game, people[0]) == home(1), "not yet");
@@ -309,6 +312,7 @@ fn the_base_protects_and_stays_closed() {
             spell: SpellId::Cleave,
             aim: drago_rules::combat::cast::Aim {
                 point: at(&game, red),
+                second_point: None,
                 unit: None,
             },
         },
@@ -441,6 +445,7 @@ fn a_kill_costs_points_and_time() {
     game.seconds(f64::from(BATTLE_RESPAWN) - 1.0);
     assert!(game.has::<Respawning>(red));
     game.seconds(1.0);
+    game.ask_respawn(red);
     assert!(!game.has::<Dead>(red));
     assert_eq!(at(&game, red), Team::Red.base());
     assert_eq!(game.get::<Health>(red).fraction(), 1.0);
@@ -539,6 +544,7 @@ fn nothing_is_lost_in_a_battle() {
     let world = game.app.world_mut();
     assert_eq!(world.query::<&Sack>().iter(world).count(), 0);
     game.seconds(f64::from(BATTLE_RESPAWN) + 0.2);
+    game.ask_respawn(blue);
     assert!(!game.has::<Dead>(blue));
     assert_eq!(game.get::<Inventory>(blue), before);
 }

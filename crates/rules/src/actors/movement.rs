@@ -2,12 +2,13 @@
 
 use bevy::prelude::*;
 
-use super::{Body, Facing, Faction, Position};
+use super::{Allegiance, Body, Facing, Faction, Position, Stance, side_of};
 use crate::{
     combat::{
-        cast::{self, Casting, Channeling, Standing},
+        cast::{self, ActiveSpell, Casting, Channeling, Standing},
         control::Freedom,
         damage::Dead,
+        runic::RunicArea,
         shove::Shove,
         stats::{Sheet, Stat},
         status::Statuses,
@@ -63,6 +64,8 @@ type Walkers<'w, 's> = Query<
     'w,
     's,
     (
+        Entity,
+        &'static Body,
         &'static mut Position,
         &'static mut Facing,
         &'static mut Mover,
@@ -76,10 +79,26 @@ type Walkers<'w, 's> = Query<
     Without<Dead>,
 >;
 
-pub(super) fn walk(time: Res<Time>, mut walkers: Walkers) {
+pub(super) fn walk(
+    time: Res<Time>,
+    mut walkers: Walkers,
+    walls: Query<(&RunicArea, &ActiveSpell)>,
+    stances: Query<Allegiance>,
+) {
     let seconds = time.delta_secs();
-    for (mut position, mut facing, mut mover, sheet, statuses, casting, channel, stand, shove) in
-        &mut walkers
+    for (
+        entity,
+        body,
+        mut position,
+        mut facing,
+        mut mover,
+        sheet,
+        statuses,
+        casting,
+        channel,
+        stand,
+        shove,
+    ) in &mut walkers
     {
         let pace = cast::pace(casting, channel, stand);
         if !mover.is_moving() || !Freedom::of(statuses, shove).walk || pace <= 0.0 {
@@ -98,8 +117,12 @@ pub(super) fn walk(time: Res<Time>, mut walkers: Walkers) {
                 facing.0 = direction;
             }
             let haste = haste(direction);
+            let next = position.0 + direction * distance.min(left * haste);
+            if is_denied(&walls, &stances, entity, position.0, next, body.0) {
+                break;
+            }
             if distance > left * haste {
-                position.0 += direction * left * haste;
+                position.0 = next;
                 break;
             }
             position.0 = target;
@@ -107,6 +130,45 @@ pub(super) fn walk(time: Res<Time>, mut walkers: Walkers) {
             mover.path.pop();
         }
     }
+}
+
+/// Where a straight move that nobody walks ends, when a wall is on the way.
+pub(crate) fn stopped_by_walls(
+    walls: &Query<(&RunicArea, &ActiveSpell)>,
+    stances: &Query<Allegiance>,
+    walker: Entity,
+    from: Vec2,
+    to: Vec2,
+    radius: f32,
+) -> Vec2 {
+    if !is_denied(walls, stances, walker, from, to, radius) {
+        return to;
+    }
+    let steps = (from.distance(to) / 0.1).ceil().max(1.0) as usize;
+    (1..=steps)
+        .map(|step| from.lerp(to, step as f32 / steps as f32))
+        .take_while(|&at| !is_denied(walls, stances, walker, from, at, radius))
+        .last()
+        .unwrap_or(from)
+}
+
+/// Whether a wall stops this step. Who is already inside one can walk out.
+fn is_denied(
+    walls: &Query<(&RunicArea, &ActiveSpell)>,
+    stances: &Query<Allegiance>,
+    walker: Entity,
+    from: Vec2,
+    to: Vec2,
+    radius: f32,
+) -> bool {
+    walls.iter().any(|(wall, spell)| {
+        let (Ok(owner), Ok(other)) = (stances.get(spell.caster), stances.get(walker)) else {
+            return false;
+        };
+        let side = side_of(Stance::from(owner), Stance::from(other));
+        wall.blocks_passage(side, from, to, radius)
+            && !wall.blocks_passage(side, from, from, radius)
+    })
 }
 
 /// Pushes overlapping enemies apart, so that a group does not look like one.

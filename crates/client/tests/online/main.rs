@@ -83,7 +83,7 @@ fn two_people_see_each_other() {
     net.until("Bruno sees the bow", |net| {
         let seen = net.people[bruno].player(1).unwrap();
         let bruno = &net.people[bruno];
-        let has_bow = |worn: &Worn| worn.0.iter().any(|(item, _)| *item == ItemId::Bow);
+        let has_bow = |worn: &Worn| worn.0.iter().any(|piece| piece.id == ItemId::Bow);
         bruno.get::<Held>(seen) == Some(&Held(Some(ItemId::Bow)))
             && bruno.get::<Worn>(seen).is_some_and(has_bow)
     });
@@ -99,6 +99,7 @@ fn two_people_see_each_other() {
     // Everybody sees what a spell costs. Then the mana comes back.
     let aim = Aim {
         point: goal,
+        second_point: None,
         unit: None,
     };
     let spell = SpellId::WarCry;
@@ -285,6 +286,7 @@ fn two_people_fight_the_same_dragon() {
             spell: SpellId::PiercingArrow,
             aim: Aim {
                 point: ARENA.center,
+                second_point: None,
                 unit: Some(dragon),
             },
         });
@@ -356,6 +358,7 @@ fn two_people_fight_each_other() {
         spell: SpellId::PiercingArrow,
         aim: Aim {
             point: START + Vec2::X * 5.0,
+            second_point: None,
             unit: Some(target),
         },
     });
@@ -411,6 +414,7 @@ fn the_game_works_with_fifty_milliseconds_of_delay() {
         spell: SpellId::Slash,
         aim: Aim {
             point: START,
+            second_point: None,
             unit: None,
         },
     });
@@ -618,6 +622,7 @@ fn a_spell_that_hits_nobody_does_not_hold_back() {
         spell: SpellId::Slash,
         aim: Aim {
             point: START + Vec2::X,
+            second_point: None,
             unit: None,
         },
     });

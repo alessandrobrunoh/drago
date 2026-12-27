@@ -17,6 +17,7 @@ use crate::{
         damage::{Dead, Shielded},
         definition::{Side, SpellDef, Targeting},
         fight::InCombat,
+        knocked_out::KnockedOut,
         mana::Mana,
         shove::Shove,
         spells::SpellId,
@@ -37,11 +38,12 @@ use crate::{
         Closeness, DrawSet, Drawn,
         atlas::Frame,
         dungeons::{Unseen, picture},
-        frames, snapped,
+        frames, skull_area, snapped,
         sprites::{OwnAnimal, half_width, height},
     },
     selection::{Selection, Tracked},
     settings::{CastMode, Settings},
+    social::Party,
     state::AppState,
     ui::{
         chat::is_not_writing, item_card::needed_tool, lobby::is_waiting, party::Person,
@@ -86,6 +88,11 @@ pub const FULL_VAULT: Notice = Notice("Il Deposito è pieno");
 /// Spell waiting for the click, or for the key to be let go.
 #[derive(Resource, Default, Debug)]
 pub struct Aiming(pub Option<SpellId>);
+
+/// First point of a spell aimed with two, when already chosen. It counts only
+/// while that spell is being aimed.
+#[derive(Resource, Default, Debug)]
+pub struct Anchor(pub Option<Vec2>);
 
 /// What a tree or a rock has for who clicks it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,6 +149,10 @@ pub struct Pointer {
     /// The animal that the player left nearby.
     pub is_on_animal: bool,
     pub harvest: Option<Harvest>,
+    /// Somebody fallen under the mouse, who can be finished.
+    pub finishable: Option<Entity>,
+    /// The mouse is over their skull: only there a click finishes them.
+    pub is_on_skull: bool,
 }
 
 impl Pointer {
@@ -150,12 +161,12 @@ impl Pointer {
     ///
     /// Who is right under the mouse comes first, then the selected character if
     /// the spell is for its side, then whatever the mouse is near.
-    pub fn aim(&self, spell: SpellId) -> Result<Aim, Notice> {
-        let def = spell.def();
+    pub fn aim(&self, def: &SpellDef) -> Result<Aim, Notice> {
         let ground = self.ground.unwrap_or_default();
         let Targeting::Unit(side) = def.targeting else {
             return Ok(Aim {
                 point: self.chosen_point(def).unwrap_or(ground),
+                second_point: None,
                 unit: None,
             });
         };
@@ -173,6 +184,7 @@ impl Pointer {
         }
         Ok(Aim {
             point: ground,
+            second_point: None,
             unit,
         })
     }
@@ -180,8 +192,10 @@ impl Pointer {
     /// Where the selected character is, for a spell aimed at a point or in a
     /// direction that can reach it.
     fn chosen_point(&self, def: &SpellDef) -> Option<Vec2> {
-        // Who dashes or jumps away must be able to choose where.
-        if def.targeting == Targeting::Caster || def.motion.is_some() {
+        // Who dashes or jumps away must be able to choose where, and so who
+        // draws with two points.
+        if matches!(def.targeting, Targeting::Caster | Targeting::TwoPoints) || def.motion.is_some()
+        {
             return None;
         }
         let side = if def.affects(Side::Hostile) {
@@ -206,6 +220,11 @@ impl Pointer {
             .map(|chosen| chosen.at)
     }
 
+    /// Where the person whose name is under the mouse stands.
+    pub fn named_point(&self) -> Option<Vec2> {
+        self.named.map(|named| named.at)
+    }
+
     /// The mouse is on a name in the window of the party: it counts as the mouse
     /// on that person.
     fn point_at_name(&mut self, targets: &Targets, name: &str) {
@@ -223,15 +242,33 @@ impl Pointer {
 }
 
 /// Where a spell cast on oneself goes, if it can.
-fn aim_at_oneself(spell: SpellId, me: Entity, at: Vec2) -> Result<Aim, Notice> {
-    let unit = match spell.def().targeting {
-        Targeting::Caster | Targeting::Ground => None,
+fn aim_at_oneself(def: &SpellDef, me: Entity, at: Vec2) -> Result<Aim, Notice> {
+    let unit = match def.targeting {
+        Targeting::Caster | Targeting::Ground | Targeting::TwoPoints => None,
         Targeting::Unit(Side::Allied) => Some(me),
         Targeting::Unit(Side::Hostile) | Targeting::Direction => {
             return Err(Notice("Questa spell non si può usare su di te"));
         }
     };
-    Ok(Aim { point: at, unit })
+    Ok(Aim {
+        point: at,
+        second_point: None,
+        unit,
+    })
+}
+
+/// The area of a spell drawn with two points starts from the first one, when it
+/// is already chosen, and looks towards where it would go now.
+fn anchored(def: &SpellDef, aim: Result<Aim, Notice>, anchor: Option<Vec2>) -> Result<Aim, Notice> {
+    let first = anchor.filter(|_| def.targeting == Targeting::TwoPoints);
+    aim.map(|aim| match first {
+        Some(first) => Aim {
+            point: first,
+            second_point: Some(aim.point),
+            ..aim
+        },
+        None => aim,
+    })
 }
 
 /// Short text that tells the player why nothing happened.
@@ -247,6 +284,7 @@ pub struct InputPlugin;
 impl Plugin for InputPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Aiming>()
+            .init_resource::<Anchor>()
             .init_resource::<Pointer>()
             .add_message::<Notice>()
             .add_message::<Clicked>()
@@ -331,6 +369,14 @@ struct Targets<'w, 's> {
     player: Query<'w, 's, Allegiance, With<LocalPlayer>>,
     places: Query<'w, 's, &'static Position>,
     people: Query<'w, 's, (Entity, &'static Player, Has<Dead>), Without<Unseen>>,
+    fallen: Query<
+        'w,
+        's,
+        (Entity, &'static Drawn, Option<&'static Party>),
+        (With<KnockedOut>, Without<LocalPlayer>, Without<Unseen>),
+    >,
+    finisher:
+        Query<'w, 's, Option<&'static Party>, (With<LocalPlayer>, Without<Dead>, Without<Team>)>,
 }
 
 impl Targets<'_, '_> {
@@ -400,6 +446,30 @@ impl Targets<'_, '_> {
                     .then(|| (entity, mouse.distance(mouse.clamp(body.min, body.max))))
             })
             .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
+    /// The fallen person under the mouse who can be finished, and whether the
+    /// mouse is on their skull. The people of one's own party cannot.
+    fn fallen(&self, mouse: Vec2) -> Option<(Entity, bool)> {
+        let own = self.finisher.single().ok()?;
+        self.fallen
+            .iter()
+            .filter(|(.., party)| own.is_none() || *party != own)
+            .filter_map(|(entity, drawn, _)| {
+                let feet = snapped(&self.map, drawn.0);
+                let half = half_width(ActorKind::Player, false);
+                let body = Rect::from_corners(
+                    feet - Vec2::new(half, 3.0),
+                    feet + Vec2::new(half, height(ActorKind::Player, false)),
+                );
+                let skull = skull_area(&self.map, drawn.0);
+                let is_on_skull = skull.contains(mouse);
+                (is_on_skull || body.inflate(TOLERANCE).contains(mouse))
+                    .then(|| (entity, is_on_skull, skull.center().distance(mouse)))
+            })
+            // A skull under the mouse comes before the body of somebody else.
+            .min_by(|a, b| b.1.cmp(&a.1).then(a.2.total_cmp(&b.2)))
+            .map(|(entity, is_on_skull, _)| (entity, is_on_skull))
     }
 
     /// The nearest to the mouse: after a fight there can be many together.
@@ -585,6 +655,10 @@ fn read_pointer(
     // Who stands before the animal is clicked first.
     pointer.is_on_animal = pointer.character.is_none() && targets.animal.is_under(mouse);
     pointer.harvest = targets.harvest(mouse);
+    if let Some((person, is_on_skull)) = targets.fallen(mouse) {
+        pointer.finishable = Some(person);
+        pointer.is_on_skull = is_on_skull;
+    }
 }
 
 type SpellOwner<'w, 's> = Single<
@@ -613,7 +687,7 @@ fn use_spells(
     targets: Targets,
     world_map: Res<WorldMap>,
     (mut selection, mut tracked): (ResMut<Selection>, ResMut<Tracked>),
-    mut aiming: ResMut<Aiming>,
+    (mut aiming, mut anchor): (ResMut<Aiming>, ResMut<Anchor>),
     mut commands: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
 ) {
@@ -662,6 +736,7 @@ fn use_spells(
         }
     }
     let is_for_me = keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]);
+    let rune = inventory.weapon_rune(is_riding);
     for key in SpellKey::ALL {
         let code = settings.keys.of(Action::Spell(key));
         let spell = inventory.spell(key, is_riding);
@@ -674,18 +749,26 @@ fn use_spells(
                 }));
                 continue;
             };
-            let on_me = is_for_me.then(|| aim_at_oneself(spell, me, my_place.0));
+            let def = spell.runic_def(rune);
+            let on_me = is_for_me.then(|| aim_at_oneself(def, me, my_place.0));
             if let Some(Err(notice)) = on_me {
                 notices.write(notice);
                 continue;
             }
+            let targeting = def.targeting;
+            let two_points = targeting == Targeting::TwoPoints;
+            // Aimed with two points, casting at once takes a second press.
+            // What lasts while the key is down starts as it goes down.
             let starts_now = on_me.is_some()
+                || def.held
+                || targeting == Targeting::Caster
                 || settings.cast_mode == CastMode::Click
-                || spell.def().targeting == Targeting::Caster;
-            let mut ready = cast::check(spell, cooldowns, Some(mana), statuses, shove);
+                    && (!two_points || aiming.0 == Some(spell) && anchor.0.is_some());
+            let mut ready = cast::check(spell, rune, cooldowns, Some(mana), statuses, shove);
             if ready == Err(Refusal::Cooldown) && cooldowns.remaining(spell) <= CAST_BUFFER {
                 // Ignore only the cooldown, not the mana check that follows it.
-                ready = cast::check(spell, &Cooldowns::default(), Some(mana), statuses, shove);
+                let ready_keys = Cooldowns::default();
+                ready = cast::check(spell, rune, &ready_keys, Some(mana), statuses, shove);
             }
             if is_shielded && is_in_battle {
                 notices.write(Notice("Esci dalla base per lanciare le spell"));
@@ -693,10 +776,14 @@ fn use_spells(
                 notices.write(Notice(reason.text()));
             } else if starts_now {
                 aiming.0 = None;
-                let aim = on_me.unwrap_or_else(|| pointer.aim(spell));
+                let aim = on_me.unwrap_or_else(|| anchored(def, pointer.aim(def), anchor.0));
                 cast(spell, aim, &mut commands, &mut notices);
             } else {
                 aiming.0 = Some(spell);
+                // With confirmation the first point is the first click.
+                anchor.0 = pointer
+                    .ground
+                    .filter(|_| two_points && settings.cast_mode != CastMode::Confirm);
             }
         }
         // Both can happen in the same frame, when the key is only tapped.
@@ -706,7 +793,15 @@ fn use_spells(
             && aiming.0 == Some(spell)
         {
             aiming.0 = None;
-            cast(spell, pointer.aim(spell), &mut commands, &mut notices);
+            let def = spell.runic_def(rune);
+            let aim = anchored(def, pointer.aim(def), anchor.0);
+            cast(spell, aim, &mut commands, &mut notices);
+        }
+        if keys.just_released(code)
+            && let Some(spell) = spell
+            && spell.def().held
+        {
+            commands.write(PlayerCommand::ReleaseSpell { spell });
         }
     }
     // The equipment, or the saddle, can change while a spell is being aimed.
@@ -876,16 +971,25 @@ fn use_mouse(
     map: Res<Map>,
     pointer: Res<Pointer>,
     (chest, fixtures): (Res<Chest>, Query<(&Fixture, Option<&DungeonChest>)>),
-    player: Single<(&Inventory, Has<Dead>, Has<AtChest>, Has<InCombat>), With<LocalPlayer>>,
+    player: Single<
+        (
+            &Inventory,
+            Has<Dead>,
+            Has<AtChest>,
+            Has<InCombat>,
+            Has<Riding>,
+        ),
+        With<LocalPlayer>,
+    >,
     owner: Option<MountOwner>,
-    mut aiming: ResMut<Aiming>,
+    (mut aiming, mut anchor): (ResMut<Aiming>, ResMut<Anchor>),
     (mut selection, mut tracked): (ResMut<Selection>, ResMut<Tracked>),
     mut held: Local<Held>,
     mut commands: MessageWriter<PlayerCommand>,
     mut notices: MessageWriter<Notice>,
     mut clicks: MessageWriter<Clicked>,
 ) {
-    let (inventory, is_dead, is_at_chest, is_fighting) = *player;
+    let (inventory, is_dead, is_at_chest, is_fighting, is_riding) = *player;
     if is_dead || !buttons.pressed(MouseButton::Right) {
         held.is_walking = false;
     }
@@ -910,7 +1014,12 @@ fn use_mouse(
             return;
         }
         if left {
-            let aim = pointer.aim(spell);
+            let def = spell.runic_def(inventory.weapon_rune(is_riding));
+            if def.targeting == Targeting::TwoPoints && anchor.0.is_none() {
+                anchor.0 = Some(ground);
+                return;
+            }
+            let aim = anchored(def, pointer.aim(def), anchor.0);
             if aim.is_ok() {
                 aiming.0 = None;
             }
@@ -918,8 +1027,11 @@ fn use_mouse(
             return;
         }
     } else if left || right {
-        // Whoever fights over a sack must be able to strike.
-        if let Some(sack) = pointer.sack.filter(|_| pointer.enemy.is_none()) {
+        // The skull is small and only shows over who lies there: it comes first.
+        if let Some(person) = pointer.finishable.filter(|_| pointer.is_on_skull) {
+            held.is_walking = false;
+            commands.write(PlayerCommand::Finish(person));
+        } else if let Some(sack) = pointer.sack.filter(|_| pointer.enemy.is_none()) {
             commands.write(PlayerCommand::OpenSack(sack));
         } else if pointer.is_on_chest {
             if chest.is_unlocked || is_at_chest {

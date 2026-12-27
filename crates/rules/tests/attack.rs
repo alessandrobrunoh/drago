@@ -200,6 +200,7 @@ fn a_spell_pauses_the_attack_without_forgetting_the_enemy() {
         spell: SpellId::Thrust,
         aim: Aim {
             point: at,
+            second_point: None,
             unit: Some(foe),
         },
     });

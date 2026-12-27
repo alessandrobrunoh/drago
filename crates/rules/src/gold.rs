@@ -47,16 +47,25 @@ pub enum GoldReason {
     OrderFees,
     /// Paid to the stableman, or to anybody else who sells at a fixed price.
     Shops,
+    /// Paid for a rune.
+    Runes,
+    /// Paid to change the rune of a weapon.
+    RuneChanges,
+    /// Paid to repair an item, fee included.
+    Repairs,
 }
 
 impl GoldReason {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 9] = [
         Self::Start,
         Self::Enemies,
         Self::Expired,
         Self::SaleFees,
         Self::OrderFees,
         Self::Shops,
+        Self::Runes,
+        Self::RuneChanges,
+        Self::Repairs,
     ];
 
     /// Name used in the database. It must never change.
@@ -68,6 +77,9 @@ impl GoldReason {
             Self::SaleFees => "sale_fees",
             Self::OrderFees => "order_fees",
             Self::Shops => "shops",
+            Self::Runes => "runes",
+            Self::RuneChanges => "rune_changes",
+            Self::Repairs => "repairs",
         }
     }
 

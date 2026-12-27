@@ -132,30 +132,6 @@ fn open_sack(net: &mut Network, person: usize) {
     });
 }
 
-/// Puts a sack on the ground of the server.
-fn leave_sack(net: &mut Network, position: Vec2, gold: u64, items: Vec<Item>) {
-    let fallen = Fallen {
-        name: "Luca".to_owned(),
-        position,
-        gold,
-        items,
-    };
-    net.server.world_mut().spawn(fallen.into_bundle(100.0));
-}
-
-/// The person walks to the only sack in sight and looks inside.
-fn open_sack(net: &mut Network, person: usize) {
-    net.until("the sack is on the screen", |net| {
-        net.people[person].only::<Sack>().is_some()
-    });
-    let sack = net.people[person].only::<Sack>().unwrap();
-    net.people[person].order(PlayerCommand::OpenSack(sack));
-    net.until("the sack is open", |net| {
-        let me = net.people[person].me().unwrap();
-        net.people[person].get::<AtSack>(me).is_some()
-    });
-}
-
 #[test]
 fn everything_is_found_again_after_a_restart() {
     let database = Database::new();
@@ -279,52 +255,6 @@ fn fame_is_private_and_its_elixir_goes_on_after_a_restart() {
     let (status, after) = after.lasting().next().expect("it goes on");
     assert_eq!(status, StatusId::Renowned);
     assert!(before - after < 20.0 && after <= before && after < 3600.0);
-}
-
-#[test]
-fn a_sack_is_still_there_after_a_restart() {
-    let database = Database::new();
-    let mut net = serve(&database);
-    let anna = enter(&mut net, Entrance::Register, "Anna");
-    let spot = START + Vec2::new(4.0, 0.0);
-    let items = vec![
-        Item::new(ItemId::PlateHelmet),
-        Item::stack(ItemId::LightWood, 12),
-    ];
-    leave_sack(&mut net, spot, 40, items);
-    open_sack(&mut net, anna);
-    // Half of it is taken before the end.
-    net.people[anna].order(PlayerCommand::Take(Taking::Gold));
-    net.people[anna].order(PlayerCommand::Take(Taking::Item(1)));
-    net.until("the wood is in the bag", |net| {
-        own(net, anna).2.count(ItemId::LightWood) == 12
-    });
-    close(net);
-
-    let mut net = serve(&database);
-    let sack = only::<Sack>(&mut net.server).expect("only one sack");
-    let content = net.server.world().get::<SackContent>(sack).unwrap();
-    let inside: Vec<ItemId> = content.items().map(|item| item.id).collect();
-    assert_eq!((content.gold(), inside), (0, vec![ItemId::PlateHelmet]));
-    assert!(content.left() < 100.0 && content.left() > 60.0);
-
-    let anna = enter(&mut net, Entrance::Login, "Anna");
-    assert_eq!(own(&mut net, anna).2.count(ItemId::LightWood), 12);
-    let me = net.people[anna].me().unwrap();
-    let gold = *net.people[anna].get::<Gold>(me).unwrap();
-    assert_eq!(gold, Gold(START_GOLD + 40));
-    open_sack(&mut net, anna);
-    net.people[anna].order(PlayerCommand::Take(Taking::All));
-    net.until("the sack is gone", |net| {
-        only::<Sack>(&mut net.server).is_none()
-    });
-    close(net);
-
-    // Empty, it does not come back.
-    let mut net = serve(&database);
-    assert!(only::<Sack>(&mut net.server).is_none());
-    let anna = enter(&mut net, Entrance::Login, "Anna");
-    assert_eq!(own(&mut net, anna).2.count(ItemId::PlateHelmet), 1);
 }
 
 #[test]

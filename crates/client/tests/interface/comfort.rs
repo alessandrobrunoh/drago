@@ -3,6 +3,7 @@
 use drago_client::{
     actors::player::PlayerCommand,
     combat::{cast::Casting, damage::Dead},
+    config::KO_TIME,
     dungeons::{Slot as DungeonSlot, Stragglers, masquerade::Guise},
     keys::{Action, Keys},
     selection::Tracked,
@@ -289,7 +290,7 @@ fn the_bar_explains_its_spells_and_lets_clicks_through() {
 }
 
 #[test]
-fn who_falls_reads_why_even_after_waking_up() {
+fn who_falls_reads_why_until_they_get_up() {
     let mut game = start_playing();
     let me = game.player();
     let masked = game.dummy(ActorKind::MaskedBlade, START + Vec2::X * 2.0);
@@ -297,19 +298,21 @@ fn who_falls_reads_why_even_after_waking_up() {
     game.steps(3);
     game.hit(masked, SpellId::Slash, &[me], 50.0);
     game.steps(2);
-    assert!(!game.shows("Ti ha sconfitto"));
+    assert!(!game.shows("Sei a terra"));
     game.hit(masked, SpellId::Slash, &[me], 100_000.0);
     game.steps(5);
-    assert!(game.shows("Ti ha sconfitto"));
-    assert!(game.shows("Luna_92: Fendente"));
+    // A monster only knocks out.
+    assert!(game.shows("Sei a terra") && game.shows("Non perdi niente"));
+    assert!(game.shows("Luna_92") && game.shows("Fendente"));
     assert!(!game.shows(ActorKind::MaskedBlade.def().name));
 
-    game.seconds(5.0);
-    assert!(!game.has::<Dead>(me));
-    assert!(game.shows("Ti ha sconfitto"));
-    game.click_text("X");
+    game.click_text("Riduci");
     game.steps(2);
-    assert!(!game.shows("Ti ha sconfitto"));
+    assert!(game.shows("Sei a terra") && !game.shows("Non perdi niente"));
+
+    game.seconds(f64::from(KO_TIME));
+    assert!(!game.has::<Dead>(me));
+    assert!(!game.shows("Sei a terra"));
 }
 
 #[test]

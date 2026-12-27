@@ -31,7 +31,9 @@ use crate::{
     state::AppState,
 };
 use animate::{animate, glide_shoves, read_events};
-use attached::{add_details, place_shadows, show_weapon, update_auras, update_bars, update_stars};
+use attached::{
+    add_details, place_shadows, show_rune, show_weapon, update_auras, update_bars, update_stars,
+};
 use clips::VIEW;
 use dress::dress_characters;
 use items::{dress_sacks, spawn_chest, update_chest};
@@ -74,6 +76,9 @@ pub struct Blow(pub IVec2);
 struct Shadow;
 #[derive(Component)]
 struct WeaponSprite;
+/// The sigil of the rune, on the weapon in hand.
+#[derive(Component)]
+struct RuneSigil;
 /// Whose health a bar shows.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 enum Bar {
@@ -111,6 +116,7 @@ impl Plugin for SpritesPlugin {
                         animate_animals,
                         place_shadows,
                         show_weapon,
+                        show_rune,
                         update_bars,
                         update_stars,
                         update_auras,

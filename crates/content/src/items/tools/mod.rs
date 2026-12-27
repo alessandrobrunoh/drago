@@ -3,5 +3,11 @@
 //! ore: it is the rarest, and nobody should need it for the first pickaxe.
 
 pub mod axe;
+pub mod axe_2;
+pub mod axe_3;
 pub mod mallet;
+pub mod mallet_2;
+pub mod mallet_3;
 pub mod pickaxe;
+pub mod pickaxe_2;
+pub mod pickaxe_3;

@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use super::{damage::Dead, fight::InCombat, spells::SpellId, stats::Sheet};
+use super::{damage::Dead, definition::SpellDef, fight::InCombat, stats::Sheet};
 use crate::{actors::ActorKind, config::PEACE_MANA};
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -22,8 +22,8 @@ impl Mana {
         (self.current / self.max.max(1.0)).clamp(0.0, 1.0)
     }
 
-    pub fn affords(&self, spell: SpellId) -> bool {
-        self.current >= spell.def().mana
+    pub fn affords(&self, spell: &SpellDef) -> bool {
+        self.current >= spell.mana
     }
 
     pub fn restore(&mut self, amount: f32) {
@@ -36,8 +36,8 @@ impl Mana {
         self.current = self.current.min(max);
     }
 
-    pub(super) fn pay(&mut self, spell: SpellId) {
-        self.current = (self.current - spell.def().mana).max(0.0);
+    pub(super) fn pay(&mut self, spell: &SpellDef) {
+        self.current = (self.current - spell.mana).max(0.0);
     }
 }
 

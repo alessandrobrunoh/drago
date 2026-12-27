@@ -4,7 +4,7 @@ use crate::{
     Point,
     paint::Canvas,
     palette::{
-        BONE, Color, FIRE, GOLD, GRANITE, INK, LENS, MARBLE, MEMBRANE, PLANKS, Ramp, ROCK, TEAL,
+        BONE, Color, FIRE, GOLD, GRANITE, INK, LENS, MARBLE, MEMBRANE, PLANKS, ROCK, Ramp, TEAL,
         VELVET, VIOLET, WALNUT,
     },
 };
@@ -217,7 +217,8 @@ fn climb(c: &mut Canvas, style: &Style, is_open: bool, frame: usize) {
             let sag = (i as f32 / 20.0 * TAU / 2.0).sin() * 5.0;
             let at = (-26 + i, -15 + i / 2 + sag as i32);
             c.rect(at, 1, 3, style.trim[usize::from(i % 4 < 2) + 1]);
-        }    }
+        }
+    }
 }
 
 /// Broken ground, with the floor below in the dark.
@@ -268,7 +269,11 @@ fn hole(c: &mut Canvas, style: &Style, is_open: bool, frame: usize) {
             ((-6, -15), (4, 15)),
         ] {
             for (down, tone) in [(2, 0), (1, 1), (0, 1), (-1, 2)] {
-                c.line((from.0, from.1 + down), (to.0, to.1 + down), style.trim[tone]);
+                c.line(
+                    (from.0, from.1 + down),
+                    (to.0, to.1 + down),
+                    style.trim[tone],
+                );
             }
         }
     }

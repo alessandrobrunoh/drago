@@ -11,7 +11,7 @@ use bevy::{camera::visibility::NoFrustumCulling, prelude::*, sprite_render::Alph
 use super::{DrawSet, Drawn};
 use crate::{
     actors::{
-        ActorKind, Allegiance,
+        ActorKind, Allegiance, Facing,
         dragon::{DragonPhase, DragonState},
         player::Order,
         side_of,
@@ -20,12 +20,14 @@ use crate::{
     combat::{
         cast::{ActiveSpell, Casting, Channeling, CombatEvent, LockedAim},
         damage::Dead,
-        definition::{Look, Shape, Side},
+        definition::{Look, Shape, Side, Trigger},
         shapes::Area,
     },
     config::{DRAGON_RESPAWN, DRAGON_WARNING, MOUNT_RANGE},
-    input::{Aiming, Pointer},
-    mounts::Near,
+    input::{Aiming, Anchor, Pointer},
+    items::inventory::Inventory,
+    mounts::{Near, Riding},
+    net::TRAP_SIGHT,
     online::LocalPlayer,
     selection::Selection,
     state::AppState,
@@ -90,7 +92,7 @@ impl Bar {
         Self::new(
             casting.progress(),
             LinearRgba::new(1.0, 0.62, 0.12, 1.0),
-            casting.spell.def().interruptible,
+            casting.spell.runic_def(casting.rune).interruptible,
         )
     }
 
@@ -98,7 +100,7 @@ impl Bar {
         Self::new(
             channel.left(),
             LinearRgba::new(0.1, 0.85, 0.95, 1.0),
-            channel.spell.def().interruptible,
+            channel.spell.runic_def(channel.rune).interruptible,
         )
     }
 
@@ -166,10 +168,12 @@ fn collect_flashes(
     }
     flashes.0.retain(|(_, _, left)| *left > 0.0);
     for event in events.read() {
-        if let CombatEvent::Step { spell, area, .. } = event
+        if let CombatEvent::Step {
+            spell, rune, area, ..
+        } = event
             && !matches!(area.shape, Shape::Unit | Shape::Contact)
         {
-            let color = look_color(spell.def().look);
+            let color = look_color(spell.runic_def(*rune).look);
             flashes.0.push((*area, color, FLASH));
         }
     }
@@ -180,8 +184,19 @@ type Casters<'w, 's> = Query<'w, 's, (Entity, &'static Casting, &'static Drawn),
 fn draw_signals(
     (map, dragon, battle): (Res<Map>, Res<DragonState>, Res<Battle>),
     flashes: Res<Flashes>,
-    (aiming, pointer, selection): (Res<Aiming>, Res<Pointer>, Res<Selection>),
-    player: Single<(Allegiance, &Drawn, Option<&Order>, Option<&Near>), With<LocalPlayer>>,
+    (aiming, anchor, pointer, selection): (Res<Aiming>, Res<Anchor>, Res<Pointer>, Res<Selection>),
+    player: Single<
+        (
+            Allegiance,
+            &Drawn,
+            Option<&Order>,
+            Option<&Near>,
+            Option<&Facing>,
+            &Inventory,
+            Has<Riding>,
+        ),
+        With<LocalPlayer>,
+    >,
     casters: Casters,
     channels: Query<(&Channeling, &Drawn), Without<Dead>>,
     spells: Query<&ActiveSpell>,
@@ -191,7 +206,7 @@ fn draw_signals(
     layers: Query<(&SignalMesh, &Mesh2d)>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
-    let (me, my_place, order, near) = *player;
+    let (me, my_place, order, near, facing, inventory, is_riding) = *player;
     let is_friend = |caster: Entity| {
         stances
             .get(caster)
@@ -252,7 +267,14 @@ fn draw_signals(
     }
     for (caster, casting, drawn) in &casters {
         bars.bar(drawn.0, Bar::cast(casting));
-        let def = casting.spell.def();
+        let def = casting.spell.runic_def(casting.rune);
+        // Enemies are not warned of where a trap is about to be hidden.
+        if matches!(def.trigger, Trigger::FirstEligible { .. })
+            && !is_friend(caster)
+            && my_place.0.distance(casting.aim.point) > TRAP_SIGHT
+        {
+            continue;
+        }
         let coming = Coming {
             def,
             aim: &casting.aim,
@@ -260,6 +282,7 @@ fn draw_signals(
             unit: unit_at(&casting.aim),
             next_step: 0,
             elapsed: casting.elapsed - def.cast_time,
+            arrival: None,
         };
         coming.add(&mut signals, is_friend(caster), true);
     }
@@ -268,12 +291,13 @@ fn draw_signals(
             continue;
         };
         let coming = Coming {
-            def: active.spell.def(),
+            def: active.spell.runic_def(active.rune),
             aim: &active.aim,
             caster: caster.0,
             unit: unit_at(&active.aim),
             next_step: active.next_step,
             elapsed: active.elapsed,
+            arrival: None,
         };
         coming.add(&mut signals, is_friend(active.caster), false);
     }
@@ -288,13 +312,15 @@ fn draw_signals(
         });
     }
     if let (Some(spell), Some(ground)) = (aiming.0, pointer.ground) {
-        let aim = pointer.aim(spell).ok();
+        let def = spell.runic_def(inventory.weapon_rune(is_riding));
+        let aim = pointer.aim(def).ok();
         let point = aim.map_or(ground, |aim| aim.point);
         let unit = aim
             .and_then(|aim| aim.unit)
             .and_then(|unit| characters.get(unit).ok())
             .map(|drawn| drawn.0);
-        add_preview(&mut signals, spell.def(), my_place.0, point, unit);
+        let jumper = facing.map(|facing| (&*map, facing.0));
+        add_preview(&mut signals, def, my_place.0, point, unit, anchor.0, jumper);
     }
 
     let mut rows = Rows::new(&map);

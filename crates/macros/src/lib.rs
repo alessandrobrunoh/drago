@@ -43,22 +43,37 @@ const STATS: &[&str] = &[
     "speed",
     "attack_speed",
     "threat",
+    "penetration",
 ];
 
 /// Fields that hold a list.
-const LISTS: &[&str] = &["steps", "on_apply", "tick", "immune_to", "rows", "aliases"];
+const LISTS: &[&str] = &[
+    "steps",
+    "on_apply",
+    "tick",
+    "aura_tick",
+    "immune_to",
+    "even_while",
+    "rows",
+    "aliases",
+];
 
 /// Fields that can be missing, and are written without `Some`.
 const OPTIONS: &[&str] = &[
     "school",
     "walk",
     "motion",
+    "escalation",
+    "recast",
+    "toggle",
+    "trail",
     "note",
     "attack",
     "slot",
     "tier",
     "needs_tool",
     "arrow_burst",
+    "service",
 ];
 
 /// Fields that hold a source of materials. Its names stay out of the prelude:
@@ -83,6 +98,30 @@ pub fn item(fields: TokenStream, body: TokenStream) -> TokenStream {
         base: "PLAIN",
         required: &["name", "slot", "spells"],
         has_stats: true,
+    };
+    entry(&family, fields, body)
+}
+
+/// A player-facing group for related items: see `CategoryDef`.
+#[proc_macro_attribute]
+pub fn category(fields: TokenStream, body: TokenStream) -> TokenStream {
+    let family = Family {
+        def: "CategoryDef",
+        base: "PLAIN",
+        required: &["name"],
+        has_stats: false,
+    };
+    entry(&family, fields, body)
+}
+
+/// A socketable rune and its loose item: see `RuneDef`.
+#[proc_macro_attribute]
+pub fn rune(fields: TokenStream, body: TokenStream) -> TokenStream {
+    let family = Family {
+        def: "RuneDef",
+        base: "PLAIN",
+        required: &["name", "item"],
+        has_stats: false,
     };
     entry(&family, fields, body)
 }
@@ -373,6 +412,12 @@ fn value(field: &MetaNameValue, fields: &Fields) -> Result<Tokens> {
     }
     if field.path.is_ident("gives") {
         return Ok(quote!(Some(crate::StatusId::#value)));
+    }
+    if field.path.is_ident("category") {
+        return Ok(quote!(Some(crate::CategoryId::#value)));
+    }
+    if field.path.is_ident("item") {
+        return Ok(quote!(crate::ItemId::#value));
     }
     if field.path.is_ident("recipe") {
         return recipe(value);

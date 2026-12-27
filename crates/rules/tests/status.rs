@@ -106,7 +106,8 @@ fn what_persists_stays_after_a_purge_and_a_death() {
     game.set_health(who, 0.0);
     game.steps(3);
     assert!(game.has::<Dead>(who));
-    game.seconds(3.2);
+    game.respawn(who);
+    game.steps(2);
     assert!(!game.has::<Dead>(who));
     assert!(game.has_status(who, renowned) && !game.has_status(who, hasted));
     let statuses = game.get::<Statuses>(who);

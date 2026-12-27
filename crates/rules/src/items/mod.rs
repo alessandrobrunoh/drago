@@ -3,18 +3,28 @@
 use bevy::prelude::*;
 
 pub mod chest;
+mod condition;
 pub mod crafting;
 pub mod drops;
+pub mod durability;
 pub mod inventory;
+pub mod rarity;
+pub mod repair;
+pub mod repair_quote;
+pub mod rune_purchase;
+pub mod rune_replacement;
 pub mod sack;
+pub mod service_refusal;
 pub mod vault;
+pub mod wear;
+pub mod worn_piece;
 
 /// Every item, who crafts them and where they are sold, written in
 /// `drago-content`.
 pub mod catalog {
     pub use drago_content::{
-        ItemId, MarketId, NpcId,
-        definition::{ItemDef, MOST_GROUPS, MarketDef, MountDef, NpcDef, Slot, Source},
+        ItemId, MarketId, NpcId, Rune,
+        definition::{ItemDef, MOST_GROUPS, MarketDef, MountDef, NpcDef, NpcService, Slot, Source},
     };
 }
 
@@ -42,6 +52,8 @@ impl Plugin for ItemsPlugin {
                     )
                         .chain()
                         .in_set(GameSet::Loot),
+                    // After the blows of this step.
+                    wear::wear_items.in_set(GameSet::Aftermath),
                 ),
             );
     }

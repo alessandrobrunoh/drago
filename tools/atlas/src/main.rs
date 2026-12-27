@@ -435,6 +435,20 @@ fn main() -> Result<(), Box<dyn Error>> {
         println!("{name}: {}x{}", image.width(), image.height());
         sizes.push(image.dimensions());
     }
+    let mut runes = RgbaImage::new(58, 20);
+    for (index, x) in [1, 20, 39].into_iter().enumerate() {
+        let mut canvas = Canvas::new((18, 18), (0, 0));
+        icons::rune(&mut canvas, index);
+        imageops::replace(&mut runes, &canvas.image, x, 1);
+    }
+    let file = std::io::BufWriter::new(fs::File::create(output.join("runes.png"))?);
+    PngEncoder::new_with_quality(file, CompressionType::Default, FilterType::NoFilter)
+        .write_image(
+            &runes,
+            runes.width(),
+            runes.height(),
+            image::ExtendedColorType::Rgba8,
+        )?;
     table += &lookups();
     writeln!(
         table,

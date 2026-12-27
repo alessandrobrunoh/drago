@@ -24,7 +24,8 @@ pub struct Missile {
     pub struck: Vec<Entity>,
 }
 
-struct Impact {
+pub(super) struct Impact {
+    pub(super) projectile: Entity,
     distance: f32,
     who: Entity,
     at: Vec2,
@@ -35,7 +36,7 @@ impl Impact {
     fn area(&self, step: &Step) -> Area {
         Area {
             shape: step.shape,
-            origin: self.at + Vec2::from(step.offset),
+            origin: self.at + Vec2::from(step.offset) + self.direction * step.aim_offset,
             direction: self.direction,
         }
     }
@@ -60,7 +61,7 @@ pub fn front(def: &SpellDef, elapsed: f32) -> Option<f32> {
 
 /// Where a projectile is, some seconds after it left.
 pub fn position_at(active: &ActiveSpell, elapsed: f32) -> Vec2 {
-    let def = active.spell.def();
+    let def = active.spell.runic_def(active.rune);
     let speed = flight(def).map_or(0.0, |(speed, _)| speed);
     active.aim.origin + active.aim.direction * (speed * elapsed).min(def.range)
 }
@@ -70,19 +71,25 @@ pub fn position_at(active: &ActiveSpell, elapsed: f32) -> Vec2 {
 pub(super) fn launch(
     commands: &mut Commands,
     spell: SpellId,
+    rune: Option<drago_content::Rune>,
+    recast: u8,
     cast: u32,
     caster: Entity,
     aim: &LockedAim,
 ) {
-    for direction in directions(spell.def(), aim.direction) {
+    let def = spell.runic_def(rune);
+    for direction in directions(def, aim.direction) {
         commands.spawn((
             ActiveSpell {
                 spell,
+                rune,
+                recast,
                 cast,
                 caster,
                 aim: LockedAim { direction, ..*aim },
                 elapsed: 0.0,
                 next_step: 0,
+                trail: None,
             },
             Missile::default(),
             Replicated,
@@ -101,7 +108,7 @@ pub(super) fn fly(
     flying.sort_by_key(|(_, active, _)| active.cast);
     for group in flying.chunk_by_mut(|a, b| a.1.cast == b.1.cast) {
         let first = *group[0].1;
-        let def = first.spell.def();
+        let def = first.spell.runic_def(first.rune);
         let Delivery::Projectile {
             speed,
             width,
@@ -149,12 +156,27 @@ pub(super) fn fly(
                         }
                         Some((who, field.position(who)?, field.radius(who)?))
                     });
-            let hits = sweep(from, to, width, pierces, candidates);
-            if (!pierces && !hits.is_empty()) || active.elapsed * speed >= def.range {
+            let mut hits = sweep(from, to, width, pierces, candidates);
+            // A raised shield takes the blow, and nobody behind it is reached.
+            let wall = hits.iter().position(|(_, who, _)| {
+                def.affects(Side::Hostile)
+                    && field.side(own, *who) == Some(Side::Hostile)
+                    && field.statuses(*who).is_some_and(|statuses| {
+                        statuses.iter().any(|status| status.def.stops_projectiles)
+                    })
+            });
+            if let Some(wall) = wall {
+                hits.truncate(wall + 1);
+            }
+            if wall.is_some()
+                || (!pierces && !hits.is_empty())
+                || active.elapsed * speed >= def.range
+            {
                 field.commands().entity(*entity).despawn();
             }
             for (distance, who, at) in hits {
                 impacts.push(Impact {
+                    projectile: *entity,
                     distance,
                     who,
                     at,
@@ -163,6 +185,7 @@ pub(super) fn fly(
             }
         }
         impacts.sort_by(|a, b| a.distance.total_cmp(&b.distance));
+        super::runic::cap_impacts(first.spell, &mut impacts);
         impacts.retain(|hit| {
             if group[0].2.struck.contains(&hit.who) {
                 return false;
@@ -183,6 +206,8 @@ pub(super) fn fly(
 pub(super) fn spread(
     commands: &mut Commands,
     spell: SpellId,
+    rune: Option<drago_content::Rune>,
+    recast: u8,
     cast: u32,
     caster: Entity,
     aim: &LockedAim,
@@ -190,11 +215,14 @@ pub(super) fn spread(
     commands.spawn((
         ActiveSpell {
             spell,
+            rune,
+            recast,
             cast,
             caster,
             aim: *aim,
             elapsed: 0.0,
             next_step: 0,
+            trail: None,
         },
         Missile::default(),
         Replicated,
@@ -212,7 +240,7 @@ pub(super) fn surge(
 ) {
     for (entity, mut active, mut missile) in &mut waves {
         let active = active.bypass_change_detection();
-        let def = active.spell.def();
+        let def = active.spell.runic_def(active.rune);
         if front(def, 0.0).is_none() {
             continue;
         }
@@ -248,6 +276,7 @@ pub(super) fn surge(
                 continue;
             }
             impacts.push(Impact {
+                projectile: entity,
                 distance: origin.distance(at),
                 who,
                 at,
@@ -288,14 +317,16 @@ fn strike(field: &mut Field, active: &ActiveSpell, impacts: &[Impact]) {
     let ActiveSpell {
         caster,
         spell,
+        rune,
+        recast,
         cast,
         ..
     } = *active;
     let Some(own) = field.stance(caster) else {
         return;
     };
-    for step in spell.def().steps {
-        let Some(strike) = field.spell_strike(caster, spell, cast) else {
+    for step in spell.runic_def(rune).steps {
+        let Some(strike) = field.spell_strike(caster, spell, rune, recast, cast) else {
             return;
         };
         let mut touched = Vec::new();
@@ -309,11 +340,21 @@ fn strike(field: &mut Field, active: &ActiveSpell, impacts: &[Impact]) {
             field.tell(CombatEvent::Step {
                 caster,
                 spell,
+                rune,
                 area,
                 from: strike.from,
                 at: area.origin,
             });
         }
+        touched = super::runic::cap_targets(
+            spell,
+            step.shape,
+            impacts[0].area(step).origin,
+            strike.from,
+            touched,
+            |who| field.position(who),
+            |who| field.health(who),
+        );
         let reached = field.hit(&strike, &impacts[0].area(step), &touched, step.effects);
         action::hit(field, &strike, spell, &reached);
     }

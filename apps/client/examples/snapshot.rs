@@ -1238,7 +1238,11 @@ fn cast(world: &mut World, spell: SpellId, toward: Vec2) {
     world.write_message(CastRequest {
         caster,
         spell,
-        aim: Aim { point, unit: None },
+        aim: Aim {
+            point,
+            second_point: None,
+            unit: None,
+        },
     });
 }
 
@@ -1270,11 +1274,15 @@ fn dragon_casts(world: &mut World, spell: SpellId) {
     let mut cooldowns = world.get_mut::<Cooldowns>(caster).unwrap();
     cooldowns.clear();
     for other in ENRAGED_SPELLS.iter().filter(|other| **other != spell) {
-        cooldowns.start(*other);
+        cooldowns.start(*other, None);
     }
     world.write_message(CastRequest {
         caster,
         spell,
-        aim: Aim { point, unit: None },
+        aim: Aim {
+            point,
+            second_point: None,
+            unit: None,
+        },
     });
 }

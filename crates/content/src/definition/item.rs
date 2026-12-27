@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{AttackDef, Stats};
-use crate::{ItemId, SpellId, StatusId};
+use crate::{CategoryId, ItemId, SpellId, StatusId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(u8)]
@@ -127,6 +127,8 @@ pub type SpellGroups = &'static [&'static [SpellId]];
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ItemDef {
     pub name: &'static str,
+    /// Optional category for a family of related weapons.
+    pub category: Option<CategoryId>,
     /// Where it is worn. Materials are not.
     pub slot: Option<Slot>,
     /// From 1 to 3. The three tiers of an item are three items. Animals have
@@ -163,6 +165,7 @@ impl ItemDef {
     /// Without bonuses. Name, slot and spells are always written.
     pub(crate) const PLAIN: Self = Self {
         name: "",
+        category: None,
         slot: None,
         tier: None,
         like: None,
@@ -274,7 +277,7 @@ impl ItemDef {
             while other < index {
                 let is_same = match (ingredient.need, self.recipe[other].need) {
                     (Need::Raw(a), Need::Raw(b)) => a as u8 == b as u8,
-                    (Need::Exact(a), Need::Exact(b)) => a as u8 == b as u8,
+                    (Need::Exact(a), Need::Exact(b)) => a as u16 == b as u16,
                     _ => false,
                 };
                 assert!(!is_same, "the same ingredient twice");

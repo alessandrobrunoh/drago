@@ -88,55 +88,7 @@ impl Past {
     }
 }
 
-impl Chat {
-    fn hear(&mut self, line: ChatLine, now: f32) {
-        self.lines.push_back((line, now));
-        if self.lines.len() > KEPT {
-            self.lines.pop_front();
-        }
-    }
-}
-
-/// What this person wrote since the game started, from the oldest.
-#[derive(Debug, Default)]
-struct Past {
-    lines: VecDeque<String>,
-    /// How many lines back the one on the screen is.
-    back: usize,
-}
-
-impl Past {
-    fn add(&mut self, text: &str) {
-        self.back = 0;
-        if text.trim().is_empty() || self.lines.back().is_some_and(|last| last == text) {
-            return;
-        }
-        self.lines.push_back(text.to_owned());
-        if self.lines.len() > REMEMBERED {
-            self.lines.pop_front();
-        }
-    }
-
-    /// The line before the one on the screen. The oldest one stays there.
-    fn older(&mut self) -> Option<String> {
-        self.back = (self.back + 1).min(self.lines.len());
-        self.current()
-    }
-
-    /// The line after; an empty one after the last.
-    fn newer(&mut self) -> String {
-        self.back = self.back.saturating_sub(1);
-        self.current().unwrap_or_default()
-    }
-
-    fn current(&self) -> Option<String> {
-        let index = self.lines.len().checked_sub(self.back)?;
-        self.lines.get(index).cloned()
-    }
-}
-
 /// Condition of whatever else reads the keyboard. The market has fields to write
-/// in too. The market has fields to write
 /// in too.
 pub fn is_not_writing(chat: Res<Chat>, market: Res<MarketWindow>) -> bool {
     !chat.is_open && !market.is_writing()
@@ -170,7 +122,6 @@ fn forget(mut chat: ResMut<Chat>) {
 }
 
 pub(super) fn write(
-    time: Res<Time>,
     time: Res<Time>,
     mut keys: MessageReader<KeyboardInput>,
     held: Res<ButtonInput<KeyCode>>,

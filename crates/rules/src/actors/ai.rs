@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 
-use super::{Body, Player, Position};
+use super::{Body, Player, Position, player::RevivedGrace};
 use crate::{
     combat::{
         cast::{self, Aim, Cooldowns, is_walled},
@@ -45,7 +45,13 @@ pub type LivingPlayers<'w, 's> = Query<
     'w,
     's,
     (Entity, &'static Position, &'static Body, &'static Health),
-    (With<Player>, Without<Dead>, Without<Shielded>),
+    // Who just got up is left alone for a moment.
+    (
+        With<Player>,
+        Without<Dead>,
+        Without<Shielded>,
+        Without<RevivedGrace>,
+    ),
 >;
 
 pub fn see_players(players: &LivingPlayers) -> Vec<Seen> {
@@ -81,6 +87,8 @@ pub fn choose_spell(
     spells.iter().find_map(|&spell| {
         cast::check(
             spell,
+            // Enemies carry no runes.
+            None,
             ready.cooldowns,
             Some(ready.mana),
             ready.statuses,
@@ -99,6 +107,7 @@ fn aim(spell: SpellId, from: Vec2, foe: Seen, allies: &[Seen]) -> Option<Aim> {
     let gap = from.distance(foe.position) - foe.radius;
     let at_foe = Aim {
         point: foe.position,
+        second_point: None,
         unit: matches!(def.targeting, Targeting::Unit(_)).then_some(foe.entity),
     };
     let heals = def
@@ -114,11 +123,20 @@ fn aim(spell: SpellId, from: Vec2, foe: Seen, allies: &[Seen]) -> Option<Aim> {
     match def.targeting {
         Targeting::Unit(Side::Allied) => ally(def.range).map(|ally| Aim {
             point: ally.position,
+            second_point: None,
             unit: Some(ally.entity),
         }),
         Targeting::Ground if !def.affects(Side::Hostile) => ally(def.range).map(|ally| Aim {
             point: ally.position,
+            second_point: None,
             unit: None,
+        }),
+        // From the foe, onwards, away from who casts.
+        Targeting::TwoPoints => (gap <= def.range).then(|| Aim {
+            second_point: Some(
+                foe.position + (foe.position - from).normalize_or(Vec2::X) * def.reach(),
+            ),
+            ..at_foe
         }),
         Targeting::Unit(Side::Hostile) | Targeting::Ground => (gap <= def.range).then_some(at_foe),
         Targeting::Direction => (gap <= def.reach() * SAFE_REACH).then_some(at_foe),

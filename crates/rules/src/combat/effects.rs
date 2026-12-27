@@ -11,6 +11,7 @@ use super::{
     definition::{ArrowBurst, AttackDef, Control, Dose, Effect, EffectKind, School, Shape, Side},
     fight::Blow,
     mana::Mana,
+    recap::Tally,
     shapes::Area,
     shove::{LONGEST_SHOVE, Shove},
     spells::{SpellId, StatusId},
@@ -19,6 +20,7 @@ use super::{
 };
 use crate::{
     actors::{Allegiance, Body, Facing, Faction, Position, Stance, side_of},
+    items::{catalog::Slot, inventory::source_of},
     mounts::Riding,
     world::grid::Map,
 };
@@ -43,6 +45,10 @@ pub struct Strike {
     pub cause: Cause,
     /// Number of the cast: see [`Giver::cast`].
     pub cast: u32,
+    /// Recast turn for effects that trigger on a particular repeat.
+    pub recast: u8,
+    /// Rune selected when the spell was released.
+    rune: Option<drago_content::Rune>,
     /// Position of the author.
     pub from: Vec2,
     /// Missing when the author is no longer there.
@@ -55,7 +61,11 @@ pub struct Strike {
     school: School,
     damage: f32,
     healing: f32,
+    /// Flat health restored to the attacker after a successful auto attack.
+    pub attack_heal: f32,
     lifesteal: f32,
+    /// Share of the defence of who is hit that does not count.
+    penetration: f32,
     burst: Option<ArrowBurst>,
     /// How much a blow that takes many people hurts more.
     escalation: f32,
@@ -103,6 +113,7 @@ pub struct Field<'w, 's> {
     commands: Commands<'w, 's>,
     events: MessageWriter<'w, CombatEvent>,
     blows: MessageWriter<'w, Blow>,
+    tallies: MessageWriter<'w, Tally>,
     map: Res<'w, Map>,
 }
 
@@ -135,6 +146,21 @@ impl Field<'_, '_> {
     pub fn stat(&self, who: Entity, stat: Stat) -> Option<f32> {
         let character = self.characters.get(who).ok()?;
         Some(stat.now(character.sheet, character.statuses))
+    }
+
+    /// Spends a fixed amount of mana, for effects that drain while active.
+    pub(super) fn spend_mana(&mut self, who: Entity, amount: f32) -> bool {
+        let Ok(mut character) = self.characters.get_mut(who) else {
+            return false;
+        };
+        let Some(mana) = character.mana.as_mut() else {
+            return false;
+        };
+        if mana.current < amount {
+            return false;
+        }
+        mana.current -= amount;
+        true
     }
 
     pub fn side(&self, from: Stance, who: Entity) -> Option<Side> {
@@ -181,9 +207,20 @@ impl Field<'_, '_> {
     }
 
     /// How a character strikes right now with a spell. `None` for the dead.
-    pub fn spell_strike(&self, author: Entity, spell: SpellId, cast: u32) -> Option<Strike> {
-        let def = spell.def();
-        self.strike(author, Cause::Spell(spell), def.school, def.is_arrow, cast)
+    pub fn spell_strike(
+        &self,
+        author: Entity,
+        spell: SpellId,
+        rune: Option<drago_content::Rune>,
+        recast: u8,
+        cast: u32,
+    ) -> Option<Strike> {
+        let def = spell.runic_def(rune);
+        let mut strike =
+            self.strike(author, Cause::Spell(spell), def.school, def.is_arrow, cast)?;
+        strike.rune = rune;
+        strike.recast = recast;
+        Some(strike)
     }
 
     /// How a character strikes right now with its weapon. `None` for the dead.
@@ -204,18 +241,43 @@ impl Field<'_, '_> {
         let own = Stance::from(character.stance);
         let (sheet, statuses) = (character.sheet, character.statuses);
         let is_from_city = self.map.is_safe(character.position.0);
+        let is_attack = matches!(cause, Cause::Attack);
+        let is_primary =
+            matches!(cause, Cause::Spell(spell) if super::runic::is_primary_spell(spell));
+        let damage = Stat::Damage.now(sheet, statuses)
+            * if is_attack {
+                1.0 + statuses.attack_dealt()
+            } else if is_primary {
+                1.0 + statuses.primary_dealt()
+            } else {
+                1.0
+            };
+        let healing = Stat::Healing.now(sheet, statuses)
+            * if is_primary {
+                1.0 + statuses.primary_heal()
+            } else {
+                1.0
+            };
         Some(Strike {
             author,
             cause,
             cast,
+            recast: 0,
+            rune: None,
             from: character.position.0,
             own: Some(own),
             is_harmless: is_from_city || (character.is_shielded && own.is_in_battle()),
             is_from_city,
             school: school.unwrap_or(School::Physical),
-            damage: Stat::Damage.now(sheet, statuses),
-            healing: Stat::Healing.now(sheet, statuses),
+            damage,
+            healing,
+            attack_heal: if is_attack {
+                statuses.attack_heal()
+            } else {
+                0.0
+            },
             lifesteal: statuses.lifesteal(),
+            penetration: sheet.0.penetration,
             burst: statuses.arrow_burst().filter(|_| is_arrow),
             escalation: 1.0,
         })
@@ -281,30 +343,82 @@ impl Field<'_, '_> {
             .map(|(who, _)| *who)
             .collect();
         let people = foes.iter().filter(|who| self.is_player(**who)).count();
-        let strike = Strike {
-            escalation: escalation_multiplier(people),
-            ..strike.clone()
+        let escalation = escalation_multiplier(people);
+        let runic_escalation = match strike.cause {
+            Cause::Spell(spell) => spell.runic_def(strike.rune).escalation,
+            _ => None,
         };
-        for (who, side) in &reached {
+        for (order, (who, side)) in reached.iter().enumerate() {
+            let target_strike = Strike {
+                escalation: super::runic::escalation_multiplier(
+                    runic_escalation,
+                    order,
+                    reached.len(),
+                )
+                .unwrap_or(escalation),
+                ..strike.clone()
+            };
             let mut toll = Toll::default();
             if *side == Side::Hostile
-                && let Cause::Spell(spell) = strike.cause
+                && let Cause::Spell(spell) = target_strike.cause
             {
-                toll.threat = spell.def().threat;
+                self.meet(&target_strike, *who);
+                toll.threat = spell.runic_def(target_strike.rune).threat;
             }
             for effect in effects {
-                if effect.side == *side && !effect.on_caster {
-                    let part = self.apply(&strike, *who, effect.kind, Some(area));
+                if effect.side == *side
+                    && !effect.on_caster
+                    && let EffectKind::ConditionalDamage { status, amount } = effect.kind
+                    && self
+                        .statuses(*who)
+                        .is_some_and(|statuses| statuses.level_of(status.def()) > 0)
+                {
+                    let part =
+                        self.apply(&target_strike, *who, EffectKind::Damage(amount), Some(area));
                     toll.lost += part.lost;
                     toll.restored += part.restored;
                 }
             }
-            self.blow(&strike, *who, *side, toll);
+            for effect in effects {
+                if effect.side == *side
+                    && !effect.on_caster
+                    && !matches!(effect.kind, EffectKind::ConditionalDamage { .. })
+                {
+                    let part = self.apply(&target_strike, *who, effect.kind, Some(area));
+                    toll.lost += part.lost;
+                    toll.restored += part.restored;
+                }
+            }
+            self.blow(&target_strike, *who, *side, toll);
+        }
+        let caster_strike = Strike {
+            escalation,
+            ..strike.clone()
+        };
+        for effect in effects.iter().filter(|effect| effect.on_caster) {
+            match effect.kind {
+                EffectKind::HealCaster(amount) => {
+                    self.apply(
+                        &caster_strike,
+                        caster_strike.author,
+                        EffectKind::Heal(amount),
+                        None,
+                    );
+                }
+                EffectKind::ShieldPerTarget { amount, duration } if !foes.is_empty() => {
+                    let dose = Dose::new(StatusId::Warded.def())
+                        .lasting(duration)
+                        .shielding(amount * foes.len() as f32);
+                    self.give(&caster_strike, caster_strike.author, dose);
+                }
+                _ if !foes.is_empty() => {
+                    self.apply(&caster_strike, caster_strike.author, effect.kind, None);
+                }
+                _ => {}
+            }
         }
         if !foes.is_empty() {
-            for effect in effects.iter().filter(|effect| effect.on_caster) {
-                self.apply(&strike, strike.author, effect.kind, None);
-            }
+            let strike = caster_strike;
             self.burst(&strike, &foes, effects);
         }
         reached.into_iter().map(|(who, _)| who).collect()
@@ -318,8 +432,43 @@ impl Field<'_, '_> {
         if !self.reaches(strike, who, side) {
             return;
         }
+        if side == Side::Hostile && matches!(strike.cause, Cause::Spell(_)) {
+            self.meet(strike, who);
+        }
         let toll = self.apply(strike, who, effect, None);
         self.blow(strike, who, side, toll);
+    }
+
+    /// An enemy cast arrives on a character, who may be waiting to parry it.
+    fn meet(&mut self, strike: &Strike, who: Entity) {
+        // What does not come from a cast cannot be told apart from the next.
+        if strike.cast == 0 {
+            return;
+        }
+        let Ok(mut target) = self.characters.get_mut(who) else {
+            return;
+        };
+        let parried = target
+            .statuses
+            .bypass_change_detection()
+            .meet(strike.author, strike.cast);
+        if !parried {
+            return;
+        }
+        target.statuses.set_changed();
+        let tailwind = Dose::new(StatusId::Tailwind.def()).lasting(2.0);
+        let own = Giver {
+            author: who,
+            cast: 0,
+            damage: 1.0,
+            healing: 1.0,
+        };
+        if target.statuses.apply(tailwind, own) == Given::Added {
+            self.events.write(CombatEvent::StatusApplied {
+                target: who,
+                status: tailwind.def,
+            });
+        }
     }
 
     /// Arrows that burst on each enemy they hit. Whoever is near several of them
@@ -335,7 +484,7 @@ impl Field<'_, '_> {
                 _ => None,
             })
             .sum();
-        if damage <= 0.0 {
+        if damage <= 0.0 && burst.damage <= 0.0 && burst.healing <= 0.0 && burst.status.is_none() {
             return;
         }
         let mut victims = Vec::new();
@@ -344,12 +493,21 @@ impl Field<'_, '_> {
             .filter_map(|who| self.position(*who))
             .collect::<Vec<_>>()
         {
-            for victim in self.around(own, at, burst.radius, Side::Hostile) {
-                if !self.is_shielded(victim)
-                    && self.health(victim).is_some_and(|health| health > 0.0)
-                    && !victims.contains(&victim)
+            for side in [Side::Hostile, Side::Allied] {
+                if (side == Side::Hostile
+                    && damage <= 0.0
+                    && burst.damage <= 0.0
+                    && burst.status.is_none())
+                    || (side == Side::Allied && burst.healing <= 0.0)
                 {
-                    victims.push(victim);
+                    continue;
+                }
+                for victim in self.around(own, at, burst.radius, side) {
+                    if self.health(victim).is_some_and(|health| health > 0.0)
+                        && !victims.contains(&(victim, side))
+                    {
+                        victims.push((victim, side));
+                    }
                 }
             }
             self.events.write(CombatEvent::Burst {
@@ -358,14 +516,47 @@ impl Field<'_, '_> {
                 radius: burst.radius,
             });
         }
-        let people = victims.iter().filter(|who| self.is_player(**who)).count();
+        // Only the arrows that are spells have a cap: auto attacks burst on all.
+        let victims = match strike.cause {
+            Cause::Spell(spell) => super::runic::cap_targets(
+                spell,
+                Shape::Circle {
+                    radius: burst.radius,
+                },
+                self.position(foes[0]).unwrap_or(strike.from),
+                strike.from,
+                victims,
+                |who| self.position(who),
+                |who| self.health(who),
+            ),
+            _ => victims,
+        };
+        let people = victims
+            .iter()
+            .filter(|(who, side)| *side == Side::Hostile && self.is_player(*who))
+            .count();
         let strike = Strike {
             burst: None,
             escalation: escalation_multiplier(people),
             ..strike.clone()
         };
-        for victim in victims {
-            self.affect(&strike, victim, EffectKind::Damage(damage * burst.share));
+        for (victim, side) in victims {
+            if side == Side::Hostile {
+                let arrow = if burst.boosted {
+                    damage * (1.0 + burst.bonus)
+                } else {
+                    damage
+                };
+                let burst_damage = arrow * burst.share + burst.damage;
+                if burst_damage > 0.0 {
+                    self.affect(&strike, victim, EffectKind::Damage(burst_damage));
+                }
+                if let Some(status) = burst.status {
+                    self.affect(&strike, victim, EffectKind::Apply(status));
+                }
+            } else if burst.healing > 0.0 {
+                self.affect(&strike, victim, EffectKind::Heal(burst.healing));
+            }
         }
     }
 
@@ -381,7 +572,9 @@ impl Field<'_, '_> {
         let strike = Strike {
             author: tick.author,
             cause: Cause::Status(id),
-            cast: 0,
+            cast: tick.cast,
+            recast: 0,
+            rune: None,
             from: Vec2::ZERO,
             own: self.stance(tick.author),
             // A base does not stop what its people did before entering it.
@@ -392,7 +585,12 @@ impl Field<'_, '_> {
             // The levels already have the strength of their author.
             damage: 1.0,
             healing: 1.0,
+            attack_heal: 0.0,
             lifesteal: 0.0,
+            penetration: self
+                .characters
+                .get(tick.author)
+                .map_or(0.0, |author| author.sheet.0.penetration),
             burst: None,
             escalation: 1.0,
         };
@@ -411,6 +609,63 @@ impl Field<'_, '_> {
                 ..Toll::default()
             };
             self.blow(&strike, who, Side::Allied, toll);
+        }
+    }
+
+    pub(super) fn aura_tick(
+        &mut self,
+        bearer: Entity,
+        tick: &Tick,
+        already_hit: &mut bevy::platform::collections::HashSet<Entity>,
+    ) {
+        let Some(own) = self.stance(tick.author) else {
+            return;
+        };
+        let Some(center) = self.position(bearer) else {
+            return;
+        };
+        let Some(id) = id_of(tick.def) else {
+            return;
+        };
+        let area = Area {
+            shape: Shape::Circle {
+                radius: tick.def.aura_radius,
+            },
+            origin: center,
+            direction: Vec2::X,
+        };
+        let touched = self.touched(own, &area, None);
+        for (target, side) in touched {
+            if target == bearer
+                || already_hit.contains(&target)
+                || !tick
+                    .def
+                    .aura_tick
+                    .iter()
+                    .any(|effect| effect.side == side && !effect.on_caster)
+            {
+                continue;
+            }
+            already_hit.insert(target);
+            let Some(mut strike) = self.strike(
+                tick.author,
+                Cause::Status(id),
+                tick.def.school,
+                false,
+                tick.cast,
+            ) else {
+                continue;
+            };
+            strike.damage = tick.damage_multiplier;
+            strike.healing = tick.healing_multiplier;
+            for effect in tick
+                .def
+                .aura_tick
+                .iter()
+                .filter(|effect| effect.side == side && !effect.on_caster)
+            {
+                self.affect(&strike, target, effect.kind);
+            }
         }
     }
 
@@ -462,6 +717,34 @@ impl Field<'_, '_> {
             }
             EffectKind::Push(tiles) => self.push(strike, who, tiles),
             EffectKind::Pull(tiles) => self.pull(strike, who, tiles),
+            EffectKind::PullToPoint(distance) => {
+                if let Some(area) = area {
+                    self.pull_to_point(strike, who, area, distance);
+                }
+            }
+            EffectKind::PullToCenter(tiles) => {
+                if let Some(area) = area {
+                    self.pull_to_center(who, area, tiles);
+                }
+            }
+            EffectKind::ConditionalDamage { .. } => {}
+            EffectKind::ApplyAfterHits { dose, hits, within } => {
+                let reached = self
+                    .characters
+                    .get_mut(who)
+                    .is_ok_and(|mut target| target.statuses.record_hit(dose, hits, within));
+                if reached {
+                    toll = self.give(strike, who, dose);
+                }
+            }
+            EffectKind::ApplyOnRecast { dose, cast } => {
+                if strike.recast == cast {
+                    toll = self.give(strike, who, dose);
+                }
+            }
+            EffectKind::DenyPassage => {}
+            EffectKind::ShieldPerTarget { .. } => {}
+            EffectKind::HealCaster(_) => {}
             EffectKind::Repel(tiles) => {
                 if let Some(area) = area {
                     self.repel(who, tiles, area);
@@ -481,13 +764,7 @@ impl Field<'_, '_> {
         let Ok(mut target) = self.characters.get_mut(who) else {
             return 0.0;
         };
-        let mut amount = base * strike.damage * target.statuses.taken_multiplier();
-        let defence = match strike.school {
-            School::Physical => target.sheet.0.physical_defence,
-            School::Magic => target.sheet.0.magic_defence,
-        };
-        let defence = defence * target.statuses.defence_multiplier(strike.school);
-        amount *= defence_multiplier(defence);
+        let mut amount = base * strike.damage;
         if is_between_players {
             if let Some(assailants) = &mut target.assailants {
                 if is_direct {
@@ -497,12 +774,35 @@ impl Field<'_, '_> {
             }
             amount *= strike.escalation;
         }
-        let lost = take(&mut target, amount);
+        // The shield takes the whole blow: what protects the body works only on
+        // what gets past it.
+        let shield = absorb(&mut target, amount);
+        let defence = match strike.school {
+            School::Physical => target.sheet.0.physical_defence,
+            School::Magic => target.sheet.0.magic_defence,
+        };
+        let defence = defence
+            * target.statuses.defence_multiplier(strike.school)
+            * (1.0 - strike.penetration);
+        let blow = (amount - shield)
+            * (1.0 - target.statuses.parried(strike.author, strike.cast))
+            * target.statuses.taken_multiplier()
+            * defence_multiplier(defence);
+        let lost = wound(&mut target, shield, blow);
         let reflected = if is_direct {
             target.statuses.reflect() * lost.health
         } else {
             0.0
         };
+        self.tallies.write(Tally::Damage {
+            author: strike.author,
+            target: who,
+            cause: strike.cause,
+            shielded: shield,
+            stopped: (amount - shield - blow).max(0.0),
+            taken: lost.health,
+            is_fatal: is_fatal(&target, &lost),
+        });
         let source = is_direct.then_some(strike.author);
         self.tell_damage(source, strike.cause, strike.school, who, &lost);
 
@@ -522,7 +822,17 @@ impl Field<'_, '_> {
         let Ok(mut author) = self.characters.get_mut(to) else {
             return;
         };
-        let lost = take(&mut author, amount);
+        let shield = absorb(&mut author, amount);
+        let lost = wound(&mut author, shield, amount - shield);
+        self.tallies.write(Tally::Damage {
+            author: from,
+            target: to,
+            cause: Cause::Reflection,
+            shielded: shield,
+            stopped: 0.0,
+            taken: lost.health,
+            is_fatal: is_fatal(&author, &lost),
+        });
         self.tell_damage(Some(from), Cause::Reflection, school, to, &lost);
         self.blows.write(Blow {
             author: from,
@@ -578,6 +888,10 @@ impl Field<'_, '_> {
         }
         target.health.heal(amount);
         let restored = target.health.current - before;
+        self.tallies.write(Tally::Heal {
+            target: who,
+            amount: restored,
+        });
         self.events.write(CombatEvent::Healed {
             target: who,
             amount,
@@ -606,10 +920,23 @@ impl Field<'_, '_> {
             damage: strike.damage,
             healing: strike.healing,
         };
+        let limited_slow = match strike.cause {
+            Cause::Spell(spell) => {
+                spell.is_runic()
+                    || source_of(spell).is_some_and(|(slot, _)| {
+                        matches!(slot, Slot::Helmet | Slot::Armor | Slot::Shoes)
+                    })
+            }
+            _ => false,
+        };
         let Ok(mut target) = self.characters.get_mut(who) else {
             return toll;
         };
-        let given = target.statuses.bypass_change_detection().apply(dose, giver);
+        let given =
+            target
+                .statuses
+                .bypass_change_detection()
+                .apply_limited(dose, giver, limited_slow);
         if given == Given::Refused {
             return toll;
         }
@@ -671,6 +998,27 @@ impl Field<'_, '_> {
         }
     }
 
+    /// Pulls to a point a fixed distance ahead of the caster, along the cast.
+    fn pull_to_point(&mut self, strike: &Strike, who: Entity, area: &Area, distance: f32) {
+        let Some(position) = self.position(who) else {
+            return;
+        };
+        let destination = strike.from + area.direction * distance;
+        if let Some((direction, tiles)) = pull_vector(position, destination, None) {
+            self.shove(who, direction, tiles);
+        }
+    }
+
+    /// Pulls towards the center of the area, without moving beyond it.
+    fn pull_to_center(&mut self, who: Entity, area: &Area, tiles: f32) {
+        let Some(position) = self.position(who) else {
+            return;
+        };
+        if let Some((direction, tiles)) = pull_vector(position, area.origin, Some(tiles)) {
+            self.shove(who, direction, tiles);
+        }
+    }
+
     /// A push or a pull. The more often it happens, the shorter it is.
     fn shove(&mut self, who: Entity, direction: Vec2, tiles: f32) {
         let Ok(mut target) = self.characters.get_mut(who) else {
@@ -711,6 +1059,27 @@ impl Field<'_, '_> {
     }
 }
 
+pub(super) fn pull_vector(
+    from: Vec2,
+    destination: Vec2,
+    max_tiles: Option<f32>,
+) -> Option<(Vec2, f32)> {
+    let offset = destination - from;
+    let distance = offset.length();
+    if distance <= f32::EPSILON {
+        return None;
+    }
+    Some((
+        offset / distance,
+        max_tiles.map_or(distance, |max_tiles| distance.min(max_tiles)),
+    ))
+}
+
+/// Whether a blow took the last health. The animal takes those of who rides.
+fn is_fatal(target: &CharacterItem<'_, '_>, lost: &Lost) -> bool {
+    target.riding.is_none() && lost.health > 0.0 && target.health.current <= 0.0
+}
+
 /// What a blow took away.
 struct Lost {
     /// Absorbed by the shields.
@@ -721,14 +1090,19 @@ struct Lost {
     health: f32,
 }
 
-/// First the shield, then the health: that of the animal for who is riding.
-fn take(target: &mut CharacterItem<'_, '_>, amount: f32) -> Lost {
-    let shield = if target.statuses.shield() > 0.0 {
+/// What the shields stop of a blow. Statuses are not marked as changed when
+/// there is no shield.
+fn absorb(target: &mut CharacterItem<'_, '_>, amount: f32) -> f32 {
+    if target.statuses.shield() > 0.0 {
         target.statuses.absorb(amount)
     } else {
         0.0
-    };
-    let blow = amount - shield;
+    }
+}
+
+/// Takes health away, from the animal for who is riding. `shield` is what was
+/// already absorbed and `blow` what is left.
+fn wound(target: &mut CharacterItem<'_, '_>, shield: f32, blow: f32) -> Lost {
     let left = match &target.riding {
         Some(riding) => riding.health.current,
         None => target.health.current,

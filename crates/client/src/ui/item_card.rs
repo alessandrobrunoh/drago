@@ -3,7 +3,10 @@
 use bevy::prelude::*;
 
 use super::{
-    BUFF, DEBUFF, EDGE, GOLD, INK, SLOT, TEXT, framed, label,
+    BUFF, DEBUFF, EDGE, GOLD, INK, RED, SLOT, TEXT,
+    durability_bar::durability_color,
+    framed, label,
+    rarity_color::rarity_color,
     statuses::time_text,
     style::{Surface, paper_text},
 };
@@ -14,11 +17,12 @@ use crate::{
     },
     config::TOOL_FACTORS,
     items::{
-        catalog::{ItemDef, ItemId, Slot, Source},
+        catalog::{ItemDef, ItemId, Rune, Slot, Source},
+        durability,
         inventory::{Item, SpellKey},
     },
     keys::{Action, KeyText},
-    render::atlas::{Atlas, Sheet, item_icon, spell_icon},
+    render::atlas::{Atlas, Sheet, item_icon, rune_color, rune_icon, spell_icon},
 };
 
 pub(super) fn tier_color(tier: u8) -> Color {
@@ -107,6 +111,46 @@ pub fn draw(
                         } else {
                             title.spawn(label(atlas, kind, 20.0, TEXT));
                         }
+                        // On the dark ribbon: these colours do not read on paper.
+                        if let Some(rune) = item.rune.or_else(|| Rune::from_item(item.id)) {
+                            title.spawn((
+                                Node {
+                                    align_items: AlignItems::Center,
+                                    column_gap: px(8),
+                                    ..default()
+                                },
+                                Pickable::IGNORE,
+                                children![
+                                    (
+                                        Node {
+                                            width: px(34),
+                                            height: px(34),
+                                            ..default()
+                                        },
+                                        atlas.picture(Sheet::Runes, rune_icon(rune)),
+                                        Pickable::IGNORE,
+                                    ),
+                                    label(atlas, rune_name(rune), 19.0, rune_color(rune))
+                                ],
+                            ));
+                        }
+                        if item.has_rarity() {
+                            let rarity = item.rarity.name();
+                            title.spawn(label(atlas, rarity, 20.0, rarity_color(item.rarity)));
+                        }
+                        if item.has_wear() {
+                            let line =
+                                format!("Durabilità {}", durability::percent(item.durability));
+                            let color = durability_color(item.durability);
+                            title.spawn(label(atlas, line, 18.0, color));
+                        }
+                        if item.rune_broken {
+                            title.spawn(label(atlas, "Runa distrutta", 18.0, RED));
+                        }
+                        if item.is_spent() {
+                            let line = "Inutilizzabile: va riparata";
+                            title.spawn(label(atlas, line, 18.0, RED));
+                        }
                     });
             });
             if let Some(line) = tool_line(def).or_else(|| origin_line(def)) {
@@ -128,7 +172,7 @@ pub fn draw(
                     card.spawn(paper_text(atlas, line, 18.0));
                 }
             }
-            if let Some(attack) = def.attack {
+            if let Some(attack) = item.attack() {
                 let attack = format!("Attacco automatico: {}", attack.describe());
                 card.spawn(paper_text(atlas, attack, 18.0));
             }
@@ -172,14 +216,21 @@ pub fn draw(
                     ..default()
                 })
                 .id();
-            let title = card.spawn(paper_text(atlas, first.def().name, 24.0)).id();
+            // A broken rune gives the effects of no rune.
+            let rune = item.active_rune();
+            let first_def = if first.is_runic() {
+                first.runic_def(rune)
+            } else {
+                first.def()
+            };
+            let title = card.spawn(paper_text(atlas, first_def.name, 24.0)).id();
             let text = card
                 .spawn((
                     Node {
                         height: px(176),
                         ..default()
                     },
-                    paper_text(atlas, first.def().describe(), 18.0),
+                    paper_text(atlas, first_def.describe(), 18.0),
                 ))
                 .id();
             let preview = Preview { title, text };
@@ -207,12 +258,20 @@ pub fn draw(
                             ));
                             for &spell in def.spells[group] {
                                 let chosen = item.spell(group) == Some(spell);
-                                spell_button(row, atlas, spell, chosen, preview, on_spell);
+                                spell_button(row, atlas, spell, rune, chosen, preview, on_spell);
                             }
                         });
                 }
             });
         });
+}
+
+fn rune_name(rune: Rune) -> &'static str {
+    match rune {
+        Rune::Fire => "Fire",
+        Rune::Stone => "Pietra",
+        Rune::Holy => "Holy",
+    }
 }
 
 /// What a tool gathers, up to which tier, and how much sooner.
@@ -277,7 +336,7 @@ fn origin_line(def: &ItemDef) -> Option<String> {
 fn bonuses(item: Item) -> String {
     let mut parts = Vec::new();
     for stat in Stat::ALL {
-        let value = stat.of(&item.def().stats);
+        let value = stat.of(&item.stats());
         if value == 0.0 {
             continue;
         }
@@ -294,6 +353,7 @@ fn spell_button(
     row: &mut ChildSpawnerCommands,
     atlas: &Atlas,
     spell: SpellId,
+    rune: Option<Rune>,
     chosen: bool,
     preview: Preview,
     on_spell: Option<OnSpell>,
@@ -323,9 +383,14 @@ fn spell_button(
         )],
     ));
     button.observe(move |_: On<PointerOver>, mut texts: Query<&mut Text>| {
+        let def = if spell.is_runic() {
+            spell.runic_def(rune)
+        } else {
+            spell.def()
+        };
         for (entity, shown) in [
-            (preview.title, spell.def().name.to_owned()),
-            (preview.text, spell.def().describe()),
+            (preview.title, def.name.to_owned()),
+            (preview.text, def.describe()),
         ] {
             if let Ok(mut text) = texts.get_mut(entity) {
                 text.0 = shown;

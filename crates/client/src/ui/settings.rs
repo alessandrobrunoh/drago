@@ -23,7 +23,6 @@ use crate::{
     input::Aiming,
     items::{chest::AtChest, crafting::AtCrafter, sack::AtSack, vault::AtVault},
     keys::{Action, Keys, is_known},
-    keys::{Action, Keys, is_known},
     net::Online,
     online::{LeaveGame, LocalPlayer},
     render::{DrawSet, atlas::Atlas},
@@ -157,7 +156,7 @@ impl Plugin for SettingsWindowPlugin {
                     (pause, rebuild).after(DrawSet::Input),
                     fill_screen,
                 ),
-                );
+            );
     }
 }
 
@@ -189,35 +188,7 @@ fn take_key(
     }
 }
 
-/// The key pressed while an action waits for one. Nobody else sees it.
-fn take_key(
-    mut keys: ResMut<ButtonInput<KeyCode>>,
-    mut window: ResMut<SettingsWindow>,
-    mut settings: ResMut<Settings>,
-) {
-    let Some(action) = window.waiting else {
-        return;
-    };
-    if !window.is_open {
-        window.waiting = None;
-        return;
-    }
-    let Some(code) = keys.get_just_pressed().next().copied() else {
-        return;
-    };
-    keys.clear();
-    window.is_refused = false;
-    if code == KeyCode::Escape {
-        window.waiting = None;
-    } else if is_known(code) {
-        window.waiting = None;
-        settings.keys.set(action, code);
-    } else {
-        window.is_refused = true;
-    }
-}
-
-type Visiting = Or<(With<AtChest>, With<AtVault>, With<AtSack>, With<AtSack>, With<AtCrafter>)>;
+type Visiting = Or<(With<AtChest>, With<AtVault>, With<AtSack>, With<AtCrafter>)>;
 
 fn use_escape(
     keys: Res<ButtonInput<KeyCode>>,

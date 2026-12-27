@@ -19,6 +19,8 @@ pub mod lighthouse;
 pub mod mace;
 pub mod masquerade;
 pub mod root_staff;
+pub mod runic;
+pub(crate) mod runic_support;
 pub mod shadow_staff;
 pub mod shoes;
 pub mod spear;

@@ -207,7 +207,7 @@ pub(super) fn slabs(
     layer: f32,
     radius: f32,
 ) {
-    let every = active.spell.def().steps[1].at;
+    let every = active.spell.runic_def(active.rune).steps[1].at;
     let beat = (active.elapsed / every).fract();
     let hop = (1.0 - beat * 2.5).max(0.0);
     for ray in 0..9 {

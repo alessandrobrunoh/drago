@@ -13,16 +13,19 @@ mod city;
 mod cover;
 pub mod dungeons;
 pub mod effects;
+mod finishing;
 pub mod frames;
 mod gathering;
 pub mod ground;
 mod harvest_label;
 pub mod names;
 pub mod signals;
+mod skull;
 pub mod sprites;
 mod tiles;
 mod zoom;
 
+pub use skull::skull_area;
 pub use zoom::{Closeness, Zoom};
 
 use crate::{
@@ -157,6 +160,10 @@ impl Plugin for RenderPlugin {
                 )
                     .chain()
                     .in_set(DrawSet::Place),
+            )
+            .add_systems(
+                Update,
+                (skull::show_skull, finishing::show_finishing).in_set(DrawSet::Effects),
             )
             .add_systems(
                 PostUpdate,

@@ -204,6 +204,10 @@ fn grown(area: Area, part: f32) -> Area {
             length: length * part,
             angle,
         },
+        Shape::Path { length, width } => Shape::Path {
+            length: length * part,
+            width,
+        },
         Shape::Line { length, width } => Shape::Line {
             length: length * part,
             width,

@@ -97,6 +97,7 @@ fn doing_something_else_stops_the_call() {
     let far = START + Vec2::X * 5.0;
     let aim = Aim {
         point: far,
+        second_point: None,
         unit: None,
     };
     let slash = SpellId::Slash;
@@ -260,6 +261,7 @@ fn in_the_saddle_the_equipment_has_no_spells() {
             spell,
             aim: Aim {
                 point: START + Vec2::X,
+                second_point: None,
                 unit: None,
             },
         });
@@ -359,6 +361,7 @@ fn the_cub_fights_with_its_own_spells() {
     ride(&mut game, player);
     let aim = Aim {
         point: START + Vec2::X * 2.0,
+        second_point: None,
         unit: None,
     };
     // Only its own, even if the game of a player asks for others.
@@ -415,13 +418,13 @@ fn an_animal_without_its_player_goes_away() {
     // Death.
     let (mut game, player) = rider();
     call(&mut game);
-    game.set_health(player, 0.0);
+    game.slay(player);
     game.steps(3);
     assert!(parked(&mut game).is_empty() && !game.has::<Near>(player));
 
     // Death in the saddle: nobody wakes up riding.
     let (mut game, player) = rider();
-    game.set_health(player, 0.0);
+    game.slay(player);
     game.steps(4);
     assert!(!game.has::<Riding>(player));
 

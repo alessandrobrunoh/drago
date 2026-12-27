@@ -142,24 +142,6 @@ impl Person {
         answers.collect()
     }
 
-    pub fn trade(&mut self, command: MarketCommand) {
-        self.0.world_mut().write_message(command);
-    }
-
-    /// What the markets sent, from the first page.
-    pub fn pages(&self) -> &[MarketPage] {
-        &self.0.world().resource::<Shown>().0
-    }
-
-    /// How the requests to the markets went, from the first one.
-    pub fn answers(&self) -> Vec<Result<Receipt, Refusal>> {
-        let answers = self.pages().iter().filter_map(|page| match page {
-            MarketPage::Answer(answer) => Some(*answer),
-            _ => None,
-        });
-        answers.collect()
-    }
-
     pub fn say(&mut self, channel: Channel, text: &str) {
         let text = text.to_owned();
         self.ask(SocialCommand::Say { channel, text });

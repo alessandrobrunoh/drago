@@ -1,15 +1,19 @@
 //! What a player does on its own until told otherwise: walk, chase, attack.
 
-use bevy::prelude::*;
+use bevy::{platform::collections::HashSet, prelude::*};
 
-use super::{Order, Player};
+use super::{Executing, Order, Player};
 use crate::{
     actors::{Allegiance, Body, Facing, Mover, Position, side_of},
+    battle::Team,
     combat::{
         attack::{Arms, AutoAttack},
         cast::{Aim, CastRequest, Casting, Channeling, Cooldowns, is_walled},
         damage::Dead,
         definition::Side,
+        fight::InCombat,
+        knocked_out::KnockedOut,
+        pvp_fight::PvpFight,
     },
     config::REACH,
     dungeons::{Fixture, Using},
@@ -22,6 +26,7 @@ use crate::{
         vault::AtVault,
     },
     mounts::{Riding, Wounds, get_off},
+    social::{Party, tell},
     world::grid::{Map, tile_center},
 };
 
@@ -57,8 +62,19 @@ pub(crate) fn follow_orders(
     sacks: Query<(&Position, &Sack, &SackContent)>,
     fixtures: Query<(&Position, &Fixture)>,
     deposits: Query<&Deposit>,
+    down: Query<&Position, With<KnockedOut>>,
+    people: Query<(Option<&Party>, Has<Team>)>,
+    finishers: Query<&Executing>,
     mut requests: MessageWriter<CastRequest>,
 ) {
+    // Only one at a time finishes the same player.
+    let mut taken: HashSet<Entity> = finishers.iter().map(|it| it.target).collect();
+    // A companion, or somebody of a battle, is nobody to finish.
+    let may_finish = |own: Entity, victim: Entity| {
+        let party_of = |who| people.get(who).ok().and_then(|(party, _)| party.copied());
+        let is_in_battle = people.get(own).is_ok_and(|(_, in_battle)| in_battle);
+        !is_in_battle && party_of(own).is_none_or(|party| party_of(victim) != Some(party))
+    };
     for (
         own,
         (position, mut facing),
@@ -76,6 +92,8 @@ pub(crate) fn follow_orders(
     {
         let entity = own.0;
         let is_riding = riding.is_some();
+        // What a runic spell does depends on the rune of the weapon.
+        let rune = inventory.weapon_rune(is_riding);
         auto.target = match *order {
             Order::Attack(unit) if arms.0.is_some() => Some(unit),
             _ => None,
@@ -89,7 +107,7 @@ pub(crate) fn follow_orders(
                 .get(unit)
                 .ok()
                 .filter(|_| cooldowns.is_ready(spell) && inventory.knows(spell, is_riding))
-                .map(|(_, target, body)| (target.0, spell.def().range + body.0)),
+                .map(|(_, target, body)| (target.0, spell.runic_def(rune).range + body.0)),
             Order::Attack(unit) => characters
                 .get(unit)
                 .ok()
@@ -115,6 +133,13 @@ pub(crate) fn follow_orders(
                 .filter(|vein| is_enough(*vein, inventory.tool()))
                 .filter(|_| pieces_left(at, deposits) > 0)
                 .map(|_| (tile_center(at), REACH)),
+            Order::Finish(victim) => down
+                .get(victim)
+                .ok()
+                // Nobody is hurt from the city, or inside it.
+                .filter(|target| !map.is_safe(position.0) && !map.is_safe(target.0))
+                .filter(|_| may_finish(entity, victim))
+                .map(|target| (target.0, REACH)),
         };
         // The target died, or was taken, or the spell was used in the meantime.
         let Some((target, reach)) = errand else {
@@ -132,7 +157,9 @@ pub(crate) fn follow_orders(
         // Hands do not go up or down a cliff either.
         let is_out_of_reach = position.0.distance(target) > reach
             || match *order {
-                Order::Cast { spell, .. } => is_walled(&map, spell.def(), position.0, target),
+                Order::Cast { spell, .. } => {
+                    is_walled(&map, spell.runic_def(rune), position.0, target)
+                }
                 Order::Attack(_) if arms.0.is_some_and(|attack| !attack.is_close()) => false,
                 _ => map.has_barrier(position.0, target),
             };
@@ -159,6 +186,7 @@ pub(crate) fn follow_orders(
                     spell,
                     aim: Aim {
                         point: target,
+                        second_point: None,
                         unit: Some(unit),
                     },
                 });
@@ -223,6 +251,30 @@ pub(crate) fn follow_orders(
                     commands
                         .entity(entity)
                         .insert(Gathering::new(at, vein, inventory.tool()));
+                }
+                Order::None
+            }
+            Order::Finish(victim) => {
+                if let Some(riding) = riding {
+                    let place = (*position, *facing);
+                    get_off(&mut commands, entity, riding, &mut wounds, place);
+                }
+                if taken.insert(victim) {
+                    facing.0 = (target - position.0).normalize_or(facing.0);
+                    // Finishing somebody is fighting against a player.
+                    commands.entity(entity).insert((
+                        Executing {
+                            target: victim,
+                            elapsed: 0.0,
+                            from: position.0,
+                        },
+                        InCombat::default(),
+                        PvpFight::default(),
+                    ));
+                } else {
+                    commands.queue(move |world: &mut World| {
+                        tell(world, entity, "Qualcun altro lo sta già finendo");
+                    });
                 }
                 Order::None
             }

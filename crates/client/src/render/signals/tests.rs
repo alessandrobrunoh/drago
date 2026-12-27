@@ -73,7 +73,16 @@ fn warnings_match_every_spell() {
     let point = from + Vec2::Y * 4.0;
     for spell in SpellId::ALL {
         let def = spell.def();
-        let aim = lock_aim(def, from, Vec2::X, Aim { point, unit: None });
+        let aim = lock_aim(
+            def,
+            from,
+            Vec2::X,
+            Aim {
+                point,
+                second_point: None,
+                unit: None,
+            },
+        );
         let coming = Coming {
             def,
             aim: &aim,
@@ -81,6 +90,7 @@ fn warnings_match_every_spell() {
             unit: point,
             next_step: 0,
             elapsed: -def.cast_time,
+            arrival: None,
         };
         let mut warnings = Vec::new();
         coming.add(&mut warnings, false, true);
@@ -101,7 +111,8 @@ fn warnings_match_every_spell() {
                 origin: from,
                 direction: aim.direction,
             }),
-            None => {}
+            // Where it jumps to is not shown.
+            Some(Motion::Dodge { .. }) | None => {}
         }
         match def.delivery {
             Delivery::Projectile { count, width, .. } => {
@@ -127,7 +138,7 @@ fn warnings_match_every_spell() {
                         Some(Motion::Dash { distance, time }) => {
                             distance * (step.at / time).min(1.0)
                         }
-                        None => 0.0,
+                        Some(Motion::Dodge { .. }) | None => 0.0,
                     };
                     let caster = from + aim.direction * moved;
                     let mut area = step_area(def, step, &aim, caster, point);
@@ -151,7 +162,7 @@ fn warnings_match_every_spell() {
 fn fan_splits_once_and_each_missile_warns_only_ahead() {
     let def = SpellId::TripleArrow.def();
     let mut preview = Vec::new();
-    add_preview(&mut preview, def, Vec2::ZERO, Vec2::X, None);
+    add_preview(&mut preview, def, Vec2::ZERO, Vec2::X, None, None, None);
     assert_eq!(preview.len(), 3);
     let (speed, width) = projectile::flight(def).unwrap();
     for signal in preview {
@@ -169,6 +180,7 @@ fn fan_splits_once_and_each_missile_warns_only_ahead() {
             unit: Vec2::X,
             next_step: def.steps.len(),
             elapsed: 0.1,
+            arrival: None,
         };
         let mut warnings = Vec::new();
         coming.add(&mut warnings, false, false);
@@ -191,13 +203,14 @@ fn fan_splits_once_and_each_missile_warns_only_ahead() {
 fn channel_bar_drains_and_marks_uninterruptible_spells() {
     let mut channel = Channeling {
         spell: SpellId::Whirlwind,
+        rune: None,
         cast: 1,
         elapsed: 0.0,
     };
     let full = Bar::channel(&channel);
     assert_eq!(full.fraction, 1.0);
     assert_eq!(full.border, LinearRgba::new(0.55, 0.55, 0.55, 1.0));
-    channel.elapsed = channel.spell.def().channel / 2.0;
+    channel.elapsed = channel.spell.runic_def(channel.rune).channel / 2.0;
     assert_eq!(Bar::channel(&channel).fraction, 0.5);
     channel.elapsed *= 2.0;
     assert_eq!(Bar::channel(&channel).fraction, 0.0);
@@ -205,6 +218,8 @@ fn channel_bar_drains_and_marks_uninterruptible_spells() {
     let spell = SpellId::TripleArrow;
     let casting = Casting {
         spell,
+        rune: None,
+        recast: 0,
         aim: super::LockedAim {
             origin: Vec2::ZERO,
             direction: Vec2::X,
