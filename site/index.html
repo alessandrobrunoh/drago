@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drago di Cenere, gioco d'azione in pixel art</title>
+<meta name="description" content="Un gioco d'azione in pixel art, da solo o online. Affronta Vharok direttamente nella pagina, poi scarica il gioco per Mac o Windows.">
+<meta name="theme-color" content="#644758">
+<link rel="icon" href="assets/favicon.png">
+<link rel="preload" href="assets/Jersey10-Regular.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="arena" id="arena">
+  <canvas class="arena-field" id="field" tabindex="0" aria-label="L'arena di Vharok. Muoviti con un clic o con le frecce della tastiera, colpisci con Q, W ed E."></canvas>
+
+  <div class="arena-title">
+    <h1>Drago di Cenere</h1>
+    <p>Un gioco d'azione in pixel art, da solo o online. Lui è Vharok: affrontalo subito, qui nella pagina.</p>
+    <a class="button" href="#scarica">Scarica il gioco</a>
+  </div>
+
+  <div class="foe" id="foe">
+    <span class="foe-name">Vharok, il Drago di Cenere</span>
+    <div class="bar" role="meter" aria-label="Vita di Vharok" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" id="foe-life"><i></i></div>
+  </div>
+
+  <div class="actions">
+    <div class="spells" role="group" aria-label="Abilità dell'arco">
+      <button class="spell" type="button" data-spell="q" aria-label="Q, Tripla freccia" title="Tripla freccia"><img src="assets/spell-TripleArrow.png" alt=""><i></i><b></b><kbd>Q</kbd></button>
+      <button class="spell" type="button" data-spell="w" aria-label="W, Freccia del cielo" title="Freccia del cielo"><img src="assets/spell-SkyArrow.png" alt=""><i></i><b></b><kbd>W</kbd></button>
+      <button class="spell" type="button" data-spell="e" aria-label="E, Pioggia di frecce" title="Pioggia di frecce"><img src="assets/spell-ArrowRain.png" alt=""><i></i><b></b><kbd>E</kbd></button>
+    </div>
+    <div class="hint">
+      <p id="hint" aria-live="polite">Clicca a terra per camminare. Usa Q, W ed E per colpirlo.</p>
+      <button class="link" type="button" id="again" hidden>Richiamalo subito</button>
+    </div>
+  </div>
+</header>
+
+<main>
+
+<section class="zone ash" aria-labelledby="t-ash">
+  <div class="wrap split">
+    <div class="text">
+      <h2 id="t-ash">Vharok torna ogni 60 secondi</h2>
+      <p>Chi lo abbatte apre il suo forziere e porta via le Scaglie di drago. Con cinque scaglie, otto pezzi di rame e quattro di legno chiaro si crea la Lancia del drago, che ha per abilità il suo stesso soffio di fuoco.</p>
+      <p>Ogni tanto nel forziere c'è anche un suo cucciolo, da cavalcare.</p>
+    </div>
+    <div class="recipe" role="img" aria-label="Cinque Scaglie di drago, otto pezzi di rame e quattro di legno chiaro diventano la Lancia del drago">
+      <span class="slot"><img src="assets/item-DragonScale.png" alt=""><b>5</b></span>
+      <span class="slot"><img src="assets/item-Copper.png" alt=""><b>8</b></span>
+      <span class="slot"><img src="assets/item-LightWood.png" alt=""><b>4</b></span>
+      <span class="slot big"><img src="assets/item-DragonSpear.png" alt=""></span>
+    </div>
+  </div>
+  <div class="wrap">
+    <h3>Cosa rischi quando cadi</h3>
+    <dl class="risks">
+      <div><dt>Ti stende un mostro</dt><dd>Resti a terra qualche secondo, poi ti rialzi con tutto quello che avevi.</dd></div>
+      <div><dt>Ti uccide un altro giocatore</dt><dd>Quello che porti finisce in un sacco. Resta lì per 3 minuti e lo può aprire chiunque.</dd></div>
+      <div><dt>Quello che non perdi mai</dt><dd>L'Oro e tutto ciò che hai lasciato nel Deposito in città.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="zone rocks" aria-labelledby="t-rocks">
+  <div class="wrap">
+    <div class="text">
+      <h2 id="t-rocks">L'arma che impugni decide cosa sai fare</h2>
+      <p>Non ci sono classi: cambi arma e cambiano le abilità tra cui scegliere. Le armi sono più di quaranta: eccone sei.</p>
+    </div>
+    <form class="window armoury" id="armoury">
+      <fieldset class="weapons">
+        <legend class="hidden">Scegli un'arma</legend>
+      </fieldset>
+      <canvas class="stage" id="stage" role="img" aria-label="Il tuo personaggio con l'arma scelta"></canvas>
+      <div class="kit" aria-live="polite">
+        <h3 id="weapon-name"></h3>
+        <ul id="weapon-spells"></ul>
+      </div>
+    </form>
+    <div class="runes">
+      <div class="text">
+        <h3>Sei armi runiche, una runa a scelta</h3>
+        <p>La stessa abilità cambia con la runa che ci monti. Prendi il Cerchio:</p>
+      </div>
+      <ul>
+        <li><span class="slot"><img src="assets/item-FireRune.png" alt=""></span><p><strong>Fuoco</strong> brucia chi ci sta dentro.</p></li>
+        <li><span class="slot"><img src="assets/item-StoneRune.png" alt=""></span><p><strong>Pietra</strong> tira tutti al centro e li rallenta.</p></li>
+        <li><span class="slot"><img src="assets/item-HolyRune.png" alt=""></span><p><strong>Sacra</strong> cura chi ci sta dentro.</p></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="zone forest" aria-labelledby="t-forest">
+  <div class="wrap">
+    <div class="text">
+      <h2 id="t-forest">Dodici portali, mai nello stesso posto</h2>
+      <p>Si aprono in giro per la mappa e portano a tre dungeon. Quando ne trovi uno, entra: la prossima volta sarà altrove.</p>
+    </div>
+    <article class="dungeon">
+      <span class="sprite" data-sprite="portalDead" data-ms="110"></span>
+      <div class="text">
+        <h3>Dentro il drago morto</h3>
+        <p>Tre piani dentro la carcassa di un drago. In fondo batte ancora il Cuore: a ogni battito parte un'onda di fuoco, e ci si salva solo dietro una costola.</p>
+      </div>
+      <span class="sprite boss" data-sprite="heart" data-ms="170" role="img" aria-label="Il Cuore"></span>
+    </article>
+    <article class="dungeon">
+      <span class="sprite" data-sprite="portalMasks" data-ms="110"></span>
+      <div class="text">
+        <h3>La Corte delle Maschere</h3>
+        <p>Tre piani di nemici che sembrano giocatori. L'ultimo è il Senza Volto, che ti ruba la faccia, l'arma e le abilità, e te le usa contro.</p>
+      </div>
+      <span class="sprite boss" data-sprite="faceless" data-ms="160" role="img" aria-label="Il Senza Volto"></span>
+    </article>
+    <article class="dungeon">
+      <span class="sprite" data-sprite="portalLight" data-ms="110"></span>
+      <div class="text">
+        <h3>Il Faro Spento</h3>
+        <p>Cinque piani al buio: vedi solo quello che illuminano i bracieri. La Falena vola verso la luce, quindi pensa bene a quale accendere.</p>
+      </div>
+      <span class="sprite boss" data-sprite="moth" data-ms="130" role="img" aria-label="La Falena"></span>
+    </article>
+  </div>
+</section>
+
+<section class="zone meadow" aria-labelledby="t-meadow">
+  <div class="wrap split">
+    <div class="text">
+      <h2 id="t-meadow">Si comincia raccogliendo legna</h2>
+      <p>Quasi tutto quello che si indossa si può creare. Raccogli i materiali, portali agli artigiani in città, tieni il risultato o vendilo al mercato.</p>
+      <p>Più ti avvicini al drago, migliori sono i materiali.</p>
+    </div>
+    <table>
+      <caption class="hidden">Il livello dei materiali in ogni zona</caption>
+      <thead><tr><th scope="col">Zona</th><th scope="col">Livello dei materiali</th></tr></thead>
+      <tbody>
+        <tr class="on-meadow"><th scope="row">Prati di Brina</th><td>1</td></tr>
+        <tr class="on-forest"><th scope="row">Bosco Antico</th><td>2</td></tr>
+        <tr class="on-rocks"><th scope="row">Alture Spezzate</th><td>2</td></tr>
+        <tr class="on-ash"><th scope="row">Terra Bruciata</th><td>3</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="wrap">
+    <div class="text">
+      <h3>Tre modi per arrivare prima</h3>
+    </div>
+    <ul class="mounts">
+      <li><span class="sprite" data-sprite="horse" data-ms="150"></span>Cavallo</li>
+      <li><span class="sprite" data-sprite="wolf" data-ms="150"></span>Lupo di brina</li>
+      <li><span class="sprite" data-sprite="cub" data-ms="150"></span>Cucciolo di Vharok</li>
+    </ul>
+    <div class="pair">
+      <div class="text">
+        <h3>In gruppo</h3>
+        <p>Fino a cinque persone. Vedi la vita di tutti, e per curare un compagno basta puntare il suo nome.</p>
+      </div>
+      <div class="text">
+        <h3>Nell'Arena</h3>
+        <p>Un'isola nel cielo, fino a 10 contro 10, al massimo per dieci minuti. Qui chi perde non perde niente di quello che porta.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="zone city" aria-labelledby="t-city">
+  <div class="houses" aria-hidden="true">
+    <img src="assets/house.png" alt=""><img src="assets/shop.png" alt=""><span class="sprite" data-sprite="bruna" data-ms="170"></span><img src="assets/forge.png" alt=""><span class="sprite" data-sprite="tullio" data-ms="170"></span>
+  </div>
+  <div class="wrap">
+    <div class="window download" id="scarica">
+      <h2 id="t-city">Scarica Drago di Cenere</h2>
+      <p>Parti da qui, dalla città: dentro le mura nessuno può farti del male. Ci sono due mercati, gli artigiani e un Deposito da 48 posti.</p>
+      <div class="buttons">
+        <a class="button" href="scarica/drago-mac.zip" download>Mac con Apple Silicon</a>
+        <a class="button" href="scarica/drago-windows.zip" download>Windows</a>
+      </div>
+      <div class="pair">
+        <div>
+          <h3>La prima volta su Mac</h3>
+          <p>Apri il gioco. Se il Mac lo blocca, vai in Impostazioni di Sistema, Privacy e sicurezza, e premi «Apri comunque».</p>
+        </div>
+        <div>
+          <h3>La prima volta su Windows</h3>
+          <p>Se compare l'avviso di Windows, premi «Ulteriori informazioni» e poi «Esegui comunque».</p>
+        </div>
+      </div>
+      <h3>Per giocare</h3>
+      <p>Scegli «Online» e crea il tuo personaggio. Con «Play» invece provi il gioco per conto tuo, senza salvare.</p>
+      <dl class="keys">
+        <div><dt>Tasto destro</dt><dd>cammini e attacchi</dd></div>
+        <div><dt><kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd></dt><dd>abilità dell'arma</dd></div>
+        <div><dt><kbd>R</kbd> <kbd>D</kbd> <kbd>F</kbd></dt><dd>elmo, armatura e scarpe</dd></div>
+        <div><dt><kbd>A</kbd></dt><dd>sali sulla cavalcatura</dd></div>
+        <div><dt><kbd>I</kbd></dt><dd>inventario</dd></div>
+        <div><dt><kbd>N</kbd></dt><dd>mappa</dd></div>
+        <div><dt><kbd>Invio</kbd></dt><dd>chat</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<script src="assets/sprites.js"></script>
+<script src="page.js"></script>
+<script src="arena.js"></script>
+</body>
+</html>
