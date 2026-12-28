@@ -4,7 +4,7 @@ use crate::spells::runic_support::runic_variants;
 
 #[spell(
     key = "runic_barrier",
-    name = "Barriera runica",
+    name = "Barriera",
     cooldown = 18.0,
     cast_time = HEAVY,
     mana = 35.0,
@@ -15,7 +15,7 @@ use crate::spells::runic_support::runic_variants;
     walk = Still,
     max_targets = 10,
     area_duration = 4.0,
-    steps = [hit(wall(6.0, 0.5), &[damage(12.0)]).forward(1.0)],
+    steps = [hit(wall(6.0, 0.5), &[damage(36.0)]).forward(1.0)],
 )]
 pub struct RunicBarrier {}
 

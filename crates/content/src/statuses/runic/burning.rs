@@ -1,8 +1,10 @@
 use drago_macros::debuff;
 
+/// The same name as `Burning`, so they share their levels: it only lacks the
+/// damage dealt at once.
 #[debuff(
     key = "runic_burning",
-    name = "Bruciatura runica",
+    name = "Bruciatura",
     duration = 4.0,
     school = Magic,
     tick = [damage(6.0)],

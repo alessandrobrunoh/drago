@@ -4,7 +4,7 @@ use crate::spells::runic_support::runic_variants;
 
 #[spell(
     key = "runic_circle",
-    name = "Cerchio runico",
+    name = "Cerchio",
     cooldown = 16.0,
     cast_time = HEAVY,
     mana = 30.0,
@@ -16,11 +16,11 @@ use crate::spells::runic_support::runic_variants;
     max_targets = 10,
     area_duration = 5.0,
     steps = [
-        hit(circle(2.5), &[damage(12.0)]),
-        hit(circle(2.5), &[damage(12.0)]).after(1.0),
-        hit(circle(2.5), &[damage(12.0)]).after(2.0),
-        hit(circle(2.5), &[damage(12.0)]).after(3.0),
-        hit(circle(2.5), &[damage(12.0)]).after(4.0),
+        hit(circle(2.5), &[damage(17.0)]),
+        hit(circle(2.5), &[damage(17.0)]).after(1.0),
+        hit(circle(2.5), &[damage(17.0)]).after(2.0),
+        hit(circle(2.5), &[damage(17.0)]).after(3.0),
+        hit(circle(2.5), &[damage(17.0)]).after(4.0),
     ],
 )]
 pub struct RunicCircle {}
@@ -34,16 +34,11 @@ runic_variants!(
         hit(circle(2.5), &[damage(42.0)]).after(3.0),
         hit(circle(2.5), &[damage(42.0)]).after(4.0),
     ],
-    &[
-        hit(
-            circle(2.5),
-            &[pull_to_center(2.0), inflict(Hampered.lasting(2.0))]
-        ),
-        hit(circle(2.5), &[inflict(Hampered.lasting(2.0))]).after(1.0),
-        hit(circle(2.5), &[inflict(Hampered.lasting(2.0))]).after(2.0),
-        hit(circle(2.5), &[inflict(Hampered.lasting(2.0))]).after(3.0),
-        hit(circle(2.5), &[inflict(Hampered.lasting(2.0))]).after(4.0),
-    ],
+    // Gathers and slows once.
+    &[hit(
+        circle(2.5),
+        &[pull_to_center(2.0), inflict(Hampered.lasting(2.0))]
+    )],
     &[
         hit(circle(2.5), &[heal(28.0)]),
         hit(circle(2.5), &[heal(28.0)]).after(1.0),

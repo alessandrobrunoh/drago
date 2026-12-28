@@ -73,11 +73,11 @@ fn changing_weapon_changes_its_three_spells() {
 #[test]
 fn the_other_pieces_offer_a_choice() {
     let mut inventory = Inventory::default();
-    assert_eq!(inventory.spell(SpellKey::R, false), Some(SpellId::WarCry));
-    inventory.choose_spell(Place::Equipped(Slot::Helmet), SpellId::Purify);
     assert_eq!(inventory.spell(SpellKey::R, false), Some(SpellId::Purify));
+    inventory.choose_spell(Place::Equipped(Slot::Helmet), SpellId::Whistle);
+    assert_eq!(inventory.spell(SpellKey::R, false), Some(SpellId::Whistle));
     inventory.choose_spell(Place::Equipped(Slot::Helmet), SpellId::Slash);
-    assert_eq!(inventory.spell(SpellKey::R, false), Some(SpellId::Purify));
+    assert_eq!(inventory.spell(SpellKey::R, false), Some(SpellId::Whistle));
 
     let mut sword = Item::new(ItemId::Sword);
     assert!(sword.choose(SpellId::Whirlwind));
@@ -264,14 +264,14 @@ fn a_spell_on_the_same_key_waits_for_the_one_before() {
     let player = game.player();
     let ready = |game: &Game, spell| game.get::<Cooldowns>(player).is_ready(spell);
     let left = |game: &Game, spell| game.get::<Cooldowns>(player).remaining(spell);
-    game.cast(player, SpellId::WarCry, START, None);
+    game.cast(player, SpellId::Purify, START, None);
     game.steps(4);
-    let before = left(&game, SpellId::WarCry);
+    let before = left(&game, SpellId::Purify);
     assert!(before > 1.0);
 
     // Another spell of the same helmet, and back.
     let helmet = Place::Equipped(Slot::Helmet);
-    for spell in [SpellId::Purify, SpellId::WarCry] {
+    for spell in [SpellId::Whistle, SpellId::Purify] {
         game.command(PlayerCommand::ChooseSpell {
             place: helmet,
             spell,

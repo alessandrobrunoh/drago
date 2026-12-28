@@ -67,19 +67,19 @@ fn the_three_of_runes_stand_close_and_craft_nothing() {
 fn a_rune_is_bought_only_next_to_who_sells_it() {
     let (mut game, player) = customer_of(NpcId::RuneMerchant);
     game.command(PlayerCommand::BuyRune(Rune::Holy));
-    game.steps(1);
+    game.steps(3);
     assert_eq!(gold(&game, player), 700);
     assert_eq!(game.get::<Inventory>(player).count(Rune::Holy.item()), 1);
 
     game.set(player, AtCrafter(NpcId::Repairer));
     game.command(PlayerCommand::BuyRune(Rune::Holy));
-    game.steps(1);
+    game.steps(3);
     assert_eq!(gold(&game, player), 700, "somebody else sells nothing");
 
     game.place(player, START);
     game.set(player, AtCrafter(NpcId::RuneMerchant));
     game.command(PlayerCommand::BuyRune(Rune::Fire));
-    game.steps(1);
+    game.steps(3);
     assert_eq!(gold(&game, player), 700, "too far");
 }
 
@@ -88,7 +88,7 @@ fn nothing_is_served_during_a_fight() {
     let (mut game, player) = customer_of(NpcId::RuneMerchant);
     game.set(player, InCombat::default());
     game.command(PlayerCommand::BuyRune(Rune::Fire));
-    game.steps(1);
+    game.steps(3);
     assert_eq!(gold(&game, player), 1_000);
 }
 
@@ -107,7 +107,7 @@ fn a_new_rune_is_paid_once_and_destroys_the_old_one() {
     // Sent twice by mistake.
     game.command(change);
     game.command(change);
-    game.steps(1);
+    game.steps(3);
     assert_eq!(weapon(&game, player).rune, Some(Rune::Stone));
     assert_eq!(gold(&game, player), 700);
     let inventory = game.get::<Inventory>(player);
@@ -152,14 +152,14 @@ fn a_repair_costs_the_fee_and_leaves_the_rune_broken() {
         place: HAND,
         item: ItemId::Sword,
     });
-    game.steps(1);
+    game.steps(3);
     assert_eq!(gold(&game, player), 1_000, "another item is there");
 
     game.command(PlayerCommand::Repair {
         place: HAND,
         item: ItemId::RunicSabre2,
     });
-    game.steps(1);
+    game.steps(3);
     assert_eq!(gold(&game, player), 1_000 - 113);
     let repaired = weapon(&game, player);
     assert_eq!(repaired.durability, 10_000);

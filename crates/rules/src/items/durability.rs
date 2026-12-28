@@ -12,6 +12,8 @@ pub const WEAR: u16 = 15;
 pub const WEAR_EVERY: f32 = 60.0;
 /// Its owner is told when the durability goes below each of these.
 pub const WARNINGS: [u16; 3] = [2_500, RUNE_BREAKS, 500];
+/// Below this the player reads the tenths too.
+const PRECISE: u16 = WARNINGS[0];
 
 /// The lowest warning that was passed going from `before` to `after`.
 pub fn warning_passed(before: u16, after: u16) -> Option<u16> {
@@ -21,7 +23,12 @@ pub fn warning_passed(before: u16, after: u16) -> Option<u16> {
         .find(|level| before >= *level && after < *level)
 }
 
-/// As the player reads it.
+/// As the player reads it. Cut, never rounded up: a threshold is not shown
+/// before it is reached again.
 pub fn percent(durability: u16) -> String {
-    format!("{:.2}%", f32::from(durability) / 100.0)
+    if durability < PRECISE {
+        format!("{},{}%", durability / 100, durability % 100 / 10)
+    } else {
+        format!("{}%", durability / 100)
+    }
 }

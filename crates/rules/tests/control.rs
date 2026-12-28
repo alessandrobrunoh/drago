@@ -42,8 +42,10 @@ fn each_kind_has_its_own_memory() {
 fn overlapping_stuns_cannot_shorten_the_memory_but_cleanse_can() {
     let mut game = Game::new();
     let player = game.player();
-    game.apply(player, StatusId::Stunned.def());
-    game.apply(player, StatusId::Knocked.def());
+    // From two casts: the blows of the same one count once.
+    for (status, cast) in [(StatusId::Stunned, 1), (StatusId::Knocked, 2)] {
+        game.give(player, player, Dose::new(status.def()), cast);
+    }
     let mut statuses = game.get::<Statuses>(player);
     statuses.tick(16.0);
     assert_eq!(statuses.resist(Control::Stun, 1.0), Some(0.25));

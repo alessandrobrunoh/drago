@@ -31,14 +31,15 @@ pub(in crate::combat) fn run_spells(
         let active = active.bypass_change_detection();
         let caster = active.caster;
         let spell = active.spell;
-        if spell == SpellId::RunicHalo {
-            continue;
-        }
         let def = spell.runic_def(active.rune);
         let Some(own) = field.stance(caster) else {
             field.commands().entity(entity).despawn();
             continue;
         };
+        // Switched on spells pulse on their own.
+        if def.toggle.is_some() {
+            continue;
+        }
         let single = match def.targeting {
             Targeting::Unit(_) => active.aim.unit,
             _ => Some(caster),
@@ -277,7 +278,8 @@ pub(in crate::combat) fn run_spells(
                             ))
                         && !(*side == Side::Hostile && field.is_shielded(*who))
                 });
-                let touched = super::super::runic::cap_targets(
+                touched.retain(|&(_, side)| step.effects.iter().any(|e| e.side == side));
+                let mut touched = super::super::runic::cap_targets(
                     spell,
                     step.shape,
                     area.origin,
@@ -286,6 +288,10 @@ pub(in crate::combat) fn run_spells(
                     |who| field.position(who),
                     |who| field.health(who),
                 );
+                // The limit is for all who cross it while it stands.
+                if def.max_targets > 0 {
+                    touched.truncate(def.max_targets.saturating_sub(area_state.count()));
+                }
                 if !touched.is_empty() {
                     field.tell(CombatEvent::Step {
                         caster,

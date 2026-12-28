@@ -4,7 +4,7 @@ use crate::spells::runic_support::runic_variants;
 
 #[spell(
     key = "runic_overhead",
-    name = "Fendente dall'alto runico",
+    name = "Fendente dall'alto",
     cooldown = 12.0,
     cast_time = HEAVY,
     mana = 25.0,
@@ -14,7 +14,7 @@ use crate::spells::runic_support::runic_variants;
     look = Slash,
     walk = Still,
     max_targets = 3,
-    steps = [hit(line(3.5, 1.5), &[damage(12.0)])],
+    steps = [hit(line(3.5, 1.5), &[damage(90.0)])],
 )]
 pub struct RunicOverhead {}
 

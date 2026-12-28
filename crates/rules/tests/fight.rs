@@ -124,7 +124,7 @@ fn spells_and_equipment_cannot_change_in_combat() {
     let helmet = Place::Equipped(Slot::Helmet);
     let choose = PlayerCommand::ChooseSpell {
         place: helmet,
-        spell: SpellId::Purify,
+        spell: SpellId::Whistle,
     };
     let wear = PlayerCommand::MoveItem {
         from: Place::Bag(0),
@@ -148,7 +148,7 @@ fn spells_and_equipment_cannot_change_in_combat() {
         let helmet = game.inventory(host).get(helmet, &chest).unwrap();
         helmet.spell(0)
     };
-    assert_eq!(choice(&mut game), Some(SpellId::WarCry));
+    assert_eq!(choice(&mut game), Some(SpellId::Purify));
     // The bag can always be put in order.
     assert!(game.inventory(host).get(Place::Bag(5), &chest).is_some());
 
@@ -158,7 +158,7 @@ fn spells_and_equipment_cannot_change_in_combat() {
     }
     game.steps(3);
     assert_eq!(game.weapon(host), Some(ItemId::Bow));
-    assert_eq!(choice(&mut game), Some(SpellId::Purify));
+    assert_eq!(choice(&mut game), Some(SpellId::Whistle));
 }
 
 #[test]

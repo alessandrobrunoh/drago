@@ -1,8 +1,8 @@
 //! Text for the player, built from the same data that runs the spells.
 
 use super::{
-    AttackDef, Control, Delivery, DodgeDirection, Dose, Effect, EffectKind, Motion, School, Shape,
-    Side, SpellDef, StatusDef, Targeting, Walk,
+    AttackDef, Control, Delivery, DodgeDirection, Dose, Effect, EffectKind, Escalation, Motion,
+    School, Shape, Side, SpellDef, StatusDef, Targeting, Trigger, Walk,
 };
 
 impl School {
@@ -61,6 +61,11 @@ impl SpellDef {
                 direction: DodgeDirection::Back,
             } => format!("Salti indietro di {} caselle", number(distance)),
         }));
+        // Who both hurts and heals must say which is for whom.
+        let is_mixed = [Side::Hostile, Side::Allied].into_iter().all(|side| {
+            self.effects()
+                .any(|effect| effect.side == side && !effect.on_caster)
+        });
         // Identical steps are told once, with their count.
         let mut index = 0;
         while index < self.steps.len() {
@@ -70,11 +75,74 @@ impl SpellDef {
                 .take_while(|other| other.effects == step.effects)
                 .count();
             for effect in step.effects {
-                lines.push(describe_effect(effect, self.school, count));
+                lines.push(describe_effect(effect, self.school, count, is_mixed));
             }
             index += count;
         }
-        if self.max_targets > 0 {
+        if let Trigger::FirstEligible { side, timeout } = self.trigger {
+            let who = match side {
+                Side::Hostile => "nemico",
+                Side::Allied => "alleato",
+            };
+            lines.push(format!(
+                "Resta nascosta fino a {} s, scatta sul primo {who}",
+                number(timeout)
+            ));
+        }
+        if let Some(trail) = self.trail {
+            // Told for each second, not for each pulse.
+            let per_second = if trail.every > 0.0 {
+                1.0 / trail.every
+            } else {
+                1.0
+            };
+            let effects: Vec<_> = trail
+                .effects
+                .iter()
+                .map(|effect| match effect.kind {
+                    EffectKind::Damage(amount) => format!(
+                        "{} danni {} al secondo",
+                        number(amount * per_second),
+                        self.school.map_or("", School::name)
+                    ),
+                    EffectKind::Heal(amount) => {
+                        format!("cura {} al secondo", number(amount * per_second))
+                    }
+                    _ => describe_effect(effect, self.school, 1, false),
+                })
+                .collect();
+            lines.push(format!(
+                "Scia per {} s: {}",
+                number(trail.duration),
+                effects.join(", ")
+            ));
+        }
+        match self.escalation {
+            Some(Escalation::Area {
+                starts_at,
+                per_target,
+                max_bonus,
+            }) => lines.push(format!(
+                "+{:.0}% per persona dalla {starts_at}ª, fino a +{:.0}%",
+                per_target * 100.0,
+                max_bonus * 100.0
+            )),
+            Some(Escalation::Ordered { multipliers, .. }) => {
+                let parts: Vec<_> = multipliers
+                    .iter()
+                    .zip(["primo", "secondo", "terzo", "quarto"])
+                    .filter(|(multiplier, _)| **multiplier != 1.0)
+                    .map(|(multiplier, order)| {
+                        format!("{:+.0}% al {order}", (multiplier - 1.0) * 100.0)
+                    })
+                    .collect();
+                lines.push(format!("In ordine di colpo: {}", parts.join(", ")));
+            }
+            None => {}
+        }
+        if self.max_targets == 1 {
+            lines.push("Massimo 1 bersaglio".to_owned());
+        } else if self.max_targets > 1 {
             lines.push(format!("Massimo {} bersagli", self.max_targets));
         }
         if let Some(recast) = self.recast {
@@ -86,7 +154,7 @@ impl SpellDef {
         }
         if let Some(toggle) = self.toggle {
             lines.push(format!(
-                "Interruttore: {} mana al secondo",
+                "Resta accesa finché non la spegni: consuma {} mana al secondo",
                 number(toggle.mana_per_second)
             ));
         }
@@ -115,7 +183,15 @@ impl SpellDef {
         } else {
             format!("lancio {} s", number(self.cast_time))
         };
-        lines.push(format!("Ricarica {} s, {cast}", number(self.cooldown)));
+        let since = if self.toggle.is_some() {
+            " da quando la spegni"
+        } else {
+            ""
+        };
+        lines.push(format!(
+            "Ricarica {} s{since}, {cast}",
+            number(self.cooldown)
+        ));
         lines.join("\n")
     }
 
@@ -206,7 +282,12 @@ impl SpellDef {
     }
 }
 
-fn describe_effect(effect: &Effect, school: Option<School>, count: usize) -> String {
+fn describe_effect(
+    effect: &Effect,
+    school: Option<School>,
+    count: usize,
+    is_mixed: bool,
+) -> String {
     let times = if count > 1 {
         format!("{count} volte ")
     } else {
@@ -215,14 +296,19 @@ fn describe_effect(effect: &Effect, school: Option<School>, count: usize) -> Str
     let text = match effect.kind {
         EffectKind::Damage(amount) => {
             let school = school.map_or("", School::name);
-            format!("{times}{} danni {school}", number(amount))
+            let whom = if is_mixed { " ai nemici" } else { "" };
+            format!("{times}{} danni {school}{whom}", number(amount))
         }
-        EffectKind::ConditionalDamage { amount, .. } => {
-            let school = school.map_or("", School::name);
-            format!(
-                "{times}{} danni aggiuntivi condizionali {school}",
-                number(amount)
-            )
+        EffectKind::ConditionalDamage { amount, status } => {
+            let who = if status == crate::StatusId::Burning {
+                "sta già bruciando".to_owned()
+            } else {
+                format!("ha {}", status.def().name)
+            };
+            format!("{times}{} danni in più a chi {who}", number(amount))
+        }
+        EffectKind::Heal(amount) if is_mixed => {
+            format!("{times}cura gli alleati di {}", number(amount))
         }
         EffectKind::Heal(amount) => format!("{times}cura {}", number(amount)),
         EffectKind::HealCaster(amount) => format!("Cura te di {}", number(amount)),
@@ -241,6 +327,7 @@ fn describe_effect(effect: &Effect, school: Option<School>, count: usize) -> Str
             number(duration)
         ),
         EffectKind::Cleanse => "Rimuove i debuff".to_owned(),
+        EffectKind::CleanseOne => "Toglie un debuff a ogni alleato".to_owned(),
         EffectKind::Purge => "Toglie i buff ai nemici".to_owned(),
         EffectKind::Push(tiles) => format!("Spinge indietro di {} caselle", number(tiles)),
         EffectKind::Pull(_) => "Tira il nemico davanti a te".to_owned(),
@@ -322,6 +409,9 @@ impl StatusDef {
             parts.push(format!("assorbe {} danni", number(shield)));
         }
         for (label, value) in [
+            ("danni dell'attacco", self.attack_dealt),
+            ("danni della Q", self.primary_dealt),
+            ("cure della Q", self.primary_heal),
             ("danni inflitti", self.dealt),
             ("danni subiti", self.taken),
             ("cure fatte", self.heal_dealt),
@@ -346,12 +436,33 @@ impl StatusDef {
                 .collect();
             parts.push(format!("immune a {}", names.join(" e ")));
         }
-        if let Some(burst) = self.arrow_burst {
+        if self.attack_heal > 0.0 {
             parts.push(format!(
-                "frecce {:+.0}%, che esplodono entro {} caselle per il {:.0}% dei danni",
-                burst.bonus * 100.0,
+                "ogni attacco ti cura di {}",
+                number(self.attack_heal)
+            ));
+        }
+        if let Some(burst) = self.arrow_burst {
+            if burst.bonus > 0.0 {
+                parts.push(format!("frecce {:+.0}%", burst.bonus * 100.0));
+            }
+            let mut what = Vec::new();
+            if burst.share > 0.0 {
+                what.push(format!("{:.0}% dei danni", burst.share * 100.0));
+            }
+            if burst.damage > 0.0 {
+                what.push(format!("{} danni", number(burst.damage)));
+            }
+            if burst.healing > 0.0 {
+                what.push(format!("cura gli alleati di {}", number(burst.healing)));
+            }
+            if let Some(status) = burst.status {
+                what.push(describe_dose(&status));
+            }
+            parts.push(format!(
+                "le frecce esplodono entro {} caselle: {}",
                 number(burst.radius),
-                burst.share * 100.0
+                what.join(", ")
             ));
         }
         if self.stops_projectiles {

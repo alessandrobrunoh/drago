@@ -223,7 +223,9 @@ fn every_spell_of_the_players_can_be_stolen() {
         let mut was_cast = false;
         for _ in 0..20 {
             game.seconds(0.1);
-            was_cast = !game.get::<Cooldowns>(copy).is_ready(spell);
+            let cooldowns = game.get::<Cooldowns>(copy);
+            // A toggle waits only once it is switched off.
+            was_cast = cooldowns.is_on(spell) || !cooldowns.is_ready(spell);
             if was_cast {
                 break;
             }

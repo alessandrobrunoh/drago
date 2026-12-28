@@ -103,7 +103,9 @@ fn what_persists_stays_after_a_purge_and_a_death() {
     assert!(game.has_status(who, renowned) && !game.has_status(who, hasted));
 
     game.apply(who, hasted);
+    // As when another player does it: a monster only knocks out.
     game.set_health(who, 0.0);
+    game.set(who, Dead);
     game.steps(3);
     assert!(game.has::<Dead>(who));
     game.respawn(who);
@@ -137,7 +139,7 @@ fn a_stunned_character_neither_walks_nor_casts() {
     let player = game.player();
     game.apply(player, StatusId::Stunned.def());
     game.command(PlayerCommand::MoveTo(START + Vec2::X * 5.0));
-    game.cast(player, SpellId::Purify, START, None);
+    game.cast(player, SpellId::StoneSkin, START, None);
     game.seconds(0.6);
     assert_eq!(game.get::<Position>(player).0, START);
     assert!(game.has_status(player, StatusId::Stunned.def()));

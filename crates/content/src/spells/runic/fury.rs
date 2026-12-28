@@ -4,7 +4,7 @@ use crate::spells::runic_support::runic_variants;
 
 #[spell(
     key = "runic_fury",
-    name = "Furore runico",
+    name = "Furore",
     cooldown = 18.0,
     cast_time = INSTANT,
     mana = 25.0,
@@ -13,7 +13,7 @@ use crate::spells::runic_support::runic_variants;
     targeting = Caster,
     look = Rage,
     max_targets = 1,
-    steps = [hit(Shape::Unit, &[grant(Enraged.lasting(1.0))])],
+    steps = [hit(Shape::Unit, &[grant(RunicPlainFury)])],
 )]
 pub struct RunicFury {}
 

@@ -2,7 +2,7 @@ use drago_macros::item;
 
 #[item(
     key = "runic_rod",
-    name = "Verga runica",
+    name = "Verga",
     tier = 1,
     slot = Weapon,
     category = RunicStaves,

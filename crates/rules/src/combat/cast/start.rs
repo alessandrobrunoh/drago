@@ -18,7 +18,7 @@ use crate::{
         },
         effects::Field,
         mana::Mana,
-        projectile,
+        projectile, runic,
         shapes::Area,
         shove::{self, Shove},
         spells::SpellId,
@@ -97,7 +97,6 @@ type Caster<'w, 's> = Query<
         Option<&'static Shove>,
         Option<&'static Inventory>,
         Has<Riding>,
-        Has<super::super::runic::HaloToggle>,
     ),
     Without<Dead>,
 >;
@@ -118,19 +117,18 @@ pub(in crate::combat) fn start_casts(
         mut aim,
     } in requests.read()
     {
-        let Ok((
-            mut cooldowns,
-            mut mover,
-            casting,
-            channeling,
-            shove,
-            inventory,
-            riding,
-            halo_active,
-        )) = casters.get_mut(caster)
+        let Ok((mut cooldowns, mut mover, casting, channeling, shove, inventory, riding)) =
+            casters.get_mut(caster)
         else {
             continue;
         };
+        // Switching off asks for nothing: no control, base or cast stops it.
+        if cooldowns.is_on(spell) {
+            let cooldown = spell.def().toggle.map_or(0.0, |toggle| toggle.cooldown);
+            cooldowns.switch_off(spell, cooldown);
+            runic::switch_off(&mut set.p0().commands(), caster, spell, &active_spells);
+            continue;
+        }
         let rune = if spell.is_runic() {
             inventory.and_then(|inventory| inventory.weapon_rune(riding))
         } else {
@@ -170,34 +168,20 @@ pub(in crate::combat) fn start_casts(
             aim.point = target;
         }
         let aim = lock_aim(def, from, facing, aim);
-        if spell == SpellId::RunicHalo {
-            if halo_active {
-                field
-                    .commands()
-                    .entity(caster)
-                    .remove::<super::super::runic::HaloToggle>();
-                for (entity, active) in &active_spells {
-                    if active.caster == caster && active.spell == spell {
-                        field.commands().entity(entity).despawn();
-                    }
-                }
-                cooldowns.start_for(
-                    spell,
-                    def.toggle.map_or(def.cooldown, |toggle| toggle.cooldown),
-                );
-            } else if !riding
-                && let Some(weapon) = inventory.and_then(|inventory| inventory.weapon_item())
-            {
+        if let Some(toggle) = def.toggle {
+            let weapon = inventory.and_then(|inventory| inventory.weapon_item());
+            // A player needs the weapon in hand.
+            if !riding && (inventory.is_none() || weapon.is_some()) {
                 let cast = count.next();
-                field
-                    .commands()
-                    .entity(caster)
-                    .insert(super::super::runic::HaloToggle {
-                        rune,
-                        weapon: weapon.id,
-                        cast,
-                        elapsed: 0.0,
-                    });
+                cooldowns.switch_on(spell);
+                field.commands().entity(caster).insert(runic::Toggled {
+                    spell,
+                    rune,
+                    weapon: weapon.map(|item| item.id),
+                    cast,
+                    // The first pulse is due at once.
+                    elapsed: toggle.every,
+                });
                 field.commands().spawn((
                     ActiveSpell {
                         spell,
@@ -301,7 +285,7 @@ fn release(
             if spell == SpellId::RunicBarrier {
                 commands.spawn((
                     active,
-                    super::super::runic::RunicArea::default(),
+                    runic::RunicArea::default(),
                     Replicated,
                     DespawnOnExit(AppState::Playing),
                 ));
@@ -361,15 +345,14 @@ pub(crate) fn tick_cooldowns(
                 .map(|item| item.id)
         };
         if dead
-            || cooldowns.dance_recast.is_some_and(|recast| {
+            || cooldowns.recast.is_some_and(|recast| {
                 recast.source != source
-                    || inventory
-                        .is_some_and(|inventory| !inventory.knows(SpellId::RunicDance, riding))
+                    || inventory.is_some_and(|inventory| !inventory.knows(recast.spell, riding))
             })
         {
             cooldowns.end_recast();
         }
-        if !cooldowns.clocks.is_empty() || cooldowns.dance_recast.is_some() {
+        if !cooldowns.clocks.is_empty() || cooldowns.recast.is_some() {
             cooldowns.bypass_change_detection().tick(time.delta_secs());
         }
     }

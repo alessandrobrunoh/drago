@@ -50,10 +50,13 @@ fn the_first_shield_to_expire_is_spent_first() {
     let full = game.health(target);
     game.hit(author, SpellId::Slash, &[target], 61.0);
     assert!(!game.has_status(target, &SHORT));
-    close(game.get::<Statuses>(target).shield(), 80.0);
+    // The defence works only on what gets past the shields.
+    close(game.get::<Statuses>(target).shield(), 69.0);
     close(game.health(target), full);
+    let defence = game.get::<Sheet>(target).0.physical_defence;
     game.hit(author, SpellId::Slash, &[target], 122.0);
-    close(game.health(target), full - 20.0);
+    let lost = (122.0 - 69.0) * 100.0 / (100.0 + defence);
+    close(game.health(target), full - lost);
     assert!(!game.has_status(target, StatusId::Warded.def()));
 }
 

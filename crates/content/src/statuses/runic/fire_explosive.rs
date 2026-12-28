@@ -2,7 +2,7 @@ use drago_macros::buff;
 
 #[buff(
     key = "runic_fire_explosive",
-    name = "Frecce runiche incendiarie",
+    name = "Frecce incendiarie",
     duration = 6.0,
     arrow_burst = ArrowBurst {
         radius: 2.0,

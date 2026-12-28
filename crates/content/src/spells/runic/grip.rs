@@ -4,7 +4,7 @@ use crate::spells::runic_support::runic_variants;
 
 #[spell(
     key = "runic_grip",
-    name = "Morsa runica",
+    name = "Morsa",
     cooldown = 40.0,
     cast_time = 0.8,
     mana = 55.0,
@@ -17,7 +17,7 @@ use crate::spells::runic_support::runic_variants;
     escalation = Escalation::Area { starts_at: 3, per_target: 0.05, max_bonus: 0.25 },
     steps = [
         hit(circle(3.0), &[inflict(Stunned.lasting(0.8))]),
-        hit(circle(3.0), &[damage(12.0)]).after(0.3),
+        hit(circle(3.0), &[damage(130.0)]).after(0.3),
     ],
 )]
 pub struct RunicGrip {}
@@ -30,7 +30,8 @@ runic_variants!(
     ],
     &[
         hit(circle(3.0), &[inflict(Stunned.lasting(0.8))]),
-        hit(circle(3.0), &[damage(140.0), inflict(Stunned.lasting(0.7))]).after(0.3),
+        // 0.3 s after the first stun, so 1.5 s in all.
+        hit(circle(3.0), &[damage(140.0), inflict(Stunned.lasting(1.2))]).after(0.3),
     ],
     &[
         hit(circle(3.0), &[inflict(Stunned.lasting(0.8))]),

@@ -56,7 +56,7 @@ impl Plugin for CombatPlugin {
                         cast::progress_casts,
                         cast::progress_channels,
                         cast::run_spells,
-                        runic::tick_halo,
+                        runic::tick_toggles,
                         projectile::fly,
                         projectile::surge,
                         attack::strike,

@@ -4,7 +4,7 @@ use crate::spells::runic_support::runic_variants;
 
 #[spell(
     key = "runic_trap",
-    name = "Trappola runica",
+    name = "Trappola",
     cooldown = 14.0,
     cast_time = NORMAL,
     mana = 20.0,
@@ -15,7 +15,7 @@ use crate::spells::runic_support::runic_variants;
     walk = Slowed(0.3),
     max_targets = 3,
     trigger = Trigger::FirstEligible { side: Hostile, timeout: 10.0 },
-    steps = [hit(circle(1.5), &[damage(12.0)])],
+    steps = [hit(circle(1.5), &[damage(55.0)])],
 )]
 pub struct RunicTrap {}
 

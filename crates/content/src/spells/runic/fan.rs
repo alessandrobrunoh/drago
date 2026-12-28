@@ -4,7 +4,7 @@ use crate::spells::runic_support::runic_variants;
 
 #[spell(
     key = "runic_fan",
-    name = "Ventaglio runico",
+    name = "Ventaglio",
     cooldown = 12.0,
     cast_time = NORMAL,
     mana = 25.0,
@@ -16,13 +16,13 @@ use crate::spells::runic_support::runic_variants;
     walk = Slowed(0.3),
     is_arrow = true,
     max_targets = 5,
-    steps = [hit(cone(6.0, 60.0), &[damage(12.0)])],
+    steps = [hit(Shape::Unit, &[damage(48.0)])],
 )]
 pub struct RunicFan {}
 
 runic_variants!(
     RunicFan,
-    &[hit(cone(6.0, 60.0), &[damage(120.0)])],
-    &[hit(cone(6.0, 60.0), &[damage(70.0), push(1.5)])],
-    &[hit(cone(6.0, 60.0), &[damage(50.0), heal(60.0)])]
+    &[hit(Shape::Unit, &[damage(120.0)])],
+    &[hit(Shape::Unit, &[damage(70.0), push(1.5)])],
+    &[hit(Shape::Unit, &[damage(50.0), heal(60.0)])]
 );

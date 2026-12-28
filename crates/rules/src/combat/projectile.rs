@@ -24,8 +24,7 @@ pub struct Missile {
     pub struck: Vec<Entity>,
 }
 
-pub(super) struct Impact {
-    pub(super) projectile: Entity,
+struct Impact {
     distance: f32,
     who: Entity,
     at: Vec2,
@@ -148,6 +147,8 @@ pub(super) fn fly(
                     .into_iter()
                     .filter_map(|(who, side)| {
                         if !def.affects(side)
+                            // What a runic weapon throws is for the others.
+                            || (who == first.caster && first.spell.is_runic())
                             || (side == Side::Hostile && field.is_shielded(who))
                             || (pierces && missile.struck.contains(&who))
                             || field.health(who)? <= 0.0
@@ -176,7 +177,6 @@ pub(super) fn fly(
             }
             for (distance, who, at) in hits {
                 impacts.push(Impact {
-                    projectile: *entity,
                     distance,
                     who,
                     at,
@@ -185,9 +185,16 @@ pub(super) fn fly(
             }
         }
         impacts.sort_by(|a, b| a.distance.total_cmp(&b.distance));
-        super::runic::cap_impacts(first.spell, &mut impacts);
+        // Runic spells take a limited number along the whole flight.
+        let cap = if first.spell.is_runic() {
+            first.spell.runic_cap()
+        } else {
+            usize::MAX
+        };
+        let passed = group[0].2.struck.len();
         impacts.retain(|hit| {
-            if group[0].2.struck.contains(&hit.who) {
+            let struck = &group[0].2.struck;
+            if struck.contains(&hit.who) || struck.len() >= cap {
                 return false;
             }
             // Even if this arrow ends, its siblings remember the hit.
@@ -197,7 +204,7 @@ pub(super) fn fly(
             true
         });
         if !impacts.is_empty() {
-            strike(&mut field, &first, &impacts);
+            strike(&mut field, &first, &impacts, passed);
         }
     }
 }
@@ -276,7 +283,6 @@ pub(super) fn surge(
                 continue;
             }
             impacts.push(Impact {
-                projectile: entity,
                 distance: origin.distance(at),
                 who,
                 at,
@@ -287,7 +293,7 @@ pub(super) fn surge(
         }
         impacts.sort_by(|a, b| a.distance.total_cmp(&b.distance));
         if !impacts.is_empty() {
-            strike(&mut field, active, &impacts);
+            strike(&mut field, active, &impacts, 0);
         }
     }
 }
@@ -313,7 +319,7 @@ fn sweep(
 }
 
 /// One hit per step across the whole fan, so overlapping bursts count once.
-fn strike(field: &mut Field, active: &ActiveSpell, impacts: &[Impact]) {
+fn strike(field: &mut Field, active: &ActiveSpell, impacts: &[Impact], passed: usize) {
     let ActiveSpell {
         caster,
         spell,
@@ -326,9 +332,10 @@ fn strike(field: &mut Field, active: &ActiveSpell, impacts: &[Impact]) {
         return;
     };
     for step in spell.runic_def(rune).steps {
-        let Some(strike) = field.spell_strike(caster, spell, rune, recast, cast) else {
+        let Some(mut strike) = field.spell_strike(caster, spell, rune, recast, cast) else {
             return;
         };
+        strike.passed = passed;
         let mut touched = Vec::new();
         for impact in impacts {
             let area = impact.area(step);

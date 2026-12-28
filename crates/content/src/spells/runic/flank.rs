@@ -4,7 +4,7 @@ use crate::spells::runic_support::runic_variants;
 
 #[spell(
     key = "runic_flank",
-    name = "Fianco runico",
+    name = "Fianco",
     cooldown = 14.0,
     cast_time = INSTANT,
     mana = 20.0,
@@ -14,7 +14,7 @@ use crate::spells::runic_support::runic_variants;
     look = Slash,
     motion = dash(4.0, 0.2),
     max_targets = 5,
-    steps = [hit(Shape::Path { length: 4.0, width: 1.0 }, &[damage(12.0)])],
+    steps = [hit(Shape::Path { length: 4.0, width: 1.0 }, &[damage(45.0)])],
 )]
 pub struct RunicFlank {}
 

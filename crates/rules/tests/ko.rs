@@ -12,6 +12,7 @@ use drago_rules::{
     combat::{damage::Dead, knocked_out::KnockedOut, recap::DamageRecap, spells::SpellId},
     config::{FINISH_TIME, KO_PVP_TIME, KO_TIME, REVIVE_HEALTH},
     items::{
+        durability::FULL,
         inventory::{Item, Place},
         sack::Sack,
     },
@@ -22,8 +23,13 @@ fn monster(game: &mut Game) -> Entity {
     game.dummy(ActorKind::Goblin, START - Vec2::X)
 }
 
+/// What a player has, without the wear of the blows taken.
 fn carried(game: &mut Game, player: Entity) -> Vec<(Place, Item)> {
-    game.inventory(player).items().collect()
+    let whole = |(place, mut item): (Place, Item)| {
+        item.durability = FULL;
+        (place, item)
+    };
+    game.inventory(player).items().map(whole).collect()
 }
 
 fn sacks(game: &mut Game) -> usize {
@@ -39,7 +45,7 @@ fn left(game: &Game, player: Entity) -> f32 {
 fn knock_out(game: &mut Game, player: Entity) {
     let goblin = monster(game);
     game.steps(1);
-    game.hit(goblin, SpellId::Slash, &[player], 1000.0);
+    game.hit(goblin, SpellId::Slash, &[player], 100_000.0);
     game.steps(2);
     assert!(game.has::<Dead>(player) && game.has::<KnockedOut>(player));
 }
@@ -131,7 +137,7 @@ fn a_player_who_takes_the_last_health_kills_at_once() {
     let host = game.player();
     let rival = game.guest(7, START + Vec2::X);
     game.steps(2);
-    game.hit(rival, SpellId::Slash, &[host], 1000.0);
+    game.hit(rival, SpellId::Slash, &[host], 100_000.0);
     game.steps(3);
     assert!(game.has::<Dead>(host) && !game.has::<KnockedOut>(host));
     assert_eq!(sacks(&mut game), 1);

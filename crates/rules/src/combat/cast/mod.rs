@@ -57,15 +57,31 @@ pub struct CastRequest {
 pub struct Cooldowns {
     has_keys: bool,
     clocks: HashMap<Owner, Clock>,
+    /// The sequence of a spell with `recast` that is still open.
     #[serde(default)]
-    pub(super) dance_recast: Option<DanceRecast>,
+    pub(super) recast: Option<OpenRecast>,
+    /// The spell with `toggle` that is switched on.
+    #[serde(default)]
+    on: Option<SpellId>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-pub(super) struct DanceRecast {
+pub(super) struct OpenRecast {
+    pub(super) spell: SpellId,
     pub(super) casts: u8,
     pub(super) left: f32,
     pub(super) source: Option<ItemId>,
+}
+
+/// What is left of a recast sequence, for the interface.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RecastLeft {
+    /// Casts still available.
+    pub casts: u8,
+    /// Seconds left in the window.
+    pub seconds: f32,
+    /// Share of the window left, from 1 to 0.
+    pub share: f32,
 }
 
 /// What a cooldown belongs to.
@@ -106,8 +122,37 @@ impl Cooldowns {
         self.remaining(spell) <= 0.0
     }
 
+    /// Whether a spell with `toggle` is switched on. Clients know it too.
+    pub fn is_on(&self, spell: SpellId) -> bool {
+        self.on == Some(spell)
+    }
+
+    pub(super) fn switch_on(&mut self, spell: SpellId) {
+        self.on = Some(spell);
+    }
+
+    /// Ends a toggle, with its cooldown on the key. Zero for none.
+    pub(super) fn switch_off(&mut self, spell: SpellId, cooldown: f32) {
+        if self.is_on(spell) {
+            self.on = None;
+            self.start_for(spell, cooldown);
+        }
+    }
+
+    /// Missing when no sequence of this spell is open.
+    pub fn recast_left(&self, spell: SpellId) -> Option<RecastLeft> {
+        let open = self.recast.filter(|open| open.spell == spell)?;
+        let recast = spell.def().recast?;
+        Some(RecastLeft {
+            casts: recast.count.saturating_sub(open.casts),
+            seconds: open.left.max(0.0),
+            share: (open.left / recast.within).clamp(0.0, 1.0),
+        })
+    }
+
     pub fn start(&mut self, spell: SpellId, rune: Option<Rune>) {
-        if spell == SpellId::RunicDance {
+        // Its cooldown waits for the end of the sequence.
+        if spell.def().recast.is_some() {
             return;
         }
         self.start_for(spell, spell.runic_def(rune).cooldown);
@@ -122,42 +167,43 @@ impl Cooldowns {
     }
 
     pub(super) fn record_recast(&mut self, spell: SpellId, source: Option<ItemId>) -> u8 {
-        if spell != SpellId::RunicDance {
+        let Some(recast) = spell.def().recast else {
             return 0;
+        };
+        // Another sequence is over once this one starts.
+        if self.recast.is_some_and(|open| open.spell != spell) {
+            self.end_recast();
         }
-
-        match &mut self.dance_recast {
-            Some(recast) => {
-                recast.casts += 1;
-                let count = recast.casts;
-                if recast.casts >= 3 {
-                    self.dance_recast = None;
-                    self.start_for(spell, 30.0);
-                }
-                count
-            }
-            None => {
-                self.dance_recast = Some(DanceRecast {
-                    casts: 1,
-                    left: 4.0,
-                    source,
-                });
-                1
-            }
+        let open = self.recast.get_or_insert(OpenRecast {
+            spell,
+            casts: 0,
+            left: recast.within,
+            source,
+        });
+        open.casts += 1;
+        let casts = open.casts;
+        if casts >= recast.count {
+            self.end_recast();
         }
+        casts
     }
 
     pub fn clear(&mut self) {
         self.clocks.clear();
-        self.dance_recast = None;
+        self.recast = None;
+        self.on = None;
     }
 
     pub(super) fn end_recast(&mut self) {
-        let Some(recast) = self.dance_recast.take() else {
+        let Some(open) = self.recast.take() else {
             return;
         };
-        let cooldown = [14.0, 22.0, 30.0][usize::from(recast.casts.saturating_sub(1))];
-        self.start_for(SpellId::RunicDance, cooldown);
+        let used = usize::from(open.casts.saturating_sub(1));
+        if let Some(recast) = open.spell.def().recast
+            && let Some(&cooldown) = recast.cooldowns.get(used)
+        {
+            self.start_for(open.spell, cooldown);
+        }
     }
 
     fn clock(&self, spell: SpellId) -> Option<&Clock> {
@@ -175,7 +221,7 @@ impl Cooldowns {
             clock.left -= seconds;
             clock.left > 0.0
         });
-        if let Some(recast) = &mut self.dance_recast {
+        if let Some(recast) = &mut self.recast {
             recast.left -= seconds;
             if recast.left <= 0.0 {
                 self.end_recast();
@@ -292,6 +338,12 @@ pub fn check(
     let def = spell.runic_def(rune);
     let leaps = def.motion.is_some();
     let despite = |control| def.even_while.contains(&control);
+    // Switching off always works.
+    if cooldowns.is_on(spell) {
+        return Ok(());
+    }
+    // A toggle starts only if its first pulse can be paid.
+    let price = def.toggle.map_or(0.0, |toggle| toggle.price());
     if statuses.is_stunned() && !despite(Control::Stun) {
         Err(Refusal::Stunned)
     } else if statuses.is_silenced() {
@@ -306,7 +358,7 @@ pub fn check(
         })
     } else if !cooldowns.is_ready(spell) {
         Err(Refusal::Cooldown)
-    } else if mana.is_some_and(|mana| !mana.affords(def)) {
+    } else if mana.is_some_and(|mana| !mana.affords(def) || mana.current < price) {
         Err(Refusal::Mana)
     } else {
         Ok(())

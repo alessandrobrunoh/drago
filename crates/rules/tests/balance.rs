@@ -67,8 +67,8 @@ const SWORD: Build = build(
     ItemId::Sword,
     LEATHER,
     &[
-        SpellId::Bloodthirst,
-        SpellId::WarCry,
+        SpellId::PatchUp,
+        SpellId::Quarry,
         SpellId::FuriousBlade,
         SpellId::Whirlwind,
         SpellId::Thrust,
@@ -78,8 +78,8 @@ const BOW: Build = build(
     ItemId::Bow,
     LEATHER,
     &[
-        SpellId::Bloodthirst,
-        SpellId::WarCry,
+        SpellId::PatchUp,
+        SpellId::Quarry,
         SpellId::ArrowRain,
         SpellId::SkyArrow,
         SpellId::PiercingArrow,
@@ -89,8 +89,8 @@ const FIRE: Build = build(
     ItemId::FireStaff,
     LEATHER,
     &[
-        SpellId::Bloodthirst,
-        SpellId::WarCry,
+        SpellId::PatchUp,
+        SpellId::Quarry,
         SpellId::Meteor,
         SpellId::FireTongue,
         SpellId::Fireball,
@@ -101,7 +101,7 @@ const TANK: Build = build(
     PLATE,
     &[
         SpellId::StoneSkin,
-        SpellId::Rally,
+        SpellId::LoweredVisor,
         SpellId::Earthquake,
         SpellId::Stomp,
         SpellId::HeavyBlow,
@@ -111,9 +111,9 @@ const HEALER: Build = build(
     ItemId::HolyStaff,
     CLOTH,
     &[
-        SpellId::ArcaneShield,
+        SpellId::Barrier,
         SpellId::Miracle,
-        SpellId::Regeneration,
+        SpellId::LifeThread,
         SpellId::HolyCircle,
         SpellId::HolyTouch,
     ],
@@ -123,8 +123,8 @@ const MENDING_BOW: Build = build(
     ItemId::Bow,
     CLOTH,
     &[
-        SpellId::ArcaneShield,
-        SpellId::Regeneration,
+        SpellId::Barrier,
+        SpellId::LifeThread,
         SpellId::ArrowRain,
         SpellId::SkyArrow,
         SpellId::PiercingArrow,
@@ -325,11 +325,11 @@ impl Fight {
             is_ready
                 && match *spell {
                     SpellId::StoneSkin
-                    | SpellId::ArcaneShield
-                    | SpellId::Rally
-                    | SpellId::Bloodthirst => own < 0.75,
+                    | SpellId::Barrier
+                    | SpellId::LoweredVisor
+                    | SpellId::PatchUp => own < 0.75,
                     SpellId::Miracle => wounded < 0.45,
-                    SpellId::Regeneration => wounded < 0.75,
+                    SpellId::LifeThread => wounded < 0.75,
                     SpellId::HolyCircle => wounded < 0.85 && is_near(ally),
                     SpellId::HolyTouch => wounded < 0.97 && is_near(ally),
                     _ if def.affects(Side::Hostile) => is_near(foe),
@@ -532,7 +532,7 @@ macro_rules! striker {
         build(
             ItemId::$weapon,
             LEATHER,
-            &[SpellId::Bloodthirst, SpellId::WarCry, $(SpellId::$spell),+],
+            &[SpellId::PatchUp, SpellId::Quarry, $(SpellId::$spell),+],
         )
     };
 }

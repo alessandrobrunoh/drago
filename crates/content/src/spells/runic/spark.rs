@@ -4,7 +4,7 @@ use crate::spells::runic_support::runic_variants;
 
 #[spell(
     key = "runic_spark",
-    name = "Scintilla runica",
+    name = "Scintilla",
     cooldown = RHYTHM,
     cast_time = QUICK,
     mana = 0.0,
@@ -14,7 +14,7 @@ use crate::spells::runic_support::runic_variants;
     look = Light,
     walk = Slowed(0.3),
     max_targets = 1,
-    steps = [hit(circle(0.5), &[damage(12.0)])],
+    steps = [hit(circle(0.5), &[damage(22.0)])],
 )]
 pub struct RunicSpark {}
 
@@ -26,12 +26,12 @@ runic_variants!(
         &[
             damage(52.0),
             bonus_damage_if(crate::StatusId::Burning, 30.0),
-            inflict(RunicBurning),
         ]
     )],
     &[hit(
         circle(0.5),
         &[damage(50.0), to_caster(Warded.shielding(18.0).lasting(2.0))]
     )],
-    &[hit(circle(0.5), &[damage(60.0), heal(24.0)])]
+    &[hit(circle(0.5), &[damage(60.0), heal(24.0)])],
+    holy_mana = 4.0
 );

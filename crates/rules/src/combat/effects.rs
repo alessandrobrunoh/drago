@@ -8,7 +8,10 @@ use super::{
     cast::CombatEvent,
     crowd::{Assailants, escalation_multiplier, focus_multiplier},
     damage::{Dead, Health, Shielded},
-    definition::{ArrowBurst, AttackDef, Control, Dose, Effect, EffectKind, School, Shape, Side},
+    definition::{
+        ArrowBurst, AttackDef, Control, Dose, Effect, EffectKind, Escalation, School, Shape, Side,
+        StatusDef,
+    },
     fight::Blow,
     mana::Mana,
     recap::Tally,
@@ -16,7 +19,7 @@ use super::{
     shove::{LONGEST_SHOVE, Shove},
     spells::{SpellId, StatusId},
     stats::{Sheet, Stat, defence_multiplier},
-    status::{Given, Giver, Statuses, Tick, id_of},
+    status::{Given, Giver, Statuses, Tick, Zone, id_of},
 };
 use crate::{
     actors::{Allegiance, Body, Facing, Faction, Position, Stance, side_of},
@@ -27,6 +30,9 @@ use crate::{
 
 /// Seconds in which a wall throws back who walks into it.
 const REPEL_TIME: f32 = 0.1;
+
+/// Margin for which an area is still received after its pulse was due.
+pub(super) const ZONE_MARGIN: f32 = 0.05;
 
 /// Where a damage comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,8 +73,12 @@ pub struct Strike {
     /// Share of the defence of who is hit that does not count.
     penetration: f32,
     burst: Option<ArrowBurst>,
-    /// How much a blow that takes many people hurts more.
+    /// How much a blow that takes many people hurts more, between players.
     escalation: f32,
+    /// Multiplies damage and healing on the one target, against anyone.
+    scale: f32,
+    /// People a projectile went through before this blow.
+    pub(super) passed: usize,
 }
 
 impl Strike {
@@ -280,6 +290,8 @@ impl Field<'_, '_> {
             penetration: sheet.0.penetration,
             burst: statuses.arrow_burst().filter(|_| is_arrow),
             escalation: 1.0,
+            scale: 1.0,
+            passed: 0,
         })
     }
 
@@ -343,19 +355,42 @@ impl Field<'_, '_> {
             .map(|(who, _)| *who)
             .collect();
         let people = foes.iter().filter(|who| self.is_player(**who)).count();
-        let escalation = escalation_multiplier(people);
-        let runic_escalation = match strike.cause {
-            Cause::Spell(spell) => spell.runic_def(strike.rune).escalation,
-            _ => None,
+        let allies = reached
+            .iter()
+            .filter(|(who, side)| *side == Side::Allied && self.is_player(*who))
+            .count();
+        // A runic spell scales only as it says, the others with the crowd.
+        let (runic, scaling) = match strike.cause {
+            Cause::Spell(spell) => (spell.is_runic(), spell.runic_def(strike.rune).escalation),
+            _ => (false, None),
         };
+        let (mut crowd, mut help) = if runic {
+            (1.0, 1.0)
+        } else {
+            (escalation_multiplier(people), 1.0)
+        };
+        if let Some(Escalation::Area { .. }) = scaling {
+            let of = |count| super::runic::escalation_multiplier(scaling, 0, count).unwrap_or(1.0);
+            (crowd, help) = (of(people), of(allies));
+        }
+        // Who keeps a spell on keeps what it gives to itself.
+        let has_caster_heal = effects
+            .iter()
+            .any(|effect| matches!(effect.kind, EffectKind::HealCaster(_)));
         for (order, (who, side)) in reached.iter().enumerate() {
-            let target_strike = Strike {
-                escalation: super::runic::escalation_multiplier(
-                    runic_escalation,
-                    order,
+            let scale = match scaling {
+                Some(Escalation::Ordered { .. }) => super::runic::escalation_multiplier(
+                    scaling,
+                    strike.passed + order,
                     reached.len(),
                 )
-                .unwrap_or(escalation),
+                .unwrap_or(1.0),
+                _ if *side == Side::Allied => help,
+                _ => 1.0,
+            };
+            let target_strike = Strike {
+                escalation: crowd,
+                scale,
                 ..strike.clone()
             };
             let mut toll = Toll::default();
@@ -383,6 +418,10 @@ impl Field<'_, '_> {
                 if effect.side == *side
                     && !effect.on_caster
                     && !matches!(effect.kind, EffectKind::ConditionalDamage { .. })
+                    // The caster gets its own amount, not that of the others too.
+                    && !(has_caster_heal
+                        && *who == strike.author
+                        && matches!(effect.kind, EffectKind::Heal(_)))
                 {
                     let part = self.apply(&target_strike, *who, effect.kind, Some(area));
                     toll.lost += part.lost;
@@ -392,7 +431,7 @@ impl Field<'_, '_> {
             self.blow(&target_strike, *who, *side, toll);
         }
         let caster_strike = Strike {
-            escalation,
+            escalation: crowd,
             ..strike.clone()
         };
         for effect in effects.iter().filter(|effect| effect.on_caster) {
@@ -516,28 +555,20 @@ impl Field<'_, '_> {
                 radius: burst.radius,
             });
         }
-        // Only the arrows that are spells have a cap: auto attacks burst on all.
-        let victims = match strike.cause {
-            Cause::Spell(spell) => super::runic::cap_targets(
-                spell,
-                Shape::Circle {
-                    radius: burst.radius,
-                },
-                self.position(foes[0]).unwrap_or(strike.from),
-                strike.from,
-                victims,
-                |who| self.position(who),
-                |who| self.health(who),
-            ),
-            _ => victims,
-        };
+        // The burst is not bound to the targets of the spell: an arrow that
+        // stops on the first one still bursts around it.
         let people = victims
             .iter()
             .filter(|(who, side)| *side == Side::Hostile && self.is_player(*who))
             .count();
+        let runic = matches!(strike.cause, Cause::Spell(spell) if spell.is_runic());
         let strike = Strike {
             burst: None,
-            escalation: escalation_multiplier(people),
+            escalation: if runic {
+                1.0
+            } else {
+                escalation_multiplier(people)
+            },
             ..strike.clone()
         };
         for (victim, side) in victims {
@@ -593,7 +624,15 @@ impl Field<'_, '_> {
                 .map_or(0.0, |author| author.sheet.0.penetration),
             burst: None,
             escalation: 1.0,
+            scale: 1.0,
+            passed: 0,
         };
+        // The one who carries an aura counts as reached by it.
+        if !tick.def.aura_tick.is_empty()
+            && !self.claim_zone(who, Zone::Aura(id), who, tick.def.every + ZONE_MARGIN)
+        {
+            return;
+        }
         if tick.damage > 0.0 && self.reaches(&strike, who, Side::Hostile) {
             let lost = self.damage(&strike, who, tick.damage);
             let toll = Toll {
@@ -612,12 +651,38 @@ impl Field<'_, '_> {
         }
     }
 
-    pub(super) fn aura_tick(
+    /// Whether nobody else is giving `who` an area of this kind.
+    pub(super) fn is_zone_free(&self, who: Entity, zone: Zone, source: Entity) -> bool {
+        self.statuses(who)
+            .is_none_or(|statuses| statuses.is_zone_free(zone, source))
+    }
+
+    pub(super) fn claim_zone(
         &mut self,
-        bearer: Entity,
-        tick: &Tick,
-        already_hit: &mut bevy::platform::collections::HashSet<Entity>,
-    ) {
+        who: Entity,
+        zone: Zone,
+        source: Entity,
+        seconds: f32,
+    ) -> bool {
+        self.characters.get_mut(who).is_ok_and(|mut target| {
+            target
+                .statuses
+                .bypass_change_detection()
+                .claim_zone(zone, source, seconds)
+        })
+    }
+
+    /// Protects a status from a purge for some seconds.
+    pub(super) fn keep(&mut self, who: Entity, status: &StatusDef, seconds: f32) {
+        if let Ok(mut target) = self.characters.get_mut(who) {
+            target
+                .statuses
+                .bypass_change_detection()
+                .keep(status, seconds);
+        }
+    }
+
+    pub(super) fn aura_tick(&mut self, bearer: Entity, tick: &Tick) {
         let Some(own) = self.stance(tick.author) else {
             return;
         };
@@ -637,7 +702,6 @@ impl Field<'_, '_> {
         let touched = self.touched(own, &area, None);
         for (target, side) in touched {
             if target == bearer
-                || already_hit.contains(&target)
                 || !tick
                     .def
                     .aura_tick
@@ -646,7 +710,10 @@ impl Field<'_, '_> {
             {
                 continue;
             }
-            already_hit.insert(target);
+            let every = tick.def.aura_every + ZONE_MARGIN;
+            if !self.claim_zone(target, Zone::Aura(id), bearer, every) {
+                continue;
+            }
             let Some(mut strike) = self.strike(
                 tick.author,
                 Cause::Status(id),
@@ -700,13 +767,18 @@ impl Field<'_, '_> {
         match effect {
             EffectKind::Damage(base) => {
                 let bonus = strike.burst.map_or(0.0, |burst| burst.bonus);
-                toll.lost = self.damage(strike, who, base * (1.0 + bonus));
+                toll.lost = self.damage(strike, who, base * strike.scale * (1.0 + bonus));
             }
-            EffectKind::Heal(base) => toll.restored = self.heal(strike, who, base),
+            EffectKind::Heal(base) => toll.restored = self.heal(strike, who, base * strike.scale),
             EffectKind::RestoreMana(amount) => self.restore_mana(who, amount),
             EffectKind::Apply(dose) => toll = self.give(strike, who, dose),
             EffectKind::Cleanse => {
                 if self.change_statuses(who, Statuses::cleanse) {
+                    self.events.write(CombatEvent::Cleansed { target: who });
+                }
+            }
+            EffectKind::CleanseOne => {
+                if self.change_statuses(who, Statuses::cleanse_one) {
                     self.events.write(CombatEvent::Cleansed { target: who });
                 }
             }
@@ -954,6 +1026,7 @@ impl Field<'_, '_> {
             lifesteal: 0.0,
             burst: None,
             escalation: 1.0,
+            scale: 1.0,
             ..strike.clone()
         };
         for effect in dose.def.on_apply {

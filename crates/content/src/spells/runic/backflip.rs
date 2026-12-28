@@ -4,7 +4,7 @@ use crate::spells::runic_support::runic_variants;
 
 #[spell(
     key = "runic_backflip",
-    name = "Salto indietro runico",
+    name = "Salto indietro",
     cooldown = 14.0,
     cast_time = INSTANT,
     mana = 20.0,
@@ -18,7 +18,7 @@ use crate::spells::runic_support::runic_variants;
     },
     walk = Free,
     max_targets = 5,
-    steps = [hit(circle(2.0), &[damage(12.0)]).forward(4.0)],
+    steps = [hit(circle(2.0), &[damage(45.0)]).forward(4.0)],
 )]
 pub struct RunicBackflip {}
 

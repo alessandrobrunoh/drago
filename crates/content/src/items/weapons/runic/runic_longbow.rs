@@ -2,7 +2,7 @@ use drago_macros::item;
 
 #[item(
     key = "runic_longbow",
-    name = "Arco lungo runico",
+    name = "Arco lungo",
     tier = 1,
     slot = Weapon,
     category = RunicBows,

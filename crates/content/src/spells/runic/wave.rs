@@ -4,7 +4,7 @@ use crate::spells::runic_support::runic_variants;
 
 #[spell(
     key = "runic_wave",
-    name = "Onda runica",
+    name = "Onda",
     cooldown = 12.0,
     cast_time = QUICK,
     mana = 25.0,
@@ -14,7 +14,7 @@ use crate::spells::runic_support::runic_variants;
     look = Slash,
     walk = Still,
     max_targets = 8,
-    steps = [hit(line(6.0, 2.0), &[damage(12.0)])],
+    steps = [hit(line(6.0, 2.0), &[damage(70.0)])],
 )]
 pub struct RunicWave {}
 

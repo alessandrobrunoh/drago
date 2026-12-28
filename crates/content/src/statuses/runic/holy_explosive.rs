@@ -2,7 +2,7 @@ use drago_macros::buff;
 
 #[buff(
     key = "runic_holy_explosive",
-    name = "Frecce runiche sacre",
+    name = "Frecce sacre",
     duration = 6.0,
     arrow_burst = ArrowBurst {
         radius: 2.0,

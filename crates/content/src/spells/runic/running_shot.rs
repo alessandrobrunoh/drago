@@ -4,7 +4,7 @@ use crate::spells::runic_support::runic_variants;
 
 #[spell(
     key = "runic_running_shot",
-    name = "Tiro in corsa runico",
+    name = "Tiro in corsa",
     cooldown = 4.0,
     cast_time = INSTANT,
     mana = 0.0,
@@ -20,7 +20,7 @@ use crate::spells::runic_support::runic_variants;
     },
     is_arrow = true,
     max_targets = 1,
-    steps = [hit(Shape::Unit, &[damage(12.0)])],
+    steps = [hit(Shape::Unit, &[damage(45.0)])],
 )]
 pub struct RunicRunningShot {}
 

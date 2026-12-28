@@ -161,6 +161,8 @@ pub enum EffectKind {
     },
     /// Removes every debuff that can be removed.
     Cleanse,
+    /// Removes one debuff, the first that can be removed.
+    CleanseOne,
     /// Removes every buff that can be removed.
     Purge,
     /// Tiles away from the caster.
@@ -275,6 +277,13 @@ pub struct Toggle {
     pub every: f32,
     /// Cooldown after it is switched off or runs out of mana.
     pub cooldown: f32,
+}
+
+impl Toggle {
+    /// Mana that each pulse costs, paid as it starts.
+    pub fn price(&self) -> f32 {
+        self.mana_per_second * self.every
+    }
 }
 
 /// When an armed spell releases its steps.
@@ -451,10 +460,8 @@ impl SpellDef {
             );
         }
         if let Some(toggle) = self.toggle {
-            assert!(
-                toggle.mana_per_second >= 0.0,
-                "a toggle cannot restore mana"
-            );
+            // Without a price nobody would ever switch it off.
+            assert!(toggle.mana_per_second > 0.0, "a toggle needs a price");
             assert!(
                 toggle.every > 0.0,
                 "a toggle needs a positive pulse interval"
@@ -592,15 +599,20 @@ impl SpellDef {
 
     /// Distance at which the spell can touch someone.
     pub fn reach(&self) -> f32 {
-        if self.range > 0.0 {
-            return self.range;
-        }
-        let movement = match self.motion {
+        self.reach_after(match self.motion {
             Some(Motion::Dash { distance, .. })
             | Some(Motion::Blink { distance })
             | Some(Motion::Dodge { distance, .. }) => distance,
             _ => 0.0,
-        };
+        })
+    }
+
+    /// Distance at which it can touch someone, from where the caster was before
+    /// going `movement` forward.
+    fn reach_after(&self, movement: f32) -> f32 {
+        if self.range > 0.0 {
+            return self.range;
+        }
         self.steps
             .iter()
             .map(|step| match step.shape {
@@ -615,9 +627,14 @@ impl SpellDef {
     }
 
     /// Whether it strikes only who stands next to its caster. Those blows do not
-    /// go up or down a cliff, while arrows and magic do.
+    /// go up or down a cliff, while arrows and magic do. A dash brings the caster
+    /// closer, it does not make their arms longer.
     pub fn is_close(&self) -> bool {
-        self.affects(Side::Hostile) && self.reach() <= ARMS
+        let reach = match self.motion {
+            Some(Motion::Dash { .. }) => self.reach_after(0.0),
+            _ => self.reach(),
+        };
+        self.affects(Side::Hostile) && reach <= ARMS
     }
 
     pub fn effects(&self) -> impl Iterator<Item = &'static Effect> {

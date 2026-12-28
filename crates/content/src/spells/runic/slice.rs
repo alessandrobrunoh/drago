@@ -4,7 +4,7 @@ use crate::spells::runic_support::runic_variants;
 
 #[spell(
     key = "runic_slice",
-    name = "Taglio runico",
+    name = "Taglio",
     cooldown = RHYTHM,
     cast_time = QUICK,
     mana = 0.0,
@@ -14,7 +14,7 @@ use crate::spells::runic_support::runic_variants;
     look = Slash,
     walk = Slowed(0.3),
     max_targets = 5,
-    steps = [hit(cone(3.0, 90.0), &[damage(12.0)])],
+    steps = [hit(cone(3.0, 90.0), &[damage(30.0)])],
 )]
 pub struct RunicSlice {}
 
@@ -28,5 +28,6 @@ runic_variants!(
     &[hit(
         cone(3.0, 90.0),
         &[damage(55.0), heal(14.0), heal_caster(10.0)]
-    )]
+    )],
+    holy_mana = 4.0
 );

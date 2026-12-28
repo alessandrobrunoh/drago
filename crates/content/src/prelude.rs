@@ -154,6 +154,11 @@ pub const fn cleanse() -> Effect {
     to(Side::Allied, EffectKind::Cleanse)
 }
 
+/// Removes one debuff from each ally.
+pub const fn cleanse_one() -> Effect {
+    to(Side::Allied, EffectKind::CleanseOne)
+}
+
 /// Removes from the enemies every buff that can be removed.
 pub const fn purge() -> Effect {
     to(Side::Hostile, EffectKind::Purge)

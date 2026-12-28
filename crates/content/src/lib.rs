@@ -161,7 +161,10 @@ mod runic_tests {
                 assert_eq!(variant.cast_time, plain.cast_time, "{}", spell.key());
                 assert_eq!(variant.cooldown, plain.cooldown, "{}", spell.key());
                 assert_eq!(variant.max_targets, plain.max_targets, "{}", spell.key());
-                assert_eq!(variant.steps.len(), plain.steps.len(), "{}", spell.key());
+                // Stone's Circle gathers once instead of pulsing.
+                if (spell, rune) != (SpellId::RunicCircle, Rune::Stone) {
+                    assert_eq!(variant.steps.len(), plain.steps.len(), "{}", spell.key());
+                }
                 for (step, plain_step) in variant.steps.iter().zip(plain.steps) {
                     assert_eq!(step.at, plain_step.at, "{}", spell.key());
                     assert_eq!(step.shape, plain_step.shape, "{}", spell.key());
@@ -215,7 +218,7 @@ mod runic_tests {
         assert_eq!((stone.damage, stone.healing), (15.0, 0.0));
         assert_eq!(
             stone.status,
-            Some(crate::definition::Dose::new(StatusId::RunicSlowed15.def()).lasting(1.0))
+            Some(crate::definition::Dose::new(StatusId::Hampered.def()).lasting(1.0))
         );
         assert_eq!((holy.damage, holy.healing), (0.0, 15.0));
     }

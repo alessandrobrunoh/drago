@@ -5,21 +5,25 @@ use bevy::prelude::*;
 use super::{
     cast::{ActiveSpell, CombatEvent, Cooldowns},
     damage::Dead,
-    definition::{Escalation, Shape, Side},
-    effects::Field,
+    definition::{EffectKind, Escalation, Shape, Side},
+    effects::{Field, ZONE_MARGIN},
     spells::SpellId,
+    status::Zone,
 };
 use crate::{
     items::{catalog::ItemId, inventory::Inventory},
     mounts::Riding,
 };
 
-/// Persistent state for Alone. The weapon and rune are captured at activation,
-/// so changing the equipped item cannot silently change its effects.
-#[derive(Component, Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
-pub(super) struct HaloToggle {
+/// A spell that is switched on. The weapon and rune are captured at
+/// activation, so changing the equipped item cannot silently change its
+/// effects.
+#[derive(Component, Clone, Copy, Debug)]
+pub(super) struct Toggled {
+    pub(super) spell: SpellId,
     pub(super) rune: Option<drago_content::Rune>,
-    pub(super) weapon: ItemId,
+    /// None for who carries no items, such as an enemy.
+    pub(super) weapon: Option<ItemId>,
     pub(super) cast: u32,
     pub(super) elapsed: f32,
 }
@@ -32,6 +36,11 @@ pub struct RunicArea {
 }
 
 impl RunicArea {
+    /// How many it has already struck, for the limit of the spell.
+    pub(super) fn count(&self) -> usize {
+        self.struck.len()
+    }
+
     pub(super) fn remember(&mut self, targets: impl IntoIterator<Item = Entity>) {
         for target in targets {
             if !self.struck.contains(&target) {
@@ -61,13 +70,30 @@ impl RunicArea {
     }
 }
 
-/// Applies the runic Halo pulse and ends it when its source is no longer valid.
-pub(super) fn tick_halo(
+/// Takes away what a switched on spell has in the world. The caller decides
+/// whether a cooldown starts.
+pub(super) fn switch_off(
+    commands: &mut Commands,
+    caster: Entity,
+    spell: SpellId,
+    active_spells: &Query<(Entity, &ActiveSpell)>,
+) {
+    commands.entity(caster).remove::<Toggled>();
+    for (entity, active) in active_spells {
+        if active.caster == caster && active.spell == spell {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
+/// Pulses the spells that are switched on and switches off those whose source
+/// or mana is gone. The first pulse is in the step of the activation.
+pub(super) fn tick_toggles(
     time: Res<Time>,
     mut field: Field,
     mut toggles: Query<(
         Entity,
-        &mut HaloToggle,
+        &mut Toggled,
         &mut Cooldowns,
         Option<&Inventory>,
         Has<Riding>,
@@ -76,59 +102,49 @@ pub(super) fn tick_halo(
     active_spells: Query<(Entity, &ActiveSpell)>,
 ) {
     for (caster, mut toggle, mut cooldowns, inventory, riding, dead) in &mut toggles {
-        let spell = SpellId::RunicHalo;
-        let def = spell.runic_def(toggle.rune);
-        let Some(toggle_def) = def.toggle else {
-            field.commands().entity(caster).remove::<HaloToggle>();
+        let spell = toggle.spell;
+        let Some(toggle_def) = spell.runic_def(toggle.rune).toggle else {
+            field.commands().entity(caster).remove::<Toggled>();
             continue;
         };
-        let has_aura = active_spells
+        let has_area = active_spells
             .iter()
             .any(|(_, active)| active.caster == caster && active.spell == spell);
-        let valid_source = !riding
-            && inventory.is_some_and(|inventory| {
-                inventory.knows(SpellId::RunicHalo, false)
-                    && inventory
-                        .weapon_item()
-                        .is_some_and(|item| item.id == toggle.weapon)
-                    && inventory.weapon_rune(false) == toggle.rune
+        // Death, leaving and arenas end it at no cost.
+        if dead || !has_area || !cooldowns.is_on(spell) {
+            cooldowns.switch_off(spell, 0.0);
+            switch_off(&mut field.commands(), caster, spell, &active_spells);
+            continue;
+        }
+        let has_source = !riding
+            && inventory.is_none_or(|inventory| {
+                inventory.knows(spell, false)
+                    && inventory.weapon_item().map(|item| item.id) == toggle.weapon
+                    && (!spell.is_runic() || inventory.weapon_rune(false) == toggle.rune)
             });
-        if dead || !valid_source || !has_aura {
-            field.commands().entity(caster).remove::<HaloToggle>();
-            for (entity, active) in &active_spells {
-                if active.caster == caster && active.spell == spell {
-                    field.commands().entity(entity).despawn();
-                }
-            }
-            if !dead && has_aura {
-                cooldowns.start_for(spell, toggle_def.cooldown);
-            }
+        if !has_source {
+            cooldowns.switch_off(spell, toggle_def.cooldown);
+            switch_off(&mut field.commands(), caster, spell, &active_spells);
             continue;
         }
 
-        toggle.bypass_change_detection().elapsed += time.delta_secs();
+        if !toggle.is_added() {
+            toggle.bypass_change_detection().elapsed += time.delta_secs();
+        }
         while toggle.elapsed >= toggle_def.every {
-            if !field.spend_mana(
-                caster,
-                toggle_drain(toggle_def.mana_per_second, toggle_def.every),
-            ) {
-                field.commands().entity(caster).remove::<HaloToggle>();
-                for (entity, active) in &active_spells {
-                    if active.caster == caster && active.spell == spell {
-                        field.commands().entity(entity).despawn();
-                    }
-                }
-                cooldowns.start_for(spell, toggle_def.cooldown);
+            if !field.spend_mana(caster, toggle_def.price()) {
+                cooldowns.switch_off(spell, toggle_def.cooldown);
+                switch_off(&mut field.commands(), caster, spell, &active_spells);
                 break;
             }
-            toggle.elapsed -= toggle_def.every;
-            pulse_halo(&mut field, caster, *toggle);
+            toggle.bypass_change_detection().elapsed -= toggle_def.every;
+            pulse(&mut field, caster, *toggle, toggle_def.every);
         }
     }
 }
 
-fn pulse_halo(field: &mut Field, caster: Entity, toggle: HaloToggle) {
-    let spell = SpellId::RunicHalo;
+fn pulse(field: &mut Field, caster: Entity, toggle: Toggled, every: f32) {
+    let spell = toggle.spell;
     let def = spell.runic_def(toggle.rune);
     let Some((step, own, from)) = def
         .steps
@@ -143,7 +159,13 @@ fn pulse_halo(field: &mut Field, caster: Entity, toggle: HaloToggle) {
         origin: from + Vec2::from(step.offset) + direction * step.aim_offset,
         direction,
     };
-    let touched = field.touched(own, &area, None);
+    let zone = Zone::Toggle(spell, toggle.rune);
+    let mut touched = field.touched(own, &area, None);
+    // Another one like this on someone does not add up with it.
+    touched.retain(|&(who, side)| {
+        step.effects.iter().any(|effect| effect.side == side)
+            && field.is_zone_free(who, zone, caster)
+    });
     let touched = cap_targets(
         spell,
         step.shape,
@@ -157,6 +179,17 @@ fn pulse_halo(field: &mut Field, caster: Entity, toggle: HaloToggle) {
         return;
     };
     let reached = field.hit(&strike, &area, &touched, step.effects);
+    for &who in &reached {
+        field.claim_zone(who, zone, caster, every + ZONE_MARGIN);
+    }
+    // Nobody takes from the bearer what its own spell gives to it.
+    for effect in step.effects {
+        if let EffectKind::Apply(dose) = effect.kind
+            && effect.side == Side::Allied
+        {
+            field.keep(caster, dose.def, dose.duration);
+        }
+    }
     field.tell(CombatEvent::Step {
         caster,
         spell,
@@ -203,19 +236,6 @@ pub(super) fn cap_targets(
     });
     targets.truncate(cap);
     targets
-}
-
-/// A cap shared by all projectiles spawned by one cast.
-pub(super) fn cap_impacts(spell: SpellId, impacts: &mut Vec<super::projectile::Impact>) {
-    if spell.is_runic() {
-        let cap = spell.runic_cap();
-        let mut counts = bevy::platform::collections::HashMap::<Entity, usize>::new();
-        impacts.retain(|impact| {
-            let count = counts.entry(impact.projectile).or_default();
-            *count += 1;
-            *count <= cap
-        });
-    }
 }
 
 pub(super) fn is_primary_spell(spell: SpellId) -> bool {
@@ -275,10 +295,6 @@ fn target_order(
             Side::Allied => left_health.total_cmp(&right_health),
             Side::Hostile => left_distance.total_cmp(&right_distance),
         })
-}
-
-fn toggle_drain(mana_per_second: f32, every: f32) -> f32 {
-    mana_per_second * every
 }
 
 #[cfg(test)]
@@ -348,12 +364,6 @@ mod tests {
             cooldowns.record_recast(SpellId::RunicDance, None);
         }
         assert_eq!(cooldowns.remaining(SpellId::RunicDance), 30.0);
-    }
-
-    #[test]
-    fn halo_drains_mana_for_each_pulse_interval() {
-        assert_eq!(toggle_drain(8.0, 1.0), 8.0);
-        assert_eq!(toggle_drain(8.0, 0.5), 4.0);
     }
 
     #[test]

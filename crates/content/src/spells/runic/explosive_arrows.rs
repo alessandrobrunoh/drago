@@ -4,7 +4,7 @@ use crate::spells::runic_support::runic_variants;
 
 #[spell(
     key = "runic_explosive_arrows",
-    name = "Frecce esplosive runiche",
+    name = "Frecce esplosive",
     cooldown = 20.0,
     cast_time = INSTANT,
     mana = 25.0,
@@ -13,7 +13,7 @@ use crate::spells::runic_support::runic_variants;
     targeting = Caster,
     look = Arrow,
     max_targets = 1,
-    steps = [hit(Shape::Unit, &[grant(Explosive)])],
+    steps = [hit(Shape::Unit, &[grant(RunicPlainExplosive)])],
 )]
 pub struct RunicExplosiveArrows {}
 

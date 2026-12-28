@@ -58,7 +58,7 @@ fn the_same_seed_gives_the_same_map() {
 
 /// Prints of the open world, on the two sides of the border of the city.
 const OUTSIDE: u64 = 0x1A68_6948_04E6_149B;
-const INSIDE: u64 = 0x7E18_CAB1_DB00_33F6;
+const INSIDE: u64 = 0xA9C8_F27E_A8D5_6975;
 
 /// Changes completely with any of the values added to it.
 struct Print(u64);

@@ -2,7 +2,7 @@ use drago_macros::item;
 
 #[item(
     key = "runic_flamberge",
-    name = "Flamberga runica",
+    name = "Flamberga",
     tier = 1,
     slot = Weapon,
     category = RunicSabres,

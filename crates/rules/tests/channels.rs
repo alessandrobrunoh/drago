@@ -132,14 +132,14 @@ fn the_cone_moves_with_the_caster_and_only_effortless_spells_can_join_it() {
     game.place(player, START + Vec2::Y * 8.0);
     game.command_from(player, PlayerCommand::MoveTo(START + Vec2::Y * 12.0));
     game.cast(player, SpellId::Meteor, START, None);
-    game.cast(player, SpellId::Whirlwind, START, None);
+    game.cast(player, SpellId::Earthquake, START, None);
     game.cast(player, SpellId::Sprint, START, None);
     game.seconds(0.3);
     let channel = game.get::<Channeling>(player);
     assert_eq!(channel.spell, SpellId::FireTongue);
     assert_eq!(pace(None, Some(&channel), None), 0.6);
     assert!(!game.has::<Casting>(player));
-    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Whirlwind));
+    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Earthquake));
     assert!(game.has_status(player, StatusId::Hasted.def()));
     assert!(game.get::<Position>(player).0.y > START.y + 8.0);
     assert!(game.health(enemy) < game.full_health(enemy));

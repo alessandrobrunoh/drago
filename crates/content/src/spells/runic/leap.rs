@@ -4,7 +4,7 @@ use crate::spells::runic_support::runic_variants;
 
 #[spell(
     key = "runic_leap",
-    name = "Balzo runico",
+    name = "Balzo",
     cooldown = 16.0,
     cast_time = INSTANT,
     mana = 25.0,
@@ -15,7 +15,7 @@ use crate::spells::runic_support::runic_variants;
     motion = blink(5.0),
     walk = Free,
     max_targets = 5,
-    steps = [hit(circle(2.0), &[damage(12.0)])],
+    steps = [hit(circle(2.0), &[damage(40.0)])],
 )]
 pub struct RunicLeap {}
 

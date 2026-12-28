@@ -49,10 +49,10 @@ fn area_spells_pay_once_and_deal_their_full_damage() {
         (Taunt, 15.0, 18.0, 0.0),
         (BattleRoar, 25.0, 25.0, 0.0),
         (WarCry, 20.0, 25.0, 0.0),
-        (Purify, 20.0, 20.0, 0.0),
+        (Purify, 20.0, 35.0, 0.0),
         (Purity, 30.0, 25.0, 0.0),
         (Inspiration, -50.0, 40.0, 0.0),
-        (ProtectionCircle, 30.0, 28.0, 0.0),
+        (ProtectionCircle, 30.0, 35.0, 0.0),
         (StoneSkin, 20.0, 25.0, 0.0),
         (Spikes, 20.0, 25.0, 0.0),
         (Bloodthirst, 25.0, 28.0, 0.0),
@@ -60,7 +60,7 @@ fn area_spells_pay_once_and_deal_their_full_damage() {
         (Regeneration, 25.0, 25.0, 0.0),
         (Barrier, 30.0, 28.0, 0.0),
         (Sprint, 10.0, 15.0, 0.0),
-        (HeavyStep, 15.0, 20.0, 0.0),
+        (HeavyStep, 15.0, 30.0, 0.0),
         (FrostField, 20.0, 18.0, 0.0),
         (Tailwind, 20.0, 22.0, 0.0),
         (Claw, 0.0, 1.6, 75.0),
@@ -322,6 +322,8 @@ fn buffs_on_oneself_do_not_stop_the_walk() {
 fn a_buff_can_start_in_the_middle_of_a_cast() {
     let mut game = Game::new();
     let player = game.player();
+    let boots = Place::Equipped(Slot::Shoes);
+    game.inventory(player).choose_spell(boots, SpellId::Sprint);
     game.cast(player, SpellId::FireBreath, START + Vec2::X, None);
     game.seconds(0.3);
     game.command(PlayerCommand::Cast {

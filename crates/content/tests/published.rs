@@ -105,7 +105,7 @@ const CONSUMABLES: [(&str, &str); 1] = [("fame_elixir", "renowned")];
 /// Spells that a player can choose: their keys are saved with the items. One
 /// that is gone is replaced by the first of its group, so its key must not come
 /// back with another meaning.
-const CHOSEN: [&str; 206] = [
+const CHOSEN: [&str; 209] = [
     // Runic weapons.
     "runic_arrow",
     "runic_backflip",
@@ -321,6 +321,10 @@ const CHOSEN: [&str; 206] = [
     "living_sap",
     "dandelion",
     "moss",
+    // Three for each armor piece.
+    "counter_beat",
+    "shield_wall",
+    "wind_wall",
 ];
 
 #[test]
@@ -423,7 +427,7 @@ fn weapons_and_armor_leave_enough_to_choose() {
                 assert!(def.spells[1].len() >= 5, "W of {}", item.key());
             }
             Some(Slot::Helmet | Slot::Armor | Slot::Shoes) => {
-                assert!(def.spells[0].len() >= 4, "{}", item.key());
+                assert!(def.spells[0].len() >= 3, "{}", item.key());
                 for &spell in def.spells[0] {
                     let other = worn.iter().find(|(seen, _)| *seen == spell);
                     assert_eq!(other, None, "{} is also on {}", spell.key(), item.key());

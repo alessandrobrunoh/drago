@@ -1,19 +1,17 @@
 //! Buffs and debuffs: levels, effects over time, shields and resistance to
 //! control. What they do to a character is in [`super::effects`].
 
-use bevy::{
-    platform::collections::{HashMap, HashSet},
-    prelude::*,
-};
+use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use super::{
     control::Resistance,
     definition::{ArrowBurst, Control, Dose, EffectKind, School, StatusDef},
     effects::Field,
-    spells::StatusId,
+    spells::{SpellId, StatusId},
     stats::Stat,
 };
+use drago_content::Rune;
 
 /// Limits of the sum of the changes, so that nobody becomes invulnerable.
 const LOWEST_CHANGE: f32 = -0.75;
@@ -51,7 +49,33 @@ pub(super) mod by_number {
 pub fn id_of(def: &StatusDef) -> Option<StatusId> {
     StatusId::ALL
         .into_iter()
-        .find(|id| id.def().name == def.name && id.def().is_debuff == def.is_debuff)
+        // By the whole definition: two can share a name, and then their levels.
+        .find(|id| id.def() == def)
+}
+
+/// An area that follows someone. Two equal ones do not add up on a person.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Zone {
+    Toggle(SpellId, Option<Rune>),
+    Aura(StatusId),
+}
+
+/// Who an area of a kind is being received from.
+#[derive(Clone, Copy, Debug)]
+struct Claim {
+    zone: Zone,
+    source: Entity,
+    left: f32,
+}
+
+/// The part of its time that a control of one cast got from the resistance.
+#[derive(Clone, Copy, Debug)]
+struct Share {
+    author: Entity,
+    cast: u32,
+    control: Control,
+    share: f32,
+    left: f32,
 }
 
 /// Who gives a status, and how strong it is at that moment.
@@ -134,6 +158,10 @@ pub struct ActiveStatus {
     wait: f32,
     #[serde(skip)]
     aura_wait: f32,
+    /// Seconds in which a purge cannot take it: what a toggle gives to who
+    /// keeps it on.
+    #[serde(skip)]
+    kept: f32,
     /// Seconds it has been there in a row, renewals included.
     #[serde(skip)]
     age: f32,
@@ -207,6 +235,10 @@ struct Met {
 pub struct Statuses {
     #[serde(skip)]
     met: Vec<Met>,
+    #[serde(skip)]
+    zones: Vec<Claim>,
+    #[serde(skip)]
+    shares: Vec<Share>,
     active: Vec<ActiveStatus>,
     /// Statuses that cannot come back yet, with the seconds left.
     #[serde(skip)]
@@ -300,9 +332,19 @@ impl Statuses {
         }
         // A refused combination must not spend any of the other counts.
         let mut resistance = self.resistance;
+        let mut shares = Vec::new();
         for control in def.controls().filter(|control| *control != Control::Slow) {
             if self.is_immune_to(control) {
                 return Given::Refused;
+            }
+            // While a control of a cast lasts, unreduced, its next parts count
+            // no more and get the same share.
+            let known = self.shares.iter().find(|share| {
+                share.author == giver.author && share.cast == giver.cast && share.control == control
+            });
+            if let Some(known) = known {
+                duration = duration.min(dose.duration * known.share);
+                continue;
             }
             let counted_for_cast = self.active.iter().any(|status| {
                 status
@@ -316,9 +358,19 @@ impl Statuses {
                     return Given::Refused;
                 };
                 duration = duration.min(dose.duration * share);
+                if giver.cast != 0 {
+                    shares.push(Share {
+                        author: giver.author,
+                        cast: giver.cast,
+                        control,
+                        share,
+                        left: dose.duration,
+                    });
+                }
             }
         }
         self.resistance = resistance;
+        self.shares.extend(shares);
         if limited_slow {
             self.slow_uses.push(SlowUse {
                 left: LIMITED_SLOW_WINDOW,
@@ -335,6 +387,7 @@ impl Statuses {
                 shield: dose.shield * giver.healing,
                 wait: def.every,
                 aura_wait: def.aura_every,
+                kept: 0.0,
                 age: 0.0,
             });
             return Given::Added;
@@ -435,9 +488,56 @@ impl Statuses {
         }
     }
 
+    /// Whether nobody else is giving an area of this kind.
+    pub(super) fn is_zone_free(&self, zone: Zone, source: Entity) -> bool {
+        !self
+            .zones
+            .iter()
+            .any(|claim| claim.zone == zone && claim.source != source)
+    }
+
+    /// Receives an area from a source for some seconds. Returns false when it
+    /// already comes from another.
+    pub(super) fn claim_zone(&mut self, zone: Zone, source: Entity, seconds: f32) -> bool {
+        if !self.is_zone_free(zone, source) {
+            return false;
+        }
+        self.zones.retain(|claim| claim.zone != zone);
+        self.zones.push(Claim {
+            zone,
+            source,
+            left: seconds,
+        });
+        true
+    }
+
+    /// Protects a status from a purge for some seconds.
+    pub(super) fn keep(&mut self, def: &StatusDef, seconds: f32) {
+        for status in &mut self.active {
+            if status.def.name == def.name {
+                status.kept = seconds;
+            }
+        }
+    }
+
     /// Removes the debuffs that can be removed. Returns whether there were any.
     pub fn cleanse(&mut self) -> bool {
-        let removed = self.remove(|status| status.def.is_debuff && status.def.cleansable);
+        self.cleanse_where(|_| true)
+    }
+
+    /// Removes the first debuff that can be removed.
+    pub fn cleanse_one(&mut self) -> bool {
+        let first = self
+            .active
+            .iter()
+            .find(|status| status.def.is_debuff && status.def.cleansable)
+            .map(|status| status.def.name);
+        first.is_some_and(|name| self.cleanse_where(|status| status.def.name == name))
+    }
+
+    fn cleanse_where(&mut self, chosen: impl Fn(&ActiveStatus) -> bool) -> bool {
+        let removed =
+            self.remove(|status| status.def.is_debuff && status.def.cleansable && chosen(status));
         if removed {
             for control in [Control::Stun, Control::Root, Control::Silence] {
                 if !self
@@ -454,7 +554,7 @@ impl Statuses {
 
     /// Removes the buffs that can be removed. Returns whether there were any.
     pub fn purge(&mut self) -> bool {
-        self.remove(|status| !status.def.is_debuff && status.def.cleansable)
+        self.remove(|status| !status.def.is_debuff && status.def.cleansable && status.kept <= 0.0)
     }
 
     /// Everything goes away but what stays after a death.
@@ -497,6 +597,7 @@ impl Statuses {
             shield: 0.0,
             wait: def.every,
             aura_wait: def.aura_every,
+            kept: 0.0,
             age: 0.0,
         });
     }
@@ -516,6 +617,14 @@ impl Statuses {
             pending.left -= seconds;
             pending.left > ALMOST
         });
+        self.zones.retain_mut(|claim| {
+            claim.left -= seconds;
+            claim.left > ALMOST
+        });
+        self.shares.retain_mut(|share| {
+            share.left -= seconds;
+            share.left > ALMOST
+        });
         self.met.retain_mut(|met| {
             met.left -= seconds;
             met.left > ALMOST
@@ -524,6 +633,7 @@ impl Statuses {
         for status in &mut self.active {
             let elapsed = seconds.min(status.remaining);
             status.remaining -= seconds;
+            status.kept -= seconds;
             status.age += elapsed;
             if status.def.longest > 0.0 && status.age >= status.def.longest - ALMOST {
                 status.remaining = 0.0;
@@ -592,6 +702,8 @@ impl Statuses {
             && self.pending_hits.is_empty()
             && self.slow_uses.is_empty()
             && self.met.is_empty()
+            && self.zones.is_empty()
+            && self.shares.is_empty()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &ActiveStatus> {
@@ -748,12 +860,9 @@ pub(super) fn run_statuses(time: Res<Time>, mut field: Field, mut due: Local<Vec
         let ticks = statuses.bypass_change_detection().tick(time.delta_secs());
         due.extend(ticks.into_iter().map(|tick| (entity, tick)));
     }
-    let mut aura_targets = HashMap::<StatusId, HashSet<Entity>>::new();
     for (target, tick) in due.drain(..) {
         if tick.aura {
-            if let Some(id) = id_of(tick.def) {
-                field.aura_tick(target, &tick, aura_targets.entry(id).or_default());
-            }
+            field.aura_tick(target, &tick);
         } else {
             field.tick(target, &tick);
         }

@@ -688,7 +688,7 @@ fn old_choices_become_names_of_spells() {
             .await
             .unwrap();
         let anna = load(&pool, id).await.unwrap().inventory;
-        assert_eq!(spells(&anna, HELMET), [SpellId::WarCry]);
+        assert_eq!(spells(&anna, HELMET), [SpellId::Purify]);
         assert_eq!(
             spells(&anna, Place::Equipped(Slot::Shoes)),
             [SpellId::FrostField]

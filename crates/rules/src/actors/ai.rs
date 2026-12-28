@@ -85,6 +85,10 @@ pub fn choose_spell(
     allies: &[Seen],
 ) -> Option<(SpellId, Aim)> {
     spells.iter().find_map(|&spell| {
+        // Pressing a toggle that is on would switch it off.
+        if ready.cooldowns.is_on(spell) {
+            return None;
+        }
         cast::check(
             spell,
             // Enemies carry no runes.
