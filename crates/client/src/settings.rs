@@ -94,6 +94,8 @@ pub struct Settings {
     /// No sound while another window is in front.
     pub mutes_in_background: bool,
     pub shows_speed: bool,
+    /// Whether who inspects a person sees their spells too.
+    pub inspects_spells: bool,
     pub keys: Keys,
 }
 
@@ -115,6 +117,7 @@ impl Default for Settings {
             zoom: 0,
             mutes_in_background: false,
             shows_speed: false,
+            inspects_spells: false,
             keys: Keys::default(),
         }
     }
@@ -163,6 +166,9 @@ impl Settings {
                     settings.mutes_in_background = flag(settings.mutes_in_background);
                 }
                 "shows_speed" => settings.shows_speed = flag(settings.shows_speed),
+                "inspects_spells" => {
+                    settings.inspects_spells = flag(settings.inspects_spells);
+                }
                 "keys" => settings.keys = Keys::parse(value).unwrap_or_default(),
                 _ => {}
             }
@@ -174,7 +180,8 @@ impl Settings {
         format!(
             "theme={}\ncast_mode={}\nassists_aim={}\neffects={}\nmusic={}\nshake={}\n\
              shows_numbers={}\nis_fullscreen={}\nparty_window={},{}\nattacks_on_first_click={}\n\
-             zoom={}\nmutes_in_background={}\nshows_speed={}\nkeys={}\naims_at_selected={}\n",
+             zoom={}\nmutes_in_background={}\nshows_speed={}\nkeys={}\naims_at_selected={}\n\
+             inspects_spells={}\n",
             self.theme.key(),
             self.cast_mode.key(),
             self.assists_aim,
@@ -191,6 +198,7 @@ impl Settings {
             self.shows_speed,
             self.keys.to_text(),
             self.aims_at_selected,
+            self.inspects_spells,
         )
     }
 }
@@ -291,6 +299,7 @@ mod tests {
             zoom: -2,
             mutes_in_background: true,
             shows_speed: true,
+            inspects_spells: true,
             keys,
         };
         assert_eq!(Settings::parse(&settings.to_text()), settings);

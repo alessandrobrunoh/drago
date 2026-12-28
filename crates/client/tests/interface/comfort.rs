@@ -5,9 +5,10 @@ use drago_client::{
     combat::{cast::Casting, damage::Dead},
     config::KO_TIME,
     dungeons::{Slot as DungeonSlot, Stragglers, masquerade::Guise},
+    items::{catalog::Rune, inventory::Worn},
     keys::{Action, Keys},
     selection::Tracked,
-    ui::{settings::Tab, waypoint::Waypoint},
+    ui::{inspect::InspectWindow, settings::Tab, waypoint::Waypoint},
 };
 
 use super::*;
@@ -15,7 +16,7 @@ use super::*;
 const SCREEN: Vec2 = Vec2::new(1280.0, 720.0);
 
 /// The biggest thing with a color around an entity, screens excluded.
-fn window_around(game: &Game, inside: Entity) -> Rect {
+pub fn window_around(game: &Game, inside: Entity) -> Rect {
     let mut window = area(game, inside);
     let mut entity = inside;
     while game.has::<ChildOf>(entity) {
@@ -59,7 +60,7 @@ fn profile_opens_centered_stats_and_moves_them_beside_the_bag() {
     let mut game = start_in_city(UVec2::new(1920, 1080));
     game.click(Vec2::new(44., 44.), MouseButton::Left);
     game.steps(3);
-    let title = text_entity(&mut game, "Statistiche");
+    let title = text_entity(&mut game, "0 Fama");
     let centered = window_around(&game, title);
     assert!((centered.center().x - 960.).abs() < 2.);
     game.press(KeyCode::KeyI);
@@ -277,7 +278,8 @@ fn the_bar_explains_its_spells_and_lets_clicks_through() {
     let mut game = start_playing();
     let me = game.player();
     let key = text_entity(&mut game, "Q");
-    let slot = area(&game, key).center() + Vec2::new(12.0, 18.0);
+    // The key is written under its slot.
+    let slot = area(&game, key).center() - Vec2::Y * 35.0;
     game.point(slot);
     let title = text_entity(&mut game, "Q   Affondo");
     assert!(game.get::<InheritedVisibility>(title).get());
@@ -372,6 +374,101 @@ fn the_inspected_enemy_has_its_window_until_it_falls() {
     game.set_health(enemy, 0.0);
     game.steps(5);
     assert!(!game.shows("Difesa fisica"));
+}
+
+/// The runic weapon, the rune and the spell with the longest words.
+fn longest_spell() -> (ItemId, Rune, SpellId) {
+    let runes = [Rune::Fire, Rune::Stone, Rune::Holy];
+    ItemId::ALL
+        .into_iter()
+        .filter(|id| id.is_runic())
+        .flat_map(|id| {
+            let spells = id.def().spells.iter().flat_map(|group| group.iter());
+            spells.map(move |spell| (id, *spell))
+        })
+        .flat_map(|(id, spell)| runes.map(|rune| (id, rune, spell)))
+        .max_by_key(|(_, rune, spell)| spell.runic_def(Some(*rune)).describe().chars().count())
+        .unwrap()
+}
+
+#[test]
+fn a_person_is_inspected_from_their_face() {
+    let mut game = start_online();
+    let friend = game.guest(7, START + Vec2::X * 2.0);
+    let (weapon, rune, spell) = longest_spell();
+    let mut item = Item::new(weapon);
+    item.rune = Some(rune);
+    item.choose(spell);
+    let mut inventory = Inventory::empty();
+    assert!(inventory.put(Place::Equipped(Slot::Weapon), item));
+    // As the server sends it.
+    game.set(friend, Worn::from(&inventory));
+    game.resource_mut::<Selection>().0 = Some(friend);
+    game.steps(4);
+
+    let badge = text_entity(&mut game, "Ospite 7");
+    let face = Vec2::new(
+        area(&game, badge).min.x - 30.0,
+        window_around(&game, badge).center().y,
+    );
+    game.click(face, MouseButton::Left);
+    game.steps(3);
+    let hint = "Clic su un oggetto: la sua scheda";
+    assert_eq!(game.resource::<InspectWindow>().0, Some(friend));
+    assert!(game.shows(hint), "the window is open");
+    assert!(game.shows(weapon.def().name), "with the weapon");
+    let def = spell.runic_def(Some(rune));
+    assert!(!game.shows(def.name), "the spells are closed");
+
+    // The button on the left opens the spells, and the game remembers it.
+    game.click_text("<");
+    game.steps(3);
+    assert!(game.resource::<Settings>().inspects_spells);
+    let line = text_entity(&mut game, def.name);
+    let at = area(&game, line).center();
+    game.point(at);
+    game.steps(2);
+    let screen = Rect::from_corners(Vec2::ZERO, SCREEN);
+    let text = text_entity(&mut game, &def.describe());
+    let window = window_around(&game, line);
+    for (name, inside) in [("spells", window), ("words", area(&game, text))] {
+        assert!(screen.contains(inside.min), "{name}: {inside:?}");
+        assert!(screen.contains(inside.max), "{name}: {inside:?}");
+    }
+    let bottom = area(&game, text).max.y;
+    let row = area(&game, line);
+    let below = text_entity(&mut game, hint);
+    let hint_area = area(&game, below);
+    assert!(
+        row.max.y < bottom && bottom <= hint_area.max.y,
+        "{hint_area:?} {bottom}"
+    );
+
+    // A piece shows its card, without how worn it is.
+    let world = game.app.world_mut();
+    let name = world
+        .query::<(&Text, &UiGlobalTransform)>()
+        .iter(world)
+        .filter(|(text, _)| text.0 == weapon.def().name)
+        .map(|(_, at)| at.translation)
+        // The one on the left is over the spells.
+        .max_by(|a, b| a.x.total_cmp(&b.x))
+        .unwrap();
+    game.click(name - Vec2::Y * 60.0, MouseButton::Left);
+    game.steps(3);
+    assert!(game.shows("Attacco automatico") && !game.shows("Durabilità"));
+    for name in ["Ospite 7", weapon.def().name] {
+        let inside = text_entity(&mut game, name);
+        let window = window_around(&game, inside);
+        assert!(
+            window.min.x >= 0.0 && window.max.x <= SCREEN.x,
+            "{window:?}"
+        );
+    }
+
+    game.press(KeyCode::Escape);
+    game.steps(2);
+    assert!(!game.shows(hint));
 }
 
 fn companion(name: &str, position: Vec2) -> Companion {

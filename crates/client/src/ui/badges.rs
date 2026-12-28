@@ -4,7 +4,9 @@
 use bevy::{ecs::system::SystemParam, prelude::*};
 
 use super::{
-    EDGE, GOLD, GREEN, INK, RED, SADDLE, SLOT, TEXT, button, label, set_text, shown,
+    EDGE, GOLD, GREEN, INK, RED, SADDLE, SLOT, TEXT, button,
+    inspect::InspectWindow,
+    label, set_text, shown,
     stats::StatsWindow,
     statuses::{self, Subject, Subjects},
     style::Surface,
@@ -137,7 +139,12 @@ fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject) {
     }
     badge.with_children(|badge| {
         badge.spawn(statuses::row(owner));
-        badge.spawn(face_frame()).with_child((
+        let mut face = badge.spawn(face_frame());
+        // The face of the others opens what they wear and cast.
+        if owner == Subject::Selected {
+            face.insert(Pickable::default()).observe(inspect_selected);
+        }
+        face.with_child((
             Face(owner),
             Node::default(),
             atlas.picture(Sheet::Characters, portrait(ActorKind::Player).frame),
@@ -179,6 +186,17 @@ fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject) {
                 }
             });
     });
+}
+
+fn inspect_selected(
+    click: On<PointerClick>,
+    selection: Res<Selection>,
+    mut window: ResMut<InspectWindow>,
+) {
+    if click.button == PointerButton::Primary {
+        let is_open = window.0.is_some() && window.0 == selection.0;
+        window.0 = selection.0.filter(|_| !is_open);
+    }
 }
 
 fn spawn_invite(column: &mut ChildSpawnerCommands, atlas: &Atlas) {
