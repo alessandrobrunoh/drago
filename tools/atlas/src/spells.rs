@@ -75,7 +75,7 @@ pub fn draw(c: &mut Canvas, index: usize) {
     }
 }
 
-fn arc(c: &mut Canvas, (x, y): Point, r: f32, from: f32, to: f32, color: Color) {
+pub(crate) fn arc(c: &mut Canvas, (x, y): Point, r: f32, from: f32, to: f32, color: Color) {
     for i in 0..=48 {
         let (sin, cos) = ((from + (to - from) * i as f32 / 48.0) * TAU).sin_cos();
         let at = (
@@ -87,7 +87,7 @@ fn arc(c: &mut Canvas, (x, y): Point, r: f32, from: f32, to: f32, color: Color) 
 }
 
 /// Four long points and a bright heart.
-fn star(c: &mut Canvas, (x, y): Point, r: i32, ramp: Ramp) {
+pub(crate) fn star(c: &mut Canvas, (x, y): Point, r: i32, ramp: Ramp) {
     for (dx, dy) in [(1, 0), (0, 1)] {
         c.line((x - dx * r, y - dy * r), (x + dx * r, y + dy * r), ramp[1]);
     }
@@ -140,7 +140,7 @@ fn sword(c: &mut Canvas) {
 }
 
 /// Upright sword. `way` is -1 with the tip up, 1 with the tip down.
-fn upright(c: &mut Canvas, x: i32, hilt: i32, way: i32) {
+pub(crate) fn upright(c: &mut Canvas, x: i32, hilt: i32, way: i32) {
     let y = |along: i32| hilt + way * along;
     c.line((x - 1, y(1)), (x - 1, y(9)), STEEL[2]);
     c.line((x, y(1)), (x, y(11)), STEEL[1]);
@@ -154,7 +154,7 @@ fn upright(c: &mut Canvas, x: i32, hilt: i32, way: i32) {
 }
 
 /// Arrow with a wide head, feathers and a dark side.
-fn arrow(c: &mut Canvas, tail: Point, tip: Point, head: Ramp, feathers: Ramp) {
+pub(crate) fn arrow(c: &mut Canvas, tail: Point, tip: Point, head: Ramp, feathers: Ramp) {
     let (dx, dy) = ((tip.0 - tail.0) as f32, (tip.1 - tail.1) as f32);
     let length = dx.hypot(dy);
     let (dx, dy) = (dx / length, dy / length);
@@ -192,7 +192,7 @@ fn shield(c: &mut Canvas, (x, y): Point, r: i32, face: Ramp, rim: Ramp) {
 }
 
 /// Boot that looks right; `y` is where the sole stands.
-fn boot(c: &mut Canvas, (x, y): Point, body: Ramp, trim: Ramp) {
+pub(crate) fn boot(c: &mut Canvas, (x, y): Point, body: Ramp, trim: Ramp) {
     c.poly(
         &[(x, y - 10), (x + 4, y - 10), (x + 4, y - 4), (x, y - 1)],
         body[1],
@@ -218,7 +218,7 @@ fn boot(c: &mut Canvas, (x, y): Point, body: Ramp, trim: Ramp) {
 }
 
 /// Round head with a light from the upper left.
-fn ball(c: &mut Canvas, (x, y): Point, r: i32, ramp: Ramp) {
+pub(crate) fn ball(c: &mut Canvas, (x, y): Point, r: i32, ramp: Ramp) {
     c.oval((x, y), r, r, ramp[0]);
     c.oval((x - 1, y - 1), r - 1, r - 1, ramp[1]);
     c.oval((x - r / 2, y - r / 2), r / 3, r / 3, ramp[2]);

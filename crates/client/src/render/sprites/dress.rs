@@ -3,15 +3,14 @@
 use bevy::{prelude::*, sprite::Anchor};
 
 use super::{
-    Aura, BAR_WIDTH, Bar, BarFill, RuneSigil, Shadow, Stars, WeaponSprite, animate::Visual,
-    frame_of, height, holds_weapons, is_big, is_masked, sheet_of,
+    Aura, BAR_WIDTH, Bar, BarFill, Shadow, Stars, WeaponSprite, animate::Visual, frame_of, height,
+    holds_weapons, is_big, is_masked, sheet_of,
 };
 use crate::{
     actors::{ActorKind, Facing, Position},
-    items::catalog::Rune,
     render::{
         Drawn, Glide,
-        atlas::{Atlas, Sheet, rune_icon},
+        atlas::{Atlas, Sheet},
         frames, standing,
     },
     ui::SADDLE,
@@ -53,12 +52,6 @@ pub(super) fn dress_characters(
                         WeaponSprite,
                         atlas.sprite(Sheet::Weapons, &frames::WEAPONS[0][0]),
                         Transform::from_xyz(0.0, 0.0, 0.01),
-                    ));
-                    parts.spawn((
-                        RuneSigil,
-                        atlas.sprite(Sheet::Runes, rune_icon(Rune::Fire)),
-                        Transform::from_xyz(0.0, 0.0, 0.02).with_scale(Vec3::splat(0.5)),
-                        Visibility::Hidden,
                     ));
                 }
                 if kind == ActorKind::Player {

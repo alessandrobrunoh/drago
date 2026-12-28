@@ -4,8 +4,8 @@ use bevy::{prelude::*, sprite::Anchor};
 use drago_rules::gathering::Gathering;
 
 use super::{
-    Aura, BAR_WIDTH, Bar, BarFill, RuneSigil, Shadow, Stars, WeaponSprite, animate::Visual,
-    clips::VIEW, height, look, view,
+    Aura, BAR_WIDTH, Bar, BarFill, Shadow, Stars, WeaponSprite, animate::Visual, clips::VIEW,
+    height, look, view,
 };
 use crate::{
     actors::{ActorKind, Position},
@@ -17,7 +17,7 @@ use crate::{
     items::inventory::{Held, Worn},
     mounts::Riding,
     render::{
-        atlas::{Atlas, Sheet, rune_color, rune_icon, set_color, set_frame},
+        atlas::{Atlas, Sheet, rune_color, set_color, set_frame},
         frames,
     },
     world::{grid::Map, iso::LAYER_SHADOW},
@@ -89,53 +89,26 @@ pub(super) fn show_weapon(
     }
 }
 
-type Engraved = (&'static Visual, &'static Held, &'static Worn);
+type Engraved = (&'static Held, &'static Worn);
 
-/// Where the sigil sits, beside the hand that holds the weapon.
-const SIGIL_AT: Vec2 = Vec2::new(9.0, 12.0);
-
-/// A weapon with a rune takes its colour and carries its sigil, for all to see.
-/// Who gathers holds a tool instead, and the sigil goes away with the weapon.
+/// A weapon with a rune takes its colour, for all to see. Who gathers holds a
+/// tool instead.
 pub(super) fn show_rune(
     owners: Query<Engraved, (Without<Riding>, Without<Gathering>)>,
     mut weapons: Query<(&ChildOf, &mut Sprite), With<WeaponSprite>>,
-    mut sigils: Query<
-        (
-            &ChildOf,
-            &mut Sprite,
-            &mut Anchor,
-            &mut Transform,
-            &mut Visibility,
-        ),
-        (With<RuneSigil>, Without<WeaponSprite>),
-    >,
 ) {
     let engraved = |owner: Entity| {
-        let (visual, held, worn) = owners.get(owner).ok()?;
+        let (held, worn) = owners.get(owner).ok()?;
         let held = held.0.filter(|id| id.is_runic())?;
         let piece = worn.0.iter().find(|piece| piece.id == held)?;
         // A broken rune does not light the weapon any more.
-        let rune = piece.rune.filter(|_| !piece.is_rune_broken);
-        rune.map(|rune| (visual, rune))
+        piece.rune.filter(|_| !piece.is_rune_broken)
     };
     // The weapon has just taken the colour of the body, so this only adds to it.
     for (owner, mut sprite) in &mut weapons {
-        if let Some((_, rune)) = engraved(owner.parent()) {
+        if let Some(rune) = engraved(owner.parent()) {
             let tinted = tint(sprite.color, rune_color(rune));
             set_color(&mut sprite, tinted);
-        }
-    }
-    for (owner, mut sprite, mut anchor, mut transform, mut visibility) in &mut sigils {
-        let Some((visual, rune)) = engraved(owner.parent()) else {
-            visibility.set_if_neq(Visibility::Hidden);
-            continue;
-        };
-        visibility.set_if_neq(Visibility::Inherited);
-        set_frame(&mut sprite, &mut anchor, rune_icon(rune), false);
-        let side = if view(visual.sector).1 { -1.0 } else { 1.0 };
-        let at = vec3(SIGIL_AT.x * side, SIGIL_AT.y, transform.translation.z);
-        if transform.translation != at {
-            transform.translation = at;
         }
     }
 }

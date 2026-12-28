@@ -6,12 +6,14 @@
 //!   With a text, only the names that contain it.
 //! * `preview <file.png> passages`: the ways between the floors, a row for each
 //!   dungeon.
+//! * `preview <file.png> runes`: the runes, the broken ones and the seals.
 use crate::{
     Point, arsenal, characters,
     dungeons::{self, passages},
     icons,
     paint::Canvas,
     palette::GRASS_MEADOW,
+    runes,
 };
 use image::{Rgba, RgbaImage, imageops};
 use std::error::Error;
@@ -28,14 +30,23 @@ pub fn save(args: &[String]) -> Result<(), Box<dyn Error>> {
         [file, "icons"] => (file, signs("")),
         [file, "icons", text] => (file, signs(text)),
         [file, "passages"] => (file, passages()),
+        [file, "runes"] => (file, runes()),
         _ => {
-            let usage = "preview <file.png> weapon <name> <frames> | icons [text] | passages";
+            let usage =
+                "preview <file.png> weapon <name> <frames> | icons [text] | passages | runes";
             return Err(usage.into());
         }
     };
     let (w, h) = (image.width() * SCALE, image.height() * SCALE);
     imageops::resize(&image, w, h, imageops::Nearest).save(file)?;
     Ok(())
+}
+
+fn runes() -> RgbaImage {
+    let runes = runes::sheet();
+    let mut sheet = meadow(runes.width() as i32, runes.height() as i32);
+    imageops::overlay(&mut sheet, &runes, 0, 0);
+    sheet
 }
 
 fn passages() -> RgbaImage {

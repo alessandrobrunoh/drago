@@ -286,6 +286,28 @@ pub(super) fn lasting(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpe
                 }
             }
         }
+        SpellId::WindWall => {
+            let step = &active.spell.def().steps[0];
+            let Shape::Wall { length, .. } = step.shape else {
+                return;
+            };
+            let way = active.aim.direction;
+            let middle = active.aim.origin + way * step.aim_offset;
+            // Gusts climb along the wall, each one in its own time.
+            for i in 0..40 {
+                let along = (i as f32 * 0.618).fract();
+                let part = (time * 1.6 + i as f32 * 0.37).fract();
+                let bend = (part * TAU + i as f32).sin() * 0.15;
+                let place = middle + way.perp() * length * (along - 0.5) + way * bend;
+                let at = map.to_screen(place) + Vec2::Y * (2.0 + 32.0 * part);
+                let frame = if i % 3 == 0 {
+                    &frames::DUST[0][1 + (part * 4.0) as usize]
+                } else {
+                    &frames::SPARKS[Look::Frost as usize][i % 3]
+                };
+                pictures.push(Picture::new(frame, at, LAYER_EFFECT, 1.0 + part * 0.4));
+            }
+        }
         _ => {}
     }
 }

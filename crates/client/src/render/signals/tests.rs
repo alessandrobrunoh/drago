@@ -85,6 +85,7 @@ fn warnings_match_every_spell() {
         );
         let coming = Coming {
             def,
+            rune: None,
             aim: &aim,
             caster: from,
             unit: point,
@@ -175,6 +176,7 @@ fn fan_splits_once_and_each_missile_warns_only_ahead() {
         };
         let coming = Coming {
             def,
+            rune: None,
             aim: &aim,
             caster: Vec2::Y,
             unit: Vec2::X,

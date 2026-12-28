@@ -15,7 +15,7 @@ use crate::{
     },
     render::{
         Drawn, Zoom,
-        atlas::{Atlas, Frame, Sheet, set_frame},
+        atlas::{Atlas, Frame, Sheet, set_frame, set_sheet},
         frames,
     },
     state::AppState,
@@ -30,6 +30,7 @@ pub(super) struct Live;
 
 pub(super) struct Picture {
     frame: &'static Frame,
+    sheet: Sheet,
     pub(super) transform: Transform,
 }
 
@@ -37,7 +38,16 @@ impl Picture {
     pub(super) fn new(frame: &'static Frame, at: Vec2, layer: f32, scale: f32) -> Self {
         Self {
             frame,
+            sheet: Sheet::Effects,
             transform: Transform::from_translation(at.extend(layer)).with_scale(Vec3::splat(scale)),
+        }
+    }
+
+    /// One of the pictures that belong to the runes.
+    pub(super) fn rune(frame: &'static Frame, at: Vec2, layer: f32, scale: f32) -> Self {
+        Self {
+            sheet: Sheet::Runes,
+            ..Self::new(frame, at, layer, scale)
         }
     }
 }
@@ -65,7 +75,10 @@ pub(super) fn missile(map: &Map, active: &ActiveSpell) -> Option<Picture> {
     let frame = match def.look {
         // Ambush.
         _ if active.spell == SpellId::KnifeFan => super::ambush::knife(active.elapsed),
-        Look::Arrow => &frames::ARROWS[0][arrow_frame(to_screen(active.aim.direction))],
+        // An arrow with a rune does not turn into a ball of fire.
+        _ if active.spell.def().look == Look::Arrow => {
+            &frames::ARROWS[0][arrow_frame(to_screen(active.aim.direction))]
+        }
         Look::Stone => &frames::IMPACTS[Look::Stone as usize][1],
         // Steel. A small whirl: a blade that spins as it goes.
         Look::Slash if active.spell == SpellId::ThrownBlade => {
@@ -77,7 +90,7 @@ pub(super) fn missile(map: &Map, active: &ActiveSpell) -> Option<Picture> {
         // Steel.
         SpellId::ThrownBlade => 0.25,
         // Weight. Longer than an arrow.
-        SpellId::Javelin => 2.0,
+        SpellId::Javelin | SpellId::RunicDragonArrow => 2.0,
         _ => 1.0,
     };
     Some(Picture::new(frame, at, LAYER_EFFECT + 1.0, scale))
@@ -98,7 +111,7 @@ fn links(pictures: &mut Vec<Picture>, from: Vec2, to: Vec2) {
 /// The same offsets before and after release keep the first volley continuous.
 fn rain(map: &Map, pictures: &mut Vec<Picture>, spell: SpellId, aim: &LockedAim, elapsed: f32) {
     let count = match spell {
-        SpellId::ArrowRain => 8,
+        SpellId::ArrowRain | SpellId::RunicSkyRain => 8,
         SpellId::SkyArrow
         | SpellId::Meteor
         | SpellId::MeteorRain
@@ -135,11 +148,20 @@ fn rain(map: &Map, pictures: &mut Vec<Picture>, spell: SpellId, aim: &LockedAim,
     }
 }
 
-pub(super) fn ground(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpell, caster: Vec2) {
+pub(super) fn ground(
+    map: &Map,
+    pictures: &mut Vec<Picture>,
+    active: &ActiveSpell,
+    caster: Vec2,
+    now: f32,
+) {
     let def = active.spell.runic_def(active.rune);
     let Some(step) = def.steps.first() else {
         return;
     };
+    if super::runic::lasting(map, pictures, active, caster, now) {
+        return;
+    }
     let time = active.elapsed;
     let direction = active.aim.direction;
     let center = active.aim.point;
@@ -243,7 +265,7 @@ pub(super) fn ground(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpel
 pub(super) fn draw_live(
     mut commands: Commands,
     atlas: Res<Atlas>,
-    (map, zoom): (Res<Map>, Res<Zoom>),
+    (map, zoom, time): (Res<Map>, Res<Zoom>, Res<Time>),
     mut events: MessageReader<CombatEvent>,
     active: Query<(Entity, &ActiveSpell)>,
     casts: Query<&Casting>,
@@ -280,6 +302,7 @@ pub(super) fn draw_live(
 
     pictures.clear();
     for cast in &casts {
+        super::runic::coming(&map, &mut pictures, cast);
         rain(
             &map,
             &mut pictures,
@@ -307,6 +330,7 @@ pub(super) fn draw_live(
             if spell.spell == SpellId::FlareBolt {
                 super::forge::tail(&mut pictures, &head, spell);
             }
+            super::runic::tail(&mut pictures, &head, spell);
             if spell.spell == SpellId::Chain {
                 let from = map.to_screen(caster) + Vec2::Y * FLIGHT_HEIGHT;
                 links(&mut pictures, from, head.transform.translation.truncate());
@@ -317,7 +341,7 @@ pub(super) fn draw_live(
                 .and_then(|(_, channel)| channel)
                 .is_some_and(|c| c.cast == spell.cast)
         {
-            ground(&map, &mut pictures, spell, caster);
+            ground(&map, &mut pictures, spell, caster, time.elapsed_secs());
             rain(&map, &mut pictures, spell.spell, &spell.aim, spell.elapsed);
         }
     }
@@ -333,12 +357,13 @@ pub(super) fn draw_live(
         let at = &mut picture.transform.translation;
         *at = zoom.fit(at.truncate()).extend(at.z);
         transform.set_if_neq(picture.transform);
+        set_sheet(&mut sprite, &atlas, picture.sheet);
         set_frame(&mut sprite, &mut anchor, picture.frame, false);
     }
     for picture in needed {
         commands.spawn((
             Live,
-            atlas.sprite(Sheet::Effects, picture.frame),
+            atlas.sprite(picture.sheet, picture.frame),
             picture.transform,
             DespawnOnExit(AppState::Playing),
         ));

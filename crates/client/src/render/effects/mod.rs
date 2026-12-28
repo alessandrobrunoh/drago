@@ -10,6 +10,7 @@ mod gains;
 mod live;
 mod motion;
 mod numbers;
+mod runic;
 mod spells;
 mod stage;
 mod steel;
@@ -24,7 +25,7 @@ pub use stage::flight_time;
 use bevy::prelude::*;
 
 use super::{DrawSet, atlas::Frame};
-use crate::{combat::definition::Look, items::catalog::Rune, world::random::Rng};
+use crate::{combat::definition::Look, world::random::Rng};
 use ambient::{ambient, animals_come_and_go, mark_clicks, raise_dust};
 use gains::{move_gains, show_gains};
 use motion::{move_particles, move_projectiles, play_animations};
@@ -53,7 +54,6 @@ struct Animation {
 /// A rune sigil that appears at the center of the rune-backed spell's effect.
 #[derive(Component)]
 struct RuneMark {
-    rune: Rune,
     age: f32,
     life: f32,
 }
@@ -147,7 +147,8 @@ fn move_rune_marks(
             commands.entity(entity).despawn();
             continue;
         }
-        transform.scale = Vec3::splat(0.45 + progress * 0.45);
-        sprite.color = super::atlas::rune_color(mark.rune).with_alpha(1.0 - progress);
+        // Flat on the ground, like everything that is not standing.
+        transform.scale = Vec3::new(1.0, 0.6, 1.0) * (1.0 + progress * 0.8);
+        sprite.color = Color::WHITE.with_alpha(1.0 - progress);
     }
 }

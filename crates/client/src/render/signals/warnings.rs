@@ -20,6 +20,9 @@ use crate::{
 
 pub(super) const DANGER: LinearRgba = LinearRgba::new(0.86, 0.06, 0.03, 1.0);
 
+/// Around what helps, as long as it comes from a friend.
+const HELP: LinearRgba = LinearRgba::new(0.25, 0.9, 0.3, 1.0);
+
 /// A tower that belongs to nobody, and one that both teams want.
 const NEUTRAL: LinearRgba = LinearRgba::new(0.75, 0.72, 0.65, 1.0);
 
@@ -61,6 +64,7 @@ pub(super) fn add_safe_zone(signals: &mut Vec<Signal>, map: &Map, from: Vec2) {
         signals.push(Signal {
             area: circle(city.center, CITY_RADIUS),
             color: SAFE,
+            inside: None,
             fill: 0.0,
             border: 0.8,
             progress: 0.0,
@@ -75,6 +79,7 @@ pub(super) fn add_battlefield(signals: &mut Vec<Signal>, battle: &Battle) {
         signals.push(Signal {
             area: circle(team.base(), BASE_RADIUS),
             color: team_light(team),
+            inside: None,
             fill: 0.12,
             border: 0.9,
             progress: 0.0,
@@ -89,6 +94,7 @@ pub(super) fn add_battlefield(signals: &mut Vec<Signal>, battle: &Battle) {
         signals.push(Signal {
             area: circle(spot, TOWER_RADIUS),
             color: team_light(holder),
+            inside: None,
             fill: 0.0,
             border: 0.0,
             progress: tower.hold.abs(),
@@ -101,6 +107,7 @@ pub(super) fn add_battlefield(signals: &mut Vec<Signal>, battle: &Battle) {
         signals.push(Signal {
             area: circle(spot, TOWER_RADIUS),
             color,
+            inside: None,
             fill: 0.08,
             border: 0.9,
             progress: 0.0,
@@ -111,6 +118,8 @@ pub(super) fn add_battlefield(signals: &mut Vec<Signal>, battle: &Battle) {
 /// A spell being cast or still running, with the steps it has left.
 pub(super) struct Coming<'a> {
     pub(super) def: &'a SpellDef,
+    /// Color of the inside, for the spells that take a rune.
+    pub(super) rune: Option<LinearRgba>,
     pub(super) aim: &'a LockedAim,
     pub(super) caster: Vec2,
     pub(super) unit: Vec2,
@@ -179,6 +188,10 @@ impl Coming<'_> {
         // Whatever opponents cast to hurt is a danger, players included.
         let (color, strength) = if !is_friend && self.def.affects(Side::Hostile) {
             (DANGER, 1.0)
+        } else if self.rune.is_some() && is_friend && self.def.affects(Side::Allied) {
+            (HELP, 0.8)
+        } else if let Some(color) = self.rune {
+            (color, 0.7)
         } else {
             (look_color(self.def.look), 0.55)
         };
@@ -186,6 +199,7 @@ impl Coming<'_> {
             signals.push(Signal {
                 area,
                 color,
+                inside: self.rune,
                 fill: 0.16 * strength,
                 border: 0.85 * strength,
                 progress: progress * strength,
@@ -208,6 +222,18 @@ impl Coming<'_> {
         }
     }
 
+    /// What stays on the ground is shown for as long as it does, even when it
+    /// has already done all that it had to.
+    fn first_step(&self, is_casting: bool) -> usize {
+        let count = self.def.steps.len();
+        let stays = self.def.toggle.is_some() || self.elapsed < self.def.area_duration;
+        if stays && !is_casting {
+            self.next_step.min(count.saturating_sub(1))
+        } else {
+            self.next_step.min(count)
+        }
+    }
+
     fn areas(&self, is_casting: bool, mut add: impl FnMut(Area, f32)) {
         paths(
             self.def,
@@ -225,8 +251,17 @@ impl Coming<'_> {
         if projectile::flight(self.def).is_some() || projectile::front(self.def, 0.0).is_some() {
             return;
         }
+        if let Some(trail) = &self.def.trail
+            && let Some(step) = self.def.steps.first()
+            && !is_casting
+            && (step.at..step.at + trail.duration).contains(&self.elapsed)
+        {
+            let area = step_area(self.def, step, self.aim, self.caster, self.unit);
+            let shape = trail.shape;
+            add(Area { shape, ..area }, 0.0);
+        }
         let mut seen: Vec<Area> = Vec::new();
-        for step in &self.def.steps[self.next_step.min(self.def.steps.len())..] {
+        for step in &self.def.steps[self.first_step(is_casting)..] {
             if step.shape == Shape::Contact {
                 continue;
             }
@@ -244,7 +279,7 @@ impl Coming<'_> {
             let total = self.def.cast_time + step.at;
             let progress = 1.0 - (step.at - self.elapsed) / total.max(0.01);
             // An area already hit once stays lit until its last step.
-            let is_repeated = !is_casting && self.next_step > 0;
+            let is_repeated = !is_casting && (self.next_step > 0 || self.def.toggle.is_some());
             if is_repeated && step.offset == (0.0, 0.0) {
                 add(area, 0.0);
             } else {
@@ -270,6 +305,7 @@ pub(super) fn add_preview(
         signals.push(Signal {
             area: circle(from, def.range),
             color: PREVIEW,
+            inside: None,
             fill: 0.05,
             border: 0.4,
             progress: 0.0,
@@ -283,6 +319,7 @@ pub(super) fn add_preview(
         signals.push(Signal {
             area: circle(center, RING),
             color,
+            inside: None,
             fill: 0.3,
             border: 1.0,
             progress: 0.0,
@@ -304,6 +341,7 @@ pub(super) fn add_preview(
     );
     let preview = Coming {
         def,
+        rune: None,
         aim: &aim,
         caster: from,
         unit: from,
@@ -318,6 +356,7 @@ pub(super) fn add_preview(
         signals.push(Signal {
             area,
             color: PREVIEW,
+            inside: None,
             fill: 0.26,
             border: 0.95,
             progress: 0.0,

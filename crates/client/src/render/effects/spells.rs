@@ -19,7 +19,6 @@ use crate::{
         stats::Stat,
         status::Statuses,
     },
-    items::catalog::Rune,
     items::inventory::Held,
     mounts::Riding,
     render::{
@@ -146,15 +145,23 @@ pub(super) fn show_steps(
         let look = def.look;
         let source = stage.map.to_screen(from);
         let target = stage.map.to_screen(at);
-        let rune_at = stage.map.to_screen(area.origin);
         let chest = Vec2::new(0.0, FLIGHT_HEIGHT);
-        if let Some(rune) = rune {
-            stage.rune_mark(rune, rune_at, 0.68);
-            match rune {
-                Rune::Fire => stage.burst(Look::Fire, rune_at + chest, 7, 42.0),
-                Rune::Stone => stage.burst(Look::Stone, rune_at, 6, 32.0),
-                Rune::Holy => stage.rise(Look::Light, rune_at, 6),
+        let hits_on_its_own =
+            projectile::flight(def).is_some() || projectile::front(def, 0.0).is_some();
+        // What stays on the ground has the rune in it already.
+        if let Some(rune) = rune
+            && !hits_on_its_own
+            && !super::runic::is_lasting(spell)
+        {
+            stage.rune_mark(rune, stage.map.to_screen(super::runic::middle(&area)), 0.55);
+        }
+        if !hits_on_its_own && super::runic::step(&mut stage, spell, rune, &area, target) {
+            match spell {
+                SpellId::RunicCataclysm | SpellId::RunicGrip => shake.add(0.6),
+                SpellId::RunicTidalPull | SpellId::RunicOverhead => shake.add(0.3),
+                _ => {}
             }
+            continue;
         }
         // Each branch of weapons draws its own spells, and so does the armor.
         if super::weight::show(&mut stage, spell, &area, source, target)
@@ -167,7 +174,7 @@ pub(super) fn show_steps(
             continue;
         }
         // Whoever a wave reaches is told on its own, as with projectiles.
-        if projectile::flight(def).is_some() || projectile::front(def, 0.0).is_some() {
+        if hits_on_its_own {
             stage.hit(look, target + chest, 0.0);
             stage.burst(look, target + chest, 5, 65.0);
             continue;

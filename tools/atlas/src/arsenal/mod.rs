@@ -13,6 +13,7 @@ mod ambush;
 mod armorer;
 mod dawn;
 mod forge;
+mod runic;
 mod steel;
 mod tailor;
 mod weight;
@@ -37,7 +38,7 @@ pub struct Group {
     pub spells: &'static [(&'static str, Draw)],
 }
 
-const GROUPS: [Group; 8] = [
+const GROUPS: [Group; 9] = [
     steel::GROUP,
     weight::GROUP,
     ambush::GROUP,
@@ -46,6 +47,7 @@ const GROUPS: [Group; 8] = [
     wild::GROUP,
     tailor::GROUP,
     armorer::GROUP,
+    runic::GROUP,
 ];
 
 pub fn weapons() -> impl Iterator<Item = &'static Weapon> {

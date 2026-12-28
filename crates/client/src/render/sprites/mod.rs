@@ -76,9 +76,6 @@ pub struct Blow(pub IVec2);
 struct Shadow;
 #[derive(Component)]
 struct WeaponSprite;
-/// The sigil of the rune, on the weapon in hand.
-#[derive(Component)]
-struct RuneSigil;
 /// Whose health a bar shows.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 enum Bar {

@@ -158,14 +158,10 @@ impl Stage<'_, '_> {
     /// stays in the spell's `Area`, with this sigil layered at its center.
     pub(super) fn rune_mark(&mut self, rune: Rune, at: Vec2, life: f32) {
         self.commands.spawn((
-            RuneMark {
-                rune,
-                age: 0.0,
-                life,
-            },
+            RuneMark { age: 0.0, life },
             self.atlas.sprite(Sheet::Runes, rune_icon(rune)),
             Transform::from_translation(at.round().extend(LAYER_GROUND_SIGNAL + 3.0))
-                .with_scale(Vec3::splat(0.45)),
+                .with_scale(Vec3::new(1.0, 0.6, 1.0)),
             DespawnOnExit(AppState::Playing),
         ));
     }

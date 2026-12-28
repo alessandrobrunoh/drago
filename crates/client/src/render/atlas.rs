@@ -4,7 +4,10 @@ use bevy::{asset::RenderAssetUsages, image::ImageLoaderSettings, prelude::*, spr
 
 use super::frames;
 pub use super::frames::{item_icon, spell_icon, status_icon};
-use crate::items::catalog::{ItemId, Rune, Slot};
+use crate::{
+    combat::spells::SpellId,
+    items::catalog::{ItemId, Rune, Slot},
+};
 
 /// A picture inside one of the images. The anchor is the pixel, counted from
 /// the top left corner of the picture, that goes on the drawn position.
@@ -99,38 +102,68 @@ impl FromWorld for Atlas {
     }
 }
 
-/// Sigil used in the inventory, HUD and rune-backed spell effects.
-pub fn rune_icon(rune: Rune) -> &'static Frame {
-    const ICONS: [Frame; 3] = [
-        Frame {
-            x: 1,
-            y: 1,
-            w: 18,
-            h: 18,
-            ax: 9,
-            ay: 9,
-        },
-        Frame {
-            x: 20,
-            y: 1,
-            w: 18,
-            h: 18,
-            ax: 9,
-            ay: 9,
-        },
-        Frame {
-            x: 39,
-            y: 1,
-            w: 18,
-            h: 18,
-            ax: 9,
-            ay: 9,
-        },
-    ];
+/// Side of a rune and of the seal behind a weapon, in `runes.png`.
+const RUNE: u16 = 18;
+const SEAL: u16 = 48;
+
+const fn runic(x: u16, y: u16, w: u16, h: u16, ay: i16) -> Frame {
+    Frame {
+        x,
+        y,
+        w,
+        h,
+        ax: (w / 2) as i16,
+        ay,
+    }
+}
+
+const fn small(column: u16) -> Frame {
+    let x = 1 + column * (RUNE + 1);
+    runic(x, 1, RUNE, RUNE, 9)
+}
+
+const fn large(column: u16, row: u16) -> Frame {
+    let (x, y) = (1 + column * (SEAL + 1), RUNE + 2 + row * (SEAL + 1));
+    runic(x, y, SEAL, SEAL, 24)
+}
+
+fn column(rune: Rune) -> usize {
     match rune {
-        Rune::Fire => &ICONS[0],
-        Rune::Stone => &ICONS[1],
-        Rune::Holy => &ICONS[2],
+        Rune::Fire => 0,
+        Rune::Stone => 1,
+        Rune::Holy => 2,
+    }
+}
+
+/// Whether what a spell does depends on the rune of the weapon.
+pub fn takes_rune(spell: SpellId) -> bool {
+    !std::ptr::eq(spell.runic_def(None), spell.runic_def(Some(Rune::Fire)))
+}
+
+/// A block of the stone barrier, and the jaws of a trap.
+pub static BLOCK: Frame = runic(1, RUNE + 2 * SEAL + 4, 20, 30, 24);
+pub static TRAP: Frame = runic(22, RUNE + 2 * SEAL + 4, 34, 20, 10);
+
+/// The rune, for icons and for the ground.
+pub fn rune_icon(rune: Rune) -> &'static Frame {
+    static ICONS: [Frame; 3] = [small(0), small(1), small(2)];
+    &ICONS[column(rune)]
+}
+
+/// The same outline, grey and in pieces.
+pub fn broken_rune_icon(rune: Rune) -> &'static Frame {
+    static ICONS: [Frame; 3] = [small(3), small(4), small(5)];
+    &ICONS[column(rune)]
+}
+
+/// What lies behind a runic weapon in the windows. Missing: it has no rune.
+pub fn rune_seal(rune: Option<Rune>, is_broken: bool) -> &'static Frame {
+    static SEALS: [Frame; 4] = [large(0, 0), large(1, 0), large(2, 0), large(3, 0)];
+    static BROKEN: [Frame; 3] = [large(0, 1), large(1, 1), large(2, 1)];
+    match rune {
+        Some(rune) if is_broken => &BROKEN[column(rune)],
+        Some(rune) => &SEALS[column(rune)],
+        None => &SEALS[3],
     }
 }
 
@@ -138,7 +171,7 @@ pub fn rune_icon(rune: Rune) -> &'static Frame {
 pub fn rune_color(rune: Rune) -> Color {
     match rune {
         Rune::Fire => Color::srgb_u8(255, 121, 38),
-        Rune::Stone => Color::srgb_u8(201, 106, 64),
+        Rune::Stone => Color::srgb_u8(209, 156, 96),
         Rune::Holy => Color::srgb_u8(255, 218, 56),
     }
 }

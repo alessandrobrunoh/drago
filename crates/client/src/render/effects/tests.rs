@@ -145,7 +145,13 @@ fn every_spell_has_art_and_persistent_spells_have_live_pictures() {
             )
         {
             let mut pictures = Vec::new();
-            live::ground(&map, &mut pictures, &active(spell, Vec2::X), Vec2::ZERO);
+            live::ground(
+                &map,
+                &mut pictures,
+                &active(spell, Vec2::X),
+                Vec2::ZERO,
+                0.0,
+            );
             assert!(!pictures.is_empty(), "{spell:?}");
         }
     }

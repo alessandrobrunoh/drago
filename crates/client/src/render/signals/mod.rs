@@ -8,7 +8,10 @@ mod warnings;
 
 use bevy::{camera::visibility::NoFrustumCulling, prelude::*, sprite_render::AlphaMode2d};
 
-use super::{DrawSet, Drawn};
+use super::{
+    DrawSet, Drawn,
+    atlas::{rune_color, takes_rune},
+};
 use crate::{
     actors::{
         ActorKind, Allegiance, Facing,
@@ -22,10 +25,11 @@ use crate::{
         damage::Dead,
         definition::{Look, Shape, Side, Trigger},
         shapes::Area,
+        spells::SpellId,
     },
     config::{DRAGON_RESPAWN, DRAGON_WARNING, MOUNT_RANGE},
     input::{Aiming, Anchor, Pointer},
-    items::inventory::Inventory,
+    items::{catalog::Rune, inventory::Inventory},
     mounts::{Near, Riding},
     net::TRAP_SIGHT,
     online::LocalPlayer,
@@ -45,6 +49,8 @@ use warnings::{
 
 /// Seconds of light left on an area after a hit.
 const FLASH: f32 = 0.22;
+/// Inside the area of a runic weapon that has no rune.
+const PLAIN: LinearRgba = LinearRgba::new(0.4, 0.4, 0.46, 1.0);
 
 pub fn look_color(look: Look) -> LinearRgba {
     match look {
@@ -60,10 +66,21 @@ pub fn look_color(look: Look) -> LinearRgba {
     }
 }
 
+/// The color of what a spell leaves on the ground: with a rune, that of the rune.
+fn spell_color(spell: SpellId, rune: Option<Rune>) -> LinearRgba {
+    match rune {
+        _ if !takes_rune(spell) => look_color(spell.def().look),
+        Some(rune) => rune_color(rune).into(),
+        None => PLAIN,
+    }
+}
+
 /// One area to draw in this frame.
 struct Signal {
     area: Area,
     color: LinearRgba,
+    /// Color of the inside, when it says something else than the border.
+    inside: Option<LinearRgba>,
     /// Opacity of the inside and of the border.
     fill: f32,
     border: f32,
@@ -173,7 +190,7 @@ fn collect_flashes(
         } = event
             && !matches!(area.shape, Shape::Unit | Shape::Contact)
         {
-            let color = look_color(spell.runic_def(*rune).look);
+            let color = spell_color(*spell, *rune);
             flashes.0.push((*area, color, FLASH));
         }
     }
@@ -223,6 +240,7 @@ fn draw_signals(
         signals.push(Signal {
             area: circle(near.0, MOUNT_RANGE),
             color: WAITING,
+            inside: None,
             fill: 0.0,
             border: 0.5,
             progress: 0.0,
@@ -239,6 +257,7 @@ fn draw_signals(
         signals.push(Signal {
             area: circle(map.arena.center, 3.0),
             color: DANGER,
+            inside: None,
             fill: 0.2,
             border: 0.9,
             progress: 1.0 - left / (DRAGON_RESPAWN - DRAGON_WARNING),
@@ -249,6 +268,7 @@ fn draw_signals(
             signals.push(Signal {
                 area: circle(drawn.0, RING.max(kind.def().radius)),
                 color,
+                inside: None,
                 fill: 0.0,
                 border,
                 progress: 0.0,
@@ -277,6 +297,7 @@ fn draw_signals(
         }
         let coming = Coming {
             def,
+            rune: takes_rune(casting.spell).then(|| spell_color(casting.spell, casting.rune)),
             aim: &casting.aim,
             caster: drawn.0,
             unit: unit_at(&casting.aim),
@@ -292,6 +313,7 @@ fn draw_signals(
         };
         let coming = Coming {
             def: active.spell.runic_def(active.rune),
+            rune: takes_rune(active.spell).then(|| spell_color(active.spell, active.rune)),
             aim: &active.aim,
             caster: caster.0,
             unit: unit_at(&active.aim),
@@ -306,6 +328,7 @@ fn draw_signals(
         signals.push(Signal {
             area,
             color,
+            inside: None,
             fill: 0.3 * strength,
             border: 0.6 * strength,
             progress: 0.0,

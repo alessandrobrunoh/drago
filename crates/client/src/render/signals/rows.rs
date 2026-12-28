@@ -64,10 +64,12 @@ impl<'a> Rows<'a> {
         let is_level = self.map.is_level(origin, reach);
         self.lift = is_level.then(|| self.map.height(origin) * STEP_HEIGHT);
 
+        let inside_color = signal.inside.unwrap_or(signal.color);
         let (top, spans) = spans(&signal.area);
         for (index, &(from, to)) in spans.iter().enumerate() {
             let y = top - index as f32;
             let color = |alpha: f32| signal.color.with_alpha(alpha).to_f32_array();
+            let fill = inside_color.with_alpha(signal.fill).to_f32_array();
             // Inside is what also belongs to the rows above and below.
             let near = |shift: isize| {
                 index
@@ -86,7 +88,7 @@ impl<'a> Rows<'a> {
             match inside {
                 Some((start, end)) => {
                     self.block(from, start, y, border);
-                    self.block(start, end, y, color(signal.fill));
+                    self.block(start, end, y, fill);
                     self.block(end, to, y, border);
                 }
                 None => self.block(from, to, y, border),
@@ -94,7 +96,7 @@ impl<'a> Rows<'a> {
         }
         if signal.progress > 0.02 {
             let (top, spans) = self::spans(&grown(signal.area, signal.progress));
-            let color = signal.color.with_alpha(0.28).to_f32_array();
+            let color = inside_color.with_alpha(0.28).to_f32_array();
             for (index, &(from, to)) in spans.iter().enumerate() {
                 self.block(from, to, top - index as f32, color);
             }
