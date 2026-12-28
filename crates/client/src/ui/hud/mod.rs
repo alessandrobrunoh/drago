@@ -14,7 +14,7 @@ use crate::{
 use layout::spawn_hud;
 use update::{
     flash_ready, update_bag, update_call, update_danger, update_dragon, update_fight,
-    update_health, update_mount, update_notice, update_spells, update_zone,
+    update_health, update_mount, update_notice, update_runic_spells, update_spells, update_zone,
 };
 
 const NOTICE_TIME: f32 = 1.6;
@@ -36,6 +36,18 @@ struct SpellIcon(SpellKey);
 struct SpellShade(SpellKey);
 #[derive(Component)]
 struct SpellTime(SpellKey);
+/// The rune in the corner of the spells that change with it.
+#[derive(Component)]
+struct SpellRune(SpellKey);
+/// Over the icon of a spell that stays on until it is turned off.
+#[derive(Component)]
+struct SpellGlow(SpellKey);
+/// How many times a spell can be used again before it has to wait, and the time
+/// left to do it.
+#[derive(Component)]
+struct SpellCasts(SpellKey);
+#[derive(Component)]
+struct SpellWindow(SpellKey);
 /// Lights up for a moment when the spell is ready again.
 #[derive(Component)]
 struct SpellFlash {
@@ -105,7 +117,7 @@ impl Plugin for HudPlugin {
                     (update_danger, flash_ready, tips::update_tip),
                     update_health,
                     update_fight,
-                    update_spells,
+                    (update_spells, update_runic_spells),
                     update_mount,
                     update_call,
                     update_dragon,

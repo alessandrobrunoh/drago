@@ -770,7 +770,8 @@ fn use_spells(
                 let ready_keys = Cooldowns::default();
                 ready = cast::check(spell, rune, &ready_keys, Some(mana), statuses, shove);
             }
-            if is_shielded && is_in_battle {
+            // What is on can be switched off anywhere.
+            if is_shielded && is_in_battle && !cooldowns.is_on(spell) {
                 notices.write(Notice("Esci dalla base per lanciare le spell"));
             } else if let Err(reason) = ready {
                 notices.write(Notice(reason.text()));

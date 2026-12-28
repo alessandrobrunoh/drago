@@ -108,6 +108,13 @@ fn wound(net: &mut Network, id: u64, health: f32) {
     player.get_mut::<Health>().unwrap().current = health;
 }
 
+/// Dead for good, as if another player had done it: a monster only knocks out.
+fn kill(net: &mut Network, id: u64) {
+    wound(net, id, 0.0);
+    let player = find(&mut net.server, id).unwrap();
+    net.server.world_mut().entity_mut(player).insert(Dead);
+}
+
 /// Puts a sack on the ground of the server.
 fn leave_sack(net: &mut Network, position: Vec2, gold: u64, items: Vec<Item>) {
     let fallen = Fallen {
@@ -315,7 +322,8 @@ fn who_was_here_before_the_horses_gets_one() {
     database.execute(
         "ALTER TABLE items DROP COLUMN spells, DROP COLUMN quantity, DROP COLUMN created_by,
          DROP COLUMN vault, DROP COLUMN vault_city, DROP COLUMN sack, DROP COLUMN market_order,
-         DROP COLUMN collector, DROP COLUMN collect_market,
+         DROP COLUMN collector, DROP COLUMN collect_market, DROP COLUMN rune,
+         DROP COLUMN rarity, DROP COLUMN durability, DROP COLUMN rune_broken,
          ALTER COLUMN owner SET NOT NULL,
          ADD CONSTRAINT items_check CHECK (num_nonnulls(bag, worn) = 1),
          ADD COLUMN choice smallint NOT NULL DEFAULT 0",
@@ -372,7 +380,7 @@ fn who_dies_after_closing_the_game_loses_everything() {
     net.until("the server notices", |net| {
         net.on_server::<Controller>(id) == Some(Controller(None))
     });
-    wound(&mut net, id, 0.0);
+    kill(&mut net, id);
     net.until("Anna is out of the world", |net| {
         find(&mut net.server, id).is_none()
     });

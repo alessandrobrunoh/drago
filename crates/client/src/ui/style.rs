@@ -35,6 +35,9 @@ impl Surface {
                 Color::WHITE
             },
             rect: Some(rect),
+            // Around the padding and inside the border, which has a color of its
+            // own: by default it would lie on what is inside.
+            visual_box: VisualBox::PaddingBox,
             image_mode: NodeImageMode::Sliced(TextureSlicer {
                 border: BorderRect::all(inset),
                 max_corner_scale: 2.,

@@ -102,7 +102,7 @@ fn two_people_see_each_other() {
         second_point: None,
         unit: None,
     };
-    let spell = SpellId::WarCry;
+    let spell = SpellId::Purify;
     net.people[anna].order(PlayerCommand::Cast { spell, aim });
     for is_paid in [true, false] {
         net.until("the mana changes on both screens", |net| {

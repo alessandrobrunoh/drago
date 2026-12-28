@@ -164,7 +164,8 @@ fn framed(node: Node, surface: style::Surface) -> impl Bundle {
     (
         Node {
             border: px(2).all(),
-            padding: px(14).all(),
+            // The frame takes 14 of these.
+            padding: UiRect::axes(px(18), px(20)),
             flex_direction: FlexDirection::Column,
             row_gap: px(8),
             ..node
@@ -207,7 +208,7 @@ pub fn text_button<'a>(
     entity
 }
 
-const WINDOW_RIGHT: f32 = minimap::WIDTH + 30.0;
+const WINDOW_RIGHT: f32 = minimap::WIDTH + 24.0;
 
 /// Where the large windows are: beside the map of the corner, which stays
 /// readable, and above the spells.
@@ -218,7 +219,7 @@ pub fn window_place() -> Node {
         top: px(0),
         bottom: px(70),
         align_items: AlignItems::Center,
-        column_gap: px(10),
+        column_gap: px(8),
         ..default()
     }
 }

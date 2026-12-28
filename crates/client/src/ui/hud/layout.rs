@@ -5,12 +5,15 @@ use bevy::prelude::*;
 use super::{
     BagText, CallBar, CallFill, CallText, DangerBand, DragonBar, DragonName, DragonReturn,
     FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime,
-    NoticeText, SpellBlock, SpellFlash, SpellIcon, SpellShade, SpellSlot, SpellTime, Subject,
-    ZoneHint, ZoneName, tips,
+    NoticeText, SpellBlock, SpellCasts, SpellFlash, SpellGlow, SpellIcon, SpellRune, SpellShade,
+    SpellSlot, SpellTime, SpellWindow, Subject, ZoneHint, ZoneName, tips,
 };
 use crate::{
     actors::ActorKind,
-    items::{catalog::ItemId, inventory::SpellKey},
+    items::{
+        catalog::{ItemId, Rune},
+        inventory::SpellKey,
+    },
     keys::{Action, KeyText},
     net::Online,
     render::{
@@ -19,8 +22,8 @@ use crate::{
     },
     state::AppState,
     ui::{
-        EDGE, GOLD, GREEN, ICON, INK, MUTED, RED, SADDLE, SLOT, TEXT, label, minimap, statuses,
-        style::Surface,
+        EDGE, GOLD, GREEN, ICON, INK, MUTED, RED, SADDLE, SLOT, TEXT, label, minimap,
+        runic::rune_badge, statuses, style::Surface,
     },
 };
 
@@ -341,6 +344,47 @@ fn spawn_spell(parent: &mut ChildSpawnerCommands, atlas: &Atlas, key: SpellKey) 
         },
         BackgroundColor(Color::NONE),
         Pickable::IGNORE,
+    ));
+    slot.with_child((
+        SpellGlow(key),
+        Node {
+            position_type: PositionType::Absolute,
+            width: px(ICON),
+            height: px(ICON),
+            border: px(4).all(),
+            ..default()
+        },
+        BackgroundColor(Color::NONE),
+        BorderColor::all(Color::NONE),
+        Visibility::Hidden,
+        Pickable::IGNORE,
+    ));
+    slot.with_child((
+        SpellWindow(key),
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(0),
+            bottom: px(0),
+            height: px(6),
+            ..default()
+        },
+        BackgroundColor(GOLD),
+        Pickable::IGNORE,
+    ));
+    slot.with_child((
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(4),
+            top: px(-2),
+            ..default()
+        },
+        Pickable::IGNORE,
+        children![(SpellCasts(key), label(atlas, "", 24.0, Color::WHITE))],
+    ));
+    slot.with_child((
+        SpellRune(key),
+        rune_badge(atlas, Rune::Fire, false, 20.0),
+        Visibility::Hidden,
     ));
     // What keeps the spell from starting, in a corner of the slot.
     slot.with_child((

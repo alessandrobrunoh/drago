@@ -45,7 +45,7 @@ use drago_client::{
     gold::Gold,
     input::{Aiming, Pointer},
     items::{
-        catalog::{ItemId, NpcId, Slot, Source},
+        catalog::{ItemId, NpcId, Rune, Slot, Source},
         chest::Chest,
         inventory::{Inventory, Item, Place},
         sack::Fallen,
@@ -59,6 +59,7 @@ use drago_client::{
     state::AppState,
     ui::{
         crafting::CraftingWindow,
+        inspect::InspectWindow,
         inventory::InventoryWindow,
         settings::{SettingsWindow, Tab},
         stats::StatsWindow,
@@ -758,6 +759,327 @@ const SCENES: &[Scene] = &[
         prepare: |world| cast(world, SpellId::Flame, Vec2::new(3.0, 1.0)),
         wait: 1.6,
     },
+    Scene {
+        name: "runic_shop",
+        prepare: |world| {
+            world.resource_mut::<CraftingWindow>().chosen = ItemId::RunicFlamberge;
+            talk(world, NpcId::FreeCrafter);
+        },
+        wait: 1.6,
+    },
+    Scene {
+        name: "runic_shop_rune",
+        prepare: |world| world.resource_mut::<CraftingWindow>().chosen = ItemId::StoneRune,
+        wait: 0.6,
+    },
+    Scene {
+        name: "runic_card",
+        prepare: |world| {
+            world.write_message(PlayerCommand::CloseCrafter);
+            hold_runic(
+                world,
+                ItemId::RunicRod3,
+                SpellId::RunicHalo,
+                Some(Rune::Holy),
+            );
+            let player = player(world);
+            let mut inventory = world.get_mut::<Inventory>(player).unwrap();
+            for (weapon, rune, rune_broken) in [
+                (ItemId::RunicSabre, Some(Rune::Fire), false),
+                (ItemId::RunicFlamberge2, Some(Rune::Stone), false),
+                (ItemId::RunicRecurve, Some(Rune::Fire), true),
+                (ItemId::RunicLongbow, None, false),
+                (ItemId::RunicCrook, Some(Rune::Stone), true),
+                (ItemId::FireRune, None, false),
+                (ItemId::StoneRune, None, false),
+                (ItemId::HolyRune, None, false),
+            ] {
+                let mut item = Item::new(weapon);
+                (item.rune, item.rune_broken) = (rune, rune_broken);
+                inventory.add(item);
+            }
+            let mut window = world.resource_mut::<InventoryWindow>();
+            window.is_open = true;
+            window.selected = Some(Place::Equipped(Slot::Weapon));
+        },
+        wait: 0.8,
+    },
+    Scene {
+        name: "runic_card_empty",
+        prepare: |world| select_runic(world, ItemId::RunicLongbow),
+        wait: 0.5,
+    },
+    Scene {
+        name: "runic_card_broken",
+        prepare: |world| select_runic(world, ItemId::RunicRecurve),
+        wait: 0.5,
+    },
+    Scene {
+        name: "runic_inspect",
+        prepare: |world| {
+            world.resource_mut::<InventoryWindow>().is_open = false;
+            let player = player(world);
+            world.resource_mut::<InspectWindow>().0 = Some(player);
+        },
+        wait: 0.6,
+    },
+    Scene {
+        name: "runic_inspect_spells",
+        prepare: |world| world.resource_mut::<Settings>().inspects_spells = true,
+        wait: 0.4,
+    },
+    Scene {
+        name: "runic_halo_holy",
+        prepare: |world| {
+            world.resource_mut::<InspectWindow>().0 = None;
+            go_to_camp(world, ActorKind::Shaman, 3.0);
+            cast(world, SpellId::RunicHalo, Vec2::X);
+        },
+        wait: 1.2,
+    },
+    Scene {
+        name: "runic_halo_fire",
+        prepare: |world| {
+            hold_runic(
+                world,
+                ItemId::RunicCrook,
+                SpellId::RunicHalo,
+                Some(Rune::Fire),
+            );
+            cast(world, SpellId::RunicHalo, Vec2::new(1.0, 0.0));
+        },
+        wait: 1.3,
+    },
+    // Away from the others, who would interrupt the spells.
+    Scene {
+        name: "runic_quiet",
+        prepare: |world| {
+            go_to_camp(world, ActorKind::Shaman, 16.0);
+            cast(world, SpellId::RunicHalo, Vec2::X);
+        },
+        wait: 6.0,
+    },
+    Scene {
+        name: "runic_circle_fire",
+        prepare: |world| {
+            hold_runic(
+                world,
+                ItemId::RunicCrook,
+                SpellId::RunicCircle,
+                Some(Rune::Fire),
+            );
+            cast(world, SpellId::RunicCircle, Vec2::new(2.5, 1.0));
+        },
+        wait: 2.2,
+    },
+    Scene {
+        name: "runic_circle_stone",
+        prepare: |world| {
+            hold_runic(
+                world,
+                ItemId::RunicCrook,
+                SpellId::RunicCircle,
+                Some(Rune::Stone),
+            );
+            cast(world, SpellId::RunicCircle, Vec2::new(2.5, 1.0));
+        },
+        wait: 1.2,
+    },
+    Scene {
+        name: "runic_circle_holy",
+        prepare: |world| {
+            hold_runic(
+                world,
+                ItemId::RunicCrook,
+                SpellId::RunicCircle,
+                Some(Rune::Holy),
+            );
+            cast(world, SpellId::RunicCircle, Vec2::new(2.5, 1.0));
+        },
+        wait: 2.2,
+    },
+    Scene {
+        name: "runic_barrier_fire",
+        prepare: |world| {
+            hold_runic(
+                world,
+                ItemId::RunicRod,
+                SpellId::RunicBarrier,
+                Some(Rune::Fire),
+            );
+            cast(world, SpellId::RunicBarrier, Vec2::new(2.0, 1.0));
+        },
+        wait: 1.5,
+    },
+    Scene {
+        name: "runic_barrier_stone",
+        prepare: |world| {
+            hold_runic(
+                world,
+                ItemId::RunicRod,
+                SpellId::RunicBarrier,
+                Some(Rune::Stone),
+            );
+            cast(world, SpellId::RunicBarrier, Vec2::new(2.0, 1.0));
+        },
+        wait: 1.5,
+    },
+    Scene {
+        name: "runic_barrier_holy",
+        prepare: |world| {
+            hold_runic(
+                world,
+                ItemId::RunicRod,
+                SpellId::RunicBarrier,
+                Some(Rune::Holy),
+            );
+            cast(world, SpellId::RunicBarrier, Vec2::new(2.0, 1.0));
+        },
+        wait: 1.5,
+    },
+    Scene {
+        name: "runic_trap",
+        prepare: |world| {
+            hold_runic(
+                world,
+                ItemId::RunicLongbow,
+                SpellId::RunicTrap,
+                Some(Rune::Stone),
+            );
+            cast(world, SpellId::RunicTrap, Vec2::new(-3.0, 2.0));
+        },
+        wait: 1.5,
+    },
+    Scene {
+        name: "runic_rain",
+        prepare: |world| {
+            hold_runic(
+                world,
+                ItemId::RunicLongbow,
+                SpellId::RunicSkyRain,
+                Some(Rune::Fire),
+            );
+            cast(world, SpellId::RunicSkyRain, Vec2::new(2.5, 1.0));
+        },
+        wait: 2.0,
+    },
+    Scene {
+        name: "runic_dragon",
+        prepare: |world| {
+            hold_runic(
+                world,
+                ItemId::RunicRecurve,
+                SpellId::RunicDragonArrow,
+                Some(Rune::Fire),
+            );
+            cast(world, SpellId::RunicDragonArrow, Vec2::new(4.0, -2.0));
+        },
+        wait: 0.78,
+    },
+    Scene {
+        name: "runic_cataclysm_cast",
+        prepare: |world| {
+            hold_runic(
+                world,
+                ItemId::RunicRod,
+                SpellId::RunicCataclysm,
+                Some(Rune::Stone),
+            );
+            cast(world, SpellId::RunicCataclysm, Vec2::new(2.0, 0.0));
+        },
+        wait: 0.4,
+    },
+    Scene {
+        name: "runic_cataclysm_fire",
+        prepare: |world| {
+            hold_runic(
+                world,
+                ItemId::RunicRod,
+                SpellId::RunicCataclysm,
+                Some(Rune::Fire),
+            );
+            cast(world, SpellId::RunicCataclysm, Vec2::new(2.0, 0.0));
+        },
+        wait: 1.7,
+    },
+    Scene {
+        name: "runic_cataclysm_stone",
+        prepare: |world| {
+            hold_runic(
+                world,
+                ItemId::RunicRod,
+                SpellId::RunicCataclysm,
+                Some(Rune::Stone),
+            );
+            cast(world, SpellId::RunicCataclysm, Vec2::new(2.0, 0.0));
+        },
+        wait: 1.7,
+    },
+    Scene {
+        name: "runic_grip",
+        prepare: |world| {
+            hold_runic(
+                world,
+                ItemId::RunicCrook,
+                SpellId::RunicGrip,
+                Some(Rune::Fire),
+            );
+            cast(world, SpellId::RunicGrip, Vec2::new(2.5, 0.0));
+        },
+        wait: 1.25,
+    },
+    Scene {
+        name: "runic_tidal",
+        prepare: |world| {
+            hold_runic(
+                world,
+                ItemId::RunicFlamberge,
+                SpellId::RunicTidalPull,
+                Some(Rune::Stone),
+            );
+            cast(world, SpellId::RunicTidalPull, Vec2::new(2.0, 1.0));
+        },
+        wait: 0.75,
+    },
+    Scene {
+        name: "runic_wave",
+        prepare: |world| {
+            hold_runic(
+                world,
+                ItemId::RunicSabre,
+                SpellId::RunicWave,
+                Some(Rune::Fire),
+            );
+            cast(world, SpellId::RunicWave, Vec2::new(2.0, -1.0));
+        },
+        wait: 0.42,
+    },
+    Scene {
+        name: "runic_slice",
+        prepare: |world| {
+            hold_runic(
+                world,
+                ItemId::RunicSabre,
+                SpellId::RunicSlice,
+                Some(Rune::Holy),
+            );
+            cast(world, SpellId::RunicSlice, Vec2::new(2.0, 1.0));
+        },
+        wait: 0.35,
+    },
+    Scene {
+        name: "runic_dance",
+        prepare: |world| {
+            hold_runic(
+                world,
+                ItemId::RunicSabre,
+                SpellId::RunicDance,
+                Some(Rune::Fire),
+            );
+            cast(world, SpellId::RunicDance, Vec2::new(1.0, 2.0));
+        },
+        wait: 0.3,
+    },
 ];
 
 /// Seen from the eight sides, with a rider and, farther away, alone.
@@ -954,9 +1276,13 @@ fn main() -> AppExit {
     let wanted = Wanted(wanted);
     // Scenes are played in order, because each one starts from the previous.
     let last = SCENES.iter().rposition(|scene| wanted.has(scene));
+    // Those of the runes need nothing from the others but the start.
+    let is_runic = |name: &str| name.starts_with("runic_");
+    let only_runic = !wanted.0.is_empty() && wanted.0.iter().all(|name| is_runic(name));
     let scenes = SCENES
         .iter()
         .take(last.map_or(0, |last| last + 1))
+        .filter(|scene| !only_runic || scene.name == "start" || is_runic(scene.name))
         .collect();
     // Never shown: the game only reads its size.
     let window = Window {
@@ -1223,6 +1549,30 @@ fn equip(world: &mut World, id: ItemId) {
     }
     let place = find(&inventory).expect("there is room in the bag");
     inventory.swap(place, Place::Equipped(slot), None);
+}
+
+/// A runic weapon with its rune and a spell chosen, ready to be used.
+fn hold_runic(world: &mut World, id: ItemId, spell: SpellId, rune: Option<Rune>) {
+    let player = player(world);
+    let mut item = Item::new(id);
+    item.rune = rune;
+    item.choose(spell);
+    let mut inventory = world.get_mut::<Inventory>(player).unwrap();
+    let place = Place::Equipped(Slot::Weapon);
+    if let Some(before) = inventory.weapon() {
+        inventory.take_from(place, before);
+    }
+    inventory.put(place, item);
+}
+
+fn select_runic(world: &mut World, id: ItemId) {
+    let player = player(world);
+    let inventory = world.get::<Inventory>(player).unwrap();
+    let place = inventory
+        .items()
+        .find(|(place, item)| matches!(place, Place::Bag(_)) && item.id == id)
+        .map(|(place, _)| place);
+    world.resource_mut::<InventoryWindow>().selected = place;
 }
 
 fn cast(world: &mut World, spell: SpellId, toward: Vec2) {

@@ -15,16 +15,17 @@ use crate::{
     config::{BAG_SLOTS, CHEST_SLOTS, VAULT_SLOTS},
     gold::Gold,
     items::{
-        catalog::{Rune, Slot},
+        catalog::Slot,
         chest::Chest,
         inventory::{Inventory, Item, Place},
     },
-    render::atlas::{Atlas, Sheet, item_icon, rune_color, rune_icon},
+    render::atlas::{Atlas, Sheet, item_icon},
     ui::{
-        EDGE, GOLD, ICON, INK, MUTED, RED, SLOT, TEXT,
+        EDGE, GOLD, ICON, INK, SLOT, TEXT,
         durability_bar::durability_bar,
         framed, gold_text, item_card, label,
         rarity_frame::rarity_frame,
+        runic::rune_badge,
         stats::StatsWindow,
         style::{Surface, paper_text},
         text_button,
@@ -67,7 +68,17 @@ impl View<'_> {
         parent
             .spawn(framed(Node::default(), Surface::Paper))
             .with_children(|panel| {
-                self.header(panel, self.owner, None, false);
+                // The inventory beside it closes both. In a window of 1280 pixels
+                // there is just enough room for the two and a card.
+                panel.spawn((
+                    Node {
+                        padding: UiRect::axes(px(10), px(6)),
+                        ..default()
+                    },
+                    Surface::Ribbon,
+                    Pickable::IGNORE,
+                    children![label(self.atlas, self.owner, 24.0, GOLD)],
+                ));
                 panel
                     .spawn((grid(CHEST_COLUMNS), Pickable::IGNORE))
                     .with_children(|slots| {
@@ -129,7 +140,7 @@ impl View<'_> {
                                     .with_children(|column| {
                                         self.slot(column, Place::Equipped(slot));
                                         column.spawn((
-                                            paper_text(self.atlas, slot.name(), 18.0),
+                                            paper_text(self.atlas, short_name(slot), 18.0),
                                             TextLayout::no_wrap(),
                                         ));
                                     });
@@ -336,6 +347,14 @@ impl View<'_> {
     }
 }
 
+/// The word under a square, which is narrow.
+fn short_name(slot: Slot) -> &'static str {
+    match slot {
+        Slot::Mount => "Animale",
+        _ => slot.name(),
+    }
+}
+
 /// What is in a square: the item, its tier and how many pieces they are.
 pub fn draw_item(slot: &mut EntityCommands, atlas: &Atlas, item: Item) {
     slot.with_child((
@@ -349,36 +368,8 @@ pub fn draw_item(slot: &mut EntityCommands, atlas: &Atlas, item: Item) {
     if item.has_wear() {
         slot.with_child(durability_bar(item.durability));
     }
-    if let Some(rune) = item.rune.or_else(|| Rune::from_item(item.id)) {
-        let mut picture = atlas.picture(Sheet::Runes, rune_icon(rune));
-        let mut border = rune_color(rune);
-        // A broken rune stays on the weapon, dead and crossed out.
-        if item.rune_broken {
-            picture.color = Color::srgb(0.35, 0.35, 0.35);
-            border = MUTED;
-        }
-        slot.with_children(|square| {
-            let mut badge = square.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: px(1),
-                    right: px(1),
-                    width: px(22),
-                    height: px(22),
-                    border: px(2).all(),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    ..default()
-                },
-                BackgroundColor(SLOT),
-                BorderColor::all(border),
-                picture,
-                Pickable::IGNORE,
-            ));
-            if item.rune_broken {
-                badge.with_child(label(atlas, "X", 18.0, RED));
-            }
-        });
+    if let Some(rune) = item.rune {
+        slot.with_child(rune_badge(atlas, rune, item.rune_broken, 24.0));
     }
     if let Some(tier) = item.def().tier {
         let color = item_card::tier_color(tier);

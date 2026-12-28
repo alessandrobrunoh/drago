@@ -13,7 +13,7 @@ use crate::{
     online::LocalPlayer,
     render::atlas::{Atlas, Sheet, item_icon},
     state::AppState,
-    ui::{INK, SLOT, durability_bar::durability_bar},
+    ui::{INK, SLOT, durability_bar::durability_bar, runic::rune_badge},
 };
 
 /// Seconds an icon flashes after a warning, and how often it does in a second.
@@ -35,9 +35,9 @@ pub(super) fn spawn_wear(mut commands: Commands) {
         Node {
             position_type: PositionType::Absolute,
             left: percent(50),
-            // Beside the rune of the weapon.
-            margin: px(48).left(),
-            bottom: px(104),
+            // Beside the bar of the health.
+            margin: px(196).left(),
+            bottom: px(82),
             column_gap: px(4),
             ..default()
         },
@@ -87,7 +87,8 @@ pub(super) fn update_wear(
             }
             // The weapon is always there, the clothes only when they need care.
             if slot == Slot::Weapon || item.durability < WARNINGS[0] {
-                commands.entity(row).with_child((
+                let mut icon = commands.spawn((
+                    ChildOf(row),
                     WearIcon(slot),
                     Node {
                         width: px(SIZE),
@@ -109,6 +110,9 @@ pub(super) fn update_wear(
                         durability_bar(item.durability),
                     ],
                 ));
+                if let Some(rune) = item.rune {
+                    icon.with_child(rune_badge(&atlas, rune, item.rune_broken, 22.0));
+                }
             }
         }
     }

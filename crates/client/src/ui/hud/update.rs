@@ -5,8 +5,8 @@ use bevy::prelude::*;
 use super::{
     BagText, CallBar, CallFill, CallText, DangerBand, DragonBar, DragonName, DragonReturn,
     FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime,
-    NEWS_TIME, NOTICE_TIME, NoticeText, SpellBlock, SpellFlash, SpellIcon, SpellShade, SpellSlot,
-    SpellTime, ZoneHint, ZoneName,
+    NEWS_TIME, NOTICE_TIME, NoticeText, SpellBlock, SpellCasts, SpellFlash, SpellGlow, SpellIcon,
+    SpellRune, SpellShade, SpellSlot, SpellTime, SpellWindow, ZoneHint, ZoneName,
 };
 use crate::{
     actors::{
@@ -28,12 +28,13 @@ use crate::{
     mounts::{Calling, Riding},
     online::LocalPlayer,
     render::{
-        atlas::{item_icon, spell_icon, status_icon},
+        atlas::{item_icon, rune_color, rune_icon, spell_icon, status_icon},
         dungeons::Unseen,
     },
     ui::{
-        EDGE, GOLD, ICON, MUTED, RED,
+        EDGE, ICON, MUTED, RED,
         dungeon::floor_text,
+        runic::rune_on,
         set_text, shown,
         statuses::{Subject, Subjects},
     },
@@ -164,7 +165,12 @@ pub(super) fn update_spells(
         // In the saddle only the spells of the animal are left.
         set_display(&mut node, spell.is_some() || !is_riding);
         let is_aimed = spell.is_some() && spell == aiming.0;
-        border.set_if_neq(BorderColor::all(if is_aimed { GOLD } else { EDGE }));
+        let color = match spell.and_then(|spell| rune_on(spell, rune)) {
+            _ if is_aimed => Color::WHITE,
+            Some(rune) => rune_color(rune),
+            None => EDGE,
+        };
+        border.set_if_neq(BorderColor::all(color));
     }
     for (icon, mut image, mut visibility) in &mut icons {
         let spell = inventory.spell(icon.0, is_riding);
@@ -206,6 +212,66 @@ pub(super) fn update_spells(
     }
     for (time, mut text) in &mut times {
         set_text(&mut text, countdown(left(time.0).0));
+    }
+}
+
+type RunicOwner = (&'static Inventory, &'static Cooldowns, Has<Riding>);
+
+/// What only the spells of the runic weapons have: a rune, a light that stays on
+/// and a sequence to finish.
+pub(super) fn update_runic_spells(
+    time: Res<Time>,
+    player: Single<RunicOwner, With<LocalPlayer>>,
+    mut runes: Query<(&SpellRune, &mut ImageNode, &mut Visibility)>,
+    mut glows: Query<
+        (
+            &SpellGlow,
+            &mut BackgroundColor,
+            &mut BorderColor,
+            &mut Visibility,
+        ),
+        Without<SpellRune>,
+    >,
+    mut casts: Query<(&SpellCasts, &mut Text)>,
+    mut windows: Query<(&SpellWindow, &mut Node)>,
+) {
+    let (inventory, cooldowns, is_riding) = *player;
+    let rune = inventory.weapon_rune(is_riding);
+    for (badge, mut image, mut visibility) in &mut runes {
+        let spell = inventory.spell(badge.0, is_riding);
+        let rune = spell.and_then(|spell| rune_on(spell, rune));
+        visibility.set_if_neq(shown(rune.is_some()));
+        let rect = rune.map(|rune| rune_icon(rune).rect());
+        if rect.is_some() && image.rect != rect {
+            image.rect = rect;
+        }
+    }
+    for (glow, mut inside, mut border, mut visibility) in &mut glows {
+        let is_on = inventory
+            .spell(glow.0, is_riding)
+            .is_some_and(|spell| cooldowns.is_on(spell));
+        visibility.set_if_neq(shown(is_on));
+        if is_on {
+            // It breathes: a still light would look like a selected square.
+            let breath = 0.5 + 0.5 * (time.elapsed_secs() * 4.0).sin();
+            let color = rune.map_or(Color::WHITE, rune_color).lighter(0.2);
+            inside.set_if_neq(BackgroundColor(color.with_alpha(0.12 + 0.2 * breath)));
+            border.set_if_neq(BorderColor::all(color.with_alpha(0.65 + 0.35 * breath)));
+        }
+    }
+    let left = |key: SpellKey| {
+        let spell = inventory.spell(key, is_riding)?;
+        cooldowns.recast_left(spell)
+    };
+    for (count, mut text) in &mut casts {
+        let value = left(count.0).map_or_else(String::new, |left| left.casts.to_string());
+        set_text(&mut text, value);
+    }
+    for (window, mut node) in &mut windows {
+        let width = px((left(window.0).map_or(0.0, |left| left.share) * ICON).ceil());
+        if node.width != width {
+            node.width = width;
+        }
     }
 }
 

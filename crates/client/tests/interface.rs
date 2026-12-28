@@ -320,10 +320,11 @@ impl Hands for Game {
 
     fn click_text(&mut self, text: &str) {
         let world = self.app.world_mut();
+        // The same word can be on a button that is not shown now.
         let middle = world
-            .query::<(&Text, &UiGlobalTransform)>()
+            .query::<(&Text, &UiGlobalTransform, &ComputedNode)>()
             .iter(world)
-            .find(|(shown, _)| shown.contains(text))
+            .find(|(shown, _, node)| shown.contains(text) && node.size().x > 0.0)
             .unwrap_or_else(|| panic!("\"{text}\" is on the screen"))
             .1
             .translation;
@@ -1514,6 +1515,22 @@ fn visit(game: &mut Game, npc: NpcId) {
     assert_eq!(game.get::<AtCrafter>(player), AtCrafter(npc));
 }
 
+#[cfg(debug_assertions)]
+#[test]
+fn oreste_gives_the_selected_runic_weapon_and_loose_rune() {
+    let mut game = start_in_city(UVec2::new(1280, 720));
+    let player = game.player();
+    visit(&mut game, NpcId::FreeCrafter);
+    // Both sections are at the top of the list.
+    for item in [ItemId::RunicSabre, ItemId::FireRune] {
+        click_word(&mut game, item.def().name);
+        game.steps(3);
+        click_word(&mut game, "Crea");
+        game.steps(3);
+        assert_eq!(game.inventory(player).count(item), 1, "{item:?}");
+    }
+}
+
 #[test]
 fn a_free_item_is_made_with_the_mouse() {
     let mut game = start_in_city(UVec2::new(1280, 720));
@@ -1522,8 +1539,8 @@ fn a_free_item_is_made_with_the_mouse() {
     visit(&mut game, npc);
     assert!(game.shows(npc.def().trade) && game.shows("Gratis"));
 
-    let bow = text_entity(&mut game, "Arco");
-    let list = area(&game, bow).center();
+    let first = text_entity(&mut game, "Armi runiche");
+    let list = area(&game, first).center();
     game.point(list);
     let helmet = ItemId::PlateHelmet;
     // The helmets come after all the weapons.
@@ -2305,6 +2322,9 @@ fn bow_choices_follow_the_item_and_are_locked_in_combat() {
     game.place(player, ARENA.chest - Vec2::X * 3.0);
     game.set(player, AtChest(ARENA.chest));
     game.steps(4);
+    let title = text_entity(&mut game, "Cassa del drago");
+    let chest = comfort::window_around(&game, title);
+    assert!(chest.min.x >= 0.0, "{chest:?}");
     let (from, to) = (game.slot(bag), game.slot(Place::Chest(0)));
     game.drag(from, to);
     assert_eq!(game.resource::<Chest>().items[0], Some(chosen));
@@ -2391,7 +2411,7 @@ fn every_item_has_a_card_and_a_tier_mark() {
         let bounds = area(&game, card);
         assert!(
             screen.contains(bounds.min) && screen.contains(bounds.max),
-            "{id:?}"
+            "{id:?}: {bounds:?}"
         );
         // Every spell can be chosen, however many there are in a row.
         for spell in def.all_spells() {
@@ -2407,6 +2427,43 @@ fn every_item_has_a_card_and_a_tier_mark() {
         }
         if let Some(first) = def.all_spells().next() {
             assert!(game.shows(first.def().name));
+        }
+    }
+}
+
+/// The card grows with the longest texts: it must fit all the same.
+#[test]
+fn every_spell_with_every_rune_fits_on_the_card() {
+    use drago_client::items::catalog::Rune;
+
+    /// The line with the three runes, which only a weapon without one has.
+    const CHOICE: f32 = 38.0;
+    let mut game = start_playing();
+    let player = game.player();
+    game.press(KeyCode::KeyI);
+    let place = Place::Bag(2);
+    game.resource_mut::<InventoryWindow>().selected = Some(place);
+    let weapons = ItemId::ALL.into_iter().filter(|id| id.is_runic());
+    for id in weapons.filter(|id| id.def().tier == Some(3)) {
+        for rune in Rune::ALL {
+            let mut item = Item::new(id);
+            item.rune = Some(rune);
+            let mut inventory = Inventory::default();
+            assert!(inventory.put(place, item));
+            game.set(player, inventory);
+            game.steps(3);
+            for spell in id.def().all_spells() {
+                let at = spell_button(&mut game, spell);
+                game.point(at);
+                game.steps(2);
+                let text = spell.runic_def(Some(rune)).describe();
+                let text = text_entity(&mut game, &text);
+                let card = area(&game, game.get::<ChildOf>(text).parent());
+                assert!(
+                    card.min.y - CHOICE / 2.0 >= 0.0 && card.max.y + CHOICE / 2.0 <= 720.0,
+                    "{spell:?} of {id:?} with {rune:?}: {card:?}"
+                );
+            }
         }
     }
 }
@@ -2664,8 +2721,9 @@ mod combat_hud {
         assert!(area(&game, ninth).min.y > first.max.y);
         assert_eq!(area(&game, ninth).min.x, first.min.x);
         assert!(area(&game, boss).min.x > 420.0);
-        assert_eq!(game.get::<BorderColor>(burn), BorderColor::all(RED));
-        assert_eq!(game.get::<BorderColor>(buff), BorderColor::all(GREEN));
+        let border = |color: Color| BorderColor::all(color.lighter(0.12));
+        assert_eq!(game.get::<BorderColor>(burn), border(RED));
+        assert_eq!(game.get::<BorderColor>(buff), border(GREEN));
 
         game.point(first.center());
         assert!(game.shows("11 danni magici al secondo"));

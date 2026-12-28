@@ -7,6 +7,7 @@ use super::{
     durability_bar::durability_color,
     framed, label,
     rarity_color::rarity_color,
+    runic::{Socket, on_seal, rune_badge, rune_name, rune_on, rune_picture, rune_role},
     statuses::time_text,
     style::{Surface, paper_text},
 };
@@ -22,7 +23,7 @@ use crate::{
         inventory::{Item, SpellKey},
     },
     keys::{Action, KeyText},
-    render::atlas::{Atlas, Sheet, item_icon, rune_color, rune_icon, spell_icon},
+    render::atlas::{Atlas, Sheet, item_icon, rune_color, spell_icon},
 };
 
 pub(super) fn tier_color(tier: u8) -> Color {
@@ -44,6 +45,59 @@ struct Preview {
     text: Entity,
 }
 
+/// The spell on show in a card, and the rune it is shown with.
+#[derive(Component, Clone, Copy)]
+struct Described {
+    spell: SpellId,
+    rune: Option<Rune>,
+}
+
+impl Preview {
+    fn write(self, now: Described, texts: &mut Query<&mut Text>) {
+        let def = now.spell.runic_def(now.rune);
+        let title = match rune_on(now.spell, now.rune) {
+            Some(rune) => format!("{} · {}", def.name, rune_name(rune)),
+            None => def.name.to_owned(),
+        };
+        for (entity, shown) in [(self.title, title), (self.text, def.describe())] {
+            if let Ok(mut text) = texts.get_mut(entity) {
+                text.0 = shown;
+            }
+        }
+    }
+}
+
+/// Shows the same spell as if the weapon had this rune.
+fn rune_button(row: &mut ChildSpawnerCommands, atlas: &Atlas, rune: Rune, preview: Preview) {
+    row.spawn((
+        Node {
+            padding: px(2).all(),
+            ..default()
+        },
+        children![rune_picture(atlas, rune, false, 30.0)],
+    ))
+    .observe(
+        move |_: On<PointerOver>,
+              mut texts: Query<&mut Text>,
+              mut described: Query<&mut Described>| {
+            if let Ok(mut now) = described.get_mut(preview.text) {
+                now.rune = Some(rune);
+                preview.write(*now, &mut texts);
+            }
+        },
+    )
+    .observe(
+        move |_: On<PointerOut>,
+              mut texts: Query<&mut Text>,
+              mut described: Query<&mut Described>| {
+            if let Ok(mut now) = described.get_mut(preview.text) {
+                now.rune = None;
+                preview.write(*now, &mut texts);
+            }
+        },
+    );
+}
+
 /// Attaches the caller's click observer to a spell. Read-only cards omit it.
 pub type OnSpell<'a> = &'a dyn Fn(&mut EntityCommands, SpellId);
 
@@ -53,11 +107,26 @@ pub fn draw(
     item: Item,
     on_spell: Option<OnSpell>,
 ) {
+    draw_card(parent, atlas, item, on_spell, true);
+}
+
+/// What somebody else wears. How worn it is remains their business.
+pub fn draw_of_another(parent: &mut ChildSpawnerCommands, atlas: &Atlas, item: Item) {
+    draw_card(parent, atlas, item, None, false);
+}
+
+fn draw_card(
+    parent: &mut ChildSpawnerCommands,
+    atlas: &Atlas,
+    item: Item,
+    on_spell: Option<OnSpell>,
+    shows_wear: bool,
+) {
     let def = item.def();
     parent
         .spawn(framed(
             Node {
-                width: px(348),
+                width: px(352),
                 ..default()
             },
             Surface::Paper,
@@ -74,16 +143,21 @@ pub fn draw(
                 Pickable::IGNORE,
             ))
             .with_children(|header| {
-                header.spawn((
-                    Node {
-                        width: px(36),
-                        height: px(36),
-                        flex_shrink: 0.,
-                        ..default()
-                    },
-                    atlas.picture(Sheet::Effects, item_icon(item.id)),
-                    Pickable::IGNORE,
-                ));
+                match Socket::of(item) {
+                    Some(socket) => on_seal(header, atlas, item.id, socket, 72.0),
+                    None => {
+                        header.spawn((
+                            Node {
+                                width: px(36),
+                                height: px(36),
+                                flex_shrink: 0.,
+                                ..default()
+                            },
+                            atlas.picture(Sheet::Effects, item_icon(item.id)),
+                            Pickable::IGNORE,
+                        ));
+                    }
+                }
                 header
                     .spawn((
                         Node {
@@ -98,6 +172,7 @@ pub fn draw(
                         title.spawn(label(atlas, def.name, 28.0, GOLD));
                         let kind = match def.slot {
                             Some(slot) => slot.name(),
+                            None if Rune::from_item(item.id).is_some() => "Runa",
                             None if def.is_material() => "Materiale",
                             None => "Consumabile",
                         };
@@ -112,41 +187,36 @@ pub fn draw(
                             title.spawn(label(atlas, kind, 20.0, TEXT));
                         }
                         // On the dark ribbon: these colours do not read on paper.
-                        if let Some(rune) = item.rune.or_else(|| Rune::from_item(item.id)) {
-                            title.spawn((
-                                Node {
-                                    align_items: AlignItems::Center,
-                                    column_gap: px(8),
-                                    ..default()
-                                },
-                                Pickable::IGNORE,
-                                children![
-                                    (
-                                        Node {
-                                            width: px(34),
-                                            height: px(34),
-                                            ..default()
-                                        },
-                                        atlas.picture(Sheet::Runes, rune_icon(rune)),
-                                        Pickable::IGNORE,
-                                    ),
-                                    label(atlas, rune_name(rune), 19.0, rune_color(rune))
-                                ],
-                            ));
+                        if let Some(socket) = Socket::of(item) {
+                            title.spawn(label(atlas, socket.text(), 20.0, socket.color()));
+                        } else if let Some(rune) = Rune::from_item(item.id) {
+                            title.spawn(label(atlas, rune_role(rune), 20.0, rune_color(rune)));
                         }
-                        if item.has_rarity() {
-                            let rarity = item.rarity.name();
-                            title.spawn(label(atlas, rarity, 20.0, rarity_color(item.rarity)));
-                        }
-                        if item.has_wear() {
-                            let line =
-                                format!("Durabilità {}", durability::percent(item.durability));
-                            let color = durability_color(item.durability);
-                            title.spawn(label(atlas, line, 18.0, color));
-                        }
-                        if item.rune_broken {
-                            title.spawn(label(atlas, "Runa distrutta", 18.0, RED));
-                        }
+                        // On one line: the card must fit in the smallest window.
+                        let state = Node {
+                            column_gap: px(10),
+                            align_items: AlignItems::Center,
+                            flex_wrap: FlexWrap::Wrap,
+                            ..default()
+                        };
+                        title
+                            .spawn((state, Pickable::IGNORE))
+                            .with_children(|line| {
+                                if item.has_rarity() {
+                                    let color = rarity_color(item.rarity);
+                                    line.spawn(label(atlas, item.rarity.name(), 18.0, color));
+                                }
+                                if shows_wear && item.has_wear() {
+                                    let left = durability::percent(item.durability);
+                                    let color = durability_color(item.durability);
+                                    line.spawn(label(
+                                        atlas,
+                                        format!("Durabilità {left}"),
+                                        18.0,
+                                        color,
+                                    ));
+                                }
+                            });
                         if item.is_spent() {
                             let line = "Inutilizzabile: va riparata";
                             title.spawn(label(atlas, line, 18.0, RED));
@@ -211,29 +281,47 @@ pub fn draw(
             // Reserve the same space for every preview so hovering cannot move the buttons.
             let groups = card
                 .spawn(Node {
-                    flex_direction: FlexDirection::Column,
+                    // Two keys with few spells share a line: the card must fit.
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: px(14),
                     row_gap: px(5),
                     ..default()
                 })
                 .id();
             // A broken rune gives the effects of no rune.
             let rune = item.active_rune();
-            let first_def = if first.is_runic() {
-                first.runic_def(rune)
-            } else {
-                first.def()
-            };
+            let first_def = first.runic_def(rune);
             let title = card.spawn(paper_text(atlas, first_def.name, 24.0)).id();
+            // Without a rune one can see what each of them would do.
+            let has_choice = rune.is_none() && item.id.is_runic();
+            let choice = has_choice.then(|| {
+                card.spawn(Node {
+                    align_items: AlignItems::Center,
+                    column_gap: px(6),
+                    ..default()
+                })
+                .id()
+            });
             let text = card
                 .spawn((
+                    Described { spell: first, rune },
                     Node {
-                        height: px(176),
+                        // The longest ones make the card grow.
+                        min_height: px(154),
                         ..default()
                     },
                     paper_text(atlas, first_def.describe(), 18.0),
                 ))
                 .id();
             let preview = Preview { title, text };
+            if let Some(choice) = choice {
+                card.commands().entity(choice).with_children(|row| {
+                    row.spawn(paper_text(atlas, "Con una runa:", 18.0));
+                    for rune in [Rune::Fire, Rune::Stone, Rune::Holy] {
+                        rune_button(row, atlas, rune, preview);
+                    }
+                });
+            }
             card.commands().entity(groups).with_children(|groups| {
                 // The animals that fight take the keys of the weapon.
                 let place = match def.slot {
@@ -264,14 +352,6 @@ pub fn draw(
                 }
             });
         });
-}
-
-fn rune_name(rune: Rune) -> &'static str {
-    match rune {
-        Rune::Fire => "Fire",
-        Rune::Stone => "Pietra",
-        Rune::Holy => "Holy",
-    }
 }
 
 /// What a tool gathers, up to which tier, and how much sooner.
@@ -314,6 +394,9 @@ pub fn needed_tool(def: &ItemDef) -> Option<&'static str> {
 fn origin_line(def: &ItemDef) -> Option<String> {
     if !def.is_material() {
         return None;
+    }
+    if def.name.starts_with("Runa ") {
+        return Some("Si mette in un'arma runica, e decide che cosa fanno le sue spell".to_owned());
     }
     let Some(source) = def.source else {
         return Some("Si trova solo nella cassa del drago".to_owned());
@@ -358,20 +441,26 @@ fn spell_button(
     preview: Preview,
     on_spell: Option<OnSpell>,
 ) {
+    let engraved = rune_on(spell, rune);
+    let edge = match engraved {
+        // The gold is for the best items, white for what is chosen.
+        _ if chosen => Color::WHITE,
+        Some(rune) => rune_color(rune),
+        None => EDGE,
+    };
     // Up to six in a row: the name is in the preview.
     let mut button = row.spawn((
         SpellButton(spell),
-        Surface::Trim,
         Node {
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
             width: px(46),
             height: px(46),
-            border: px(2).all(),
+            border: px(3).all(),
             ..default()
         },
         BackgroundColor(if chosen { SLOT } else { INK }),
-        BorderColor::all(if chosen { GOLD } else { EDGE }),
+        BorderColor::all(edge),
         children![(
             Node {
                 width: px(36),
@@ -382,21 +471,19 @@ fn spell_button(
             Pickable::IGNORE,
         )],
     ));
-    button.observe(move |_: On<PointerOver>, mut texts: Query<&mut Text>| {
-        let def = if spell.is_runic() {
-            spell.runic_def(rune)
-        } else {
-            spell.def()
-        };
-        for (entity, shown) in [
-            (preview.title, def.name.to_owned()),
-            (preview.text, def.describe()),
-        ] {
-            if let Ok(mut text) = texts.get_mut(entity) {
-                text.0 = shown;
+    if let Some(rune) = engraved {
+        button.with_child(rune_badge(atlas, rune, false, 16.0));
+    }
+    button.observe(
+        move |_: On<PointerOver>,
+              mut texts: Query<&mut Text>,
+              mut described: Query<&mut Described>| {
+            if let Ok(mut now) = described.get_mut(preview.text) {
+                now.spell = spell;
+                preview.write(*now, &mut texts);
             }
-        }
-    });
+        },
+    );
     if let Some(attach) = on_spell {
         attach(&mut button, spell);
     }
