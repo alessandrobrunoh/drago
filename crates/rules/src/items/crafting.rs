@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    catalog::{ItemId, NpcId, Rune},
+    catalog::{ItemId, NpcId},
     inventory::{Inventory, Item, Signature},
     rarity::Rarity,
 };
@@ -51,13 +51,7 @@ pub(crate) fn craft_drawn(
     signature: Option<Signature>,
     drawn: Rarity,
 ) -> Result<(Inventory, Gold), Refusal> {
-    let rune_item = item.is_runic() || Rune::from_item(item).is_some();
-    let is_oreste = crafter == NpcId::FreeCrafter;
-    if rune_item && is_oreste && !cfg!(debug_assertions) {
-        return Err(Refusal::NoRecipe);
-    }
-    let rune_trial_stock = cfg!(debug_assertions) && is_oreste && rune_item;
-    if !item.is_made_by(crafter) && !rune_trial_stock {
+    if !item.is_made_by(crafter) {
         return Err(Refusal::NoRecipe);
     }
     // On a copy, so that it cannot stop halfway.

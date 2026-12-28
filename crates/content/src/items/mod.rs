@@ -2,7 +2,7 @@
 //! tiers of an item, or something without tiers, such as an animal.
 
 use crate::{
-    ItemId, NpcId,
+    ItemId, NpcId, Rune,
     definition::{Need, Source},
 };
 
@@ -77,6 +77,10 @@ impl ItemId {
     /// and what is used too, to try them: they have no recipe. Who sells has only
     /// what it sells.
     pub fn is_made_by(self, crafter: NpcId) -> bool {
+        // Oreste's trial weapons and loose runes have no recipe.
+        if crafter == NpcId::FreeCrafter && (self.is_runic() || Rune::from_item(self).is_some()) {
+            return cfg!(debug_assertions);
+        }
         let crafter = crafter.def();
         if !crafter.sells.is_empty() {
             return crafter.price(self).is_some();

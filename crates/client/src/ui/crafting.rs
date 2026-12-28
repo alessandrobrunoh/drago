@@ -33,7 +33,7 @@ use crate::{
 };
 
 /// In a taller screen the window does not grow any more.
-const HEIGHT: f32 = 640.0;
+const HEIGHT: f32 = 760.0;
 const LIST_WIDTH: f32 = 230.0;
 /// Side of the small icons: their 18 pixels at twice their size.
 const SMALL_ICON: f32 = 36.0;
@@ -229,9 +229,37 @@ impl View<'_> {
             ))
             .observe(scroll)
             .with_children(|list| {
-                // What is not worn, but used, comes last.
+                // The runic weapons and the runes come first, on their own.
+                let mut ordinary = Vec::new();
+                let mut weapons = Vec::new();
+                let mut runes = Vec::new();
+                for item in ItemId::made_by(self.crafter) {
+                    if item.is_runic() {
+                        weapons.push(item);
+                    } else if Rune::from_item(item).is_some() {
+                        runes.push(item);
+                    } else {
+                        ordinary.push(item);
+                    }
+                }
+                for (title, items) in [("Armi runiche", weapons), ("Rune", runes)] {
+                    if !items.is_empty() {
+                        list.spawn((
+                            Node {
+                                flex_shrink: 0.0,
+                                ..default()
+                            },
+                            label(self.atlas, title, 21.0, GOLD),
+                        ));
+                        for item in items {
+                            self.entry(list, item);
+                        }
+                    }
+                }
                 for slot in Slot::ALL.into_iter().map(Some).chain([None]) {
-                    let mut items = ItemId::made_by(self.crafter)
+                    let mut items = ordinary
+                        .iter()
+                        .copied()
                         .filter(|item| item.def().slot == slot)
                         .peekable();
                     if items.peek().is_none() {
@@ -248,36 +276,13 @@ impl View<'_> {
                         self.entry(list, item);
                     }
                 }
-                // Runic weapons and runes have no recipe: only a debug build
-                // gives them away, to try them.
-                if cfg!(debug_assertions) && self.crafter == NpcId::FreeCrafter {
-                    let weapons = ItemId::ALL
-                        .into_iter()
-                        .filter(|item| item.is_runic() && item.def().like.is_none());
-                    let runes = Rune::ALL.into_iter().map(Rune::item);
-                    for (title, items) in [
-                        ("Armi runiche per la prova", weapons.collect::<Vec<_>>()),
-                        ("Rune per la prova", runes.collect()),
-                    ] {
-                        list.spawn((
-                            Node {
-                                flex_shrink: 0.0,
-                                ..default()
-                            },
-                            label(self.atlas, title, 20.0, MUTED),
-                        ));
-                        for item in items {
-                            self.entry(list, item);
-                        }
-                    }
-                }
             });
     }
 
     fn entry(&self, list: &mut ChildSpawnerCommands, item: ItemId) {
         let is_chosen = self.chosen.first_tier() == item;
         let (edge, ink) = if is_chosen {
-            (GOLD, GOLD)
+            (Color::WHITE, GOLD)
         } else {
             (EDGE, TEXT)
         };
@@ -437,7 +442,7 @@ impl View<'_> {
                 // With a full bag it still answers, to say why it does nothing.
                 let is_on = matches!(answer, None | Some(Refusal::FullBag));
                 let (color, ink) = if is_on { (RED, TEXT) } else { (SLOT, MUTED) };
-                let mut create = row.spawn((button_frame(color), Surface::Trim));
+                let mut create = row.spawn(button_frame(color));
                 let verb = if price.is_some() { "Compra" } else { "Crea" };
                 create.with_child(label(self.atlas, verb, 26.0, ink));
                 if is_on {

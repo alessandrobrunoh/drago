@@ -9,6 +9,7 @@ use drago_rules::{
         crafting::{AtCrafter, Refusal, craft},
         inventory::{Inventory, Item, Place},
     },
+    world::grid::Map,
 };
 
 fn item_at(inventory: &Inventory, place: Place) -> Option<Item> {
@@ -108,7 +109,8 @@ fn socket_command_works_and_replacement_is_oreste_only() {
         weapon: Place::Bag(0),
         rune: Place::Bag(1),
     });
-    game.steps(1);
+    // Local commands are delivered after this frame's fixed update.
+    game.steps(2);
     assert_eq!(
         item_at(&game.get::<Inventory>(player), Place::Bag(0))
             .unwrap()
@@ -121,7 +123,7 @@ fn socket_command_works_and_replacement_is_oreste_only() {
         weapon: Place::Bag(0),
         rune: Place::Bag(1),
     });
-    game.steps(1);
+    game.steps(2);
     assert_eq!(
         item_at(&game.get::<Inventory>(player), Place::Bag(0))
             .unwrap()
@@ -129,12 +131,14 @@ fn socket_command_works_and_replacement_is_oreste_only() {
         Some(Rune::Fire),
         "replacement without Oreste is rejected"
     );
+    let city = game.resource::<Map>().city.unwrap();
+    game.place(player, city.place_of(NpcId::FreeCrafter).unwrap());
     game.set(player, AtCrafter(NpcId::FreeCrafter));
     game.command(PlayerCommand::ReplaceRune {
         weapon: Place::Bag(0),
         rune: Place::Bag(1),
     });
-    game.steps(1);
+    game.steps(2);
     let expected_rune = if cfg!(debug_assertions) {
         Rune::Holy
     } else {
