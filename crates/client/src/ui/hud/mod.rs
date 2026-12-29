@@ -80,13 +80,13 @@ struct CallText;
 
 /// The bosses of the dungeons use it too.
 #[derive(Component)]
-struct DragonBar;
+pub(super) struct DragonBar;
 #[derive(Component)]
 struct DragonName;
 /// What there is to know when the bar is not there: when the dragon comes back,
 /// or how a dungeon is going.
 #[derive(Component)]
-struct DragonReturn;
+pub(super) struct DragonReturn;
 #[derive(Component)]
 struct ZoneName;
 /// Where to go, or that nothing can happen here; useless once arrived.

@@ -1467,13 +1467,15 @@ fn check_window(game: &mut Game, inside: Entity, size: Vec2) {
     );
 }
 
-/// The entity with exactly this text.
+/// The entity with exactly this text. One laid out on the screen comes before
+/// those hidden with their parent, which take no room.
 fn text_entity(game: &mut Game, text: &str) -> Entity {
     let world = game.app.world_mut();
     world
-        .query::<(Entity, &Text)>()
+        .query::<(Entity, &Text, &ComputedNode)>()
         .iter(world)
-        .find(|(_, shown)| shown.0 == text)
+        .filter(|(_, shown, _)| shown.0 == text)
+        .min_by_key(|(_, _, node)| node.is_empty())
         .unwrap_or_else(|| panic!("\"{text}\" is on the screen"))
         .0
 }

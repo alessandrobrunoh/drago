@@ -306,13 +306,15 @@ impl Inventory {
     }
 
     /// Moves the materials of the bag to the vault. What does not fit stays in
-    /// the bag, and then it returns false.
+    /// the bag, and then it returns false. The field banner stays too: it is
+    /// used from the bag, and leaves it only by hand.
     pub fn deposit_materials(&mut self) -> bool {
+        let is_stored = |item: &Item| item.def().is_material() && item.id != ItemId::FieldBanner;
         // All the piles first, so that no material takes a free slot while there
         // is room for another one on its pile.
         for fills_piles in [true, false] {
             for index in 0..BAG_SLOTS {
-                while let Some(item) = self.bag[index].filter(|item| item.def().is_material())
+                while let Some(item) = self.bag[index].filter(is_stored)
                     && let Some(slot) = find_room(&self.vault, item)
                     && (self.vault[slot].is_some() || !fills_piles)
                 {
@@ -320,11 +322,7 @@ impl Inventory {
                 }
             }
         }
-        !self
-            .bag
-            .iter()
-            .flatten()
-            .any(|item| item.def().is_material())
+        !self.bag.iter().flatten().any(is_stored)
     }
 
     /// Slots of the vault that hold something.

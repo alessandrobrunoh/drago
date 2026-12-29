@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use super::{
     city::{self, City},
     island,
+    territory::{self, Plot},
 };
 use crate::{
     actors::ActorKind,
@@ -271,6 +272,9 @@ pub struct Map {
     pub portals: Vec<Vec2>,
     /// Around the start. Missing in most tests, where people fight right there.
     pub city: Option<City>,
+    /// The territory that guilds fight for. Missing in dungeon tests and most
+    /// others, and then there is no siege.
+    pub plot: Option<Plot>,
 }
 
 impl Map {
@@ -283,7 +287,19 @@ impl Map {
             camps: Vec::new(),
             portals: Vec::new(),
             city: None,
+            plot: None,
         }
+    }
+
+    /// The open world of [`Map::open`] with a territory east of the start.
+    pub fn open_with_plot(start: Vec2, arena: Arena) -> Self {
+        let mut map = Self::open(start, arena);
+        let plot = Plot {
+            center: tile_center(tile_of(start) + IVec2::X * 30),
+        };
+        territory::clear(&mut map, plot);
+        map.plot = Some(plot);
+        map
     }
 
     /// An open world without scenery, enemies or city, for tests. The island and

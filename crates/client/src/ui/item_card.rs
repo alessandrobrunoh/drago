@@ -398,6 +398,11 @@ fn origin_line(def: &ItemDef) -> Option<String> {
     if def.name.starts_with("Runa ") {
         return Some("Si mette in un'arma runica, e decide che cosa fanno le sue spell".to_owned());
     }
+    if def.name == ItemId::FieldBanner.def().name {
+        let uses = "Alzato rafforza la tua gilda; serve per dichiarare un assedio \
+                    e rivendicare un territorio";
+        return Some(uses.to_owned());
+    }
     let Some(source) = def.source else {
         return Some("Si trova solo nella cassa del drago".to_owned());
     };

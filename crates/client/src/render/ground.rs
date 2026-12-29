@@ -18,6 +18,7 @@ use crate::{
     config::{ACTIVE_CHUNK_RADIUS, CHUNK_SIZE, MAP_SEED},
     items::catalog::Source,
     online::LocalPlayer,
+    siege::{Plot, SlotKind},
     state::AppState,
     world::{
         chunks::chunks_around,
@@ -67,7 +68,7 @@ impl Plugin for GroundPlugin {
             .init_resource::<Exhausted>()
             .add_systems(
                 Update,
-                (redraw_deposits, update_chunks)
+                (redraw_walls, redraw_deposits, update_chunks)
                     .chain()
                     .in_set(DrawSet::Dress),
             );
@@ -153,6 +154,55 @@ fn update_chunks(
                 Visibility::Hidden,
                 DespawnOnExit(AppState::Playing),
             ));
+        }
+    }
+}
+
+/// Draws the walls that rise and removes those that fall on the plot of the
+/// territory, the only place where the map changes. The map is what is followed:
+/// what is remembered here is only what was last drawn.
+fn redraw_walls(
+    mut commands: Commands,
+    map: Res<Map>,
+    atlas: Res<Atlas>,
+    exhausted: Res<Exhausted>,
+    grounds: Query<&InChunk, With<Layer>>,
+    pictures: Query<(Entity, &OnTile), With<Sprite>>,
+    mut walls: Local<HashSet<IVec2>>,
+) {
+    let Some(plot) = map.plot else {
+        return;
+    };
+    let now: HashSet<IVec2> = (0..Plot::slots().len())
+        .flat_map(|slot| plot.tiles(slot))
+        .filter(|at| map.tile(*at).is_some_and(Tile::is_wall))
+        .collect();
+    if now == *walls {
+        return;
+    }
+    // A wall also changes how those next to it join.
+    let changed: HashSet<IVec2> = now
+        .symmetric_difference(&walls)
+        .flat_map(|&at| {
+            [IVec2::ZERO, IVec2::X, IVec2::Y, IVec2::NEG_X, IVec2::NEG_Y].map(|side| at + side)
+        })
+        .collect();
+    *walls = now;
+    for (entity, _) in pictures.iter().filter(|(_, on)| changed.contains(&on.0)) {
+        commands.entity(entity).despawn();
+    }
+    // The chunks that are not drawn will be drawn from the map as it is.
+    let drawn: HashSet<IVec2> = grounds.iter().map(|chunk| chunk.0).collect();
+    let scenery = Scenery {
+        map: &map,
+        exhausted: &exhausted.0,
+    };
+    for at in changed {
+        let chunk = chunk_of(tile_center(at));
+        if drawn.contains(&chunk)
+            && let Some(tile) = map.tile(at)
+        {
+            spawn_props(&mut commands, &scenery, &atlas, chunk, &[(at, tile)]);
         }
     }
 }
@@ -358,8 +408,18 @@ impl Scenery<'_> {
     ) -> Option<((Sprite, Anchor, Transform), Option<Cover>)> {
         let (look, spot) = match tile.prop() {
             _ if tile.is_wall() => {
+                // A gate of the territory is of wood, unlike the walls.
+                let is_gate = self
+                    .map
+                    .plot
+                    .and_then(|plot| plot.slot_at(at))
+                    .is_some_and(|slot| Plot::slots()[slot].kind == SlotKind::Gate);
                 let look = Look {
-                    frame: ruin(self.map, at, tile),
+                    frame: if is_gate {
+                        &frames::PALISADE[0][tile.variant()]
+                    } else {
+                        ruin(self.map, at, tile)
+                    },
                     shadow: None,
                     is_tall: true,
                 };

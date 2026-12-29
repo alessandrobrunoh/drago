@@ -18,6 +18,7 @@ pub mod items;
 pub mod market;
 pub mod mounts;
 pub mod net;
+pub mod siege;
 pub mod social;
 pub mod state;
 pub mod world;
@@ -79,6 +80,7 @@ impl Plugin for RulesPlugin {
                 social::SocialPlugin,
                 battle::BattlePlugin,
                 dungeons::DungeonsPlugin,
+                siege::SiegePlugin,
             ));
     }
 }

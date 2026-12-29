@@ -47,6 +47,7 @@ use crate::{
     },
     mounts::Wounds,
     net::Controller,
+    siege::StructureRef,
     state::AppState,
     world::grid::Map,
 };
@@ -148,6 +149,18 @@ pub enum PlayerCommand {
     Finish(#[entities] Entity),
     /// Comes back after a death, once the wait is over.
     Respawn,
+    /// Raises the field banner of the bag, or lowers it: see [`crate::siege`].
+    RaiseBanner,
+    /// Starts a siege of the territory.
+    DeclareSiege,
+    /// Builds what goes on a slot of the plot.
+    Build(u8),
+    /// Walks to a structure of the plot and strikes it until it falls.
+    Strike(StructureRef),
+    /// Walks to a gate of the own guild and goes through it.
+    PassGate(u8),
+    /// Walks to the broken core and claims the territory.
+    Claim,
 }
 
 impl PlayerCommand {
@@ -180,6 +193,9 @@ impl PlayerCommand {
                 | Self::Gather(_)
                 | Self::Mount
                 | Self::Finish(_)
+                | Self::Strike(_)
+                | Self::PassGate(_)
+                | Self::Claim
         )
     }
 }
@@ -209,6 +225,12 @@ pub enum Order {
     Gather(IVec2),
     /// A player on the ground: see [`Executing`].
     Finish(#[entities] Entity),
+    /// A structure of the plot: see [`crate::siege::Striking`].
+    Strike(StructureRef),
+    /// A gate of the plot, by its slot.
+    PassGate(u8),
+    /// The core of the plot: see [`crate::siege::Claiming`].
+    Claim,
 }
 
 /// Commands given a little too early. They run as soon as they can, instead of

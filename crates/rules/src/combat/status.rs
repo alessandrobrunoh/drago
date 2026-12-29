@@ -421,6 +421,38 @@ impl Statuses {
         Given::Renewed
     }
 
+    /// Sets a status to exactly so many levels, none included, for what depends
+    /// on where the character is and not on who cast what. A change starts its
+    /// time again. Returns whether anything changed.
+    pub fn set_levels(&mut self, def: &'static StatusDef, levels: u8, author: Entity) -> bool {
+        let levels = levels.min(def.max_stacks);
+        if self.level_of(def) == levels {
+            return false;
+        }
+        self.remove(|status| status.def.name == def.name);
+        let giver = Giver {
+            author,
+            cast: 0,
+            damage: 1.0,
+            healing: 1.0,
+        };
+        let level = Level::new(&Dose::new(def), &giver);
+        if levels > 0 {
+            self.active.push(ActiveStatus {
+                def,
+                remaining: def.duration,
+                duration: def.duration,
+                levels: vec![level; usize::from(levels)],
+                shield: 0.0,
+                wait: def.every,
+                aura_wait: def.aura_every,
+                kept: 0.0,
+                age: 0.0,
+            });
+        }
+        true
+    }
+
     /// An enemy cast touches the character. The first one that arrives while
     /// it waits for a blow is parried, and so is all the rest of that cast.
     /// Returns whether it was parried just now.
@@ -766,6 +798,11 @@ impl Statuses {
 
     pub fn taken_multiplier(&self) -> f32 {
         self.limited(|def| def.taken)
+    }
+
+    /// What changes only the damage that comes from a person.
+    pub fn taken_from_players_multiplier(&self) -> f32 {
+        self.limited(|def| def.taken_from_players)
     }
 
     pub fn heal_taken_multiplier(&self) -> f32 {

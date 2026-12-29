@@ -22,6 +22,8 @@ use drago_rules::{
         fees::{Rate, Tab},
         trade::{Exchange, MarketChanges, Stored},
     },
+    siege::{Guild, GuildId, GuildRank, Guilds, SavedTerritory, Territory},
+    world::territory::SLOTS,
 };
 use sqlx::{
     PgConnection, PgPool, Row,
@@ -36,6 +38,8 @@ use crate::{people::Character, records::News};
 const RETRY: Duration = Duration::from_secs(1);
 /// Name of the only city, for what is in its vault.
 const CITY: &str = "start";
+/// Name of the only territory that guilds fight for. It must never change.
+const TERRITORY: &str = "first";
 
 /// Something to do in the database, in the order it was asked.
 pub enum Work {
@@ -63,6 +67,11 @@ pub struct Changes {
     /// Totals, not differences: writing them twice changes nothing.
     pub ledger: Option<Ledger>,
     pub market: MarketChanges,
+    /// The whole territory, in the same piece as the inventories: who conquers
+    /// it loses a banner.
+    pub territory: Option<SavedTerritory>,
+    /// All the memberships: who is not here belongs to no guild.
+    pub guilds: Option<Guilds>,
 }
 
 impl Default for Changes {
@@ -75,6 +84,8 @@ impl Default for Changes {
             clocks: Vec::new(),
             ledger: None,
             market: MarketChanges::default(),
+            territory: None,
+            guilds: None,
         }
     }
 }
@@ -87,6 +98,8 @@ impl Changes {
             && self.clocks.is_empty()
             && self.ledger.is_none()
             && self.market.is_empty()
+            && self.territory.is_none()
+            && self.guilds.is_none()
     }
 }
 
@@ -302,6 +315,12 @@ pub async fn write(pool: &PgPool, changes: &Changes) -> Result<(), sqlx::Error> 
     write_sales(&mut change, market).await?;
     if let Some(ledger) = &changes.ledger {
         write_totals(&mut change, ledger).await?;
+    }
+    if let Some(territory) = &changes.territory {
+        write_territory(&mut change, territory).await?;
+    }
+    if let Some(guilds) = &changes.guilds {
+        write_guilds(&mut change, guilds).await?;
     }
     change.commit().await
 }
@@ -546,6 +565,72 @@ async fn write_totals(change: &mut PgConnection, ledger: &Ledger) -> Result<(), 
     Ok(())
 }
 
+/// The owner and the standing pieces, as they are now: the fallen ones are gone.
+async fn write_territory(
+    change: &mut PgConnection,
+    territory: &SavedTerritory,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO territories (id, owner) VALUES ($1, $2)
+         ON CONFLICT (id) DO UPDATE SET owner = excluded.owner",
+    )
+    .bind(TERRITORY)
+    .bind(territory.owner.key())
+    .execute(&mut *change)
+    .await?;
+    sqlx::query("DELETE FROM territory_pieces WHERE territory = $1")
+        .bind(TERRITORY)
+        .execute(&mut *change)
+        .await?;
+    let (slots, healths): (Vec<i16>, Vec<f32>) = territory
+        .pieces
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, health)| Some((slot as i16, (*health)?)))
+        .unzip();
+    sqlx::query(
+        "INSERT INTO territory_pieces (territory, slot, health)
+         SELECT $1, slot, health FROM unnest($2, $3) AS new (slot, health)",
+    )
+    .bind(TERRITORY)
+    .bind(&slots)
+    .bind(&healths)
+    .execute(change)
+    .await?;
+    Ok(())
+}
+
+async fn write_guilds(change: &mut PgConnection, guilds: &Guilds) -> Result<(), sqlx::Error> {
+    let members: Vec<i64> = guilds.0.keys().map(|id| *id as i64).collect();
+    let names: Vec<&str> = guilds.0.values().map(|guild| guild.id.key()).collect();
+    let ranks: Vec<&str> = guilds
+        .0
+        .values()
+        .map(|guild| rank_key(guild.rank))
+        .collect();
+    sqlx::query("DELETE FROM guild_members")
+        .execute(&mut *change)
+        .await?;
+    sqlx::query(
+        "INSERT INTO guild_members (member, guild, rank)
+         SELECT member, guild, rank FROM unnest($1, $2, $3) AS new (member, guild, rank)",
+    )
+    .bind(&members)
+    .bind(&names)
+    .bind(&ranks)
+    .execute(change)
+    .await?;
+    Ok(())
+}
+
+/// Name of a rank in the database.
+const fn rank_key(rank: GuildRank) -> &'static str {
+    match rank {
+        GuildRank::Leader => "leader",
+        GuildRank::Recruit => "recruit",
+    }
+}
+
 /// Where an item is.
 #[derive(Clone, Copy)]
 enum Holder {
@@ -752,6 +837,58 @@ pub struct Saved {
     pub sacks: Vec<SavedSack>,
     pub ledger: Ledger,
     pub exchange: Exchange,
+    pub territory: SavedTerritory,
+    pub guilds: Guilds,
+}
+
+/// The territory as it was left, or as it begins when it was never saved.
+async fn load_territory(pool: &PgPool) -> Result<SavedTerritory, sqlx::Error> {
+    let owner: Option<String> = sqlx::query_scalar("SELECT owner FROM territories WHERE id = $1")
+        .bind(TERRITORY)
+        .fetch_optional(pool)
+        .await?;
+    let Some(owner) = owner else {
+        return Ok(Territory::default().saved());
+    };
+    let mut territory = SavedTerritory {
+        owner: read_guild(owner)?,
+        pieces: [None; SLOTS],
+    };
+    let rows = sqlx::query("SELECT slot, health FROM territory_pieces WHERE territory = $1")
+        .bind(TERRITORY)
+        .fetch_all(pool)
+        .await?;
+    for row in &rows {
+        let slot: i16 = row.try_get("slot")?;
+        let piece = usize::try_from(slot)
+            .ok()
+            .and_then(|slot| territory.pieces.get_mut(slot))
+            .ok_or_else(|| unknown("territory slot", slot.to_string()))?;
+        *piece = Some(row.try_get("health")?);
+    }
+    Ok(territory)
+}
+
+async fn load_guilds(pool: &PgPool) -> Result<Guilds, sqlx::Error> {
+    let rows = sqlx::query("SELECT member, guild, rank FROM guild_members")
+        .fetch_all(pool)
+        .await?;
+    let mut guilds = Guilds::default();
+    for row in &rows {
+        let member: i64 = row.try_get("member")?;
+        let rank: String = row.try_get("rank")?;
+        let rank = [GuildRank::Leader, GuildRank::Recruit]
+            .into_iter()
+            .find(|known| rank_key(*known) == rank)
+            .ok_or_else(|| unknown("rank", rank))?;
+        let id = read_guild(row.try_get("guild")?)?;
+        guilds.0.insert(member as u64, Guild { id, rank });
+    }
+    Ok(guilds)
+}
+
+fn read_guild(key: String) -> Result<GuildId, sqlx::Error> {
+    GuildId::from_key(&key).ok_or_else(|| unknown("guild", key))
 }
 
 async fn load_markets(pool: &PgPool) -> Result<Exchange, sqlx::Error> {
@@ -895,6 +1032,8 @@ pub async fn load_world(pool: &PgPool) -> Result<Saved, sqlx::Error> {
         sacks,
         ledger,
         exchange: load_markets(pool).await?,
+        territory: load_territory(pool).await?,
+        guilds: load_guilds(pool).await?,
     })
 }
 

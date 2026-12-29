@@ -6,6 +6,7 @@ mod network;
 #[path = "../../../server/tests/common/mod.rs"]
 mod postgres;
 mod saves;
+mod territory;
 
 use std::time::Duration;
 

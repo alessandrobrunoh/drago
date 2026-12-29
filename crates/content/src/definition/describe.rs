@@ -414,6 +414,7 @@ impl StatusDef {
             ("cure della Q", self.primary_heal),
             ("danni inflitti", self.dealt),
             ("danni subiti", self.taken),
+            ("danni subiti dai giocatori", self.taken_from_players),
             ("cure fatte", self.heal_dealt),
             ("cure ricevute", self.heal_taken),
             ("difesa fisica", self.physical_defence),
