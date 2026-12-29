@@ -15,21 +15,16 @@ pub const DRAWN: &[(&str, Draw)] = &[
     ("FuriousBlade", furious_blade),
     ("TripleArrow", triple_arrow),
     ("SkyArrow", sky_arrow),
-    ("ExplosiveArrows", explosive_arrows),
     ("QuickHand", quick_hand),
     ("Fireball", fireball),
     ("FirePool", fire_pool),
-    ("FireWall", fire_wall),
     ("FireTongue", fire_tongue),
     ("Meteor", meteor),
     ("HolyTouch", holy_touch),
     ("HolyShield", holy_shield),
-    ("Miracle", miracle),
     ("HeavyBlow", heavy_blow),
-    ("Shockwave", shockwave),
     ("Chain", chain),
     ("Stomp", stomp),
-    ("Earthquake", earthquake),
     ("ArcaneShield", arcane_shield),
     ("Purity", purity),
     ("Inspiration", inspiration),
@@ -285,31 +280,6 @@ fn sky_arrow(c: &mut Canvas) {
     }
 }
 
-fn explosive_arrows(c: &mut Canvas) {
-    let points = [
-        (10, 1),
-        (11, 3),
-        (15, 1),
-        (14, 5),
-        (16, 7),
-        (14, 8),
-        (15, 12),
-        (11, 10),
-        (9, 12),
-        (8, 9),
-        (5, 8),
-        (8, 6),
-        (6, 3),
-        (9, 4),
-    ];
-    c.poly(&points, FIRE[0]);
-    c.oval((11, 6), 3, 3, FIRE[1]);
-    c.oval((11, 6), 2, 2, FIRE[2]);
-    arrow(c, (2, 15), (12, 5), STEEL, RED);
-    c.dot((4, 4), FIRE[1]);
-    c.dot((13, 14), FIRE[1]);
-}
-
 fn quick_hand(c: &mut Canvas) {
     for (x, y, end) in [(1, 5, 5), (2, 8, 5), (1, 11, 4), (3, 14, 6)] {
         c.line((x, y), (end, y), TEAL[2]);
@@ -354,19 +324,6 @@ fn fire_pool(c: &mut Canvas) {
     flame(c, 4, 12, 2, 7, -1, FIRE);
     flame(c, 13, 12, 2, 7, 1, FIRE);
     flame(c, 8, 13, 3, 12, 0, FIRE);
-}
-
-fn fire_wall(c: &mut Canvas) {
-    flame(c, 6, 13, 3, 10, 0, [FIRE[0]; 3]);
-    flame(c, 11, 13, 3, 10, 0, [FIRE[0]; 3]);
-    flame(c, 3, 14, 2, 12, 0, FIRE);
-    flame(c, 14, 14, 2, 12, 0, FIRE);
-    flame(c, 8, 14, 3, 13, 0, FIRE);
-    c.rect((1, 14), 16, 2, CINDER[1]);
-    c.line((1, 14), (16, 14), CINDER[2]);
-    for x in [3, 7, 11, 15] {
-        c.dot((x, 15), FIRE[1]);
-    }
 }
 
 fn fire_tongue(c: &mut Canvas) {
@@ -439,29 +396,6 @@ fn holy_shield(c: &mut Canvas) {
     c.dot((4, 3), CLOUD[2]);
 }
 
-fn miracle(c: &mut Canvas) {
-    for side in [-1, 1] {
-        let at = |x: i32, y: i32| (8 + side * x, y);
-        c.poly(
-            &[at(2, 9), at(4, 5), at(8, 2), at(8, 8), at(5, 12)],
-            CLOUD[1],
-        );
-        c.line(at(4, 5), at(8, 2), CLOUD[2]);
-        c.line(at(3, 8), at(8, 5), CLOUD[0]);
-        c.line(at(3, 10), at(7, 8), CLOUD[0]);
-        c.line(at(2, 15), at(1, 12), HOLY[0]);
-        c.line(at(5, 14), at(4, 13), HOLY[0]);
-    }
-    c.line((8, 14), (8, 16), HOLY[1]);
-    c.oval((8, 9), 4, 4, HOLY[0]);
-    c.oval((8, 9), 3, 3, HOLY[1]);
-    c.oval((8, 9), 1, 1, HOLY[2]);
-    c.line((6, 2), (10, 2), HOLY[2]);
-    c.line((5, 3), (11, 3), HOLY[1]);
-    c.rect((7, 3), 3, 1, INK);
-    c.line((6, 4), (10, 4), HOLY[0]);
-}
-
 fn mace(c: &mut Canvas) {
     c.line((2, 15), (9, 8), BARK[2]);
     c.line((3, 15), (9, 9), BARK[1]);
@@ -498,15 +432,6 @@ fn heavy_blow(c: &mut Canvas) {
     mace(c);
     c.line((13, 14), (15, 16), RED[2]);
     c.line((10, 14), (10, 16), RED[1]);
-}
-
-fn shockwave(c: &mut Canvas) {
-    for (r, ramp) in [(13.0, GOLD), (9.0, GOLD), (5.0, GOLD)] {
-        arc(c, (2, 15), r, 0.73, 1.02, ramp[1]);
-        arc(c, (2, 15), r + 0.8, 0.73, 1.02, ramp[2]);
-        arc(c, (2, 15), r - 0.9, 0.75, 1.0, ramp[0]);
-    }
-    star(c, (3, 14), 3, HOLY);
 }
 
 /// Long ring that rises to the right.
@@ -552,34 +477,6 @@ fn stomp(c: &mut Canvas) {
         ((15, 6), (16, 4)),
     ] {
         c.line(from, to, GOLD[2]);
-    }
-}
-
-fn earthquake(c: &mut Canvas) {
-    c.oval((8, 11), 7, 5, ROCK[0]);
-    c.oval((8, 10), 7, 5, ROCK[1]);
-    arc(c, (8, 10), 6.0, 0.55, 0.8, ROCK[2]);
-    let cracks: [&[Point]; 4] = [
-        &[(8, 9), (6, 7), (7, 5)],
-        &[(8, 9), (12, 8), (14, 10)],
-        &[(8, 9), (9, 12), (7, 15)],
-        &[(8, 9), (4, 11), (2, 10)],
-    ];
-    for crack in cracks {
-        for pair in crack.windows(2) {
-            c.line(
-                (pair[0].0, pair[0].1 + 1),
-                (pair[1].0, pair[1].1 + 1),
-                FIRE[0],
-            );
-            c.line(pair[0], pair[1], FIRE[2]);
-        }
-    }
-    c.rect((7, 9), 3, 2, FIRE[2]);
-    for (x, y) in [(3, 3), (12, 2), (8, 1)] {
-        c.rect((x, y), 3, 2, ROCK[1]);
-        c.line((x, y), (x + 1, y), ROCK[2]);
-        c.dot((x + 2, y + 1), ROCK[0]);
     }
 }
 

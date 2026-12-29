@@ -150,9 +150,9 @@ const SCENES: &[Scene] = &[
     Scene {
         name: "preview",
         prepare: |world| {
-            equip(world, ItemId::DragonSpear);
+            equip(world, ItemId::RunicSabre);
             let here = player_position(world);
-            world.resource_mut::<Aiming>().0 = Some(SpellId::FireBreath);
+            world.resource_mut::<Aiming>().0 = Some(SpellId::RunicSlice);
             world.insert_resource(Mouse(Some(here + Vec2::new(6.0, -1.0))));
         },
         wait: 0.4,
@@ -162,7 +162,7 @@ const SCENES: &[Scene] = &[
         prepare: |world| {
             world.resource_mut::<Aiming>().0 = None;
             go_to_camp(world, ActorKind::Goblin, 2.4);
-            equip(world, ItemId::Sword);
+            equip(world, ItemId::WoodenSword);
         },
         wait: 1.6,
     },
@@ -185,26 +185,12 @@ const SCENES: &[Scene] = &[
         wait: 0.95,
     },
     Scene {
-        name: "fire",
-        prepare: |world| {
-            equip(world, ItemId::FireStaff);
-            go_to_camp(world, ActorKind::Goblin, 5.0);
-            cast(world, SpellId::FireWall, Vec2::new(4.0, 0.0));
-        },
-        wait: 1.2,
-    },
-    Scene {
         name: "fire_tongue",
-        prepare: |world| cast(world, SpellId::FireTongue, Vec2::new(4.0, 0.0)),
-        wait: 0.8,
-    },
-    Scene {
-        name: "earthquake",
         prepare: |world| {
-            equip(world, ItemId::Mace);
-            cast(world, SpellId::Earthquake, Vec2::ZERO);
+            go_to_camp(world, ActorKind::Goblin, 5.0);
+            cast(world, SpellId::FireTongue, Vec2::new(4.0, 0.0));
         },
-        wait: 1.6,
+        wait: 0.8,
     },
     Scene {
         name: "statuses",
@@ -221,9 +207,9 @@ const SCENES: &[Scene] = &[
     Scene {
         name: "forest",
         prepare: |world| {
-            equip(world, ItemId::Bow);
+            equip(world, ItemId::RunicLongbow);
             go_to_camp(world, ActorKind::Archer, 5.0);
-            cast(world, SpellId::ArrowRain, Vec2::new(4.0, 2.0));
+            cast(world, SpellId::RunicSkyRain, Vec2::new(4.0, 2.0));
         },
         wait: 0.95,
     },
@@ -242,7 +228,7 @@ const SCENES: &[Scene] = &[
         name: "rocks",
         prepare: |world| {
             *world.resource_mut::<Closeness>() = default();
-            equip(world, ItemId::HolyStaff);
+            equip(world, ItemId::RunicCrook);
             go_to_camp(world, ActorKind::Shaman, 3.0);
             cast(world, SpellId::HolyCircle, Vec2::new(1.5, 1.0));
         },
@@ -281,12 +267,12 @@ const SCENES: &[Scene] = &[
         name: "highground",
         prepare: |world| {
             // On the edge, aiming at who is below.
-            equip(world, ItemId::Bow);
+            equip(world, ItemId::RunicLongbow);
             go_to_tile(world, |map, at| {
                 map.tile(at).unwrap().height() == FLOOR && !map.is_joined(at, at + IVec2::X)
             });
             let here = player_position(world);
-            world.resource_mut::<Aiming>().0 = Some(SpellId::ArrowRain);
+            world.resource_mut::<Aiming>().0 = Some(SpellId::RunicSkyRain);
             world.insert_resource(Mouse(Some(here + Vec2::new(1.6, 1.2))));
         },
         wait: 1.6,
@@ -379,7 +365,7 @@ const SCENES: &[Scene] = &[
     Scene {
         name: "free_crafter",
         prepare: |world| {
-            world.resource_mut::<CraftingWindow>().chosen = ItemId::Sword2;
+            world.resource_mut::<CraftingWindow>().chosen = ItemId::RunicSabre2;
             talk(world, NpcId::FreeCrafter);
         },
         wait: 1.6,
@@ -387,14 +373,12 @@ const SCENES: &[Scene] = &[
     Scene {
         name: "crafter",
         prepare: |world| {
-            // Only the scales are missing.
-            let chosen = ItemId::DragonSpear;
+            // Only the second material is missing.
+            let chosen = ItemId::RunicSabre;
             let player = player(world);
             let mut inventory = world.get_mut::<Inventory>(player).unwrap();
-            for (material, count) in chosen.recipe() {
-                if material != ItemId::DragonScale {
-                    inventory.add(Item::stack(material, count as u8));
-                }
+            for (material, count) in chosen.recipe().take(1) {
+                inventory.add(Item::stack(material, count as u8));
             }
             world.resource_mut::<CraftingWindow>().chosen = chosen;
             talk(world, NpcId::Crafter);
@@ -419,7 +403,7 @@ const SCENES: &[Scene] = &[
             for (slot, item) in [
                 Item::stack(ItemId::LightWood, 99),
                 Item::stack(ItemId::DragonScale, 5),
-                Item::new(ItemId::Bow2),
+                Item::new(ItemId::RunicRecurve2),
                 Item::new(ItemId::PlateHelmet),
             ]
             .into_iter()
@@ -455,7 +439,7 @@ const SCENES: &[Scene] = &[
         name: "weapon_card",
         prepare: |world| {
             world.resource_mut::<Settings>().theme = Theme::Leather;
-            equip(world, ItemId::Bow3);
+            equip(world, ItemId::RunicRecurve3);
             world.resource_mut::<InventoryWindow>().selected = Some(Place::Equipped(Slot::Weapon));
         },
         wait: 0.5,
@@ -525,7 +509,7 @@ const SCENES: &[Scene] = &[
         name: "dragon",
         prepare: |world| {
             world.write_message(PlayerCommand::CloseSack);
-            equip(world, ItemId::DragonSpear);
+            equip(world, ItemId::RunicFlamberge3);
             let center = world.resource::<Map>().arena.center;
             place_player(world, center + Vec2::new(4.0, 2.5));
             set_health::<Player>(world, 4000.0);

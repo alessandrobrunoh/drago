@@ -183,6 +183,7 @@ fn spells_go_to_who_is_selected() {
     let mut game = start_playing();
     game.resource_mut::<Settings>().cast_mode = CastMode::Click;
     let me = game.player();
+    take_wooden_sword(&mut game, me);
     let selected = game.dummy(ActorKind::Goblin, START + Vec2::X * 2.0);
     let pointed = game.dummy(ActorKind::Goblin, START - Vec2::X * 2.0);
     game.steps(3);
@@ -231,10 +232,10 @@ fn alt_and_the_key_of_a_spell_are_for_oneself() {
     let mut game = start_playing();
     game.resource_mut::<Settings>().cast_mode = CastMode::Confirm;
     let me = game.player();
+    take_wooden_sword(&mut game, me);
     let friend = game.guest(7, START + Vec2::X * 2.0);
     game.set(me, Party(1));
     game.set(friend, Party(1));
-    game.set_health(friend, 300.0);
     game.steps(3);
     game.resource_mut::<Selection>().0 = Some(friend);
 
@@ -245,38 +246,33 @@ fn alt_and_the_key_of_a_spell_are_for_oneself() {
     assert_eq!(game.resource::<Aiming>().0, None);
     game.key(KeyCode::AltLeft, ButtonState::Released);
 
-    game.wield(me, 1);
-    // During a fight health comes back only from spells.
-    let fight = |game: &mut Game| {
-        game.set(me, InCombat::default());
-        game.set(friend, InCombat::default());
-    };
-    fight(&mut game);
-    game.set_health(me, 300.0);
-    game.set_health(friend, 300.0);
+    game.inventory(me)
+        .choose_spell(Place::Equipped(Slot::Helmet), SpellId::Whistle);
+    game.steps(2);
+    let is_hasted = |game: &Game, who| game.has_status(who, StatusId::Hasted.def());
     game.key(KeyCode::AltLeft, ButtonState::Pressed);
-    game.press(KeyCode::KeyQ);
+    game.press(KeyCode::KeyR);
     game.key(KeyCode::AltLeft, ButtonState::Released);
     // At once, whatever the way of casting.
     assert_eq!(game.resource::<Aiming>().0, None);
     game.seconds(1.0);
-    assert!(game.health(me) > 300.0);
-    assert_eq!(game.health(friend), 300.0);
+    assert!(is_hasted(&game, me));
+    assert!(!is_hasted(&game, friend));
 
-    // Without it, the companion who is selected.
-    game.seconds(8.0);
+    // Without it, the companion who is selected. First the whistle comes back.
+    game.seconds(19.0);
     game.resource_mut::<Settings>().cast_mode = CastMode::Click;
-    fight(&mut game);
-    let before = game.health(friend);
-    game.press(KeyCode::KeyQ);
+    assert!(!is_hasted(&game, friend));
+    game.press(KeyCode::KeyR);
     game.seconds(0.8);
-    assert!(game.health(friend) > before);
+    assert!(is_hasted(&game, friend));
 }
 
 #[test]
 fn the_bar_explains_its_spells_and_lets_clicks_through() {
     let mut game = start_playing();
     let me = game.player();
+    take_wooden_sword(&mut game, me);
     let key = text_entity(&mut game, "Q");
     // The key is written under its slot.
     let slot = area(&game, key).center() - Vec2::Y * 35.0;
@@ -520,9 +516,9 @@ fn a_name_of_the_party_chooses_and_lets_go() {
 fn a_spell_on_a_name_is_for_that_companion() {
     let (mut game, friend) = start_in_party();
     let me = game.player();
-    game.wield(me, 1);
-    game.set_health(me, 300.0);
-    game.set_health(friend, 300.0);
+    game.inventory(me)
+        .choose_spell(Place::Equipped(Slot::Helmet), SpellId::Whistle);
+    game.steps(2);
     let name = text_entity(&mut game, "Ospite 7");
     let near = area(&game, name).center();
     let name = text_entity(&mut game, "Bruno");
@@ -553,7 +549,7 @@ fn a_spell_on_a_name_is_for_that_companion() {
     for mode in [CastMode::Click, CastMode::Release, CastMode::Confirm] {
         game.resource_mut::<Settings>().cast_mode = mode;
         game.point(near);
-        game.press(KeyCode::KeyQ);
+        game.press(KeyCode::KeyR);
         if mode == CastMode::Confirm {
             game.click(near, MouseButton::Left);
         }
@@ -562,7 +558,7 @@ fn a_spell_on_a_name_is_for_that_companion() {
 
         // Never on oneself, by mistake.
         game.point(far);
-        game.press(KeyCode::KeyQ);
+        game.press(KeyCode::KeyR);
         if mode == CastMode::Confirm {
             game.click(far, MouseButton::Left);
         }
