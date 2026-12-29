@@ -1,103 +1,75 @@
-/* The list of a market, its views and its charts. */
-
-.sort-select { display: none; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
-.sort { font: inherit; color: inherit; background: none; border: 0; padding: 4px 0; cursor: pointer; }
-.sort:hover { color: var(--gold); }
-th[aria-sort] { color: var(--gold); }
+/* The market: figures, the page of an item and its charts, drawn in pixels. */
 
 .views { display: flex; flex-wrap: wrap; gap: 6px 8px; }
-.views button { font: inherit; line-height: 1.1; min-height: 40px; padding: 4px 14px 6px; color: var(--bone); background: var(--night); border: 0; cursor: pointer; }
+.views button { font: inherit; line-height: 1.1; min-height: 44px; padding: 4px 14px 6px; color: var(--bone); background: var(--night); border: 0; cursor: pointer; }
 .views button[aria-pressed="true"] { color: var(--night); background: var(--gold); }
-.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; margin-bottom: 8px; }
 
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 8px; }
-.tile { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 12px 10px; background: var(--night); line-height: 1.1; }
-.tile dt { font-size: 19px; color: var(--sand); }
-.tile dd { display: grid; gap: 2px; margin-top: auto; }
-.tile-value { font: 36px/1 "Jersey 10", system-ui, sans-serif; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tile { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 14px 12px; background: var(--night); line-height: 1.1; }
+.tile dt { color: var(--sand); }
+.tile dd { display: grid; gap: 4px; margin-top: auto; }
+.tile-value { font: 48px/1 "Jersey 10", system-ui, sans-serif; }
 .tile-note { font-size: 19px; color: var(--sand); }
-
-/* The list of a market is wider than the other windows' tables. */
-.data.market { font-size: 21px; }
-.data.market thead th { font-size: 20px; }
-.data.market th, .data.market td { padding-inline: 5px; }
-.data.market td { white-space: nowrap; }
-.data.market th[scope="row"] .ref { line-height: 1.05; min-height: 40px; }
-.data.market .quantity { font-size: .85em; }
-.spark { display: block; margin-left: auto; overflow: visible; }
-.spark path { fill: none; stroke: #4a90d9; stroke-width: 2; stroke-linejoin: round; }
-.spark .gap { stroke-width: 1; stroke-dasharray: 2 3; opacity: .7; }
-.spark circle { fill: #4a90d9; }
-/* Never the only sign: an arrow or a sign stands beside them. */
+.verdict { font: 36px/1.1 "Jersey 10", system-ui, sans-serif; }
+.verdict.good { color: #6fd8a8; }
+.verdict.dear { color: #ff9c92; }
+.note { color: var(--sand); }
+/* Never the only sign: an arrow, a sign or a word stands beside them. */
 .up { color: #6fd8a8; }
 .down { color: #ff9c92; }
-.glossary div { margin-bottom: 4px; }
-.glossary dt { display: inline; color: var(--gold); }
-.glossary dt::after { content: ": "; }
-.glossary dd { display: inline; }
 
 .invented { display: inline-block; vertical-align: middle; font: 19px/1 "Jersey 20", system-ui, sans-serif; color: var(--night); background: var(--sand); padding: 3px 8px; }
-.legend { display: flex; flex-wrap: wrap; gap: 2px 20px; font-size: 19px; color: var(--sand); }
+.tabbed h3, .legend + .chart { margin-top: 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 2px 20px; color: var(--sand); }
 .legend li { display: flex; align-items: center; gap: 8px; }
-.key { flex: none; width: 18px; height: 3px; }
-.key.price, .key.buy { background: #4a90d9; }
-.key.sell, .key.trend { background: #c98500; }
-.key.trend { background: repeating-linear-gradient(90deg, #c98500 0 6px, transparent 6px 9px); }
-.key.gap { background: repeating-linear-gradient(90deg, var(--sand) 0 2px, transparent 2px 6px); }
-.key.rise, .key.fall { width: 9px; height: 14px; }
-.key.rise { border: 2px solid #199e70; }
-.key.fall { background: #e66767; }
+.key { flex: none; width: calc(5 * var(--one)); height: calc(5 * var(--one)); box-shadow: 0 0 0 var(--one) var(--night); }
+.key.price { background: #d98a00; }
+.key.quantity { background: #3a9dc0; }
+.key.held { background: #8a4a20; height: calc(2 * var(--one)); }
 
-.charts { min-width: 0; }
-/* A finger can still scroll the page up and down over a chart. */
-.hover-area { position: relative; touch-action: pan-y; user-select: none; }
-.plot { display: block; overflow: visible; }
-.plot-name { font-size: 19px; color: var(--sand); margin-top: 6px; }
-.plot text { fill: var(--sand); font: 17px "Jersey 20", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-.plot path { fill: none; }
-.grid line { stroke: #ffffff1c; stroke-width: 1; }
-.price .line { stroke: #4a90d9; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.plot .price .band { fill: #4a90d9; fill-opacity: .18; }
-.price .whisker { stroke: #4a90d9; stroke-width: 2; }
-.price .gap { stroke: var(--sand); stroke-width: 1.5; stroke-dasharray: 2 4; opacity: .7; }
-.price circle, .dot { fill: #4a90d9; stroke: var(--dusk); stroke-width: 2; }
-.trend { stroke: #c98500; stroke-width: 2; stroke-dasharray: 6 3; }
-.candle path { stroke-width: 1.5; }
-.candle.rise path { stroke: #199e70; }
-.candle.rise rect { fill: var(--dusk); stroke: #199e70; stroke-width: 1.5; }
-.candle.fall path { stroke: #e66767; }
-.candle.fall rect { fill: #e66767; }
-.plot .bar { fill: #4a90d9; }
-.plot .bar.on { fill: #86bdf0; }
-.cross { stroke: var(--bone); stroke-width: 1; opacity: .7; }
-.depth.buy .line { stroke: #4a90d9; stroke-width: 2; }
-.depth.sell .line { stroke: #c98500; stroke-width: 2; }
-.plot .depth.buy .area { fill: #4a90d9; fill-opacity: .14; }
-.plot .depth.sell .area { fill: #c98500; fill-opacity: .14; }
-.spread { fill: #ffffff14; }
-.readout { min-height: 1.4em; }
-.tooltip { position: absolute; top: 28px; width: 240px; padding: 6px 10px 8px; background: var(--night); border: var(--one) solid #6e5442; font-size: 19px; line-height: 1.15; pointer-events: none; }
-.tooltip dl div { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; }
-.tooltip dd { color: var(--bone); }
-.tooltip dt { color: var(--sand); }
-.scroll { max-height: 320px; overflow: auto; }
-.data.small { font-size: 19px; }
+/* A chart stands in a frame of the game; a finger still scrolls the page over it. */
+.chart {
+  position: relative; touch-action: pan-y; user-select: none; min-width: 0;
+  background: var(--night) border-box; padding: calc(2 * var(--one)) calc(2 * var(--one)) 0;
+  border: calc(2 * var(--one)) solid; border-image: url("/assets/slot.png") 2 fill / calc(2 * var(--one)) stretch;
+}
+.pixel-box { min-width: 0; }
+.pixel-art { position: relative; margin-inline: auto; padding-bottom: 30px; }
+.pixel-art canvas { display: block; image-rendering: pixelated; }
+.price-label, .date-label, .best-label, .price-row span { position: absolute; font-size: 19px; line-height: 1; white-space: nowrap; color: var(--sand); pointer-events: none; }
+.price-label { left: 0; text-align: right; transform: translateY(-50%); }
+.date-label { bottom: 6px; }
+.best-label { transform: translate(-50%, -100%); margin-top: -2px; color: var(--bone); }
+.price-row { position: absolute; left: 0; right: 0; bottom: 6px; height: 1em; font-size: 19px; }
+.price-row span { bottom: 0; transform: translateX(-50%); }
+
+/* Like the item card of the game. */
+.tip { position: absolute; z-index: 1; top: 4px; width: 192px; background: var(--dusk); border: var(--one) solid var(--night); outline: var(--one) solid #b45632; padding-bottom: 6px; pointer-events: none; line-height: 1.2; }
+.tip p, .tip p + p { padding-inline: 10px; margin: 0; }
+.tip p.tip-name { background: #8f2038; color: var(--gold); padding-block: 4px; margin-bottom: 4px; }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: calc(2 * var(--one)) solid var(--night); }
+.tabs button { font: 30px/1 "Jersey 10", system-ui, sans-serif; min-height: 48px; padding: 6px 18px; color: var(--sand); background: #21193388; border: 0; cursor: pointer; }
+.tabs button[aria-selected="true"] { color: var(--bone); background: var(--night); box-shadow: inset 0 var(--one) 0 var(--gold); }
+[role="tabpanel"] { padding-top: 8px; }
+[role="tabpanel"] > * + * { margin-top: 12px; }
+
+.recipe { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 18px; }
+.recipe li, .recipe a { display: grid; justify-items: center; gap: 4px; max-width: 130px; text-align: center; line-height: 1.1; }
+.recipe a { text-decoration: none; }
+.recipe .equals { font: 48px/1 "Jersey 10", system-ui, sans-serif; align-self: center; }
+.result { font: 48px/1.1 "Jersey 10", system-ui, sans-serif; }
+.quantity { color: var(--sand); }
 .page .card.wide { width: 100%; }
 
-@media (max-width: 899px) {
-  .sort-select { display: flex; }
-  .data.market, .data.market tbody { display: block; }
-  .data.market thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .data.market tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); column-gap: 20px; padding: 6px 0; border-bottom: 1px solid #ffffff40; }
-  .data.market th { grid-column: 1 / -1; }
-  .data.market th, .data.market td { border: 0; padding-block: 1px; }
-  .data.market td { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
-  .data.market td::before { content: attr(data-label); margin-right: auto; color: var(--sand); }
-  .spark { margin-left: 0; }
-}
 @media (max-width: 599px) {
-  .views button, .sort-select .link, .sort-select select { min-height: 44px; }
-  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tile-value { font-size: 30px; }
-  .tile:last-child:nth-child(odd) { grid-column: span 2; }
+  .tiles { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  /* One under the other: the name on the left, the figure on the right. */
+  .tile { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; padding-block: 6px 8px; }
+  .tile dd { justify-items: end; margin: 0 0 0 auto; text-align: right; }
+  .tile-value { font-size: 36px; }
+  .views.quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .tabs { gap: 2px; }
+  .tabs button { flex: 1 1 auto; font-size: 22px; padding-inline: 3px; }
+  .verdict { font-size: 30px; }
 }

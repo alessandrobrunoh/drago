@@ -21,6 +21,7 @@ export function MarketChoice({ wiki, chosen, path }: { wiki: Wiki; chosen: strin
   const search = (market: string) => {
     const next = new URLSearchParams(params);
     next.set("mercato", market);
+    next.delete("pagina");
     return `${path}?${next}`;
   };
   return (

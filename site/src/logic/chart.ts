@@ -1,9 +1,3 @@
-// The geometry the charts share.
-
-/** A linear scale from the values to the pixels. */
-export const scale = (from: number, to: number, start: number, end: number) => (value: number) =>
-  to === from ? (start + end) / 2 : start + ((value - from) / (to - from)) * (end - start);
-
 /** Round numbers from below `least` to above `most`, about `count` of them. */
 export function ticks(least: number, most: number, count: number): number[] {
   const span = most - least || Math.max(1, Math.abs(most) * 0.1);
@@ -16,20 +10,9 @@ export function ticks(least: number, most: number, count: number): number[] {
   return list;
 }
 
-/** Runs of neighbouring points; `null` breaks them. */
-export function runs<T>(points: (T | null)[]): T[][] {
-  const all: T[][] = [];
-  let run: T[] = [];
-  for (const point of points) {
-    if (point !== null) run.push(point);
-    else if (run.length) {
-      all.push(run);
-      run = [];
-    }
-  }
-  if (run.length) all.push(run);
-  return all;
+/** Every other one of too many marks, still reaching the last. */
+export function thin(marks: number[], most: number): number[] {
+  if (marks.length <= most) return marks;
+  const step = (marks[1]! - marks[0]!) * 2;
+  return thin(Array.from({ length: Math.ceil((marks.at(-1)! - marks[0]!) / step) + 1 }, (_, one) => marks[0]! + one * step), most);
 }
-
-export const line = (points: [number, number][]) =>
-  points.map(([x, y], index) => `${index ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join("");

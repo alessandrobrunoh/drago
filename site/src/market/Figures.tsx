@@ -7,21 +7,19 @@ import { Change } from "./Change";
 
 /** The whole market at a glance. */
 export function Figures({ market, rows }: { market: Market; rows: Row[] }) {
-  const { value, sales, onSale, rise, fall } = headline(rows);
+  const { sold, rise, fall } = headline(rows);
   const mover = (label: string, row: Row | undefined) => (
     <Tile
       label={label}
       value={row ? <Change value={row.change} /> : "—"}
-      note={row ? <Link to={`/mercato/${row.item}?mercato=${market.key}`}>{row.name}</Link> : "nessuna"}
+      note={row ? <Link to={`/mercato/${row.item}?mercato=${market.key}`}>{row.name}</Link> : "nessuno"}
     />
   );
   return (
-    <dl className="tiles" aria-label={`${market.name} nelle ultime 24 ore`}>
-      <Tile label="Scambiato in 24 ore" value={number(value)} note="Gold" />
-      <Tile label="Vendite in 24 ore" value={number(sales)} />
-      <Tile label="Oggetti in vendita" value={number(onSale)} note="adesso" />
-      {mover("Più in salita, 24 ore", rise)}
-      {mover("Più in discesa, 24 ore", fall)}
+    <dl className="tiles big" aria-label={`${market.name} oggi`}>
+      <Tile label="Venduti oggi" value={number(sold)} note="pezzi" />
+      {mover("Sale di più", rise)}
+      {mover("Scende di più", fall)}
     </dl>
   );
 }

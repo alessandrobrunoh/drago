@@ -2,32 +2,24 @@ import type { Item, Offer, Wiki } from "../data/types";
 import { applyFilters, byName, choice, named, readChosen, type Filter } from "../logic/filters";
 import { number, percent } from "../logic/format";
 import { nameOf } from "../logic/texts";
+import { DataTable, type Column } from "../ui/DataTable";
 import { FilterBar } from "../ui/FilterBar";
-import { SortHeader } from "../ui/SortHeader";
 import { useQuery } from "../ui/useQuery";
 
-interface Column {
-  key: string;
-  name: string;
-  value: (offer: Offer) => number;
-  cell: (offer: Offer) => React.ReactNode;
-}
-
-/** The offers, to be narrowed and put in order. */
+/** The offers, one for each price and quality. */
 export function Offers({ wiki, item, offers }: { wiki: Wiki; item: Item; offers: Offer[] }) {
   const [params, set] = useQuery();
   // Only what is worn has a rarity and wears out, only runic weapons a rune.
   const isGear = item.slot !== null && item.tier !== null;
   const rank = (rarity: string) => wiki.rarities.findIndex((one) => one.key === rarity);
 
-  const columns: Column[] = [
+  const columns: Column<Offer>[] = [
     { key: "prezzo", name: "Prezzo", value: (offer) => offer.price, cell: (offer) => number(offer.price) },
-    { key: "pezzi", name: "Quantità", value: (offer) => offer.quantity, cell: (offer) => number(offer.quantity) },
+    { key: "pezzi", name: "Pezzi", value: (offer) => offer.quantity, cell: (offer) => number(offer.quantity) },
   ];
-  const limit = (key: string, label: string, test: (offer: Offer, limit: number) => boolean): Filter<Offer> => ({
-    key, label, kind: "number", main: true, test: (offer, value) => test(offer, Number(value)),
-  });
-  const filters: Filter<Offer>[] = [limit("massimo", "Prezzo massimo", (offer, most) => offer.price <= most)];
+  const filters: Filter<Offer>[] = [
+    { key: "massimo", label: "Prezzo massimo", kind: "number", main: true, test: (offer, value) => offer.price <= Number(value) },
+  ];
   if (isGear) {
     columns.push({
       key: "rarita",
@@ -37,59 +29,39 @@ export function Offers({ wiki, item, offers }: { wiki: Wiki; item: Item; offers:
     });
     filters.push(...choice("rarita", "Rarità", offers, (offer) => [offer.rarity], named(wiki.rarities), true));
     if (!item.bound) {
-      columns.push({ key: "durata", name: "Durabilità", value: (offer) => offer.durability, cell: (offer) => percent(offer.durability) });
-      filters.push(limit("durata", "Durabilità da %", (offer, least) => offer.durability >= least));
+      columns.push({ key: "durata", name: "Durata", value: (offer) => offer.durability, cell: (offer) => percent(offer.durability) });
     }
   }
   if (item.runic) {
     columns.push({
       key: "runa",
       name: "Runa",
-      value: (offer) => wiki.runes.findIndex((one) => one.key === offer.rune),
+      value: (offer) => (offer.rune ? nameOf(wiki.runes, offer.rune) : null),
       cell: (offer) => (offer.rune ? `${nameOf(wiki.runes, offer.rune)}${offer.rune_broken ? ", rotta" : ""}` : "nessuna"),
     });
     filters.push(...choice("runa", "Runa", offers, (offer) => (offer.rune ? [offer.rune] : []), byName(named(wiki.runes)), true));
-    filters.push({ key: "integra", label: "Senza rune rotte", kind: "check", main: true, test: (offer) => !offer.rune_broken });
   }
 
-  const chosen = readChosen(params, filters);
+  if (offers.length === 0) return <p>Adesso nessuno lo vende.</p>;
+  // A handful of offers is read at a glance: nothing to filter.
+  const narrow = offers.length > 5;
+  const chosen = narrow ? readChosen(params, filters) : {};
   const found = applyFilters(offers, filters, chosen);
-  const sort = columns.find((column) => column.key === params.get("offerte")) ?? columns[0]!;
-  const down = params.get("offverso") === "giu";
-  const sorted = [...found].sort((a, b) => (down ? -1 : 1) * (sort.value(a) - sort.value(b)) || a.price - b.price);
-  const onSort = (key: string, next: boolean) => set({ offerte: key, offverso: next ? "giu" : "" });
-
-  if (offers.length === 0) return <p>Nessuno lo vende adesso.</p>;
   return (
     <>
-      <FilterBar filters={filters} chosen={chosen} rows={offers} count={found.length} noun={["offerta", "offerte"]} onChange={set} />
-      <div className="sort-select">
-        <label>
-          Ordina per
-          <select value={sort.key} onChange={(event) => onSort(event.target.value, down)}>
-            {columns.map((column) => <option key={column.key} value={column.key}>{column.name}</option>)}
-          </select>
-        </label>
-        <button type="button" className="link" onClick={() => onSort(sort.key, !down)}>{down ? "▼ dal più alto" : "▲ dal più basso"}</button>
-      </div>
+      <h3>Le offerte</h3>
+      {narrow && (
+        <FilterBar
+          filters={filters}
+          chosen={chosen}
+          rows={offers}
+          count={found.length}
+          noun={["offerta", "offerte"]}
+          onChange={(changes, replace) => set({ ...changes, opagina: "" }, replace)}
+        />
+      )}
       {found.length > 0 && (
-        <table className="data market">
-          <caption className="hidden">Offerte di vendita</caption>
-          <thead>
-            <tr>
-              {columns.map((column) => (
-                <SortHeader key={column.key} name={column.name} active={column === sort} down={down} onSort={(next) => onSort(column.key, next)} />
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map((offer, index) => (
-              <tr key={index}>
-                {columns.map((column) => <td key={column.key} data-label={column.name}>{column.cell(offer)}</td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <DataTable label="Offerte" prefix="o" rows={found} columns={columns} rowKey={(_, index) => index} />
       )}
     </>
   );

@@ -213,10 +213,8 @@ export interface MarketDetail {
 /** The sales of an hour or of a day. Only those with a sale exist. */
 export interface Bucket {
   at: string;
-  open: number;
   high: number;
   low: number;
-  close: number;
   average: number;
   quantity: number;
   trades: number;

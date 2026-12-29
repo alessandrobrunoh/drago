@@ -95,14 +95,16 @@ function listing(data: Wiki, market: string, item: Item, place: number, now: num
   if (place % 23 === 11) trades = [{ price: whole(base), quantity: 1, at: now - 3 * DAY }];
   const around = trades.at(-1)?.price ?? base;
 
-  const sellers = place % 9 === 4 ? 0 : upTo(6);
-  const buyers = place % 7 === 3 ? 0 : upTo(5);
+  // A few have long lists, so that the tables have pages.
+  const busy = stacks || place % 5 === 0;
+  const sellers = place % 9 === 4 ? 0 : upTo(busy ? 34 : 8);
+  const buyers = place % 7 === 3 ? 0 : upTo(busy ? 16 : 6);
   const gear = item.slot !== null && item.tier !== null;
   const sell = Array.from({ length: sellers }, (_, step): Offer => {
     const rune = item.runic && roll() < 0.7 ? (data.runes[upTo(data.runes.length) - 1]?.key ?? null) : null;
-    const broken = rune !== null && step === 2;
+    const broken = rune !== null && step % 9 === 2;
     return {
-      price: whole(around * (1 + step * 0.08 + roll() * 0.04)),
+      price: whole(around * (1 + (step * 0.6) / Math.max(8, sellers) + roll() * 0.03)),
       quantity: pieces(),
       rarity: gear ? RARITIES[upTo(RARITIES.length) - 1]! : "normal",
       durability: broken ? 12 : gear ? 35 + upTo(65) : 100,
@@ -111,7 +113,7 @@ function listing(data: Wiki, market: string, item: Item, place: number, now: num
     };
   }).sort((a, b) => a.price - b.price);
   const buy = Array.from({ length: buyers }, (_, step) => ({
-    price: whole(around * (0.97 - step * 0.07 - roll() * 0.02)),
+    price: whole(around * (0.97 - (step * 0.4) / Math.max(6, buyers) - roll() * 0.02)),
     quantity: pieces(),
   })).sort((a, b) => b.price - a.price);
   return { sell, buy, trades };
@@ -194,7 +196,7 @@ function buckets(trades: Trade[], unit: number): Bucket[] {
   }
   return [...spans].map(([at, span]) => {
     const { average, low, high, quantity } = sales(span)!;
-    return { at: iso(at), open: span[0]!.price, high, low, close: span.at(-1)!.price, average, quantity, trades: span.length };
+    return { at: iso(at), high, low, average, quantity, trades: span.length };
   });
 }
 
@@ -226,6 +228,6 @@ export function market(
       days: buckets(after(trades, now - 365 * DAY), DAY),
     };
   }
-  const recent = trades.slice(-20).reverse();
+  const recent = trades.slice(-50).reverse();
   return { market: key, item, sell, buy, trades: recent.map((one) => ({ ...one, at: iso(one.at) })) };
 }
