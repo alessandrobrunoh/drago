@@ -4,9 +4,10 @@ Run it from the project folder, after `tools/atlas`, when the art changes:
 
     python3 tools/site/sprites.py
 
-It needs Pillow. It writes into `site/assets`: one sheet for what moves
-(`sprites.png`, with its frames in `sprites.js`), the grounds, the borders
-between a zone and the next, and the still pictures.
+It needs Pillow. It writes into `site/public/assets`: one sheet for what moves
+(`sprites.png`, with its frames in `site/src/sprites.json`), the grounds, the
+borders between a zone and the next, the still pictures, and the icons of the
+wiki (`icons.png`, with their places by catalog key in `site/src/icons.json`).
 """
 
 import json
@@ -19,7 +20,9 @@ from PIL import Image
 
 ATLAS = Path("apps/client/assets/atlas")
 FRAMES = Path("crates/client/src/render/frames.rs")
-OUT = Path("site/assets")
+CONTENT = Path("crates/content/src")
+OUT = Path("site/public/assets")
+SRC = Path("site/src")
 
 TILE = (48, 24)
 VIEW = 75
@@ -36,7 +39,7 @@ SHEETS = {
     "PORTALS": "dungeons",
 }
 EFFECTS = (
-    "ARROWS FLAMES CIRCLES EXPLOSION IMPACTS SPARKS DUST CLICK SPELL_ICONS ITEM_ICONS GOLD_ICON"
+    "ARROWS FLAMES CIRCLES EXPLOSION IMPACTS SPARKS DUST CLICK SPELL_ICONS STATUS_ICONS ITEM_ICONS GOLD_ICON"
 ).split()
 
 
@@ -180,6 +183,76 @@ def pack(items, width):
     return sheet, table
 
 
+# The icons of the wiki ------------------------------------------------------
+
+
+def catalog(folder, *attributes):
+    """The key and the struct name of every entry, as the build of the game reads them."""
+    found = {}
+    start = re.compile(rf"^#\[(?:{'|'.join(attributes)})\(", re.M)
+    for path in sorted((CONTENT / folder).rglob("*.rs")):
+        text = path.read_text()
+        for match in start.finditer(text):
+            rest = text[match.start() :]
+            key = re.search(r'\bkey = "([^"]+)"', rest)
+            struct = re.search(r"^pub struct (\w+)", rest, re.M)
+            if not key or not struct or key.start() > struct.start():
+                raise SystemExit(f"{path}: an entry without a key or a struct")
+            found[key[1]] = struct[1]
+    if not found:
+        raise SystemExit(f"no entries in {CONTENT / folder}")
+    return found
+
+
+GIANTS = dict(re.findall(r"ActorKind::(\w+) => Some\(&(\w+)\)", FRAMES.read_text()))
+
+
+def still(name):
+    """One figure of an actor, facing the viewer."""
+    if name in GIANTS:
+        return cut(GIANTS[name], 0, 0)[0]
+    row, _ = LOOKUPS[("ActorKind", name, "BODIES")]
+    return cut("BODIES", row, 0)[0]
+
+
+def icons():
+    pictures = {
+        "items": (
+            catalog("items", "item", "material", "tool", "consumable"),
+            lambda name: icon("ItemId", name, "ITEM_ICONS"),
+        ),
+        "spells": (catalog("spells", "spell"), lambda name: icon("SpellId", name, "SPELL_ICONS")),
+        "statuses": (
+            catalog("statuses", "buff", "debuff"),
+            lambda name: icon("StatusId", name, "STATUS_ICONS"),
+        ),
+        "actors": (catalog("actors", "player", "enemy"), still),
+        "npcs": (
+            catalog("npcs", "npc"),
+            lambda name: cut("CRAFTERS", LOOKUPS[("NpcId", name, "CRAFTERS")][0], 0)[0],
+        ),
+    }
+    wanted = {}
+    for kind, (entries, picture) in pictures.items():
+        for key, name in entries.items():
+            try:
+                image = picture(name)
+            except (KeyError, IndexError):
+                raise SystemExit(f"no picture for the {kind} entry `{key}` ({name})")
+            if not image.getbbox():
+                raise SystemExit(f"empty picture for the {kind} entry `{key}` ({name})")
+            wanted[(kind, key)] = [(image, 0, 0)]
+    sheet, places = pack(wanted, 1024)
+    table = {"size": list(sheet.size)}
+    for (kind, key), [place] in sorted(places.items()):
+        table.setdefault(kind, {})[key] = place[:4]
+    # A palette only holds 256 colors.
+    if len(set(sheet.getdata())) <= 256:
+        sheet = indexed(sheet)
+    sheet.save(OUT / "icons.png", optimize=True)
+    (SRC / "icons.json").write_text(json.dumps(table, separators=(",", ":")) + "\n")
+
+
 # The grounds ----------------------------------------------------------------
 
 
@@ -254,12 +327,11 @@ MUSHROOMS, PEBBLES, BONES = (("PROPS", i) for i in (12, 13, 14))
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
+    SRC.mkdir(parents=True, exist_ok=True)
     sheet, table = pack(moving, 1400)
     indexed(sheet).save(OUT / "sprites.png", optimize=True)
-    (OUT / "sprites.js").write_text(
-        "// Written by tools/site/sprites.py: x, y, width, height and the point on the ground.\n"
-        f"const SPRITES = {json.dumps(table, separators=(',', ':'))};\n"
-    )
+    # For each frame: x, y, width, height and the point on the ground.
+    (SRC / "sprites.json").write_text(json.dumps(table, separators=(",", ":")) + "\n")
 
     for name, row in {
         "arena": ARENA,
@@ -306,6 +378,8 @@ def main():
     fonts = Path("apps/client/assets/fonts")
     for name in ("Jersey10-Regular.ttf", "Jersey20-Regular.ttf", "OFL.txt"):
         shutil.copy(fonts / name, OUT / name)
+
+    icons()
 
 
 main()

@@ -1,0 +1,80 @@
+/* The page is the map of the game: what has a ground stands on the one of its
+   zone. One pixel of the art is `--px` pixels of the page. */
+
+@font-face { font-family: "Jersey 10"; src: url("/assets/Jersey10-Regular.ttf"); font-display: swap; }
+@font-face { font-family: "Jersey 20"; src: url("/assets/Jersey20-Regular.ttf"); font-display: swap; }
+
+:root {
+  --px: 2;
+  --one: calc(var(--px) * 1px);
+  --night: #211933;
+  --dusk: #383054;
+  --scale: #ed4227;
+  --gold: #ffb52d;
+  --bone: #fff7ce;
+  --sand: #e9cc9e;
+  --edge: clamp(20px, 5vw, 72px);
+  --header: 52px;
+  /* As on the item cards of the game. */
+  --buff: #8cd7ff;
+  --debuff: #de96ff;
+}
+@media (min-width: 900px) { :root { --px: 3; } }
+@media (min-width: 1900px) and (min-height: 1000px) { :root { --px: 4; } }
+
+* { box-sizing: border-box; margin: 0; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { font: 22px/1.36 "Jersey 20", system-ui, sans-serif; color: var(--bone); background: var(--night); overflow-x: hidden; }
+img, canvas, .zone, .page, .window, .slot, .button, .spell, .icon, .ribbon { image-rendering: pixelated; }
+img { display: block; }
+ul, dl, fieldset { list-style: none; padding: 0; border: 0; }
+h1, h2, h3, .foe-name, .button, table thead { font-family: "Jersey 10", system-ui, sans-serif; font-weight: 400; }
+h1 { font-size: 60px; line-height: .85; }
+h2 { font-size: 40px; line-height: .95; text-wrap: balance; }
+h3 { font-size: 30px; line-height: 1; text-wrap: balance; }
+strong { font-weight: 400; color: var(--gold); }
+p { text-wrap: pretty; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.text { max-width: 54ch; }
+.text > * + *, .window p + p { margin-top: .7em; }
+@media (min-width: 900px) {
+  h1 { font-size: 120px; }
+  h2 { font-size: 60px; }
+  body { font-size: 24px; }
+}
+
+.skip { position: absolute; left: 8px; top: -60px; z-index: 3; padding: 4px 10px; background: var(--night); }
+.skip:focus { top: 8px; }
+
+.site { height: var(--header); background: var(--night); }
+.site nav { display: flex; align-items: center; gap: clamp(14px, 3vw, 36px); height: 100%; padding: 0 var(--edge); }
+.site a { font: 30px/1 "Jersey 10", system-ui, sans-serif; text-decoration: none; padding: 4px 0 6px; white-space: nowrap; }
+.site a:first-child { color: var(--gold); margin-right: auto; }
+.site a:hover { color: var(--sand); }
+.site a[aria-current="page"] { box-shadow: 0 var(--one) 0 var(--scale); }
+@media (max-width: 385px) { .site a { font-size: 24px; } }
+
+.button {
+  display: inline-block; padding: 9px 22px 11px; font-size: 30px; line-height: 1; text-decoration: none; cursor: pointer;
+  color: var(--bone); background: #b32f2b; border: 0;
+  box-shadow: 0 calc(var(--one) * -1) 0 0 #ed4227, 0 var(--one) 0 0 #6d1f35, var(--one) 0 0 0 var(--night), calc(var(--one) * -1) 0 0 0 var(--night), 0 calc(var(--one) * 2) 0 0 var(--night), 0 calc(var(--one) * -2) 0 0 var(--night);
+}
+.button:hover { background: var(--scale); }
+.button:active { transform: translateY(var(--one)); }
+.link { font: inherit; color: var(--gold); background: none; border: 0; padding: 4px 0; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+
+.slot {
+  background: var(--night) border-box;
+  position: relative; display: grid; place-items: center; flex: none;
+  width: calc(24 * var(--one)); height: calc(24 * var(--one));
+  border: calc(2 * var(--one)) solid; border-image: url("/assets/slot.png") 2 fill / calc(2 * var(--one)) stretch;
+}
+.slot img { width: calc(18 * var(--one)); }
+.slot b { position: absolute; right: 2px; bottom: -2px; font: 30px/1 "Jersey 10"; text-shadow: 2px 2px 0 var(--night); }
+
+.window {
+  color: var(--bone); background: var(--dusk) border-box; padding: clamp(14px, 3vw, 36px);
+  border: calc(7 * var(--one)) solid; border-image: url("/assets/frame.png") 7 fill / calc(7 * var(--one)) stretch;
+}

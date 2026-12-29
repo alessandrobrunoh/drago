@@ -1,9 +1,18 @@
-"use strict";
 // The fight at the top of the page. Places are in "flat" units, as wide as a
 // pixel of the art: on the screen the ground is seen from above at an angle, so
 // it is half as tall. A tile of the game is 34 units.
 
-{
+import SPRITES from "../sprites.json";
+import { calm, draw, ready, whileVisible } from "./stage";
+
+/** Starts the fight in the page already drawn. Returns how to end it. */
+export function startArena() {
+  // Ends every listener at once: the page can be left and opened again.
+  const listening = new AbortController();
+  const { signal } = listening;
+  let observer = null;
+  let stopFrames = null;
+
   const root = document.getElementById("arena");
   const canvas = document.getElementById("field");
   const ctx = canvas.getContext("2d");
@@ -520,20 +529,20 @@
     // Who uses the mouse does not need the frame that shows the focus.
     canvas.classList.add("pointed");
     order(event);
-  });
+  }, { signal });
   canvas.addEventListener("pointermove", (event) => {
     if (event.pointerType !== "mouse") return;
     const p = place(event);
     canvas.style.cursor = onDragon(p) ? "crosshair" : "";
     if (held && !hero.attack) walkTo(p.x, p.y, false);
-  });
-  addEventListener("pointerup", () => { held = false; });
+  }, { signal });
+  addEventListener("pointerup", () => { held = false; }, { signal });
   // With a finger only a tap walks, so that the page can still be scrolled.
-  canvas.addEventListener("click", (event) => { if (event.pointerType !== "mouse") order(event); });
+  canvas.addEventListener("click", (event) => { if (event.pointerType !== "mouse") order(event); }, { signal });
   // In the game one walks with the right button.
-  canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+  canvas.addEventListener("contextmenu", (event) => event.preventDefault(), { signal });
 
-  canvas.addEventListener("blur", () => canvas.classList.remove("pointed"));
+  canvas.addEventListener("blur", () => canvas.classList.remove("pointed"), { signal });
 
   const ARROWS = { ArrowUp: [0, -60], ArrowDown: [0, 60], ArrowLeft: [-40, 0], ArrowRight: [40, 0] };
   canvas.addEventListener("keydown", (event) => {
@@ -541,30 +550,40 @@
     if (!way) return;
     event.preventDefault();
     walkTo(hero.x + way[0], hero.y + way[1], false);
-  });
+  }, { signal });
   let visible = true;
-  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }, { threshold: 0.4 }).observe(root);
+  const onScreen = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }, { threshold: 0.4 });
+  onScreen.observe(root);
   addEventListener("keydown", (event) => {
     if (!visible || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
     if (key in SPELLS) cast(key);
-  });
+  }, { signal });
   for (const [key, spell] of Object.entries(SPELLS)) {
     spell.button = root.querySelector(`[data-spell="${key}"]`);
     spell.label = spell.button.querySelector("b");
-    spell.button.addEventListener("click", () => cast(key));
+    spell.button.addEventListener("click", () => cast(key), { signal });
   }
-  again.addEventListener("click", comeBack);
+  again.addEventListener("click", comeBack, { signal });
 
   const tiles = new Image();
-  tiles.src = "assets/ground-arena.png";
+  tiles.src = "/assets/ground-arena.png";
   Promise.all([ready, tiles.decode()]).then(() => {
+    if (signal.aborted) return;
     ground = ctx.createPattern(tiles, "repeat");
     measure();
-    new ResizeObserver(measure).observe(root);
-    whileVisible(canvas, (now, step) => {
+    observer = new ResizeObserver(measure);
+    observer.observe(root);
+    stopFrames = whileVisible(canvas, (now, step) => {
       update(step);
       paint();
     });
   });
+
+  return () => {
+    listening.abort();
+    onScreen.disconnect();
+    observer?.disconnect();
+    stopFrames?.();
+  };
 }
