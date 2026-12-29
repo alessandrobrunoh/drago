@@ -3,10 +3,10 @@ import { asset } from "../asset";
 import { Loot } from "./Loot";
 import { startArena, type ChestView } from "./fight";
 
-// The arrows of the runic longbow; the one that stuns is only of this page.
+// Of the runic longbow, with no rune.
 const SPELLS = [
-  ["q", "Ventaglio", "RunicFan"],
-  ["w", "Freccia stordente", "RunicRunningShot"],
+  ["q", "Tiro in corsa", "RunicRunningShot"],
+  ["w", "Ventaglio", "RunicFan"],
   ["e", "Frecce dal cielo", "RunicSkyRain"],
 ] as const;
 
@@ -53,7 +53,7 @@ export const Arena = memo(function Arena() {
       {chest?.state === "open" && <Loot loot={chest.loot} keyboard={chest.keyboard} onClose={close} />}
 
       <div className="actions">
-        <div className="spells" role="group" aria-label="Abilità dell'arco">
+        <div className="spells" role="group" aria-label="Abilità dell'arco lungo">
           {SPELLS.map(([key, name, icon]) => (
             <button key={key} className="spell" type="button" data-spell={key} aria-label={`${key.toUpperCase()}, ${name}`} title={name}>
               <img src={asset(`spell-${icon}.png`)} alt="" /><i /><b /><kbd>{key.toUpperCase()}</kbd>

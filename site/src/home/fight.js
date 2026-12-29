@@ -31,27 +31,31 @@ export function startArena(tell) {
   const listening = new AbortController();
   const { signal } = listening;
   let observer = null;
+  let lower = null;
   let stopFrames = null;
 
   const root = document.getElementById("arena");
   const canvas = document.getElementById("field");
   const ctx = canvas.getContext("2d");
+  const actions = root.querySelector(".actions");
   const hint = document.getElementById("hint");
   const again = document.getElementById("again");
   const foe = document.getElementById("foe");
   const life = document.getElementById("foe-life");
 
-  const DRAGON_LIFE = 4200;
+  // Less than in the game, where one does not fight him alone.
+  const DRAGON_LIFE = 900;
   const HERO_LIFE = 1000;
   const RANGE = 230;
   const SPEED = 150;
+  const DODGE = 68;
   const RESPAWN = 60;
   // The view of a body for every eighth of a turn, from down and right.
   const VIEWS = [[1, false], [0, false], [1, true], [2, true], [3, true], [4, false], [3, false], [2, false]];
   const SPELLS = {
-    q: { wait: 2.5, left: 0 },
-    w: { wait: 8, left: 0 },
-    e: { wait: 12, left: 0 },
+    q: { wait: 4, left: 0 },
+    w: { wait: 12, left: 0 },
+    e: { wait: 35, left: 0 },
   };
 
   let px = 3;
@@ -72,7 +76,7 @@ export function startArena(tell) {
   // it, "opening" and "open".
   let chest = null;
 
-  const hero = { x: 0, y: 0, life: HERO_LIFE, face: -Math.PI / 4, goal: null, attack: false, state: "idle", t: 0, rest: 0, queued: null, hurt: 0 };
+  const hero = { x: 0, y: 0, life: HERO_LIFE, face: -Math.PI / 4, goal: null, attack: false, state: "idle", t: 0, rest: 0, queued: null, hurt: 0, dodge: null };
   const dragon = { x: 0, y: 0, life: DRAGON_LIFE, face: Math.PI * 0.75, state: "idle", t: 0, next: 1.4, kind: "", back: 0 };
 
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -113,7 +117,7 @@ export function startArena(tell) {
   }
   const DANGER = [237, 66, 39];
   const OURS = [255, 181, 45];
-  const rainArea = area(70, OURS);
+  const rainArea = area(102, OURS);
   const stoneArea = area(44, DANGER);
 
   function measure() {
@@ -138,11 +142,12 @@ export function startArena(tell) {
     } else {
       hero.x = Math.round(width * (narrow ? 0.3 : 0.46));
       hero.y = narrow ? dragon.y + 76 : Math.round(height * 0.79) * 2;
+      keepInside(hero);
       hero.face = angle(hero, dragon);
       dragon.face = angle(dragon, hero);
     }
     foe.style.left = `${dragon.x * px}px`;
-    foe.style.top = `${(dragon.y / 2 - 80) * px - (narrow ? 44 : 62)}px`;
+    foe.style.top = `${(dragon.y / 2 - 80) * px - (narrow ? 44 : 34)}px`;
     // For the window of what is inside the chest, which stands over it.
     root.style.setProperty("--chest-x", `${dragon.x * px}px`);
     root.style.setProperty("--chest-top", `${(dragon.y / 2 - 30) * px}px`);
@@ -153,8 +158,10 @@ export function startArena(tell) {
   }
 
   function keepInside(p) {
+    // On a phone the hint lies across the screen: nobody walks under it.
+    const below = root.clientWidth < 900 ? root.clientHeight - actions.offsetTop : 100;
     p.x = Math.max(12, Math.min(width - 12, p.x));
-    p.y = Math.max(height * 0.6, Math.min((height - 100 / px) * 2, p.y));
+    p.y = Math.max(height * 0.6, Math.min((height - below / px) * 2, p.y));
   }
 
   // The hero -----------------------------------------------------------------
@@ -214,30 +221,45 @@ export function startArena(tell) {
     tell({ state: "open", loot: chest.loot, keyboard: chest.keyboard });
   }
 
-  function shoot(spread, damage) {
+  /** Arrows of the same `volley` strike once between them. */
+  function shoot(spread, damage, volley = { struck: false }) {
     const face = angle(hero, dragon) + spread;
-    shots.push({ x: hero.x, y: hero.y, vx: Math.cos(face) * 420, vy: Math.sin(face) * 420, damage, left: RANGE + 60 });
+    shots.push({ x: hero.x, y: hero.y, vx: Math.cos(face) * 420, vy: Math.sin(face) * 420, damage, volley, left: RANGE + 60 });
   }
 
   function drop(x, y, wait, land) {
     falling.push({ x, y, t: -wait, land });
   }
 
+  // Damage, waits and reach are those of the game, with no rune.
   const RELEASE = {
-    hit: () => shoot(0, 60),
-    q: () => [-0.14, 0, 0.14].forEach((spread) => shoot(spread, 80)),
-    w: () => drop(dragon.x, dragon.y, 0.1, () => {
-      strike(200);
-      stun(1.2);
-    }),
+    hit: () => shoot(0, 34),
+    // Tiro in corsa: the shot, then two tiles back, or aside where back is too far.
+    q: () => {
+      shoot(0, 45);
+      const away = angle(dragon, hero);
+      const turn = [0, Math.PI / 2, -Math.PI / 2].find((side) => {
+        const p = { x: hero.x + Math.cos(away + side) * DODGE, y: hero.y + Math.sin(away + side) * DODGE };
+        const before = { ...p };
+        keepInside(p);
+        return distance(p, before) < 1 && distance(p, dragon) <= RANGE;
+      }) ?? 0;
+      hero.dodge = { way: away + turn, left: DODGE };
+    },
+    // Ventaglio: five arrows that open out. Who more than one reaches is struck once.
+    w: () => {
+      const fan = { struck: false };
+      [-2, -1, 0, 1, 2].forEach((i) => shoot((i * Math.PI) / 12, 48, fan));
+    },
+    // Frecce dal cielo: eight volleys, half a second apart.
     e: () => {
       const center = { x: dragon.x, y: dragon.y };
-      zones.push({ ...rainArea, ...center, until: clock + 1.9 });
-      for (let wave = 0; wave < 6; wave++) {
+      zones.push({ ...rainArea, ...center, until: clock + 3.8 });
+      for (let wave = 0; wave < 8; wave++) {
         for (let i = 0; i < 5; i++) {
           const turn = Math.random() * 7;
-          const far = Math.sqrt(Math.random()) * 62;
-          drop(center.x + Math.cos(turn) * far, center.y + Math.sin(turn) * far, wave * 0.25 + Math.random() * 0.12, i ? null : () => strike(125));
+          const far = Math.sqrt(Math.random()) * (rainArea.radius - 8);
+          drop(center.x + Math.cos(turn) * far, center.y + Math.sin(turn) * far, wave * 0.5 + Math.random() * 0.12, i ? null : () => strike(18));
         }
       }
     },
@@ -251,8 +273,17 @@ export function startArena(tell) {
       if (hero.t < 3) return;
       hero.state = "idle";
       hero.life = HERO_LIFE;
+      hero.dodge = null;
       dragon.next = 1.5;
       say("Di nuovo in piedi. Quando il terreno diventa rosso, spostati.");
+    }
+    if (hero.dodge) {
+      const stride = Math.min(hero.dodge.left, 460 * step);
+      hero.x += Math.cos(hero.dodge.way) * stride;
+      hero.y += Math.sin(hero.dodge.way) * stride;
+      keepInside(hero);
+      hero.dodge.left -= stride;
+      if (hero.dodge.left <= 0) hero.dodge = null;
     }
     if (hero.state === "shoot") {
       if (hero.t >= 0.24 && hero.release) {
@@ -280,7 +311,7 @@ export function startArena(tell) {
       if (key || hero.rest <= 0) {
         if (key) SPELLS[key].left = SPELLS[key].wait;
         hero.queued = null;
-        hero.rest = 1.1;
+        hero.rest = 1;
         hero.release = key || "hit";
         hero.face = angle(hero, dragon);
         hero.state = "shoot";
@@ -347,14 +378,6 @@ export function startArena(tell) {
     life.setAttribute("aria-valuenow", Math.ceil(part * 100));
   }
 
-  function stun(seconds) {
-    if (dragon.state === "dead") return;
-    zones = zones.filter((zone) => !zone.cone);
-    timers = timers.filter((timer) => !timer.breath);
-    Object.assign(dragon, { state: "stun", t: 0, next: seconds });
-    numbers.push({ x: dragon.x, y: dragon.y / 2 - 78, text: "Stordito", color: "#ffb52d", t: 0 });
-  }
-
   function comeBack() {
     Object.assign(dragon, { life: DRAGON_LIFE, state: "idle", t: 0, next: 1.5 });
     if (chest?.state === "seek") hero.goal = null;
@@ -411,12 +434,11 @@ export function startArena(tell) {
       }
       return;
     }
-    if (dragon.state === "idle" || dragon.state === "stun") {
-      if (dragon.state === "idle") dragon.face = angle(dragon, hero);
+    if (dragon.state === "idle") {
+      dragon.face = angle(dragon, hero);
       if (started) dragon.next -= step;
       if (dragon.next > 0) return;
-      if (dragon.state === "stun") Object.assign(dragon, { state: "idle", next: 0.5 });
-      else if (hero.state !== "down") attack();
+      if (hero.state !== "down") attack();
       return;
     }
     const { warn, act } = ATTACKS[dragon.kind];
@@ -427,7 +449,6 @@ export function startArena(tell) {
       if (dragon.kind === "breath") {
         for (let i = 0; i < 4; i++) {
           later(0.08 + i * 0.2, () => { if (dragon.area.holds(dragon, hero)) wound(110); });
-          timers.at(-1).breath = true;
         }
       }
     } else if (dragon.state === "act") {
@@ -464,7 +485,8 @@ export function startArena(tell) {
       shot.left -= 420 * step;
       if (dragon.state !== "dead" && distance(shot, dragon) < 40) {
         shot.left = 0;
-        strike(shot.damage);
+        if (!shot.volley.struck) strike(shot.damage);
+        shot.volley.struck = true;
       }
     }
     shots = shots.filter((shot) => shot.left > 0);
@@ -502,7 +524,6 @@ export function startArena(tell) {
 
   function dragonFrame() {
     if (dragon.state === "dead") return 29 + Math.min(9, Math.floor(dragon.t / 0.13));
-    if (dragon.state === "stun") return 0;
     if (dragon.state === "idle") return calm.matches && !started ? 0 : Math.floor(clock / 0.16) % 6;
     const { warn, act, windup, blow } = ATTACKS[dragon.kind];
     if (dragon.state === "warn") return pick(windup, dragon.t / warn);
@@ -658,6 +679,12 @@ export function startArena(tell) {
     measure();
     observer = new ResizeObserver(measure);
     observer.observe(root);
+    // The hint grows with its words and buttons: whoever is under it steps back.
+    lower = new ResizeObserver(() => {
+      keepInside(hero);
+      if (hero.goal) keepInside(hero.goal);
+    });
+    lower.observe(actions);
     stopFrames = whileVisible(canvas, (now, step) => {
       update(step);
       paint();
@@ -668,6 +695,7 @@ export function startArena(tell) {
     listening.abort();
     onScreen.disconnect();
     observer?.disconnect();
+    lower?.disconnect();
     stopFrames?.();
   };
   return { stop, openChest, closeChest };

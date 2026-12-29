@@ -133,10 +133,10 @@ function paintCircle(ctx: CanvasRenderingContext2D, word: Word | null, clock: nu
   things.push({
     y: 74,
     draw: () => {
-      shadow(ctx, 26, 74, 9);
+      shadow(ctx, 34, 74, 9);
       const index = casting ? 6 + Math.floor((clock - 0.1) / 0.075) % 7 : still ? 0 : Math.floor(now / 0.16) % 6;
-      draw(ctx, "armBodyCast", index, 26, 74);
-      draw(ctx, "armRunicCrook", index, 26, 74);
+      draw(ctx, "armBodyCast", index, 34, 74);
+      draw(ctx, "armRunicCrook", index, 34, 74);
     },
   });
   if (word === "luce") {
@@ -273,7 +273,7 @@ export function Engraving() {
         <canvas ref={circle} className="circle" width={200} height={104} role="img" aria-label="Il personaggio lancia il Cerchio: l'effetto cambia con la parola incisa" />
         <p className="told" aria-live="polite">{told}</p>
       </form>
-      <dl className="facts">
+      <dl className="engrave-facts">
         <div><dt>Con l'usura si spegne</dt><dd>Un'incisione non si toglie: si crepa insieme all'arma. Selce leviga la lama e ne incide una nuova.</dd></div>
         <div><dt>Le parole si imparano</dt><dd>Fuoco, Pietra e Luce sono le prime. Le altre arriveranno dopo.</dd></div>
       </dl>

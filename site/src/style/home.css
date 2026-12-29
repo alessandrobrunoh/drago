@@ -32,6 +32,8 @@
 .spell kbd { position: absolute; left: 0; top: -8px; font: 20px/1 "Jersey 10"; padding: 0 5px 1px; background: var(--night); }
 .spell:hover { filter: brightness(1.15); }
 .hint { max-width: 26em; }
+/* On a phone it lies on the fight: it needs a ground of its own. */
+@media (max-width: 899px) { .hint { padding: 5px 10px 7px; background: var(--night); } }
 .hint .link { margin-right: 20px; white-space: nowrap; }
 /* With the buttons of the chest, a phone gives the words the whole width: beside
    the spells they would climb over the hero. */
@@ -42,15 +44,20 @@
 
 /* Over the chest, and so never over the spells and the hint, which are lower. */
 .loot {
-  --one: 2px; --wide: min(500px, 100% - 24px);
-  position: absolute; z-index: 1; width: var(--wide); padding: 8px 10px; translate: -50% 0;
+  --one: 1px; --wide: min(480px, 100% - 24px);
+  position: absolute; z-index: 1; width: var(--wide); padding: 4px 6px; translate: -50% 0;
   left: clamp(12px + var(--wide) / 2, var(--chest-x), 100% - 12px - var(--wide) / 2);
   bottom: calc(100% - var(--chest-top)); max-height: calc(var(--chest-top) - 8px); overflow: auto;
 }
 .loot-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.loot h2 { font-size: 30px; line-height: 1; }
-.loot ul { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 8px; }
-.loot li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 20px; line-height: 1.1; }
+.loot h2 { font-size: 26px; line-height: 1; }
+/* Inside: the window scrolls, and would cut a frame drawn around. */
+.loot-head .link:focus-visible { outline-offset: -3px; }
+.loot-head .link { padding: 4px 8px; margin: -2px 0; font-size: 20px; line-height: 1; }
+.loot ul { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin-top: 4px; }
+.loot li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 18px; line-height: 1; }
+/* Small, so that on a phone it fits between the title and the chest. */
+.loot .slot { width: 42px; height: 42px; border-width: 3px; border-image-width: 3px; }
 
 @media (max-width: 899px) { .hint { font-size: 20px; line-height: 1.15; } }
 @media (max-width: 385px) { h1 { font-size: 50px; } }
@@ -131,9 +138,10 @@
   .engraving { grid-template-columns: auto 1fr; align-items: center; }
   .engraving canvas { width: calc(200 * var(--one)); max-width: 52vw; }
 }
-.facts { display: grid; gap: 24px 48px; margin-top: 32px; }
-.facts dt { color: var(--gold); }
-@media (min-width: 900px) { .facts { grid-template-columns: 1fr 1fr; } }
+/* Not `.facts`: that is the list of an entry of the wiki. */
+.engrave-facts { display: grid; gap: 24px 48px; margin-top: 32px; align-items: start; }
+.engrave-facts dt { color: var(--gold); }
+@media (min-width: 900px) { .engrave-facts { grid-template-columns: 1fr 1fr; } }
 
 .sprite { display: inline-block; flex: none; }
 .sprite canvas { display: block; max-width: 100%; }
