@@ -238,7 +238,10 @@ fn draw_entry(atlas: &Atlas, list: &mut ChildSpawnerCommands, own: &OwnGuild, en
                 .with_child(paper_muted(atlas, *text, 20.0));
         }
         Entry::Line(line) => {
-            let emblem = own.view.as_ref().map_or(ItemId::Sword, |view| view.emblem);
+            let emblem = own
+                .view
+                .as_ref()
+                .map_or(ItemId::RunicSabre, |view| view.emblem);
             list.spawn((LogRow(line.number), node(LINE), Pickable::IGNORE))
                 .with_children(|row| {
                     row.spawn((

@@ -953,7 +953,7 @@ mod tests {
 
     #[test]
     fn what_would_be_lost_is_in_the_table() {
-        let sword = Item::new(ItemId::Sword);
+        let sword = Item::new(ItemId::RunicSabre);
         let helmet = Item::new(ItemId::LeatherHelmet);
         // Another place: nothing to compare with.
         assert!(

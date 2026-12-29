@@ -15,12 +15,12 @@ use crate::{
 
 /// The icons that can be chosen, two rows of eight.
 pub const ICONS: [ItemId; 16] = [
-    ItemId::Sword,
-    ItemId::Bow,
-    ItemId::FireStaff,
-    ItemId::FrostStaff,
-    ItemId::Mace,
-    ItemId::DragonSpear,
+    ItemId::RunicSabre,
+    ItemId::RunicFlamberge,
+    ItemId::RunicRecurve,
+    ItemId::RunicLongbow,
+    ItemId::RunicRod,
+    ItemId::RunicCrook,
     ItemId::PlateHelmet,
     ItemId::LeatherJacket,
     ItemId::Horse,

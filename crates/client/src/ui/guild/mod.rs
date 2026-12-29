@@ -172,7 +172,7 @@ impl Default for Chosen {
             filter: Filter::default(),
             step: Step::default(),
             color: 1,
-            emblem: ItemId::Sword,
+            emblem: ItemId::RunicSabre,
             answer: None,
         }
     }

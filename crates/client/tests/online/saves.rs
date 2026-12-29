@@ -157,8 +157,8 @@ fn everything_is_found_again_after_a_restart() {
     net.people[anna].order(take_bow());
     for (slot, spell) in [
         (Slot::Helmet, SpellId::Purify),
-        (Slot::Weapon, SpellId::TripleArrow),
-        (Slot::Weapon, SpellId::ExplosiveArrows),
+        (Slot::Weapon, SpellId::RunicRunningShot),
+        (Slot::Weapon, SpellId::RunicExplosiveArrows),
     ] {
         net.people[anna].order(PlayerCommand::ChooseSpell {
             place: Place::Equipped(slot),
@@ -167,10 +167,10 @@ fn everything_is_found_again_after_a_restart() {
     }
     net.until("weapon and spells have changed", |net| {
         let (_, _, inventory) = own(net, anna);
-        inventory.weapon() == Some(ItemId::Bow)
+        inventory.weapon() == Some(ItemId::RunicRecurve)
             && inventory.spell(SpellKey::R, false) == Some(SpellId::Purify)
-            && inventory.spell(SpellKey::Q, false) == Some(SpellId::TripleArrow)
-            && inventory.spell(SpellKey::W, false) == Some(SpellId::ExplosiveArrows)
+            && inventory.spell(SpellKey::Q, false) == Some(SpellId::RunicRunningShot)
+            && inventory.spell(SpellKey::W, false) == Some(SpellId::RunicExplosiveArrows)
     });
     wound(&mut net, id, 500.0);
     open_sack(&mut net, anna);
@@ -194,15 +194,15 @@ fn everything_is_found_again_after_a_restart() {
     let before = own(&mut net, anna);
     assert!(before.0.distance(START) > 4.0);
     assert_eq!(before.1, 500.0);
-    assert_eq!(before.2.weapon(), Some(ItemId::Bow));
+    assert_eq!(before.2.weapon(), Some(ItemId::RunicRecurve));
     close(net);
 
     let mut net = serve(&database);
     let anna = enter(&mut net, Entrance::Login, "anna");
     let after = own(&mut net, anna);
     let spell = |key| after.2.spell(key, false);
-    assert_eq!(spell(SpellKey::Q), Some(SpellId::TripleArrow));
-    assert_eq!(spell(SpellKey::W), Some(SpellId::ExplosiveArrows));
+    assert_eq!(spell(SpellKey::Q), Some(SpellId::RunicRunningShot));
+    assert_eq!(spell(SpellKey::W), Some(SpellId::RunicExplosiveArrows));
     assert_eq!(after.2.count(ItemId::LightWood), 7);
     let is_signed = |item: Item| item.created_by == Signature::new("Anna");
     assert_eq!(after.2.items().filter(|(_, it)| is_signed(*it)).count(), 1);
@@ -540,7 +540,7 @@ fn the_world_goes_on_while_the_database_is_down() {
     database.stop();
     net.people[anna].order(take_bow());
     net.until("the change does not wait", |net| {
-        own(net, anna).2.weapon() == Some(ItemId::Bow)
+        own(net, anna).2.weapon() == Some(ItemId::RunicRecurve)
     });
     net.seconds(1.0);
     database.start();
@@ -548,7 +548,7 @@ fn the_world_goes_on_while_the_database_is_down() {
 
     let mut net = serve(&database);
     let anna = enter(&mut net, Entrance::Login, "Anna");
-    assert_eq!(own(&mut net, anna).2.weapon(), Some(ItemId::Bow));
+    assert_eq!(own(&mut net, anna).2.weapon(), Some(ItemId::RunicRecurve));
 }
 
 #[test]

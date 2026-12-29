@@ -63,7 +63,7 @@ fn list() -> TabList {
             info(SHOWN, "Per tutti", ItemId::LightWood, 4, 8, 310.0),
             TabInfo {
                 can_take: false,
-                ..info(guild(4), "Armi", ItemId::Sword, 1, 5, 35.0)
+                ..info(guild(4), "Armi", ItemId::RunicSabre, 1, 5, 35.0)
             },
             info(guild(5), "Pietre rare", ItemId::Granite, 7, 48, 996.0),
         ],
@@ -76,7 +76,7 @@ fn list() -> TabList {
 fn inventory() -> Inventory {
     let mut inventory = Inventory::empty();
     for (slot, id) in [
-        (Slot::Weapon, ItemId::Sword),
+        (Slot::Weapon, ItemId::RunicSabre),
         (Slot::Helmet, ItemId::PlateHelmet),
         (Slot::Armor, ItemId::LeatherJacket),
         (Slot::Mount, ItemId::Horse),
@@ -85,7 +85,7 @@ fn inventory() -> Inventory {
         inventory.put(Place::Equipped(slot), Item::new(id));
     }
     for (index, item) in [
-        Item::new(ItemId::Bow),
+        Item::new(ItemId::RunicRecurve),
         Item::stack(ItemId::Granite, 66),
         Item::stack(ItemId::Granite, 20),
         Item::stack(ItemId::EmberWood, 60),
@@ -106,7 +106,7 @@ fn chest() -> OpenTab {
         Item::stack(ItemId::Granite, 40),
         Item::stack(ItemId::DragonScale, 3),
         Item::stack(ItemId::FameElixir, 5),
-        Item::new(ItemId::Bow2),
+        Item::new(ItemId::RunicRecurve2),
         Item::new(ItemId::PlateArmor),
     ]
     .into_iter()
@@ -144,7 +144,7 @@ pub fn tabs(world: &mut World) {
                 id: GuildId(1),
                 name: "Lupi di Brina".to_owned(),
                 color: 6,
-                emblem: ItemId::DragonSpear,
+                emblem: ItemId::RunicLongbow,
             },
         ));
     world.resource_mut::<VaultWindow>().is_list_open = true;

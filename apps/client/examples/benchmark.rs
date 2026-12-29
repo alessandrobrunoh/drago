@@ -375,7 +375,7 @@ fn leave_sacks(commands: &mut Commands) {
             name: format!("Persona {index}"),
             position: ISLAND.center + Vec2::from_angle(angle) * (4.5 + row as f32 * 0.8),
             gold: 10,
-            items: vec![Item::new(ItemId::Sword); 30],
+            items: vec![Item::new(ItemId::RunicSabre); 30],
         };
         commands.spawn(fallen.into_bundle(SACK_TIME));
     }

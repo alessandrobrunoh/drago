@@ -40,7 +40,7 @@ fn guild() -> Guild {
         GuildId(1),
         "Lupi di Brina",
         6,
-        ItemId::DragonSpear,
+        ItemId::RunicLongbow,
         person(ANNA, "Anna"),
         now,
     )
@@ -220,7 +220,7 @@ fn who_has_no_guild_answers_an_invitation() {
         by: "Anna".to_owned(),
         guild: "Lupi di Brina".to_owned(),
         color: 6,
-        emblem: ItemId::DragonSpear,
+        emblem: ItemId::RunicLongbow,
         left: 30.0,
     });
     game.steps(3);
@@ -246,7 +246,7 @@ fn tab_reaches_the_guild_channel_only_with_a_guild() {
         id: GuildId(1),
         name: "Lupi di Brina".to_owned(),
         color: 6,
-        emblem: ItemId::DragonSpear,
+        emblem: ItemId::RunicLongbow,
     };
     game.app.world_mut().entity_mut(player).insert(tag);
     game.press(KeyCode::Tab);

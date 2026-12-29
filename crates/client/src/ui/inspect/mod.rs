@@ -407,7 +407,7 @@ mod tests {
         guise: Option<&Guise>,
     ) -> Vec<(Tone, String)> {
         let (health, mana) = (Health::full(100.0), Mana::full(100.0));
-        let held = Held(Some(ItemId::Sword));
+        let held = Held(Some(ItemId::RunicSabre));
         let seen = (
             &kind,
             player,

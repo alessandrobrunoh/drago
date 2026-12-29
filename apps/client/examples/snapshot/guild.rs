@@ -108,7 +108,7 @@ fn members() -> Vec<MemberView> {
 fn tabs() -> Vec<GuildTabView> {
     [
         ("Per tutti", ItemId::LightWood, 4, 12, 310.0),
-        ("Armi", ItemId::Sword, 1, 5, 35.0),
+        ("Armi", ItemId::RunicSabre, 1, 5, 35.0),
         ("Pietre rare", ItemId::Granite, 7, 44, 980.0),
         ("Pozioni", ItemId::FameElixir, 5, 9, 4.5),
     ]
@@ -139,7 +139,7 @@ fn view() -> GuildView {
         id: GuildId(1),
         name: NAME.to_owned(),
         color: COLOR,
-        emblem: ItemId::DragonSpear,
+        emblem: ItemId::RunicLongbow,
         message: "Stasera alle 21 al drago, portate le pozioni".to_owned(),
         created: now() - 60 * DAY,
         treasury: 12_500,
@@ -165,7 +165,7 @@ fn log() -> Vec<LogLine> {
     };
     let lines = [
         ("Carla", 5 * 60, took("Per tutti", ItemId::LightWood, 20)),
-        ("Bruno", 17 * 60, put("Armi", ItemId::Sword, 1)),
+        ("Bruno", 17 * 60, put("Armi", ItemId::RunicSabre, 1)),
         (
             "Anna",
             HOUR,
@@ -242,7 +242,7 @@ fn stand_near(world: &mut World, name: &str, id: u64, away: Vec2) {
         id: GuildId(1),
         name: NAME.to_owned(),
         color: COLOR,
-        emblem: ItemId::DragonSpear,
+        emblem: ItemId::RunicLongbow,
     };
     world.spawn((player.into_bundle(), tag));
 }
@@ -264,7 +264,7 @@ pub fn none(world: &mut World) {
         by: "Bruno".to_owned(),
         guild: NAME.to_owned(),
         color: COLOR,
-        emblem: ItemId::DragonSpear,
+        emblem: ItemId::RunicLongbow,
         left: 24.0,
     });
     let mut window = world.resource_mut::<GuildWindow>();
