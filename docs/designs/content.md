@@ -160,17 +160,35 @@ Il perché è in [loot.md](loot.md).
 
 ```rust
 #[consumable(
-    key = "fame_elixir",
-    name = "Elisir della Fama",
-    gives = Renowned,
-    tradable = false,
+    key = "healing_potion",
+    name = "Pozione di Cura",
+    slot = Potion,
+    weight = 0.5,
+    spells = [HealingDraught],
 )]
-pub struct FameElixir {}
+pub struct HealingPotion {}
 ```
 
-* `gives` dice quale buff lascia. Si usa dalla sua scheda, nell'inventario, e ne sparisce
-  uno. Si ammucchia nella borsa come un materiale.
-* Senza una ricetta lo regala solo Oreste, l'artigiano delle prove.
+* Ha uno slot: `Potion` (Pozione) o `Food` (Cibo). Si ammucchia nella borsa fino a 99,
+  in uno slot indossato ne stanno al massimo 10. Non ha tier, usura, rarità né rune.
+* Una pozione ha una spell, oppure `gives` (l'Elisir della Fama). La spell non costa
+  mana, ha la sua ricarica e parte come le altre: un pezzo sparisce solo quando la
+  spell parte davvero. Tutte le pozioni condividono la ricarica.
+* Un cibo ha `gives`: un buff di 20 minuti. Si ha un cibo alla volta, mangiare di nuovo
+  lo rinnova. Non si mangia in combattimento. Resta se si esce dal gioco, non dopo la
+  morte (lo stato ha `persist_logout` e `meal`). Si perde anche entrando e uscendo da
+  una battaglia.
+* Oreste li regala tutti. Alcuni nemici li lasciano; si vendono al mercato; non hanno
+  ricette.
+
+| Oggetto | Che cosa fa |
+|---|---|
+| Pozione di Cura | Ridà 250 di vita. Ricarica 30 s |
+| Pozione di Pietra | +50 alle due difese e -10% di danni subiti per 12 s. Ricarica 45 s |
+| Fiala Incendiaria | Entro 7 caselle, 80 danni magici in un cerchio di raggio 2 e Bruciatura. Ricarica 20 s |
+| Zuppa di Funghi | +8% vita massima |
+| Stufato del Cacciatore | +6% danni |
+| Pane di Brina | +10% rigenerazione del mana |
 
 ### Come nasce l'elenco
 

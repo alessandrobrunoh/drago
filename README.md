@@ -143,6 +143,7 @@ il programma da avviare è `drago`, nella cartella dello zip.
 | Spazio | Attacca il nemico selezionato, o quello più vicino al mouse |
 | Q, W, E | Spell dell'arma. Vanno su chi è selezionato, se il mouse non è su un altro |
 | R, D, F | Spell di elmo, armatura e scarpe. Il mouse sopra un'icona dice che cosa fa la spell |
+| 1, 2 | Beve la pozione e mangia il cibo indossati, nelle due caselle dopo F. Il clic destro su una pozione o un cibo nella borsa lo mette nel suo slot, al massimo 10 pezzi |
 | Alt con il tasto di una spell | La lancia subito su se stessi, o ai propri piedi |
 | Y | Ispeziona chi è selezionato, o chi è sotto il mouse: vita, effetti e, per i nemici, difese e spell; per i giocatori, ciò che indossano e le spell scelte. Nei dungeon dice solo vita e arma |
 | A | Chiama la cavalcatura e sale in sella. Premuto di nuovo, scende |

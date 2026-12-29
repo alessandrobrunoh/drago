@@ -459,6 +459,9 @@ Tutti i campi nuovi sono facoltativi:
 | `immunity` | Secondi di immunità a questo effetto quando finisce | `0.0` |
 | `cleansable` | Se si può togliere. Un debuff lo tolgono le spell con `cleanse()`, un buff quelle con `purge()` | `true` |
 | `persist_death` | Se resta dopo la morte e una battaglia, e si salva uscendo dal gioco. Solo per un buff con `cleansable = false` | `false` |
+| `persist_logout` | Se si salva uscendo dal gioco ma si perde morendo. Solo per un buff con `cleansable = false` | `false` |
+| `meal` | È un cibo: se ne ha uno alla volta | `false` |
+| `max_health`, `mana_regen` | Cambi in percentuale della vita massima e del mana che torna | `0.0` |
 | `fame` | Fama in più da ogni nemico | `0.0` |
 | `stun`, `root`, `silence` | Controllo | `false` |
 | `heal_dealt`, `heal_taken`, `physical_defence`, `magic_defence`, `attack_speed` | Cambi in percentuale, oltre a `dealt`, `taken` e `speed` attuali | `0.0` |
