@@ -1,5 +1,5 @@
-# Builds the game to send to the players, for Windows and macOS. It starts only
-# by hand, from "Actions".
+# Builds the game to send to the players, for macOS, Windows and Linux. It starts
+# only by hand, from "Actions".
 name: Gioco per i giocatori
 
 on:
@@ -13,37 +13,40 @@ permissions:
   contents: read
 
 jobs:
-  windows:
-    runs-on: windows-latest
+  game:
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
+    strategy:
+      # A system that fails does not take the zips of the others away.
+      fail-fast: false
+      matrix:
+        include:
+          # Only for Apple Silicon, like the machine it runs on: Macs with an
+          # Intel chip cannot open it.
+          - system: mac
+            runner: macos-latest
+          - system: windows
+            runner: windows-latest
+          # Not the latest: the game opens only on a Linux as recent as the one
+          # it was built on.
+          - system: linux
+            runner: ubuntu-24.04
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+      - name: Install the sound library
+        if: matrix.system == 'linux'
+        run: sudo apt-get update && sudo apt-get install --yes libasound2-dev
       - uses: Swatinem/rust-cache@v2
       - run: sh tools/package.sh game "$SERVER"
         env:
           SERVER: ${{ inputs.server }}
       - uses: actions/upload-artifact@v7
         with:
-          name: drago-windows
-          path: dist/drago-windows.zip
-          if-no-files-found: error
-
-  # Only for Apple Silicon, like the machine it runs on: Macs with an Intel chip
-  # cannot open it.
-  macos:
-    runs-on: macos-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v7
-      - uses: Swatinem/rust-cache@v2
-      - run: sh tools/package.sh game "$SERVER"
-        env:
-          SERVER: ${{ inputs.server }}
-      - uses: actions/upload-artifact@v7
-        with:
-          name: drago-mac
-          path: dist/drago-mac.zip
+          path: dist/drago-${{ matrix.system }}.zip
+          # It is a zip already.
+          archive: false
           if-no-files-found: error

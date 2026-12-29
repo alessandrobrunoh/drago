@@ -113,13 +113,17 @@ zip, avvia il programma, preme "Online" e crea il personaggio.
     Intel non si apre.
 *   **Windows:** con Rust installato, in Git Bash, `tools/package.sh game
     https://gioco.example.it` crea `dist/drago-windows.zip`.
-*   **Tutti e due, da GitHub:** in "Actions" avvia "Gioco per i giocatori" e
-    scrivi l'indirizzo: alla fine scarica `drago-mac` e `drago-windows`. Il file
-    deve prima essere nel ramo principale.
+*   **Linux a 64 bit:** con Rust, `zip` e `libasound2-dev` installati, lo stesso
+    comando crea `dist/drago-linux.zip`. Si apre solo sui sistemi recenti almeno
+    quanto quello su cui è stato preparato: da GitHub, Ubuntu 24.04.
+*   **Tutti e tre, da GitHub:** in "Actions" avvia "Gioco per i giocatori" e
+    scrivi l'indirizzo: alla fine scarica `drago-mac.zip`, `drago-windows.zip` e
+    `drago-linux.zip`. Il server va aggiornato dallo stesso commit.
 
 Il programma non è firmato, quindi la prima volta il sistema avvisa. Su Mac: prova
 ad aprirlo, poi Impostazioni di Sistema, Privacy e sicurezza, "Apri comunque". Su
-Windows: "Ulteriori informazioni", poi "Esegui comunque".
+Windows: "Ulteriori informazioni", poi "Esegui comunque". Su Linux non avvisa:
+il programma da avviare è `drago`, nella cartella dello zip.
 
 ## Comandi
 

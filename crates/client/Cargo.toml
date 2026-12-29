@@ -6,7 +6,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-# Only 2D, UI, windowing, UI picking and WAV sounds: no 3D, gamepad, Linux or web support.
+# Only 2D, UI, windowing, UI picking and WAV sounds: no 3D, gamepad or web support.
 bevy = { workspace = true, features = [
     "std",
     "default_app",
@@ -26,6 +26,11 @@ bevy_replicon_renet = { workspace = true, features = ["client"] }
 drago-rules.workspace = true
 # Only for the login, in HTTPS unless the server is on this computer.
 ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
+
+# Only on Linux the window system has to be chosen: desktops with Wayland open X11
+# programs too.
+[target.'cfg(target_os = "linux")'.dependencies]
+bevy = { workspace = true, features = ["x11"] }
 
 [dev-dependencies]
 drago-server-lib.workspace = true
