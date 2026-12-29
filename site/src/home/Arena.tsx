@@ -1,5 +1,5 @@
 import { memo, useEffect } from "react";
-import { startArena } from "./arena";
+import { startArena } from "./fight";
 
 const SPELLS = [
   ["q", "Tripla freccia", "TripleArrow"],
