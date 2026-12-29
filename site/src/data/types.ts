@@ -161,11 +161,32 @@ export interface Price {
   quantity: number;
 }
 
+/** What was sold in a span of time. */
+export interface Sales {
+  trades: number;
+  quantity: number;
+  turnover: number;
+  /** Weighted by quantity. */
+  average: number;
+  low: number;
+  high: number;
+}
+
 export interface MarketSummary {
   item: string;
   sell: Price | null;
   buy: Price | null;
   last: { price: number; at: string } | null;
+  /** All the pieces in sell orders, and in buy orders, at any price. */
+  on_sale: number;
+  wanted: number;
+  /** The last 24 hours and the last 7 days; `null` when nothing was sold. */
+  day: Sales | null;
+  week: Sales | null;
+  /** Percentage of the last price against the last one of before these 24 hours. */
+  change: number | null;
+  /** Average of each of the last 7 blocks of 24 hours, oldest first. */
+  spark: (number | null)[];
 }
 
 export interface MarketOverview {
@@ -187,4 +208,25 @@ export interface MarketDetail {
   sell: Offer[];
   buy: Price[];
   trades: (Price & { at: string })[];
+}
+
+/** The sales of an hour or of a day. Only those with a sale exist. */
+export interface Bucket {
+  at: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  average: number;
+  quantity: number;
+  trades: number;
+}
+
+export interface MarketHistory {
+  market: string;
+  item: string;
+  /** UTC hours of the last 7 days, oldest first. */
+  hours: Bucket[];
+  /** UTC days of the last 365, oldest first. */
+  days: Bucket[];
 }
