@@ -1,4 +1,4 @@
-# API pubbliche: wiki e mercato
+# Sito e API pubbliche: wiki e mercato
 
 *   **Author:** Alessandro Bruno
 *   **Status:** Draft
@@ -21,11 +21,29 @@ DATABASE_URL=postgres://... cargo run -p drago-web
 |---|---|---|
 | `DATABASE_URL` | Il database PostgreSQL del gioco | Il programma non parte |
 | `DRAGO_WEB` | Indirizzo e porta dove ascolta | `127.0.0.1:4800` |
+| `DRAGO_SITE` | Cartella del sito compilato | `site/dist` |
 
 Non cifra: deve raggiungerlo solo il programma che risponde in HTTPS.
 
 Il database serve solo per i mercati. Il programma parte, e la wiki funziona,
-anche se il database è fermo.
+anche se il database è fermo. SIGTERM e Ctrl+C lo chiudono dopo le richieste in
+corso.
+
+## Le pagine del sito
+
+Il programma dà anche i file di `DRAGO_SITE`. Se la cartella non c'è, rispondono
+solo le API e il log lo dice.
+
+| Indirizzo | Risposta | Cache |
+|---|---|---|
+| `/app/...` | I file di Vite, con il contenuto nel nome. Se manca, `404` | Un anno, `immutable` |
+| `/assets/...` | Immagini e caratteri, con nomi fissi. Se manca, `404` | Un'ora |
+| Un file della cartella | Il file | `no-cache` |
+| Ogni altro indirizzo fuori da `/api` | `index.html` con `200`: la pagina la sceglie il sito | `no-cache` |
+
+Ogni risposta ha `Content-Security-Policy`, `X-Content-Type-Options: nosniff` e
+`Referrer-Policy: same-origin`. La policy accetta solo file del sito stesso
+(anche immagini `data:`) e attributi `style`.
 
 ## Regole comuni
 
@@ -109,7 +127,8 @@ con almeno una delle tre cose.
 
 ## Limiti
 
-*   **120 richieste al minuto** per indirizzo. L'indirizzo è l'ultimo di
+*   **120 richieste al minuto** per indirizzo alle API; i file del sito non
+    contano. L'indirizzo è l'ultimo di
     `x-forwarded-for`, scritto dal programma davanti; senza, è questo computer.
 *   **5 secondi** di cache per ogni mercato e per ogni oggetto di un mercato. Una
     sola lettura alla volta per ciascuno: molti visitatori non pesano sul gioco.

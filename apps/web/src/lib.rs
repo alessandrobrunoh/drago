@@ -1,19 +1,20 @@
-//! The public API of the site. It is a program apart from the game: it reads
+//! The site and its public API. It is a program apart from the game: it reads
 //! the catalogs that it was built with, and the database of the game without
 //! ever writing to it. Its addresses are in `docs/designs/api.md`.
 
 mod market;
+mod site;
 mod wiki;
 
-use std::{str::FromStr, sync::Arc, time::Duration};
+use std::{path::Path, str::FromStr, sync::Arc, time::Duration};
 
 use axum::{
     Json, Router,
     extract::{Request, State},
-    http::{Method, StatusCode},
+    http::{HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{any, get},
 };
 use drago_server::{accounts::origin, limits::Limit};
 use serde::Serialize;
@@ -49,31 +50,66 @@ pub fn pool(url: &str) -> Result<PgPool, sqlx::Error> {
         .connect_lazy_with(options))
 }
 
-/// Every address of the API. `pool` comes from [`pool()`].
-pub fn router(pool: PgPool) -> Router {
+/// Every address: the API under `/api`, and the pages of the site in `site`.
+/// `pool` comes from [`pool()`].
+pub fn router(pool: PgPool, site: &Path) -> Router {
+    // Shared, so that every address of the API counts together.
+    let limit = Arc::new(Limit::new(MOST_REQUESTS, Duration::from_secs(60)));
+    // The nest does not take the address with only the slash.
+    let slash = guarded(Router::new().route("/api/", any(not_found)), &limit);
+    site::router(site)
+        .merge(slash)
+        .nest("/api", api(pool, &limit))
+        // The last layer is the first to see a request.
+        .layer(CompressionLayer::new())
+        .layer(middleware::map_response(secured))
+}
+
+fn api(pool: PgPool, limit: &Arc<Limit>) -> Router {
     let wiki = Arc::new(wiki::Page::new());
     let markets = Arc::new(market::Markets::new(pool));
     // Only what everybody can read is open to other sites.
     let cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods([Method::GET]);
-    let limit = Arc::new(Limit::new(MOST_REQUESTS, Duration::from_secs(60)));
-    Router::new()
-        .route("/api/v1/wiki", get(wiki::serve).with_state(wiki))
+    let open = Router::new()
+        .route("/v1/wiki", get(wiki::serve).with_state(wiki))
         .route(
-            "/api/v1/market/{market}",
+            "/v1/market/{market}",
             get(market::overview).with_state(markets.clone()),
         )
         .route(
-            "/api/v1/market/{market}/{item}",
+            "/v1/market/{market}/{item}",
             get(market::detail).with_state(markets),
-        )
-        .fallback(not_found)
-        // The last layer is the first to see a request.
-        .layer(middleware::from_fn(in_time))
-        .layer(middleware::from_fn_with_state(limit, limited))
-        .layer(CompressionLayer::new())
+        );
+    let rest = Router::new().fallback(not_found);
+    guarded(open, limit)
         .layer(cors)
+        .merge(guarded(rest, limit))
+}
+
+/// Counts the requests, and does not let them take too long.
+fn guarded(router: Router, limit: &Arc<Limit>) -> Router {
+    router
+        .layer(middleware::from_fn(in_time))
+        .layer(middleware::from_fn_with_state(limit.clone(), limited))
+}
+
+/// What a browser may do with the pages, and with what they load.
+async fn secured(mut response: Response) -> Response {
+    let headers = response.headers_mut();
+    for (name, value) in [
+        (
+            header::CONTENT_SECURITY_POLICY,
+            "default-src 'self'; img-src 'self' data:; style-src-attr 'unsafe-inline'; \
+             object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+        ),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::REFERRER_POLICY, "same-origin"),
+    ] {
+        headers.insert(name, HeaderValue::from_static(value));
+    }
+    response
 }
 
 /// Why a request has no answer.

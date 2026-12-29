@@ -30,6 +30,28 @@ il database senza cancellare i personaggi.
 
 Come funziona è descritto in [docs/designs/multiplayer.md](docs/designs/multiplayer.md).
 
+## Sito e API in locale
+
+Il sito (wiki, mercato e account) è in `site/`, e il programma `drago-web` dà i
+suoi dati. Serve Node 22.22 o successivo. In un terminale:
+
+```sh
+eval "$(tools/database.sh start)"
+cargo run -p drago-web                 # API su 127.0.0.1:4800
+```
+
+In un altro:
+
+```sh
+cd site
+npm ci
+npm run dev                            # il sito, con le API di drago-web
+```
+
+La wiki funziona anche senza database, ma la variabile `DATABASE_URL` deve
+esserci. Le tabelle le crea il server di gioco: avvialo almeno una volta.
+Indirizzi e limiti sono in [docs/designs/api.md](docs/designs/api.md).
+
 ## Server pubblico
 
 Servono una VPS Linux a 64 bit Intel o AMD, con Docker, e un nome di dominio:
@@ -40,15 +62,16 @@ compila Komodo con `deploy/Dockerfile`, vedi "Con Komodo". Sulla VPS non si
 compila niente.
 
 Davanti al gioco c'è [Traefik](https://traefik.io), già acceso sulla VPS, che
-risponde in HTTPS sul nome del gioco e passa il login al server: la compose lo
-trova sulla rete `proxy` e usa il resolver `le` e l'entrypoint `websecure`. Se i
+risponde in HTTPS sul nome del gioco, passa il login al server e tutto il resto
+al sito: la compose lo trova sulla rete `proxy` e usa il resolver `le` e l'entrypoint `websecure`. Se i
 tuoi si chiamano diverso, cambia `TRAEFIK_ENTRYPOINT` e `TRAEFIK_RESOLVER` nelle
 variabili dello Stack; la rete invece è scritta in `deploy/compose.yml`.
 
 | Programma | Raggiungibile da fuori | Compito |
 |---|---|---|
-| Traefik | 80 e 443, TCP | Risponde al login in HTTPS, con il certificato del nome |
+| Traefik | 80 e 443, TCP | Risponde al login e al sito in HTTPS, con il certificato del nome |
 | Server | 4700, UDP | Mondo di gioco. Il suo traffico è già cifrato |
+| Sito (`web`) | No, solo da Traefik | Pagine, wiki, mercato e account |
 | PostgreSQL | No | Account, personaggi, oggetti |
 
 1.  Fai puntare il nome alla VPS con un record DNS di tipo A. Se il gestore offre
@@ -95,10 +118,13 @@ il repository, se è privato.
     l'account `alessandrobrunoh`. Compila circa quattro minuti. Il risultato è
     `ghcr.io/alessandrobrunoh/drago-server`, con i tag `latest` e il numero di
     versione: è quello che la compose scarica.
-2.  **Stack**: lo stesso repository, cartella `deploy`, file `compose.yml`. Nelle
+2.  **Seconda Build**, per il sito: come la prima, ma con
+    `deploy/Dockerfile.web` e il nome `drago-web`. Falla prima del *Deploy*: senza
+    la sua immagine la compose non parte.
+3.  **Stack**: lo stesso repository, cartella `deploy`, file `compose.yml`. Nelle
     variabili dello Stack scrivi `DRAGO_DOMAIN` (il nome, senza `https://`) e
     `DATABASE_PASSWORD`, come nel file `.env`. A ogni *Deploy* Komodo scarica
-    l'immagine e riavvia il server.
+    le immagini e riavvia ciò che è cambiato.
 
 Se il package su GitHub Packages è privato, lo stesso accesso a `ghcr.io` serve
 anche al server Komodo per scaricarlo.
@@ -253,7 +279,9 @@ oggetti e raccolta sono in [docs/designs/city.md](docs/designs/city.md).
 
 | Cartella | Contenuto |
 |---|---|
-| `apps/client`, `apps/server` | I due programmi: solo l'avvio, più immagini e suoni del gioco |
+| `apps/client`, `apps/server` | I due programmi del gioco: solo l'avvio, più immagini e suoni |
+| `apps/web` | Il programma del sito: API di wiki, mercato e account |
+| `site` | Il sito, in React |
 | `crates/macros` | Gli attributi `#[item]`, `#[spell]` e gli altri |
 | `crates/content` | Oggetti, ricette, spell, stati, personaggi, artigiani e comandi della chat |
 | `crates/rules` | Le regole, uguali per server e partita in solitaria |

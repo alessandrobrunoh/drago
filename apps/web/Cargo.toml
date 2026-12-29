@@ -15,8 +15,8 @@ serde.workspace = true
 serde_json = "1"
 # Without encryption, as the game: the database is on the same computer.
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres"] }
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
-tower-http = { version = "0.7.1", features = ["compression-gzip", "cors"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tower-http = { version = "0.7.1", features = ["compression-gzip", "cors", "fs"] }
 tracing = "0.1"
 tracing-subscriber = "0.3"
 

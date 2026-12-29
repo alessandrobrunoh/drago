@@ -1,4 +1,6 @@
-# What the image does not need: deploy/Dockerfile builds the server only.
+# What the images do not need, or build on their own.
+/site/node_modules/
+/site/dist/
 /target/
 /tools/atlas/target/
 /tools/sounds/target/
