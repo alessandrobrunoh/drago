@@ -89,6 +89,33 @@
 .runes li { display: flex; gap: 16px; align-items: center; }
 @media (min-width: 900px) { .runes ul { grid-template-columns: repeat(3, 1fr); } }
 
+.engrave { margin-top: 64px; }
+.status { width: fit-content; padding: 3px 12px 5px; line-height: 1.15; color: var(--gold); background: var(--night); }
+.engraving { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px 36px; margin-top: 24px; justify-items: center; }
+.engraving canvas { width: min(100%, calc(200 * var(--one))); height: auto; }
+.engraving .circle { background: #21193366; }
+.choice { display: grid; gap: 24px; justify-items: center; }
+.choice fieldset { min-width: 0; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.choice legend { width: 100%; text-align: center; margin-bottom: 10px; }
+.choice label { position: relative; }
+.choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.choice span { display: block; padding: 6px 16px 9px; background: var(--night); }
+.choice input:checked + span { outline: var(--one) solid var(--gold); color: var(--gold); }
+.choice input:focus-visible + span { outline: var(--one) solid var(--bone); outline-offset: 3px; }
+.choice input:disabled { cursor: default; }
+.choice input:disabled:not(:checked) + span { opacity: .55; }
+.choice .button { min-width: min(11em, 100%); }
+@media (max-width: 420px) { .choice .button { font-size: 24px; padding-inline: 12px; } }
+.choice .button[aria-disabled="true"] { background: #6d1f35; cursor: default; }
+.told { min-height: 2.7em; text-align: center; }
+@media (min-width: 1100px) {
+  .engraving { grid-template-columns: auto 1fr; align-items: center; }
+  .engraving canvas { width: calc(200 * var(--one)); max-width: 52vw; }
+}
+.facts { display: grid; gap: 24px 48px; margin-top: 32px; }
+.facts dt { color: var(--gold); }
+@media (min-width: 900px) { .facts { grid-template-columns: 1fr 1fr; } }
+
 .sprite { display: inline-block; flex: none; }
 .sprite canvas { display: block; max-width: 100%; }
 

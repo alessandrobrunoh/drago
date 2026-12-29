@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { asset } from "../asset";
 import { Arena } from "./Arena";
 import { Armoury } from "./Armoury";
+import { Engraving } from "./Engraving";
 import { Sprite } from "./Sprite";
 
 export function Home() {
@@ -51,6 +52,7 @@ export function Home() {
                 <li><span className="slot"><img src={asset("item-HolyRune.png")} alt="" /></span><p><strong>Sacra</strong> cura chi ci sta dentro.</p></li>
               </ul>
             </div>
+            <Engraving />
           </div>
         </section>
 
