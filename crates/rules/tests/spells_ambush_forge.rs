@@ -1,4 +1,4 @@
-//! Bleeding, burns and leaps: what goes beyond the steps of a spell.
+//! Burns and leaps: what goes beyond the steps of a spell.
 
 mod common;
 
@@ -73,36 +73,40 @@ fn a_spark_of_fire_hurts_more_who_is_already_burning() {
 }
 
 #[test]
-fn bleeding_adds_up_to_three_times_and_then_stops() {
+fn burning_adds_up_to_three_times_and_then_stops() {
     let mut game = Game::new();
     let caster = caster(&mut game);
     let enemy = enemy(&mut game, 1.0);
-    let bleeding = StatusId::Bleeding.def();
+    let burning = StatusId::Burning.def();
     for (cast, expected) in [1, 2, 3, 3].into_iter().enumerate() {
-        game.give(enemy, caster, Dose::new(bleeding), cast as u32 + 1);
+        game.give(enemy, caster, Dose::new(burning), cast as u32 + 1);
         game.seconds(1.5);
-        assert_eq!(game.get::<Statuses>(enemy).level_of(bleeding), expected);
+        assert_eq!(game.get::<Statuses>(enemy).level_of(burning), expected);
     }
     game.seconds(4.0);
-    assert!(!game.has_status(enemy, bleeding));
+    assert!(!game.has_status(enemy, burning));
 }
 
 #[test]
-fn only_the_physical_defence_slows_down_the_bleeding() {
+fn only_the_magic_defence_slows_down_the_burning() {
     let mut game = Game::new();
     let caster = caster(&mut game);
-    let enemy = enemy(&mut game, 1.0);
-    let mut sheet = game.get::<Sheet>(enemy);
+    let enemies = [1.0, 2.0, 3.0].map(|distance| enemy(&mut game, distance));
+    let [bare, magic, physical] = enemies;
+    let mut sheet = game.get::<Sheet>(magic);
+    sheet.0.magic_defence = 100.0;
+    game.set(magic, sheet);
+    let mut sheet = game.get::<Sheet>(physical);
     sheet.0.physical_defence = 100.0;
-    game.set(enemy, sheet);
-    let bleeding = Dose::new(StatusId::Bleeding.def());
-    for cast in 1..=3 {
-        game.give(enemy, caster, bleeding, cast);
+    game.set(physical, sheet);
+    for who in enemies {
+        burn(&mut game, who, caster, 3);
     }
     game.seconds(4.2);
-    // Four ticks of three levels, halved.
-    let lost = FULL - game.health(enemy);
-    assert!((lost - 30.0).abs() < 0.01, "{lost}");
+    let lost = |who| FULL - game.health(who);
+    assert!(lost(bare) > 0.0);
+    assert!((lost(magic) - lost(bare) / 2.0).abs() < 0.01);
+    assert_eq!(lost(physical), lost(bare));
 }
 
 #[test]
