@@ -116,9 +116,16 @@ zip, avvia il programma, preme "Online" e crea il personaggio.
 *   **Linux a 64 bit:** con Rust, `zip` e `libasound2-dev` installati, lo stesso
     comando crea `dist/drago-linux.zip`. Si apre solo sui sistemi recenti almeno
     quanto quello su cui è stato preparato: da GitHub, Ubuntu 24.04.
-*   **Tutti e tre, da GitHub:** in "Actions" avvia "Gioco per i giocatori" e
-    scrivi l'indirizzo: alla fine scarica `drago-mac.zip`, `drago-windows.zip` e
-    `drago-linux.zip`. Il server va aggiornato dallo stesso commit.
+*   **Tutti e tre, da GitHub:** si preparano da soli a ogni push su `main` che
+    cambia il gioco, già collegati al server pubblico,
+    `https://gioco.alessandrobrunoh.it`. In "Actions", "Gioco per i giocatori",
+    apri l'ultima esecuzione riuscita e scarica in fondo `drago-mac.zip`,
+    `drago-windows.zip` o `drago-linux.zip`. Serve un account GitHub, e dopo 90
+    giorni gli zip spariscono. Per un altro server, avvialo a mano con "Run
+    workflow" e scrivi l'indirizzo.
+
+Il server va aggiornato dallo stesso commit del gioco: se regole o contenuti sono
+diversi, rifiuta chi entra.
 
 Il programma non è firmato, quindi la prima volta il sistema avvisa. Su Mac: prova
 ad aprirlo, poi Impostazioni di Sistema, Privacy e sicurezza, "Apri comunque". Su

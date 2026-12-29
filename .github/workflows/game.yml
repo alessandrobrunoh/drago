@@ -1,16 +1,37 @@
 # Builds the game to send to the players, for macOS, Windows and Linux. It starts
-# only by hand, from "Actions".
+# when `main` receives something that ends up in the game, or by hand from
+# "Actions".
 name: Gioco per i giocatori
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - apps/client/**
+      - crates/**
+      # The game does not contain the server, nor the tests.
+      - "!crates/server/**"
+      - "!crates/*/tests/**"
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .cargo/**
+      - tools/package.sh
+      - tools/Info.plist
+      - .github/workflows/game.yml
   workflow_dispatch:
     inputs:
       server:
-        description: Indirizzo del server, con https://
-        required: true
+        description: Indirizzo del server, con https://. Vuoto, quello pubblico
 
 permissions:
   contents: read
+
+# A newer push takes the place of the one still building. Those started by hand
+# are left alone: each can be for a different server.
+concurrency:
+  group: game-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   game:
@@ -43,7 +64,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: sh tools/package.sh game "$SERVER"
         env:
-          SERVER: ${{ inputs.server }}
+          # A push has no inputs: it is for the public server.
+          SERVER: ${{ inputs.server || 'https://gioco.alessandrobrunoh.it' }}
       - uses: actions/upload-artifact@v7
         with:
           path: dist/drago-${{ matrix.system }}.zip
