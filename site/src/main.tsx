@@ -7,6 +7,7 @@ import "./style/base.css";
 import "./style/home.css";
 import "./style/data.css";
 import "./style/filters.css";
+import "./style/market.css";
 import "./style/account.css";
 
 createRoot(document.getElementById("root")!).render(
