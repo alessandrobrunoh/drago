@@ -137,6 +137,25 @@ export interface Wiki {
   markets: Market[];
 }
 
+export interface Worn {
+  slot: string;
+  item: string;
+  spells: string[];
+  rune: string | null;
+  rune_broken: boolean;
+  rarity: string;
+  durability: number;
+}
+
+export interface Account {
+  name: string;
+  gold: number;
+  fame: number;
+  /** `null` is full: the game stores it so. */
+  health: number | null;
+  worn: Worn[];
+}
+
 export interface Price {
   price: number;
   quantity: number;

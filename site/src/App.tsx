@@ -1,5 +1,8 @@
 import { useEffect } from "react";
 import { NavLink, Route, Routes, useLocation } from "react-router";
+import { AccountPage } from "./account/AccountPage";
+import { LoginPage, RegisterPage } from "./account/Entrance";
+import { useSession } from "./account/session";
 import { Home } from "./home/Home";
 import { MarketItem } from "./market/MarketItem";
 import { MarketList } from "./market/MarketList";
@@ -18,9 +21,10 @@ export function App() {
       <a className="skip" href="#contenuto">Salta al contenuto</a>
       <header className="site">
         <nav aria-label="Pagine">
-          <NavLink to="/" end>Drago di Cenere</NavLink>
+          <NavLink to="/" end aria-label="Drago di Cenere">Drago<span className="rest"> di Cenere</span></NavLink>
           <NavLink to="/wiki">Wiki</NavLink>
           <NavLink to="/mercato">Mercato</NavLink>
+          <SessionLink />
         </nav>
       </header>
       <Routes>
@@ -29,6 +33,9 @@ export function App() {
         <Route path="/wiki/:tipo/:chiave" element={<WikiEntry />} />
         <Route path="/mercato" element={<MarketList />} />
         <Route path="/mercato/:oggetto" element={<MarketItem />} />
+        <Route path="/accedi" element={<LoginPage />} />
+        <Route path="/registrati" element={<RegisterPage />} />
+        <Route path="/account" element={<AccountPage />} />
         <Route
           path="*"
           element={
@@ -39,5 +46,18 @@ export function App() {
         />
       </Routes>
     </>
+  );
+}
+
+/**
+ * "Accedi" until the server names somebody. Its width is fixed, so that the name
+ * arrives without moving the other links; a question that fails changes nothing.
+ */
+function SessionLink() {
+  const { account } = useSession();
+  return (
+    <NavLink className="session" to={account ? "/account" : "/accedi"} title={account?.name}>
+      <span>{account ? account.name : "Accedi"}</span>
+    </NavLink>
   );
 }

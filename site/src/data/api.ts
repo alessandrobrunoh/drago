@@ -8,13 +8,15 @@ export class ApiError extends Error {
   }
 }
 
-export async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+async function request<T>(url: string, init: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(url, { signal });
+    response = await fetch(url, init);
   } catch {
     throw new ApiError("Il server non è raggiungibile.", 0);
   }
+  // Nothing to say back: only answers to writes are like this.
+  if (response.status === 204) return undefined as T;
   // A proxy in front of a server that is down can answer with a page.
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok || body === null) {
@@ -24,3 +26,12 @@ export async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> 
   }
   return body as T;
 }
+
+export const getJson = <T>(url: string, signal?: AbortSignal) => request<T>(url, { signal });
+
+/** The server takes writes only as JSON from its own pages. The cookie goes with them by itself. */
+export const postJson = <T>(url: string, body: object = {}) =>
+  request<T>(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+export const asApiError = (problem: unknown) =>
+  problem instanceof ApiError ? problem : new ApiError("Qualcosa è andato storto.", 0);

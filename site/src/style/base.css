@@ -54,7 +54,17 @@ a { color: inherit; }
 .site a:first-child { color: var(--gold); margin-right: auto; }
 .site a:hover { color: var(--sand); }
 .site a[aria-current="page"] { box-shadow: 0 var(--one) 0 var(--scale); }
-@media (max-width: 385px) { .site a { font-size: 24px; } }
+/* Room for the longest name from the start, cut where the screen is too narrow. */
+.site .session { width: 190px; text-align: right; }
+.site .session span { display: block; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 519px) {
+  .site .rest { display: none; }
+  .site .session { width: 100px; }
+}
+@media (max-width: 385px) {
+  .site a { font-size: 24px; }
+  .site nav { padding-inline: 12px; gap: 12px; }
+}
 
 .button {
   display: inline-block; padding: 9px 22px 11px; font-size: 30px; line-height: 1; text-decoration: none; cursor: pointer;

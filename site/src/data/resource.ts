@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ApiError } from "./api";
+import { asApiError, type ApiError } from "./api";
 import { pageVisibility, poll } from "./poll";
 
 export interface Resource<T> {
@@ -41,7 +41,7 @@ export function useResource<T>(
         if (!controller.signal.aborted) setState({ key, data, at: new Date() });
       } catch (problem) {
         if (controller.signal.aborted) return;
-        const error = problem instanceof ApiError ? problem : new ApiError("Qualcosa è andato storto.", 0);
+        const error = asApiError(problem);
         setState((old) => (old.key === key ? { ...old, error } : { key, error }));
       }
     };
