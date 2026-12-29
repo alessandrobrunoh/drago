@@ -1,6 +1,6 @@
 //! `DATABASE_URL=postgres://... cargo run -p drago-web`
 //!
-//! The site, with its public API: the wiki and the markets.
+//! The site, with its API: the wiki, the markets and the accounts.
 //! - `DRAGO_WEB`: where it listens, `127.0.0.1:4800` if missing. It does not
 //!   encrypt, so only the program that answers in HTTPS must be able to reach it;
 //! - `DRAGO_SITE`: folder of the built site, `site/dist` if missing.
@@ -32,7 +32,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Err(_) => SocketAddr::from((Ipv4Addr::LOCALHOST, PORT)),
     };
     let site = env::var_os("DRAGO_SITE").map_or_else(|| PathBuf::from(SITE), PathBuf::from);
-    let router = drago_web::router(drago_web::pool(&database)?, &site);
+    let router = drago_web::router(
+        drago_web::pool(&database)?,
+        drago_web::writing_pool(&database)?,
+        &site,
+    );
     let stop = asked_to_stop()?;
     let listener = TcpListener::bind(address).await?;
     tracing::info!("in ascolto su {address}");

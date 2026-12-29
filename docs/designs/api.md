@@ -1,4 +1,4 @@
-# Sito e API pubbliche: wiki e mercato
+# Sito e API: wiki, mercato e account
 
 *   **Author:** Alessandro Bruno
 *   **Status:** Draft
@@ -9,9 +9,9 @@
 ## Overview
 
 Il programma `apps/web` (`drago-web`) dà al sito i dati del gioco: la **wiki**,
-presa dai cataloghi con cui è compilato, e i **mercati**, letti dal database del
-gioco. È separato dal server di gioco, non esegue migrazioni e non scrive nel
-database.
+presa dai cataloghi con cui è compilato, i **mercati**, letti dal database del
+gioco, e gli **account**, gli stessi del gioco. È separato dal server di gioco,
+non esegue migrazioni e nel database scrive solo per gli account.
 
 ```
 DATABASE_URL=postgres://... cargo run -p drago-web
@@ -25,7 +25,7 @@ DATABASE_URL=postgres://... cargo run -p drago-web
 
 Non cifra: deve raggiungerlo solo il programma che risponde in HTTPS.
 
-Il database serve solo per i mercati. Il programma parte, e la wiki funziona,
+Il database serve per mercati e account. Il programma parte, e la wiki funziona,
 anche se il database è fermo. SIGTERM e Ctrl+C lo chiudono dopo le richieste in
 corso.
 
@@ -125,6 +125,71 @@ con almeno una delle tre cose.
     mai.
 *   Oggetti e rune che non sono più nel gioco si saltano.
 
+## Account
+
+Sono gli stessi del gioco: chi si registra sul sito entra in partita con nome e
+password, e al contrario. Solo le pagine del sito possono usare questi indirizzi:
+non c'è CORS, e ogni risposta ha `Cache-Control: no-store`.
+
+| Richiesta | Corpo | Risposta |
+|---|---|---|
+| `POST /api/v1/account/register` | `{"name","password"}` | `200` Account e cookie |
+| `POST /api/v1/account/login` | `{"name","password"}` | `200` Account e cookie |
+| `POST /api/v1/account/logout` | `{}` | `204`, toglie il cookie anche se la sessione è già finita |
+| `POST /api/v1/account/logout-all` | `{}` | `204`, chiude tutte le sessioni |
+| `POST /api/v1/account/password` | `{"current","new"}` | `204`, chiude le altre sessioni |
+| `GET /api/v1/account` | | `200` Account |
+
+```json
+{
+  "name": "Anna",
+  "gold": 1000,
+  "fame": 0,
+  "health": null,
+  "worn": [{"slot": "weapon", "item": "wooden_sword",
+            "spells": ["thrust", "cleave", "furious_blade"],
+            "rune": null, "rune_broken": false, "rarity": "normal",
+            "durability": 100}]
+}
+```
+
+*   Nome e password seguono le regole del gioco: da 3 a 16 lettere, cifre o `_`,
+    e almeno 8 caratteri.
+*   `health` è `null` quando è piena. `durability` va da 1 a 100.
+*   Il server di gioco salva ogni tanto: **Fama e vita possono essere indietro di
+    30 secondi**.
+*   Una password persa non si recupera.
+
+### Sessioni
+
+Il cookie `__Host-drago` (`HttpOnly`, `Secure`, `SameSite=Lax`, 30 giorni)
+contiene 32 byte casuali. Il database ne tiene solo lo SHA-256, nella tabella
+`web_sessions`. La crea il server di gioco: finché non è aggiornato, questi
+indirizzi rispondono `503`. Le sessioni scadute si cancellano a ogni accesso o registrazione.
+
+### Richieste che scrivono
+
+Ogni `POST` deve avere `Content-Type: application/json`, al massimo 1 KB, e un
+`Origin` con lo stesso nome e la stessa porta di `Host`.
+
+| Stato | Quando |
+|---|---|
+| 400 | Nome o password contro le regole, o richiesta non valida |
+| 401 | Nome o password sbagliati, o nessuna sessione valida |
+| 403 | Password attuale sbagliata, oppure `Origin` mancante o di un altro sito |
+| 409 | Nome già preso |
+| 413 | Più di 1 KB |
+| 415 | Non è JSON |
+| 429 | Troppi tentativi |
+| 503 | Il database non risponde |
+
+### Limiti degli account
+
+Gli stessi del gioco, per indirizzo: **10 accessi al minuto** (il cambio password
+conta come un accesso) e **10 account nuovi all'ora**. Si controllano al massimo
+2 password alla volta. Un nome che non esiste e una password sbagliata hanno la
+stessa risposta e lo stesso tempo.
+
 ## Limiti
 
 *   **120 richieste al minuto** per indirizzo alle API; i file del sito non
@@ -133,4 +198,5 @@ con almeno una delle tre cose.
 *   **5 secondi** di cache per ogni mercato e per ogni oggetto di un mercato. Una
     sola lettura alla volta per ciascuno: molti visitatori non pesano sul gioco.
 *   **5 secondi** di tempo massimo per richiesta.
-*   Al massimo **4 connessioni** al database, tutte in sola lettura.
+*   Al massimo **4 connessioni** al database in sola lettura, per i mercati, e
+    **2** che possono scrivere, per gli account.

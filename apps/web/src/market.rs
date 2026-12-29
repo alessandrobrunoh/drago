@@ -255,7 +255,7 @@ fn known_item(row: &PgRow) -> Result<Option<ItemId>, sqlx::Error> {
 }
 
 /// The database keeps hundredths of a percentage.
-fn percent(durability: i16) -> i16 {
+pub(crate) fn percent(durability: i16) -> i16 {
     ((durability + 50) / 100).max(1)
 }
 
