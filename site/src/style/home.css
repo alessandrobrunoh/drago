@@ -32,6 +32,25 @@
 .spell kbd { position: absolute; left: 0; top: -8px; font: 20px/1 "Jersey 10"; padding: 0 5px 1px; background: var(--night); }
 .spell:hover { filter: brightness(1.15); }
 .hint { max-width: 26em; }
+.hint .link { margin-right: 20px; white-space: nowrap; }
+/* With the buttons of the chest, a phone gives the words the whole width: beside
+   the spells they would climb over the hero. */
+@media (max-width: 599px) {
+  .actions:has(.hint .link:not([hidden])) { flex-wrap: wrap; gap: 8px; }
+  .actions:has(.hint .link:not([hidden])) .hint { order: -1; flex-basis: 100%; }
+}
+
+/* Over the chest, and so never over the spells and the hint, which are lower. */
+.loot {
+  --one: 2px; --wide: min(500px, 100% - 24px);
+  position: absolute; z-index: 1; width: var(--wide); padding: 8px 10px; translate: -50% 0;
+  left: clamp(12px + var(--wide) / 2, var(--chest-x), 100% - 12px - var(--wide) / 2);
+  bottom: calc(100% - var(--chest-top)); max-height: calc(var(--chest-top) - 8px); overflow: auto;
+}
+.loot-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.loot h2 { font-size: 30px; line-height: 1; }
+.loot ul { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 8px; }
+.loot li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 20px; line-height: 1.1; }
 
 @media (max-width: 899px) { .hint { font-size: 20px; line-height: 1.15; } }
 @media (max-width: 385px) { h1 { font-size: 50px; } }
