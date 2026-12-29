@@ -1,3 +1,4 @@
+pub mod bannered;
 pub mod blessed;
 pub mod bloodthirsty;
 pub mod called;

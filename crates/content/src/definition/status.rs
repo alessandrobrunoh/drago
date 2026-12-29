@@ -85,6 +85,8 @@ pub struct StatusDef {
     pub primary_dealt: f32,
     /// Change to the damage the character takes.
     pub taken: f32,
+    /// Change to the damage taken from players only, on top of `taken`.
+    pub taken_from_players: f32,
     pub heal_dealt: f32,
     /// Change to healing done by primary/Q spells.
     pub primary_heal: f32,
@@ -141,6 +143,7 @@ impl StatusDef {
         attack_dealt: 0.0,
         primary_dealt: 0.0,
         taken: 0.0,
+        taken_from_players: 0.0,
         heal_dealt: 0.0,
         primary_heal: 0.0,
         attack_heal: 0.0,
@@ -232,6 +235,7 @@ impl StatusDef {
             || self.primary_heal != 0.0
             || self.attack_heal != 0.0
             || self.taken != 0.0
+            || self.taken_from_players != 0.0
             || self.heal_dealt != 0.0
             || self.heal_taken != 0.0
             || self.physical_defence != 0.0

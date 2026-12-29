@@ -1,9 +1,11 @@
 //! What one can write in the chat after a `/`. What each one does is in
 //! `crates/rules/src/social/commands.rs`.
 
+pub mod guild;
 pub mod help;
 pub mod invite;
 pub mod leave;
+pub mod siege;
 pub mod spawn;
 
 use crate::CommandId;

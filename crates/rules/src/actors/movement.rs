@@ -14,9 +14,9 @@ use crate::{
         status::Statuses,
     },
     world::{
-        grid::Map,
+        grid::{Map, tile_of},
         iso::haste,
-        pathfinding::{find_path, is_line_clear, walk_straight},
+        pathfinding::{CLEARANCE, find_path, is_line_clear, walk_straight},
     },
 };
 
@@ -52,6 +52,25 @@ impl Mover {
 
     pub fn is_moving(&self) -> bool {
         !self.path.is_empty()
+    }
+
+    /// Whether the way from a position passes over one of these tiles, for who
+    /// was going there before something was built on them.
+    pub(crate) fn crosses(&self, from: Vec2, tiles: &[IVec2]) -> bool {
+        let mut at = from;
+        self.path.iter().rev().any(|&next| {
+            let steps = (at.distance(next) / 0.1).ceil().max(1.0) as i32;
+            let is_crossing = (1..=steps).any(|step| {
+                let point = at.lerp(next, step as f32 / steps as f32);
+                let low = tile_of(point - CLEARANCE);
+                let high = tile_of(point + CLEARANCE);
+                tiles.iter().any(|tile| {
+                    (low.x..=high.x).contains(&tile.x) && (low.y..=high.y).contains(&tile.y)
+                })
+            });
+            at = next;
+            is_crossing
+        })
     }
 
     /// Where the character will stop.

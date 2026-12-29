@@ -18,6 +18,7 @@ use drago_rules::{
         heights::{FLOOR, HIGHEST},
         island::{ISLAND, is_in_the_sky},
         pathfinding::find_path,
+        territory::CLEARING,
     },
 };
 
@@ -57,7 +58,7 @@ fn the_same_seed_gives_the_same_map() {
 }
 
 /// Prints of the open world, on the two sides of the border of the city.
-const OUTSIDE: u64 = 0x1A68_6948_04E6_149B;
+const OUTSIDE: u64 = 0x7F10_1820_AEB8_FB97;
 const INSIDE: u64 = 0xA9C8_F27E_A8D5_6975;
 
 /// Changes completely with any of the values added to it.
@@ -137,6 +138,33 @@ fn the_open_world_never_changes() {
             "the map changed {side} the city: raise `net::PROTOCOL`, then write {:#018X} here",
             print.0
         );
+    }
+}
+
+#[test]
+fn the_territory_is_a_flat_clearing_near_the_city() {
+    let plot = MAP.plot.expect("the open world has a plot");
+    let distance = plot.center.distance(MAP.start);
+    assert!((40.0..=60.0).contains(&distance), "{distance}");
+    let tiles = reachable(MAP.start, |_| true);
+    let side = -CLEARING..=CLEARING;
+    for offset in side
+        .clone()
+        .flat_map(|y| side.clone().map(move |x| IVec2::new(x, y)))
+    {
+        let at = plot.core_tile() + offset;
+        let tile = MAP.tile(at).unwrap();
+        assert!(!MAP.is_safe(tile_center(at)), "{at} in the city");
+        assert!(!tile.is_uneven() && tile.prop().is_none(), "{at}");
+        assert_eq!(tile.ground(), Ground::Wild, "{at}");
+        assert_eq!(tile.is_blocked(), offset == IVec2::ZERO, "{at}");
+        assert!(offset == IVec2::ZERO || tiles.contains(&at), "{at}");
+    }
+    for camp in &MAP.camps {
+        assert!(camp.position.distance(plot.center) >= 22.0);
+    }
+    for portal in &MAP.portals {
+        assert!(portal.distance(plot.center) >= 30.0);
     }
 }
 

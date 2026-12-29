@@ -304,7 +304,7 @@ fn inside(at: IVec2) -> impl Iterator<Item = Vec2> {
 }
 
 /// Offsets of the tiles up to a distance, on each axis.
-pub(super) fn square(reach: i32) -> impl Iterator<Item = IVec2> {
+pub(crate) fn square(reach: i32) -> impl Iterator<Item = IVec2> {
     (-reach..=reach).flat_map(move |y| (-reach..=reach).map(move |x| IVec2::new(x, y)))
 }
 

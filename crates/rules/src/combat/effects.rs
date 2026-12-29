@@ -125,6 +125,8 @@ pub struct Field<'w, 's> {
     blows: MessageWriter<'w, Blow>,
     tallies: MessageWriter<'w, Tally>,
     map: Res<'w, Map>,
+    /// Of the dead too: what a person left burning is still theirs.
+    factions: Query<'w, 's, &'static Faction>,
 }
 
 impl Field<'_, '_> {
@@ -833,6 +835,9 @@ impl Field<'_, '_> {
                 .own
                 .is_some_and(|own| own.faction() == Faction::Player);
         let is_direct = strike.is_direct();
+        let author = strike.own.map(|own| own.faction());
+        let author = author.or_else(|| self.factions.get(strike.author).ok().copied());
+        let is_from_another_player = strike.author != who && author == Some(Faction::Player);
         let Ok(mut target) = self.characters.get_mut(who) else {
             return 0.0;
         };
@@ -856,9 +861,15 @@ impl Field<'_, '_> {
         let defence = defence
             * target.statuses.defence_multiplier(strike.school)
             * (1.0 - strike.penetration);
+        let from_players = if is_from_another_player {
+            target.statuses.taken_from_players_multiplier()
+        } else {
+            1.0
+        };
         let blow = (amount - shield)
             * (1.0 - target.statuses.parried(strike.author, strike.cast))
             * target.statuses.taken_multiplier()
+            * from_players
             * defence_multiplier(defence);
         let lost = wound(&mut target, shield, blow);
         let reflected = if is_direct {

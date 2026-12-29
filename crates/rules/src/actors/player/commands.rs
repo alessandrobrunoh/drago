@@ -37,6 +37,7 @@ use crate::{
     },
     mounts::{Calling, Riding},
     net::Controller,
+    siege::Claiming,
     social::tell,
     world::{grid::Map, random::Rng},
 };
@@ -74,6 +75,7 @@ type Commanded<'w, 's> = Query<
             Has<KnockedOut>,
             Option<&'static Arriving>,
             Option<&'static Executing>,
+            Has<Claiming>,
         ),
         Has<InCombat>,
         Has<Riding>,
@@ -143,7 +145,7 @@ pub(crate) fn handle_commands(
             (mana, mut statuses),
             (casting, channel, shove),
             (at_chest, is_at_vault, at_crafter, at_sack),
-            (is_dead, is_down, arriving, executing),
+            (is_dead, is_down, arriving, executing, is_claiming),
             is_fighting,
             is_riding,
             is_calling,
@@ -161,6 +163,13 @@ pub(crate) fn handle_commands(
             && !matches!(command.message, PlayerCommand::Finish(it) if it == executing.target)
         {
             commands.entity(entity).remove::<Executing>();
+        }
+        // Doing anything else gives up a claim. Asking again does not.
+        if is_claiming
+            && command.message.stops_finishing()
+            && !matches!(command.message, PlayerCommand::Claim)
+        {
+            commands.entity(entity).remove::<Claiming>();
         }
         let casting = casting.filter(|_| !cancelled.contains(&entity));
         let channel = channel.filter(|_| !cancelled.contains(&entity));
@@ -428,8 +437,31 @@ pub(crate) fn handle_commands(
                     order.set_if_neq(Order::Gather(at));
                 }
             }
-            // The mounts read it on their own, and so do the returns.
-            PlayerCommand::Mount | PlayerCommand::Respawn => {}
+            // Whether it can be done, the siege says on the way.
+            PlayerCommand::Strike(target) => {
+                queue.walk = None;
+                queue.cast = None;
+                order.set_if_neq(Order::Strike(target));
+            }
+            PlayerCommand::PassGate(slot) => {
+                queue.walk = None;
+                queue.cast = None;
+                order.set_if_neq(Order::PassGate(slot));
+            }
+            PlayerCommand::Claim => {
+                if !is_claiming {
+                    queue.walk = None;
+                    queue.cast = None;
+                    order.set_if_neq(Order::Claim);
+                }
+            }
+            // The mounts read it on their own, and so do the returns and the
+            // rest of the siege.
+            PlayerCommand::Mount
+            | PlayerCommand::Respawn
+            | PlayerCommand::RaiseBanner
+            | PlayerCommand::DeclareSiege
+            | PlayerCommand::Build(_) => {}
             // Served above: here only for the dead, who were skipped already.
             PlayerCommand::BuyRune(_) | PlayerCommand::Repair { .. } => {}
         }
