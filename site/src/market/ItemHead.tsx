@@ -40,7 +40,7 @@ export function ItemHead({ wiki, item, market, overviews }: Props) {
           {said.kind === "dear" && `Caro: di solito costa ${number(said.usual)}.`}
         </p>
       )}
-      {said && item.slot !== null && <p className="note">«Di solito» mette insieme pezzi di rarità e rune diverse.</p>}
+      {said && said.kind !== "normal" && item.slot !== null && <p className="note">«Di solito» mette insieme pezzi di rarità e rune diverse.</p>}
       {cheaper.map((one) => (
         <p key={one.market.key}>
           <Link to={`/mercato/${item.key}?mercato=${one.market.key}`}>Al {one.market.name}</Link> costa {number(one.price)}.

@@ -57,6 +57,7 @@ function Entries({ wiki }: { wiki: Wiki }) {
         count={found.length}
         noun={["voce", "voci"]}
         onChange={change}
+        resets="tipo"
       />
       {group ? (
         found.length > 0 && <Typed rows={found} all={rows.filter((row) => row.group === group)} name={GROUPS.find((one) => one.key === group)!.name} />
@@ -133,7 +134,8 @@ function Typed({ rows, all, name }: { rows: WikiRow[]; all: WikiRow[]; name: str
       value: stat.of,
       cell: (row) => {
         const value = stat.of(row);
-        return value === null || value === undefined ? <span className="none">—</span> : `${number(value)}${stat.unit ?? ""}`;
+        const missing = value === null || value === undefined || (stat.noZero && value === 0);
+        return missing ? <span className="none">—</span> : `${number(value!)}${stat.unit ?? ""}`;
       },
     })),
   ];
