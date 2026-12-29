@@ -32,22 +32,22 @@ export interface Place {
 
 const MARGIN = 8;
 const TALLEST = 420;
+const ENOUGH = 240;
 
 /**
- * Under the box, or above it where there is more room; never past the sides of
- * the window.
+ * Under the box; above it only when too little fits below and there is more
+ * room there. Never past the sides of the window, nor over what ends at `head`.
  */
 export function place(
   box: { left: number; top: number; bottom: number; width: number },
-  view: { width: number; height: number },
+  view: { width: number; height: number; head: number },
   wanted: number,
 ): Place {
   const width = Math.min(view.width - MARGIN * 2, Math.max(box.width, 300));
   const left = Math.max(MARGIN, Math.min(box.left, view.width - MARGIN - width));
   const below = view.height - box.bottom - MARGIN;
-  const above = box.top - MARGIN;
-  const height = Math.min(wanted, TALLEST);
-  const up = below < height && above > below;
+  const above = box.top - MARGIN - Math.max(0, view.head);
+  const up = below < Math.min(wanted, ENOUGH) && above > below;
   const maxHeight = Math.max(0, Math.min(TALLEST, up ? above : below));
   return up ? { left, width, bottom: view.height - box.top + 2, maxHeight } : { left, width, top: box.bottom + 2, maxHeight };
 }

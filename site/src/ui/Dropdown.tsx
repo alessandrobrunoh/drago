@@ -61,7 +61,9 @@ export function Dropdown({ label, value, options, onChange, className, count }: 
     }
     const move = () => {
       const page = document.documentElement;
-      setWhere(place(box.current!.getBoundingClientRect(), { width: page.clientWidth, height: page.clientHeight }, options.length * 44 + 48));
+      const head = document.querySelector("header.site")?.getBoundingClientRect().bottom ?? 0;
+      const view = { width: page.clientWidth, height: page.clientHeight, head };
+      setWhere(place(box.current!.getBoundingClientRect(), view, options.length * 44 + 48));
     };
     move();
     addEventListener("scroll", move, true);
