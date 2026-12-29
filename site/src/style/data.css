@@ -76,6 +76,8 @@
 .data th, .data td { padding: 5px 6px; text-align: right; vertical-align: middle; border-bottom: 1px solid #ffffff26; font-weight: 400; }
 .data th:first-child, .data td:first-child { text-align: left; }
 .data thead th { font-size: 22px; color: var(--sand); vertical-align: bottom; }
+/* Long names in the cells may break anywhere, the names of the columns never. */
+.data thead th { overflow-wrap: normal; word-break: keep-all; }
 .data tbody tr:hover { background: #21193366; }
 
 .markets { display: flex; flex-wrap: wrap; gap: 8px 12px; }
@@ -87,11 +89,12 @@
   .page .window { padding: 4px; }
   .data { font-size: 19px; }
   .data th, .data td { padding-inline: 3px; }
-  /* The list of the market turns each row into a small block. */
+  /* The list of the market and the offers turn each row into a small block. */
   .stack, .stack tbody { display: block; }
   .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .stack tr { display: grid; grid-template-columns: 1fr; padding: 6px 0; border-bottom: 1px solid #ffffff40; }
   .stack th, .stack td { border: 0; padding-block: 1px; }
-  .stack td { display: flex; justify-content: space-between; gap: 12px; text-align: right; }
-  .stack td::before { content: attr(data-label); color: var(--sand); }
+  /* The name on the left; the value, in all its parts, together on the right. */
+  .stack td, .stack td:first-child { display: flex; justify-content: flex-end; gap: 6px; text-align: right; }
+  .stack td::before { content: attr(data-label); margin-right: auto; color: var(--sand); }
 }

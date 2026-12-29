@@ -1,6 +1,9 @@
 /* The arena --------------------------------------------------------------- */
 
-.arena { position: relative; height: calc(100vh - var(--header)); height: calc(100svh - var(--header)); min-height: 770px; background: #644758; overflow: hidden; }
+/* It fills the screen under what stands above it (`--taken`). The least height
+   is what title, dragon, spells and hint need without covering each other: a
+   higher one would push the spells of a phone under the fold. */
+.arena { --taken: var(--header); position: relative; height: calc(100vh - var(--taken)); height: calc(100svh - var(--taken)); min-height: 640px; background: #644758; overflow: hidden; }
 .arena-field { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: pointer; }
 .arena-field:focus-visible { outline-offset: -6px; }
 .arena-field.pointed { outline: none; }
@@ -33,7 +36,6 @@
 @media (max-width: 899px) { .hint { font-size: 20px; line-height: 1.15; } }
 @media (max-width: 385px) { h1 { font-size: 50px; } }
 @media (min-width: 900px) {
-  .arena { min-height: 640px; }
   .arena-title p { max-width: min(21em, 40vw); }
   .foe { width: min(420px, 30vw); }
 }

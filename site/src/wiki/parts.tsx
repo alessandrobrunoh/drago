@@ -109,18 +109,22 @@ export function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
   );
 }
 
-/** A table whose columns after the first are numbers, unless told otherwise. */
-export function Table({ label, head, rows }: { label: string; head: string[]; rows: React.ReactNode[][] }) {
+/**
+ * A table whose columns after the first are numbers, unless told otherwise. With
+ * `stack`, a phone shows each row as a block, a value and its name on each line.
+ */
+export function Table(props: { label: string; head: string[]; rows: React.ReactNode[][]; stack?: boolean }) {
+  const { label, head, rows, stack } = props;
   if (rows.length === 0) return null;
   return (
-    <table className="data">
+    <table className={stack ? "data stack" : "data"}>
       <caption className="hidden">{label}</caption>
       <thead>
         <tr>{head.map((name) => <th key={name} scope="col">{name}</th>)}</tr>
       </thead>
       <tbody>
         {rows.map((cells, row) => (
-          <tr key={row}>{cells.map((cell, column) => <td key={column}>{cell}</td>)}</tr>
+          <tr key={row}>{cells.map((cell, column) => <td key={column} data-label={head[column]}>{cell}</td>)}</tr>
         ))}
       </tbody>
     </table>

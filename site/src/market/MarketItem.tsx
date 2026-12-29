@@ -84,6 +84,7 @@ function Prices({ wiki, market, item }: { wiki: Wiki; market: Market; item: Item
         {sell.length === 0 ? <p>Nessuno lo vende adesso.</p> : (
           <Table
             label="Offerte di vendita"
+            stack
             head={columns.map((column) => column.name)}
             rows={sell.map((offer) => columns.map((column) => column.cell(offer)))}
           />
