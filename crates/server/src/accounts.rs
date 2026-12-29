@@ -109,7 +109,7 @@ pub fn router(pool: PgPool, news: UnboundedSender<News>) -> Router {
 
 /// Where a request comes from. The last address is the one written by Traefik:
 /// the others could be invented. Without any, it comes from this computer.
-fn origin(headers: &HeaderMap) -> IpAddr {
+pub fn origin(headers: &HeaderMap) -> IpAddr {
     headers
         .get_all("x-forwarded-for")
         .iter()
