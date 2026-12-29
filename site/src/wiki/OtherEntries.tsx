@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import type { Actor, Dungeon, Npc, Rune, Spell, Status, Wiki } from "../data/types";
 import { between, gold, number, percent, seconds } from "../logic/format";
-import { castTime, nameOf, schoolName } from "../logic/texts";
+import { castTime, nameOf, schoolName, statText } from "../logic/texts";
 import { Icon } from "../ui/Icon";
 import { Card, Facts, Ref, Refs, Section, Table } from "./parts";
 
@@ -51,7 +51,7 @@ export function ActorEntry({ wiki, actor }: { wiki: Wiki; actor: Actor }) {
       {actor.attack && <p>Attacco automatico: {actor.attack.text}</p>}
       {actor.stats.length > 0 && (
         <Section title="Valori">
-          <Table label="Valori" head={["Valore", "Quanto"]} rows={actor.stats.map((stat) => [stat.name, stat.text])} />
+          <Table label="Valori" head={["Valore", "Quanto"]} rows={actor.stats.map((stat) => [stat.name, statText(stat.text)])} />
         </Section>
       )}
       <Refs wiki={wiki} kind="spell" ids={actor.spells} title="Spell" />

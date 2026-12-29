@@ -56,7 +56,12 @@ a { color: inherit; }
 .site a[aria-current="page"] { box-shadow: 0 var(--one) 0 var(--scale); }
 /* Room for the longest name from the start, cut where the screen is too narrow. */
 .site .session { width: 190px; text-align: right; }
-.site .session span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.site .session span { display: block; width: fit-content; max-width: 100%; margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
+/* The line of the current page is under the words, not under the whole box. */
+.site .session[aria-current="page"] { box-shadow: none; }
+.site .session { padding: 0; }
+.site .session span { padding: 4px 0 6px; }
+.site .session[aria-current="page"] span { box-shadow: 0 var(--one) 0 var(--scale); }
 @media (max-width: 519px) {
   .site .rest { display: none; }
   .site .session { width: 100px; }

@@ -1,7 +1,10 @@
 // Which words to show for what the data says.
 
 import type { Item, Spell, Wiki } from "../data/types";
-import { seconds } from "./format";
+import { number, seconds } from "./format";
+
+/** The server writes a value as the game does; a bare number gets its thousands. */
+export const statText = (text: string) => (/^\d+$/.test(text) ? number(Number(text)) : text);
 
 export const nameOf = (list: { key: string; name: string }[], key: string) =>
   list.find((one) => one.key === key)?.name ?? key;

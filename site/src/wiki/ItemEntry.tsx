@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import type { Item, Wiki } from "../data/types";
 import { between, gold, number, percent, seconds } from "../logic/format";
-import { itemKind, nameOf } from "../logic/texts";
+import { itemKind, nameOf, statText } from "../logic/texts";
 import { Icon } from "../ui/Icon";
 import { Card, Facts, Ref, Refs, Section, Table } from "./parts";
 
@@ -35,7 +35,7 @@ export function ItemEntry({ wiki, item }: { wiki: Wiki; item: Item }) {
 
       {item.stats.length > 0 && (
         <Section title="Valori">
-          <Table label="Valori" head={["Valore", "Bonus"]} rows={item.stats.map((stat) => [stat.name, stat.text])} />
+          <Table label="Valori" head={["Valore", "Bonus"]} rows={item.stats.map((stat) => [stat.name, statText(stat.text)])} />
         </Section>
       )}
 

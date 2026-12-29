@@ -6,17 +6,20 @@ import { Waiting } from "../ui/States";
 
 export const REFRESH = 15_000;
 
-/** The market of the address, or the first one. `undefined` if it names none. */
+/** The main market first, whatever the order of the catalog. */
+const inOrder = (markets: Market[]) => [...markets].sort((a, b) => Number(b.key === "market") - Number(a.key === "market"));
+
+/** The market of the address, or the main one. `undefined` if it names none. */
 export function useMarket(wiki: Wiki | undefined): { asked: string; market: Market | undefined } {
   const [params] = useSearchParams();
-  const asked = params.get("mercato") ?? wiki?.markets[0]?.key ?? "";
+  const asked = params.get("mercato") ?? inOrder(wiki?.markets ?? [])[0]?.key ?? "";
   return { asked, market: wiki?.markets.find((one) => one.key === asked) };
 }
 
 export function MarketChoice({ wiki, chosen, path }: { wiki: Wiki; chosen: string; path: string }) {
   return (
     <nav className="markets" aria-label="Scegli il mercato">
-      {wiki.markets.map((market) => (
+      {inOrder(wiki.markets).map((market) => (
         <Link key={market.key} to={`${path}?mercato=${market.key}`} replace aria-current={market.key === chosen ? "true" : undefined}>
           {market.name}
         </Link>
