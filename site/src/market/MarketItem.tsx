@@ -1,13 +1,20 @@
 import { Link, useParams } from "react-router";
 import { getJson } from "../data/api";
+import { useOverviews } from "../data/markets";
 import { useResource } from "../data/resource";
-import type { Item, Market, MarketDetail, Offer, Wiki } from "../data/types";
+import type { Item, Market, MarketDetail, Wiki } from "../data/types";
 import { entryPath } from "../logic/catalog";
-import { gold, moment, number, percent } from "../logic/format";
-import { itemKind, nameOf } from "../logic/texts";
+import { moment, number } from "../logic/format";
+import { itemKind } from "../logic/texts";
 import { Icon } from "../ui/Icon";
 import { Page, Stale, Unknown, useTitle, Waiting } from "../ui/States";
 import { Card, Section, Table } from "../wiki/parts";
+import { Compare } from "./Compare";
+import { Crafting } from "./Crafting";
+import { Depth } from "./Depth";
+import { History, useHistory } from "./History";
+import { ItemFigures } from "./ItemFigures";
+import { Offers } from "./Offers";
 import { MarketChoice, REFRESH, useMarket, WithWiki } from "./shared";
 
 export function MarketItem() {
@@ -32,12 +39,13 @@ function Chosen({ wiki, itemKey }: { wiki: Wiki; itemKey: string }) {
         picture={<span className="slot"><Icon kind="items" name={item.key} /></span>}
         title={item.full_name}
         kind={itemKind(wiki, item)}
+        wide
       >
         <p><Link to={entryPath("oggetto", item.key)}>La scheda nella wiki</Link></p>
-        <p>Si compra e si vende nel gioco.</p>
+        <p>Si compra e si vende nel gioco. Prezzi in Gold, per un pezzo.</p>
         {!item.tradable && <p>Questo oggetto non si può vendere.</p>}
         <MarketChoice wiki={wiki} chosen={asked} path={`/mercato/${item.key}`} />
-        <Prices wiki={wiki} market={market} item={item} />
+        <Prices key={`${market.key}/${item.key}`} wiki={wiki} market={market} item={item} />
       </Card>
     </>
   );
@@ -50,49 +58,40 @@ function Prices({ wiki, market, item }: { wiki: Wiki; market: Market; item: Item
     (signal) => getJson<MarketDetail>(`/api/v1/market/${path}`, signal),
     REFRESH,
   );
+  const overviews = useOverviews(wiki);
+  const history = useHistory(path);
   if (resource.error?.status === 404) {
     return <Unknown what="Il mercato non conosce questo oggetto" back="/mercato" label="Vai al mercato" />;
   }
   if (!resource.data) return <Waiting resource={resource} />;
+  if (!overviews.data) return <Waiting resource={overviews} />;
   const { sell, buy, trades } = resource.data;
-
-  // Only what is worn has a rarity and wears out, only runic weapons a rune.
-  const isGear = item.slot !== null && item.tier !== null;
-  const columns: { name: string; cell: (offer: Offer) => React.ReactNode }[] = [
-    { name: "Prezzo", cell: (offer) => gold(offer.price) },
-    { name: "Quantità", cell: (offer) => number(offer.quantity) },
-  ];
-  if (isGear) {
-    columns.push({
-      name: "Rarità",
-      cell: (offer) => <span className={`rarity-${offer.rarity}`}>{nameOf(wiki.rarities, offer.rarity)}</span>,
-    });
-    if (!item.bound) columns.push({ name: "Durabilità", cell: (offer) => percent(offer.durability) });
-  }
-  if (item.runic) {
-    columns.push({
-      name: "Runa",
-      cell: (offer) =>
-        offer.rune ? `${nameOf(wiki.runes, offer.rune)}${offer.rune_broken ? ", rotta" : ""}` : "nessuna",
-    });
-  }
+  const overview = overviews.data[market.key]!;
+  const gear = item.slot !== null;
 
   return (
     <>
       <Stale resource={resource} />
+      <ItemFigures summary={overview.items.find((one) => one.item === item.key)} history={history.data} />
+      {gear && <p className="fees">Le medie mettono insieme rarità e rune diverse: le vendite non le registrano.</p>}
+      <History history={history} />
+      <Section title="Profondità del mercato">
+        <Depth sell={sell} buy={buy} />
+      </Section>
+      <Section title="Nei mercati">
+        <Compare wiki={wiki} item={item} market={market} overviews={overviews.data} />
+      </Section>
+      {item.recipe.length > 0 && (
+        <Section title="Quanto costa crearlo">
+          <Crafting wiki={wiki} item={item} market={market} overview={overview} />
+        </Section>
+      )}
       <Section title="In vendita">
-        {sell.length === 0 ? <p>Nessuno lo vende adesso.</p> : (
-          <Table
-            label="Offerte di vendita"
-            stack
-            head={columns.map((column) => column.name)}
-            rows={sell.map((offer) => columns.map((column) => column.cell(offer)))}
-          />
-        )}
+        <Offers wiki={wiki} item={item} offers={sell} />
       </Section>
       <Section title="Richieste di acquisto">
         {buy.length === 0 ? <p>Nessuno lo cerca adesso.</p> : (
-          <Table label="Richieste di acquisto" head={["Prezzo", "Quantità"]} rows={buy.map((want) => [gold(want.price), number(want.quantity)])} />
+          <Table label="Richieste di acquisto" head={["Prezzo", "Quantità"]} rows={buy.map((want) => [number(want.price), number(want.quantity)])} />
         )}
       </Section>
       <Section title="Ultime vendite">
@@ -100,7 +99,7 @@ function Prices({ wiki, market, item }: { wiki: Wiki; market: Market; item: Item
           <Table
             label="Ultime vendite"
             head={["Quando", "Prezzo", "Quantità"]}
-            rows={trades.map((trade) => [<time dateTime={trade.at}>{moment(trade.at)}</time>, gold(trade.price), number(trade.quantity)])}
+            rows={trades.map((trade) => [<time dateTime={trade.at}>{moment(trade.at)}</time>, number(trade.price), number(trade.quantity)])}
           />
         )}
       </Section>

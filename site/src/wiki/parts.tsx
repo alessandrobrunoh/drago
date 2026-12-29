@@ -77,10 +77,11 @@ export function Card(props: {
   picture?: React.ReactNode;
   title: string;
   kind: React.ReactNode;
+  wide?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <article className="window card">
+    <article className={props.wide ? "window card wide" : "window card"}>
       <header className="ribbon">
         {props.picture}
         <div>
