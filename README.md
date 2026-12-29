@@ -219,8 +219,8 @@ anche a mani nude: ascia, mazzuolo e piccone fanno più in fretta, ognuno con il
 materiale. Per il tier 2 serve l'attrezzo giusto almeno di tier 1, per il tier 3
 almeno di tier 2.
 Gli alberi giganti non si tagliano. Più ci si avvicina al drago, più alto è il tier
-dei materiali e degli oggetti che se ne ricavano. Le scaglie per la Lancia del drago
-stanno solo nella sua cassa.
+dei materiali e degli oggetti che se ne ricavano. Le scaglie del drago stanno solo
+nella sua cassa.
 
 Vicino al centro della città c'è il Deposito, una cassa con 48 posti dove ognuno
 trova solo i propri oggetti. Ciò che è lì resta anche dopo la morte. Con il clic
@@ -327,19 +327,20 @@ Ogni contenuto è una struct con un attributo che ne contiene i valori:
 use drago_macros::item;
 
 #[item(
-    key = "dragon_spear",
-    name = "Lancia del drago",
+    key = "runic_sabre",
+    name = "Sciabola",
     tier = 1,
     slot = Weapon,
-    attack = melee(Physical, 30.0, 1.1).reaching(3.0),
-    damage = 0.25,
-    spells = [[Claw], [Scales], [FireBreath]],
-    recipe = [(DragonScale, 5), (Ore, 8), (Wood, 4)],
+    category = RunicSabres,
+    attack = melee(Physical, 39.0, 1.0).reaching(3.0),
+    penetration = 0.1,
+    spells = [[RunicSlice, RunicThrust], [RunicFlank, RunicFury, RunicWave, RunicOverhead], [RunicDance]],
+    recipe = [(Ore, 8), (Wood, 2)],
 )]
-pub struct DragonSpear {}
+pub struct RunicSabre {}
 
-#[item(key = "dragon_spear_2", tier = 2, like = DragonSpear, damage = 0.33)]
-pub struct DragonSpear2 {}
+#[item(key = "runic_sabre_2", tier = 2, like = RunicSabre, attack = melee(Physical, 47.0, 1.0).reaching(3.0), damage = 0.08, penetration = 0.15)]
+pub struct RunicSabre2 {}
 ```
 
 Un'arma ha tre gruppi di spell, per Q, W ed E: il giocatore ne sceglie una per

@@ -25,7 +25,7 @@ use drago_rules::{
         status::Statuses,
     },
     items::{
-        catalog::{ItemId, Slot},
+        catalog::{ItemId, Rune, Slot},
         inventory::{Inventory, Item, Place},
     },
     social::Party,
@@ -45,7 +45,11 @@ const REACTION: f32 = 0.3;
 /// would rather use them.
 struct Build {
     items: [ItemId; 4],
+    /// Rune of the weapon.
+    rune: Rune,
     spells: &'static [SpellId],
+    /// Whether it casts to mend the others.
+    is_healer: bool,
 }
 
 const LEATHER: [ItemId; 3] = [
@@ -56,78 +60,89 @@ const LEATHER: [ItemId; 3] = [
 const PLATE: [ItemId; 3] = [ItemId::PlateHelmet, ItemId::PlateArmor, ItemId::PlateBoots];
 const CLOTH: [ItemId; 3] = [ItemId::ClothHood, ItemId::ClothRobe, ItemId::ClothSandals];
 
-const fn build(weapon: ItemId, worn: [ItemId; 3], spells: &'static [SpellId]) -> Build {
+const fn build(weapon: ItemId, rune: Rune, worn: [ItemId; 3], spells: &'static [SpellId]) -> Build {
     Build {
         items: [weapon, worn[0], worn[1], worn[2]],
+        rune,
         spells,
+        is_healer: false,
     }
 }
 
 const SWORD: Build = build(
-    ItemId::Sword,
+    ItemId::RunicSabre,
+    Rune::Fire,
     LEATHER,
     &[
         SpellId::PatchUp,
         SpellId::Quarry,
-        SpellId::FuriousBlade,
-        SpellId::Whirlwind,
-        SpellId::Thrust,
+        SpellId::RunicDance,
+        SpellId::RunicWave,
+        SpellId::RunicSlice,
     ],
 );
 const BOW: Build = build(
-    ItemId::Bow,
+    ItemId::RunicRecurve,
+    Rune::Fire,
     LEATHER,
     &[
         SpellId::PatchUp,
         SpellId::Quarry,
-        SpellId::ArrowRain,
-        SpellId::SkyArrow,
-        SpellId::PiercingArrow,
+        SpellId::RunicDragonArrow,
+        SpellId::RunicFan,
+        SpellId::RunicArrow,
     ],
 );
 const FIRE: Build = build(
-    ItemId::FireStaff,
+    ItemId::RunicRod,
+    Rune::Fire,
     LEATHER,
     &[
         SpellId::PatchUp,
         SpellId::Quarry,
-        SpellId::Meteor,
-        SpellId::FireTongue,
-        SpellId::Fireball,
+        SpellId::RunicCataclysm,
+        SpellId::RunicCircle,
+        SpellId::RunicSpark,
     ],
 );
 const TANK: Build = build(
-    ItemId::Mace,
+    ItemId::RunicFlamberge,
+    Rune::Stone,
     PLATE,
     &[
         SpellId::StoneSkin,
         SpellId::LoweredVisor,
-        SpellId::Earthquake,
-        SpellId::Stomp,
-        SpellId::HeavyBlow,
+        SpellId::RunicTidalPull,
+        SpellId::RunicOverhead,
+        SpellId::RunicSlice,
     ],
 );
-const HEALER: Build = build(
-    ItemId::HolyStaff,
-    CLOTH,
-    &[
-        SpellId::Barrier,
-        SpellId::Miracle,
-        SpellId::LifeThread,
-        SpellId::HolyCircle,
-        SpellId::HolyTouch,
-    ],
-);
+const HEALER: Build = Build {
+    is_healer: true,
+    ..build(
+        ItemId::RunicCrook,
+        Rune::Holy,
+        CLOTH,
+        &[
+            SpellId::Barrier,
+            SpellId::RunicGrip,
+            SpellId::LifeThread,
+            SpellId::RunicCircle,
+            SpellId::RunicSpark,
+        ],
+    )
+};
 /// Without a healer, but with the clothes that give health back.
 const MENDING_BOW: Build = build(
-    ItemId::Bow,
+    ItemId::RunicRecurve,
+    Rune::Fire,
     CLOTH,
     &[
         SpellId::Barrier,
         SpellId::LifeThread,
-        SpellId::ArrowRain,
-        SpellId::SkyArrow,
-        SpellId::PiercingArrow,
+        SpellId::RunicDragonArrow,
+        SpellId::RunicFan,
+        SpellId::RunicArrow,
     ],
 );
 
@@ -138,6 +153,9 @@ impl Build {
         for (id, slot) in self.items.into_iter().zip(slots) {
             let better = ItemId::from_key(&format!("{}_{tier}", id.key()));
             let mut item = Item::new(better.unwrap_or(id));
+            if item.id.is_runic() {
+                item.rune = Some(self.rune);
+            }
             for spell in self.spells {
                 item.choose(*spell);
             }
@@ -308,7 +326,7 @@ impl Fight {
         }
         let own = self.game.get::<Health>(entity).fraction();
         let spell = build.spells.iter().copied().find(|spell| {
-            let def = spell.def();
+            let def = spell.runic_def(Some(build.rune));
             let is_ready = check(
                 *spell,
                 None,
@@ -328,29 +346,32 @@ impl Fight {
                     | SpellId::Barrier
                     | SpellId::LoweredVisor
                     | SpellId::PatchUp => own < 0.75,
-                    SpellId::Miracle => wounded < 0.45,
                     SpellId::LifeThread => wounded < 0.75,
-                    SpellId::HolyCircle => wounded < 0.85 && is_near(ally),
-                    SpellId::HolyTouch => wounded < 0.97 && is_near(ally),
+                    SpellId::RunicGrip if build.is_healer => wounded < 0.6 && is_near(ally),
+                    SpellId::RunicCircle if build.is_healer => wounded < 0.85 && is_near(ally),
+                    SpellId::RunicSpark if build.is_healer => wounded < 0.97 && is_near(ally),
                     _ if def.affects(Side::Hostile) => is_near(foe),
                     _ => true,
                 }
         });
         if let Some(spell) = spell {
-            let heals = spell
-                .def()
+            let def = spell.runic_def(Some(build.rune));
+            let heals = def
                 .effects()
                 .any(|effect| matches!(effect.kind, EffectKind::Heal(_)));
-            let target = if heals { ally } else { foe };
+            // With a holy rune the others heal too, but aim to hurt.
+            let is_mending = heals && (build.is_healer || !spell.is_runic());
+            let target = if is_mending { ally } else { foe };
             let point = self.game.get::<Position>(target).0;
-            let is_single = matches!(spell.def().targeting, Targeting::Unit(_));
+            let is_single = matches!(def.targeting, Targeting::Unit(_));
+            let way = (point - at).normalize_or(Vec2::X);
             let aim = Aim {
                 point,
-                second_point: None,
+                second_point: matches!(def.targeting, Targeting::TwoPoints).then_some(point + way),
                 unit: is_single.then_some(target),
             };
             self.order(entity, PlayerCommand::Cast { spell, aim });
-        } else if build.items[0] != ItemId::HolyStaff || (monster.is_none() && wounded > 0.9) {
+        } else if !build.is_healer || (monster.is_none() && wounded > 0.9) {
             self.order(entity, PlayerCommand::Attack(foe));
         } else {
             let friend = self.game.get::<Position>(ally).0;
@@ -415,7 +436,7 @@ fn hunt(name: &str, team: &[&'static Build], tier: u8, is_careful: bool) -> Hunt
     fight.tier = tier;
     let mut archers = 0;
     for build in team {
-        let place = if matches!(build.items[0], ItemId::Sword | ItemId::Mace) {
+        let place = if matches!(build.items[0], ItemId::RunicSabre | ItemId::RunicFlamberge) {
             Vec2::new(-3.0, 0.0)
         } else {
             // Apart from each other, on the sides that the dragon does not face.
@@ -493,8 +514,8 @@ fn raid(name: &str, build: &'static Build, tier: u8, members: &[ActorKind]) -> f
 
 /// Who has no spell ready, or does not use them: a person is never as quick as
 /// the others here, that begin with everything they have.
-static PLAIN_SWORD: Build = build(ItemId::Sword, LEATHER, &[]);
-static PLAIN_BOW: Build = build(ItemId::Bow, LEATHER, &[]);
+static PLAIN_SWORD: Build = build(ItemId::RunicSabre, Rune::Fire, LEATHER, &[]);
+static PLAIN_BOW: Build = build(ItemId::RunicRecurve, Rune::Fire, LEATHER, &[]);
 
 #[test]
 fn a_goblin_falls_without_spells() {
@@ -528,43 +549,39 @@ fn duels_are_short_but_not_instant() {
 
 /// Someone in leather with the E, a W and a Q of a weapon.
 macro_rules! striker {
-    ($weapon:ident: $($spell:ident),+) => {
+    ($weapon:ident, $rune:ident: $($spell:ident),+) => {
         build(
             ItemId::$weapon,
+            Rune::$rune,
             LEATHER,
             &[SpellId::PatchUp, SpellId::Quarry, $(SpellId::$spell),+],
         )
     };
 }
 
-static STEEL: [Build; 7] = [
-    striker!(CrescentBlade: MoonTide, Onslaught, Riposte),
-    striker!(LavaBlade: LavaFlow, ThrownBlade, Slash),
-    striker!(LogAxe: Fell, LowCut, Notch),
-    striker!(WheelAxe: Millstone, RollingLog, Stump),
-    striker!(StagAxe: StagRush, Sap, Splinter),
-    striker!(BannerSpear: Standard, Javelin, SpearTip),
-    striker!(Harpoon: BigCatch, Skewer, DoubleTip),
+static BLADES: [Build; 6] = [
+    striker!(RunicSabre, Fire: RunicDance, RunicOverhead, RunicThrust),
+    striker!(RunicSabre, Stone: RunicDance, RunicFlank, RunicSlice),
+    striker!(RunicSabre, Holy: RunicDance, RunicFury, RunicThrust),
+    striker!(RunicFlamberge, Fire: RunicTidalPull, RunicWave, RunicSlice),
+    striker!(RunicFlamberge, Stone: RunicTidalPull, RunicOverhead, RunicThrust),
+    striker!(RunicFlamberge, Holy: RunicTidalPull, RunicFlank, RunicSlice),
 ];
-static AMBUSH: [Build; 8] = [
-    striker!(Fangs: DoubleBite, Emerge, Drip),
-    striker!(Thorn: SideThorn, KnifeFan, Prick),
-    striker!(Shears: CleanCut, AcidVial, TwinCut),
-    striker!(BoneBow: RibShot, TetherArrow, HeavyArrow),
-    striker!(HuntingHarp: Chord, SkyArrow, TripleArrow),
-    striker!(Crossbow: SiegeQuarrel, HotOil, Quarrel),
-    striker!(Nailer: NailStorm, Recoil, DoubleLatch),
-    striker!(Bellows: ForgeGust, FlareBolt, BarbedQuarrel),
+static BOWS: [Build; 6] = [
+    striker!(RunicRecurve, Fire: RunicDragonArrow, RunicExplosiveArrows, RunicRunningShot),
+    striker!(RunicRecurve, Stone: RunicDragonArrow, RunicTrap, RunicArrow),
+    striker!(RunicRecurve, Holy: RunicDragonArrow, RunicBackflip, RunicArrow),
+    striker!(RunicLongbow, Fire: RunicSkyRain, RunicFan, RunicArrow),
+    striker!(RunicLongbow, Stone: RunicSkyRain, RunicTrap, RunicRunningShot),
+    striker!(RunicLongbow, Holy: RunicSkyRain, RunicExplosiveArrows, RunicArrow),
 ];
-static STAVES: [Build; 8] = [
-    striker!(Brazier: EmberShower, FlareUp, Spark),
-    striker!(LavaLantern: BrokenLantern, EmberMantle, Fireball),
-    striker!(FrostStaff: Avalanche, IceSheet, IceShard),
-    striker!(Icicle: Spire, Shatter, Snowball),
-    striker!(WinterMirror: Reflection, WinterBreath, Rime),
-    striker!(ShadowStaff: Eclipse, EvilEye, BlackEmber),
-    striker!(AshBook: TornPage, ShadeChain, Leech),
-    striker!(RavenPerch: Flock, Hollow, Stain),
+static STAVES: [Build; 6] = [
+    striker!(RunicRod, Fire: RunicCataclysm, RunicLeap, RunicOrb),
+    striker!(RunicRod, Stone: RunicCataclysm, RunicCircle, RunicSpark),
+    striker!(RunicRod, Holy: RunicCataclysm, RunicBarrier, RunicOrb),
+    striker!(RunicCrook, Fire: RunicGrip, RunicBarrier, RunicSpark),
+    striker!(RunicCrook, Stone: RunicGrip, RunicCircle, RunicOrb),
+    striker!(RunicCrook, Holy: RunicGrip, RunicLeap, RunicSpark),
 ];
 
 /// Every weapon of the arsenal ends a duel with a sword in the same time as the
@@ -572,8 +589,8 @@ static STAVES: [Build; 8] = [
 fn duel_with_a_sword(builds: &'static [Build]) {
     let mut wrong = Vec::new();
     for build in builds {
-        let name = build.items[0].def().name;
-        let seconds = skirmish(name, &[build], &[&SWORD]);
+        let name = format!("{} {:?}", build.items[0].def().name, build.rune);
+        let seconds = skirmish(&name, &[build], &[&SWORD]);
         if !(5.0..25.0).contains(&seconds) {
             wrong.push((name, seconds));
         }
@@ -582,13 +599,13 @@ fn duel_with_a_sword(builds: &'static [Build]) {
 }
 
 #[test]
-fn blades_axes_and_spears_are_worth_a_sword() {
-    duel_with_a_sword(&STEEL);
+fn blades_are_worth_a_sword() {
+    duel_with_a_sword(&BLADES);
 }
 
 #[test]
-fn daggers_bows_and_crossbows_are_worth_a_sword() {
-    duel_with_a_sword(&AMBUSH);
+fn bows_are_worth_a_sword() {
+    duel_with_a_sword(&BOWS);
 }
 
 #[test]

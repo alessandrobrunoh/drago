@@ -97,7 +97,7 @@ con almeno una delle tre cose.
   "market": "market",
   "name": "Mercato",
   "items": [{
-    "item": "sword",
+    "item": "runic_sabre",
     "sell": {"price": 400, "quantity": 2},
     "buy": null,
     "last": {"price": 390, "at": "2026-12-28T18:04:11Z"}

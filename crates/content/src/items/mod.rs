@@ -77,7 +77,7 @@ impl ItemId {
     /// and what is used too, to try them: they have no recipe. Who sells has only
     /// what it sells.
     pub fn is_made_by(self, crafter: NpcId) -> bool {
-        // Oreste's trial weapons and loose runes have no recipe.
+        // Oreste gives runic weapons and loose runes only to try them.
         if crafter == NpcId::FreeCrafter && (self.is_runic() || Rune::from_item(self).is_some()) {
             return cfg!(debug_assertions);
         }

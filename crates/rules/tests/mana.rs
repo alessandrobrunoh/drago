@@ -47,6 +47,7 @@ fn ask(game: &mut Game, spell: SpellId) {
 fn a_spell_is_paid_when_it_leaves() {
     let mut game = Game::new();
     let player = game.player();
+    game.hold_wooden_sword(player);
     let full = mana(&game, player);
     assert_eq!(full, ActorKind::Player.def().stats.mana);
 
@@ -74,6 +75,7 @@ fn a_spell_is_paid_when_it_leaves() {
 fn without_mana_only_free_spells_start() {
     let mut game = Game::new();
     let player = game.player();
+    game.hold_wooden_sword(player);
     game.set(player, InCombat::default());
     leave(&mut game, player, 5.0);
     ask(&mut game, SpellId::Cleave);

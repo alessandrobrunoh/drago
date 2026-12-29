@@ -71,42 +71,13 @@ fn only_a_stationary_attacker_hits_but_the_clock_keeps_running() {
 #[test]
 fn each_weapon_reaches_the_edge_of_the_body() {
     for (weapon, range) in [
-        (ItemId::Sword, 2.0),
-        (ItemId::Bow, 8.0),
-        (ItemId::FireStaff, 7.0),
-        (ItemId::HolyStaff, 7.0),
-        (ItemId::Mace, 2.0),
-        (ItemId::DragonSpear, 3.0),
-        (ItemId::WarBell, 2.0),
-        (ItemId::Anvil, 2.0),
-        (ItemId::BannerSpear, 3.0),
-        (ItemId::Harpoon, 3.0),
-        (ItemId::FrostStaff, 7.0),
-        (ItemId::Icicle, 7.0),
-        (ItemId::WinterMirror, 7.0),
-        (ItemId::DawnChime, 7.0),
-        (ItemId::Reliquary, 7.0),
-        (ItemId::Crossbow, 8.0),
-        (ItemId::Nailer, 8.0),
-        (ItemId::Bellows, 8.0),
-        (ItemId::Brazier, 7.0),
-        (ItemId::LavaLantern, 7.0),
-        (ItemId::Fangs, 2.0),
-        (ItemId::Thorn, 2.0),
-        (ItemId::Shears, 2.0),
-        (ItemId::BoneBow, 8.0),
-        (ItemId::HuntingHarp, 8.0),
-        (ItemId::CrescentBlade, 2.0),
-        (ItemId::LavaBlade, 2.0),
-        (ItemId::LogAxe, 2.0),
-        (ItemId::WheelAxe, 2.0),
-        (ItemId::StagAxe, 2.0),
-        (ItemId::ShadowStaff, 7.0),
-        (ItemId::AshBook, 7.0),
-        (ItemId::RavenPerch, 7.0),
-        (ItemId::RootStaff, 7.0),
-        (ItemId::Hive, 7.0),
-        (ItemId::MushroomStaff, 7.0),
+        (ItemId::WoodenSword, 2.0),
+        (ItemId::RunicSabre, 3.0),
+        (ItemId::RunicFlamberge, 3.0),
+        (ItemId::RunicRecurve, 8.0),
+        (ItemId::RunicLongbow, 8.0),
+        (ItemId::RunicRod, 7.0),
+        (ItemId::RunicCrook, 7.0),
     ] {
         let mut game = Game::new();
         let source = game.dummy(ActorKind::Player, START);
@@ -192,6 +163,7 @@ fn nobody_strikes_from_the_base_or_through_a_shield() {
 fn a_spell_pauses_the_attack_without_forgetting_the_enemy() {
     let mut game = Game::new();
     let player = game.player();
+    game.hold_wooden_sword(player);
     let at = START + Vec2::X;
     let foe = game.dummy(ActorKind::Goblin, at);
     let full = game.health(foe);

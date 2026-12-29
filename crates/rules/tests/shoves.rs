@@ -30,8 +30,8 @@ fn a_push_stops_at_a_wall_and_cancels_the_old_path() {
     block(&mut game, 3);
     let player = game.player();
     let target = game.dummy(ActorKind::Goblin, START + Vec2::X * 2.0);
-    game.cast(player, SpellId::Shockwave, START + Vec2::X, None);
-    game.seconds(0.3);
+    game.cast(player, SpellId::Gale, START + Vec2::X, None);
+    game.seconds(0.8);
     let at = game.get::<Position>(target).0;
     assert!(x(&game, target) > 2.0 && x(&game, target) < 2.5);
     assert!(is_line_clear(game.resource::<Map>(), at, at));
@@ -143,35 +143,35 @@ fn roots_block_both_kinds_of_leap() {
 }
 
 #[test]
-fn a_wall_repels_and_burns_enemies_only() {
+fn a_wall_repels_enemies_only() {
     let mut game = Game::new();
     let player = game.player();
-    let wall = START + Vec2::X * 3.0;
+    // It rises a step and a half ahead of the caster.
+    let wall = START + Vec2::X * 1.5;
     let ally = game.guest(1, wall + Vec2::Y);
     game.set(player, Party(1));
     game.set(ally, Party(1));
     let enemy = game.dummy(ActorKind::Goblin, wall - Vec2::Y);
     game.set(enemy, Facing(-Vec2::X));
-    game.cast(player, SpellId::FireWall, wall, None);
+    game.cast(player, SpellId::WindWall, START + Vec2::X * 3.0, None);
     game.seconds(0.7);
-    assert_eq!(x(&game, ally), 3.0);
-    assert!(!game.has_status(ally, StatusId::Burning.def()));
-    assert!(x(&game, enemy) > 3.5);
-    assert!(game.has_status(enemy, StatusId::Burning.def()));
+    assert_eq!(x(&game, ally), 1.5);
+    assert!(x(&game, enemy) > 2.0);
 }
 
 #[test]
-fn a_dash_gets_past_a_wall_of_fire() {
+fn a_dash_gets_past_a_wall() {
     let mut game = Game::new();
     let player = game.player();
-    let wall = START + Vec2::X * 3.0;
+    let wall = START + Vec2::X * 1.5;
     let enemy = game.dummy(ActorKind::Goblin, wall + Vec2::X * 1.5);
-    game.cast(player, SpellId::FireWall, wall, None);
+    game.cast(player, SpellId::WindWall, START + Vec2::X * 3.0, None);
     game.seconds(0.7);
-    assert!((x(&game, enemy) - 4.5).abs() < 0.001, "out of the wall");
+    let out = x(&game, enemy);
+    assert!(out > 3.0, "out of the wall: {out}");
     game.cast(enemy, SpellId::Dodge, START, None);
     game.seconds(0.3);
-    assert!((x(&game, enemy) - 1.0).abs() < 0.001);
+    assert!((x(&game, enemy) - (out - 3.5)).abs() < 0.001);
 }
 
 #[test]

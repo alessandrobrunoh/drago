@@ -24,9 +24,9 @@ fn with(id: ItemId, rarity: Rarity) -> Item {
 #[test]
 fn a_masterpiece_stays_below_the_next_tier() {
     let damage = |item: Item| item.attack().unwrap().damage;
-    assert!((damage(with(ItemId::Sword, Rarity::Good)) - 40.6).abs() < 0.001);
-    assert!((damage(with(ItemId::Sword, Rarity::Masterpiece)) - 46.6).abs() < 0.001);
-    assert!((damage(with(ItemId::Sword3, Rarity::Masterpiece)) - 66.5).abs() < 0.001);
+    assert!((damage(with(ItemId::RunicSabre, Rarity::Good)) - 40.6).abs() < 0.001);
+    assert!((damage(with(ItemId::RunicSabre, Rarity::Masterpiece)) - 46.6).abs() < 0.001);
+    assert!((damage(with(ItemId::RunicSabre3, Rarity::Masterpiece)) - 66.5).abs() < 0.001);
     let jacket = with(ItemId::LeatherJacket, Rarity::Outstanding);
     assert!((jacket.stats().health - 118.0).abs() < 0.001);
 }
@@ -53,7 +53,7 @@ fn the_rune_breaks_for_good_and_a_spent_weapon_does_nothing() {
 
 #[test]
 fn a_repair_costs_the_missing_part_and_a_fee() {
-    let mut sword = Item::new(ItemId::Sword2);
+    let mut sword = Item::new(ItemId::RunicSabre2);
     sword.durability = 5_000;
     let quote = RepairQuote::of(&sword, 10).unwrap();
     assert_eq!((quote.price, quote.fee, quote.total()), (102, 11, 113));

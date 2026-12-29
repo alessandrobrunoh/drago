@@ -6,15 +6,15 @@
 //!
 //! ```ignore
 //! #[item(
-//!     key = "dragon_spear",
-//!     name = "Lancia del drago",
+//!     key = "runic_sabre",
+//!     name = "Sciabola",
 //!     tier = 1,
 //!     slot = Weapon,
-//!     attack = melee(Physical, 30.0, 1.1).reaching(3.0),
-//!     damage = 0.25,
-//!     spells = [[Claw], [Scales], [FireBreath]],
+//!     attack = melee(Physical, 39.0, 1.0).reaching(3.0),
+//!     penetration = 0.1,
+//!     spells = [[RunicSlice, RunicThrust], [RunicFlank], [RunicDance]],
 //! )]
-//! pub struct DragonSpear {}
+//! pub struct RunicSabre {}
 //! ```
 //!
 //! What data cannot say goes in an `impl Action` next to the spell: see
@@ -80,7 +80,7 @@ mod runic_tests {
         }
 
         assert_eq!(Rune::from_item(ItemId::RunicSabre), None);
-        assert_eq!(Rune::from_item(ItemId::Sword), None);
+        assert_eq!(Rune::from_item(ItemId::WoodenSword), None);
     }
 
     #[test]

@@ -3,7 +3,7 @@ use drago_macros::enemy;
 /// Its circles on the ground move people away from where they want to stay.
 #[enemy(
     key = "masked_mage",
-    name = "Maschera con il bastone di fuoco",
+    name = "Maschera con la verga",
     health = 430.0,
     mana = 130.0,
     mana_regen = 3.0,

@@ -10,7 +10,7 @@ use drago_rules::{
         player::{Order, PlayerCommand},
     },
     combat::damage::Dead,
-    config::{SCALES, WALK_AWAY},
+    config::WALK_AWAY,
     gold::{Gold, GoldReason, Ledger},
     items::{
         catalog::{ItemId, NpcId},
@@ -74,7 +74,7 @@ fn the_free_crafter_asks_for_nothing() {
     assert_eq!(game.get::<Order>(player), Order::None);
 
     // The best one too, and even from a bag without materials.
-    for item in [ItemId::PlateHelmet, ItemId::DragonSpear3] {
+    for item in [ItemId::PlateHelmet, ItemId::PlateArmor3] {
         assert!(ask(&mut game, player, item));
         // Nobody has a name in single player, but it was crafted all the same.
         let signature = owned(&game, player, item).created_by;
@@ -103,21 +103,14 @@ fn the_other_crafter_takes_the_materials_and_signs() {
 }
 
 #[test]
-fn metal_and_wood_decide_the_tier_of_the_spear() {
-    let (mut game, anna) = customer(
-        NpcId::Crafter,
-        &[
-            (ItemId::DragonScale, SCALES),
-            (ItemId::Iron, 8),
-            (ItemId::DarkWood, 4),
-        ],
-    );
-    assert!(!ask(&mut game, anna, ItemId::DragonSpear));
-    assert!(!ask(&mut game, anna, ItemId::DragonSpear3));
-    assert!(ask(&mut game, anna, ItemId::DragonSpear2));
-    owned(&game, anna, ItemId::DragonSpear2);
+fn metal_and_wood_decide_the_tier_of_the_sabre() {
+    let (mut game, anna) = customer(NpcId::Crafter, &[(ItemId::Iron, 8), (ItemId::DarkWood, 2)]);
+    assert!(!ask(&mut game, anna, ItemId::RunicSabre));
+    assert!(!ask(&mut game, anna, ItemId::RunicSabre3));
+    assert!(ask(&mut game, anna, ItemId::RunicSabre2));
+    owned(&game, anna, ItemId::RunicSabre2);
     let inventory = game.inventory(anna);
-    for material in [ItemId::DragonScale, ItemId::Iron, ItemId::DarkWood] {
+    for material in [ItemId::Iron, ItemId::DarkWood] {
         assert_eq!(inventory.count(material), 0);
     }
 }

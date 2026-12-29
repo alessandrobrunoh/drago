@@ -12,7 +12,7 @@ use drago_rules::{
     },
     combat::{
         attack::AutoAttack,
-        cast::{ActiveSpell, Cooldowns},
+        cast::Cooldowns,
         damage::{Dead, Health, Shielded},
         mana::Mana,
         spells::{SpellId, StatusId},
@@ -21,7 +21,7 @@ use drago_rules::{
     items::{
         catalog::ItemId,
         chest::{AtChest, Chest},
-        inventory::{Item, SpellKey},
+        inventory::Item,
     },
 };
 
@@ -114,30 +114,6 @@ fn every_victory_fills_the_chest_again() {
         chest.items = default();
         game.seconds(59.0);
     }
-}
-
-#[test]
-fn the_spear_breathes_the_dragons_fire() {
-    let spear = ItemId::DragonSpear.def().spells;
-    let mut game = fight();
-    let dragon = game.dragon();
-    let known = drago_rules::actors::dragon::spells(&game.get::<Health>(dragon));
-    assert!(known.contains(&spear[2][0]) && known.contains(&spear[0][0]));
-
-    // In the hand of the player, without the dragon around.
-    kill_dragon(&mut game);
-    game.seconds(2.0);
-    let player = game.player();
-    let spear = Item::new(ItemId::DragonSpear);
-    assert!(game.inventory(player).add(spear));
-    game.wield(player, 2);
-    let ultimate = game.inventory(player).spell(SpellKey::E, false).unwrap();
-    assert_eq!(ultimate, SpellId::FireBreath);
-    game.cast(player, ultimate, ARENA.center, None);
-    game.seconds(1.1);
-    let world = game.app.world_mut();
-    let active = world.query::<&ActiveSpell>().single(world).unwrap();
-    assert_eq!((active.spell, active.caster), (SpellId::FireBreath, player));
 }
 
 #[test]

@@ -30,7 +30,7 @@ use drago_rules::{
 
 const HOME: Vec2 = Vec2::new(START.x + 10.0, START.y);
 const PLATE: [(Slot, ItemId); 4] = [
-    (Slot::Weapon, ItemId::Mace),
+    (Slot::Weapon, ItemId::RunicFlamberge),
     (Slot::Helmet, ItemId::PlateHelmet),
     (Slot::Armor, ItemId::PlateArmor),
     (Slot::Shoes, ItemId::PlateBoots),
@@ -215,7 +215,8 @@ fn what_hurts_later_counts_for_its_author() {
     assert_close(threat(&game, enemy, who), after);
 }
 
-/// Both use only their auto attack and their Q. The other one starts first.
+/// Both use their auto attack and their Q, and the tank taunts once. The other
+/// one starts first.
 #[test]
 fn a_tank_keeps_the_enemy_away_from_a_sword() {
     let (mut game, enemy) = camp();
@@ -226,15 +227,28 @@ fn a_tank_keeps_the_enemy_away_from_a_sword() {
         &mut game,
         sword,
         &[
-            (Slot::Weapon, ItemId::Sword),
+            (Slot::Weapon, ItemId::RunicSabre),
             (Slot::Helmet, ItemId::LeatherHelmet),
             (Slot::Armor, ItemId::LeatherJacket),
             (Slot::Shoes, ItemId::LeatherBoots),
         ],
     );
-    let hand = Place::Equipped(Slot::Weapon);
-    game.inventory(sword).choose_spell(hand, SpellId::Slash);
+    let helmet = Place::Equipped(Slot::Helmet);
+    game.inventory(tank).choose_spell(helmet, SpellId::Taunt);
     game.command_from(sword, PlayerCommand::Attack(enemy));
+    game.seconds(0.5);
+    let taunt = Aim {
+        point: game.get::<drago_rules::actors::Position>(enemy).0,
+        second_point: None,
+        unit: None,
+    };
+    game.command_from(
+        tank,
+        PlayerCommand::Cast {
+            spell: SpellId::Taunt,
+            aim: taunt,
+        },
+    );
     game.seconds(0.5);
     game.command_from(tank, PlayerCommand::Attack(enemy));
     for round in 0..12 {
@@ -243,7 +257,7 @@ fn a_tank_keeps_the_enemy_away_from_a_sword() {
             second_point: None,
             unit: Some(enemy),
         };
-        for (who, spell) in [(tank, SpellId::HeavyBlow), (sword, SpellId::Slash)] {
+        for (who, spell) in [(tank, SpellId::RunicSlice), (sword, SpellId::RunicSlice)] {
             game.command_from(who, PlayerCommand::Cast { spell, aim });
         }
         game.seconds(1.3);

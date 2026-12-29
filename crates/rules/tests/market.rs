@@ -186,16 +186,16 @@ fn who_waits_receives_the_very_item_that_was_sold() {
     let mut markets = Markets::default();
     let mut anna = person(ANNA, &[]);
     anna.gold = Gold(600);
-    markets.ask_at(&mut anna, ItemId::Sword2, 1, 400);
+    markets.ask_at(&mut anna, ItemId::RunicSabre2, 1, 400);
     // The price is kept aside, and 1% is paid.
     assert_eq!(anna.gold, Gold(196));
     assert_eq!(markets.exchange.locked_gold(), 400);
 
-    let mut sword = signed(ItemId::Sword2, "Carla");
-    assert!(sword.choose(SpellId::Whirlwind));
+    let mut sword = signed(ItemId::RunicSabre2, "Carla");
+    assert!(sword.choose(SpellId::RunicWave));
     let mut bruno = person(BRUNO, &[sword]);
     let receipt = markets
-        .sell(&mut bruno, single(0, ItemId::Sword2), 400)
+        .sell(&mut bruno, single(0, ItemId::RunicSabre2), 400)
         .unwrap();
     assert_eq!((receipt.count, receipt.gold), (1, 380));
     assert_eq!(bruno.gold, Gold(1380));
@@ -204,7 +204,7 @@ fn who_waits_receives_the_very_item_that_was_sold() {
     assert_eq!(markets.stored(&anna), [sword]);
     markets
         .exchange
-        .collect(&mut anna, Some((0, ItemId::Sword2)))
+        .collect(&mut anna, Some((0, ItemId::RunicSabre2)))
         .unwrap();
     let own = anna.inventory.get(Place::Bag(0), &Chest::default());
     assert_eq!(own, Some(sword));
@@ -214,15 +214,15 @@ fn who_waits_receives_the_very_item_that_was_sold() {
 #[test]
 fn who_buys_a_bow_chooses_which_one() {
     let mut markets = Markets::default();
-    let bows = ["Anna", "Carla", "Dario"].map(|name| signed(ItemId::Bow2, name));
+    let bows = ["Anna", "Carla", "Dario"].map(|name| signed(ItemId::RunicRecurve2, name));
     let mut anna = person(ANNA, &bows);
     for (slot, price) in [(0, 300), (1, 200), (2, 250)] {
-        markets.sell_at(&mut anna, single(slot, ItemId::Bow2), price);
+        markets.sell_at(&mut anna, single(slot, ItemId::RunicRecurve2), price);
     }
     let line: Vec<_> = markets
         .exchange
         .book(MarketId::Market)
-        .line(ItemId::Bow2, Side::Sell)
+        .line(ItemId::RunicRecurve2, Side::Sell)
         .map(|order| (order.id, order.price, order.items[0]))
         .collect();
     assert_eq!(
@@ -255,10 +255,10 @@ fn a_merchant_far_from_the_middle_asks_for_less() {
     let received = |merchant: Rate| {
         let mut markets = Markets::default();
         let mut anna = person(ANNA, &[]);
-        markets.ask_at(&mut anna, ItemId::Sword, 1, 400);
-        let mut bruno = person(BRUNO, &[Item::new(ItemId::Sword)]);
+        markets.ask_at(&mut anna, ItemId::RunicSabre, 1, 400);
+        let mut bruno = person(BRUNO, &[Item::new(ItemId::RunicSabre)]);
         bruno.rate = Rate::of_sales(MarketId::Market) + merchant;
-        let receipt = markets.sell(&mut bruno, single(0, ItemId::Sword), 400);
+        let receipt = markets.sell(&mut bruno, single(0, ItemId::RunicSabre), 400);
         receipt.unwrap().gold
     };
     // Both merchants have the same orders.
@@ -392,7 +392,7 @@ fn what_does_not_fit_in_the_bag_waits() {
     let mut markets = Markets::default();
     let mut anna = person(ANNA, &[wood(60)]);
     markets.sell_at(&mut anna, pieces(60), 1);
-    let full = vec![Item::new(ItemId::Bow); BAG_SLOTS - 1];
+    let full = vec![Item::new(ItemId::RunicRecurve); BAG_SLOTS - 1];
     let mut bruno = person(BRUNO, &full);
     assert!(bruno.inventory.add(wood(80)));
     let receipt = markets.buy(&mut bruno, 60, 60).unwrap();
@@ -412,7 +412,7 @@ fn what_does_not_fit_in_the_bag_waits() {
 #[test]
 fn strange_requests_change_nothing() {
     let mut markets = Markets::default();
-    let mut anna = person(ANNA, &[wood(5), Item::new(ItemId::Bow)]);
+    let mut anna = person(ANNA, &[wood(5), Item::new(ItemId::RunicRecurve)]);
     let before = (anna.inventory.clone(), anna.gold);
     let Markets { exchange, ledger } = &mut markets;
     for (goods, price, refusal) in [
@@ -425,17 +425,21 @@ fn strange_requests_change_nothing() {
         (single(0, WOOD), 5, Refusal::WrongNumbers),
         (
             Goods::Pieces {
-                kind: ItemId::Bow,
+                kind: ItemId::RunicRecurve,
                 count: 1,
             },
             5,
             Refusal::WrongNumbers,
         ),
         // Not what is there, and a slot that does not exist.
-        (single(1, ItemId::Sword), 5, Refusal::NoItem),
-        (single(255, ItemId::Bow), 5, Refusal::NoItem),
+        (single(1, ItemId::RunicSabre), 5, Refusal::NoItem),
+        (single(255, ItemId::RunicRecurve), 5, Refusal::NoItem),
         // The fee for this order is more than she has.
-        (single(1, ItemId::Bow), HIGHEST_PRICE, Refusal::NoGold),
+        (
+            single(1, ItemId::RunicRecurve),
+            HIGHEST_PRICE,
+            Refusal::NoGold,
+        ),
     ] {
         let result = exchange.place_sale(&mut anna, goods, price, NOW, ledger);
         assert_eq!(result, Err(refusal), "{goods:?} at {price}");
@@ -448,7 +452,7 @@ fn strange_requests_change_nothing() {
     assert_eq!(result, Err(Refusal::NotTradable));
     let result = exchange.place_request(&mut anna, WOOD, 999, 1000, NOW, ledger);
     assert_eq!(result, Err(Refusal::NoGold));
-    let result = exchange.place_request(&mut anna, ItemId::Bow, 2, 1, NOW, ledger);
+    let result = exchange.place_request(&mut anna, ItemId::RunicRecurve, 2, 1, NOW, ledger);
     assert_eq!(result, Err(Refusal::WrongNumbers));
     let result = exchange.buy(&mut anna, WOOD, 1, 5000, ledger);
     assert_eq!(result, Err(Refusal::NoGold));
@@ -495,7 +499,11 @@ fn whatever_people_do_nothing_is_created_or_lost() {
     let mut people: Vec<_> = (1..=6)
         .map(|id| {
             let mut items = vec![wood(99), wood(40), Item::stack(ItemId::Iron, 60)];
-            for kind in [ItemId::Bow, ItemId::Bow, ItemId::Sword] {
+            for kind in [
+                ItemId::RunicRecurve,
+                ItemId::RunicRecurve,
+                ItemId::RunicSabre,
+            ] {
                 serial += 1;
                 let mut item = Item::new(kind);
                 item.serial = Some(serial);
@@ -512,7 +520,7 @@ fn whatever_people_do_nothing_is_created_or_lost() {
         let who = dice.roll(6) as usize;
         let person = &mut people[who];
         person.market = MarketId::ALL[dice.roll(2) as usize];
-        let kinds = [WOOD, ItemId::Iron, ItemId::Bow, ItemId::Sword];
+        let kinds = [WOOD, ItemId::Iron, ItemId::RunicRecurve, ItemId::RunicSabre];
         let kind = kinds[dice.roll(4) as usize];
         let count = if kind.def().stacks() {
             1 + dice.roll(50) as u16
