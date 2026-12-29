@@ -192,6 +192,7 @@ tbody { outline: var(--one) solid var(--night); }
 .download { scroll-margin-top: 24px; max-width: 1000px; margin-inline: auto; }
 .download > * + *, .download .pair h3 + p { margin-top: 18px; }
 .buttons { display: flex; flex-wrap: wrap; gap: 24px; padding: 12px 6px; }
+.soon { width: fit-content; padding: 6px 16px 9px; font: 30px/1 "Jersey 10", system-ui, sans-serif; color: var(--gold); background: var(--night); }
 .download .pair { padding: 14px 0; gap: 24px 48px; }
 .keys { display: grid; gap: 10px 48px; }
 .keys dt { flex: none; min-width: 112px; }
