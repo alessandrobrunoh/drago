@@ -131,7 +131,7 @@ fn menu(film: &mut Film) {
 
 fn meadow(film: &mut Film) {
     film.go_to_camp(ActorKind::Goblin, 9.5);
-    film.equip(ItemId::Sword);
+    film.equip(ItemId::RunicSabre);
     film.fade_in();
     film.approach(4.5, 3.0);
     // The preview stays on the screen for a moment, to be seen.
@@ -153,7 +153,8 @@ fn meadow(film: &mut Film) {
 
 fn forest(film: &mut Film) {
     film.go_to_camp(ActorKind::Archer, 9.5);
-    film.equip(ItemId::Bow);
+    film.equip(ItemId::RunicRecurve);
+    film.choose(Slot::Weapon, SpellId::RunicFan);
     film.fade_in();
     film.approach(6.5, 2.0);
     film.aim_at_enemy(SpellKey::W, 0.6);
@@ -167,8 +168,8 @@ fn forest(film: &mut Film) {
 
 fn rocks(film: &mut Film) {
     film.go_to_camp(ActorKind::Shaman, 8.5);
-    film.equip(ItemId::HolyStaff);
-    film.choose(Slot::Weapon, SpellId::Light);
+    film.equip(ItemId::RunicCrook);
+    film.choose(Slot::Weapon, SpellId::RunicCircle);
     film.choose(Slot::Helmet, SpellId::Purify);
     // Some health to give back, for the healing to be seen.
     film.set_health::<Player>(0.3);
@@ -194,7 +195,7 @@ fn rocks(film: &mut Film) {
 fn dragon(film: &mut Film) {
     let arena = film.map().arena;
     film.place_player(arena.center - Vec2::new(arena.radius + 2.5, 0.0));
-    film.equip(ItemId::Sword);
+    film.equip(ItemId::RunicSabre);
     film.fade_in();
     film.walk(arena.center - Vec2::new(8.0, 0.0), 3.5);
     // It breathes fire as soon as it sees the player, who steps aside.
@@ -213,7 +214,7 @@ fn dragon(film: &mut Film) {
 fn rage(film: &mut Film) {
     let center = film.map().arena.center;
     film.place_player(center + Vec2::new(-6.5, 4.0));
-    film.equip(ItemId::Sword);
+    film.equip(ItemId::RunicSabre);
     // The end of a fight that lasts two minutes or more.
     film.set_health::<Dragon>(0.08);
     film.fade_in();
@@ -262,7 +263,7 @@ fn rage(film: &mut Film) {
 
 fn finale(film: &mut Film) {
     let center = film.map().arena.center;
-    film.equip(ItemId::DragonSpear);
+    film.equip(ItemId::RunicRod);
     film.place_player(center + Vec2::new(-5.5, 2.5));
     // The minute of waiting is not in the video: only its last seconds.
     if film.dragon_phase() == DragonPhase::Alive {
@@ -277,7 +278,7 @@ fn finale(film: &mut Film) {
     film.fade_in();
     film.wait_until(4.0, |film| film.dragon_phase() == DragonPhase::Alive);
     film.wait(0.5);
-    // The same spell, cast by both.
+    // The largest spell of the rod.
     film.aim_at_enemy(SpellKey::E, 0.7);
     film.wait(3.4);
     film.fade_out();

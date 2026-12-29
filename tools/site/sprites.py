@@ -27,7 +27,7 @@ OUT = Path("site/public/assets")
 SRC = Path("site/src")
 
 TILE = (48, 24)
-VIEW = 75
+VIEW = 63
 MEADOW, FOREST, ROCKS, ASH, ARENA, CITY = 0, 1, 2, 3, 8, 10
 
 SHEETS = {

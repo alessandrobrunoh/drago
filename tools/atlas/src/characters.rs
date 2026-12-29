@@ -25,9 +25,11 @@ pub struct Pose {
 }
 
 /// Frames of a character in each direction.
-pub const VIEW: usize = 75;
+pub const VIEW: usize = 63;
 /// The movements that everybody has. After them come those of the arsenal.
 const SHARED: usize = 49;
+/// Where the last of them, something held high, starts in the strip.
+const HELD: usize = 56;
 
 pub(crate) fn add((x, y): Point, (u, v): Point) -> Point {
     (x + u, y + v)
@@ -36,7 +38,11 @@ pub(crate) fn add((x, y): Point, (u, v): Point) -> Point {
 impl Pose {
     pub(crate) fn new(index: usize) -> Self {
         let d = index / VIEW;
-        let f = index % VIEW;
+        // The last movement keeps its own number: the scarf sways with it.
+        let f = match index % VIEW {
+            f @ ..HELD => f,
+            f => f - HELD + 68,
+        };
         let (sin, cos) = [(0, 10), (8, 6), (10, 0), (8, -6), (0, -10)][d];
         let project = |side: i32, forward: i32, height: i32| {
             (
@@ -178,34 +184,6 @@ impl Pose {
                     [0, 0, -1, -1, 2, 2, 0][i],
                 )
             }
-            // One hand, then the other.
-            56..=61 => {
-                let i = f - 56;
-                grip = (-5, [0, -4, 15, 3, -2, 2][i], 12);
-                free = (5, [2, 6, -3, -4, 15, 4][i], 12);
-                blade = aim;
-                wind = [0, -1, 4, 1, 5, 2][i];
-                (
-                    [-1, -2, -1, -2, -1, 0][i],
-                    [0, -2, 5, 1, 6, 2][i],
-                    [0, 0, 1, 0, 1, 0][i],
-                )
-            }
-            // Stock against the shoulder, thrown back by the shot.
-            62..=67 => {
-                let i = f - 62;
-                let forward = [5, 8, 9, 4, 6, 7][i];
-                let height = [12, 14, 15, 17, 16, 14][i];
-                grip = (-3, forward, height);
-                free = (2, forward + 4, height);
-                blade = aim + [10, 4, 0, -12, -6, 0][i];
-                wind = [0, 0, 0, -5, -3, -1][i];
-                (
-                    [0, -1, -1, 0, 0, 0][i],
-                    [0, 1, 2, -5, -3, 0][i],
-                    [0, 1, 1, -1, 0, 0][i],
-                )
-            }
             // Something held high and shaken.
             68..=74 => {
                 let i = f - 68;
@@ -230,7 +208,7 @@ impl Pose {
                 (0, 0, 0)
             }
         };
-        if (14..=26).contains(&f) || (49..=61).contains(&f) {
+        if (14..=26).contains(&f) || (49..=55).contains(&f) {
             feet = if d == 1 {
                 [project(-4, -4, 1), project(4, 4, 1)]
             } else {
@@ -436,25 +414,19 @@ pub const BODIES: [&str; 17] = [
     "Keeper",
     "Snuffer",
 ];
-/// Names in the game of what [`equip`] draws. The others are in [`arsenal`].
-const WEAPONS: [&str; 6] = [
-    "Sword",
-    "Bow",
-    "HolyStaff",
-    "DragonSpear",
-    "FireStaff",
-    "Mace",
-];
+
 /// Names in the game of what [`weapon`] draws for each tier.
 pub fn weapons() -> Vec<&'static str> {
-    let others = arsenal::weapons().map(|weapon| weapon.icon.0);
-    WEAPONS.into_iter().chain(others).collect()
+    arsenal::weapons().map(|weapon| weapon.icon.0).collect()
 }
+
 /// What [`weapon`] draws after all the tiers of [`weapons`]. In the hand the
 /// three tiers of a tool look the same: only the icon tells them apart.
 pub const TOOLS: [&str; 3] = ["Axe", "Mallet", "Pickaxe"];
+
 /// What [`weapon`] draws at the end: weapons without tiers.
 pub const GIVEN: [&str; 1] = ["WoodenSword"];
+
 /// Names in the game of who [`crafter`] draws.
 pub const CRAFTERS: [&str; 10] = [
     "Crafter",
@@ -500,15 +472,13 @@ pub fn body(c: &mut Canvas, who: usize, index: usize) {
 }
 pub fn weapon(c: &mut Canvas, row: usize, index: usize) {
     let p = Pose::new(index);
-    let count = WEAPONS.len() + arsenal::weapons().count();
+    let count = arsenal::weapons().count();
     let (kind, tier) = (row % count, row / count);
     // The tools, then what has no tiers.
     if let Some(other) = row.checked_sub(count * FITTINGS.len()) {
-        equip(c, &p, WEAPONS.len() + other, 1);
-    } else if let Some(other) = kind.checked_sub(WEAPONS.len()) {
-        arsenal::draw(c, &p, other, FITTINGS[tier]);
+        equip(c, &p, other);
     } else {
-        equip(c, &p, kind, tier);
+        arsenal::draw(c, &p, kind, FITTINGS[tier]);
     }
     c.outline(INK);
     hide(c, &p);
@@ -2132,16 +2102,15 @@ fn bow(c: &mut Canvas, p: &Pose, angle: i32, [wood, grip, metal]: [Ramp; 3]) {
     }
 }
 
-fn equip(c: &mut Canvas, p: &Pose, kind: usize, tier: usize) {
-    let metal = FITTINGS[tier];
+/// The tools of the three materials, then the wooden sword.
+fn equip(c: &mut Canvas, p: &Pose, kind: usize) {
+    let metal = FITTINGS[1];
     let (x, y) = p.hands[0];
     let shooting = (27..33).contains(&p.f);
-    let angle = match kind {
-        1 => bow_angle(p),
-        _ if shooting => [14, 17, 6, -34, -58][p.d],
-        3 if p.f == 21 => [48, -4, -27, -50, -65][p.d],
-        2 | 4 if p.f < 14 || (33..40).contains(&p.f) => [-105, -112, -74, -74, -81][p.d] + p.wind,
-        _ => p.blade,
+    let angle = if shooting {
+        [14, 17, 6, -34, -58][p.d]
+    } else {
+        p.blade
     };
     let (s, k) = (angle as f32).to_radians().sin_cos();
     let point = |u: i32, v: i32| {
@@ -2150,22 +2119,11 @@ fn equip(c: &mut Canvas, p: &Pose, kind: usize, tier: usize) {
             y + (u as f32 * s + v as f32 * k).round() as i32,
         )
     };
-    if p.f == 17 && kind != 1 {
-        smear(
-            c,
-            p,
-            (x, y),
-            angle,
-            [22, 0, 20, 30, 22, 18, 20, 19, 20, 21][kind],
-            if matches!(kind, 3 | 4) { FIRE } else { STEEL },
-        );
+    if p.f == 17 {
+        smear(c, p, (x, y), angle, [20, 19, 20, 21][kind], STEEL);
     }
-    if p.f == 24 && matches!(kind, 0 | 3 | 9) {
-        let reach = if kind == 3 { 35 } else { 26 };
-        c.poly(
-            &[point(1, -2), point(reach, 0), point(1, 2)],
-            if kind == 3 { FIRE[2] } else { STEEL[2] },
-        );
+    if p.f == 24 && kind == 3 {
+        c.poly(&[point(1, -2), point(26, 0), point(1, 2)], STEEL[2]);
     }
     let mut panel = |points: &[Point], color| {
         c.poly(
@@ -2174,102 +2132,14 @@ fn equip(c: &mut Canvas, p: &Pose, kind: usize, tier: usize) {
         )
     };
     match kind {
-        0 => {
-            panel(&[(-4, -1), (5, -1), (5, 1), (-4, 1)], LEATHER[1]);
-            panel(&[(4, -2), (17, -2), (21, 0), (17, 2), (4, 2)], STEEL[0]);
-            panel(&[(5, -2), (17, -2), (21, 0), (6, 0)], STEEL[2]);
-            panel(&[(5, 0), (18, 0), (16, 1), (5, 1)], STEEL[1]);
-            panel(
-                &[
-                    (5, -5),
-                    (4, -4),
-                    (2, 0),
-                    (4, 4),
-                    (5, 5),
-                    (5, 3),
-                    (4, 0),
-                    (5, -3),
-                ],
-                metal[0],
-            );
-            panel(&[(5, -5), (3, 0), (5, 5), (4, 0)], metal[1]);
-            c.oval(point(4, 0), 1, 1, metal[2]);
-            c.oval(point(-4, 0), 1, 1, metal[1]);
-        }
-        1 => bow(c, p, angle, [LEATHER, TEAL, metal]),
-        2..=4 => {
-            let pole = kind == 3;
-            let end = if pole { 21 } else { 13 };
-            panel(
-                &[(-9, -1), (end, -1), (end, 1), (-9, 1)],
-                if pole { NIGHT[1] } else { LEATHER[0] },
-            );
-            panel(
-                &[(-8, -1), (end, -1), (end, 0), (-8, 0)],
-                if pole { SCALE[1] } else { metal[1] },
-            );
-            if pole {
-                panel(&[(18, -2), (24, -3), (31, 0), (24, 3), (18, 2)], SCALE[0]);
-                panel(&[(21, 0), (24, -3), (31, 0), (25, 1)], FIRE[1]);
-                panel(&[(20, 0), (24, -1), (31, 0), (24, 1)], FIRE[2]);
-                for side in [-1, 1] {
-                    panel(
-                        &[(20, 0), (19, side * 4), (15, side * 6), (17, side * 3)],
-                        FIRE[1],
-                    );
-                }
-                c.oval(point(18, 0), 2, 2, metal[1]);
-                c.oval(point(18, 0), 1, 1, RED[1]);
-            } else if kind == 4 {
-                panel(&[(11, 0), (16, -5), (15, 0), (16, 5)], metal[2]);
-                panel(
-                    &[(13, 0), (18, -4), (17, -2), (23, 0), (18, 1), (19, 4)],
-                    FIRE[0],
-                );
-                panel(&[(14, 0), (17, -2), (21, 0), (17, 2)], FIRE[1]);
-                panel(&[(14, 0), (16, -1), (19, 0), (16, 1)], FIRE[2]);
-            } else {
-                for side in [-1, 1] {
-                    panel(
-                        &[
-                            (11, 0),
-                            (13, side * 4),
-                            (18, side * 6),
-                            (16, side * 3),
-                            (15, 0),
-                        ],
-                        metal[0],
-                    );
-                    panel(
-                        &[(12, 0), (14, side * 4), (18, side * 6), (16, side * 3)],
-                        metal[1],
-                    );
-                    panel(&[(14, side * 3), (18, side * 6), (17, side * 4)], metal[2]);
-                }
-                panel(&[(12, 0), (17, -3), (21, 0), (17, 3)], metal[1]);
-                panel(&[(14, 0), (17, -2), (20, 0), (17, 2)], HOLY[2]);
-                c.oval(point(9, 0), 1, 1, TEAL[2]);
-            }
-            c.oval(point(-9, 0), 1, 1, metal[1]);
-            c.oval(point(3, 0), 1, 1, metal[2]);
-        }
-        5 => {
-            panel(&[(-5, -1), (11, -1), (11, 1), (-5, 1)], LEATHER[1]);
-            panel(&[(9, -3), (16, -5), (19, 0), (16, 5), (9, 3)], STEEL[0]);
-            panel(&[(9, -3), (15, -5), (18, -2), (10, -1)], STEEL[2]);
-            panel(&[(10, 0), (18, -1), (17, 2), (10, 2)], STEEL[1]);
-            panel(&[(9, -3), (11, -3), (11, 3), (9, 3)], metal[1]);
-            c.oval(point(18, 0), 1, 1, metal[2]);
-            c.oval(point(-5, 0), 1, 1, metal[1]);
-        }
-        6..=8 => {
+        0..=2 => {
             // The side of the edge goes first in a swing.
             let side = if p.d == 0 { -1 } else { 1 };
-            let end = if kind == 7 { 12 } else { 18 };
+            let end = if kind == 1 { 12 } else { 18 };
             panel(&[(-6, -1), (end, -1), (end, 1), (-6, 1)], BARK[1]);
             panel(&[(-6, -1), (end, -1)], BARK[2]);
             match kind {
-                6 => {
+                0 => {
                     panel(
                         &[
                             (11, -2 * side),
@@ -2301,7 +2171,7 @@ fn equip(c: &mut Canvas, p: &Pose, kind: usize, tier: usize) {
                         metal[2],
                     );
                 }
-                7 => {
+                1 => {
                     panel(&[(9, -7), (18, -7), (18, 7), (9, 7)], metal[0]);
                     panel(&[(11, -7), (18, -7), (18, 6), (11, 6)], metal[1]);
                     panel(&[(16, -7), (18, -7), (18, 6), (16, 6)], metal[2]);
@@ -2333,7 +2203,7 @@ fn equip(c: &mut Canvas, p: &Pose, kind: usize, tier: usize) {
             c.oval(point(-6, 0), 1, 1, LEATHER[1]);
         }
         // The wooden sword: two boards tied together, with a round tip.
-        9 => {
+        3 => {
             panel(&[(-4, -1), (5, -1), (5, 1), (-4, 1)], DARK_BARK[1]);
             panel(&[(4, -2), (18, -2), (19, 0), (18, 2), (4, 2)], BARK[0]);
             panel(&[(5, -2), (18, -2), (19, 0), (6, 0)], BARK[2]);

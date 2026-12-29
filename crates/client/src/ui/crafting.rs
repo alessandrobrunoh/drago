@@ -48,7 +48,7 @@ pub struct CraftingWindow {
 impl Default for CraftingWindow {
     fn default() -> Self {
         Self {
-            chosen: ItemId::Sword,
+            chosen: ItemId::RunicSabre,
         }
     }
 }

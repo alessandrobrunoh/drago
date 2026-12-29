@@ -6,7 +6,6 @@ pub mod holy_explosive;
 pub mod holy_fury;
 pub mod plain_explosive;
 pub mod plain_fury;
-pub mod slowed_15;
 pub mod stone_explosive;
 pub mod stone_fury;
 pub mod torch;
