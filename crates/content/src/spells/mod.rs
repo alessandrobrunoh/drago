@@ -18,6 +18,7 @@ pub mod holy_staff;
 pub mod lighthouse;
 pub mod mace;
 pub mod masquerade;
+pub mod potions;
 pub mod root_staff;
 pub mod runic;
 pub(crate) mod runic_support;

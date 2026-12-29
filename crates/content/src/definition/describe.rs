@@ -422,6 +422,8 @@ impl StatusDef {
             ("movimento", self.speed),
             ("velocità di attacco", self.attack_speed),
             ("Fama guadagnata", self.fame),
+            ("vita massima", self.max_health),
+            ("rigenerazione del mana", self.mana_regen),
             ("danni recuperati come vita", self.lifesteal),
             ("danni restituiti", self.reflect),
         ] {

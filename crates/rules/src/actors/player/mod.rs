@@ -35,6 +35,7 @@ use crate::{
         crowd::{Assailants, Focused},
         recap::DamageLedger,
         spells::{SpellId, StatusId},
+        stats::Stat,
     },
     config::MAP_SIZE,
     dungeons::DungeonId,
@@ -281,12 +282,13 @@ impl NewPlayer {
         let mut actor = Actor::new(ActorKind::Player, self.position)
             .wearing(stats, Arms(self.inventory.attack(false)));
         actor.cooldowns = Cooldowns::of_keys();
-        if let Some(health) = self.health {
-            actor.health.current = health.clamp(1.0, stats.health);
-        }
         for (status, seconds) in self.lasting {
             actor.statuses.restore(status, seconds);
         }
+        // A food can raise the most that the saved health can be.
+        let max = stats.health * actor.statuses.multiplier(Stat::Health);
+        actor.health.set_max(max);
+        actor.health.current = self.health.map_or(max, |health| health.clamp(1.0, max));
         (
             actor,
             self.player,

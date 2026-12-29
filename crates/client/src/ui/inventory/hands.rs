@@ -201,6 +201,10 @@ impl Hands<'_, '_> {
             Err(MoveRefusal::TooHeavy) => {
                 self.notices.write(Notice(TOO_HEAVY));
             }
+            Err(MoveRefusal::TooMany) => {
+                self.notices
+                    .write(Notice("Lì ne stanno al massimo 10: non si può scambiare"));
+            }
             Err(MoveRefusal::Impossible) => {}
         }
     }

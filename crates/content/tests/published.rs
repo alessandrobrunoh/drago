@@ -143,12 +143,25 @@ const MATERIALS: [&str; 14] = [
 
 /// What is used, in the saved games, with the status that it leaves. The time
 /// left of the status is saved too.
-const CONSUMABLES: [(&str, &str); 1] = [("fame_elixir", "renowned")];
+/// The potions and foods that only give a status, and the status.
+const CONSUMABLES: [(&str, &str); 4] = [
+    ("fame_elixir", "renowned"),
+    ("mushroom_soup", "soup_fed"),
+    ("hunter_stew", "stew_fed"),
+    ("frost_bread", "bread_fed"),
+];
+
+/// The potions that cast a spell, and the spell.
+const POTIONS: [(&str, &str); 3] = [
+    ("healing_potion", "healing_draught"),
+    ("stone_potion", "stone_draught"),
+    ("fire_vial", "fire_flask"),
+];
 
 /// Spells that a player can choose: their keys are saved with the items. One
 /// that is gone is replaced by the first of its group, so its key must not come
 /// back with another meaning.
-const CHOSEN: [&str; 209] = [
+const CHOSEN: [&str; 212] = [
     // Runic weapons.
     "runic_arrow",
     "runic_backflip",
@@ -368,6 +381,10 @@ const CHOSEN: [&str; 209] = [
     "counter_beat",
     "shield_wall",
     "wind_wall",
+    // One for each potion that casts.
+    "healing_draught",
+    "stone_draught",
+    "fire_flask",
 ];
 
 #[test]
@@ -402,7 +419,13 @@ fn published_items_never_change() {
         let item = ItemId::from_key(key).unwrap_or_else(|| panic!("{key} is gone"));
         let given = item.def().gives.expect("a status");
         assert_eq!(given.key(), status, "{key}");
-        assert!(given.def().persist_death, "{status}");
+        assert!(given.def().is_saved(), "{status}");
+    }
+    for (key, spell) in POTIONS {
+        let item = ItemId::from_key(key).unwrap_or_else(|| panic!("{key} is gone"));
+        assert_eq!(item.def().slot, Some(Slot::Potion), "{key}");
+        let spells: Vec<_> = item.def().all_spells().map(SpellId::key).collect();
+        assert_eq!(spells, [spell], "{key}");
     }
     assert_eq!(
         ItemId::ALL.len(),
@@ -411,6 +434,7 @@ fn published_items_never_change() {
             + ANIMALS.len()
             + MATERIALS.len()
             + CONSUMABLES.len()
+            + POTIONS.len()
             + 1,
         "add the new items to the list of what is published"
     );
@@ -486,7 +510,7 @@ fn weapons_and_armor_leave_enough_to_choose() {
 fn a_higher_tier_is_the_same_item_but_better() {
     for item in ItemId::ALL {
         // Animals have no tiers, and each tier of a material is on its own.
-        if matches!(item.def().slot, None | Some(Slot::Mount)) {
+        if item.def().is_consumable() || matches!(item.def().slot, None | Some(Slot::Mount)) {
             continue;
         }
         let Some(first) = item.def().like else {
@@ -542,6 +566,7 @@ fn every_tier_of_weapons_clothes_and_tools_has_a_recipe() {
     for item in ItemId::ALL {
         // Runic weapons are only given away, to try them.
         let is_crafted = !item.def().bound
+            && !item.def().is_consumable()
             && !matches!(item.def().slot, None | Some(Slot::Mount))
             && !item.is_runic();
         assert_eq!(item.is_craftable(), is_crafted, "{}", item.key());
@@ -647,7 +672,9 @@ fn a_spell_is_in_one_group_only() {
 fn slots_never_change() {
     assert_eq!(
         Slot::ALL.map(Slot::key),
-        ["weapon", "helmet", "armor", "shoes", "mount", "tool"]
+        [
+            "weapon", "helmet", "armor", "shoes", "mount", "tool", "potion", "food"
+        ]
     );
 }
 

@@ -34,7 +34,9 @@ impl Fighter {
     fn snapshot(player: &Player, inventory: &Inventory) -> Self {
         let equipment = Slot::ALL.into_iter().filter_map(|slot| inventory.equipped(slot)).map(|item| {
             let spells = item.spells().map(|spell| spell.def().name).collect::<Vec<_>>().join(", ");
-            format!("{}: {spells}", item.def().full_name())
+            let name = item.def().full_name();
+            // The foods have no spells.
+            if spells.is_empty() { name } else { format!("{name}: {spells}") }
         }).collect();
         Self { id: player.id, name: player.name.clone(), equipment }
     }

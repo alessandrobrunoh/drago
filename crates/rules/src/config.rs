@@ -135,6 +135,8 @@ pub const BASE_RADIUS: f32 = 7.0;
 pub const BAG_SLOTS: usize = 24;
 /// Pieces of a material in one slot, at most.
 pub const STACK: u8 = 99;
+/// Potions or portions of food in their place of the equipment, at most.
+pub const WORN_STACK: u8 = 10;
 /// Slots in the vault of the city, the same for everybody. The database knows
 /// this number too.
 pub const VAULT_SLOTS: usize = 48;

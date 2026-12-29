@@ -28,6 +28,7 @@ use crate::{
     gathering::Gathering,
     gold::{Gold, GoldReason, Ledger},
     items::{
+        catalog::Slot,
         chest::{AtChest, Chest, DungeonChest},
         crafting::{AtCrafter, craft_drawn},
         inventory::{Inventory, MoveRefusal, Signature, TOO_HEAVY},
@@ -294,6 +295,13 @@ pub(crate) fn handle_commands(
             _ if is_dead => {}
             // The piece and the status change in the same step, and are saved
             // together.
+            PlayerCommand::Consume { item, .. }
+                if is_fighting && item.def().slot == Some(Slot::Food) =>
+            {
+                commands.queue(move |world: &mut World| {
+                    tell(world, entity, "Non puoi mangiare in combattimento");
+                });
+            }
             PlayerCommand::Consume { place, item } => {
                 if let Some(status) = inventory.bypass_change_detection().use_one(place, item) {
                     inventory.set_changed();

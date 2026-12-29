@@ -23,7 +23,10 @@ use crate::{
         shove::{self, Shove},
         spells::SpellId,
     },
-    items::inventory::Inventory,
+    items::{
+        catalog::Slot,
+        inventory::{Inventory, source_of},
+    },
     mounts::Riding,
     state::AppState,
     world::grid::Map,
@@ -240,6 +243,11 @@ pub(in crate::combat) fn start_casts(
     }
 }
 
+/// Whether a potion casts it.
+fn is_potion(spell: SpellId) -> bool {
+    source_of(spell).is_some_and(|(slot, _)| slot == Slot::Potion)
+}
+
 /// Only a spell that actually leaves the caster costs mana.
 fn release(
     set: &mut ParamSet<(Field, Query<&mut Mana>)>,
@@ -269,6 +277,14 @@ fn release(
     // Before the commands borrow the field.
     let facing = field.facing(caster).unwrap_or(aim.direction);
     let mut commands = field.commands();
+    // The spell leaves: the piece of the potion is gone.
+    if is_potion(spell) {
+        commands.queue(move |world: &mut World| {
+            if let Some(mut inventory) = world.get_mut::<Inventory>(caster) {
+                inventory.drink();
+            }
+        });
+    }
     match def.delivery {
         Delivery::Area => {
             let active = ActiveSpell {
@@ -424,7 +440,10 @@ pub(in crate::combat) fn progress_casts(
             continue;
         }
         field.commands().entity(caster).remove::<Casting>();
-        if dead {
+        // A potion taken off while it was being thrown casts nothing.
+        let is_gone = is_potion(spell)
+            && inventory.is_some_and(|inventory| !inventory.knows(spell, riding));
+        if dead || is_gone {
             continue;
         }
         cooldowns.start(spell, rune);

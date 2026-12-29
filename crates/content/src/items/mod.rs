@@ -85,7 +85,7 @@ impl ItemId {
         if !crafter.sells.is_empty() {
             return crafter.price(self).is_some();
         }
-        let is_for_trial = self.def().mount.is_some() || self.def().gives.is_some();
+        let is_for_trial = self.def().mount.is_some() || self.def().is_consumable();
         crafter.is_crafter() && (self.is_craftable() || (crafter.is_free && is_for_trial))
     }
 

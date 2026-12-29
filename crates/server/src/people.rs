@@ -115,7 +115,11 @@ impl Character {
             tabs: tabs.clone(),
             gold: *gold,
             fame: *fame,
-            lasting: statuses.lasting().collect(),
+            // A food does not survive a death, even of who leaves before coming back.
+            lasting: statuses
+                .lasting()
+                .filter(|(status, _)| is_alive || status.def().persist_death)
+                .collect(),
         }
     }
 

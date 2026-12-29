@@ -377,6 +377,10 @@ impl Statuses {
                 seconds: duration,
             });
         }
+        // Only one food at a time.
+        if def.meal {
+            self.remove(|other| other.def.meal && other.def.name != def.name);
+        }
         let new = Level::new(&dose, &giver);
         let Some(status) = self.active.iter_mut().find(|it| it.def.name == def.name) else {
             self.active.push(ActiveStatus {
@@ -603,14 +607,14 @@ impl Statuses {
     pub fn lasting(&self) -> impl Iterator<Item = (StatusId, f32)> {
         self.active
             .iter()
-            .filter(|status| status.def.persist_death)
+            .filter(|status| status.def.is_saved())
             .filter_map(|status| Some((id_of(status.def)?, status.remaining)))
     }
 
     /// Puts back something that was saved. Nobody gave it.
     pub fn restore(&mut self, status: StatusId, seconds: f32) {
         let def = status.def();
-        if !def.persist_death || seconds.is_nan() || seconds <= ALMOST {
+        if !def.is_saved() || seconds.is_nan() || seconds <= ALMOST {
             return;
         }
         let remaining = seconds.min(def.duration);

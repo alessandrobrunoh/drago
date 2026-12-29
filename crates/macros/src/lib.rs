@@ -138,13 +138,13 @@ pub fn material(fields: TokenStream, body: TokenStream) -> TokenStream {
     entry(&family, fields, body)
 }
 
-/// Something that is gone once used, and leaves a status: see `ItemDef`.
+/// A potion or a food, gone once used: see `ItemDef`.
 #[proc_macro_attribute]
 pub fn consumable(fields: TokenStream, body: TokenStream) -> TokenStream {
     let family = Family {
         def: "ItemDef",
         base: "CONSUMABLE",
-        required: &["name", "gives", "weight"],
+        required: &["name", "slot", "weight"],
         has_stats: false,
     };
     entry(&family, fields, body)

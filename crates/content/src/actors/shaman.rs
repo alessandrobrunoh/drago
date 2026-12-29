@@ -15,6 +15,6 @@ use drago_macros::enemy;
     spells = [Heal, HolyShield, Curse],
     gold = between(8, 15),
     fame = 250,
-    loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
+    loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0), drop(HealingPotion, 6.0), drop(StonePotion, 3.0)],
 )]
 pub struct Shaman {}

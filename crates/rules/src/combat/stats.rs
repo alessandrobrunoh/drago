@@ -86,7 +86,9 @@ impl Stat {
             Self::MagicDefence => status.magic_defence,
             Self::Speed => status.speed,
             Self::AttackSpeed => status.attack_speed,
-            Self::Health | Self::HealthRegen | Self::Mana | Self::ManaRegen | Self::Threat => 0.0,
+            Self::Health => status.max_health,
+            Self::ManaRegen => status.mana_regen,
+            Self::HealthRegen | Self::Mana | Self::Threat => 0.0,
         }
     }
 

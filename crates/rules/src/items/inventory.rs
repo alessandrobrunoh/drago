@@ -21,11 +21,12 @@ use crate::{
         definition::AttackDef,
         mana::Mana,
         spells::{SpellId, StatusId},
-        stats::{Sheet, Stats},
+        stats::{Sheet, Stat, Stats},
+        status::Statuses,
     },
     config::{
         BAG_SLOTS, BURDEN_PER_KILO, CARRY_ON_FOOT, CHEST_SLOTS, MOST_BURDEN, STACK, TAB_WEIGHT,
-        VAULT_SLOTS,
+        VAULT_SLOTS, WORN_STACK,
     },
     mounts::Riding,
 };
@@ -263,6 +264,8 @@ pub enum MoveRefusal {
     NotAllowed,
     /// The tab would weigh more than it holds.
     TooHeavy,
+    /// A swap would wear more pieces than a place of the equipment holds.
+    TooMany,
 }
 
 impl MoveRefusal {
@@ -271,6 +274,7 @@ impl MoveRefusal {
             Self::Impossible => "Qui non ci può stare",
             Self::NotAllowed => "Il tuo ruolo non lo permette",
             Self::TooHeavy => TOO_HEAVY,
+            Self::TooMany => "Lì ne stanno al massimo 10: non si può scambiare",
         }
     }
 }
@@ -605,16 +609,29 @@ impl Inventory {
         slot?.take_if(|item| item.id == id && !item.def().bound)
     }
 
-    /// Uses up one piece of what is in a place of the bag, if it is still the
-    /// item that the player saw there. Returns the status that it leaves.
+    /// Uses up one piece of what is in a place of the bag or worn, if it is
+    /// still the item that the player saw there. Returns the status that it
+    /// leaves: the potions that cast a spell leave none, see [`Self::drink`].
     pub fn use_one(&mut self, place: Place, id: ItemId) -> Option<StatusId> {
-        let Place::Bag(index) = place else {
-            return None;
+        let slot = match place {
+            Place::Bag(index) => self.bag.get_mut(index)?,
+            Place::Equipped(slot) => &mut self.equipped[slot as usize],
+            Place::Chest(_) | Place::Vault(_) | Place::Tab(_) => return None,
         };
-        let slot = self.bag.get_mut(index)?;
         let status = slot.filter(|item| item.id == id)?.def().gives?;
         split(slot, 1);
         Some(status)
+    }
+
+    /// The spell of the potion that is worn, if it casts one. Not in the saddle.
+    pub fn potion_spell(&self, is_riding: bool) -> Option<SpellId> {
+        let potion = self.equipped_item(Slot::Potion).filter(|_| !is_riding)?;
+        potion.spell(0)
+    }
+
+    /// One piece of the worn potion is gone, once its spell leaves.
+    pub(crate) fn drink(&mut self) {
+        split(&mut self.equipped[Slot::Potion as usize], 1);
     }
 
     /// Empties equipment and bag, for who dies. The vault is not touched, and
@@ -770,6 +787,7 @@ impl Inventory {
         SpellKey::ALL
             .iter()
             .any(|key| self.spell(*key, is_riding) == Some(spell))
+            || self.potion_spell(is_riding) == Some(spell)
     }
 
     pub fn get(&self, place: Place, chest: &Chest) -> Option<Item> {
@@ -834,7 +852,11 @@ impl Inventory {
     /// Puts an item in a free place where it fits. Returns false otherwise.
     pub fn put(&mut self, place: Place, item: Item) -> bool {
         let is_free = self.get(place, &Chest::default()).is_none();
-        if !is_free || place.is_in_chest() || place.is_in_tab() || !fits(Some(item), place) {
+        let is_refused = place.is_in_chest()
+            || place.is_in_tab()
+            || !fits(Some(item), place)
+            || item.count > most_in(place);
+        if !is_free || is_refused {
             return false;
         }
         match place {
@@ -890,7 +912,7 @@ impl Inventory {
         to: Place,
         beside: impl Into<Beside<'a>>,
     ) -> Result<Move, MoveRefusal> {
-        use MoveRefusal::{Impossible, NotAllowed, TooHeavy};
+        use MoveRefusal::{Impossible, NotAllowed, TooHeavy, TooMany};
         let beside = beside.into();
         let is_missing = |place| match place {
             Place::Chest(_) => !matches!(beside, Beside::Chest(_)),
@@ -939,9 +961,11 @@ impl Inventory {
             _ => None,
         };
         let unit = item.def().weight;
+        // A place of the equipment holds less than one of the bag.
+        let most = most_in(to);
 
         let (new_from, new_to, moved, is_cut) = if let Some(pile) = pile {
-            let room = u32::from(item.count.min(STACK.saturating_sub(pile.count)));
+            let room = u32::from(item.count.min(most.saturating_sub(pile.count)));
             let fit = weighed(to).map_or(room, |weight| room.min(pieces_that_fit(weight, unit)));
             if fit == 0 && room > 0 {
                 return Err(TooHeavy);
@@ -958,7 +982,13 @@ impl Inventory {
             };
             (new_from, new_to, moved, fit < room)
         } else {
-            let mut moved = item.count;
+            // On an empty place only what it holds moves. A swap moves it all,
+            // and is refused below when it does not fit.
+            let wanted = match other {
+                Some(_) => item.count,
+                None => item.count.min(most),
+            };
+            let mut moved = wanted;
             if let Some(weight) = weighed(to) {
                 let gone = other.map_or(0.0, |other| other.weight());
                 if other.is_none() {
@@ -991,8 +1021,13 @@ impl Inventory {
             } else {
                 (other, item)
             };
-            (new_from, new_to, moved, left > 0)
+            (new_from, new_to, moved, moved < wanted)
         };
+        let is_too_many =
+            |item: Option<Item>, place| item.is_some_and(|item| item.count > most_in(place));
+        if is_too_many(new_from, from) || is_too_many(Some(new_to), to) {
+            return Err(TooMany);
+        }
 
         let what_moved = (moved > 0).then_some((item.id, u32::from(moved)));
         let swapped = other
@@ -1085,6 +1120,14 @@ fn find_room(slots: &[Option<Item>], item: Item) -> Option<usize> {
     pile.or_else(|| slots.iter().position(Option::is_none))
 }
 
+/// Pieces that one place holds, at most.
+fn most_in(place: Place) -> u8 {
+    match place {
+        Place::Equipped(_) => WORN_STACK,
+        Place::Bag(_) | Place::Chest(_) | Place::Vault(_) | Place::Tab(_) => STACK,
+    }
+}
+
 fn fits(item: Option<Item>, place: Place) -> bool {
     let is_real = match place {
         Place::Bag(index) => index < BAG_SLOTS,
@@ -1127,6 +1170,7 @@ pub(super) fn show_worn(mut players: Query<(&Inventory, &mut Worn), Changed<Inve
 
 type Dressed = (
     &'static Inventory,
+    &'static Statuses,
     &'static mut Sheet,
     &'static mut Health,
     &'static mut Mana,
@@ -1135,15 +1179,18 @@ type Dressed = (
     Has<Riding>,
 );
 
-/// Values and weapon in hand follow the equipment and the saddle. Only what is
-/// different is written, because it is sent to the clients.
+/// Values and weapon in hand follow the equipment and the saddle, and the
+/// health a food too. Only what is different is written, because it is sent to
+/// the clients.
 pub(crate) fn apply_equipment(mut players: Query<Dressed>) {
-    for (inventory, mut sheet, mut health, mut mana, mut arms, mut held, is_riding) in &mut players
+    for (inventory, statuses, mut sheet, mut health, mut mana, mut arms, mut held, is_riding) in
+        &mut players
     {
         let stats = inventory.stats(is_riding);
         sheet.set_if_neq(Sheet(stats));
-        if health.max != stats.health {
-            health.set_max(stats.health);
+        let max = stats.health * statuses.multiplier(Stat::Health);
+        if health.max != max {
+            health.set_max(max);
         }
         if mana.max != stats.mana {
             mana.set_max(stats.mana);

@@ -17,6 +17,6 @@ use drago_macros::enemy;
     spells = [Bile],
     gold = between(5, 10),
     fame = 150,
-    loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
+    loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0), drop(HealingPotion, 4.0), drop(FireVial, 2.0)],
 )]
 pub struct Bloat {}

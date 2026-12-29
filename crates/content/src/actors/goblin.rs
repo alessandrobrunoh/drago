@@ -14,6 +14,6 @@ use drago_macros::enemy;
     spells = [StunningBlow, HeavyBlow, Slash],
     gold = between(4, 8),
     fame = 100,
-    loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
+    loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0), drop(MushroomSoup, 3.0), drop(HunterStew, 3.0), drop(FrostBread, 3.0)],
 )]
 pub struct Goblin {}
