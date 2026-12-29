@@ -3,6 +3,7 @@ use drago_macros::item;
 #[item(
     key = "cloth_hood",
     name = "Cappuccio di stoffa",
+    weight = 1.0,
     tier = 1,
     slot = Helmet,
     health = 40.0,

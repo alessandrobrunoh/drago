@@ -58,7 +58,6 @@ pub(super) fn run(world: &mut World, player: Entity, line: &str) {
         return;
     }
     match command {
-        CommandId::Guild => crate::siege::guild_command(world, player, rest),
         CommandId::Help => help(world, player),
         CommandId::Invite => invite(world, player, rest),
         CommandId::Leave => leave_party(world, player),

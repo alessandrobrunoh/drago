@@ -24,7 +24,7 @@ use drago_rules::{
         sack::SackContent,
     },
     siege::{
-        BLOW_EVERY, Banner, CLAIM_TIME, Claiming, Guild, GuildId, GuildRank, Guilds, Phase, Plot,
+        BLOW_EVERY, Banner, CLAIM_TIME, Claiming, Side as SiegeSide, SideId, SideRank, Sides, Phase, Plot,
         Striking, StructureRef, Territory, TerritoryChanges,
     },
     social::SocialCommand,
@@ -35,8 +35,8 @@ use drago_rules::{
     },
 };
 
-const DEFENDERS: GuildId = GuildId::Wolves;
-const ATTACKERS: GuildId = GuildId::Ravens;
+const DEFENDERS: SideId = SideId::Wolves;
+const ATTACKERS: SideId = SideId::Ravens;
 const TOOL: Place = Place::Equipped(Slot::Tool);
 /// Slot of the gate on the west side.
 const WEST_GATE: u8 = 7;
@@ -63,15 +63,15 @@ impl Siege {
             defender,
             attacker,
         };
-        siege.join(defender, DEFENDERS, GuildRank::Leader);
-        siege.join(attacker, ATTACKERS, GuildRank::Leader);
+        siege.join(defender, DEFENDERS, SideRank::Leader);
+        siege.join(attacker, ATTACKERS, SideRank::Leader);
         siege
     }
 
-    fn join(&mut self, player: Entity, id: GuildId, rank: GuildRank) {
+    fn join(&mut self, player: Entity, id: SideId, rank: SideRank) {
         let number = self.game.get::<Player>(player).id;
-        let mut guilds = self.game.resource_mut::<Guilds>();
-        guilds.0.insert(number, Guild { id, rank });
+        let mut sides = self.game.resource_mut::<Sides>();
+        sides.0.insert(number, SiegeSide { id, rank });
         self.game.steps(1);
     }
 
@@ -334,7 +334,7 @@ fn building_is_refused() {
     let recruit = siege
         .game
         .guest(2, siege.plot.center + Vec2::new(-10.0, -4.0));
-    siege.join(recruit, DEFENDERS, GuildRank::Recruit);
+    siege.join(recruit, DEFENDERS, SideRank::Recruit);
     for player in [defender, attacker, recruit] {
         siege.give(player, ItemId::Limestone, 20);
     }
@@ -549,7 +549,7 @@ fn banners_give_up_to_three_levels() {
         let guest = siege
             .game
             .guest(10 + number, spot + Vec2::Y * number as f32 * 0.1);
-        siege.join(guest, ATTACKERS, GuildRank::Recruit);
+        siege.join(guest, ATTACKERS, SideRank::Recruit);
         siege.give(guest, ItemId::FieldBanner, 1);
         carriers.push(guest);
     }
@@ -618,7 +618,7 @@ fn attack_speed_changes_the_time_between_blows_only() {
             let guest = siege
                 .game
                 .guest(10 + number, spot - Vec2::X * number as f32);
-            siege.join(guest, ATTACKERS, GuildRank::Recruit);
+            siege.join(guest, ATTACKERS, SideRank::Recruit);
             carriers.push(guest);
         }
         for &carrier in &carriers[..usize::from(banners)] {
@@ -652,7 +652,7 @@ fn a_borrowed_aura_does_not_claim() {
     let mut siege = Siege::broken();
     let attacker = siege.attacker;
     let second = siege.game.guest(2, siege.plot.center + Vec2::X * 1.5);
-    siege.join(second, ATTACKERS, GuildRank::Leader);
+    siege.join(second, ATTACKERS, SideRank::Leader);
     siege.give(second, ItemId::FieldBanner, 1);
     assert!(levels(&siege.game, second) > 0);
     siege.send(second, PlayerCommand::Claim);
@@ -660,7 +660,7 @@ fn a_borrowed_aura_does_not_claim() {
     // Nor does a recruit with a banner of their own, or a claim from far away
     // before arriving.
     let recruit = siege.game.guest(3, siege.plot.center + Vec2::Y * 1.5);
-    siege.join(recruit, ATTACKERS, GuildRank::Recruit);
+    siege.join(recruit, ATTACKERS, SideRank::Recruit);
     siege.give(recruit, ItemId::FieldBanner, 1);
     siege.send(recruit, PlayerCommand::RaiseBanner);
     siege.send(recruit, PlayerCommand::Claim);
@@ -735,7 +735,7 @@ fn a_claim_consumes_one_banner_of_one_player() {
     let attacker = siege.attacker;
     siege.raise_damaged();
     let second = siege.game.guest(2, siege.plot.center + Vec2::X * 1.5);
-    siege.join(second, ATTACKERS, GuildRank::Leader);
+    siege.join(second, ATTACKERS, SideRank::Leader);
     siege.give(second, ItemId::FieldBanner, 2);
     siege.send(second, PlayerCommand::RaiseBanner);
     let pieces = siege.territory().pieces;
@@ -767,12 +767,12 @@ impl Siege {
 fn who_leaves_and_comes_back_keeps_the_guild() {
     let mut siege = Siege::new();
     let attacker = siege.attacker;
-    let guild = siege.game.get::<Guild>(attacker);
+    let guild = siege.game.get::<SiegeSide>(attacker);
     siege.game.app.world_mut().despawn(attacker);
     siege.game.steps(2);
     let back = siege.game.guest(1, siege.outside(0.0));
     siege.game.steps(2);
-    assert_eq!(siege.game.get::<Guild>(back), guild);
+    assert_eq!(siege.game.get::<SiegeSide>(back), guild);
 }
 
 #[test]
@@ -789,13 +789,13 @@ fn the_chat_commands_set_the_test_up() {
         // The chat takes only a few messages in a short time.
         siege.game.seconds(3.0);
     };
-    say(&mut siege, "/gilda corvi recluta");
-    let guild = siege.game.get::<Guild>(player);
-    assert_eq!((guild.id, guild.rank), (ATTACKERS, GuildRank::Recruit));
-    say(&mut siege, "/gilda esci");
-    assert!(!siege.game.has::<Guild>(player));
-    say(&mut siege, "/gilda lupi");
-    assert_eq!(siege.game.get::<Guild>(player).rank, GuildRank::Leader);
+    say(&mut siege, "/assedio corvi recluta");
+    let guild = siege.game.get::<SiegeSide>(player);
+    assert_eq!((guild.id, guild.rank), (ATTACKERS, SideRank::Recruit));
+    say(&mut siege, "/assedio esci");
+    assert!(!siege.game.has::<SiegeSide>(player));
+    say(&mut siege, "/assedio lupi");
+    assert_eq!(siege.game.get::<SiegeSide>(player).rank, SideRank::Leader);
     say(&mut siege, "/assedio kit");
     assert_eq!(siege.count(player, ItemId::Limestone), 40);
     assert_eq!(siege.count(player, ItemId::LightWood), 40);
@@ -817,11 +817,11 @@ fn the_chat_commands_set_the_test_up() {
 fn without_a_plot_nothing_happens() {
     let mut game = Game::new();
     let player = game.player();
-    game.resource_mut::<Guilds>().0.insert(
+    game.resource_mut::<Sides>().0.insert(
         0,
-        Guild {
+        SiegeSide {
             id: ATTACKERS,
-            rank: GuildRank::Leader,
+            rank: SideRank::Leader,
         },
     );
     assert!(game.inventory(player).add(Item::new(ItemId::FieldBanner)));
@@ -840,5 +840,5 @@ fn without_a_plot_nothing_happens() {
     assert!(!game.has::<Banner>(player) && !game.has::<Claiming>(player));
     assert_eq!(*game.resource::<Territory>(), Territory::default());
     let goblin = game.dummy(ActorKind::Goblin, START + Vec2::X * 50.0);
-    assert!(!game.has::<Guild>(goblin));
+    assert!(!game.has::<SiegeSide>(goblin));
 }

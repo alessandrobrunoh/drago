@@ -1,4 +1,4 @@
-//! The one territory that two guilds fight for: its marked plot, what stands on
+//! The one territory that two sides fight for: its marked plot, what stands on
 //! it, who owns it and how far the siege has got.
 //!
 //! Everything here is plain data with explicit transitions. Who may do what is
@@ -15,7 +15,7 @@ use super::{
 use crate::{
     config::REACH,
     items::catalog::ItemId,
-    siege::{Guild, GuildId, GuildRank},
+    siege::{Side, SideId, SideRank},
 };
 
 /// Slots of the perimeter: ten walls and two gates.
@@ -220,25 +220,25 @@ pub enum Phase {
     #[default]
     Peace,
     Preparation {
-        attacker: GuildId,
+        attacker: SideId,
         left: f32,
     },
     Breach {
-        attacker: GuildId,
+        attacker: SideId,
         left: f32,
     },
     Interval {
-        attacker: GuildId,
+        attacker: SideId,
         left: f32,
     },
     Decisive {
-        attacker: GuildId,
+        attacker: SideId,
         left: f32,
     },
 }
 
 impl Phase {
-    pub fn attacker(self) -> Option<GuildId> {
+    pub fn attacker(self) -> Option<SideId> {
         match self {
             Self::Peace => None,
             Self::Preparation { attacker, .. }
@@ -273,7 +273,7 @@ impl Phase {
 /// Why something of the siege cannot be done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    NoGuild,
+    NoSide,
     NotLeader,
     NotOwner,
     IsOwner,
@@ -294,10 +294,10 @@ pub enum Refusal {
 impl Refusal {
     pub const fn message(self) -> &'static str {
         match self {
-            Self::NoGuild => "Non fai parte di una gilda",
-            Self::NotLeader => "Solo un capo della gilda può farlo",
-            Self::NotOwner => "Il territorio non è della tua gilda",
-            Self::IsOwner => "Il territorio è già della tua gilda",
+            Self::NoSide => "Non fai parte di uno schieramento",
+            Self::NotLeader => "Solo un capo dello schieramento può farlo",
+            Self::NotOwner => "Il territorio non è del tuo schieramento",
+            Self::IsOwner => "Il territorio è già del tuo schieramento",
             Self::NotAttacker => "Solo gli assedianti possono farlo",
             Self::WrongPhase => "Non in questa fase",
             Self::NoSlot => "Qui non si può costruire",
@@ -317,14 +317,14 @@ impl Refusal {
 /// What gets saved: a restart always begins in peace with a whole core.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedTerritory {
-    pub owner: GuildId,
+    pub owner: SideId,
     pub pieces: [Option<f32>; SLOTS],
 }
 
 /// State of the territory, the same on the host and on every client.
 #[derive(Resource, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Territory {
-    pub owner: GuildId,
+    pub owner: SideId,
     /// Health of what stands on each slot. None = empty.
     pub pieces: [Option<f32>; SLOTS],
     pub core: f32,
@@ -334,7 +334,7 @@ pub struct Territory {
 impl Default for Territory {
     fn default() -> Self {
         Self {
-            owner: GuildId::Wolves,
+            owner: SideId::Wolves,
             pieces: [None; SLOTS],
             core: CORE_HEALTH,
             phase: Phase::Peace,
@@ -377,12 +377,12 @@ impl Territory {
         now != *told
     }
 
-    pub fn may_build(&self, guild: Option<Guild>, slot: u8) -> Result<SlotKind, Refusal> {
-        let guild = guild.ok_or(Refusal::NoGuild)?;
-        if guild.id != self.owner {
+    pub fn may_build(&self, side: Option<Side>, slot: u8) -> Result<SlotKind, Refusal> {
+        let side = side.ok_or(Refusal::NoSide)?;
+        if side.id != self.owner {
             return Err(Refusal::NotOwner);
         }
-        if guild.rank != GuildRank::Leader {
+        if side.rank != SideRank::Leader {
             return Err(Refusal::NotLeader);
         }
         if !matches!(self.phase, Phase::Peace | Phase::Preparation { .. }) {
@@ -396,34 +396,34 @@ impl Territory {
         Ok(kind)
     }
 
-    /// Returns the guild that would attack.
-    pub fn may_declare(&self, guild: Option<Guild>) -> Result<GuildId, Refusal> {
-        let guild = guild.ok_or(Refusal::NoGuild)?;
-        if guild.id == self.owner {
+    /// Returns the side that would attack.
+    pub fn may_declare(&self, side: Option<Side>) -> Result<SideId, Refusal> {
+        let side = side.ok_or(Refusal::NoSide)?;
+        if side.id == self.owner {
             return Err(Refusal::IsOwner);
         }
-        if guild.rank != GuildRank::Leader {
+        if side.rank != SideRank::Leader {
             return Err(Refusal::NotLeader);
         }
         if self.phase != Phase::Peace {
             return Err(Refusal::WrongPhase);
         }
-        Ok(guild.id)
+        Ok(side.id)
     }
 
-    fn attacking(&self, guild: Option<Guild>) -> Result<Guild, Refusal> {
-        let guild = guild.ok_or(Refusal::NoGuild)?;
+    fn attacking(&self, side: Option<Side>) -> Result<Side, Refusal> {
+        let side = side.ok_or(Refusal::NoSide)?;
         match self.phase.attacker() {
             None => Err(Refusal::WrongPhase),
-            Some(attacker) if attacker != guild.id => Err(Refusal::NotAttacker),
-            Some(_) => Ok(guild),
+            Some(attacker) if attacker != side.id => Err(Refusal::NotAttacker),
+            Some(_) => Ok(side),
         }
     }
 
-    /// Whether the phase and the guild allow a blow. The tool is checked apart:
+    /// Whether the phase and the side allow a blow. The tool is checked apart:
     /// see [`crate::siege::has_tool`].
-    pub fn may_strike(&self, guild: Option<Guild>, target: StructureRef) -> Result<(), Refusal> {
-        self.attacking(guild)?;
+    pub fn may_strike(&self, side: Option<Side>, target: StructureRef) -> Result<(), Refusal> {
+        self.attacking(side)?;
         match target {
             StructureRef::Piece(slot) => {
                 let piece = self.pieces.get(usize::from(slot));
@@ -446,8 +446,8 @@ impl Territory {
         Ok(())
     }
 
-    /// Gates open only for the guild that owns the territory.
-    pub fn may_pass(&self, guild: Option<Guild>, slot: u8) -> Result<(), Refusal> {
+    /// Gates open only for the side that owns the territory.
+    pub fn may_pass(&self, side: Option<Side>, slot: u8) -> Result<(), Refusal> {
         let index = usize::from(slot);
         let is_gate = LAYOUT
             .get(index)
@@ -458,23 +458,23 @@ impl Territory {
         if self.pieces[index].is_none() {
             return Err(Refusal::NothingThere);
         }
-        if guild.ok_or(Refusal::NoGuild)?.id != self.owner {
+        if side.ok_or(Refusal::NoSide)?.id != self.owner {
             return Err(Refusal::NotOwner);
         }
         Ok(())
     }
 
-    /// Whether the phase, the core and the guild allow a claim. The banner is
+    /// Whether the phase, the core and the side allow a claim. The banner is
     /// checked apart.
-    pub fn may_claim(&self, guild: Option<Guild>) -> Result<(), Refusal> {
-        let guild = self.attacking(guild)?;
+    pub fn may_claim(&self, side: Option<Side>) -> Result<(), Refusal> {
+        let side = self.attacking(side)?;
         if !matches!(self.phase, Phase::Decisive { .. }) {
             return Err(Refusal::WrongPhase);
         }
         if self.core > 0.0 {
             return Err(Refusal::Protected);
         }
-        if guild.rank != GuildRank::Leader {
+        if side.rank != SideRank::Leader {
             return Err(Refusal::NotLeader);
         }
         Ok(())
@@ -516,7 +516,7 @@ impl Territory {
     }
 
     /// Peace -> preparation.
-    pub fn declare(&mut self, attacker: GuildId) -> bool {
+    pub fn declare(&mut self, attacker: SideId) -> bool {
         let is_allowed = self.phase == Phase::Peace && attacker != self.owner;
         if is_allowed {
             self.phase = Phase::Preparation {
@@ -646,9 +646,9 @@ pub(super) fn clear(map: &mut Map, plot: Plot) {
 mod tests {
     use super::*;
 
-    const LEADER: Guild = Guild {
-        id: GuildId::Ravens,
-        rank: GuildRank::Leader,
+    const LEADER: Side = Side {
+        id: SideId::Ravens,
+        rank: SideRank::Leader,
     };
 
     fn run(territory: &mut Territory, seconds: f32) -> bool {
@@ -677,8 +677,8 @@ mod tests {
     #[test]
     fn a_siege_goes_through_its_parts() {
         let mut territory = Territory::default();
-        assert!(!territory.declare(GuildId::Wolves));
-        assert!(territory.declare(GuildId::Ravens));
+        assert!(!territory.declare(SideId::Wolves));
+        assert!(territory.declare(SideId::Ravens));
         assert!(!territory.breach() && !territory.conquer());
         assert!(!run(&mut territory, PREPARATION));
         assert!(matches!(territory.phase, Phase::Breach { .. }));
@@ -692,7 +692,7 @@ mod tests {
         }
         assert_eq!(territory.may_claim(Some(LEADER)), Ok(()));
         assert!(territory.conquer());
-        assert_eq!(territory.owner, GuildId::Ravens);
+        assert_eq!(territory.owner, SideId::Ravens);
         assert_eq!(
             (territory.phase, territory.core),
             (Phase::Peace, CORE_HEALTH)
@@ -703,7 +703,7 @@ mod tests {
     fn a_round_that_runs_out_leaves_the_owner() {
         for breached in [false, true] {
             let mut territory = Territory::default();
-            territory.declare(GuildId::Ravens);
+            territory.declare(SideId::Ravens);
             run(&mut territory, PREPARATION);
             if breached {
                 territory.breach();
@@ -720,7 +720,7 @@ mod tests {
     #[test]
     fn only_the_clock_is_not_news() {
         let mut territory = Territory::default();
-        territory.declare(GuildId::Ravens);
+        territory.declare(SideId::Ravens);
         let told = territory.clone();
         run(&mut territory, 1.0);
         assert!(!territory.is_news_after(&told));

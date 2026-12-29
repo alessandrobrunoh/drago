@@ -18,10 +18,11 @@ pub enum Action {
     Map,
     Inspect,
     People,
+    Guild,
 }
 
 impl Action {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Spell(SpellKey::Q),
         Self::Spell(SpellKey::W),
         Self::Spell(SpellKey::E),
@@ -35,6 +36,7 @@ impl Action {
         Self::Map,
         Self::Inspect,
         Self::People,
+        Self::Guild,
     ];
 
     pub fn name(self) -> &'static str {
@@ -52,6 +54,7 @@ impl Action {
             Self::Map => "Mappa",
             Self::Inspect => "Ispeziona",
             Self::People => "Chi gioca, online",
+            Self::Guild => "Gilda, online",
         }
     }
 
@@ -65,6 +68,7 @@ impl Action {
             Self::Map => 10,
             Self::Inspect => 11,
             Self::People => 12,
+            Self::Guild => 13,
         }
     }
 }
@@ -156,6 +160,7 @@ impl Default for Keys {
             KeyCode::KeyN,
             KeyCode::KeyY,
             KeyCode::Tab,
+            KeyCode::KeyG,
         ])
     }
 }
@@ -196,6 +201,15 @@ impl Keys {
                 return None;
             }
             codes.push(*code);
+        }
+        // A line saved before the guilds has no key for them: it takes G, or
+        // the first one that is free.
+        if codes.len() == Action::ALL.len() - 1 {
+            let free = [KeyCode::KeyG]
+                .into_iter()
+                .chain(KNOWN.map(|(code, _)| code))
+                .find(|code| !codes.contains(code))?;
+            codes.push(free);
         }
         codes.try_into().ok().map(Self)
     }
@@ -266,6 +280,15 @@ mod tests {
         keys.set(Action::Bag, KeyCode::KeyQ);
         keys.set(Action::Bag, KeyCode::Escape);
         assert_eq!(keys, before);
+    }
+
+    #[test]
+    fn a_line_saved_before_the_guilds_keeps_its_keys() {
+        let mut keys = Keys::default();
+        keys.set(Action::Bag, KeyCode::KeyB);
+        let old = keys.to_text();
+        let old = old.rsplit_once(',').unwrap().0;
+        assert_eq!(Keys::parse(old), Some(keys));
     }
 
     #[test]

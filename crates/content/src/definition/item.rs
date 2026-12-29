@@ -115,6 +115,8 @@ pub struct MountDef {
     pub health: f32,
     /// Seconds to call it from far away.
     pub call: f32,
+    /// Kilograms that the rider carries without slowing it down.
+    pub carries: f32,
 }
 
 /// Groups of spells that an item can have, at most.
@@ -159,6 +161,8 @@ pub struct ItemDef {
     /// Whether it never leaves its owner. It stays in hand when they die, and it
     /// disappears when something else takes its place.
     pub bound: bool,
+    /// Kilograms of one piece, more than zero.
+    pub weight: f32,
 }
 
 impl ItemDef {
@@ -180,6 +184,7 @@ impl ItemDef {
         recipe: &[],
         tradable: true,
         bound: false,
+        weight: 0.0,
     };
 
     pub(crate) const MATERIAL: Self = Self::PLAIN;
@@ -193,6 +198,16 @@ impl ItemDef {
 
     pub(crate) const fn check(&self) {
         assert!(!self.name.is_empty(), "the name is empty");
+        assert!(
+            self.weight > 0.0,
+            "`weight` is in kilograms, greater than zero"
+        );
+        if let Some(mount) = &self.mount {
+            assert!(
+                mount.carries > 0.0,
+                "a mount `carries` more than zero kilograms"
+            );
+        }
         assert!(
             matches!(self.slot, Some(Slot::Mount)) == self.mount.is_some(),
             "`mount` goes with `slot = Mount`, and only with it"

@@ -15,6 +15,7 @@ pub mod rune_purchase;
 pub mod rune_replacement;
 pub mod sack;
 pub mod service_refusal;
+pub mod tabs;
 pub mod vault;
 pub mod wear;
 pub mod worn_piece;
@@ -28,7 +29,7 @@ pub mod catalog {
     };
 }
 
-use crate::{GameSet, gold::Ledger};
+use crate::{GameSet, actors::player, gold::Ledger};
 
 pub struct ItemsPlugin;
 
@@ -36,11 +37,20 @@ impl Plugin for ItemsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<chest::Chest>()
             .init_resource::<Ledger>()
+            .init_resource::<tabs::LastTab>()
+            .init_resource::<tabs::TabChanges>()
             .add_message::<sack::Fallen>()
             .add_systems(
                 FixedUpdate,
                 (
                     (inventory::apply_equipment, inventory::show_worn).in_set(GameSet::World),
+                    tabs::answer_requests
+                        .after(player::handle_commands)
+                        .in_set(GameSet::Decide),
+                    // After what closed the vault, or took a role away.
+                    tabs::show_tabs
+                        .after(vault::close_when_far)
+                        .in_set(GameSet::Loot),
                     (
                         chest::follow_dragon,
                         chest::close_when_far,

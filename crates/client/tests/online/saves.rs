@@ -23,7 +23,7 @@ use drago_client::{
     },
     net::Controller,
     online::{ConnectionProblem, Entrance, ServerAddress, log_in},
-    siege::{Banner, Guild, Phase, Territory},
+    siege::{Banner, Side, Phase, Territory},
     state::AppState,
     world::{grid::Map, island::ISLAND, territory::CORE_HEALTH},
 };
@@ -329,16 +329,25 @@ fn who_was_here_before_the_horses_gets_one() {
          DROP COLUMN vault, DROP COLUMN vault_city, DROP COLUMN sack, DROP COLUMN market_order,
          DROP COLUMN collector, DROP COLUMN collect_market, DROP COLUMN rune,
          DROP COLUMN rarity, DROP COLUMN durability, DROP COLUMN rune_broken,
+         DROP COLUMN tab, DROP COLUMN tab_slot,
          ALTER COLUMN owner SET NOT NULL,
          ADD CONSTRAINT items_check CHECK (num_nonnulls(bag, worn) = 1),
          ADD COLUMN choice smallint NOT NULL DEFAULT 0",
     );
     database.execute("ALTER TABLE items ALTER COLUMN choice DROP DEFAULT");
-    database.execute("ALTER TABLE characters DROP COLUMN gold, DROP COLUMN fame");
+    database.execute(
+        "ALTER TABLE characters DROP COLUMN gold, DROP COLUMN fame, DROP COLUMN main_tab_name,
+         DROP COLUMN main_tab_icon, DROP COLUMN main_tab_color",
+    );
     database.execute(
         "DROP TABLE sacks, gold_totals, market_orders, trades, last_addition, character_statuses",
     );
-    database.execute("DROP TABLE guild_members, territory_pieces, territories");
+    database.execute(
+        "DROP TABLE tab_access, vault_tabs, guild_log, guild_expelled, guild_people,
+         guild_roles, guilds",
+    );
+    database.execute("DROP TABLE siege_sides, territory_pieces, territories");
+    database.execute("DROP TABLE combat_history, mailbox, friendships");
     database.execute("DELETE FROM _sqlx_migrations WHERE version >= 2");
 
     let mut serials = Vec::new();
@@ -597,9 +606,9 @@ fn a_conquest_is_still_there_after_a_restart() {
     {
         net.until("the guild is back", |net| {
             let me = net.people[person].me().unwrap();
-            net.people[person].get::<Guild>(me) == Some(&leader(guild))
+            net.people[person].get::<Side>(me) == Some(&leader(guild))
         });
-        assert_eq!(net.on_server::<Guild>(id), Some(leader(guild)));
+        assert_eq!(net.on_server::<Side>(id), Some(leader(guild)));
         assert_eq!(own(&mut net, person).2.count(ItemId::FieldBanner), banners);
         assert!(net.on_server::<Banner>(id).is_none());
         assert_eq!(territory(&net.people[person].0).pieces, pieces);

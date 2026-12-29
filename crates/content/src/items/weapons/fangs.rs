@@ -3,6 +3,7 @@ use drago_macros::item;
 #[item(
     key = "fangs",
     name = "Zanne",
+    weight = 7.0,
     tier = 1,
     slot = Weapon,
     attack = melee(Physical, 28.0, 0.72),

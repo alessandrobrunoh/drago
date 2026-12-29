@@ -1,4 +1,5 @@
 use bevy::{platform::collections::HashSet, prelude::*};
+use bevy_replicon::prelude::FromClient;
 
 use super::{Executing, Order, Player};
 use crate::{
@@ -52,6 +53,10 @@ pub(crate) fn execute(
     mut executors: Executors,
     mut victims: Query<Option<&mut DamageRecap>, With<KnockedOut>>,
     mut deaths: MessageWriter<Died>,
+    mut history: MessageWriter<crate::combat::history::Defeat>,
+    people: Query<(&Player, &crate::items::inventory::Inventory)>,
+    mut requests: MessageReader<FromClient<super::PlayerCommand>>,
+    down: Query<(Entity, &crate::net::Controller), (With<Dead>, With<KnockedOut>)>,
 ) {
     // A blow stopped by a shield counts too.
     let hurt: HashSet<Entity> = events
@@ -112,5 +117,17 @@ pub(crate) fn execute(
             .entity(entity)
             .insert((InCombat::default(), PvpFight::default()));
         deaths.write(Died(target));
+        crate::combat::history::record(&mut history, &people, target, Some(entity));
+    }
+    // A finisher who completed this tick has priority. Each victim dies only once.
+    for request in requests.read() {
+        if matches!(request.message, super::PlayerCommand::GiveUp)
+            && let Some((target, _)) = down.iter().find(|(_, controller)| controller.0 == Some(request.client_id))
+            && finished.insert(target)
+        {
+            commands.entity(target).remove::<KnockedOut>();
+            deaths.write(Died(target));
+            crate::combat::history::record(&mut history, &people, target, None);
+        }
     }
 }

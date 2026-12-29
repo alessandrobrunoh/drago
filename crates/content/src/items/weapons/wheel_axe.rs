@@ -3,6 +3,7 @@ use drago_macros::item;
 #[item(
     key = "wheel_axe",
     name = "Ascia a ruota",
+    weight = 7.0,
     tier = 1,
     slot = Weapon,
     attack = melee(Physical, 39.0, 1.0),

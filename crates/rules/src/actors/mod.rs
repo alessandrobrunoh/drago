@@ -29,8 +29,9 @@ use crate::{
         status::Statuses,
     },
     fame,
+    guilds::{GuildId, GuildTag},
     net::Online,
-    siege::{Guild, GuildId},
+    siege::{Side as SiegeSide, SideId},
     social::Party,
     state::AppState,
 };
@@ -54,6 +55,7 @@ pub struct Stance {
     faction: Faction,
     party: Option<Party>,
     team: Option<Team>,
+    side: Option<SideId>,
     guild: Option<GuildId>,
 }
 
@@ -62,7 +64,8 @@ pub type Allegiance = (
     &'static Faction,
     Option<&'static Party>,
     Option<&'static Team>,
-    Option<&'static Guild>,
+    Option<&'static SiegeSide>,
+    Option<&'static GuildTag>,
 );
 
 /// The values of [`Allegiance`].
@@ -71,16 +74,18 @@ type Allegiances<'a> = (
     &'a Faction,
     Option<&'a Party>,
     Option<&'a Team>,
-    Option<&'a Guild>,
+    Option<&'a SiegeSide>,
+    Option<&'a GuildTag>,
 );
 
 impl From<Allegiances<'_>> for Stance {
-    fn from((entity, faction, party, team, guild): Allegiances) -> Self {
+    fn from((entity, faction, party, team, side, guild): Allegiances) -> Self {
         Self {
             entity,
             faction: *faction,
             party: party.copied(),
             team: team.copied(),
+            side: side.map(|side| side.id),
             guild: guild.map(|guild| guild.id),
         }
     }
@@ -101,16 +106,20 @@ impl Stance {
 }
 
 /// How the second character stands towards the first. Small enemies and dragon
-/// help each other. Players help their team during a battle, their party and
-/// their guild in the open world, and fight everybody else.
+/// help each other. Players help their team during a battle, their party, their
+/// guild and their side of a siege in the open world, and fight everybody else.
+/// Between two who took a side in the siege test, the sides decide and not the
+/// guild.
 pub fn side_of(from: Stance, other: Stance) -> Side {
     let are_companions = if from.team.is_some() || other.team.is_some() {
         from.team == other.team
     } else if from.faction == Faction::Enemies {
         other.faction == Faction::Enemies
     } else {
+        let is_siege = from.side.is_some() && other.side.is_some();
         (from.party.is_some() && from.party == other.party)
-            || (from.guild.is_some() && from.guild == other.guild)
+            || (from.side.is_some() && from.side == other.side)
+            || (!is_siege && from.guild.is_some() && from.guild == other.guild)
     };
     if from.entity == other.entity || are_companions {
         Side::Allied

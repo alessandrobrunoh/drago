@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 
-use super::{Banner, Guild};
+use super::{Banner, Side};
 use crate::{
     actors::{Player, Position},
     battle::{Queued, Team},
@@ -19,7 +19,7 @@ const AURA: f32 = 8.0;
 /// Battles and dungeons have nothing to do with the siege.
 type Besieging = (Without<Team>, Without<Queued>, Without<Inside>);
 
-/// A banner ends with death, in the saddle, out of the bag, without a guild and
+/// A banner ends with death, in the saddle, out of the bag, without a side and
 /// wherever the siege does not reach.
 pub(super) fn lower_banners(
     mut commands: Commands,
@@ -28,7 +28,7 @@ pub(super) fn lower_banners(
         (
             Entity,
             &Inventory,
-            Has<Guild>,
+            Has<Side>,
             Has<Dead>,
             Has<Riding>,
             Has<Team>,
@@ -53,16 +53,16 @@ pub(super) fn lower_banners(
     }
 }
 
-/// Each member of a guild has one level for each banner of the guild nearby, up
+/// Each member of a side has one level for each banner of the side nearby, up
 /// to what the status allows.
 pub(super) fn give_auras(
     map: Res<Map>,
-    carriers: Query<(&Position, &Guild), (With<Banner>, Without<Dead>, Besieging)>,
+    carriers: Query<(&Position, &Side), (With<Banner>, Without<Dead>, Besieging)>,
     mut players: Query<
         (
             Entity,
             &Position,
-            Option<&Guild>,
+            Option<&Side>,
             &mut Statuses,
             Has<Dead>,
             Has<Team>,
@@ -77,16 +77,16 @@ pub(super) fn give_auras(
     }
     let banners: Vec<_> = carriers
         .iter()
-        .map(|(position, guild)| (position.0, guild.id))
+        .map(|(position, side)| (position.0, side.id))
         .collect();
     let def = StatusId::Bannered.def();
-    for (entity, position, guild, mut statuses, is_dead, team, queued, inside) in &mut players {
-        let near = guild
+    for (entity, position, side, mut statuses, is_dead, team, queued, inside) in &mut players {
+        let near = side
             .filter(|_| !(is_dead || team || queued || inside))
-            .map_or(0, |guild| {
+            .map_or(0, |side| {
                 banners
                     .iter()
-                    .filter(|(at, id)| *id == guild.id && at.distance(position.0) <= AURA)
+                    .filter(|(at, id)| *id == side.id && at.distance(position.0) <= AURA)
                     .count()
             });
         let levels = near.min(usize::from(def.max_stacks)) as u8;

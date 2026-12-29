@@ -61,6 +61,23 @@ fn with_a_rival() -> (Game, Entity, Entity) {
 }
 
 #[test]
+fn giving_up_only_works_during_ko_and_drops_items_once() {
+    let mut game = Game::new();
+    let player = game.player();
+    game.command(PlayerCommand::GiveUp);
+    game.steps(2);
+    assert!(!game.has::<Dead>(player));
+    knock_out(&mut game, player);
+    game.command(PlayerCommand::GiveUp);
+    game.command(PlayerCommand::GiveUp);
+    game.steps(3);
+    assert!(game.has::<Dead>(player));
+    assert!(!game.has::<KnockedOut>(player));
+    assert_eq!(sacks(&mut game), 1);
+    assert!(carried(&mut game, player).is_empty());
+}
+
+#[test]
 fn a_monster_only_knocks_out_and_nothing_is_lost() {
     let mut game = Game::new();
     let player = game.player();

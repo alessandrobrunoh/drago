@@ -1,5 +1,9 @@
 //! What the database keeps, and the only task that changes characters in it.
 
+mod guilds;
+mod friends;
+mod tabs;
+
 use std::{collections::HashMap, sync::mpsc::Sender, time::Duration};
 
 use bevy::{
@@ -11,18 +15,21 @@ use drago_rules::{
     config::{STACK, START_GOLD},
     fame::Fame,
     gold::{Gold, GoldReason, Ledger},
+    guilds::{GuildChanges, Guilds},
+    social::{Friends, Friendship},
     items::{
         catalog::{ItemId, MarketId, Rune, Slot},
         inventory::{Inventory, Item, Place, Signature},
         rarity::Rarity,
         sack::Fallen,
+        tabs::{OwnTabs, TabOwner},
     },
     market::{
         book::{MarketOrder, OrderId, Side},
         fees::{Rate, Tab},
         trade::{Exchange, MarketChanges, Stored},
     },
-    siege::{Guild, GuildId, GuildRank, Guilds, SavedTerritory, Territory},
+    siege::{Side as SiegeSide, SideId, SideRank, Sides, SavedTerritory, Territory},
     world::territory::SLOTS,
 };
 use sqlx::{
@@ -33,6 +40,8 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use uuid::Uuid;
 
 use crate::{people::Character, records::News};
+
+pub use tabs::SavedTab;
 
 /// Pause before trying again when the database does not answer.
 const RETRY: Duration = Duration::from_secs(1);
@@ -45,6 +54,8 @@ const TERRITORY: &str = "first";
 pub enum Work {
     Save(Box<Changes>),
     Load(u64),
+    Mail(u64, drago_rules::mail::MailRequest),
+    History(u64),
     /// Everything asked before this has been done. The answer says whether every
     /// save was accepted.
     Finish(Sender<bool>),
@@ -70,8 +81,15 @@ pub struct Changes {
     /// The whole territory, in the same piece as the inventories: who conquers
     /// it loses a banner.
     pub territory: Option<SavedTerritory>,
-    /// All the memberships: who is not here belongs to no guild.
-    pub guilds: Option<Guilds>,
+    /// All the sides of the siege test: who is not here is on none.
+    pub sides: Option<Sides>,
+    /// The guilds that changed or went away, and what was done in them.
+    pub guilds: GuildChanges,
+    pub friends: Vec<((u64, u64), Option<Friendship>)>,
+    pub defeats: Vec<drago_rules::combat::history::Defeat>,
+    /// The tabs that changed, with all that they hold now. A tab that is not
+    /// here keeps its items.
+    pub tabs: Vec<SavedTab>,
 }
 
 impl Default for Changes {
@@ -85,7 +103,11 @@ impl Default for Changes {
             ledger: None,
             market: MarketChanges::default(),
             territory: None,
-            guilds: None,
+            sides: None,
+            guilds: GuildChanges::default(),
+            friends: Vec::new(),
+            defeats: Vec::new(),
+            tabs: Vec::new(),
         }
     }
 }
@@ -99,7 +121,11 @@ impl Changes {
             && self.ledger.is_none()
             && self.market.is_empty()
             && self.territory.is_none()
-            && self.guilds.is_none()
+            && self.sides.is_none()
+            && self.guilds.is_empty()
+            && self.friends.is_empty()
+            && self.defeats.is_empty()
+            && self.tabs.is_empty()
     }
 }
 
@@ -165,8 +191,70 @@ pub async fn keep(pool: PgPool, mut work: UnboundedReceiver<Work>, news: Unbound
             Work::Finish(done) => {
                 let _ = done.send(!is_refused);
             }
+            Work::Mail(id, request) => match mailbox(&pool, id, request).await {
+                Ok(mail) => { let _ = news.send(News::Mail { id, mail }); }
+                Err(problem) => error!("la posta di {id} non si legge: {problem}"),
+            },
+            Work::History(id) => match combat_history(&pool, id).await {
+                Ok(history) => { let _ = news.send(News::History { id, history }); }
+                Err(problem) => error!("lo storico di {id} non si legge: {problem}"),
+            },
         }
     }
+}
+
+pub(crate) async fn combat_history(
+    pool: &PgPool,
+    id: u64,
+) -> Result<drago_rules::combat::history::History, sqlx::Error> {
+    use drago_rules::combat::history::{History, Report};
+    let counts = sqlx::query(
+        "SELECT (SELECT count(*) FROM combat_history WHERE killer = $1) AS kills,
+                (SELECT count(*) FROM combat_history WHERE victim = $1) AS deaths",
+    ).bind(id as i64).fetch_one(pool).await?;
+    let rows = sqlx::query(
+        "SELECT id, happened, killer_name, victim_name, killer_equipment, victim_equipment, fame_awarded
+         FROM combat_history WHERE victim = $1 OR killer = $1 ORDER BY id DESC LIMIT 25",
+    ).bind(id as i64).fetch_all(pool).await?;
+    let recent = rows.iter().map(|row| Ok(Report {
+        id: row.try_get("id")?,
+        at: row.try_get("happened")?,
+        killer: row.try_get("killer_name")?,
+        victim: row.try_get("victim_name")?,
+        killer_equipment: row.try_get::<Option<Vec<String>>, _>("killer_equipment")?.unwrap_or_default(),
+        victim_equipment: row.try_get("victim_equipment")?,
+        fame_awarded: row.try_get("fame_awarded")?,
+    })).collect::<Result<Vec<_>, sqlx::Error>>()?;
+    Ok(History { kills: counts.try_get("kills")?, deaths: counts.try_get("deaths")?, recent })
+}
+
+async fn mailbox(
+    pool: &PgPool,
+    id: u64,
+    request: drago_rules::mail::MailRequest,
+) -> Result<drago_rules::mail::Mailbox, sqlx::Error> {
+    use drago_rules::mail::{Letter, MailRequest, Mailbox};
+    if let MailRequest::Read(letter) = request {
+        sqlx::query("UPDATE mailbox SET read_at = now() WHERE recipient = $1 AND id = $2 AND read_at IS NULL")
+            .bind(id as i64).bind(letter).execute(pool).await?;
+    }
+    let rows = sqlx::query(
+        "SELECT id, kind, read_at IS NULL AS unread,
+                CASE WHEN kind = 'admin' THEN coalesce(payload->>'title', 'Avviso')
+                     WHEN kind = 'market_sale' THEN 'Vendita al mercato'
+                     ELSE 'Acquisto al mercato' END AS title,
+                CASE WHEN kind = 'admin' THEN coalesce(payload->>'body', '')
+                     ELSE format('%s × %s — %s Gold', payload->>'quantity', payload->>'item', payload->>'gold')
+                END AS body
+         FROM mailbox WHERE recipient = $1 ORDER BY id DESC LIMIT 50",
+    ).bind(id as i64).fetch_all(pool).await?;
+    let letters = rows.iter().map(|row| Ok(Letter {
+        id: row.try_get("id")?,
+        title: row.try_get("title")?,
+        body: row.try_get("body")?,
+        unread: row.try_get("unread")?,
+    })).collect::<Result<Vec<_>, sqlx::Error>>()?;
+    Ok(Mailbox(letters))
 }
 
 /// Whether the same request can work later: the database is restarting or
@@ -264,8 +352,35 @@ pub async fn write(pool: &PgPool, changes: &Changes) -> Result<(), sqlx::Error> 
     if is_repeated(&mut change, changes).await? {
         return Ok(());
     }
+    // Guilds and tabs are there before the items that go in them.
+    let disbanded = guilds::remove(&mut change, &changes.guilds.removed).await?;
+    guilds::write(&mut change, &changes.guilds.guilds).await?;
+    friends::write(&mut change, &changes.friends).await?;
+    for death in &changes.defeats {
+        // PvP currently awards no fame; do not infer a reward from the victim's fame.
+        sqlx::query(
+            "INSERT INTO combat_history
+             (happened, victim, victim_name, victim_equipment, killer, killer_name, killer_equipment)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(death.at as i64)
+        .bind(death.victim.id as i64)
+        .bind(&death.victim.name)
+        .bind(&death.victim.equipment)
+        .bind(death.killer.as_ref().map(|who| who.id as i64))
+        .bind(death.killer.as_ref().map(|who| who.name.as_str()))
+        .bind(death.killer.as_ref().map(|who| who.equipment.as_slice()))
+        .execute(&mut *change).await?;
+    }
     write_sacks(&mut change, changes).await?;
     write_characters(&mut change, &changes.characters).await?;
+    let mut own = Vec::new();
+    for saved in &changes.tabs {
+        if matches!(saved.owner, TabOwner::Character(_)) {
+            own.push((saved.owner, saved.position, &saved.tab));
+        }
+    }
+    tabs::write_rows(&mut change, own).await?;
     write_orders(&mut change, &market.orders).await?;
 
     let mut rows = Rows::default();
@@ -288,7 +403,16 @@ pub async fn write(pool: &PgPool, changes: &Changes) -> Result<(), sqlx::Error> 
             rows.add(holder, &kept.item)?;
         }
     }
+    for saved in &changes.tabs {
+        let id = tabs::number_of(saved.tab.id);
+        for (slot, item) in saved.tab.items.iter().enumerate() {
+            if let Some(item) = item {
+                rows.add(Holder::Tab(id, slot), item)?;
+            }
+        }
+    }
     let closed: Vec<i64> = market.closed.iter().copied().map(number_of).collect();
+    let written_tabs = changes.tabs.iter().map(|it| tabs::number_of(it.tab.id));
     let sacks = changes.sacks.iter().map(|sack| sack.id);
     let orders = market.orders.iter().map(|order| number_of(order.id));
     let emptied = Emptied {
@@ -296,6 +420,7 @@ pub async fn write(pool: &PgPool, changes: &Changes) -> Result<(), sqlx::Error> 
         sacks: sacks.chain(changes.gone.iter().copied()).collect(),
         orders: orders.chain(closed.iter().copied()).collect(),
         collectors: market.stored.iter().map(|(id, _)| *id as i64).collect(),
+        tabs: written_tabs.chain(disbanded).collect(),
     };
     write_items(&mut change, &emptied, &rows).await?;
 
@@ -319,9 +444,10 @@ pub async fn write(pool: &PgPool, changes: &Changes) -> Result<(), sqlx::Error> 
     if let Some(territory) = &changes.territory {
         write_territory(&mut change, territory).await?;
     }
-    if let Some(guilds) = &changes.guilds {
-        write_guilds(&mut change, guilds).await?;
+    if let Some(sides) = &changes.sides {
+        write_sides(&mut change, sides).await?;
     }
+    guilds::write_news(&mut change, &changes.guilds).await?;
     change.commit().await
 }
 
@@ -424,11 +550,24 @@ async fn write_sales(change: &mut PgConnection, market: &MarketChanges) -> Resul
         let fees: Vec<i64> = trades.iter().map(|it| amount(it.fee)).collect();
         // In the order in which they happened: the last one gives the last price.
         sqlx::query(
-            "INSERT INTO trades (market, kind, quantity, price, buyer, seller, fees)
-             SELECT market, kind, quantity, price, buyer, seller, fees
-             FROM unnest($1, $2, $3, $4, $5, $6, $7) WITH ORDINALITY
-                 AS new (market, kind, quantity, price, buyer, seller, fees, place)
-             ORDER BY place",
+            "WITH saved AS (
+                 INSERT INTO trades (market, kind, quantity, price, buyer, seller, fees)
+                 SELECT market, kind, quantity, price, buyer, seller, fees
+                 FROM unnest($1, $2, $3, $4, $5, $6, $7) WITH ORDINALITY
+                     AS new (market, kind, quantity, price, buyer, seller, fees, place)
+                 ORDER BY place
+                 RETURNING market, kind, quantity, price, buyer, seller, fees
+             )
+             INSERT INTO mailbox (recipient, kind, payload)
+             SELECT recipient, event, jsonb_build_object(
+                 'market', market, 'item', kind, 'quantity', quantity,
+                 'unit_price', price, 'gold', gold
+             )
+             FROM saved
+             CROSS JOIN LATERAL (VALUES
+                 (buyer, 'market_purchase', quantity::bigint * price),
+                 (seller, 'market_sale', quantity::bigint * price - fees)
+             ) AS notice(recipient, event, gold)",
         )
         .bind(&markets)
         .bind(&kinds)
@@ -456,11 +595,22 @@ async fn write_characters(
     let healths: Vec<Option<f32>> = characters.iter().map(|it| it.health).collect();
     let gold: Vec<i64> = characters.iter().map(|it| amount(it.gold.0)).collect();
     let fame: Vec<i64> = characters.iter().map(|it| amount(it.fame.0)).collect();
+    let mut names: Vec<Option<&str>> = Vec::new();
+    let mut icons: Vec<Option<&str>> = Vec::new();
+    let mut colors: Vec<Option<i16>> = Vec::new();
+    for character in characters {
+        let look = character.tabs.main.as_ref();
+        names.push(look.map(|look| look.name.as_str()));
+        icons.push(look.map(|look| look.icon.key()));
+        colors.push(look.map(|look| look.color.into()));
+    }
     sqlx::query(
         "UPDATE characters
          SET x = new.x, y = new.y, health = new.health, gold = new.gold, fame = new.fame,
-             saved_at = now()
-         FROM unnest($1, $2, $3, $4, $5, $6) AS new (id, x, y, health, gold, fame)
+             main_tab_name = new.tab_name, main_tab_icon = new.tab_icon,
+             main_tab_color = new.tab_color, saved_at = now()
+         FROM unnest($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             AS new (id, x, y, health, gold, fame, tab_name, tab_icon, tab_color)
          WHERE characters.id = new.id",
     )
     .bind(&ids)
@@ -469,6 +619,9 @@ async fn write_characters(
     .bind(&healths)
     .bind(&gold)
     .bind(&fame)
+    .bind(&names)
+    .bind(&icons)
+    .bind(&colors)
     .execute(&mut *change)
     .await?;
     write_statuses(change, &ids, characters).await
@@ -600,19 +753,19 @@ async fn write_territory(
     Ok(())
 }
 
-async fn write_guilds(change: &mut PgConnection, guilds: &Guilds) -> Result<(), sqlx::Error> {
-    let members: Vec<i64> = guilds.0.keys().map(|id| *id as i64).collect();
-    let names: Vec<&str> = guilds.0.values().map(|guild| guild.id.key()).collect();
-    let ranks: Vec<&str> = guilds
+async fn write_sides(change: &mut PgConnection, sides: &Sides) -> Result<(), sqlx::Error> {
+    let members: Vec<i64> = sides.0.keys().map(|id| *id as i64).collect();
+    let names: Vec<&str> = sides.0.values().map(|side| side.id.key()).collect();
+    let ranks: Vec<&str> = sides
         .0
         .values()
-        .map(|guild| rank_key(guild.rank))
+        .map(|side| rank_key(side.rank))
         .collect();
-    sqlx::query("DELETE FROM guild_members")
+    sqlx::query("DELETE FROM siege_sides")
         .execute(&mut *change)
         .await?;
     sqlx::query(
-        "INSERT INTO guild_members (member, guild, rank)
+        "INSERT INTO siege_sides (member, guild, rank)
          SELECT member, guild, rank FROM unnest($1, $2, $3) AS new (member, guild, rank)",
     )
     .bind(&members)
@@ -624,10 +777,10 @@ async fn write_guilds(change: &mut PgConnection, guilds: &Guilds) -> Result<(), 
 }
 
 /// Name of a rank in the database.
-const fn rank_key(rank: GuildRank) -> &'static str {
+const fn rank_key(rank: SideRank) -> &'static str {
     match rank {
-        GuildRank::Leader => "leader",
-        GuildRank::Recruit => "recruit",
+        SideRank::Leader => "leader",
+        SideRank::Recruit => "recruit",
     }
 }
 
@@ -640,6 +793,8 @@ enum Holder {
     Order(i64),
     /// At a market, until this character collects it.
     Collector(i64, MarketId),
+    /// In a slot of a tab of the vault, of a person or of a guild.
+    Tab(i64, usize),
 }
 
 /// Whose items are written: what is not in the new rows is not theirs any more.
@@ -649,6 +804,7 @@ struct Emptied {
     sacks: Vec<Uuid>,
     orders: Vec<i64>,
     collectors: Vec<i64>,
+    tabs: Vec<i64>,
 }
 
 impl Emptied {
@@ -657,6 +813,7 @@ impl Emptied {
             && self.sacks.is_empty()
             && self.orders.is_empty()
             && self.collectors.is_empty()
+            && self.tabs.is_empty()
     }
 }
 
@@ -680,6 +837,8 @@ struct Rows {
     rarities: Vec<&'static str>,
     durabilities: Vec<i16>,
     broken_runes: Vec<bool>,
+    tabs: Vec<Option<i64>>,
+    tab_slots: Vec<Option<i16>>,
 }
 
 impl Rows {
@@ -696,17 +855,21 @@ impl Rows {
             .ok_or_else(|| sqlx::Error::InvalidArgument("an item without number".to_owned()))?;
         let (mut owner, mut place, mut sack) = (None, None, None);
         let (mut order, mut collector, mut market) = (None, None, None);
+        let (mut tab, mut tab_slot) = (None, None);
         match holder {
             Holder::Character(id, where_to) => (owner, place) = (Some(id), Some(where_to)),
             Holder::Sack(id) => sack = Some(id),
             Holder::Order(id) => order = Some(id),
             Holder::Collector(id, at) => (collector, market) = (Some(id), Some(at.key())),
+            Holder::Tab(id, slot) => (tab, tab_slot) = (Some(id), Some(slot as i16)),
         }
         let (bag, slot, vault) = match place {
             Some(Place::Bag(index)) => (Some(index as i16), None, None),
             Some(Place::Equipped(slot)) => (None, Some(slot.key()), None),
             Some(Place::Vault(index)) => (None, None, Some(index as i16)),
-            Some(Place::Chest(_)) => unreachable!("a player does not own the chest"),
+            Some(Place::Chest(_) | Place::Tab(_)) => {
+                unreachable!("an inventory has no chest and no open tab")
+            }
             None => (None, None, None),
         };
         self.ids.push(Uuid::from_u128(serial));
@@ -731,6 +894,8 @@ impl Rows {
         // At most 10000, which fits.
         self.durabilities.push(item.durability as i16);
         self.broken_runes.push(item.rune_broken);
+        self.tabs.push(tab);
+        self.tab_slots.push(tab_slot);
         Ok(())
     }
 }
@@ -771,6 +936,7 @@ async fn write_items(
         "DELETE FROM items
          WHERE (
                  owner = ANY($1) OR sack = ANY($2) OR market_order = ANY($3) OR collector = ANY($4)
+                 OR tab = ANY($6)
              )
              AND NOT EXISTS (SELECT FROM unnest($5) AS new (id) WHERE new.id = items.id)",
     )
@@ -779,20 +945,25 @@ async fn write_items(
     .bind(&emptied.orders)
     .bind(&emptied.collectors)
     .bind(&rows.ids)
+    .bind(&emptied.tabs)
     .execute(&mut *change)
     .await?;
     // Who crafted an item is written once: no owner can change it.
     sqlx::query(
         "INSERT INTO items
              (id, owner, sack, kind, bag, worn, vault, vault_city, spells, quantity, created_by,
-              market_order, collector, collect_market, rune, rarity, durability, rune_broken)
+              market_order, collector, collect_market, rune, rarity, durability, rune_broken,
+              tab, tab_slot)
          SELECT id, owner, sack, kind, bag, worn, vault,
              CASE WHEN vault IS NOT NULL THEN $11 END,
              string_to_array(spells, ','), quantity, created_by,
-             market_order, collector, collect_market, rune, rarity, durability, rune_broken
-         FROM unnest($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $12, $13, $14, $15, $16, $17, $18)
+             market_order, collector, collect_market, rune, rarity, durability, rune_broken,
+             tab, tab_slot
+         FROM unnest($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $12, $13, $14, $15, $16, $17, $18,
+                 $19, $20)
              AS new (id, owner, sack, kind, bag, worn, vault, spells, quantity, created_by,
-                 market_order, collector, collect_market, rune, rarity, durability, rune_broken)
+                 market_order, collector, collect_market, rune, rarity, durability, rune_broken,
+                 tab, tab_slot)
          ON CONFLICT (id) DO UPDATE SET
              owner = excluded.owner,
              sack = excluded.sack,
@@ -807,7 +978,9 @@ async fn write_items(
              quantity = excluded.quantity,
              rune = excluded.rune,
              durability = excluded.durability,
-             rune_broken = excluded.rune_broken",
+             rune_broken = excluded.rune_broken,
+             tab = excluded.tab,
+             tab_slot = excluded.tab_slot",
     )
     .bind(&rows.ids)
     .bind(&rows.owners)
@@ -827,6 +1000,8 @@ async fn write_items(
     .bind(&rows.rarities)
     .bind(&rows.durabilities)
     .bind(&rows.broken_runes)
+    .bind(&rows.tabs)
+    .bind(&rows.tab_slots)
     .execute(&mut *change)
     .await?;
     Ok(())
@@ -838,7 +1013,11 @@ pub struct Saved {
     pub ledger: Ledger,
     pub exchange: Exchange,
     pub territory: SavedTerritory,
+    pub sides: Sides,
     pub guilds: Guilds,
+    pub friends: Friends,
+    /// The highest number that a tab of the vault has.
+    pub last_tab: u64,
 }
 
 /// The territory as it was left, or as it begins when it was never saved.
@@ -851,7 +1030,7 @@ async fn load_territory(pool: &PgPool) -> Result<SavedTerritory, sqlx::Error> {
         return Ok(Territory::default().saved());
     };
     let mut territory = SavedTerritory {
-        owner: read_guild(owner)?,
+        owner: read_side(owner)?,
         pieces: [None; SLOTS],
     };
     let rows = sqlx::query("SELECT slot, health FROM territory_pieces WHERE territory = $1")
@@ -869,26 +1048,26 @@ async fn load_territory(pool: &PgPool) -> Result<SavedTerritory, sqlx::Error> {
     Ok(territory)
 }
 
-async fn load_guilds(pool: &PgPool) -> Result<Guilds, sqlx::Error> {
-    let rows = sqlx::query("SELECT member, guild, rank FROM guild_members")
+async fn load_sides(pool: &PgPool) -> Result<Sides, sqlx::Error> {
+    let rows = sqlx::query("SELECT member, guild, rank FROM siege_sides")
         .fetch_all(pool)
         .await?;
-    let mut guilds = Guilds::default();
+    let mut sides = Sides::default();
     for row in &rows {
         let member: i64 = row.try_get("member")?;
         let rank: String = row.try_get("rank")?;
-        let rank = [GuildRank::Leader, GuildRank::Recruit]
+        let rank = [SideRank::Leader, SideRank::Recruit]
             .into_iter()
             .find(|known| rank_key(*known) == rank)
             .ok_or_else(|| unknown("rank", rank))?;
-        let id = read_guild(row.try_get("guild")?)?;
-        guilds.0.insert(member as u64, Guild { id, rank });
+        let id = read_side(row.try_get("guild")?)?;
+        sides.0.insert(member as u64, SiegeSide { id, rank });
     }
-    Ok(guilds)
+    Ok(sides)
 }
 
-fn read_guild(key: String) -> Result<GuildId, sqlx::Error> {
-    GuildId::from_key(&key).ok_or_else(|| unknown("guild", key))
+fn read_side(key: String) -> Result<SideId, sqlx::Error> {
+    SideId::from_key(&key).ok_or_else(|| unknown("guild", key))
 }
 
 async fn load_markets(pool: &PgPool) -> Result<Exchange, sqlx::Error> {
@@ -1033,7 +1212,12 @@ pub async fn load_world(pool: &PgPool) -> Result<Saved, sqlx::Error> {
         ledger,
         exchange: load_markets(pool).await?,
         territory: load_territory(pool).await?,
-        guilds: load_guilds(pool).await?,
+        sides: load_sides(pool).await?,
+        guilds: guilds::load(pool).await?,
+        friends: friends::load(pool).await?,
+        last_tab: sqlx::query_scalar::<_, i64>("SELECT coalesce(max(id), 0) FROM vault_tabs")
+            .fetch_one(pool)
+            .await? as u64,
     })
 }
 
@@ -1043,10 +1227,21 @@ fn read_gold(row: &PgRow) -> Result<u64, sqlx::Error> {
 }
 
 pub async fn load(pool: &PgPool, id: u64) -> Result<Character, sqlx::Error> {
-    let row = sqlx::query("SELECT name, x, y, health, gold, fame FROM characters WHERE id = $1")
-        .bind(id as i64)
-        .fetch_one(pool)
-        .await?;
+    let row = sqlx::query(
+        "SELECT name, x, y, health, gold, fame, main_tab_name, main_tab_icon, main_tab_color
+         FROM characters WHERE id = $1",
+    )
+    .bind(id as i64)
+    .fetch_one(pool)
+    .await?;
+    let main = match (
+        row.try_get::<Option<String>, _>("main_tab_name")?,
+        row.try_get::<Option<String>, _>("main_tab_icon")?,
+        row.try_get::<Option<i16>, _>("main_tab_color")?,
+    ) {
+        (Some(name), Some(icon), Some(color)) => Some(tabs::read_look(name, &icon, color)),
+        _ => None,
+    };
     let position: (Option<f32>, Option<f32>) = (row.try_get("x")?, row.try_get("y")?);
     let mut inventory = Inventory::empty();
     let rows = sqlx::query(
@@ -1082,6 +1277,10 @@ pub async fn load(pool: &PgPool, id: u64) -> Result<Character, sqlx::Error> {
         position: position.0.zip(position.1).map(Vec2::from),
         health: row.try_get("health")?,
         inventory,
+        tabs: OwnTabs {
+            main,
+            tabs: tabs::load_own(pool, id).await?,
+        },
         gold: Gold(read_gold(&row)?),
         fame: Fame(row.try_get::<i64, _>("fame")? as u64),
         lasting,

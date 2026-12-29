@@ -9,7 +9,7 @@ use super::{
     badges::{face_frame, face_node},
     chat::is_not_writing,
     framed, gold_text,
-    inventory::InventoryWindow,
+    inventory::InventoryPanel,
     label, number_text, scroll, set_text,
     style::{Surface, paper_text},
     text_button,
@@ -24,8 +24,7 @@ use crate::{
     fame::Fame,
     gold::Gold,
     items::{
-        catalog::Slot, chest::AtChest, crafting::AtCrafter, inventory::Inventory, sack::AtSack,
-        vault::AtVault,
+        catalog::Slot, inventory::Inventory,
     },
     mounts::Riding,
     online::LocalPlayer,
@@ -38,8 +37,7 @@ use crate::{
     state::AppState,
 };
 
-/// As wide as what is left beside the inventory, in a window of 1280 pixels.
-const WIDTH: f32 = 590.0;
+const WIDTH: f32 = 402.0;
 
 type Group = (&'static str, &'static [Stat]);
 
@@ -47,7 +45,8 @@ type Group = (&'static str, &'static [Stat]);
 const COLUMNS: [&[Group]; 2] = [
     &[
         ("Attacco", &[Stat::Damage, Stat::AttackSpeed, Stat::Threat]),
-        ("Magia", &[Stat::Healing, Stat::Mana, Stat::ManaRegen]),
+        ("Magia", &[Stat::Mana, Stat::ManaRegen]),
+        ("Cure", &[Stat::Healing]),
     ],
     &[
         (
@@ -94,7 +93,7 @@ impl Plugin for StatsPlugin {
             )
             .add_systems(
                 Update,
-                (display, make_room, update)
+                (display, update)
                     .chain()
                     .after(DrawSet::Input)
                     .run_if(in_state(AppState::Playing)),
@@ -119,8 +118,16 @@ fn display(
     window: Res<StatsWindow>,
     atlas: Res<Atlas>,
     player: Single<&Player, With<LocalPlayer>>,
+    inventory: Query<Entity, With<InventoryPanel>>,
+    mut tabs: Query<&mut Node, With<super::inventory::StatsTab>>,
     drawn: Query<Entity, With<Place>>,
 ) {
+    for mut tab in &mut tabs {
+        let mode = if window.is_open { Display::None } else { Display::Flex };
+        if tab.display != mode {
+            tab.display = mode;
+        }
+    }
     if !window.is_open {
         for entity in &drawn {
             commands.entity(entity).despawn();
@@ -130,19 +137,24 @@ fn display(
     if !drawn.is_empty() {
         return;
     }
+    let Some(inventory) = inventory.iter().next() else {
+        return;
+    };
     commands
         .spawn((
             Place,
             Node {
                 position_type: PositionType::Absolute,
-                left: px(0),
-                height: percent(100),
-                padding: UiRect::axes(percent(1), percent(1)),
+                right: percent(100),
+                top: px(0),
+                width: px(WIDTH),
+                max_height: percent(100),
                 ..default()
             },
             GlobalZIndex(2),
             Pickable::IGNORE,
             DespawnOnExit(AppState::Playing),
+            ChildOf(inventory),
         ))
         .with_children(|root| {
             root.spawn(framed(
@@ -194,10 +206,11 @@ fn spawn_header(window: &mut ChildSpawnerCommands, atlas: &Atlas, name: &str) {
                     ..default()
                 })
                 .with_children(|column| {
-                    column.spawn(label(atlas, name, 30.0, TEXT));
+                    column.spawn((Text::new(name), atlas.interface_font(24.0), TextColor(TEXT)));
                     column
                         .spawn(Node {
-                            column_gap: px(18),
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px(3),
                             ..default()
                         })
                         .with_children(|row| {
@@ -205,7 +218,7 @@ fn spawn_header(window: &mut ChildSpawnerCommands, atlas: &Atlas, name: &str) {
                             spawn_earned(row, atlas, Line::Gold, &GOLD_ICON[0][0], GOLD);
                         });
                 });
-            text_button(header, atlas, "X", SLOT).observe(
+            text_button(header, atlas, "Chiudi", SLOT).observe(
                 |_: On<PointerClick>, mut window: ResMut<StatsWindow>| {
                     window.is_open = false;
                 },
@@ -228,14 +241,14 @@ fn spawn_earned(
     .with_children(|earned| {
         earned.spawn((
             Node {
-                width: px(27),
-                height: px(27),
+                width: px(18),
+                height: px(18),
                 ..default()
             },
             atlas.picture(Picture::Effects, icon),
             Pickable::IGNORE,
         ));
-        earned.spawn((line, label(atlas, "", 24.0, color)));
+        earned.spawn((line, Text::new(""), atlas.interface_font(20.0), TextColor(color), TextLayout::no_wrap()));
     });
 }
 
@@ -243,8 +256,7 @@ fn spawn_values(window: &mut ChildSpawnerCommands, atlas: &Atlas) {
     window
         .spawn((
             Node {
-                column_gap: px(14),
-                align_items: AlignItems::Start,
+                flex_direction: FlexDirection::Column,
                 overflow: Overflow::scroll_y(),
                 min_height: px(0),
                 ..default()
@@ -253,23 +265,8 @@ fn spawn_values(window: &mut ChildSpawnerCommands, atlas: &Atlas) {
         ))
         .observe(scroll)
         .with_children(|list| {
-            for groups in COLUMNS {
-                list.spawn((
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        // Half of the window, however long the lines are.
-                        flex_basis: px(0),
-                        flex_grow: 1.0,
-                        min_width: px(0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .with_children(|column| {
-                    for (title, stats) in groups {
-                        spawn_group(column, atlas, title, stats);
-                    }
-                });
+            for &(title, stats) in COLUMNS.into_iter().flatten() {
+                spawn_group(list, atlas, title, stats);
             }
         });
 }
@@ -299,33 +296,6 @@ fn spawn_group(column: &mut ChildSpawnerCommands, atlas: &Atlas, title: &str, st
                 paper_text(atlas, "", size),
             ));
         }
-    }
-}
-
-type Visiting = Or<(With<AtChest>, With<AtVault>, With<AtSack>, With<AtCrafter>)>;
-
-/// In the middle, or on the left when another window needs the room.
-fn make_room(
-    inventory: Res<InventoryWindow>,
-    window: Single<&Window, With<bevy::window::PrimaryWindow>>,
-    scale: Res<UiScale>,
-    visiting: Query<(), (With<LocalPlayer>, Visiting)>,
-    place: Single<&mut Node, With<Place>>,
-) {
-    let mut place = place.into_inner();
-    let (across, down) = if inventory.is_open || !visiting.is_empty() {
-        (JustifyContent::Start, AlignItems::Start)
-    } else {
-        (JustifyContent::Center, AlignItems::Center)
-    };
-    // Keep the sheet centred unless its right edge would cover the minimap.
-    // Shortening the container by twice the overlap shifts its centre by one.
-    let available = window.width() / scale.0;
-    let right = px((WIDTH + 2.0 * super::WINDOW_RIGHT - available).clamp(0.0, super::WINDOW_RIGHT));
-    if place.justify_content != across || place.align_items != down || place.right != right {
-        place.right = right;
-        place.justify_content = across;
-        place.align_items = down;
     }
 }
 
@@ -389,7 +359,7 @@ fn update(
     window: Res<StatsWindow>,
     player: Single<Owner, With<LocalPlayer>>,
     mut last: Local<Vec<(&'static str, u8)>>,
-    mut lines: Query<(&Line, &mut Text)>,
+    mut lines: Query<(Ref<Line>, &mut Text)>,
 ) {
     if !window.is_open {
         return;
@@ -402,6 +372,7 @@ fn update(
         && !sheet.is_changed()
         && !gold.is_changed()
         && !fame.is_changed()
+        && !lines.iter().any(|(line, _)| line.is_added())
         && last.iter().copied().eq(active())
     {
         return;

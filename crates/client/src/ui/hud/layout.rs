@@ -62,7 +62,10 @@ pub(super) fn spawn_hud(mut commands: Commands, atlas: Res<Atlas>, online: Optio
         let bag = keys.label(Action::Bag);
         if is_online {
             let people = keys.label(Action::People);
-            format!("{bag}: inventario   Invio: chat\n{people}: chi gioca   Esc: opzioni")
+            let guild = keys.label(Action::Guild);
+            format!(
+                "{bag}: inventario   {guild}: gilda\nInvio: chat   Esc: opzioni\n{people}: chi gioca"
+            )
         } else {
             format!("{bag}: inventario   Invio: comandi\nEsc: opzioni")
         }

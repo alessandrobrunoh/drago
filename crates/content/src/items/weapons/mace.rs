@@ -4,6 +4,7 @@ use drago_macros::item;
 #[item(
     key = "mace",
     name = "Mazza",
+    weight = 7.0,
     tier = 1,
     slot = Weapon,
     attack = melee(Physical, 31.0, 1.2),

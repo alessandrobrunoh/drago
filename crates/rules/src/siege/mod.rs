@@ -1,4 +1,4 @@
-//! The siege test: two guilds, their field banners, the walls of one territory
+//! The siege test: two sides, their field banners, the walls of one territory
 //! and the two rounds fought for it. The state of the territory and its rules
 //! are in [`crate::world::territory`]; here is what characters do with it.
 //!
@@ -6,11 +6,11 @@
 
 mod banner;
 mod commands;
-mod guild;
+mod side;
 mod work;
 
-pub use commands::{guild_command, siege_command};
-pub use guild::{Guild, GuildId, GuildRank, Guilds};
+pub use commands::siege_command;
+pub use side::{Side, SideId, SideRank, Sides};
 pub use work::has_tool;
 
 use bevy::prelude::*;
@@ -76,13 +76,13 @@ pub struct SiegePlugin;
 impl Plugin for SiegePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Territory>()
-            .init_resource::<Guilds>()
+            .init_resource::<Sides>()
             .init_resource::<TerritoryChanges>()
             .add_systems(
                 FixedUpdate,
                 (
                     (
-                        wear_guilds,
+                        wear_sides,
                         commands::obey,
                         // In the same step as a piece appears.
                         raise_walls,
@@ -110,19 +110,19 @@ impl Plugin for SiegePlugin {
 }
 
 /// Puts on every player the membership that is written down for them.
-fn wear_guilds(
+fn wear_sides(
     mut commands: Commands,
-    guilds: Res<Guilds>,
-    players: Query<(Entity, &Player, Option<&Guild>)>,
+    sides: Res<Sides>,
+    players: Query<(Entity, &Player, Option<&Side>)>,
 ) {
     for (entity, player, worn) in &players {
-        let guild = guilds.0.get(&player.id);
-        if guild == worn {
+        let side = sides.0.get(&player.id);
+        if side == worn {
             continue;
         }
-        match guild {
-            Some(guild) => commands.entity(entity).insert(*guild),
-            None => commands.entity(entity).remove::<Guild>(),
+        match side {
+            Some(side) => commands.entity(entity).insert(*side),
+            None => commands.entity(entity).remove::<Side>(),
         };
     }
 }

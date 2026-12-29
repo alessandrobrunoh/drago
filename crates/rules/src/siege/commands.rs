@@ -4,7 +4,7 @@
 use bevy::{ecs::system::RunSystemOnce, platform::collections::HashMap, prelude::*};
 use bevy_replicon::prelude::*;
 
-use super::{Banner, Guild, GuildId, GuildRank, Guilds, TerritoryChanges, raise_walls};
+use super::{Banner, Side, SideId, SideRank, Sides, TerritoryChanges, raise_walls};
 use crate::{
     actors::{Player, Position, player::PlayerCommand},
     battle::{Queued, Team, halt},
@@ -39,7 +39,7 @@ type Besiegers<'w, 's> = Query<
         &'static Controller,
         &'static Position,
         &'static mut Inventory,
-        Option<&'static Guild>,
+        Option<&'static Side>,
         Has<Banner>,
         Has<Riding>,
         (Has<Dead>, Option<&'static Arriving>),
@@ -94,7 +94,7 @@ pub(super) fn obey(
             _,
             position,
             mut inventory,
-            guild,
+            side,
             has_banner,
             is_riding,
             (is_dead, arriving),
@@ -106,7 +106,7 @@ pub(super) fn obey(
         if is_dead || arriving.is_some_and(Arriving::is_loading) || team || queued || inside {
             continue;
         }
-        let guild = guild.copied();
+        let side = side.copied();
         let carries = inventory.count(ItemId::FieldBanner) > 0;
         let answer = match command.message {
             PlayerCommand::RaiseBanner => {
@@ -114,8 +114,8 @@ pub(super) fn obey(
                     banners.insert(entity, false);
                     commands.entity(entity).remove::<Banner>();
                     Ok(())
-                } else if guild.is_none() {
-                    Err(Refusal::NoGuild.message())
+                } else if side.is_none() {
+                    Err(Refusal::NoSide.message())
                 } else if !carries {
                     Err(Refusal::NoBanner.message())
                 } else if is_riding {
@@ -127,7 +127,7 @@ pub(super) fn obey(
                 }
             }
             PlayerCommand::DeclareSiege => territory
-                .may_declare(guild)
+                .may_declare(side)
                 .and_then(|attacker| {
                     if !carries {
                         Err(Refusal::NoBanner)
@@ -140,7 +140,7 @@ pub(super) fn obey(
                 })
                 .map_err(Refusal::message),
             PlayerCommand::Build(slot) => territory
-                .may_build(guild, slot)
+                .may_build(side, slot)
                 .and_then(|kind| {
                     let (material, count) = kind.cost();
                     let is_taken = plot.tiles(usize::from(slot)).any(|at| {
@@ -172,65 +172,70 @@ pub(super) fn obey(
     }
 }
 
-/// `/gilda lupi|corvi [recluta]` and `/gilda esci`.
-pub fn guild_command(world: &mut World, player: Entity, rest: &str) {
-    const USAGE: &str = "Scrivi /gilda lupi|corvi [recluta], oppure /gilda esci";
+/// `/assedio lupi|corvi [recluta]` and `/assedio esci`.
+fn join_side(world: &mut World, player: Entity, words: &[&str]) {
+    const USAGE: &str = "Scrivi /assedio lupi|corvi [recluta], oppure /assedio esci";
     let Some(id) = world.get::<Player>(player).map(|player| player.id) else {
         return;
     };
-    let words: Vec<String> = rest.split_whitespace().map(str::to_lowercase).collect();
-    let words: Vec<&str> = words.iter().map(String::as_str).collect();
-    let guild = match words.as_slice() {
+    let side = match words {
         ["esci"] => None,
         [name] | [name, "recluta"] => {
-            let Some(guild) = GuildId::from_key(name) else {
+            let Some(side) = SideId::from_key(name) else {
                 tell(world, player, USAGE);
                 return;
             };
             let rank = if words.len() == 1 {
-                GuildRank::Leader
+                SideRank::Leader
             } else {
-                GuildRank::Recruit
+                SideRank::Recruit
             };
-            Some(Guild { id: guild, rank })
+            Some(Side { id: side, rank })
         }
         _ => {
             tell(world, player, USAGE);
             return;
         }
     };
-    let mut guilds = world.resource_mut::<Guilds>();
-    let text = match guild {
-        Some(guild) => {
-            guilds.0.insert(id, guild);
-            let rank = match guild.rank {
-                GuildRank::Leader => "capo",
-                GuildRank::Recruit => "recluta",
+    let mut sides = world.resource_mut::<Sides>();
+    let text = match side {
+        Some(side) => {
+            sides.0.insert(id, side);
+            let rank = match side.rank {
+                SideRank::Leader => "capo",
+                SideRank::Recruit => "recluta",
             };
-            format!("Ora sei {rank} dei {}", guild.id.name())
+            format!("Ora sei {rank} dei {}", side.id.name())
         }
-        None if guilds.0.remove(&id).is_some() => "Hai lasciato la gilda".to_owned(),
+        None if sides.0.remove(&id).is_some() => "Hai lasciato lo schieramento".to_owned(),
         None => {
-            tell(world, player, Refusal::NoGuild.message());
+            tell(world, player, Refusal::NoSide.message());
             return;
         }
     };
     world.resource_mut::<TerritoryChanges>().mark();
     let mut entity = world.entity_mut(player);
-    match guild {
-        Some(guild) => entity.insert(guild),
-        None => entity.remove::<Guild>(),
+    match side {
+        Some(side) => entity.insert(side),
+        None => entity.remove::<Side>(),
     };
     tell(world, player, text);
 }
 
-/// `/assedio kit`, `/assedio vai` and `/assedio reset`.
+/// `/assedio` and what follows it.
 pub fn siege_command(world: &mut World, player: Entity, rest: &str) {
+    let rest = rest.trim().to_lowercase();
+    let words: Vec<&str> = rest.split_whitespace().collect();
+    // A side can be chosen before there is a territory.
+    if let ["esci"] | ["lupi" | "corvi", ..] = words.as_slice() {
+        join_side(world, player, &words);
+        return;
+    }
     let Some(plot) = world.resource::<Map>().plot else {
         tell(world, player, "Qui non c'è nessun territorio");
         return;
     };
-    let text = match rest.trim().to_lowercase().as_str() {
+    let text = match rest.as_str() {
         "kit" => give_kit(world, player),
         "vai" => {
             let entity = world.entity(player);
@@ -263,7 +268,7 @@ pub fn siege_command(world: &mut World, player: Entity, rest: &str) {
             }
             "Il territorio è tornato ai Lupi di Brina, senza strutture"
         }
-        _ => "Scrivi /assedio kit, /assedio vai o /assedio reset",
+        _ => "Scrivi /assedio lupi|corvi [recluta], oppure /assedio esci|kit|vai|reset",
     };
     tell(world, player, text);
 }

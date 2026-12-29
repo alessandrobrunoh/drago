@@ -3,6 +3,7 @@ use drago_macros::item;
 #[item(
     key = "winter_mirror",
     name = "Specchio d'inverno",
+    weight = 4.0,
     tier = 1,
     slot = Weapon,
     attack = bolts(25.0, 1.0, 7.0, Frost),

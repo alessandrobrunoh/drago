@@ -3,6 +3,7 @@ use drago_macros::item;
 #[item(
     key = "plate_armor",
     name = "Corazza di piastre",
+    weight = 15.0,
     tier = 1,
     slot = Armor,
     health = 230.0,

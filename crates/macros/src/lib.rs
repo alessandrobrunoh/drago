@@ -96,7 +96,7 @@ pub fn item(fields: TokenStream, body: TokenStream) -> TokenStream {
     let family = Family {
         def: "ItemDef",
         base: "PLAIN",
-        required: &["name", "slot", "spells"],
+        required: &["name", "slot", "spells", "weight"],
         has_stats: true,
     };
     entry(&family, fields, body)
@@ -132,7 +132,7 @@ pub fn material(fields: TokenStream, body: TokenStream) -> TokenStream {
     let family = Family {
         def: "ItemDef",
         base: "MATERIAL",
-        required: &["name"],
+        required: &["name", "weight"],
         has_stats: false,
     };
     entry(&family, fields, body)
@@ -144,7 +144,7 @@ pub fn consumable(fields: TokenStream, body: TokenStream) -> TokenStream {
     let family = Family {
         def: "ItemDef",
         base: "CONSUMABLE",
-        required: &["name", "gives"],
+        required: &["name", "gives", "weight"],
         has_stats: false,
     };
     entry(&family, fields, body)
@@ -156,7 +156,7 @@ pub fn tool(fields: TokenStream, body: TokenStream) -> TokenStream {
     let family = Family {
         def: "ItemDef",
         base: "TOOL",
-        required: &["name", "tier", "gathers"],
+        required: &["name", "tier", "gathers", "weight"],
         has_stats: false,
     };
     entry(&family, fields, body)
@@ -306,6 +306,7 @@ fn entry(family: &Family, fields: TokenStream, body: TokenStream) -> TokenStream
 fn expand(family: &Family, fields: &Fields, body: &ItemStruct) -> Result<Tokens> {
     let name = &body.ident;
     check_key(fields, body)?;
+    check_weight(fields)?;
     let model = find(fields, "like");
     // Whoever copies another entry finds there what is missing.
     let required = family.required.iter().filter(|_| model.is_none());
@@ -371,6 +372,30 @@ fn expand(family: &Family, fields: &Fields, body: &ItemStruct) -> Result<Tokens>
 fn find<'a>(fields: &'a Fields, name: &str) -> Option<&'a Expr> {
     let field = fields.iter().find(|field| field.path.is_ident(name))?;
     Some(&field.value)
+}
+
+/// A weight of nothing would let a tab and a person carry without limit. What
+/// is not written as a number is checked by the definition.
+fn check_weight(fields: &Fields) -> Result<()> {
+    let Some(value) = find(fields, "weight") else {
+        return Ok(());
+    };
+    let is_heavy = match value {
+        Expr::Lit(literal) => match &literal.lit {
+            Lit::Float(number) => number.base10_parse::<f32>()? > 0.0,
+            _ => false,
+        },
+        Expr::Unary(_) => false,
+        _ => true,
+    };
+    if is_heavy {
+        Ok(())
+    } else {
+        Err(Error::new(
+            value.span(),
+            "`weight` is in kilograms, greater than zero and with a point, such as `0.5`",
+        ))
+    }
 }
 
 /// The key goes in the saved games, so it must be simple and always there.
@@ -605,4 +630,45 @@ fn drop_of(value: &Expr) -> Result<Tokens> {
 fn names(list: &ExprArray) -> Tokens {
     let spells = list.elems.iter();
     quote!(&[#(crate::SpellId::#spells),*])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use syn::parse::Parser;
+
+    fn error_of(fields: Tokens) -> Option<String> {
+        let fields = Fields::parse_terminated.parse2(fields).expect("fields");
+        let body = syn::parse_quote!(
+            struct Thing {}
+        );
+        let family = Family {
+            def: "ItemDef",
+            base: "MATERIAL",
+            required: &["name", "weight"],
+            has_stats: false,
+        };
+        expand(&family, &fields, &body)
+            .err()
+            .map(|error| error.to_string())
+    }
+
+    #[test]
+    fn an_item_needs_a_weight_greater_than_zero() {
+        let without = error_of(quote!(key = "thing", name = "Cosa"));
+        assert_eq!(without.as_deref(), Some("missing `weight`"));
+        for weight in [quote!(0.0), quote!(-1.0), quote!(2)] {
+            let error = error_of(quote!(key = "thing", name = "Cosa", weight = #weight));
+            assert!(error.expect("refused").starts_with("`weight`"));
+        }
+        assert_eq!(
+            error_of(quote!(key = "thing", name = "Cosa", weight = 0.5)),
+            None
+        );
+    }
+
+    #[test]
+    fn a_copy_takes_the_weight_of_what_it_copies() {
+        assert_eq!(error_of(quote!(key = "thing", like = Other)), None);
+    }
 }

@@ -5,6 +5,7 @@ use drago_macros::item;
 #[item(
     key = "wooden_sword",
     name = "Spada di legno",
+    weight = 4.0,
     tier = 1,
     slot = Weapon,
     attack = melee(Physical, 34.0, 1.0),

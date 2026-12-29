@@ -8,8 +8,8 @@ use crate::{
     combat::{damage::Dead, definition::Shape, shapes::Area},
     input::Building,
     online::LocalPlayer,
-    render::{Drawn, territory::guild_color},
-    siege::{Banner, Guild, Phase, Plot, Territory},
+    render::{Drawn, territory::side_color},
+    siege::{Banner, Side, Phase, Plot, Territory},
     world::grid::{Map, tile_center},
 };
 
@@ -22,8 +22,8 @@ const CHOSEN: LinearRgba = LinearRgba::new(1.0, 0.72, 0.1, 1.0);
 pub(super) struct Siege<'w, 's> {
     territory: Res<'w, Territory>,
     building: Res<'w, Building>,
-    me: Query<'w, 's, Option<&'static Guild>, With<LocalPlayer>>,
-    banners: Query<'w, 's, (&'static Drawn, &'static Guild), (With<Banner>, Without<Dead>)>,
+    me: Query<'w, 's, Option<&'static Side>, With<LocalPlayer>>,
+    banners: Query<'w, 's, (&'static Drawn, &'static Side), (With<Banner>, Without<Dead>)>,
 }
 
 impl Siege<'_, '_> {
@@ -31,10 +31,10 @@ impl Siege<'_, '_> {
         let Some(plot) = map.plot else {
             return;
         };
-        for (drawn, guild) in &self.banners {
+        for (drawn, side) in &self.banners {
             signals.push(Signal {
                 area: circle(drawn.0, AURA),
-                color: guild_color(guild.id).into(),
+                color: side_color(side.id).into(),
                 inside: None,
                 fill: 0.03,
                 border: 0.55,
@@ -44,16 +44,16 @@ impl Siege<'_, '_> {
         if self.territory.core > 0.0 && !matches!(self.territory.phase, Phase::Decisive { .. }) {
             signals.push(Signal {
                 area: circle(plot.center, 1.1),
-                color: guild_color(self.territory.owner).into(),
+                color: side_color(self.territory.owner).into(),
                 inside: None,
                 fill: 0.12,
                 border: 0.8,
                 progress: 0.0,
             });
         }
-        let guild = self.me.single().ok().flatten().copied();
+        let side = self.me.single().ok().flatten().copied();
         for slot in 0..Plot::slots().len() as u8 {
-            if self.territory.may_build(guild, slot).is_err() {
+            if self.territory.may_build(side, slot).is_err() {
                 continue;
             }
             let color = if self.building.0 == Some(slot) {

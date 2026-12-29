@@ -15,6 +15,7 @@ pub mod mana;
 pub mod projectile;
 pub mod pvp_fight;
 pub mod recap;
+pub mod history;
 pub mod runic;
 pub mod shapes;
 pub mod shove;
@@ -38,6 +39,7 @@ impl Plugin for CombatPlugin {
             .add_message::<cast::CastRequest>()
             .add_message::<cast::CombatEvent>()
             .add_message::<damage::Died>()
+            .add_message::<history::Defeat>()
             .add_message::<fight::Blow>()
             .add_message::<recap::Tally>()
             .add_systems(

@@ -44,7 +44,7 @@ use crate::{
     selection::{Selection, Tracked},
     settings::{CastMode, Settings},
     siege::{
-        Banner, Guild, Plot, Refusal as SiegeRefusal, SlotKind, StructureRef, Territory, has_tool,
+        Banner, Side as SiegeSide, Plot, Refusal as SiegeRefusal, SlotKind, StructureRef, Territory, has_tool,
     },
     social::Party,
     state::AppState,
@@ -432,7 +432,7 @@ struct Targets<'w, 's> {
         'w,
         's,
         (
-            Option<&'static Guild>,
+            Option<&'static SiegeSide>,
             &'static Inventory,
             Has<Banner>,
             &'static Position,
@@ -593,8 +593,8 @@ impl Targets<'_, '_> {
     /// the mouse. Nothing without a plot on the map.
     fn siege(&self, mouse: Vec2) -> Option<SiegeSpot> {
         let plot = self.map.plot?;
-        let (guild, ..) = self.besieger.single().ok()?;
-        let guild = guild.copied();
+        let (side, ..) = self.besieger.single().ok()?;
+        let side = side.copied();
         let spot = |target| SiegeSpot {
             target,
             deed: self.deed(plot, target),
@@ -638,22 +638,22 @@ impl Targets<'_, '_> {
         // else walks over it.
         let slot = plot.slot_at(under)? as u8;
         self.territory
-            .may_build(guild, slot)
+            .may_build(side, slot)
             .is_ok()
             .then(|| spot(StructureRef::Piece(slot)))
     }
 
     /// The host decides: this only says in advance what it will answer.
     fn deed(&self, plot: Plot, target: StructureRef) -> Result<Deed, &'static str> {
-        let Ok((guild, inventory, has_banner, position)) = self.besieger.single() else {
+        let Ok((side, inventory, has_banner, position)) = self.besieger.single() else {
             return Ok(Deed::Nothing);
         };
-        let guild = guild.copied();
+        let side = side.copied();
         let territory = &*self.territory;
-        let is_own = guild.is_some_and(|guild| guild.id == territory.owner);
+        let is_own = side.is_some_and(|side| side.id == territory.owner);
         let strike = || {
             territory
-                .may_strike(guild, target)
+                .may_strike(side, target)
                 .and_then(|()| has_tool(inventory, target))
                 .map(|()| Deed::Strike)
                 .map_err(SiegeRefusal::message)
@@ -661,7 +661,7 @@ impl Targets<'_, '_> {
         match target {
             StructureRef::Core if is_own => Ok(Deed::Nothing),
             StructureRef::Core if territory.core <= 0.0 => {
-                territory.may_claim(guild).map_err(SiegeRefusal::message)?;
+                territory.may_claim(side).map_err(SiegeRefusal::message)?;
                 if inventory.count(ItemId::FieldBanner) == 0 {
                     Err(SiegeRefusal::NoBanner.message())
                 } else if !has_banner {
@@ -678,7 +678,7 @@ impl Targets<'_, '_> {
                 };
                 if territory.pieces[index].is_none() {
                     territory
-                        .may_build(guild, slot)
+                        .may_build(side, slot)
                         .map_err(SiegeRefusal::message)?;
                     let (material, count) = kind.cost();
                     if !plot.contains(position.0) {

@@ -56,17 +56,14 @@ fn every_tab_of_the_settings_fits() {
 }
 
 #[test]
-fn profile_opens_centered_stats_and_moves_them_beside_the_bag() {
+fn inventory_opens_private_stats_on_its_left() {
     let mut game = start_in_city(UVec2::new(1920, 1080));
-    game.click(Vec2::new(44., 44.), MouseButton::Left);
-    game.steps(3);
-    let title = text_entity(&mut game, "0 Fama");
-    let centered = window_around(&game, title);
-    assert!((centered.center().x - 960.).abs() < 2.);
     game.press(KeyCode::KeyI);
     game.steps(3);
-    let beside = window_around(&game, title);
-    assert!(beside.max.x < game.slot(Place::Bag(0)).x);
+    game.click_text("<");
+    game.steps(3);
+    let title = text_entity(&mut game, "0 Fama");
+    assert!(area(&game, title).max.x < game.slot(Place::Bag(0)).x);
     game.press(KeyCode::Escape);
     assert!(game.resource::<InventoryWindow>().is_open);
 }

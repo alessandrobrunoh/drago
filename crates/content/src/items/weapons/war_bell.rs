@@ -3,6 +3,7 @@ use drago_macros::item;
 #[item(
     key = "war_bell",
     name = "Campana di guerra",
+    weight = 7.0,
     tier = 1,
     slot = Weapon,
     attack = melee(Physical, 28.0, 1.1),

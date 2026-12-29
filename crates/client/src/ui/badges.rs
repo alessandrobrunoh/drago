@@ -5,9 +5,9 @@ use bevy::{ecs::system::SystemParam, prelude::*};
 
 use super::{
     EDGE, GOLD, GREEN, INK, RED, SADDLE, SLOT, TEXT, button,
+    guild::invite_in_guild,
     inspect::InspectWindow,
     label, set_text, shown,
-    stats::StatsWindow,
     statuses::{self, Subject, Subjects},
     style::Surface,
     text_button,
@@ -22,6 +22,7 @@ use crate::{
         mana::Mana,
     },
     dungeons::{Slot, masquerade::Guise},
+    guilds::{GuildCommand, GuildTag, OwnGuild, Permission},
     mounts::Riding,
     net::Online,
     online::LocalPlayer,
@@ -71,6 +72,8 @@ struct SpellFill;
 struct SpellName;
 #[derive(Component)]
 struct InviteButton;
+#[derive(Component)]
+struct GuildInviteButton;
 
 pub struct BadgesPlugin;
 
@@ -85,6 +88,7 @@ impl Plugin for BadgesPlugin {
                     fill_meters,
                     show_spell,
                     show_invite,
+                    show_guild_invite,
                 )
                     .after(DrawSet::Input)
                     .run_if(in_state(AppState::Playing)),
@@ -130,9 +134,9 @@ fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject) {
     if owner == Subject::Player {
         button(&mut badge, paper);
         badge.insert(Pickable::default()).observe(
-            |click: On<PointerClick>, mut window: ResMut<StatsWindow>| {
+            |click: On<PointerClick>, player: Single<Entity, With<crate::online::LocalPlayer>>, mut window: ResMut<InspectWindow>| {
                 if click.button == PointerButton::Primary {
-                    window.is_open = !window.is_open;
+                    window.0 = (window.0 != Some(*player)).then_some(*player);
                 }
             },
         );
@@ -183,6 +187,7 @@ fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject) {
                 if owner == Subject::Selected {
                     spawn_spell(column, atlas);
                     spawn_invite(column, atlas);
+                    spawn_guild_invite(column, atlas);
                 }
             });
     });
@@ -236,6 +241,51 @@ fn show_invite(
         && !is_in_battle
         && Slot::at(at.0).is_none()
         && player.is_some_and(|player| !is_companion(player));
+    let display = if is_shown {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    if button.display != display {
+        button.display = display;
+    }
+}
+
+fn spawn_guild_invite(column: &mut ChildSpawnerCommands, atlas: &Atlas) {
+    invite_in_guild(column, atlas)
+        .insert(GuildInviteButton)
+        .observe(
+            |_: On<PointerClick>,
+             selection: Res<Selection>,
+             people: Query<&Player>,
+             mut commands: MessageWriter<GuildCommand>| {
+                if let Some(player) = selection.0.and_then(|entity| people.get(entity).ok()) {
+                    commands.write(GuildCommand::Invite {
+                        name: player.name.clone(),
+                    });
+                }
+            },
+        );
+}
+
+/// Only for who may invite, and only on who has no guild. As above, never in a
+/// dungeon.
+fn show_guild_invite(
+    online: Option<Res<Online>>,
+    selection: Res<Selection>,
+    guild: Res<OwnGuild>,
+    me: Single<&Position, With<LocalPlayer>>,
+    people: Query<(), (With<Player>, Without<GuildTag>, Without<LocalPlayer>)>,
+    mut button: Single<&mut Node, With<GuildInviteButton>>,
+) {
+    let may = guild
+        .view
+        .as_ref()
+        .is_some_and(|view| view.has(Permission::Invite));
+    let is_shown = online.is_some()
+        && may
+        && Slot::at(me.0).is_none()
+        && selection.0.is_some_and(|entity| people.contains(entity));
     let display = if is_shown {
         Display::Flex
     } else {

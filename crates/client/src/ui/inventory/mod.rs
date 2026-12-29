@@ -7,32 +7,41 @@ mod container;
 mod discard;
 mod hands;
 mod sack;
+mod tab_dialog;
+mod vault;
 mod view;
+pub(super) use view::{InventoryPanel, StatsTab};
 
 use bevy::prelude::*;
 
-use super::{chat::is_not_writing, window_place};
+use super::{chat::is_not_writing, weight::Load, window_place};
 use crate::{
     actors::{Player, player::PlayerCommand},
+    battle::Team,
     dungeons::Slot,
     gold::Gold,
+    guilds::GuildTag,
     items::{
         chest::{AtChest, Chest, Chests},
         crafting::AtCrafter,
         inventory::{Inventory, Place},
         sack::AtSack,
+        tabs::{OpenTab, TabList, WhichTab},
         vault::AtVault,
     },
     keys::Action,
+    mounts::Riding,
     online::LocalPlayer,
     render::{DrawSet, atlas::Atlas},
-    settings::Settings,
+    settings::{Settings, Theme},
     state::AppState,
 };
 use container::SlotList;
 pub use discard::Discarding;
 use hands::follow_mouse;
 pub use sack::{SackSlot, title as sack_title};
+pub use tab_dialog::{TabDialog, Target};
+pub use vault::{TabRow, VaultWindow};
 use view::View;
 pub use view::{BAG_COLUMNS, SLOT_SIZE, draw_item, grid};
 
@@ -41,6 +50,7 @@ pub struct InventoryWindow {
     pub is_open: bool,
     /// Item described next to the inventory.
     pub selected: Option<Place>,
+    pub(super) detail_offset: Vec2,
 }
 
 /// Root of all the windows.
@@ -61,19 +71,35 @@ impl Plugin for InventoryPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<InventoryWindow>()
             .init_resource::<Discarding>()
+            .add_plugins(vault::VaultPlugin)
             .add_systems(
                 Update,
                 (
+                    vault::follow_server,
                     use_keys.run_if(is_not_writing),
                     make_room,
                     rebuild,
+                    vault::draw_list,
+                    vault::turn_arrow,
                     sack::count_down,
                     container::describe,
                     discard::ask,
+                    tab_dialog::follow,
+                    tab_dialog::draw,
+                    vault::watch_pointer,
                     follow_mouse,
                 )
                     .chain()
                     .after(DrawSet::Input)
+                    .run_if(in_state(AppState::Playing)),
+            )
+            .add_systems(
+                Update,
+                tab_dialog::write
+                    .after(DrawSet::Input)
+                    .after(use_keys)
+                    // The key that leaves the field must not open the chat.
+                    .after(super::chat::write)
                     .run_if(in_state(AppState::Playing)),
             )
             .add_systems(OnExit(AppState::Playing), (forget, discard::forget));
@@ -142,10 +168,26 @@ type Owner = (
     Option<&'static AtChest>,
     Has<AtVault>,
     Option<Ref<'static, AtSack>>,
+    Option<&'static TabList>,
+    Option<&'static OpenTab>,
+    Option<&'static GuildTag>,
+    Option<&'static Riding>,
+    Has<Team>,
 );
 
-/// What the player is looking into: the chest, the vault or a sack.
-type Visit = (bool, bool, Option<Entity>);
+/// What the player is looking into: the chest, the vault and its tab, or a sack.
+type Visit = (bool, bool, Option<Entity>, WhichTab);
+
+/// What else the windows show, to draw them again when it changes.
+#[derive(Default, PartialEq)]
+struct Shown {
+    chest: Chest,
+    tabs: Option<TabList>,
+    open: Option<OpenTab>,
+    guild: Option<GuildTag>,
+    load: Option<Load>,
+    theme: Theme,
+}
 
 fn rebuild(
     mut commands: Commands,
@@ -158,28 +200,43 @@ fn rebuild(
     scale: Res<UiScale>,
     mut last_wide: Local<bool>,
     (mut last_visit, mut is_stale): (Local<Visit>, Local<bool>),
-    mut last_chest: Local<Chest>,
+    mut last_shown: Local<Shown>,
+    (vault, settings): (Res<VaultWindow>, Res<Settings>),
     lists: Query<&ScrollPosition, With<SlotList>>,
     drawn: Query<Entity, With<Windows>>,
 ) {
-    let (player, inventory, gold, at_chest, is_at_vault, sack) = player.into_inner();
+    let (player, inventory, gold, at_chest, is_at_vault, sack, tabs, open, guild, riding, team) =
+        player.into_inner();
     let is_at_chest = at_chest.is_some();
     let chest = chests.open(at_chest);
+    let tab = vault.shown(open);
     let visit = (
         is_at_chest,
         is_at_vault,
         sack.as_ref().map(|open| open.sack),
+        tab,
     );
     let is_another = window.is_changed() || *last_visit != visit;
     // Keep the compact width beside containers, where tips use the space
     // of the other window. Never rebuild a drag target during a resize.
-    let wide = screen.width() / scale.0 >= 1600.0 && !is_at_vault && sack.is_none();
+    let loot = is_at_chest || sack.is_some();
+    let wide = screen.width() / scale.0 >= 1600.0 && !is_at_vault && !loot;
     *is_stale |= wide != *last_wide;
     *last_wide = wide;
     *is_stale |= inventory.is_changed() || gold.is_changed();
     *is_stale |= sack.as_ref().is_some_and(|open| open.is_changed());
-    if *last_chest != *chest {
-        *last_chest = chest.clone();
+    // Nothing is carried on the island of the battles.
+    let load = (!team).then(|| Load::of(&inventory, riding));
+    let now = Shown {
+        chest: chest.clone(),
+        tabs: tabs.cloned(),
+        open: open.cloned(),
+        guild: guild.cloned(),
+        load,
+        theme: settings.theme,
+    };
+    if *last_shown != now {
+        *last_shown = now;
         *is_stale = true;
     }
     // Who gathers gets a piece at any moment: what the mouse is dragging must
@@ -210,26 +267,64 @@ fn rebuild(
         },
         selected: window.selected,
         is_at_vault,
-        is_at_sack: sack.is_some(),
+        tabs,
+        open,
+        shown: tab,
+        guild,
+        load,
+        theme: settings.theme,
     };
+    if loot {
+        commands.spawn((
+            Windows,
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+            DespawnOnExit(AppState::Playing),
+        )).with_children(|center| {
+            if is_at_chest {
+                view.chest(center);
+            } else if let Some(sack) = &sack {
+                view.sack(center, sack, list_at.clone());
+            }
+        });
+    }
     commands
         .spawn((
             Windows,
-            window_place(),
+            Node {
+                right: px(super::SIDEBAR_EDGE),
+                top: px(super::SIDEBAR_TOP),
+                bottom: px(super::SIDEBAR_EDGE),
+                align_items: AlignItems::FlexStart,
+                ..window_place()
+            },
             Pickable::IGNORE,
             DespawnOnExit(AppState::Playing),
         ))
         .with_children(|windows| {
-            if is_at_chest {
-                view.chest(windows);
-            }
             if is_at_vault {
                 view.vault(windows, list_at.clone());
             }
-            if let Some(sack) = &sack {
-                view.sack(windows, sack, list_at);
-            }
-            view.details(windows, is_at_chest);
-            view.inventory(windows, wide, &player.name);
+            view.inventory(windows, wide, loot, &player.name);
         });
+    if window.selected.is_some() {
+        commands.spawn((
+            Windows,
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                ..default()
+            },
+            Pickable::IGNORE,
+            DespawnOnExit(AppState::Playing),
+        )).with_children(|screen| view.details(screen, is_at_chest, loot, window.detail_offset));
+    }
 }

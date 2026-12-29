@@ -5,6 +5,7 @@ use drago_macros::item;
 #[item(
     key = "dragon_spear",
     name = "Lancia del drago",
+    weight = 7.0,
     tier = 1,
     slot = Weapon,
     attack = melee(Physical, 33.0, 1.1).reaching(3.0),

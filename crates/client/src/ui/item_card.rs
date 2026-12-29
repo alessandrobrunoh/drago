@@ -10,6 +10,7 @@ use super::{
     runic::{Socket, on_seal, rune_badge, rune_name, rune_on, rune_picture, rune_role},
     statuses::time_text,
     style::{Surface, paper_text},
+    weight::kg_text,
 };
 use crate::{
     combat::{
@@ -37,6 +38,9 @@ pub(super) fn tier_color(tier: u8) -> Color {
 /// The button of a spell to choose.
 #[derive(Component)]
 pub struct SpellButton(pub SpellId);
+
+#[derive(Component)]
+pub(super) struct DetailSpell(pub SpellKey, pub Option<Rune>);
 
 /// Texts about the spell under the pointer.
 #[derive(Clone, Copy)]
@@ -107,12 +111,21 @@ pub fn draw(
     item: Item,
     on_spell: Option<OnSpell>,
 ) {
-    draw_card(parent, atlas, item, on_spell, true);
+    draw_card(parent, atlas, item, on_spell, true, false);
+}
+
+pub(super) fn draw_detail(
+    parent: &mut ChildSpawnerCommands,
+    atlas: &Atlas,
+    item: Item,
+    on_spell: Option<OnSpell>,
+) {
+    draw_card(parent, atlas, item, on_spell, true, true);
 }
 
 /// What somebody else wears. How worn it is remains their business.
 pub fn draw_of_another(parent: &mut ChildSpawnerCommands, atlas: &Atlas, item: Item) {
-    draw_card(parent, atlas, item, None, false);
+    draw_card(parent, atlas, item, None, false, false);
 }
 
 fn draw_card(
@@ -121,12 +134,13 @@ fn draw_card(
     item: Item,
     on_spell: Option<OnSpell>,
     shows_wear: bool,
+    detail: bool,
 ) {
     let def = item.def();
     parent
         .spawn(framed(
             Node {
-                width: px(352),
+                width: px(if detail { 410 } else { 352 }),
                 ..default()
             },
             Surface::Paper,
@@ -229,6 +243,7 @@ fn draw_card(
             if let Some(line) = needed_tool(def) {
                 card.spawn(paper_text(atlas, line, 18.0));
             }
+            card.spawn(paper_text(atlas, weight_line(item), 18.0));
             if let Some(status) = def.gives.map(StatusId::def) {
                 let effect = format!(
                     "{}: {}\nDura {}",
@@ -281,8 +296,8 @@ fn draw_card(
             // Reserve the same space for every preview so hovering cannot move the buttons.
             let groups = card
                 .spawn(Node {
-                    // Two keys with few spells share a line: the card must fit.
-                    flex_wrap: FlexWrap::Wrap,
+                    flex_direction: if detail { FlexDirection::Column } else { FlexDirection::Row },
+                    flex_wrap: if detail { FlexWrap::NoWrap } else { FlexWrap::Wrap },
                     column_gap: px(14),
                     row_gap: px(5),
                     ..default()
@@ -290,6 +305,9 @@ fn draw_card(
                 .id();
             // A broken rune gives the effects of no rune.
             let rune = item.active_rune();
+            let preview = if detail {
+                None
+            } else {
             let first_def = first.runic_def(rune);
             let title = card.spawn(paper_text(atlas, first_def.name, 24.0)).id();
             // Without a rune one can see what each of them would do.
@@ -322,6 +340,8 @@ fn draw_card(
                     }
                 });
             }
+            Some(preview)
+            };
             card.commands().entity(groups).with_children(|groups| {
                 // The animals that fight take the keys of the weapon.
                 let place = match def.slot {
@@ -330,7 +350,7 @@ fn draw_card(
                 };
                 for key in SpellKey::ALL {
                     let (slot, group) = key.source();
-                    if Some(slot) != place {
+                    if Some(slot) != place || def.spells[group].is_empty() {
                         continue;
                     }
                     groups
@@ -341,17 +361,27 @@ fn draw_card(
                         })
                         .with_children(|row| {
                             row.spawn((
+                                Node { width: px(28), ..default() },
                                 KeyText::of(Action::Spell(key)),
                                 paper_text(atlas, key.label(), 21.0),
                             ));
                             for &spell in def.spells[group] {
                                 let chosen = item.spell(group) == Some(spell);
-                                spell_button(row, atlas, spell, rune, chosen, preview, on_spell);
+                                spell_button(row, atlas, spell, rune, chosen, (key, preview), on_spell);
                             }
                         });
                 }
             });
         });
+}
+
+/// "Peso 7 kg", and for a pile what all of it weighs too.
+fn weight_line(item: Item) -> String {
+    let one = kg_text(item.def().weight);
+    match item.count {
+        1 => format!("Peso {one} kg"),
+        _ => format!("Peso {one} kg l'uno, {} kg in tutto", kg_text(item.weight())),
+    }
 }
 
 /// What a tool gathers, up to which tier, and how much sooner.
@@ -399,7 +429,7 @@ fn origin_line(def: &ItemDef) -> Option<String> {
         return Some("Si mette in un'arma runica, e decide che cosa fanno le sue spell".to_owned());
     }
     if def.name == ItemId::FieldBanner.def().name {
-        let uses = "Alzato rafforza la tua gilda; serve per dichiarare un assedio \
+        let uses = "Alzato rafforza la tua parte; serve per dichiarare un assedio \
                     e rivendicare un territorio";
         return Some(uses.to_owned());
     }
@@ -443,7 +473,7 @@ fn spell_button(
     spell: SpellId,
     rune: Option<Rune>,
     chosen: bool,
-    preview: Preview,
+    (key, preview): (SpellKey, Option<Preview>),
     on_spell: Option<OnSpell>,
 ) {
     let engraved = rune_on(spell, rune);
@@ -479,6 +509,7 @@ fn spell_button(
     if let Some(rune) = engraved {
         button.with_child(rune_badge(atlas, rune, false, 16.0));
     }
+    if let Some(preview) = preview {
     button.observe(
         move |_: On<PointerOver>,
               mut texts: Query<&mut Text>,
@@ -489,6 +520,9 @@ fn spell_button(
             }
         },
     );
+    } else {
+        button.insert(DetailSpell(key, rune));
+    }
     if let Some(attach) = on_spell {
         attach(&mut button, spell);
     }

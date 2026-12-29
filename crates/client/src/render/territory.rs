@@ -1,4 +1,4 @@
-//! The territory that guilds fight for, over the ground: its core, the health of
+//! The territory that sides fight for, over the ground: its core, the health of
 //! what is struck, who is claiming it and what a click would do. The walls are
 //! tiles of the map, drawn with the rest of the ground.
 
@@ -17,7 +17,7 @@ use crate::{
     combat::damage::Dead,
     input::{Building, Deed, Pointer, SiegeSpot},
     online::LocalPlayer,
-    siege::{Claiming, GuildId, Phase, Plot, SlotKind, StructureRef, Territory},
+    siege::{Claiming, SideId, Phase, Plot, SlotKind, StructureRef, Territory},
     state::AppState,
     ui::{GOLD, GREEN, INK, RED, TEXT},
     world::{
@@ -36,11 +36,11 @@ const CORE_RISE: f32 = 70.0;
 const CORE_SCALE: f32 = 2.0;
 const LINE: f32 = 11.0;
 
-/// The color of a guild, on the ground and in what is written.
-pub fn guild_color(guild: GuildId) -> Color {
-    match guild {
-        GuildId::Wolves => Color::srgb_u8(146, 206, 255),
-        GuildId::Ravens => Color::srgb_u8(255, 158, 86),
+/// The color of a side, on the ground and in what is written.
+pub fn side_color(side: SideId) -> Color {
+    match side {
+        SideId::Wolves => Color::srgb_u8(146, 206, 255),
+        SideId::Ravens => Color::srgb_u8(255, 158, 86),
     }
 }
 

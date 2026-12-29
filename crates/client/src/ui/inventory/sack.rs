@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use super::{
     container::{ROWS, SlotList},
     hands::{Hands, drop_outside, paint_on_out, paint_on_over, spawn_ghost},
-    view::{BAG_COLUMNS, GAP, SLOT_SIZE, View, draw_item, grid},
+    view::{GAP, SLOT_SIZE, View, draw_item, grid},
 };
 use crate::{
     actors::player::PlayerCommand,
@@ -80,7 +80,7 @@ impl View<'_> {
                         Node {
                             max_height: px(ROWS * (SLOT_SIZE + GAP)),
                             overflow: Overflow::scroll_y(),
-                            ..grid(BAG_COLUMNS)
+                            ..grid(4)
                         },
                         at,
                     ))

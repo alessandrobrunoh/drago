@@ -4,6 +4,7 @@ use drago_macros::item;
 #[item(
     key = "holy_staff",
     name = "Bastone sacro",
+    weight = 4.0,
     tier = 1,
     slot = Weapon,
     attack = bolts(25.0, 1.1, 7.0, Light),

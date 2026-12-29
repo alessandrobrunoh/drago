@@ -76,12 +76,27 @@ pub(super) fn paper_text(atlas: &Atlas, text: impl Into<String>, size: f32) -> i
     )
 }
 
+/// Words on [`Surface::Paper`] that matter less.
+#[derive(Component)]
+pub(super) struct PaperMuted;
+
+pub(super) fn paper_muted(atlas: &Atlas, text: impl Into<String>, size: f32) -> impl Bundle {
+    (
+        PaperMuted,
+        Text::new(text),
+        atlas.interface_font(size),
+        TextColor(super::MUTED),
+        Pickable::IGNORE,
+    )
+}
+
 pub(super) fn apply(
     settings: Res<Settings>,
     atlas: Res<Atlas>,
     mut last: Local<Option<Theme>>,
     mut surfaces: Query<(Ref<Surface>, &mut ImageNode, &mut BackgroundColor)>,
-    mut labels: Query<(Ref<PaperText>, &mut TextColor)>,
+    mut labels: Query<(Ref<PaperText>, &mut TextColor), Without<PaperMuted>>,
+    mut muted: Query<(Ref<PaperMuted>, &mut TextColor), Without<PaperText>>,
 ) {
     let theme = settings.theme;
     let changed = *last != Some(theme);
@@ -113,6 +128,15 @@ pub(super) fn apply(
     for (label, mut color) in &mut labels {
         if changed || label.is_added() {
             color.0 = ink;
+        }
+    }
+    let faded = match theme {
+        Theme::Leather => Color::srgb_u8(125, 92, 85),
+        Theme::Iron => super::MUTED,
+    };
+    for (label, mut color) in &mut muted {
+        if changed || label.is_added() {
+            color.0 = faded;
         }
     }
 }

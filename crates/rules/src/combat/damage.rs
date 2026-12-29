@@ -70,6 +70,8 @@ pub(crate) fn mark_dead(
     mut commands: Commands,
     characters: Failing,
     mut deaths: MessageWriter<Died>,
+    mut history: MessageWriter<super::history::Defeat>,
+    people: Query<(&Player, &crate::items::inventory::Inventory)>,
 ) {
     for (entity, health, is_player, is_in_battle, ledger, is_against_players) in &characters {
         if health.current > 0.0 {
@@ -84,6 +86,9 @@ pub(crate) fn mark_dead(
             };
             commands.entity(entity).insert((Dead, KnockedOut { left }));
         } else {
+            if is_player {
+                super::history::record(&mut history, &people, entity, ledger.and_then(DamageLedger::fatal_author));
+            }
             commands.entity(entity).insert(Dead);
             deaths.write(Died(entity));
         }

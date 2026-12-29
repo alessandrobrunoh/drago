@@ -4,12 +4,19 @@
 use bevy::prelude::*;
 
 use super::{
-    GOLD, MUTED, SLOT, TEXT, battle::team_text, chat, label, market::MarketWindow, panel,
-    text_button,
+    GOLD, MUTED, SLOT, TEXT,
+    battle::team_text,
+    chat,
+    guild::{GuildWindow, invite_in_guild},
+    inventory::VaultWindow,
+    label,
+    market::MarketWindow,
+    panel, text_button,
 };
 use crate::{
     actors::Player,
     battle::{Battle, Phase, Standing, Standings, Team},
+    guilds::{GuildCommand, OwnGuild, Permission},
     keys::Action,
     net::Online,
     online::LocalPlayer,
@@ -64,7 +71,14 @@ fn rebuild(
     mut commands: Commands,
     atlas: Res<Atlas>,
     (keys, settings): (Res<ButtonInput<KeyCode>>, Res<Settings>),
-    (chat, market): (Res<chat::Chat>, Res<MarketWindow>),
+    (chat, market, vault, guild, friends): (
+        Res<chat::Chat>,
+        Res<MarketWindow>,
+        Res<VaultWindow>,
+        Res<GuildWindow>,
+        Res<super::friends::Open>,
+    ),
+    own_guild: Res<OwnGuild>,
     battle: Res<Battle>,
     standings: Res<Standings>,
     roster: Res<Roster>,
@@ -76,12 +90,12 @@ fn rebuild(
     let (me, is_fighting, has_party) = *player;
     let is_over = is_fighting && matches!(battle.phase, Phase::Over(_));
     let is_held =
-        keys.pressed(settings.keys.of(Action::People)) && chat::is_not_writing(chat, market);
+        keys.pressed(settings.keys.of(Action::People)) && chat::is_not_writing(chat, market, vault, guild, friends);
     let state = (is_held || is_over, is_fighting);
     let is_stale = if is_fighting {
         standings.is_changed()
     } else {
-        roster.is_changed()
+        roster.is_changed() || own_guild.is_changed()
     };
     if *last == state && !(is_stale && state.0) {
         return;
@@ -115,7 +129,13 @@ fn rebuild(
             } else {
                 let friends = companions.0.iter().map(|friend| friend.name.as_str());
                 let friends: Vec<&str> = friends.filter(|_| has_party).collect();
-                spawn_names(screen, &atlas, &roster.0, &me.name, &friends);
+                // Who may invite in the guild, and those who are in already.
+                let members = own_guild
+                    .view
+                    .as_ref()
+                    .filter(|view| view.has(Permission::Invite))
+                    .map(|view| view.members.iter().map(|it| it.name.as_str()).collect());
+                spawn_names(screen, &atlas, &roster.0, &me.name, &friends, members);
             }
         });
 }
@@ -203,6 +223,7 @@ fn spawn_names(
     names: &[String],
     own_name: &str,
     friends: &[&str],
+    members: Option<Vec<&str>>,
 ) {
     screen.spawn(panel(Node::default())).with_children(|panel| {
         let title = match names.len() {
@@ -214,7 +235,11 @@ fn spawn_names(
             .spawn((
                 Node {
                     display: Display::Grid,
-                    grid_template_columns: RepeatedGridTrack::px(COLUMNS, 236.0),
+                    // Two buttons beside a name need more room.
+                    grid_template_columns: RepeatedGridTrack::px(
+                        COLUMNS,
+                        if members.is_some() { 300.0 } else { 236.0 },
+                    ),
                     column_gap: px(12),
                     row_gap: px(4),
                     ..default()
@@ -223,7 +248,10 @@ fn spawn_names(
             ))
             .with_children(|grid| {
                 for name in names.iter().take(MOST_NAMES) {
-                    spawn_name(grid, atlas, name, own_name, friends);
+                    let may_ask = members
+                        .as_ref()
+                        .is_some_and(|members| !members.contains(&name.as_str()));
+                    spawn_name(grid, atlas, name, own_name, friends, may_ask);
                 }
             });
         let hidden = names.len().saturating_sub(MOST_NAMES);
@@ -239,6 +267,7 @@ fn spawn_name(
     name: &str,
     own_name: &str,
     friends: &[&str],
+    may_ask_in_guild: bool,
 ) {
     let is_known = name == own_name || friends.contains(&name);
     grid.spawn((
@@ -259,14 +288,31 @@ fn spawn_name(
             TEXT
         };
         cell.spawn(label(atlas, name, 20.0, color));
-        if is_known {
-            return;
-        }
-        let name = name.to_owned();
-        text_button(cell, atlas, "Invita", SLOT).observe(
-            move |_: On<PointerClick>, mut commands: MessageWriter<SocialCommand>| {
-                commands.write(SocialCommand::Invite { name: name.clone() });
+        cell.spawn((
+            Node {
+                column_gap: px(4),
+                ..default()
             },
-        );
+            Pickable::IGNORE,
+        ))
+        .with_children(|buttons| {
+            if !is_known {
+                let name = name.to_owned();
+                text_button(buttons, atlas, "Invita", SLOT).observe(
+                    move |_: On<PointerClick>, mut commands: MessageWriter<SocialCommand>| {
+                        commands.write(SocialCommand::Invite { name: name.clone() });
+                    },
+                );
+            }
+            if may_ask_in_guild && name != own_name {
+                invite_in_guild(buttons, atlas).observe(invite_by(name.to_owned()));
+            }
+        });
     });
+}
+
+fn invite_by(name: String) -> impl Fn(On<PointerClick>, MessageWriter<GuildCommand>) {
+    move |_, mut commands| {
+        commands.write(GuildCommand::Invite { name: name.clone() });
+    }
 }

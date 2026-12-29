@@ -2,9 +2,12 @@
 
 use bevy::{ecs::system::SystemParam, picking::hover::Hovered, prelude::*, window::PrimaryWindow};
 
-use super::{GREEN, INK, RED, TEXT, label, panel, set_text, shown};
+use super::{GREEN, INK, RED, TEXT, label, panel, set_text, shown, weight::Load};
 use crate::{
     actors::dragon::Dragon,
+    battle::Team,
+    items::{catalog::ItemId, inventory::Inventory},
+    mounts::Riding,
     combat::{
         crowd::Focused,
         damage::{Health, Shielded},
@@ -17,7 +20,7 @@ use crate::{
     online::LocalPlayer,
     render::{
         DrawSet,
-        atlas::{Atlas, Frame, Sheet, status_icon},
+        atlas::{Atlas, Frame, Sheet, item_icon, status_icon},
         dungeons::Unseen,
         frames,
     },
@@ -138,11 +141,15 @@ enum Icon {
     Status(StatusId),
     Focus,
     Resistance(Control),
+    /// Carrying more than one can without slowing down.
+    Burden,
 }
 
 impl Icon {
     fn frame(self) -> &'static Frame {
         match self {
+            // A stone: what weighs.
+            Self::Burden => item_icon(ItemId::Granite),
             Self::Status(id) => status_icon(id),
             Self::Focus => &frames::FOCUS_ICON[0][0],
             Self::Resistance(control) => {
@@ -163,6 +170,7 @@ impl Icon {
             Self::Status(id) if !id.def().cleansable => FIXED,
             Self::Status(id) if id.def().is_debuff => RED.lighter(0.12),
             Self::Status(_) => GREEN.lighter(0.12),
+            Self::Burden => RED.lighter(0.12),
             _ => FIXED,
         }
     }
@@ -173,11 +181,13 @@ enum Effect<'a> {
     Status(StatusId, &'a ActiveStatus),
     Focus(Focused),
     Resistance(Control, f32, f32),
+    Burden(Load),
 }
 
 impl Effect<'_> {
     fn icon(self) -> Icon {
         match self {
+            Self::Burden(_) => Icon::Burden,
             Self::Status(id, _) => Icon::Status(id),
             Self::Focus(_) => Icon::Focus,
             Self::Resistance(control, ..) => Icon::Resistance(control),
@@ -191,6 +201,7 @@ impl Effect<'_> {
             Self::Resistance(_, 0.0, _) => 3,
             Self::Resistance(_, share, _) if share < 0.5 => 2,
             Self::Resistance(..) => 1,
+            Self::Burden(_) => 1,
         }
     }
 
@@ -199,7 +210,8 @@ impl Effect<'_> {
             Self::Status(_, status) => status.remaining / status.duration,
             Self::Resistance(_, _, left) => left / CONTROL_MEMORY,
             // Only the count, not the individual clocks, travels online.
-            Self::Focus(_) => 0.0,
+            // It lasts until something is put down.
+            Self::Focus(_) | Self::Burden(_) => 0.0,
         };
         px(((SIDE - 4.0) * fraction.clamp(0.0, 1.0)).ceil())
     }
@@ -224,6 +236,18 @@ impl Effect<'_> {
                 let avoided = focus.avoided() * 100.0;
                 return format!(
                     "Focus Fire\nDanni subiti -{avoided:.0}%\nAvversari negli ultimi {FOCUS_TIME} s: {level}\nNon si può togliere"
+                );
+            }
+            Self::Burden(load) => {
+                let way_out = if load.is_riding {
+                    "Lascia qualcosa nel Deposito"
+                } else {
+                    "Lascia qualcosa o sali su un animale"
+                };
+                return format!(
+                    "Troppo peso\nPorti {}\nVelocità -{}%\n{way_out}",
+                    load.text(),
+                    load.lost()
                 );
             }
             Self::Resistance(control, share, left) => (
@@ -325,16 +349,26 @@ fn update(
     mut text: Single<&mut Text, With<DetailsText>>,
     screen: Single<&Window, With<PrimaryWindow>>,
     scale: Res<UiScale>,
+    // Nothing is carried on the island of the battles.
+    carrier: Query<(&Inventory, Option<&Riding>), (With<LocalPlayer>, Without<Team>)>,
 ) {
+    let load = carrier
+        .single()
+        .ok()
+        .map(|(inventory, riding)| Load::of(inventory, riding))
+        .filter(|load| load.is_over());
     let mut tooltip = None;
     for (entity, mut row, children) in &mut rows {
         let character = subjects
             .entity(row.subject)
             .and_then(|id| characters.get(id).ok());
+        // Only our own weight is known.
+        let burden = load.filter(|_| row.subject == Subject::Player);
         let current = || {
-            character
+            let effects = character
                 .into_iter()
-                .flat_map(|(statuses, focus)| effects(statuses, focus.copied()))
+                .flat_map(|(statuses, focus)| effects(statuses, focus.copied()));
+            burden.map(Effect::Burden).into_iter().chain(effects)
         };
         if !row.icons.iter().copied().eq(current().map(Effect::icon)) {
             row.icons = current().map(Effect::icon).collect();

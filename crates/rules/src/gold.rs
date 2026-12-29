@@ -53,10 +53,14 @@ pub enum GoldReason {
     RuneChanges,
     /// Paid to repair an item, fee included.
     Repairs,
+    /// Paid for a tab of the vault.
+    VaultTabs,
+    /// Paid to create a guild.
+    Guilds,
 }
 
 impl GoldReason {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::Start,
         Self::Enemies,
         Self::Expired,
@@ -66,6 +70,8 @@ impl GoldReason {
         Self::Runes,
         Self::RuneChanges,
         Self::Repairs,
+        Self::VaultTabs,
+        Self::Guilds,
     ];
 
     /// Name used in the database. It must never change.
@@ -80,6 +86,8 @@ impl GoldReason {
             Self::Runes => "runes",
             Self::RuneChanges => "rune_changes",
             Self::Repairs => "repairs",
+            Self::VaultTabs => "vault_tabs",
+            Self::Guilds => "guilds",
         }
     }
 

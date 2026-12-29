@@ -19,8 +19,8 @@ use crate::{
     items::{catalog::ItemId, inventory::Inventory},
     mounts::Riding,
     online::LocalPlayer,
-    render::{atlas::Atlas, territory::guild_color},
-    siege::{Banner, Claiming, Guild, Phase, Territory},
+    render::{atlas::Atlas, territory::side_color},
+    siege::{Banner, Claiming, Side, Phase, Territory},
     state::AppState,
     world::{grid::Map, territory::CORE_HEALTH},
 };
@@ -206,17 +206,17 @@ fn forget_building(
     keys: Res<ButtonInput<KeyCode>>,
     map: Res<Map>,
     territory: Res<Territory>,
-    player: Single<(&Position, Option<&Guild>), With<LocalPlayer>>,
+    player: Single<(&Position, Option<&Side>), With<LocalPlayer>>,
     mut building: ResMut<Building>,
 ) {
     let Some(slot) = building.0 else {
         return;
     };
-    let (position, guild) = *player;
+    let (position, side) = *player;
     let is_near = map.plot.is_some_and(|plot| plot.contains(position.0));
     if keys.just_pressed(KeyCode::Escape)
         || !is_near
-        || territory.may_build(guild.copied(), slot).is_err()
+        || territory.may_build(side.copied(), slot).is_err()
     {
         building.0 = None;
     }
@@ -227,7 +227,7 @@ type Me<'w, 's> = Single<
     's,
     (
         &'static Position,
-        Option<&'static Guild>,
+        Option<&'static Side>,
         &'static Inventory,
         &'static Statuses,
         (
@@ -245,7 +245,7 @@ type Me<'w, 's> = Single<
 fn text_of(
     part: Part,
     territory: &Territory,
-    guild: Option<Guild>,
+    side: Option<Side>,
     levels: u8,
     claimant: Option<(&str, f32)>,
     building: Option<(u8, u32)>,
@@ -255,7 +255,7 @@ fn text_of(
         Part::Owner => {
             let owner = territory.owner;
             let text = format!("Territorio dei {}", owner.name());
-            Some((text, guild_color(owner)))
+            Some((text, side_color(owner)))
         }
         Part::Phase => {
             let name = match territory.phase {
@@ -272,7 +272,7 @@ fn text_of(
                 "{name} {minutes}:{seconds:02}   Attaccano i {}",
                 attacker.name()
             );
-            Some((text, guild_color(attacker)))
+            Some((text, side_color(attacker)))
         }
         Part::Core => {
             let text = format!("Nucleo {:.0}/{CORE_HEALTH:.0}", territory.core);
@@ -282,12 +282,12 @@ fn text_of(
             let part = (progress * 100.0).floor();
             (format!("{name} sta rivendicando: {part:.0}%"), GOLD)
         }),
-        Part::Banner => guild.map(|_| {
+        Part::Banner => side.map(|_| {
             let most = StatusId::Bannered.def().max_stacks;
             (format!("Stendardi: {levels}/{most}"), TEXT)
         }),
         Part::Build => building.and_then(|(slot, carried)| {
-            let kind = territory.may_build(guild, slot).ok()?;
+            let kind = territory.may_build(side, slot).ok()?;
             let (material, count) = kind.cost();
             let name = material.def().name;
             let text = format!("Costruire qui? {count} {name} (ne hai {carried})");
@@ -306,12 +306,12 @@ fn update(
     mut nodes: Query<(&Part, &mut Node)>,
     mut texts: Query<(&Part, &mut Text, &mut TextColor)>,
 ) {
-    let (position, guild, inventory, statuses, (has_banner, is_claiming, is_dead, is_riding, team)) =
+    let (position, side, inventory, statuses, (has_banner, is_claiming, is_dead, is_riding, team)) =
         *me;
-    let guild = guild.copied();
+    let side = side.copied();
     let is_near = map.plot.is_some_and(|plot| plot.contains(position.0));
-    // The people of the two guilds follow a siege from anywhere.
-    let is_involved = guild.is_some() && territory.phase != Phase::Peace;
+    // The people of the two sides follow a siege from anywhere.
+    let is_involved = side.is_some() && territory.phase != Phase::Peace;
     let is_shown = map.plot.is_some() && !team && (is_near || is_involved);
 
     let levels = statuses.level_of(StatusId::Bannered.def());
@@ -321,20 +321,20 @@ fn update(
         .map(|(player, claiming)| (player.name.as_str(), claiming.progress()))
         .max_by(|a, b| a.1.total_cmp(&b.1));
     let asked = building.0.and_then(|slot| {
-        let (material, _) = territory.may_build(guild, slot).ok()?.cost();
+        let (material, _) = territory.may_build(side, slot).ok()?.cost();
         Some((slot, inventory.count(material)))
     });
     let has_item = inventory.count(ItemId::FieldBanner) > 0;
-    let text = |part| text_of(part, &territory, guild, levels, claimant, asked);
+    let text = |part| text_of(part, &territory, side, levels, claimant, asked);
 
     for (part, mut node) in &mut nodes {
         let shows = match part {
             Part::Panel => is_shown,
             Part::CoreBar | Part::CoreFill => matches!(territory.phase, Phase::Decisive { .. }),
             Part::Declare => {
-                is_near && !is_dead && has_item && territory.may_declare(guild).is_ok()
+                is_near && !is_dead && has_item && territory.may_declare(side).is_ok()
             }
-            Part::Raise => guild.is_some() && has_item && !has_banner && !is_dead && !is_riding,
+            Part::Raise => side.is_some() && has_item && !has_banner && !is_dead && !is_riding,
             Part::Lower => has_banner,
             Part::TakeOver => {
                 is_near
@@ -342,7 +342,7 @@ fn update(
                     && !is_claiming
                     && has_banner
                     && has_item
-                    && territory.may_claim(guild).is_ok()
+                    && territory.may_claim(side).is_ok()
             }
             Part::Build => asked.is_some(),
             part => text(*part).is_some(),

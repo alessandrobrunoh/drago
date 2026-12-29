@@ -121,7 +121,7 @@ To try it, start a server with `DRAGO_TEST_COMMANDS=1` and write in the chat:
 
 | Command | What it does |
 |---|---|
-| `/gilda lupi` or `/gilda corvi` | Joins a guild as its leader; add `recluta` for a member without permissions, `/gilda esci` to leave |
+| `/assedio lupi` or `/assedio corvi` | Joins a side of the test as its leader; add `recluta` for a member without permissions, `/assedio esci` to leave |
 | `/assedio kit` | Gives banner, tools and materials |
 | `/assedio vai` | Goes to the territory, south of the city |
 | `/assedio reset` | Puts the territory back as it was at the start |

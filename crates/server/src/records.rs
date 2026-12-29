@@ -4,17 +4,23 @@
 use std::{net::SocketAddr, sync::mpsc, time::Duration};
 
 use bevy::{platform::collections::HashMap, prelude::*, time::common_conditions::on_real_timer};
+use bevy_replicon::prelude::*;
+use drago_rules::{mail::{MailRequest, Mailbox}, net::Controller};
+use drago_rules::combat::history::{History, HistoryRequest};
 use drago_rules::{
     actors::{Player, Position},
     combat::{damage::Health, status::Statuses},
     fame::Fame,
     gold::{Gold, Ledger},
+    guilds::Guilds,
+    social::Friends,
     items::{
         inventory::Inventory,
         sack::{Sack, SackContent},
+        tabs::{OwnTabs, TabChanges, TabId, TabOwner},
     },
-    market::trade::Exchange,
-    siege::{Guilds, Territory, TerritoryChanges},
+    market::{now, trade::Exchange},
+    siege::{Sides, Territory, TerritoryChanges},
     state::AppState,
 };
 use tokio::{
@@ -30,7 +36,7 @@ use crate::{
     Ticket, accounts, market,
     people::{self, Away, Belongings, Character, Expected, Left, admit, is_present},
     sacks::{self, Numbers},
-    storage::{self, Changes, Saved, Work},
+    storage::{self, Changes, SavedTab, Saved, Work},
 };
 
 /// Time between two saves of position, health and Fame, and of the time that the
@@ -53,6 +59,8 @@ pub enum News {
     },
     /// The database refused a save, and writes nothing more.
     Refused,
+    Mail { id: u64, mail: Mailbox },
+    History { id: u64, history: History },
 }
 
 /// Login service and database, on their own threads.
@@ -128,7 +136,11 @@ impl Records {
         }
         let written = changes.characters.iter().map(|character| character.id);
         let paid = changes.market.credits.iter().map(|(person, _)| *person);
-        for id in written.chain(paid) {
+        let owners = changes.tabs.iter().filter_map(|saved| match saved.owner {
+            TabOwner::Character(id) => Some(id),
+            TabOwner::Guild(_) => None,
+        });
+        for id in written.chain(paid).chain(owners) {
             if let Some(loading) = self.loading.get_mut(&id) {
                 loading.is_stale = true;
             }
@@ -164,16 +176,47 @@ impl Plugin for RecordsPlugin {
                     )
                         .chain()
                         .before(people::welcome),
-                    (save_left, read_news).chain().after(people::leave),
+                    (save_left, ask_mail, read_news).chain().after(people::leave),
                 ),
             )
             .add_systems(
                 Last,
                 // Items may have changed in this very step.
-                (mark_territory, save_changes, save_everybody, close)
+                (mark_closing, save_changes, save_everybody, close)
                     .chain()
                     .run_if(on_message::<AppExit>),
             );
+    }
+}
+
+fn ask_mail(
+    records: Res<Records>,
+    players: Query<(&Player, &Controller)>,
+    mut requests: MessageReader<FromClient<MailRequest>>,
+    mut histories: MessageReader<FromClient<HistoryRequest>>,
+    mut last: Local<HashMap<u64, f64>>,
+    mut last_history: Local<HashMap<u64, f64>>,
+    time: Res<Time<Real>>,
+) {
+    let now = time.elapsed_secs_f64();
+    last.retain(|_, seen| now - *seen < 60.0);
+    last_history.retain(|_, seen| now - *seen < 60.0);
+    for request in histories.read() {
+        if let Some((player, _)) = players.iter().find(|(_, c)| c.0 == Some(request.client_id)) {
+            if last_history.get(&player.id).is_none_or(|seen| now - *seen >= 1.0) {
+                last_history.insert(player.id, now);
+                records.ask(Work::History(player.id));
+            }
+        }
+    }
+    for request in requests.read() {
+        if let Some((player, _)) = players.iter().find(|(_, c)| c.0 == Some(request.client_id)) {
+            if last.get(&player.id).is_some_and(|seen| now - *seen < 0.25) {
+                continue;
+            }
+            last.insert(player.id, now);
+            records.ask(Work::Mail(player.id, request.message.clone()));
+        }
     }
 }
 
@@ -183,12 +226,38 @@ type Changing = (
     &'static Health,
     (
         &'static mut Inventory,
+        &'static mut OwnTabs,
         &'static Gold,
         &'static Fame,
         &'static Statuses,
     ),
     Away<'static>,
 );
+
+/// What says that a character must be saved at once.
+type Touched = Or<(Changed<Inventory>, Changed<Gold>, Changed<OwnTabs>)>;
+
+/// The tabs of the guilds that changed, with their new items numbered. Those of
+/// a guild that is not there any more are not saved.
+fn guild_tabs(guilds: &mut Guilds, changed: &[(TabOwner, TabId)]) -> Vec<SavedTab> {
+    changed
+        .iter()
+        .filter_map(|&(owner, id)| {
+            let TabOwner::Guild(guild) = owner else {
+                return None;
+            };
+            let guild = guilds.get_mut(guild)?;
+            let position = guild.tabs.iter().position(|tab| tab.id == id)?;
+            let tab = &mut guild.tabs[position];
+            storage::number(tab.items.iter_mut().flatten());
+            Some(SavedTab {
+                owner,
+                position: position as u32,
+                tab: tab.clone(),
+            })
+        })
+        .collect()
+}
 
 /// Items and Gold are saved at every change. Fame changes with every fallen
 /// enemy: alone it waits for [`save_everybody`], as position and health do. All
@@ -198,26 +267,51 @@ type Changing = (
 fn save_changes(
     mut records: ResMut<Records>,
     mut numbers: ResMut<Numbers>,
-    mut players: Query<Changing, Or<(Changed<Inventory>, Changed<Gold>)>>,
+    mut players: Query<Changing, Touched>,
     mut sacks: Query<(Entity, &Sack, &Position, &mut SackContent), Changed<SackContent>>,
     mut gone: RemovedComponents<Sack>,
     ledger: Res<Ledger>,
     mut exchange: ResMut<Exchange>,
     mut expected: ResMut<Expected>,
-    (territory, guilds, mut siege_changes): (Res<Territory>, Res<Guilds>, ResMut<TerritoryChanges>),
+    (territory, sides, mut siege_changes): (Res<Territory>, Res<Sides>, ResMut<TerritoryChanges>),
+    (mut guilds, mut tab_changes): (ResMut<Guilds>, ResMut<TabChanges>),
+    mut friends: ResMut<Friends>,
+    mut defeats: MessageReader<drago_rules::combat::history::Defeat>,
 ) {
     let is_siege_changed = siege_changes.take();
+    // The look of Principale goes with its character, whose tabs changed.
+    let changed: Vec<(TabOwner, TabId)> = std::mem::take(&mut *tab_changes)
+        .tabs
+        .into_iter()
+        .collect();
+    let mut tabs = Vec::new();
     // Numbers concern only the database: they are not a change to send.
     let characters = players
         .iter_mut()
         .map(|(player, position, health, belongings, away)| {
-            let (mut inventory, gold, fame, statuses) = belongings;
+            let (mut inventory, mut own, gold, fame, statuses) = belongings;
             let inventory = inventory.bypass_change_detection();
             storage::number_items(inventory);
-            let belongings = (&*inventory, gold, fame, statuses);
+            let own = own.bypass_change_detection();
+            let owner = TabOwner::Character(player.id);
+            for (at, tab) in own.tabs.iter_mut().enumerate() {
+                if changed.contains(&(owner, tab.id)) {
+                    storage::number(tab.items.iter_mut().flatten());
+                    tabs.push(SavedTab {
+                        owner,
+                        position: at as u32,
+                        tab: tab.clone(),
+                    });
+                }
+            }
+            let belongings = (&*inventory, &*own, gold, fame, statuses);
             Character::of(player, position, health, belongings, away)
         })
         .collect();
+    // Numbering a tab marks its guild: it must happen before the guilds that
+    // changed are taken. Nothing of this is news for the members.
+    let guilds = guilds.bypass_change_detection();
+    tabs.extend(guild_tabs(guilds, &changed));
     let sacks = sacks
         .iter_mut()
         .map(|(entity, sack, position, mut content)| {
@@ -232,20 +326,34 @@ fn save_changes(
         ledger: ledger.is_changed().then_some(*ledger),
         market: market::changes(&mut exchange, &mut expected),
         territory: is_siege_changed.then(|| territory.saved()),
-        guilds: is_siege_changed.then(|| guilds.clone()),
+        sides: is_siege_changed.then(|| sides.clone()),
+        guilds: guilds.take_changes(),
+        friends: friends.bypass_change_detection().take_changes(),
+        defeats: defeats.read().cloned().collect(),
+        tabs,
         ..default()
     });
 }
 
 /// Blows alone are not saved while the server runs: when it closes, what is left
-/// of the walls is.
-fn mark_territory(records: Res<Records>, mut changes: ResMut<TerritoryChanges>) {
+/// of the walls is. So is the time at which those still playing were seen.
+fn mark_closing(
+    records: Res<Records>,
+    mut changes: ResMut<TerritoryChanges>,
+    mut guilds: ResMut<Guilds>,
+    players: Query<&Player>,
+) {
     // Never over what the world has not taken back yet.
     if records.saved.is_none() {
         changes.mark();
+        let now = now();
+        for player in &players {
+            guilds.seen(player.id, now);
+        }
     }
 }
 
+/// Everything of a player, without changing it.
 type Kept = (
     &'static Player,
     &'static Position,
@@ -314,7 +422,21 @@ fn read_news(world: &mut World) {
                     give_tickets(world, id, Some(*character), waiting);
                 }
             }
+            News::History { id, history } => {
+                let client = world.query::<(&Player, &Controller)>().iter(world)
+                    .find_map(|(p, c)| (p.id == id).then_some(c.0).flatten());
+                if let Some(client) = client {
+                    world.write_message(ToClients { targets: SendTargets::Single(client), message: history });
+                }
+            }
             // Going on would mean playing with something that cannot be saved.
+            News::Mail { id, mail } => {
+                let client = world.query::<(&Player, &Controller)>().iter(world)
+                    .find_map(|(p, c)| (p.id == id).then_some(c.0).flatten());
+                if let Some(client) = client {
+                    world.write_message(ToClients { targets: SendTargets::Single(client), message: mail });
+                }
+            }
             News::Refused => {
                 error!("il server si ferma: quello che succede non si può più salvare");
                 world.write_message(AppExit::error());

@@ -26,7 +26,8 @@ use crate::{
         vault::AtVault,
     },
     mounts::{Riding, Wounds, get_off},
-    siege::Guild,
+    siege::Side as SiegeSide,
+    guilds::GuildTag,
     social::{Party, tell},
     world::grid::{Map, tile_center},
 };
@@ -64,7 +65,7 @@ pub(crate) fn follow_orders(
     fixtures: Query<(&Position, &Fixture)>,
     deposits: Query<&Deposit>,
     down: Query<&Position, With<KnockedOut>>,
-    people: Query<(Option<&Party>, Has<Team>, Option<&Guild>)>,
+    people: Query<(Option<&Party>, Has<Team>, Option<&SiegeSide>, Option<&GuildTag>)>,
     finishers: Query<&Executing>,
     mut requests: MessageWriter<CastRequest>,
 ) {
@@ -73,14 +74,20 @@ pub(crate) fn follow_orders(
     // A companion, or somebody of a battle, is nobody to finish.
     let may_finish = |own: Entity, victim: Entity| {
         let party_of = |who| people.get(who).ok().and_then(|(party, ..)| party.copied());
+        let side_of = |who| {
+            let side = people.get(who).ok().and_then(|(_, _, side, _)| side);
+            side.map(|side| side.id)
+        };
         let guild_of = |who| {
             let guild = people.get(who).ok().and_then(|(.., guild)| guild);
             guild.map(|guild| guild.id)
         };
-        let is_in_battle = people.get(own).is_ok_and(|(_, in_battle, _)| in_battle);
+        let is_in_battle = people.get(own).is_ok_and(|(_, in_battle, ..)| in_battle);
+        let is_siege = side_of(own).is_some() && side_of(victim).is_some();
         !is_in_battle
             && party_of(own).is_none_or(|party| party_of(victim) != Some(party))
-            && guild_of(own).is_none_or(|guild| guild_of(victim) != Some(guild))
+            && side_of(own).is_none_or(|side| side_of(victim) != Some(side))
+            && (is_siege || guild_of(own).is_none_or(|guild| guild_of(victim) != Some(guild)))
     };
     for (
         own,

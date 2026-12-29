@@ -3,6 +3,7 @@ use drago_macros::item;
 #[item(
     key = "thorn",
     name = "Spina",
+    weight = 7.0,
     tier = 1,
     slot = Weapon,
     attack = melee(Physical, 31.0, 0.8),

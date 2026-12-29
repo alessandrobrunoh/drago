@@ -3,6 +3,7 @@ use drago_macros::item;
 #[item(
     key = "reliquary",
     name = "Reliquiario",
+    weight = 4.0,
     tier = 1,
     slot = Weapon,
     attack = bolts(28.0, 1.2, 7.0, Light),

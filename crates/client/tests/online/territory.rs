@@ -9,7 +9,7 @@ use drago_client::{
         inventory::{Inventory, Item, Place},
     },
     siege::{
-        Banner, Claiming, Guild, GuildId, GuildRank, Guilds, Phase, Plot, StructureRef, Territory,
+        Banner, Claiming, Side, SideId, SideRank, Sides, Phase, Plot, StructureRef, Territory,
     },
     world::{
         grid::Map,
@@ -20,8 +20,8 @@ use drago_client::{
 
 use crate::network::{Network, START, find};
 
-pub const DEFENDERS: GuildId = GuildId::Wolves;
-pub const ATTACKERS: GuildId = GuildId::Ravens;
+pub const DEFENDERS: SideId = SideId::Wolves;
+pub const ATTACKERS: SideId = SideId::Ravens;
 /// Slot of the gate on the west side.
 pub const WEST_GATE: u8 = 7;
 /// The wall north of that gate.
@@ -36,19 +36,19 @@ pub fn territory(app: &App) -> &Territory {
     app.world().resource::<Territory>()
 }
 
-pub fn leader(id: GuildId) -> Guild {
-    Guild {
+pub fn leader(id: SideId) -> Side {
+    Side {
         id,
-        rank: GuildRank::Leader,
+        rank: SideRank::Leader,
     }
 }
 
 /// Makes a character the leader of a guild, as the chat command of the test does.
-pub fn lead(net: &mut Network, id: u64, guild: GuildId) {
-    let mut guilds = net.server.world_mut().resource_mut::<Guilds>();
-    guilds.0.insert(id, leader(guild));
+pub fn lead(net: &mut Network, id: u64, guild: SideId) {
+    let mut sides = net.server.world_mut().resource_mut::<Sides>();
+    sides.0.insert(id, leader(guild));
     net.until("the guild is worn", |net| {
-        net.on_server::<Guild>(id) == Some(leader(guild))
+        net.on_server::<Side>(id) == Some(leader(guild))
     });
 }
 
@@ -255,7 +255,7 @@ fn a_conquest_changes_the_gates_and_costs_one_banner() {
             .all(|(person, id, guild)| {
                 net.people[person].player(id).is_some_and(|other| {
                     let person = &net.people[person];
-                    person.get::<Guild>(other) == Some(&leader(guild))
+                    person.get::<Side>(other) == Some(&leader(guild))
                         && person.get::<Banner>(other).is_some()
                 })
             })

@@ -30,9 +30,10 @@ use crate::{
     items::{
         chest::{AtChest, Chest, DungeonChest},
         crafting::{AtCrafter, craft_drawn},
-        inventory::{Inventory, Signature},
+        inventory::{Inventory, MoveRefusal, Signature, TOO_HEAVY},
         rarity::Rarity,
         sack::{AtSack, SackContent, Taking},
+        tabs::Desk,
         vault::AtVault,
     },
     mounts::{Calling, Riding},
@@ -96,6 +97,7 @@ pub(crate) fn handle_commands(
     mut sacks: Query<(&Position, &mut SackContent)>,
     mut ledger: ResMut<Ledger>,
     mut rng: ResMut<Rng>,
+    mut desk: Desk,
 ) {
     if inbox.is_empty() {
         return;
@@ -195,13 +197,21 @@ pub(crate) fn handle_commands(
             message if is_fighting && message.changes_equipment() => {}
             // Nobody reaches into the vault from far away.
             PlayerCommand::MoveItem { from, to }
-                if !is_at_vault && [from, to].iter().any(|place| place.is_in_vault()) => {}
+                if !is_at_vault && [from, to].iter().any(|place| place.needs_vault()) => {}
             PlayerCommand::MoveItem { from, to } => {
+                if [from, to].iter().any(|place| place.is_in_tab()) {
+                    let moved = desk.swap(entity, player, &mut inventory, from, to);
+                    tell_moved(&mut commands, entity, moved);
+                    continue;
+                }
                 let uses_chest = [from, to].iter().any(|place| place.is_in_chest());
                 if !uses_chest {
-                    if inventory.can_swap(from, to, None) {
-                        inventory.swap(from, to, None);
+                    // A move that is refused leaves the bag unchanged.
+                    let done = inventory.bypass_change_detection().try_swap(from, to, None);
+                    if done.is_ok() {
+                        inventory.set_changed();
                     }
+                    tell_moved(&mut commands, entity, done.map(|done| done.is_cut));
                     continue;
                 }
                 let Some(at) = at_chest else {
@@ -252,9 +262,17 @@ pub(crate) fn handle_commands(
             }
             PlayerCommand::DepositMaterials => {
                 if is_at_vault {
-                    let mut after = inventory.clone();
-                    after.deposit_materials();
-                    inventory.set_if_neq(after);
+                    desk.deposit_materials(&mut commands, entity, player, &mut inventory);
+                }
+            }
+            PlayerCommand::OpenTab(tab) => {
+                if is_at_vault {
+                    desk.open(entity, player.id, tab);
+                }
+            }
+            PlayerCommand::MoveToTab { from, to } => {
+                if is_at_vault {
+                    desk.move_to(&mut commands, entity, player, &mut inventory, from, to);
                 }
             }
             PlayerCommand::CloseVault => {
@@ -459,6 +477,7 @@ pub(crate) fn handle_commands(
             // rest of the siege.
             PlayerCommand::Mount
             | PlayerCommand::Respawn
+            | PlayerCommand::GiveUp
             | PlayerCommand::RaiseBanner
             | PlayerCommand::DeclareSiege
             | PlayerCommand::Build(_) => {}
@@ -466,6 +485,19 @@ pub(crate) fn handle_commands(
             PlayerCommand::BuyRune(_) | PlayerCommand::Repair { .. } => {}
         }
     }
+}
+
+/// Says why something did not go into a tab, or only a part of it.
+fn tell_moved(commands: &mut Commands, player: Entity, moved: Result<bool, MoveRefusal>) {
+    let text = match moved {
+        Ok(true) => TOO_HEAVY,
+        // Where it is not allowed, the item simply stays in its place.
+        Ok(false) | Err(MoveRefusal::Impossible) => return,
+        Err(refusal) => refusal.message(),
+    };
+    commands.queue(move |world: &mut World| {
+        tell(world, player, text);
+    });
 }
 
 /// A cast has not been paid for yet. A channel has, and loses its remaining steps.

@@ -231,6 +231,7 @@ impl Game {
             position,
             health: None,
             inventory: Inventory::default(),
+            tabs: Default::default(),
             gold: Gold::default(),
             fame: Fame::default(),
             lasting: Vec::new(),

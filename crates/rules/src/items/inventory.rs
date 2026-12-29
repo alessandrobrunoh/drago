@@ -10,6 +10,7 @@ use super::{
     chest::Chest,
     durability::{FULL, RUNE_BREAKS},
     rarity::Rarity,
+    tabs::OpenTab,
     worn_piece::WornPiece,
 };
 use crate::{
@@ -22,7 +23,10 @@ use crate::{
         spells::{SpellId, StatusId},
         stats::{Sheet, Stats},
     },
-    config::{BAG_SLOTS, CHEST_SLOTS, STACK, VAULT_SLOTS},
+    config::{
+        BAG_SLOTS, BURDEN_PER_KILO, CARRY_ON_FOOT, CHEST_SLOTS, MOST_BURDEN, STACK, TAB_WEIGHT,
+        VAULT_SLOTS,
+    },
     mounts::Riding,
 };
 
@@ -116,6 +120,11 @@ impl Item {
         self.id.def()
     }
 
+    /// Kilograms of all its pieces.
+    pub fn weight(&self) -> f32 {
+        f32::from(self.count) * self.def().weight
+    }
+
     /// Chooses a spell in place of the other of its group. Returns false when
     /// the item does not have it.
     pub fn choose(&mut self, spell: SpellId) -> bool {
@@ -154,6 +163,9 @@ pub enum Place {
     Chest(usize),
     /// Only for who stands at the vault: who moves items must check it.
     Vault(usize),
+    /// A slot of the tab on the screen, when it is not Principale: see
+    /// [`tabs`](super::tabs). Only for who stands at the vault, too.
+    Tab(usize),
 }
 
 impl Place {
@@ -164,6 +176,186 @@ impl Place {
     pub fn is_in_vault(self) -> bool {
         matches!(self, Self::Vault(_))
     }
+
+    pub fn is_in_tab(self) -> bool {
+        matches!(self, Self::Tab(_))
+    }
+
+    /// Whether only who stands at the vault reaches it.
+    pub fn needs_vault(self) -> bool {
+        self.is_in_vault() || self.is_in_tab()
+    }
+}
+
+/// What is open next to the inventory, for the items that move between them.
+#[derive(Clone, Copy, Default)]
+pub enum Beside<'a> {
+    #[default]
+    Nothing,
+    Chest(&'a Chest),
+    /// A tab of the vault, with what may be done with it.
+    Tab {
+        items: &'a [Option<Item>],
+        can_put: bool,
+        can_take: bool,
+    },
+}
+
+impl<'a> From<Option<&'a Chest>> for Beside<'a> {
+    fn from(chest: Option<&'a Chest>) -> Self {
+        chest.map_or(Self::Nothing, Self::Chest)
+    }
+}
+
+impl<'a> From<&'a OpenTab> for Beside<'a> {
+    fn from(tab: &'a OpenTab) -> Self {
+        Self::Tab {
+            items: &tab.items,
+            can_put: tab.can_put,
+            can_take: tab.can_take,
+        }
+    }
+}
+
+/// Like [`Beside`], to move items.
+#[derive(Default)]
+pub enum BesideMut<'a> {
+    #[default]
+    Nothing,
+    Chest(&'a mut Chest),
+    Tab {
+        items: &'a mut [Option<Item>],
+        can_put: bool,
+        can_take: bool,
+    },
+}
+
+impl<'a> From<Option<&'a mut Chest>> for BesideMut<'a> {
+    fn from(chest: Option<&'a mut Chest>) -> Self {
+        chest.map_or(Self::Nothing, Self::Chest)
+    }
+}
+
+impl BesideMut<'_> {
+    fn as_beside(&self) -> Beside<'_> {
+        match self {
+            Self::Nothing => Beside::Nothing,
+            Self::Chest(chest) => Beside::Chest(chest),
+            Self::Tab {
+                items,
+                can_put,
+                can_take,
+            } => Beside::Tab {
+                items,
+                can_put: *can_put,
+                can_take: *can_take,
+            },
+        }
+    }
+}
+
+/// Why an item does not move.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MoveRefusal {
+    /// The places are not there, or the item does not suit them.
+    Impossible,
+    /// The role of this person does not allow it on this tab of the guild.
+    NotAllowed,
+    /// The tab would weigh more than it holds.
+    TooHeavy,
+}
+
+impl MoveRefusal {
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::Impossible => "Qui non ci può stare",
+            Self::NotAllowed => "Il tuo ruolo non lo permette",
+            Self::TooHeavy => TOO_HEAVY,
+        }
+    }
+}
+
+/// Told when a tab takes only a part of what is put in it, or nothing.
+pub const TOO_HEAVY: &str = "La scheda è troppo pesante";
+
+/// What a move does: the two places after it, and what goes into the open tab
+/// and out of it, with its pieces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Move {
+    from: Option<Item>,
+    to: Option<Item>,
+    pub into_tab: Option<(ItemId, u32)>,
+    pub out_of_tab: Option<(ItemId, u32)>,
+    /// Some pieces stayed behind because of the weight.
+    pub is_cut: bool,
+}
+
+/// Kilograms of what these slots hold.
+pub fn weight_of(slots: &[Option<Item>]) -> f32 {
+    slots.iter().flatten().map(Item::weight).sum()
+}
+
+/// Pieces of `unit` kilograms that a tab still takes when it weighs `weight`.
+fn pieces_that_fit(weight: f32, unit: f32) -> u32 {
+    // Weights are not all exact in binary: a hair over is still within.
+    ((TAB_WEIGHT - weight + 0.001) / unit).max(0.0) as u32
+}
+
+/// Whether not even one piece of this item fits in these slots by weight.
+pub fn is_too_heavy_for(slots: &[Option<Item>], item: Item) -> bool {
+    pieces_that_fit(weight_of(slots), item.def().weight) == 0
+}
+
+/// Moves what fits of the pile in `source` onto the piles of the same material
+/// in `slots`, and then, unless `only_piles`, into the first free slot. Returns
+/// the pieces moved.
+pub fn store(source: &mut Option<Item>, slots: &mut [Option<Item>], only_piles: bool) -> u32 {
+    let Some(mut item) = *source else {
+        return 0;
+    };
+    if item.def().bound {
+        return 0;
+    }
+    let fit = pieces_that_fit(weight_of(slots), item.def().weight);
+    let mut left = u32::from(item.count).min(fit) as u8;
+    let start = left;
+    if item.def().stacks() {
+        for pile in slots.iter_mut().flatten().filter(|pile| pile.id == item.id) {
+            let moved = left.min(STACK.saturating_sub(pile.count));
+            pile.count += moved;
+            left -= moved;
+        }
+    }
+    item.count -= start - left;
+    if left > 0
+        && !only_piles
+        && let Some(slot) = slots.iter_mut().find(|slot| slot.is_none())
+    {
+        item.count -= left;
+        // A pile that is split leaves its number to the pieces that stay.
+        let serial = item.serial.filter(|_| item.count == 0);
+        *slot = Some(Item {
+            count: left,
+            serial,
+            ..item
+        });
+        left = 0;
+    }
+    *source = (item.count > 0).then_some(item);
+    u32::from(start - left)
+}
+
+/// Share of the speed left to who carries `weight` kilograms and can carry
+/// `limit` without slowing down.
+pub fn burden(weight: f32, limit: f32) -> f32 {
+    1.0 - ((weight - limit).max(0.0) * BURDEN_PER_KILO).min(MOST_BURDEN)
+}
+
+/// Kilograms carried without slowing down, on foot or riding this animal.
+pub fn carry_limit(riding: Option<ItemId>) -> f32 {
+    riding
+        .and_then(|animal| animal.def().mount)
+        .map_or(CARRY_ON_FOOT, |mount| mount.carries)
 }
 
 /// Keys that cast spells, in the order shown on the screen.
@@ -309,25 +501,59 @@ impl Inventory {
     /// the bag, and then it returns false. The field banner stays too: it is
     /// used from the bag, and leaves it only by hand.
     pub fn deposit_materials(&mut self) -> bool {
-        let is_stored = |item: &Item| item.def().is_material() && item.id != ItemId::FieldBanner;
-        // All the piles first, so that no material takes a free slot while there
-        // is room for another one on its pile.
-        for fills_piles in [true, false] {
-            for index in 0..BAG_SLOTS {
-                while let Some(item) = self.bag[index].filter(is_stored)
-                    && let Some(slot) = find_room(&self.vault, item)
-                    && (self.vault[slot].is_some() || !fills_piles)
-                {
-                    self.swap(Place::Bag(index), Place::Vault(slot), None);
-                }
-            }
-        }
-        !self.bag.iter().flatten().any(is_stored)
+        deposit(&mut self.bag, &mut self.vault)
+    }
+
+    /// Like [`Self::deposit_materials`], but in the slots of another tab.
+    pub fn deposit_materials_into(&mut self, slots: &mut [Option<Item>]) -> bool {
+        deposit(&mut self.bag, slots)
+    }
+
+    /// Whether a material of the bag is there for [`Self::deposit_materials`]
+    /// that is too heavy for these slots.
+    pub fn has_materials_too_heavy_for(&self, slots: &[Option<Item>]) -> bool {
+        let mut left = self.bag.iter().flatten().filter(|item| is_stored(item));
+        left.any(|item| is_too_heavy_for(slots, *item))
     }
 
     /// Slots of the vault that hold something.
     pub fn vault_used(&self) -> usize {
         self.vault.iter().flatten().count()
+    }
+
+    /// The first tab of the vault, Principale.
+    pub fn vault(&self) -> &[Option<Item>] {
+        &self.vault
+    }
+
+    /// Kilograms in the first tab of the vault.
+    pub fn vault_weight(&self) -> f32 {
+        weight_of(&self.vault)
+    }
+
+    /// Kilograms on the person: bag, what is worn and tool. Not the animal that
+    /// is equipped, which walks on its own.
+    pub fn carried_weight(&self) -> f32 {
+        let worn = self.equipped.iter().enumerate();
+        let worn = worn
+            .filter(|(slot, _)| *slot != Slot::Mount as usize)
+            .filter_map(|(_, item)| *item);
+        let bag = self.bag.iter().flatten().copied();
+        bag.chain(worn).map(|item| item.weight()).sum()
+    }
+
+    /// The slot of a place of the inventory, for who moves what is in it.
+    pub(crate) fn slot_mut(&mut self, place: Place) -> Option<&mut Option<Item>> {
+        match place {
+            Place::Bag(index) => self.bag.get_mut(index),
+            Place::Equipped(slot) => Some(&mut self.equipped[slot as usize]),
+            Place::Vault(index) => self.vault.get_mut(index),
+            Place::Chest(_) | Place::Tab(_) => None,
+        }
+    }
+
+    pub(crate) fn vault_mut(&mut self) -> &mut [Option<Item>] {
+        &mut self.vault
     }
 
     /// Everything in the bag that is this item.
@@ -374,7 +600,7 @@ impl Inventory {
         let slot = match place {
             Place::Bag(index) => self.bag.get_mut(index),
             Place::Equipped(slot) => self.equipped.get_mut(slot as usize),
-            Place::Chest(_) | Place::Vault(_) => None,
+            Place::Chest(_) | Place::Vault(_) | Place::Tab(_) => None,
         };
         slot?.take_if(|item| item.id == id && !item.def().bound)
     }
@@ -456,7 +682,7 @@ impl Inventory {
         match place {
             Place::Bag(index) => self.bag.get(index).copied().flatten(),
             Place::Equipped(slot) => self.equipped(slot),
-            Place::Chest(_) | Place::Vault(_) => None,
+            Place::Chest(_) | Place::Vault(_) | Place::Tab(_) => None,
         }
     }
 
@@ -512,7 +738,7 @@ impl Inventory {
         match place {
             Place::Bag(index) => self.bag.get_mut(index)?.as_mut(),
             Place::Equipped(slot) => self.equipped.get_mut(slot as usize)?.as_mut(),
-            Place::Chest(_) | Place::Vault(_) => None,
+            Place::Chest(_) | Place::Vault(_) | Place::Tab(_) => None,
         }
     }
 
@@ -552,6 +778,18 @@ impl Inventory {
             Place::Equipped(slot) => self.equipped(slot),
             Place::Chest(index) => chest.items.get(index).copied().flatten(),
             Place::Vault(index) => self.vault.get(index).copied().flatten(),
+            Place::Tab(_) => None,
+        }
+    }
+
+    /// Like [`Self::get`], with whatever is open next to the inventory.
+    pub fn get_beside<'a>(&self, place: Place, beside: impl Into<Beside<'a>>) -> Option<Item> {
+        let at = |items: &[Option<Item>], index| items.get(index).copied().flatten();
+        match (place, beside.into()) {
+            (Place::Chest(index), Beside::Chest(chest)) => at(&chest.items, index),
+            (Place::Tab(index), Beside::Tab { items, .. }) => at(items, index),
+            (Place::Chest(_) | Place::Tab(_), _) => None,
+            _ => self.get(place, &Chest::default()),
         }
     }
 
@@ -560,7 +798,7 @@ impl Inventory {
         let slot = match place {
             Place::Bag(index) => self.bag.get_mut(index),
             Place::Equipped(slot) => self.equipped.get_mut(slot as usize),
-            Place::Chest(_) | Place::Vault(_) => None,
+            Place::Chest(_) | Place::Vault(_) | Place::Tab(_) => None,
         };
         if let Some(Some(item)) = slot {
             item.choose(spell);
@@ -596,76 +834,182 @@ impl Inventory {
     /// Puts an item in a free place where it fits. Returns false otherwise.
     pub fn put(&mut self, place: Place, item: Item) -> bool {
         let is_free = self.get(place, &Chest::default()).is_none();
-        if !is_free || place.is_in_chest() || !fits(Some(item), place) {
+        if !is_free || place.is_in_chest() || place.is_in_tab() || !fits(Some(item), place) {
             return false;
         }
         match place {
             Place::Bag(index) => self.bag[index] = Some(item),
             Place::Equipped(slot) => self.equipped[slot as usize] = Some(item),
             Place::Vault(index) => self.vault[index] = Some(item),
-            Place::Chest(_) => unreachable!("refused above"),
+            Place::Chest(_) | Place::Tab(_) => unreachable!("refused above"),
         }
         true
     }
 
     /// Whether an item can move, swapping place with the one already there.
-    /// `chest` is missing when the player is not looking into it.
-    pub fn can_swap(&self, from: Place, to: Place, chest: Option<&Chest>) -> bool {
-        self.find_swap(from, to, chest).is_some()
+    /// `beside` is what is open next to the inventory, a chest or a tab: see
+    /// [`Beside`].
+    pub fn can_swap<'a>(&self, from: Place, to: Place, beside: impl Into<Beside<'a>>) -> bool {
+        self.plan_swap(from, to, beside).is_ok()
     }
 
     /// Moves an item, swapping it with the one already there. Pieces of the same
     /// material join instead, and those that do not fit stay behind. Nothing
     /// changes and false is returned when [`Self::can_swap`] says no.
-    pub fn swap(&mut self, from: Place, to: Place, mut chest: Option<&mut Chest>) -> bool {
-        let Some((mut item, mut other)) = self.find_swap(from, to, chest.as_deref()) else {
-            return false;
-        };
-        if let Some(pile) = other
-            && pile.id == item.id
-            && item.def().stacks()
-        {
-            let moved = item.count.min(STACK.saturating_sub(pile.count));
-            let left = item.count - moved;
-            other = (left > 0).then_some(Item {
-                count: left,
-                ..item
-            });
-            item = Item {
-                count: pile.count + moved,
-                ..pile
-            };
-        }
-        for (place, item) in [(from, other), (to, Some(item))] {
-            match (place, chest.as_deref_mut()) {
+    pub fn swap<'a>(&mut self, from: Place, to: Place, beside: impl Into<BesideMut<'a>>) -> bool {
+        self.try_swap(from, to, beside).is_ok()
+    }
+
+    /// Like [`Self::swap`], and tells what happened.
+    pub fn try_swap<'a>(
+        &mut self,
+        from: Place,
+        to: Place,
+        beside: impl Into<BesideMut<'a>>,
+    ) -> Result<Move, MoveRefusal> {
+        let mut beside = beside.into();
+        let plan = self.plan_swap(from, to, beside.as_beside())?;
+        for (place, item) in [(from, plan.from), (to, plan.to)] {
+            match (place, &mut beside) {
                 (Place::Bag(index), _) => self.bag[index] = item,
                 (Place::Equipped(slot), _) => self.equipped[slot as usize] = item,
                 (Place::Vault(index), _) => self.vault[index] = item,
-                (Place::Chest(index), Some(chest)) => chest.items[index] = item,
-                (Place::Chest(_), None) => unreachable!("checked by find_swap"),
+                (Place::Chest(index), BesideMut::Chest(chest)) => chest.items[index] = item,
+                (Place::Tab(index), BesideMut::Tab { items, .. }) => items[index] = item,
+                (Place::Chest(_) | Place::Tab(_), _) => unreachable!("checked by plan_swap"),
             }
         }
-        true
+        Ok(plan)
     }
 
-    /// The item to move and the one it takes the place of. A bound one is not
+    /// What [`Self::swap`] would do. A bound item at the destination is not
     /// there: it has nowhere to go, so it disappears.
-    fn find_swap(
+    pub fn plan_swap<'a>(
         &self,
         from: Place,
         to: Place,
-        chest: Option<&Chest>,
-    ) -> Option<(Item, Option<Item>)> {
-        if from == to || (chest.is_none() && (from.is_in_chest() || to.is_in_chest())) {
-            return None;
-        }
-        let get = |place| match (place, chest) {
-            (Place::Chest(index), Some(chest)) => chest.items.get(index).copied().flatten(),
-            _ => self.get(place, &Chest::default()),
+        beside: impl Into<Beside<'a>>,
+    ) -> Result<Move, MoveRefusal> {
+        use MoveRefusal::{Impossible, NotAllowed, TooHeavy};
+        let beside = beside.into();
+        let is_missing = |place| match place {
+            Place::Chest(_) => !matches!(beside, Beside::Chest(_)),
+            Place::Tab(index) => {
+                !matches!(beside, Beside::Tab { items, .. } if index < items.len())
+            }
+            _ => false,
         };
-        let item = get(from)?;
-        let other = get(to).filter(|other| !other.def().bound);
-        (fits(Some(item), to) && fits(other, from)).then_some((item, other))
+        if from == to || is_missing(from) || is_missing(to) {
+            return Err(Impossible);
+        }
+        let item = self.get_beside(from, beside).ok_or(Impossible)?;
+        let other = self.get_beside(to, beside);
+        let other = other.filter(|other| !other.def().bound);
+        if !(fits(Some(item), to) && fits(other, from)) {
+            return Err(Impossible);
+        }
+
+        let pile = other.filter(|pile| pile.id == item.id && item.def().stacks());
+        // What goes into a place, and what goes out of the tab, if it is one of
+        // the two and the other is not.
+        let is_across = from.is_in_tab() != to.is_in_tab();
+        let enters_tab = is_across && (to.is_in_tab() || (pile.is_none() && other.is_some()));
+        let leaves_tab = is_across && (from.is_in_tab() || (pile.is_none() && other.is_some()));
+        if let Beside::Tab {
+            can_put, can_take, ..
+        } = beside
+        {
+            // Moving things around inside a tab is taking and putting back.
+            let is_within = from.is_in_tab() && to.is_in_tab();
+            let needs_put = enters_tab || is_within;
+            let needs_take = leaves_tab || is_within;
+            if (needs_put && !can_put) || (needs_take && !can_take) {
+                return Err(NotAllowed);
+            }
+        }
+
+        // The weight of the tab that a place is in, and none when the pieces
+        // that move were already in the same one.
+        let is_same_tab =
+            (from.is_in_tab() && to.is_in_tab()) || (from.is_in_vault() && to.is_in_vault());
+        let weighed = |place| match (place, beside) {
+            _ if is_same_tab => None,
+            (Place::Vault(_), _) => Some(self.vault_weight()),
+            (Place::Tab(_), Beside::Tab { items, .. }) => Some(weight_of(items)),
+            _ => None,
+        };
+        let unit = item.def().weight;
+
+        let (new_from, new_to, moved, is_cut) = if let Some(pile) = pile {
+            let room = u32::from(item.count.min(STACK.saturating_sub(pile.count)));
+            let fit = weighed(to).map_or(room, |weight| room.min(pieces_that_fit(weight, unit)));
+            if fit == 0 && room > 0 {
+                return Err(TooHeavy);
+            }
+            let moved = fit as u8;
+            let left = item.count - moved;
+            let new_from = (left > 0).then_some(Item {
+                count: left,
+                ..item
+            });
+            let new_to = Item {
+                count: pile.count + moved,
+                ..pile
+            };
+            (new_from, new_to, moved, fit < room)
+        } else {
+            let mut moved = item.count;
+            if let Some(weight) = weighed(to) {
+                let gone = other.map_or(0.0, |other| other.weight());
+                if other.is_none() {
+                    moved = u32::from(moved).min(pieces_that_fit(weight, unit)) as u8;
+                } else if pieces_that_fit(weight - gone, item.weight()) == 0 {
+                    moved = 0;
+                }
+                if moved == 0 {
+                    return Err(TooHeavy);
+                }
+            }
+            if let (Some(weight), Some(other)) = (weighed(from), other)
+                && pieces_that_fit(weight - item.weight(), other.weight()) == 0
+            {
+                return Err(TooHeavy);
+            }
+            let left = item.count - moved;
+            let (new_from, new_to) = if left > 0 {
+                // A pile that is split leaves its number to the pieces that stay.
+                let rest = Item {
+                    count: left,
+                    ..item
+                };
+                let part = Item {
+                    count: moved,
+                    serial: None,
+                    ..item
+                };
+                (Some(rest), part)
+            } else {
+                (other, item)
+            };
+            (new_from, new_to, moved, left > 0)
+        };
+
+        let what_moved = (moved > 0).then_some((item.id, u32::from(moved)));
+        let swapped = other
+            .filter(|_| pile.is_none())
+            .map(|other| (other.id, u32::from(other.count)));
+        let (into_tab, out_of_tab) = match (is_across, to.is_in_tab()) {
+            (false, _) => (None, None),
+            (true, true) => (what_moved, swapped),
+            (true, false) => (swapped, what_moved),
+        };
+        Ok(Move {
+            from: new_from,
+            to: Some(new_to),
+            into_tab,
+            out_of_tab,
+            is_cut,
+        })
     }
 
     /// Values of a player who wears this, without effects.
@@ -713,6 +1057,24 @@ pub(crate) fn split(slot: &mut Option<Item>, most: u32) -> Option<Item> {
     })
 }
 
+/// What [`Inventory::deposit_materials`] moves.
+fn is_stored(item: &Item) -> bool {
+    item.def().is_material() && item.id != ItemId::FieldBanner
+}
+
+fn deposit(bag: &mut [Option<Item>], slots: &mut [Option<Item>]) -> bool {
+    // All the piles first, so that no material takes a free slot while there is
+    // room for another one on its pile.
+    for only_piles in [true, false] {
+        for slot in bag.iter_mut() {
+            if slot.as_ref().is_some_and(is_stored) {
+                store(slot, slots, only_piles);
+            }
+        }
+    }
+    !bag.iter().flatten().any(is_stored)
+}
+
 /// First slot with a pile of the same material that is not full, or first free
 /// slot.
 fn find_room(slots: &[Option<Item>], item: Item) -> Option<usize> {
@@ -728,6 +1090,7 @@ fn fits(item: Option<Item>, place: Place) -> bool {
         Place::Bag(index) => index < BAG_SLOTS,
         Place::Vault(index) => index < VAULT_SLOTS,
         Place::Chest(index) => index < CHEST_SLOTS,
+        Place::Tab(index) => index < VAULT_SLOTS,
         Place::Equipped(_) => true,
     };
     let suits = match (item, place) {

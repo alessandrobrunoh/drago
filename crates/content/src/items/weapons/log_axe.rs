@@ -3,6 +3,7 @@ use drago_macros::item;
 #[item(
     key = "log_axe",
     name = "Ascia dei tronchi",
+    weight = 7.0,
     tier = 1,
     slot = Weapon,
     attack = melee(Physical, 48.0, 1.25),

@@ -3,7 +3,7 @@
 
 use bevy::{platform::collections::HashSet, prelude::*};
 
-use super::{Banner, Claiming, Guild, Striking, TerritoryChanges};
+use super::{Banner, Claiming, Side as SiegeSide, Striking, TerritoryChanges};
 use crate::{
     actors::{Facing, Mover, Player, Position, player::Order},
     battle::{Queued, Team},
@@ -46,21 +46,21 @@ pub fn has_tool(inventory: &Inventory, target: StructureRef) -> Result<(), Refus
 
 fn may_strike(
     territory: &Territory,
-    guild: Option<Guild>,
+    side: Option<SiegeSide>,
     inventory: &Inventory,
     target: StructureRef,
 ) -> Result<(), Refusal> {
-    territory.may_strike(guild, target)?;
+    territory.may_strike(side, target)?;
     has_tool(inventory, target)
 }
 
 fn may_claim(
     territory: &Territory,
-    guild: Option<Guild>,
+    side: Option<SiegeSide>,
     inventory: &Inventory,
     has_banner: bool,
 ) -> Result<(), Refusal> {
-    territory.may_claim(guild)?;
+    territory.may_claim(side)?;
     let has_banner = has_banner && inventory.count(ItemId::FieldBanner) > 0;
     has_banner.then_some(()).ok_or(Refusal::NoBanner)
 }
@@ -73,7 +73,7 @@ type Workers<'w, 's> = Query<
         (&'static Position, &'static mut Facing),
         &'static mut Mover,
         &'static mut Order,
-        Option<&'static Guild>,
+        Option<&'static SiegeSide>,
         &'static Inventory,
         &'static Statuses,
         Option<&'static Shove>,
@@ -98,7 +98,7 @@ pub(super) fn follow_orders(
         (position, mut facing),
         mut mover,
         mut order,
-        guild,
+        side,
         inventory,
         statuses,
         shove,
@@ -109,13 +109,13 @@ pub(super) fn follow_orders(
         mut wounds,
     ) in &mut workers
     {
-        let guild = guild.copied();
+        let side = side.copied();
         let (target, allowed) = match *order {
-            Order::Strike(target) => (target, may_strike(&territory, guild, inventory, target)),
-            Order::PassGate(slot) => (StructureRef::Piece(slot), territory.may_pass(guild, slot)),
+            Order::Strike(target) => (target, may_strike(&territory, side, inventory, target)),
+            Order::PassGate(slot) => (StructureRef::Piece(slot), territory.may_pass(side, slot)),
             Order::Claim => (
                 StructureRef::Core,
-                may_claim(&territory, guild, inventory, has_banner),
+                may_claim(&territory, side, inventory, has_banner),
             ),
             _ => continue,
         };
@@ -219,7 +219,7 @@ pub(super) fn strike(
         &mut Striking,
         &mut Order,
         &Mover,
-        Option<&Guild>,
+        Option<&SiegeSide>,
         &Inventory,
         (&Sheet, &Statuses),
         Option<&Shove>,
@@ -233,7 +233,7 @@ pub(super) fn strike(
         mut striking,
         mut order,
         mover,
-        guild,
+        side,
         inventory,
         (sheet, statuses),
         shove,
@@ -243,7 +243,7 @@ pub(super) fn strike(
     {
         let target = striking.target;
         let is_at_it = !is_dead && *order == Order::Strike(target);
-        let allowed = may_strike(&territory, guild.copied(), inventory, target);
+        let allowed = may_strike(&territory, side.copied(), inventory, target);
         let is_near = map
             .plot
             .is_some_and(|plot| plot.reaches(&map, position.0, target));
@@ -287,7 +287,7 @@ type Claimants<'w, 's> = Query<
         &'static Position,
         &'static mut Claiming,
         &'static mut Inventory,
-        Option<&'static Guild>,
+        Option<&'static SiegeSide>,
         &'static Order,
         &'static Mover,
         &'static Statuses,
@@ -330,7 +330,7 @@ pub(super) fn claim(
             position,
             mut claiming,
             mut inventory,
-            guild,
+            side,
             order,
             mover,
             statuses,
@@ -344,7 +344,7 @@ pub(super) fn claim(
             continue;
         };
         let freedom = Freedom::of(statuses, None);
-        let is_interrupted = may_claim(&territory, guild.copied(), &inventory, has_banner).is_err()
+        let is_interrupted = may_claim(&territory, side.copied(), &inventory, has_banner).is_err()
             || !map
                 .plot
                 .is_some_and(|plot| plot.reaches(&map, position.0, StructureRef::Core))
@@ -389,14 +389,14 @@ pub(super) fn pass_time(
     map: Res<Map>,
     mut territory: ResMut<Territory>,
     mut changes: ResMut<TerritoryChanges>,
-    players: Query<(&Position, &Guild), (With<Player>, Without<Dead>)>,
+    players: Query<(&Position, &SiegeSide), (With<Player>, Without<Dead>)>,
 ) {
     let (Some(plot), Some(attacker)) = (map.plot, territory.phase.attacker()) else {
         return;
     };
     // A breach in the last step of the round still counts.
-    let is_inside = players.iter().any(|(position, guild)| {
-        guild.id == attacker
+    let is_inside = players.iter().any(|(position, side)| {
+        side.id == attacker
             && position.0.distance(plot.center) <= BREACH_REACH
             && !map.has_barrier(position.0, plot.center)
     });

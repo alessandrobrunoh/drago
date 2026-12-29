@@ -77,6 +77,48 @@ const RUNIC: [&str; 6] = [
 /// Weapon of who has none: it never gets a second tier.
 const GIVEN: &str = "wooden_sword";
 
+/// Kilograms of some items: tabs and the load of a person are counted with these.
+const WEIGHTS: [(ItemId, f32); 12] = [
+    (ItemId::LightWood, 0.5),
+    (ItemId::Limestone, 1.0),
+    (ItemId::DragonScale, 2.0),
+    (ItemId::FieldBanner, 3.0),
+    (ItemId::Axe, 3.0),
+    (ItemId::Bow, 4.0),
+    (ItemId::Sword, 7.0),
+    (ItemId::WoodenSword, 4.0),
+    (ItemId::PlateHelmet, 6.0),
+    (ItemId::PlateArmor, 15.0),
+    (ItemId::LeatherBoots, 3.0),
+    (ItemId::Horse, 20.0),
+];
+
+#[test]
+fn everything_weighs_something_and_the_tiers_weigh_the_same() {
+    for id in ItemId::ALL {
+        let def = id.def();
+        assert!(def.weight > 0.0, "{}", def.name);
+        if let Some(first) = def.like {
+            assert_eq!(def.weight, first.def().weight, "{}", def.name);
+        }
+    }
+    for (id, weight) in WEIGHTS {
+        assert_eq!(id.def().weight, weight, "{}", id.def().name);
+    }
+}
+
+#[test]
+fn each_mount_carries_its_load() {
+    for (id, carries) in [
+        (ItemId::FrostWolf, 150.0),
+        (ItemId::VharokCub, 200.0),
+        (ItemId::Horse, 250.0),
+    ] {
+        let mount = id.def().mount.expect("a mount");
+        assert_eq!(mount.carries, carries);
+    }
+}
+
 /// Animals in the saved games. They have no tiers.
 const ANIMALS: [&str; 3] = ["horse", "frost_wolf", "vharok_cub"];
 

@@ -272,7 +272,7 @@ pub struct Map {
     pub portals: Vec<Vec2>,
     /// Around the start. Missing in most tests, where people fight right there.
     pub city: Option<City>,
-    /// The territory that guilds fight for. Missing in dungeon tests and most
+    /// The territory that sides fight for. Missing in dungeon tests and most
     /// others, and then there is no siege.
     pub plot: Option<Plot>,
 }

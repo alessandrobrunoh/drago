@@ -44,6 +44,7 @@ use crate::{
         catalog::{ItemId, NpcId, Rune},
         inventory::{Held, Inventory, Place, Worn},
         sack::Taking,
+        tabs::{LastShown, OwnTabs, TabList, WhichTab},
     },
     mounts::Wounds,
     net::Controller,
@@ -83,8 +84,16 @@ pub enum PlayerCommand {
     /// Walks to the vault of the city and opens it.
     OpenVault,
     CloseVault,
-    /// Moves the materials of the bag to the open vault.
+    /// Moves the materials of the bag to the tab that is on the screen.
     DepositMaterials,
+    /// Shows another tab of the open vault: see [`crate::items::tabs`].
+    OpenTab(WhichTab),
+    /// Moves an item to the first free place or pile of a tab, which need not be
+    /// the one on the screen.
+    MoveToTab {
+        from: Place,
+        to: WhichTab,
+    },
     /// Walks to a sack on the ground and opens it.
     OpenSack(#[entities] Entity),
     CloseSack,
@@ -161,6 +170,8 @@ pub enum PlayerCommand {
     PassGate(u8),
     /// Walks to the broken core and claims the territory.
     Claim,
+    /// Accept a normal death instead of waiting to get back up from a KO.
+    GiveUp,
 }
 
 impl PlayerCommand {
@@ -172,6 +183,7 @@ impl PlayerCommand {
                 .iter()
                 .any(|place| matches!(place, Place::Equipped(_))),
             Self::Discard { place, .. } => matches!(place, Place::Equipped(_)),
+            Self::MoveToTab { from, .. } => matches!(from, Place::Equipped(_)),
             _ => false,
         }
     }
@@ -255,6 +267,8 @@ pub struct NewPlayer {
     /// Full health when missing.
     pub health: Option<f32>,
     pub inventory: Inventory,
+    /// The tabs of the vault that they bought.
+    pub tabs: OwnTabs,
     pub gold: Gold,
     pub fame: Fame,
     /// What stays from the last visit, with the seconds left.
@@ -280,6 +294,7 @@ impl NewPlayer {
             Held(self.inventory.weapon()),
             Worn::from(&self.inventory),
             self.inventory,
+            (self.tabs, LastShown::default(), TabList::default()),
             (self.gold, self.fame),
             Order::None,
             Queue::default(),
@@ -299,6 +314,7 @@ pub(crate) fn spawn_solo(mut commands: Commands, map: Res<Map>) {
         position: map.start,
         health: None,
         inventory: Inventory::default(),
+        tabs: OwnTabs::default(),
         gold: Gold::default(),
         fame: Fame::default(),
         lasting: Vec::new(),

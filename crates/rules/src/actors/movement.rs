@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 use super::{Allegiance, Body, Facing, Faction, Position, Stance, side_of};
 use crate::{
+    battle::Team,
     combat::{
         cast::{self, ActiveSpell, Casting, Channeling, Standing},
         control::Freedom,
@@ -13,6 +14,8 @@ use crate::{
         stats::{Sheet, Stat},
         status::Statuses,
     },
+    items::inventory::{Inventory, burden, carry_limit},
+    mounts::Riding,
     world::{
         grid::{Map, tile_of},
         iso::haste,
@@ -94,6 +97,12 @@ type Walkers<'w, 's> = Query<
         Option<&'static Channeling>,
         Option<&'static Standing>,
         Option<&'static Shove>,
+        // What slows who carries too much. Only people have an inventory.
+        (
+            Option<&'static Inventory>,
+            Option<&'static Riding>,
+            Has<Team>,
+        ),
     ),
     Without<Dead>,
 >;
@@ -117,6 +126,7 @@ pub(super) fn walk(
         channel,
         stand,
         shove,
+        (inventory, riding, is_in_arena),
     ) in &mut walkers
     {
         let pace = cast::pace(casting, channel, stand);
@@ -127,7 +137,13 @@ pub(super) fn walk(
             continue;
         }
         mover.pace = (mover.pace + seconds / START_TIME).min(1.0);
-        let mut left = Stat::Speed.now(sheet, statuses) * pace * mover.pace * seconds;
+        // After every effect: a spell of speed helps, and does not undo it. In
+        // the Arena nobody carries anything away.
+        let load = inventory.filter(|_| !is_in_arena).map_or(1.0, |inventory| {
+            let limit = carry_limit(riding.map(|riding| riding.animal));
+            burden(inventory.carried_weight(), limit)
+        });
+        let mut left = Stat::Speed.now(sheet, statuses) * pace * mover.pace * load * seconds;
         while let Some(&target) = mover.path.last() {
             let offset = target - position.0;
             let distance = offset.length();

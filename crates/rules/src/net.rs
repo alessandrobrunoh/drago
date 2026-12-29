@@ -47,17 +47,19 @@ use crate::{
     fame::Fame,
     gathering::{self, Deposit, Gathering},
     gold::Gold,
+    guilds::{self, GuildCommand, GuildNews, GuildTag},
     items::{
         chest::{AtChest, Chest, DungeonChest},
         crafting::AtCrafter,
         inventory::{Held, Inventory, Worn},
         sack::{self, AtSack, Sack},
+        tabs::{OpenTab, TabList, VaultCommand},
         vault::AtVault,
     },
     market::{MarketCommand, MarketNews},
     mounts::{self, Calling, Near, Parked, Riding},
-    siege::{self, Banner, Claiming, Guild, Striking, Territory},
-    social::{self, ChatLine, Companions, Invitation, Party, Roster, SocialCommand},
+    siege::{self, Banner, Claiming, Side as SiegeSide, Striking, Territory},
+    social::{self, ChatLine, Companions, FriendList, Invitation, Party, Roster, SocialCommand},
     state::AppState,
     world::grid::{Map, chunk_of},
 };
@@ -107,15 +109,16 @@ impl VisibilityFilter for Controller {
     }
 }
 
-/// The client of a player, who alone receives its Fame. The library takes no more
-/// components than those that [`Controller`] hides already.
+/// The client of a player, who alone receives its Fame and the tabs of its
+/// vault. The library takes no more components than those that [`Controller`]
+/// hides already.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 #[component(immutable)]
 struct FameOwner(Option<Entity>);
 
 impl VisibilityFilter for FameOwner {
     type ClientComponent = AuthorizedClient;
-    type Scope = SingleComponent<Fame>;
+    type Scope = (Fame, TabList, OpenTab);
 
     fn is_visible(&self, client: Entity, _: Option<&Self::ClientComponent>) -> bool {
         self.0 == Some(client)
@@ -254,6 +257,9 @@ impl Plugin for NetPlugin {
             .replicate::<AtSack>()
             .replicate::<Gold>()
             .replicate::<Fame>()
+            .replicate::<TabList>()
+            .replicate::<OpenTab>()
+            .add_client_message::<VaultCommand>(Channel::Ordered)
             .replicate_once::<ActiveSpell>()
             // The braziers change.
             .replicate::<Fixture>()
@@ -267,7 +273,8 @@ impl Plugin for NetPlugin {
             .replicate::<Guise>()
             .replicate::<Gaze>()
             .replicate::<Glowing>()
-            .replicate::<Guild>()
+            .replicate::<GuildTag>()
+            .replicate::<SiegeSide>()
             .replicate::<Banner>()
             .replicate::<Striking>()
             .replicate::<Claiming>()
@@ -285,12 +292,19 @@ impl Plugin for NetPlugin {
             .add_server_message::<ChatLine>(Channel::Ordered)
             .add_server_message::<Invitation>(Channel::Ordered)
             .add_server_message::<Roster>(Channel::Ordered)
+            .add_server_message::<FriendList>(Channel::Ordered)
+            .add_client_message::<crate::mail::MailRequest>(Channel::Ordered)
+            .add_server_message::<crate::mail::Mailbox>(Channel::Ordered)
+            .add_client_message::<crate::combat::history::HistoryRequest>(Channel::Ordered)
+            .add_server_message::<crate::combat::history::History>(Channel::Ordered)
             .add_server_message::<Companions>(Channel::Ordered)
             .add_server_message::<Battle>(Channel::Ordered)
             .add_server_message::<Standings>(Channel::Ordered)
             .add_server_message::<Lobby>(Channel::Ordered)
             .add_client_message::<MarketCommand>(Channel::Ordered)
             .add_server_message::<MarketNews>(Channel::Ordered)
+            .add_client_message::<GuildCommand>(Channel::Ordered)
+            .add_server_message::<GuildNews>(Channel::Ordered)
             .add_systems(
                 FixedPostUpdate,
                 increment_tick
@@ -309,6 +323,7 @@ impl Plugin for NetPlugin {
                     tell_arena,
                     tell_territory,
                     social::tell_roster,
+                    social::tell_friends,
                     battle::tell_battle,
                     battle::tell_lobby,
                     (social::tell_companions, battle::tell_standings)
@@ -325,6 +340,8 @@ impl Plugin for NetPlugin {
                     hear_territory,
                     siege::follow_siege,
                     social::hear_people,
+                    social::hear_friends,
+                    guilds::hear_guild,
                     battle::hear_battle,
                     status::follow_statuses,
                     cast::tick_cooldowns,
