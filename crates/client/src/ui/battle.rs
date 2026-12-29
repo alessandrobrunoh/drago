@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 use super::{
     EDGE, GOLD, INK, MUTED, Paint, RED, SLOT, TEXT, button, button_frame, label, set_text, shown,
+    statuses::TopCentre,
 };
 use crate::{
     actors::Position,
@@ -164,6 +165,7 @@ fn ask(
 
 fn spawn_points(bar: &mut ChildSpawnerCommands, atlas: &Atlas) {
     bar.spawn((
+        TopCentre,
         Node {
             align_items: AlignItems::Center,
             column_gap: px(16),

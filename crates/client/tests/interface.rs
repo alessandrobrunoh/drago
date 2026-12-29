@@ -2707,6 +2707,7 @@ mod combat_hud {
         let enemy = game.dummy(ActorKind::Goblin, ARENA.center + Vec2::X * 6.0);
         game.resource_mut::<Selection>().0 = Some(enemy);
         game.apply(me, StatusId::Hasted.def());
+        game.apply(me, StatusId::Weakened.def());
         game.apply(dragon, StatusId::Exposed.def());
         for buff in [
             StatusId::Furious,
@@ -2724,13 +2725,18 @@ mod combat_hud {
         game.give(enemy, me, dose, 1);
         game.steps(4);
         assert!(game.shows("60 / 60"));
-        let own = icon(&mut game, StatusId::Hasted);
+        // Ours are twice as large, beside the badges: the good ones first.
+        let own = image(&mut game, status_icon(StatusId::Hasted), 40.0);
+        let harm = image(&mut game, status_icon(StatusId::Weakened), 40.0);
+        assert!(area(&game, harm).min.y > area(&game, own).max.y);
+        assert_eq!(game.get::<BorderColor>(own), BorderColor::all(GREEN.lighter(0.12)));
+        assert_eq!(game.get::<BorderColor>(harm), BorderColor::all(RED.lighter(0.12)));
         let burn = icon(&mut game, StatusId::Burning);
         let buff = icon(&mut game, StatusId::Furious);
         let ninth = icon(&mut game, StatusId::Explosive);
         let boss = icon(&mut game, StatusId::Exposed);
         let first = area(&game, burn);
-        assert!(area(&game, own).max.x < first.min.x);
+        assert!(area(&game, own).min.x > 390.0 && area(&game, own).min.y < first.min.y);
         assert!(first.max.x < area(&game, buff).min.x);
         assert!(area(&game, ninth).min.y > first.max.y);
         assert_eq!(area(&game, ninth).min.x, first.min.x);
