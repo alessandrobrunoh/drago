@@ -20,6 +20,8 @@ use drago_rules::{
         fees::Rate,
         trade::{Customer, Exchange, Goods, Receipt, Refusal},
     },
+    siege::{Guild, GuildId, GuildRank, Guilds, SavedTerritory, Territory},
+    world::territory::SLOTS,
 };
 use drago_server::{
     people::Character,
@@ -299,6 +301,9 @@ async fn snapshot(pool: &PgPool) -> Vec<String> {
              FROM market_orders
          UNION ALL SELECT concat_ws(' ', id, kind, quantity, price, buyer, seller, fees)
              FROM trades
+         UNION ALL SELECT territories::text FROM territories
+         UNION ALL SELECT territory_pieces::text FROM territory_pieces
+         UNION ALL SELECT guild_members::text FROM guild_members
          ORDER BY 1",
     )
     .fetch_all(pool)
@@ -924,5 +929,159 @@ fn a_rune_stays_on_its_weapon_across_saves() {
             .unwrap();
         let safe = load(&pool, id).await.unwrap();
         assert_eq!(safe.inventory.weapon_rune(false), None);
+    });
+}
+
+/// The territory with these pieces, and the rest of the slots empty.
+fn held(owner: GuildId, standing: &[(usize, f32)]) -> SavedTerritory {
+    let mut pieces = [None; SLOTS];
+    for (slot, health) in standing {
+        pieces[*slot] = Some(*health);
+    }
+    SavedTerritory { owner, pieces }
+}
+
+fn members(list: &[(&Character, GuildId, GuildRank)]) -> Guilds {
+    let mut guilds = Guilds::default();
+    for (person, id, rank) in list {
+        guilds.0.insert(
+            person.id,
+            Guild {
+                id: *id,
+                rank: *rank,
+            },
+        );
+    }
+    guilds
+}
+
+/// Two people, their guilds and a standing base of the Wolves, saved. The second
+/// one carries the banner that a conquest costs. Returns them and what the
+/// conquest changes.
+async fn before_a_conquest(pool: &PgPool) -> (Character, Character, Changes, Changes) {
+    let anna = person(pool, "Anna").await;
+    let mut bruno = person(pool, "Bruno").await;
+    assert!(bruno.inventory.add(Item::new(ItemId::FieldBanner)));
+    number_items(&mut bruno.inventory);
+    let before = Changes {
+        characters: vec![bruno.clone()],
+        territory: Some(held(
+            GuildId::Wolves,
+            &[(0, 300.0), (1, 40.0), (7, 200.0), (11, 10.0)],
+        )),
+        guilds: Some(members(&[
+            (&anna, GuildId::Wolves, GuildRank::Leader),
+            (&bruno, GuildId::Ravens, GuildRank::Recruit),
+        ])),
+        ..Changes::default()
+    };
+    write(pool, &before).await.unwrap();
+
+    let mut conqueror = bruno.clone();
+    assert!(conqueror.inventory.take(ItemId::FieldBanner, 1));
+    let after = Changes {
+        characters: vec![conqueror],
+        // One piece has fallen, one is new and one took some blows.
+        territory: Some(held(
+            GuildId::Ravens,
+            &[(0, 120.0), (2, 300.0), (7, 200.0), (11, 10.0)],
+        )),
+        guilds: Some(members(&[(&bruno, GuildId::Ravens, GuildRank::Leader)])),
+        ..Changes::default()
+    };
+    (anna, bruno, before, after)
+}
+
+/// What is read must be what these changes wrote.
+async fn assert_saved(pool: &PgPool, changes: &Changes) {
+    let world = load_world(pool).await.unwrap();
+    assert_eq!(Some(world.territory), changes.territory);
+    assert_eq!(Some(world.guilds), changes.guilds);
+    for character in &changes.characters {
+        assert_eq!(&load(pool, character.id).await.unwrap(), character);
+    }
+}
+
+#[test]
+fn a_conquest_is_read_back_with_the_banner_gone() {
+    with_database(|pool| async move {
+        let (anna, _, before, after) = before_a_conquest(&pool).await;
+        assert_saved(&pool, &before).await;
+        write(&pool, &after).await.unwrap();
+        assert_saved(&pool, &after).await;
+        assert_eq!(load(&pool, anna.id).await.unwrap(), anna);
+        let banners = "SELECT count(*) FROM items WHERE kind = 'field_banner'";
+        assert_eq!(count(&pool, banners).await, 0);
+    });
+}
+
+#[test]
+fn a_conquest_cut_in_half_never_happened() {
+    with_database(|pool| async move {
+        let (_, _, before, after) = before_a_conquest(&pool).await;
+        let moments = [
+            ("person_written", "characters", "AFTER UPDATE"),
+            ("item_deleted", "items", "AFTER DELETE"),
+            ("owner_written", "territories", "AFTER INSERT OR UPDATE"),
+            ("pieces_deleted", "territory_pieces", "AFTER DELETE"),
+            ("pieces_written", "territory_pieces", "AFTER INSERT"),
+            ("members_deleted", "guild_members", "AFTER DELETE"),
+            ("members_written", "guild_members", "AFTER INSERT"),
+        ];
+        assert_saved(&pool, &before).await;
+        // Nothing of the conquest stays at any of these moments.
+        cut_short(&pool, &after, &moments).await;
+        assert_saved(&pool, &after).await;
+    });
+}
+
+#[test]
+fn an_unknown_guild_stops_the_world_from_loading() {
+    with_database(|pool| async move {
+        before_a_conquest(&pool).await;
+        for (spoil, mend) in [
+            (
+                "UPDATE territories SET owner = 'draghi'",
+                "UPDATE territories SET owner = 'lupi'",
+            ),
+            (
+                "UPDATE guild_members SET guild = 'draghi'",
+                "UPDATE guild_members SET guild = 'lupi'",
+            ),
+        ] {
+            run(&pool, spoil.to_owned()).await;
+            assert!(load_world(&pool).await.is_err(), "{spoil}");
+            run(&pool, mend.to_owned()).await;
+            load_world(&pool).await.unwrap();
+        }
+    });
+}
+
+#[test]
+fn who_was_here_before_the_territories_loses_nothing() {
+    with_database(|pool| async move {
+        let mut anna = person(&pool, "Anna").await;
+        anna.gold = Gold(4321);
+        assert!(anna.inventory.add(Item::stack(ItemId::LightWood, 12)));
+        number_items(&mut anna.inventory);
+        save(&pool, &anna).await.unwrap();
+        // The tables as they were.
+        let old = "DROP TABLE guild_members, territory_pieces, territories;";
+        for change in [old, include_str!("../migrations/0011_territories.sql")] {
+            sqlx::raw_sql(change).execute(&pool).await.unwrap();
+        }
+        assert_eq!(load(&pool, anna.id).await.unwrap(), anna);
+        let world = load_world(&pool).await.unwrap();
+        assert_eq!(world.territory, Territory::default().saved());
+        assert_eq!(world.guilds, Guilds::default());
+    });
+}
+
+#[test]
+fn an_empty_database_has_the_territory_of_the_beginning() {
+    with_database(|pool| async move {
+        let world = load_world(&pool).await.unwrap();
+        assert_eq!(world.territory, Territory::default().saved());
+        assert_eq!(world.guilds, Guilds::default());
     });
 }

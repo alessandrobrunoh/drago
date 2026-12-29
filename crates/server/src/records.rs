@@ -14,6 +14,7 @@ use drago_rules::{
         sack::{Sack, SackContent},
     },
     market::trade::Exchange,
+    siege::{Guilds, Territory, TerritoryChanges},
     state::AppState,
 };
 use tokio::{
@@ -169,7 +170,7 @@ impl Plugin for RecordsPlugin {
             .add_systems(
                 Last,
                 // Items may have changed in this very step.
-                (save_changes, save_everybody, close)
+                (mark_territory, save_changes, save_everybody, close)
                     .chain()
                     .run_if(on_message::<AppExit>),
             );
@@ -192,7 +193,8 @@ type Changing = (
 /// Items and Gold are saved at every change. Fame changes with every fallen
 /// enemy: alone it waits for [`save_everybody`], as position and health do. All
 /// that changed since the last time goes in one piece: whoever gives, whoever
-/// takes and what is in between.
+/// takes and what is in between. So a conquest and the banner that it cost are
+/// saved together or not at all.
 fn save_changes(
     mut records: ResMut<Records>,
     mut numbers: ResMut<Numbers>,
@@ -202,7 +204,9 @@ fn save_changes(
     ledger: Res<Ledger>,
     mut exchange: ResMut<Exchange>,
     mut expected: ResMut<Expected>,
+    (territory, guilds, mut siege_changes): (Res<Territory>, Res<Guilds>, ResMut<TerritoryChanges>),
 ) {
+    let is_siege_changed = siege_changes.take();
     // Numbers concern only the database: they are not a change to send.
     let characters = players
         .iter_mut()
@@ -227,8 +231,19 @@ fn save_changes(
         gone: gone.read().filter_map(|it| numbers.forget(it)).collect(),
         ledger: ledger.is_changed().then_some(*ledger),
         market: market::changes(&mut exchange, &mut expected),
+        territory: is_siege_changed.then(|| territory.saved()),
+        guilds: is_siege_changed.then(|| guilds.clone()),
         ..default()
     });
+}
+
+/// Blows alone are not saved while the server runs: when it closes, what is left
+/// of the walls is.
+fn mark_territory(records: Res<Records>, mut changes: ResMut<TerritoryChanges>) {
+    // Never over what the world has not taken back yet.
+    if records.saved.is_none() {
+        changes.mark();
+    }
 }
 
 type Kept = (
