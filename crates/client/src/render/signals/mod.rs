@@ -2,6 +2,7 @@
 //! active. They come from the same [`Area`] that decides who gets hit.
 
 mod rows;
+mod siege;
 #[cfg(test)]
 mod tests;
 mod warnings;
@@ -222,6 +223,7 @@ fn draw_signals(
     stances: Query<Allegiance>,
     layers: Query<(&SignalMesh, &Mesh2d)>,
     mut meshes: ResMut<Assets<Mesh>>,
+    siege: siege::Siege,
 ) {
     let (me, my_place, order, near, facing, inventory, is_riding) = *player;
     let is_friend = |caster: Entity| {
@@ -234,6 +236,7 @@ fn draw_signals(
         add_battlefield(&mut signals, &battle);
     } else {
         add_safe_zone(&mut signals, &map, my_place.0);
+        siege.add(&map, &mut signals);
     }
     // Out of here the animal goes away.
     if let Some(near) = near {

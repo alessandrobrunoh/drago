@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 
-use super::{DrawSet, Zoom, atlas::Atlas, sprites::height};
+use super::{DrawSet, Zoom, atlas::Atlas, sprites::height, territory::guild_color};
 use crate::{
     actors::{ActorKind, Allegiance, Faction, Player, Stance, side_of, threat::Prey},
     combat::{damage::Dead, definition::Side},
@@ -11,6 +11,7 @@ use crate::{
     items::sack::Sack,
     mounts::Riding,
     online::LocalPlayer,
+    siege::{Guild, GuildId},
     social::Companions,
 };
 
@@ -29,7 +30,16 @@ struct NameTag {
     color: Color,
     rise: f32,
     size: f32,
+    guild: Option<GuildId>,
 }
+
+/// The guild written under a name.
+#[derive(Component)]
+struct GuildLine;
+
+/// Of the name of a guild, and pixels it takes under the name of a person.
+const GUILD_SIZE: f32 = 8.0;
+const GUILD_LINE: f32 = 9.0;
 
 /// Over an enemy that attacks this player.
 #[derive(Component)]
@@ -70,10 +80,14 @@ fn write_names(
     zoom: Res<Zoom>,
     companions: Res<Companions>,
     me: Query<Allegiance, With<LocalPlayer>>,
-    players: Query<(Entity, &Player, Allegiance, Has<Riding>), Without<LocalPlayer>>,
+    players: Query<
+        (Entity, &Player, Allegiance, Has<Riding>, Option<&Guild>),
+        Without<LocalPlayer>,
+    >,
     guises: Query<(Entity, &Guise), Without<Player>>,
     mut unmasked: RemovedComponents<Guise>,
     old: Query<(Entity, &ChildOf, &NameTag)>,
+    old_guilds: Query<(Entity, &ChildOf), With<GuildLine>>,
 ) {
     for entity in unmasked.read().filter(|entity| !guises.contains(*entity)) {
         // With the character its name went away too.
@@ -93,24 +107,32 @@ fn write_names(
     let players = players
         .iter()
         .filter(|(_, player, ..)| !player.name.is_empty())
-        .map(|(entity, player, other, is_riding)| {
+        .map(|(entity, player, other, is_riding, guild)| {
             (
                 entity,
                 &player.name,
                 name_color(me, other.into()),
                 size_of(&player.name),
                 is_riding,
+                guild.map(|guild| guild.id),
             )
         });
     // Who only looks like a player has the name of a stranger, or everybody
     // would know.
     let guises = guises
         .iter()
-        .map(|(entity, guise)| (entity, &guise.0, NEUTRAL, SIZE, false));
-    for (entity, name, color, size, is_riding) in players.chain(guises) {
+        .map(|(entity, guise)| (entity, &guise.0, NEUTRAL, SIZE, false, None));
+    for (entity, name, color, size, is_riding, guild) in players.chain(guises) {
         // Over the bars, which are two in the saddle.
-        let rise = height(ActorKind::Player, is_riding) + if is_riding { 19.0 } else { 14.0 };
-        let new = NameTag { color, rise, size };
+        let under = height(ActorKind::Player, is_riding) + if is_riding { 19.0 } else { 14.0 };
+        // With a guild the name makes room for it.
+        let rise = under + if guild.is_some() { GUILD_LINE } else { 0.0 };
+        let new = NameTag {
+            color,
+            rise,
+            size,
+            guild,
+        };
         let tag = old.iter().find(|(_, owner, _)| owner.parent() == entity);
         if let Some((tag, _, written)) = tag {
             if *written == new && !zoom.is_changed() {
@@ -118,9 +140,20 @@ fn write_names(
             }
             commands.entity(tag).despawn();
         }
+        for (line, _) in old_guilds
+            .iter()
+            .filter(|(_, owner)| owner.parent() == entity)
+        {
+            commands.entity(line).despawn();
+        }
         commands
             .entity(entity)
             .with_child((new, line_of(size, &atlas, &zoom, name, color, rise)));
+        if let Some(guild) = guild {
+            let color = guild_color(guild);
+            let text = line_of(GUILD_SIZE, &atlas, &zoom, guild.name(), color, under);
+            commands.entity(entity).with_child((GuildLine, text));
+        }
     }
 }
 

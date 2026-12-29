@@ -29,6 +29,7 @@ pub mod runic;
 pub mod scoreboard;
 pub mod services;
 pub mod settings;
+pub mod siege;
 mod speed;
 pub mod stats;
 pub mod statuses;
@@ -70,6 +71,7 @@ impl Plugin for InterfacePlugin {
             dungeon::DungeonInterfacePlugin,
             gains::GainsPlugin,
             inspect::InspectPlugin,
+            siege::SiegeInterfacePlugin,
             speed::SpeedPlugin,
             waypoint::WaypointPlugin,
         ));

@@ -217,6 +217,11 @@ impl Network {
         Self::open(Map::open_with_city, None, prepare)
     }
 
+    /// With a territory east of the start, after adding something to the server.
+    pub fn with_plot(prepare: impl FnOnce(&mut App)) -> Self {
+        Self::open(Map::open_with_plot, None, prepare)
+    }
+
     /// Somebody on the starting screen, with the same world of the server.
     pub fn newcomer(&self) -> Person {
         Person::on(self.map)

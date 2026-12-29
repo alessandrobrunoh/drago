@@ -14,12 +14,16 @@ use crate::{
         status::Statuses,
     },
     dungeons::masquerade::Guise,
-    items::inventory::{Held, Worn},
+    items::{
+        catalog::ItemId,
+        inventory::{Held, Worn},
+    },
     mounts::Riding,
     render::{
         atlas::{Atlas, Sheet, rune_color, set_color, set_frame},
         frames,
     },
+    siege::{Striking, StructureRef},
     world::{grid::Map, iso::LAYER_SHADOW},
 };
 
@@ -63,21 +67,30 @@ type Armed = (
     &'static Sprite,
     &'static Held,
     Option<&'static Gathering>,
+    Option<&'static Striking>,
 );
 
 /// The weapon is a second sprite with the same frames as the body. In the saddle
-/// it is put away. Who gathers holds the tool in its place, or nothing.
+/// it is put away. Who gathers holds the tool in its place, or nothing, and so
+/// does who strikes a structure.
 pub(super) fn show_weapon(
     owners: Query<Armed, (Without<WeaponSprite>, Without<Riding>)>,
     mut weapons: Query<(&ChildOf, &mut Sprite, &mut Anchor, &mut Visibility), With<WeaponSprite>>,
 ) {
     for (owner, mut sprite, mut anchor, mut visibility) in &mut weapons {
         let owner = owners.get(owner.parent()).ok();
-        let Some((visual, body, strip)) = owner.and_then(|(visual, body, held, gathering)| {
-            let in_hand = gathering.map_or(held.0, |gathering| gathering.tool);
-            let strip = in_hand.and_then(frames::weapon)?;
-            Some((visual, body, strip))
-        }) else {
+        let Some((visual, body, strip)) =
+            owner.and_then(|(visual, body, held, gathering, blow)| {
+                // The tier of the tool of the others is not told: the first will do.
+                let tool = blow.map(|blow| match blow.target {
+                    StructureRef::Piece(_) => ItemId::Mallet,
+                    StructureRef::Core => ItemId::Pickaxe,
+                });
+                let in_hand = tool.or_else(|| gathering.map_or(held.0, |gathering| gathering.tool));
+                let strip = in_hand.and_then(frames::weapon)?;
+                Some((visual, body, strip))
+            })
+        else {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
@@ -94,7 +107,7 @@ type Engraved = (&'static Held, &'static Worn);
 /// A weapon with a rune takes its colour, for all to see. Who gathers holds a
 /// tool instead.
 pub(super) fn show_rune(
-    owners: Query<Engraved, (Without<Riding>, Without<Gathering>)>,
+    owners: Query<Engraved, (Without<Riding>, Without<Gathering>, Without<Striking>)>,
     mut weapons: Query<(&ChildOf, &mut Sprite), With<WeaponSprite>>,
 ) {
     let engraved = |owner: Entity| {

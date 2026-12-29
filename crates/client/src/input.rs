@@ -26,7 +26,7 @@ use crate::{
     config::CAST_BUFFER,
     dungeons::{Fixture, Slot, Way},
     items::{
-        catalog::NpcId,
+        catalog::{ItemId, NpcId},
         chest::{AtChest, Chest, DungeonChest},
         inventory::{Inventory, Item, SpellKey},
         sack::Sack,
@@ -43,6 +43,9 @@ use crate::{
     },
     selection::{Selection, Tracked},
     settings::{CastMode, Settings},
+    siege::{
+        Banner, Guild, Plot, Refusal as SiegeRefusal, SlotKind, StructureRef, Territory, has_tool,
+    },
     social::Party,
     state::AppState,
     ui::{
@@ -93,6 +96,51 @@ pub struct Aiming(pub Option<SpellId>);
 /// while that spell is being aimed.
 #[derive(Resource, Default, Debug)]
 pub struct Anchor(pub Option<Vec2>);
+
+/// The empty slot of the territory waiting for the confirmation to be built.
+#[derive(Resource, Default, Debug)]
+pub struct Building(pub Option<u8>);
+
+/// What a click does on something of the territory.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Deed {
+    /// On an empty slot: it asks to confirm.
+    Build(SlotKind),
+    Strike,
+    Pass,
+    Claim,
+    /// Something of the own guild that only tells what it is.
+    Nothing,
+}
+
+/// The slot or the core under the mouse.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SiegeSpot {
+    pub target: StructureRef,
+    /// What a click does, or why it can do nothing.
+    pub deed: Result<Deed, &'static str>,
+}
+
+impl SiegeSpot {
+    /// Whether a click is for this. The other button walks by what it cannot
+    /// use, and through the empty slots.
+    fn takes(&self, left: bool) -> bool {
+        match self.deed {
+            Ok(Deed::Build(_)) | Err(_) => left,
+            Ok(Deed::Nothing) => false,
+            Ok(_) => true,
+        }
+    }
+}
+
+/// Pixels around the foot of a wall where its picture is.
+const WALL_SIDE: f32 = 13.0;
+const WALL_BELOW: f32 = 7.0;
+const WALL_ABOVE: f32 = 30.0;
+/// The same around the crystal of the core, whole or broken.
+const CORE_SIDE: f32 = 20.0;
+const CORE_ABOVE: f32 = 62.0;
+const BROKEN_ABOVE: f32 = 30.0;
 
 /// What a tree or a rock has for who clicks it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -153,6 +201,7 @@ pub struct Pointer {
     pub finishable: Option<Entity>,
     /// The mouse is over their skull: only there a click finishes them.
     pub is_on_skull: bool,
+    pub siege: Option<SiegeSpot>,
 }
 
 impl Pointer {
@@ -285,6 +334,7 @@ impl Plugin for InputPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Aiming>()
             .init_resource::<Anchor>()
+            .init_resource::<Building>()
             .init_resource::<Pointer>()
             .add_message::<Notice>()
             .add_message::<Clicked>()
@@ -377,6 +427,18 @@ struct Targets<'w, 's> {
     >,
     finisher:
         Query<'w, 's, Option<&'static Party>, (With<LocalPlayer>, Without<Dead>, Without<Team>)>,
+    territory: Res<'w, Territory>,
+    besieger: Query<
+        'w,
+        's,
+        (
+            Option<&'static Guild>,
+            &'static Inventory,
+            Has<Banner>,
+            &'static Position,
+        ),
+        With<LocalPlayer>,
+    >,
 }
 
 impl Targets<'_, '_> {
@@ -527,6 +589,116 @@ impl Targets<'_, '_> {
         })
     }
 
+    /// The core, a standing piece or an empty slot where one can build, under
+    /// the mouse. Nothing without a plot on the map.
+    fn siege(&self, mouse: Vec2) -> Option<SiegeSpot> {
+        let plot = self.map.plot?;
+        let (guild, ..) = self.besieger.single().ok()?;
+        let guild = guild.copied();
+        let spot = |target| SiegeSpot {
+            target,
+            deed: self.deed(plot, target),
+        };
+
+        let above = if self.territory.core > 0.0 {
+            CORE_ABOVE
+        } else {
+            BROKEN_ABOVE
+        };
+        let feet = snapped(&self.map, plot.center);
+        let core = Rect::from_corners(
+            feet - Vec2::new(CORE_SIDE, WALL_BELOW),
+            feet + Vec2::new(CORE_SIDE, above),
+        );
+        if core.contains(mouse) {
+            return Some(spot(StructureRef::Core));
+        }
+
+        let under = tile_of(self.map.to_ground(mouse));
+        let covers = |at: IVec2| {
+            let feet = snapped(&self.map, tile_center(at));
+            at == under
+                || Rect::from_corners(
+                    feet - Vec2::new(WALL_SIDE, WALL_BELOW),
+                    feet + Vec2::new(WALL_SIDE, WALL_ABOVE),
+                )
+                .contains(mouse)
+        };
+        let standing = (0..Plot::slots().len())
+            .filter(|slot| self.territory.pieces[*slot].is_some())
+            .flat_map(|slot| plot.tiles(slot).map(move |at| (slot, at)))
+            .filter(|(_, at)| covers(*at))
+            // The one in front covers the others.
+            .max_by_key(|(_, at)| at.element_sum());
+        if let Some((slot, _)) = standing {
+            return Some(spot(StructureRef::Piece(slot as u8)));
+        }
+
+        // An empty slot is something only for who can build there: everybody
+        // else walks over it.
+        let slot = plot.slot_at(under)? as u8;
+        self.territory
+            .may_build(guild, slot)
+            .is_ok()
+            .then(|| spot(StructureRef::Piece(slot)))
+    }
+
+    /// The host decides: this only says in advance what it will answer.
+    fn deed(&self, plot: Plot, target: StructureRef) -> Result<Deed, &'static str> {
+        let Ok((guild, inventory, has_banner, position)) = self.besieger.single() else {
+            return Ok(Deed::Nothing);
+        };
+        let guild = guild.copied();
+        let territory = &*self.territory;
+        let is_own = guild.is_some_and(|guild| guild.id == territory.owner);
+        let strike = || {
+            territory
+                .may_strike(guild, target)
+                .and_then(|()| has_tool(inventory, target))
+                .map(|()| Deed::Strike)
+                .map_err(SiegeRefusal::message)
+        };
+        match target {
+            StructureRef::Core if is_own => Ok(Deed::Nothing),
+            StructureRef::Core if territory.core <= 0.0 => {
+                territory.may_claim(guild).map_err(SiegeRefusal::message)?;
+                if inventory.count(ItemId::FieldBanner) == 0 {
+                    Err(SiegeRefusal::NoBanner.message())
+                } else if !has_banner {
+                    Err("Attiva prima il tuo stendardo")
+                } else {
+                    Ok(Deed::Claim)
+                }
+            }
+            StructureRef::Core => strike(),
+            StructureRef::Piece(slot) => {
+                let index = usize::from(slot);
+                let Some(kind) = Plot::slots().get(index).map(|slot| slot.kind) else {
+                    return Ok(Deed::Nothing);
+                };
+                if territory.pieces[index].is_none() {
+                    territory
+                        .may_build(guild, slot)
+                        .map_err(SiegeRefusal::message)?;
+                    let (material, count) = kind.cost();
+                    if !plot.contains(position.0) {
+                        Err(SiegeRefusal::NotOnPlot.message())
+                    } else if inventory.count(material) < count {
+                        Err(SiegeRefusal::NoMaterials.message())
+                    } else {
+                        Ok(Deed::Build(kind))
+                    }
+                } else if !is_own {
+                    strike()
+                } else if kind == SlotKind::Gate {
+                    Ok(Deed::Pass)
+                } else {
+                    Ok(Deed::Nothing)
+                }
+            }
+        }
+    }
+
     /// The tree or the rock under the mouse. When their pictures cover each
     /// other, the nearest to who looks.
     fn harvest(&self, mouse: Vec2) -> Option<Harvest> {
@@ -655,6 +827,7 @@ fn read_pointer(
     // Who stands before the animal is clicked first.
     pointer.is_on_animal = pointer.character.is_none() && targets.animal.is_under(mouse);
     pointer.harvest = targets.harvest(mouse);
+    pointer.siege = targets.siege(mouse);
     if let Some((person, is_on_skull)) = targets.fallen(mouse) {
         pointer.finishable = Some(person);
         pointer.is_on_skull = is_on_skull;
@@ -983,7 +1156,7 @@ fn use_mouse(
         With<LocalPlayer>,
     >,
     owner: Option<MountOwner>,
-    (mut aiming, mut anchor): (ResMut<Aiming>, ResMut<Anchor>),
+    (mut aiming, mut anchor, mut building): (ResMut<Aiming>, ResMut<Anchor>, ResMut<Building>),
     (mut selection, mut tracked): (ResMut<Selection>, ResMut<Tracked>),
     mut held: Local<Held>,
     mut commands: MessageWriter<PlayerCommand>,
@@ -1028,6 +1201,8 @@ fn use_mouse(
             return;
         }
     } else if left || right {
+        // Any other click forgets what was about to be built.
+        let pending = building.0.take();
         // The skull is small and only shows over who lies there: it comes first.
         if let Some(person) = pointer.finishable.filter(|_| pointer.is_on_skull) {
             held.is_walking = false;
@@ -1065,6 +1240,33 @@ fn use_mouse(
                         commands.write(PlayerCommand::Mount);
                     }
                 }
+            }
+        } else if let Some(spot) = pointer.siege.filter(|spot| {
+            pointer.enemy.is_none() && pointer.character.is_none() && spot.takes(left)
+        }) {
+            held.is_walking = false;
+            match (spot.deed, spot.target) {
+                (Err(reason), _) => {
+                    notices.write(Notice(reason));
+                }
+                (Ok(Deed::Build(_)), StructureRef::Piece(slot)) => {
+                    // The second click on the same slot confirms.
+                    if pending == Some(slot) {
+                        commands.write(PlayerCommand::Build(slot));
+                    } else {
+                        building.0 = Some(slot);
+                    }
+                }
+                (Ok(Deed::Strike), target) => {
+                    commands.write(PlayerCommand::Strike(target));
+                }
+                (Ok(Deed::Pass), StructureRef::Piece(slot)) => {
+                    commands.write(PlayerCommand::PassGate(slot));
+                }
+                (Ok(Deed::Claim), _) => {
+                    commands.write(PlayerCommand::Claim);
+                }
+                _ => {}
             }
         } else if left {
             // On the empty ground nobody is selected any more.
