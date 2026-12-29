@@ -52,6 +52,10 @@ La wiki funziona anche senza database, ma la variabile `DATABASE_URL` deve
 esserci. Le tabelle le crea il server di gioco: avvialo almeno una volta.
 Indirizzi e limiti sono in [docs/designs/api.md](docs/designs/api.md).
 
+La versione dimostrativa, senza server, si crea con `npm run build:demo` in
+`site/`, dopo aver salvato `/api/v1/wiki` in `site/demo/wiki.json`. Il contenuto
+di `site/dist-demo` va su GitHub Pages, sotto `/drago/`.
+
 ## Server pubblico
 
 Servono una VPS Linux a 64 bit Intel o AMD, con Docker, e un nome di dominio:

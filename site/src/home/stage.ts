@@ -1,5 +1,6 @@
 // The sheet of what moves, and the loop that draws it.
 
+import { asset } from "../asset";
 import sprites from "../sprites.json";
 
 /** x, y, width, height and the point on the ground. */
@@ -8,7 +9,7 @@ export type Frame = [number, number, number, number, number, number];
 export const SPRITES = sprites as unknown as Record<string, Frame[]>;
 
 const sheet = new Image();
-sheet.src = "/assets/sprites.png";
+sheet.src = asset("sprites.png");
 export const ready = sheet.decode();
 export const calm = matchMedia("(prefers-reduced-motion: reduce)");
 

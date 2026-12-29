@@ -1,4 +1,5 @@
 import { memo, useEffect } from "react";
+import { asset } from "../asset";
 import { startArena } from "./fight";
 
 const SPELLS = [
@@ -31,7 +32,7 @@ export const Arena = memo(function Arena() {
         <div className="spells" role="group" aria-label="Abilità dell'arco">
           {SPELLS.map(([key, name, icon]) => (
             <button key={key} className="spell" type="button" data-spell={key} aria-label={`${key.toUpperCase()}, ${name}`} title={name}>
-              <img src={`/assets/spell-${icon}.png`} alt="" /><i /><b /><kbd>{key.toUpperCase()}</kbd>
+              <img src={asset(`spell-${icon}.png`)} alt="" /><i /><b /><kbd>{key.toUpperCase()}</kbd>
             </button>
           ))}
         </div>

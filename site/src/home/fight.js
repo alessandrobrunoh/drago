@@ -2,6 +2,7 @@
 // pixel of the art: on the screen the ground is seen from above at an angle, so
 // it is half as tall. A tile of the game is 34 units.
 
+import { asset } from "../asset";
 import SPRITES from "../sprites.json";
 import { calm, draw, ready, whileVisible } from "./stage";
 
@@ -567,7 +568,7 @@ export function startArena() {
   again.addEventListener("click", comeBack, { signal });
 
   const tiles = new Image();
-  tiles.src = "/assets/ground-arena.png";
+  tiles.src = asset("ground-arena.png");
   Promise.all([ready, tiles.decode()]).then(() => {
     if (signal.aborted) return;
     ground = ctx.createPattern(tiles, "repeat");

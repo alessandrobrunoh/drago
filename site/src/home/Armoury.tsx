@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { asset } from "../asset";
 import { animate, calm, draw, SPRITES } from "./stage";
 
 const WEAPONS: { id: string; blow: string; name: string; spells: [string, string, string][] }[] = [
@@ -81,7 +82,7 @@ export function Armoury() {
         {WEAPONS.map(({ id, name }, index) => (
           <label key={id} title={name}>
             <input type="radio" name="weapon" aria-label={name} checked={index === chosen} onChange={() => setChosen(index)} />
-            <span className="slot"><img src={`/assets/item-${id}.png`} alt="" /></span>
+            <span className="slot"><img src={asset(`item-${id}.png`)} alt="" /></span>
           </label>
         ))}
       </fieldset>
@@ -91,7 +92,7 @@ export function Armoury() {
         <ul>
           {weapon.spells.map(([icon, name, text]) => (
             <li key={icon}>
-              <span className="slot"><img src={`/assets/spell-${icon}.png`} alt="" /></span>
+              <span className="slot"><img src={asset(`spell-${icon}.png`)} alt="" /></span>
               <p><strong>{name}</strong><br />{text}</p>
             </li>
           ))}

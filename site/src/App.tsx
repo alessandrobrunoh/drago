@@ -27,6 +27,9 @@ export function App() {
           <SessionLink />
         </nav>
       </header>
+      {import.meta.env.MODE === "demo" && (
+        <p className="demo">Versione dimostrativa: la wiki è vera, il mercato e il personaggio sono inventati.</p>
+      )}
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/wiki" element={<WikiList />} />

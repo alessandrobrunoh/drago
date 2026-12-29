@@ -9,6 +9,12 @@ export class ApiError extends Error {
 }
 
 async function request<T>(url: string, init: RequestInit): Promise<T> {
+  // The demonstration has no server. The test is written here in full so that the
+  // normal build drops it, and what it imports.
+  if (import.meta.env.MODE === "demo") {
+    const { answer } = await import("./demo");
+    return (await answer(url)) as T;
+  }
   let response: Response;
   try {
     response = await fetch(url, init);

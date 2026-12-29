@@ -10,12 +10,37 @@ import { useSession } from "./session";
 
 export function LoginPage() {
   useTitle("Accedi");
-  return <Entrance register={false} />;
+  return import.meta.env.MODE === "demo" ? <DemoEntrance title="Accedi" /> : <Entrance register={false} />;
 }
 
 export function RegisterPage() {
   useTitle("Registrati");
-  return <Entrance register />;
+  return import.meta.env.MODE === "demo" ? <DemoEntrance title="Registrati" /> : <Entrance register />;
+}
+
+/** The demonstration is public and has no server: it asks for no name and no password. */
+function DemoEntrance({ title }: { title: string }) {
+  const session = useSession();
+  const { sending, error, send } = useSending();
+
+  if (session.account) return <Navigate to="/account" replace />;
+
+  const enter = () => {
+    void send(async () => session.set(await postJson<Account>("/api/v1/account/login")));
+  };
+
+  return (
+    <Page zone="rocks">
+      <div className="window entrance">
+        <h1>{title}</h1>
+        <p>Gli account apriranno insieme al gioco.</p>
+        <FormError text={error} />
+        <button className="button" type="button" aria-disabled={sending} onClick={enter}>
+          Entra con il personaggio di prova
+        </button>
+      </div>
+    </Page>
+  );
 }
 
 function Entrance({ register }: { register: boolean }) {

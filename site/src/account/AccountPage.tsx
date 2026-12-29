@@ -77,14 +77,12 @@ function Character({ account }: { account: Account }) {
   );
 }
 
-function Security() {
+function PasswordForm() {
   const session = useSession();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [changed, setChanged] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const password = useSending();
-  const leaving = useSending();
 
   const change = (event: React.FormEvent) => {
     event.preventDefault();
@@ -107,6 +105,26 @@ function Security() {
     );
   };
 
+  return (
+    <>
+      <h2>Cambia la password</h2>
+      <p>Dopo il cambio gli altri dispositivi vengono disconnessi.</p>
+      <form className="account-form" method="post" onSubmit={change}>
+        <Field label="Password attuale" type="password" name="current" autoComplete="current-password" value={current} onChange={setCurrent} />
+        <Field label="Password nuova" type="password" name="new" autoComplete="new-password" rule={PASSWORD_RULE} minLength={8} value={next} onChange={setNext} />
+        <FormError text={password.error} />
+        <p role="status">{changed && "Password cambiata."}</p>
+        <Submit sending={password.sending}>Cambia password</Submit>
+      </form>
+    </>
+  );
+}
+
+function Security() {
+  const session = useSession();
+  const [confirming, setConfirming] = useState(false);
+  const leaving = useSending();
+
   const leave = (path: "logout" | "logout-all") => {
     void leaving.send(
       async () => {
@@ -122,15 +140,11 @@ function Security() {
 
   return (
     <div className="window card">
-      <h2>Cambia la password</h2>
-      <p>Dopo il cambio gli altri dispositivi vengono disconnessi.</p>
-      <form className="account-form" method="post" onSubmit={change}>
-        <Field label="Password attuale" type="password" name="current" autoComplete="current-password" value={current} onChange={setCurrent} />
-        <Field label="Password nuova" type="password" name="new" autoComplete="new-password" rule={PASSWORD_RULE} minLength={8} value={next} onChange={setNext} />
-        <FormError text={password.error} />
-        <p role="status">{changed && "Password cambiata."}</p>
-        <Submit sending={password.sending}>Cambia password</Submit>
-      </form>
+      {import.meta.env.MODE === "demo" ? (
+        <p>Nella versione dimostrativa non c'è una password da cambiare.</p>
+      ) : (
+        <PasswordForm />
+      )}
 
       <h2>Esci</h2>
       <FormError text={leaving.error} />

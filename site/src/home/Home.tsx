@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { asset } from "../asset";
 import { Arena } from "./Arena";
 import { Armoury } from "./Armoury";
 import { Sprite } from "./Sprite";
@@ -22,10 +23,10 @@ export function Home() {
               <p>Ogni tanto nel forziere c'è anche un suo cucciolo, da cavalcare.</p>
             </div>
             <div className="recipe" role="img" aria-label="Cinque Scaglie di drago, otto pezzi di rame e quattro di legno chiaro diventano la Lancia del drago">
-              <span className="slot"><img src="/assets/item-DragonScale.png" alt="" /><b>5</b></span>
-              <span className="slot"><img src="/assets/item-Copper.png" alt="" /><b>8</b></span>
-              <span className="slot"><img src="/assets/item-LightWood.png" alt="" /><b>4</b></span>
-              <span className="slot big"><img src="/assets/item-DragonSpear.png" alt="" /></span>
+              <span className="slot"><img src={asset("item-DragonScale.png")} alt="" /><b>5</b></span>
+              <span className="slot"><img src={asset("item-Copper.png")} alt="" /><b>8</b></span>
+              <span className="slot"><img src={asset("item-LightWood.png")} alt="" /><b>4</b></span>
+              <span className="slot big"><img src={asset("item-DragonSpear.png")} alt="" /></span>
             </div>
           </div>
           <div className="wrap">
@@ -51,9 +52,9 @@ export function Home() {
                 <p>La stessa abilità cambia con la runa che ci monti. Prendi il Cerchio:</p>
               </div>
               <ul>
-                <li><span className="slot"><img src="/assets/item-FireRune.png" alt="" /></span><p><strong>Fuoco</strong> brucia chi ci sta dentro.</p></li>
-                <li><span className="slot"><img src="/assets/item-StoneRune.png" alt="" /></span><p><strong>Pietra</strong> tira tutti al centro e li rallenta.</p></li>
-                <li><span className="slot"><img src="/assets/item-HolyRune.png" alt="" /></span><p><strong>Sacra</strong> cura chi ci sta dentro.</p></li>
+                <li><span className="slot"><img src={asset("item-FireRune.png")} alt="" /></span><p><strong>Fuoco</strong> brucia chi ci sta dentro.</p></li>
+                <li><span className="slot"><img src={asset("item-StoneRune.png")} alt="" /></span><p><strong>Pietra</strong> tira tutti al centro e li rallenta.</p></li>
+                <li><span className="slot"><img src={asset("item-HolyRune.png")} alt="" /></span><p><strong>Sacra</strong> cura chi ci sta dentro.</p></li>
               </ul>
             </div>
           </div>
@@ -134,7 +135,7 @@ export function Home() {
 
         <section className="zone city" aria-labelledby="t-city">
           <div className="houses" aria-hidden="true">
-            <img src="/assets/house.png" alt="" /><img src="/assets/shop.png" alt="" /><Sprite name="bruna" ms={170} /><img src="/assets/forge.png" alt="" /><Sprite name="tullio" ms={170} />
+            <img src={asset("house.png")} alt="" /><img src={asset("shop.png")} alt="" /><Sprite name="bruna" ms={170} /><img src={asset("forge.png")} alt="" /><Sprite name="tullio" ms={170} />
           </div>
           <div className="wrap">
             <div className="window download" id="scarica">

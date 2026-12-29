@@ -71,6 +71,18 @@ a { color: inherit; }
   .site nav { padding-inline: 12px; gap: 12px; }
 }
 
+/* Said under the header of the demonstration. Its height is known, so that the
+   arena still ends at the bottom of the screen. */
+.demo {
+  --demo: 24px; display: flex; align-items: center; justify-content: center; height: var(--demo); padding: 0 8px;
+  overflow: hidden; font-size: 17px; line-height: 1; text-align: center; color: var(--night); background: var(--sand);
+}
+.demo ~ .arena { height: calc(100vh - var(--header) - 24px); height: calc(100svh - var(--header) - 24px); }
+@media (max-width: 599px) {
+  .demo { --demo: 40px; }
+  .demo ~ .arena { height: calc(100svh - var(--header) - 40px); }
+}
+
 .button {
   display: inline-block; padding: 9px 22px 11px; font-size: 30px; line-height: 1; text-decoration: none; cursor: pointer;
   color: var(--bone); background: #b32f2b; border: 0;
