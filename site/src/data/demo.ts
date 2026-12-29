@@ -82,8 +82,7 @@ function onSale(data: Wiki): Item[] {
     return all.filter((_, index) => index % step === 0).slice(0, count);
   };
   return [
-    ...some(5, (item) => item.slot === "weapon" && item.runic),
-    ...some(3, (item) => item.slot === "weapon" && !item.runic),
+    ...some(6, (item) => item.slot === "weapon" && item.runic),
     ...some(7, (item) => item.slot === "helmet" || item.slot === "armor" || item.slot === "shoes"),
     ...some(2, (item) => item.slot === "mount"),
     ...some(2, (item) => item.slot === "tool"),
