@@ -36,8 +36,8 @@ use drago_client::{
     actors::{ActorKind, Facing, Player, Position, player::Order, threat::Prey},
     battle::{Battle, Lobby, Phase, Queued, Score, Seat, Standing, Standings, Team},
     combat::{
-        attack::AutoAttack, cast::Cooldowns, damage::Dead, fight::InCombat, mana::Mana,
-        spells::SpellId, status::Statuses,
+        attack::AutoAttack, cast::Cooldowns, damage::Dead, definition::number, fight::InCombat,
+        mana::Mana, spells::SpellId, status::Statuses,
     },
     config::{MOUNT_RANGE, SCALES, START_GOLD, TICKS_PER_SECOND},
     fame::Fame,
@@ -2404,7 +2404,8 @@ fn every_item_has_a_card_and_a_tier_mark() {
         check_tier_mark(&mut game, place, tier);
         assert!(game.shows(&format!("Tier {tier}")));
         if let Some(attack) = def.attack {
-            assert!(game.shows(&attack.describe()));
+            assert!(game.shows("Danno per colpo"));
+            assert!(game.shows(&format!("{} caselle", number(attack.range))));
         }
         let world = game.app.world_mut();
         let buttons: Vec<(SpellId, Entity)> = world
@@ -2474,14 +2475,44 @@ fn every_spell_with_every_rune_fits_on_the_card() {
                 game.steps(2);
                 let text = spell.runic_def(Some(rune)).describe();
                 let text = text_entity(&mut game, &text);
-                let card = area(&game, game.get::<ChildOf>(text).parent());
+                let tip = area(&game, game.get::<ChildOf>(text).parent());
                 assert!(
-                    card.min.y >= 0.0 && card.max.y <= 720.0,
-                    "{spell:?} of {id:?} with {rune:?}: {card:?}"
+                    tip.min.min_element() >= 0.0 && tip.max.x <= 1280.0 && tip.max.y <= 720.0,
+                    "{spell:?} of {id:?} with {rune:?}: {tip:?}"
                 );
+                // Beside the icons, over none of them.
+                let world = game.app.world_mut();
+                let buttons: Vec<Entity> = world
+                    .query_filtered::<Entity, With<SpellButton>>()
+                    .iter(world)
+                    .collect();
+                for button in buttons {
+                    let button = area(&game, button);
+                    assert!(tip.intersect(button).is_empty(), "{tip:?} covers {button:?}");
+                }
             }
         }
     }
+}
+
+#[test]
+fn the_card_compares_with_what_is_worn() {
+    let mut game = start_playing();
+    let player = game.player();
+    let mut inventory = game.get::<Inventory>(player);
+    assert!(inventory.put(Place::Bag(2), Item::new(ItemId::LeatherHelmet2)));
+    game.set(player, inventory);
+    game.press(KeyCode::KeyI);
+    game.steps(3);
+    let better = game.slot(Place::Bag(2));
+    game.click(better, MouseButton::Left);
+    game.steps(3);
+    assert!(game.shows("Rispetto a: Elmo di cuoio (tier 1)"));
+    assert!(game.shows("+20"), "more health than the worn one");
+    let worn = game.slot(Place::Equipped(Slot::Helmet));
+    game.click(worn, MouseButton::Left);
+    game.steps(3);
+    assert!(!game.shows("Rispetto a"), "not with itself");
 }
 
 #[test]

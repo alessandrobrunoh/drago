@@ -498,9 +498,9 @@ impl View<'_> {
                     }
                 });
                 if place.is_in_chest() || place.needs_vault() {
-                    item_card::draw_detail(column, self.atlas, item, None);
+                    item_card::draw_detail(column, self.atlas, item, item.def().slot.and_then(|slot| self.inventory.get(Place::Equipped(slot), self.chest)), None);
                 } else {
-                    item_card::draw_detail(column, self.atlas, item, Some(&choose_spell(place)));
+                    item_card::draw_detail(column, self.atlas, item, item.def().slot.and_then(|slot| self.inventory.get(Place::Equipped(slot), self.chest)), Some(&choose_spell(place)));
                     if matches!(place, Place::Bag(_)) && item.def().gives.is_some() {
                         text_button(column, self.atlas, "Usa", SLOT)
                             .observe(use_item(place, item.id));
