@@ -471,7 +471,7 @@ export function startArena() {
         shadow(hero.x, hero.y, 9);
         const index = heroFrame();
         draw(ctx, `hero${side}`, index, hero.x, hero.y / 2, flip);
-        draw(ctx, `Bow${side}`, index, hero.x, hero.y / 2, flip);
+        draw(ctx, `RunicLongbow${side}`, index, hero.x, hero.y / 2, flip);
       } });
     }
     for (const spark of sparks) {

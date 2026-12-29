@@ -16,17 +16,11 @@ export function Home() {
       <main id="contenuto">
 
         <section className="zone ash" aria-labelledby="t-ash">
-          <div className="wrap split">
+          <div className="wrap">
             <div className="text">
               <h2 id="t-ash">Vharok torna ogni 60 secondi</h2>
-              <p>Chi lo abbatte apre il suo forziere e porta via le Scaglie di drago. Con cinque scaglie, otto pezzi di rame e quattro di legno chiaro si crea la Lancia del drago, che ha per abilità il suo stesso soffio di fuoco.</p>
+              <p>Chi lo abbatte apre il suo forziere e porta via le Scaglie di drago.</p>
               <p>Ogni tanto nel forziere c'è anche un suo cucciolo, da cavalcare.</p>
-            </div>
-            <div className="recipe" role="img" aria-label="Cinque Scaglie di drago, otto pezzi di rame e quattro di legno chiaro diventano la Lancia del drago">
-              <span className="slot"><img src={asset("item-DragonScale.png")} alt="" /><b>5</b></span>
-              <span className="slot"><img src={asset("item-Copper.png")} alt="" /><b>8</b></span>
-              <span className="slot"><img src={asset("item-LightWood.png")} alt="" /><b>4</b></span>
-              <span className="slot big"><img src={asset("item-DragonSpear.png")} alt="" /></span>
             </div>
           </div>
           <div className="wrap">
@@ -43,12 +37,12 @@ export function Home() {
           <div className="wrap">
             <div className="text">
               <h2 id="t-rocks">L'arma che impugni decide cosa sai fare</h2>
-              <p>Non ci sono classi: cambi arma e cambiano le abilità tra cui scegliere. Le armi sono più di quaranta: eccone sei.</p>
+              <p>Non ci sono classi: cambi arma e cambiano le abilità tra cui scegliere. Le armi sono sei.</p>
             </div>
             <Armoury />
             <div className="runes">
               <div className="text">
-                <h3>Sei armi runiche, una runa a scelta</h3>
+                <h3>Una runa a scelta</h3>
                 <p>La stessa abilità cambia con la runa che ci monti. Prendi il Cerchio:</p>
               </div>
               <ul>

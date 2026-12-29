@@ -6,7 +6,9 @@ Run it from the project folder, after `tools/atlas`, when the art changes:
 
 It needs Pillow. It writes into `site/public/assets`: one sheet for what moves
 (`sprites.png`, with its frames in `site/src/sprites.json`), the grounds, the
-borders between a zone and the next, the still pictures, and the icons of the
+borders between a zone and the next, the still pictures, the large sword to
+engrave (`blade.png`, drawn here: no weapon of the game is large enough to hold a
+word), and the icons of the
 wiki (`icons.png`, with their places by catalog key in `site/src/icons.json`).
 """
 
@@ -100,21 +102,21 @@ def weapon_row(name):
 
 
 HERO = [*range(0, 14), *range(27, 33), 40, 41, *range(42, 49)]
-body("hero", 0, "Bow", clips=HERO)
+body("hero", 0, "RunicLongbow", clips=HERO)
 
 # The weapons of the armoury, only from the side: standing and striking.
 ARMOURY = {
-    "Sword": range(14, 21),
-    "Bow": range(27, 33),
-    "HolyStaff": range(33, 40),
-    "FireStaff": range(33, 40),
-    "Mace": range(14, 21),
-    "DragonSpear": range(21, 27),
+    "RunicSabre": "Slash",
+    "RunicFlamberge": "Slash",
+    "RunicRecurve": "Shoot",
+    "RunicLongbow": "Shoot",
+    "RunicCrook": "Cast",
+    "RunicRod": "Cast",
 }
+BLOWS = {"Slash": range(14, 21), "Shoot": range(27, 33), "Cast": range(33, 40)}
 for weapon, blow in ARMOURY.items():
-    clips = [VIEW + i for i in [*range(6), *blow]]
+    clips = [VIEW + i for i in [*range(6), *BLOWS[blow]]]
     strip(f"arm{weapon}", "WEAPONS", weapon_row(weapon), clips)
-BLOWS = {"Slash": range(14, 21), "Shoot": range(27, 33), "Cast": range(33, 40), "Point": range(21, 27)}
 for name, blow in BLOWS.items():
     strip(f"armBody{name}", "BODIES", 0, [VIEW + i for i in [*range(6), *blow]])
 
@@ -139,6 +141,9 @@ strip("heart", "HEART", 0, range(6))
 strip("moth", "GREAT_MOTH", 0, range(6))
 faceless = LOOKUPS[("ActorKind", "Faceless", "BODIES")][0]
 strip("faceless", "BODIES", faceless, range(6))
+# Who stands in the circle of the engraved word, seen from the side.
+goblin = LOOKUPS[("ActorKind", "Goblin", "BODIES")][0]
+strip("goblin", "BODIES", goblin, [VIEW + i for i in range(6)])
 for name, row in (("horse", 0), ("wolf", 1), ("cub", 2)):
     strip(name, "MOUNTS", row, [45 + i for i in range(6)])
 for name, row in (("bruna", 0), ("tullio", 6)):
@@ -181,6 +186,59 @@ def pack(items, width):
         for name, frames in items.items()
     }
     return sheet, table
+
+
+# The sword to engrave -------------------------------------------------------
+
+STEEL = ("383054", "5b5a7c", "8487a6", "b4bcd0", "e8f0f4")
+BRASS = ("6d3f30", "b8642c", "ffb52d", "fff0a0")
+LEATHER = ("4a2438", "7a3238", "a84a3c")
+NIGHT = "211933"
+
+
+def sword():
+    """It lies with the point on the right. The word goes on its flat side."""
+    w, h, mid = 188, 44, 22
+    image = Image.new("RGBA", (w, h))
+    rng = random.Random(12)
+
+    def put(x, y, color):
+        if 0 <= x < w and 0 <= y < h:
+            image.putpixel((x, y), (*bytes.fromhex(color), 255))
+
+    for x in range(47, 186):
+        half = 10 - (x - 47) // 60 if x < 164 else round((186 - x) * 0.4)
+        for y in range(-half, half + 1):
+            q = 3 if y < -half * 0.45 else 1 if y > half * 0.5 else 2
+            if abs(y) == half:
+                q = 4 if y < 0 else 0
+            # Short streaks of light on the upper bevel.
+            if q == 3 and x % 3 == 0 and rng.random() > 0.7:
+                for long in range(3):
+                    put(x + long, mid + y, STEEL[4])
+                continue
+            if image.getpixel((x, mid + y))[3] == 0:
+                put(x, mid + y, STEEL[q])
+    for y in range(-19, 20):  # the guard
+        bend = y * y // 90
+        for x in range(39 + bend, 47 + bend):
+            q = 0 if x == 46 + bend or abs(y) == 19 else 2 if x < 42 + bend else 1
+            put(x, mid + y, BRASS[3 if q == 2 and y < -8 else q])
+    for x in range(11, 40):  # the grip, bound in leather
+        for y in range(-4, 5):
+            band = (x + y) % 6
+            put(x, mid + y, LEATHER[0 if band < 2 or y > 2 else 2 if y < -1 else 1])
+    for y in range(-7, 8):  # the pommel
+        for x in range(-7, 8):
+            far = x * x + y * y
+            if far <= 50:
+                put(8 + x, mid + y, BRASS[0 if far > 38 and y > 0 else 3 if x + y < -5 else 2 if x + y < 1 else 1])
+    solid = {(x, y) for x in range(w) for y in range(h) if image.getpixel((x, y))[3]}
+    for x, y in solid:
+        for dx, dy in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            if (x + dx, y + dy) not in solid:
+                put(x + dx, y + dy, NIGHT)
+    return image
 
 
 # The icons of the wiki ------------------------------------------------------
@@ -358,15 +416,15 @@ def main():
     cut("SACK", 0, 0)[0].save(OUT / "sack.png", optimize=True)
     cut("CHEST", 0, 3)[0].save(OUT / "chest.png", optimize=True)
 
-    items = "DragonScale Copper LightWood DragonSpear Sword Bow HolyStaff FireStaff Mace FireRune StoneRune HolyRune"
-    for name in items.split():
+    for name in [*ARMOURY, "FireRune", "StoneRune", "HolyRune"]:
         icon("ItemId", name, "ITEM_ICONS").save(OUT / f"item-{name}.png", optimize=True)
     spells = (
-        "TripleArrow SkyArrow ArrowRain Thrust Whirlwind FuriousBlade HolyTouch HolyCircle Miracle "
-        "Fireball FireWall Meteor HeavyBlow Chain Earthquake Claw Scales FireBreath"
+        "Slice Wave Dance Thrust Overhead TidalPull Arrow Fan DragonArrow RunningShot Trap SkyRain "
+        "Orb Circle Grip Spark Barrier Cataclysm"
     )
     for name in spells.split():
-        icon("SpellId", name, "SPELL_ICONS").save(OUT / f"spell-{name}.png", optimize=True)
+        icon("SpellId", f"Runic{name}", "SPELL_ICONS").save(OUT / f"spell-Runic{name}.png", optimize=True)
+    sword().save(OUT / "blade.png", optimize=True)
 
     leather = Image.open(ATLAS / "leather.png").convert("RGBA")
     leather.crop((0, 0, 24, 24)).save(OUT / "frame.png", optimize=True)

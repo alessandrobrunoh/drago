@@ -2,10 +2,11 @@ import { memo, useEffect } from "react";
 import { asset } from "../asset";
 import { startArena } from "./fight";
 
+// The arrows of the runic longbow; the one that stuns is only of this page.
 const SPELLS = [
-  ["q", "Tripla freccia", "TripleArrow"],
-  ["w", "Freccia del cielo", "SkyArrow"],
-  ["e", "Pioggia di frecce", "ArrowRain"],
+  ["q", "Ventaglio", "RunicFan"],
+  ["w", "Freccia stordente", "RunicRunningShot"],
+  ["e", "Frecce dal cielo", "RunicSkyRain"],
 ] as const;
 
 // The fight writes into these elements on its own: `memo` keeps React from
