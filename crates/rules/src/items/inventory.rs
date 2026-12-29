@@ -434,21 +434,25 @@ pub struct Inventory {
 const WORN: usize = Slot::ALL.len();
 
 impl Default for Inventory {
-    /// Leather set, sword in hand, a horse, the other weapons in the bag.
+    /// Leather set, sabre in hand, a horse, the other weapons in the bag.
     fn default() -> Self {
+        let armed = |id, rune| Item {
+            rune: Some(rune),
+            ..Item::new(id)
+        };
         let mut bag = vec![None; BAG_SLOTS];
-        bag[0] = Some(Item::new(ItemId::Bow));
-        bag[1] = Some(Item::new(ItemId::HolyStaff));
+        bag[0] = Some(armed(ItemId::RunicRecurve, Rune::Fire));
+        bag[1] = Some(armed(ItemId::RunicCrook, Rune::Holy));
         let equipped = [
-            ItemId::Sword,
-            ItemId::LeatherHelmet,
-            ItemId::LeatherJacket,
-            ItemId::LeatherBoots,
-            ItemId::Horse,
+            armed(ItemId::RunicSabre, Rune::Fire),
+            Item::new(ItemId::LeatherHelmet),
+            Item::new(ItemId::LeatherJacket),
+            Item::new(ItemId::LeatherBoots),
+            Item::new(ItemId::Horse),
         ];
         let mut worn = [None; WORN];
-        for (slot, id) in worn.iter_mut().zip(equipped) {
-            *slot = Some(Item::new(id));
+        for (slot, item) in worn.iter_mut().zip(equipped) {
+            *slot = Some(item);
         }
         Self {
             bag,

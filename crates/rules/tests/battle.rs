@@ -296,6 +296,7 @@ fn who_arrives_goes_next_to_their_party() {
 fn the_base_protects_and_stays_closed() {
     let (mut game, people) = fight(2);
     let (blue, red) = rivals(&game, &people);
+    game.hold_wooden_sword(blue);
     let base = Team::Blue.base();
     let way = (ISLAND.center - base).normalize();
     game.place(red, base + way * (BASE_RADIUS + 1.0));
@@ -332,7 +333,7 @@ fn the_base_protects_and_stays_closed() {
     game.place(blue, base + way * (BASE_RADIUS + 1.0));
     game.steps(2);
     assert!(!game.has::<Shielded>(blue));
-    game.cast(red, SpellId::Earthquake, base, None);
+    game.cast(red, SpellId::Stomp, base, None);
     game.seconds(1.0);
     assert!(game.health(blue) < full);
 }
@@ -480,7 +481,7 @@ fn only_the_team_counts_during_a_battle() {
     game.place(red, middle - Vec2::X);
     game.steps(2);
     let full = game.health(mates[1]);
-    game.cast(mates[0], SpellId::Earthquake, middle, None);
+    game.cast(mates[0], SpellId::Stomp, middle, None);
     game.seconds(1.0);
     assert_eq!(game.health(mates[1]), full);
     assert!(game.health(red) < full);

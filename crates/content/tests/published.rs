@@ -12,59 +12,22 @@ const MARKETS: [&str; 2] = ["market", "black_market"];
 
 /// First tier of the items in the saved games, with their place. The other two
 /// tiers have the same key with `_2` and `_3`.
-const PUBLISHED: [(&str, &str); 48] = [
-    ("sword", "weapon"),
-    ("bow", "weapon"),
-    ("holy_staff", "weapon"),
-    ("dragon_spear", "weapon"),
+const PUBLISHED: [(&str, &str); 12] = [
     ("leather_helmet", "helmet"),
     ("plate_helmet", "helmet"),
     ("leather_jacket", "armor"),
     ("plate_armor", "armor"),
     ("leather_boots", "shoes"),
     ("plate_boots", "shoes"),
-    ("fire_staff", "weapon"),
-    ("mace", "weapon"),
     ("cloth_hood", "helmet"),
     ("cloth_robe", "armor"),
     ("cloth_sandals", "shoes"),
     ("axe", "tool"),
     ("mallet", "tool"),
     ("pickaxe", "tool"),
-    ("war_bell", "weapon"),
-    ("anvil", "weapon"),
-    ("banner_spear", "weapon"),
-    ("harpoon", "weapon"),
-    ("frost_staff", "weapon"),
-    ("icicle", "weapon"),
-    ("winter_mirror", "weapon"),
-    ("dawn_chime", "weapon"),
-    ("reliquary", "weapon"),
-    ("crossbow", "weapon"),
-    ("nailer", "weapon"),
-    ("bellows", "weapon"),
-    ("brazier", "weapon"),
-    ("lava_lantern", "weapon"),
-    ("fangs", "weapon"),
-    ("thorn", "weapon"),
-    ("shears", "weapon"),
-    ("bone_bow", "weapon"),
-    ("hunting_harp", "weapon"),
-    ("crescent_blade", "weapon"),
-    ("lava_blade", "weapon"),
-    ("log_axe", "weapon"),
-    ("wheel_axe", "weapon"),
-    ("stag_axe", "weapon"),
-    ("shadow_staff", "weapon"),
-    ("ash_book", "weapon"),
-    ("raven_perch", "weapon"),
-    ("root_staff", "weapon"),
-    ("hive", "weapon"),
-    ("mushroom_staff", "weapon"),
 ];
 
-/// First tier of the runic weapons, tried next to the others. They have no
-/// recipe.
+/// First tier of the runic weapons, the only ones with three tiers.
 const RUNIC: [&str; 6] = [
     "runic_sabre",
     "runic_flamberge",
@@ -84,8 +47,8 @@ const WEIGHTS: [(ItemId, f32); 12] = [
     (ItemId::DragonScale, 2.0),
     (ItemId::FieldBanner, 3.0),
     (ItemId::Axe, 3.0),
-    (ItemId::Bow, 4.0),
-    (ItemId::Sword, 7.0),
+    (ItemId::RunicRecurve, 4.0),
+    (ItemId::RunicFlamberge, 7.0),
     (ItemId::WoodenSword, 4.0),
     (ItemId::PlateHelmet, 6.0),
     (ItemId::PlateArmor, 15.0),
@@ -161,7 +124,7 @@ const POTIONS: [(&str, &str); 3] = [
 /// Spells that a player can choose: their keys are saved with the items. One
 /// that is gone is replaced by the first of its group, so its key must not come
 /// back with another meaning.
-const CHOSEN: [&str; 212] = [
+const CHOSEN: [&str; 104] = [
     // Runic weapons.
     "runic_arrow",
     "runic_backflip",
@@ -189,7 +152,6 @@ const CHOSEN: [&str; 212] = [
     "runic_wave",
     "adrenaline",
     "arcane_shield",
-    "arrow_rain",
     "barrier",
     "battle_roar",
     "bloodthirst",
@@ -199,12 +161,9 @@ const CHOSEN: [&str; 212] = [
     "cleave",
     "cub_claw",
     "dodge",
-    "earthquake",
-    "explosive_arrows",
     "fire_breath",
     "fire_pool",
     "fire_tongue",
-    "fire_wall",
     "fireball",
     "flame",
     "frost_field",
@@ -218,15 +177,12 @@ const CHOSEN: [&str; 212] = [
     "light",
     "light_step",
     "meteor",
-    "miracle",
     "piercing_arrow",
     "protection_circle",
     "purify",
     "purity",
     "quick_hand",
     "regeneration",
-    "scales",
-    "shockwave",
     "sky_arrow",
     "slash",
     "spikes",
@@ -240,6 +196,98 @@ const CHOSEN: [&str; 212] = [
     "war_cry",
     "whirlwind",
     "wing_beat",
+    // Steel.
+    "riposte",
+    "onslaught",
+    "crossed_guard",
+    "thrown_blade",
+    // Tailor.
+    "kindled_mind",
+    "life_thread",
+    "quarry",
+    "cold_blood",
+    "whistle",
+    "chrysalis",
+    "rune_lining",
+    "patch_up",
+    "caltrops",
+    "smoke_screen",
+    "gust",
+    "dew_trail",
+    "static_steps",
+    "trip",
+    "on_the_trail",
+    // Armorer.
+    "headbutt",
+    "lowered_visor",
+    "rally",
+    "lodestone",
+    "plate_burst",
+    "bulwark",
+    "quake_leap",
+    "furrow",
+    "planted",
+    // Three for each armor piece.
+    "counter_beat",
+    "shield_wall",
+    "wind_wall",
+    // One for each potion that casts.
+    "healing_draught",
+    "stone_draught",
+    "fire_flask",
+];
+
+/// First tier of the weapons that are not in the game any more. The database
+/// turns what was saved of them into runic weapons: their keys never come back.
+const CONVERTED: [&str; 36] = [
+    "sword",
+    "bow",
+    "holy_staff",
+    "dragon_spear",
+    "fire_staff",
+    "mace",
+    "war_bell",
+    "anvil",
+    "banner_spear",
+    "harpoon",
+    "frost_staff",
+    "icicle",
+    "winter_mirror",
+    "dawn_chime",
+    "reliquary",
+    "crossbow",
+    "nailer",
+    "bellows",
+    "brazier",
+    "lava_lantern",
+    "fangs",
+    "thorn",
+    "shears",
+    "bone_bow",
+    "hunting_harp",
+    "crescent_blade",
+    "lava_blade",
+    "log_axe",
+    "wheel_axe",
+    "stag_axe",
+    "shadow_staff",
+    "ash_book",
+    "raven_perch",
+    "root_staff",
+    "hive",
+    "mushroom_staff",
+];
+
+/// Spells that left with those weapons. A saved choice of one of them is dropped,
+/// and its key never comes back with another meaning.
+const REMOVED: [&str; 108] = [
+    "arrow_rain",
+    "earthquake",
+    "explosive_arrows",
+    "fire_wall",
+    "miracle",
+    "scales",
+    "shockwave",
     "big_catch",
     "forging",
     "picket",
@@ -298,16 +346,10 @@ const CHOSEN: [&str; 212] = [
     "great_oak",
     "swarm",
     "fairy_ring",
-    // Steel.
-    "riposte",
-    "onslaught",
-    "crossed_guard",
-    "thrown_blade",
     "stump",
     "bark",
     "low_cut",
     "wood_fever",
-    // Weight.
     "dent",
     "broken_ground",
     "iron_voice",
@@ -316,7 +358,6 @@ const CHOSEN: [&str; 212] = [
     "javelin",
     "spear_ring",
     "skewer",
-    // Ambush.
     "drip",
     "knife_fan",
     "emerge",
@@ -324,7 +365,6 @@ const CHOSEN: [&str; 212] = [
     "heavy_arrow",
     "tether_arrow",
     "hunter_step",
-    // Forge.
     "double_latch",
     "flare_bolt",
     "pavise",
@@ -333,33 +373,6 @@ const CHOSEN: [&str; 212] = [
     "ember_mantle",
     "flare_up",
     "fire_leap",
-    // Tailor.
-    "kindled_mind",
-    "life_thread",
-    "quarry",
-    "cold_blood",
-    "whistle",
-    "chrysalis",
-    "rune_lining",
-    "patch_up",
-    "caltrops",
-    "smoke_screen",
-    "gust",
-    "dew_trail",
-    "static_steps",
-    "trip",
-    "on_the_trail",
-    // Armorer.
-    "headbutt",
-    "lowered_visor",
-    "rally",
-    "lodestone",
-    "plate_burst",
-    "bulwark",
-    "quake_leap",
-    "furrow",
-    "planted",
-    // Dawn.
     "snowball",
     "ice_cocoon",
     "shatter",
@@ -368,7 +381,6 @@ const CHOSEN: [&str; 212] = [
     "light_chain",
     "dazzle",
     "penance",
-    // Wild.
     "leech",
     "black_mist",
     "theft",
@@ -377,14 +389,6 @@ const CHOSEN: [&str; 212] = [
     "living_sap",
     "dandelion",
     "moss",
-    // Three for each armor piece.
-    "counter_beat",
-    "shield_wall",
-    "wind_wall",
-    // One for each potion that casts.
-    "healing_draught",
-    "stone_draught",
-    "fire_flask",
 ];
 
 #[test]
@@ -438,6 +442,23 @@ fn published_items_never_change() {
             + 1,
         "add the new items to the list of what is published"
     );
+}
+
+#[test]
+fn what_left_the_game_is_converted_and_never_comes_back() {
+    const MIGRATION: &str = include_str!("../../server/migrations/0017_runic_weapons_only.sql");
+    // The tiers of every family.
+    assert!(MIGRATION.contains("CROSS JOIN (VALUES (''), ('_2'), ('_3')) AS tier (suffix)"));
+    for first in CONVERTED {
+        let row = format!("('{first}', 'runic_");
+        assert!(MIGRATION.contains(&row), "{first} is not converted");
+        for key in [first.to_owned(), format!("{first}_2"), format!("{first}_3")] {
+            assert_eq!(ItemId::from_key(&key), None, "{key} is back");
+        }
+    }
+    for key in REMOVED {
+        assert_eq!(SpellId::from_key(key), None, "{key} is back");
+    }
 }
 
 #[test]
@@ -564,11 +585,9 @@ fn a_higher_tier_is_the_same_item_but_better() {
 #[test]
 fn every_tier_of_weapons_clothes_and_tools_has_a_recipe() {
     for item in ItemId::ALL {
-        // Runic weapons are only given away, to try them.
         let is_crafted = !item.def().bound
             && !item.def().is_consumable()
-            && !matches!(item.def().slot, None | Some(Slot::Mount))
-            && !item.is_runic();
+            && !matches!(item.def().slot, None | Some(Slot::Mount));
         assert_eq!(item.is_craftable(), is_crafted, "{}", item.key());
         for (material, count) in item.recipe() {
             assert!(count > 0, "{}", item.key());
@@ -582,16 +601,12 @@ fn every_tier_of_weapons_clothes_and_tools_has_a_recipe() {
             );
         }
     }
-    assert_eq!(ItemId::made_by(NpcId::Crafter).count(), PUBLISHED.len());
-    let spear: Vec<_> = ItemId::DragonSpear2.recipe().collect();
     assert_eq!(
-        spear,
-        [
-            (ItemId::DragonScale, 5),
-            (ItemId::Iron, 8),
-            (ItemId::DarkWood, 4)
-        ]
+        ItemId::made_by(NpcId::Crafter).count(),
+        PUBLISHED.len() + RUNIC.len()
     );
+    let sabre: Vec<_> = ItemId::RunicSabre2.recipe().collect();
+    assert_eq!(sabre, [(ItemId::Iron, 8), (ItemId::DarkWood, 2)]);
 }
 
 #[test]

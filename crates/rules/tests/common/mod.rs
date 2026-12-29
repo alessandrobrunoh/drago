@@ -26,7 +26,7 @@ use drago_rules::{
     gold::Gold,
     items::{
         catalog::{ItemId, Slot},
-        inventory::{Inventory, Place},
+        inventory::{Inventory, Item, Place},
     },
     market::MarketCommand,
     net::Controller,
@@ -269,6 +269,17 @@ impl Game {
 
     pub fn weapon(&mut self, player: Entity) -> Option<ItemId> {
         self.inventory(player).weapon()
+    }
+
+    /// Puts a wooden sword in place of the weapon in hand, for the tests that
+    /// need its spells.
+    pub fn hold_wooden_sword(&mut self, player: Entity) {
+        let hand = Place::Equipped(Slot::Weapon);
+        let mut inventory = self.inventory(player);
+        let held = inventory.weapon().expect("a weapon in hand");
+        assert!(inventory.discard(hand, held));
+        assert!(inventory.put(hand, Item::new(ItemId::WoodenSword)));
+        self.steps(2);
     }
 
     /// Takes in hand the weapon that lies in a slot of the bag.

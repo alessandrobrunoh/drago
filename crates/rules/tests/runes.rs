@@ -37,8 +37,8 @@ fn socket_is_per_item_consumes_the_rune_and_cannot_be_repeated() {
 #[test]
 fn rune_must_be_valid_and_weapon_must_be_runic() {
     let mut inventory = Inventory::empty();
-    assert!(inventory.add(Item::new(ItemId::Sword)));
-    assert!(inventory.add(Item::new(ItemId::Bow)));
+    assert!(inventory.add(Item::new(ItemId::WoodenSword)));
+    assert!(inventory.add(Item::new(ItemId::Axe)));
     assert!(inventory.add(Item::new(Rune::Stone.item())));
     assert!(!inventory.set_rune(Place::Bag(0), Place::Bag(2), false));
     assert!(!inventory.set_rune(Place::Bag(1), Place::Bag(2), false));

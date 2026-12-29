@@ -119,11 +119,11 @@ fn it_stares_then_wears_the_face_of_its_foe() {
     }
     assert!(was_warned);
     assert_eq!(game.get::<Guise>(boss).0, "Ospite 7");
-    assert_eq!(game.get::<Held>(boss).0, Some(ItemId::Sword));
+    assert_eq!(game.get::<Held>(boss).0, Some(ItemId::RunicSabre));
     let spells = game.get::<Tactics>(boss).spells.unwrap();
     assert!(spells.len() > 1 && spells.contains(&SpellId::MirrorCut));
     // Nothing is missing from who was robbed.
-    assert_eq!(game.weapon(foe), Some(ItemId::Sword));
+    assert_eq!(game.weapon(foe), Some(ItemId::RunicSabre));
 
     for _ in 0..60 {
         wait(&mut game, 0.25, &[foe]);
@@ -184,7 +184,7 @@ fn empty_hands_do_not_stop_it() {
 #[test]
 fn every_spell_of_the_players_can_be_stolen() {
     // They only take their caster somewhere else.
-    const MOVES: [SpellId; 3] = [SpellId::Dodge, SpellId::LightStep, SpellId::HunterStep];
+    const MOVES: [SpellId; 2] = [SpellId::Dodge, SpellId::LightStep];
     let mut spells: Vec<SpellId> = Vec::new();
     for item in ItemId::ALL {
         let is_worn = matches!(

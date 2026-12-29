@@ -101,7 +101,7 @@ fn in_the_arena_the_weight_does_not_count() {
 fn everything_but_the_mount_that_one_wears_counts() {
     let mut inventory = Inventory::empty();
     for (slot, id) in [
-        (Slot::Weapon, ItemId::Sword),
+        (Slot::Weapon, ItemId::RunicSabre),
         (Slot::Helmet, ItemId::PlateHelmet),
         (Slot::Armor, ItemId::PlateArmor),
         (Slot::Shoes, ItemId::PlateBoots),

@@ -180,11 +180,11 @@ pub(super) fn build(app: &mut App) {
 /// Weapon in the hands of a mask, and distance that it keeps from its foes.
 fn outfit(kind: ActorKind) -> Option<(ItemId, f32)> {
     match kind {
-        ActorKind::MaskedBlade => Some((ItemId::Sword, 0.0)),
-        ActorKind::MaskedGuard => Some((ItemId::Mace, 0.0)),
-        ActorKind::MaskedArcher => Some((ItemId::Bow, RESPECT)),
-        ActorKind::MaskedMage => Some((ItemId::FireStaff, RESPECT)),
-        ActorKind::MaskedHealer => Some((ItemId::HolyStaff, RESPECT)),
+        ActorKind::MaskedBlade => Some((ItemId::RunicSabre, 0.0)),
+        ActorKind::MaskedGuard => Some((ItemId::RunicFlamberge, 0.0)),
+        ActorKind::MaskedArcher => Some((ItemId::RunicRecurve, RESPECT)),
+        ActorKind::MaskedMage => Some((ItemId::RunicRod, RESPECT)),
+        ActorKind::MaskedHealer => Some((ItemId::RunicCrook, RESPECT)),
         _ => None,
     }
 }

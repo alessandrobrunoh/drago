@@ -32,7 +32,7 @@ fn stone(count: u8) -> Item {
 }
 
 fn sword(rarity: Rarity) -> Item {
-    let mut sword = Item::new(ItemId::Sword);
+    let mut sword = Item::new(ItemId::RunicSabre);
     sword.rarity = rarity;
     sword
 }
@@ -55,7 +55,8 @@ fn guild_at_the_vault() -> (Game, Entity, Entity) {
     let leader = visitor(&mut game, LEADER);
     let recruit = visitor(&mut game, RECRUIT);
     let person = |id| GuildMember::new(id, format!("Ospite {id}"), RoleId::LEADER, 0);
-    let mut guild = Guild::new(GUILD, "Lupi", 0, ItemId::Sword, person(LEADER), 0).expect("valid");
+    let mut guild =
+        Guild::new(GUILD, "Lupi", 0, ItemId::RunicSabre, person(LEADER), 0).expect("valid");
     guild.join(person(RECRUIT), "Ospite 1").expect("room");
     let mut tab = Tab::new(TAB, TabLook::new("Per tutti", ItemId::LightWood, 0));
     tab.access = guild.first_access();
@@ -249,7 +250,7 @@ fn who_is_over_the_limit_can_only_take_away() {
     for slot in 0..11 {
         assert!(inventory.put(Place::Vault(slot), stone(STACK)));
     }
-    assert!(inventory.put(Place::Bag(0), Item::new(ItemId::Bow)));
+    assert!(inventory.put(Place::Bag(0), Item::new(ItemId::RunicRecurve)));
     assert!(inventory.put(Place::Bag(1), stone(1)));
     for from in [0, 1] {
         let done = inventory.try_swap(Place::Bag(from), Place::Vault(20), None);
@@ -267,7 +268,7 @@ fn who_is_over_the_limit_can_only_take_away() {
 fn a_recruit_puts_and_does_not_take_nor_swap() {
     let (mut game, _, recruit) = guild_at_the_vault();
     fill(&mut game, 0, sword(Rarity::Excellent));
-    give(&mut game, recruit, 0, Item::new(ItemId::Bow));
+    give(&mut game, recruit, 0, Item::new(ItemId::RunicRecurve));
     give(&mut game, recruit, 1, stone(30));
 
     let swap = PlayerCommand::MoveItem {
@@ -281,7 +282,10 @@ fn a_recruit_puts_and_does_not_take_nor_swap() {
     };
     order(&mut game, recruit, take);
     assert_eq!(tab_items(&game)[0], Some(sword(Rarity::Excellent)));
-    assert_eq!(bag(&mut game, recruit, 0), Some(Item::new(ItemId::Bow)));
+    assert_eq!(
+        bag(&mut game, recruit, 0),
+        Some(Item::new(ItemId::RunicRecurve))
+    );
     assert_eq!(bag(&mut game, recruit, 5), None);
 
     let put = PlayerCommand::MoveToTab {
@@ -391,7 +395,7 @@ fn each_tab_costs_more_and_an_old_price_buys_nothing() {
     // Nor anybody with a name that cannot be read.
     let bad = VaultCommand::Buy {
         is_guild: false,
-        look: TabLook::new("x".repeat(17), ItemId::Sword, 0),
+        look: TabLook::new("x".repeat(17), ItemId::RunicSabre, 0),
         price: 2000,
     };
     ask(&mut game, recruit, bad);
@@ -409,7 +413,7 @@ fn materials_go_to_the_tab_on_the_screen_and_the_others_stay_closed() {
     game.set(leader, Gold(2000));
     let buy = VaultCommand::Buy {
         is_guild: false,
-        look: TabLook::new("Mie", ItemId::Sword, 1),
+        look: TabLook::new("Mie", ItemId::RunicSabre, 1),
         price: 2000,
     };
     ask(&mut game, leader, buy);

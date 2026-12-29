@@ -36,7 +36,7 @@ const BLOWS: [SpellId; 5] = [
     SpellId::Slash,
     SpellId::Thrust,
     SpellId::Fireball,
-    SpellId::Shockwave,
+    SpellId::Gale,
     SpellId::FrostField,
 ];
 
@@ -149,7 +149,7 @@ fn the_same_blows_work_outside() {
 fn from_the_city_spells_start_but_hurt_nobody() {
     let (mut game, author, guest) = rivals(INSIDE, OUTSIDE);
     let goblin = game.dummy(ActorKind::Goblin, beyond(OUTSIDE) + Vec2::Y * 0.5);
-    game.cast(author, SpellId::Earthquake, START, None);
+    game.cast(author, SpellId::Stomp, START, None);
     game.steps(2);
     assert!(game.has::<Casting>(author));
     game.seconds(1.0);

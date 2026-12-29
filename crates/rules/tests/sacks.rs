@@ -285,7 +285,7 @@ fn who_dies_leaves_everything_but_the_gold() {
     let mut helmet = Item::new(HELMET);
     helmet.created_by = Signature::new("Anna");
     helmet.serial = Some(42);
-    let spear = (Place::Vault(0), Item::new(ItemId::DragonSpear));
+    let spear = (Place::Vault(0), Item::new(ItemId::RunicRod));
     let mut inventory = game.inventory(luca);
     // Five things worn, and twelve in the bag.
     assert!(inventory.add(helmet) && inventory.add(Item::stack(ItemId::LightWood, 12)));
@@ -372,12 +372,12 @@ fn who_comes_back_in_time_finds_everything() {
     // The real sword takes the place of the wooden one.
     let sword = everything(&mut game, player)
         .into_iter()
-        .find(|(_, item)| item.id == ItemId::Sword);
+        .find(|(_, item)| item.id == ItemId::RunicSabre);
     let (from, _) = sword.expect("in the bag");
     let to = Place::Equipped(Slot::Weapon);
     game.command(PlayerCommand::MoveItem { from, to });
     game.steps(2);
-    assert_eq!(game.weapon(player), Some(ItemId::Sword));
+    assert_eq!(game.weapon(player), Some(ItemId::RunicSabre));
     let mut owned = everything(&mut game, player).into_iter();
     assert!(owned.all(|(_, item)| item.id != ItemId::WoodenSword));
 }

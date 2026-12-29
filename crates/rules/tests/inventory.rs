@@ -24,7 +24,7 @@ fn open_chest() -> Chest {
         is_unlocked: true,
         ..default()
     };
-    chest.items[0] = Some(Item::new(ItemId::DragonSpear));
+    chest.items[0] = Some(Item::new(ItemId::RunicRod));
     chest
 }
 
@@ -54,7 +54,7 @@ fn an_item_goes_only_where_it_fits() {
     assert!(!inventory.swap(Place::Bag(5), Place::Bag(6), None));
 
     assert_eq!(count(&inventory, &chest), before);
-    assert_eq!(inventory.weapon(), Some(ItemId::Sword));
+    assert_eq!(inventory.weapon(), Some(ItemId::RunicSabre));
 }
 
 #[test]
@@ -67,9 +67,9 @@ fn changing_weapon_changes_its_three_spells() {
     assert!(inventory.swap(Place::Bag(0), WEAPON, None));
     let bow = spells(&inventory);
     assert!(sword.iter().zip(&bow).all(|(a, b)| a != b));
-    assert_eq!(bow[0], SpellId::PiercingArrow);
+    assert_eq!(bow[0], SpellId::RunicArrow);
     let old = inventory.get(Place::Bag(0), &Chest::default()).unwrap();
-    assert_eq!(old.id, ItemId::Sword, "the two weapons swap places");
+    assert_eq!(old.id, ItemId::RunicSabre, "the two weapons swap places");
 }
 
 #[test]
@@ -81,12 +81,12 @@ fn the_other_pieces_offer_a_choice() {
     inventory.choose_spell(Place::Equipped(Slot::Helmet), SpellId::Slash);
     assert_eq!(inventory.spell(SpellKey::R, false), Some(SpellId::Whistle));
 
-    let mut sword = Item::new(ItemId::Sword);
-    assert!(sword.choose(SpellId::Whirlwind));
-    assert!(sword.choose(SpellId::Slash));
+    let mut sword = Item::new(ItemId::RunicSabre);
+    assert!(sword.choose(SpellId::RunicWave));
+    assert!(sword.choose(SpellId::RunicThrust));
     assert!(!sword.choose(SpellId::Purify));
-    assert_eq!(sword.spell(0), Some(SpellId::Slash));
-    assert_eq!(sword.spell(1), Some(SpellId::Whirlwind));
+    assert_eq!(sword.spell(0), Some(SpellId::RunicThrust));
+    assert_eq!(sword.spell(1), Some(SpellId::RunicWave));
 }
 
 #[test]
@@ -128,11 +128,11 @@ fn a_wooden_sword_never_leaves_its_owner() {
     assert!(inventory.lose_all().is_empty());
 
     // Another weapon takes its place, and it is gone.
-    assert!(inventory.add(Item::new(ItemId::Bow)));
+    assert!(inventory.add(Item::new(ItemId::RunicRecurve)));
     assert!(!inventory.swap(WEAPON, Place::Bag(0), None));
     assert!(inventory.swap(Place::Bag(0), WEAPON, None));
     let left: Vec<_> = inventory.items().collect();
-    assert_eq!(left, [(WEAPON, Item::new(ItemId::Bow))]);
+    assert_eq!(left, [(WEAPON, Item::new(ItemId::RunicRecurve))]);
 
     // A weapon in the bag is enough not to get another one.
     assert!(inventory.swap(WEAPON, Place::Bag(3), None));
@@ -208,18 +208,18 @@ fn an_item_is_destroyed_only_where_its_owner_saw_it() {
     let before = game.get::<Inventory>(player);
     let bow = PlayerCommand::Discard {
         place: Place::Bag(0),
-        item: ItemId::Bow,
+        item: ItemId::RunicRecurve,
     };
     let sword = PlayerCommand::Discard {
         place: WEAPON,
-        item: ItemId::Sword,
+        item: ItemId::RunicSabre,
     };
 
     // Another item took its place, or it belongs to everybody.
     for (place, item) in [
-        (Place::Bag(1), ItemId::Bow),
-        (Place::Bag(9), ItemId::Bow),
-        (Place::Chest(0), ItemId::DragonSpear),
+        (Place::Bag(1), ItemId::RunicRecurve),
+        (Place::Bag(9), ItemId::RunicRecurve),
+        (Place::Chest(0), ItemId::RunicRod),
     ] {
         game.command(PlayerCommand::Discard { place, item });
     }
@@ -235,7 +235,7 @@ fn an_item_is_destroyed_only_where_its_owner_saw_it() {
     game.steps(2);
     let chest = Chest::default();
     assert_eq!(game.inventory(player).get(Place::Bag(0), &chest), None);
-    assert_eq!(game.weapon(player), Some(ItemId::Sword));
+    assert_eq!(game.weapon(player), Some(ItemId::RunicSabre));
 
     game.app.world_mut().entity_mut(player).remove::<InCombat>();
     game.command(sword);
@@ -247,16 +247,16 @@ fn an_item_is_destroyed_only_where_its_owner_saw_it() {
 fn swapping_pieces_does_not_reset_the_cooldown() {
     let mut game = Game::new();
     let player = game.player();
-    game.cast(player, SpellId::Slash, START + Vec2::X, None);
+    game.cast(player, SpellId::RunicSlice, START + Vec2::X, None);
     game.seconds(0.4);
-    let before = game.get::<Cooldowns>(player).remaining(SpellId::Slash);
+    let before = game.get::<Cooldowns>(player).remaining(SpellId::RunicSlice);
     assert!(before > 0.9);
 
     for _ in 0..2 {
         game.wield(player, 0);
     }
-    assert_eq!(game.weapon(player), Some(ItemId::Sword));
-    let after = game.get::<Cooldowns>(player).remaining(SpellId::Slash);
+    assert_eq!(game.weapon(player), Some(ItemId::RunicSabre));
+    let after = game.get::<Cooldowns>(player).remaining(SpellId::RunicSlice);
     assert!(after > 0.8 && after < before, "{before} {after}");
 }
 
@@ -287,17 +287,17 @@ fn a_spell_on_the_same_key_waits_for_the_one_before() {
         assert!(game.get::<Cooldowns>(player).share_left(spell) <= 1.0);
     }
     // The other keys do not wait.
-    assert!(ready(&game, SpellId::Slash) && ready(&game, SpellId::Sprint));
+    assert!(ready(&game, SpellId::RunicSlice) && ready(&game, SpellId::Sprint));
 
     // Another weapon waits too.
-    game.cast(player, SpellId::Slash, START + Vec2::X, None);
+    game.cast(player, SpellId::RunicSlice, START + Vec2::X, None);
     game.seconds(0.4);
-    assert!(!ready(&game, SpellId::Slash));
+    assert!(!ready(&game, SpellId::RunicSlice));
     game.wield(player, 0);
     let bow = game.inventory(player).spell(SpellKey::Q, false).unwrap();
     assert!(!ready(&game, bow));
     game.seconds(1.2);
-    assert!(ready(&game, bow) && ready(&game, SpellId::Slash));
+    assert!(ready(&game, bow) && ready(&game, SpellId::RunicSlice));
 }
 
 #[test]
@@ -356,11 +356,11 @@ fn all_pieces(inventory: &Inventory) -> Vec<(ItemId, Rarity)> {
 #[test]
 fn tidying_joins_piles_and_keeps_every_piece() {
     let mut inventory = Inventory::empty();
-    let mut fine = Item::new(ItemId::Sword);
+    let mut fine = Item::new(ItemId::RunicSabre);
     fine.rarity = Rarity::Excellent;
     let items = [
         (60, Item::stack(ItemId::LightWood, 60)),
-        (3, Item::new(ItemId::Sword)),
+        (3, Item::new(ItemId::RunicSabre)),
         (9, Item::stack(ItemId::LightWood, 70)),
         (11, fine),
         (40, Item::new(ItemId::PlateBoots)),
@@ -375,7 +375,7 @@ fn tidying_joins_piles_and_keeps_every_piece() {
         .map(|slot| inventory.carried(Place::Bag(slot)).map(|item| item.id))
         .collect();
     // Weapons, then armour, then materials: the two piles became full and rest.
-    assert!(matches!(order[0], Some(ItemId::Sword)));
+    assert!(matches!(order[0], Some(ItemId::RunicSabre)));
     assert_eq!(order[2], Some(ItemId::PlateBoots));
     assert_eq!(piles(&inventory), [STACK, 130 - STACK]);
     assert_eq!(order[5], None);

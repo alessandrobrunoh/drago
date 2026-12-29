@@ -3,7 +3,7 @@ use drago_macros::enemy;
 /// It stays behind the others and heals them: the first to look for.
 #[enemy(
     key = "masked_healer",
-    name = "Maschera con il bastone sacro",
+    name = "Maschera con il pastorale",
     health = 470.0,
     mana = 150.0,
     mana_regen = 3.5,

@@ -104,7 +104,7 @@ fn found(game: &mut Game, leader: Entity) -> GuildId {
     let create = GuildCommand::Create {
         name: "Lupi di Brina".to_owned(),
         color: 6,
-        emblem: ItemId::Sword,
+        emblem: ItemId::RunicSabre,
     };
     ask(game, leader, create);
     let guilds = game.resource::<Guilds>();
@@ -280,7 +280,7 @@ fn a_new_guild_costs_gold_and_has_three_roles_and_a_tab() {
     let create = |name: &str, color| GuildCommand::Create {
         name: name.to_owned(),
         color,
-        emblem: ItemId::Bow,
+        emblem: ItemId::RunicRecurve,
     };
     ask(&mut game, anna, create("Corvi", 0));
     assert_eq!(answer(&game, anna), refused(GuildRefusal::NoGold));
@@ -426,7 +426,7 @@ fn forged(guild_tab: TabId) -> Vec<GuildCommand> {
         GuildCommand::Create {
             name: "Altra gilda".to_owned(),
             color: 0,
-            emblem: ItemId::Bow,
+            emblem: ItemId::RunicRecurve,
         },
         GuildCommand::Invite {
             name: "Ospite 9".to_owned(),
@@ -473,7 +473,7 @@ fn forged(guild_tab: TabId) -> Vec<GuildCommand> {
         },
         GuildCommand::SetLook {
             color: 1,
-            emblem: ItemId::Bow,
+            emblem: ItemId::RunicRecurve,
         },
         GuildCommand::SetAccess {
             tab: guild_tab,
@@ -756,7 +756,7 @@ fn a_guild_is_disbanded_only_with_empty_tabs() {
         let shared = guilds.get_mut(guild).unwrap();
         shared.tab_mut(tab).unwrap().items[0] = item;
     };
-    put(&mut game, Some(Item::new(ItemId::Sword)));
+    put(&mut game, Some(Item::new(ItemId::RunicSabre)));
     ask(&mut game, anna, GuildCommand::Disband);
     assert_eq!(answer(&game, anna), refused(GuildRefusal::TabsNotEmpty));
     put(&mut game, None);

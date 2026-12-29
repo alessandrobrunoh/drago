@@ -1,9 +1,9 @@
 use drago_macros::enemy;
 
-/// Mace and plate: it goes for whoever comes close to its companions.
+/// Great sword and plate: it goes for whoever comes close to its companions.
 #[enemy(
     key = "masked_guard",
-    name = "Maschera con la mazza",
+    name = "Maschera con lo spadone",
     health = 740.0,
     mana = 100.0,
     mana_regen = 2.5,

@@ -111,6 +111,7 @@ fn doing_something_else_stops_the_call() {
     ] {
         let mut game = Game::new();
         let player = game.player();
+        game.hold_wooden_sword(player);
         call(&mut game);
         assert!(game.has::<Calling>(player));
         game.command(command);
@@ -256,6 +257,7 @@ fn getting_off_does_not_heal_the_animal() {
 #[test]
 fn in_the_saddle_the_equipment_has_no_spells() {
     let (mut game, player) = rider();
+    game.hold_wooden_sword(player);
     for spell in [SpellId::Slash, SpellId::Purify] {
         game.command(PlayerCommand::Cast {
             spell,
@@ -358,6 +360,7 @@ fn the_cub_is_slow_to_come_and_strong() {
 #[test]
 fn the_cub_fights_with_its_own_spells() {
     let (mut game, player) = owner(ItemId::VharokCub);
+    game.hold_wooden_sword(player);
     ride(&mut game, player);
     let aim = Aim {
         point: START + Vec2::X * 2.0,
