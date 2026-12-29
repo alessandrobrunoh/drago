@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { applyFilters, type Chosen, type Filter } from "../logic/filters";
 import { number } from "../logic/format";
 
@@ -14,6 +15,8 @@ interface Props<T> {
 }
 
 export function FilterBar<T>({ filters, chosen, rows, count, noun, onChange }: Props<T>) {
+  // On a phone the filters wait behind a button.
+  const [open, setOpen] = useState(false);
   const active = filters.filter((filter) => chosen[filter.key]);
   const more = filters.filter((filter) => !filter.main);
   const hidden = active.filter((filter) => !filter.main).length;
@@ -35,6 +38,10 @@ export function FilterBar<T>({ filters, chosen, rows, count, noun, onChange }: P
 
   return (
     <div className="filtering">
+      <button type="button" className="filters-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        Filtri{active.length > 0 && ` (${active.length})`} <span aria-hidden="true">{open ? "▲" : "▼"}</span>
+      </button>
+      <div className={open ? "filter-panel open" : "filter-panel"}>
       <form className="filters" role="search" onSubmit={(event) => event.preventDefault()}>
         {filters.filter((filter) => filter.main).map(field)}
       </form>
@@ -44,6 +51,7 @@ export function FilterBar<T>({ filters, chosen, rows, count, noun, onChange }: P
           <form className="filters" onSubmit={(event) => event.preventDefault()}>{more.map(field)}</form>
         </details>
       )}
+      </div>
       {active.length > 0 && (
         <ul className="chips" aria-label="Filtri attivi">
           {active.map((filter) => (

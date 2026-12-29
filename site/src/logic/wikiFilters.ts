@@ -1,4 +1,4 @@
-// The filters and the orders of the wiki. What each offers is read from the
+// The filters of the wiki. What each offers is read from the
 // wiki itself; a filter shows only for the kinds of entry where it means something.
 
 import type { Actor, Item, Spell, Status, Wiki } from "../data/types";
@@ -108,40 +108,4 @@ export function wikiFilters(wiki: Wiki, rows: WikiRow[], group: string, groups: 
     ...(group === "nemici" ? enemyFilters(wiki, own) : []),
     ...(group === "effetti" ? statusFilters(own) : []),
   ];
-}
-
-interface Order {
-  key: string;
-  label: string;
-  value: (row: WikiRow) => number | undefined;
-  down?: boolean;
-  /** Said next to the name while the list is in this order. */
-  note?: (value: number) => string;
-}
-
-const ORDERS: Order[] = [
-  { key: "tier", label: "Tier", value: (row) => row.tier ?? undefined },
-  { key: "danni", label: "Danni, dal più alto", value: (row) => row.item?.attack?.damage ?? row.actor?.attack?.damage, down: true, note: (value) => `${value} danni` },
-  { key: "mana", label: "Mana, dal più basso", value: (row) => row.spell?.mana, note: (value) => `${value} mana` },
-  { key: "ricarica", label: "Ricarica, dalla più breve", value: (row) => row.spell?.cooldown, note: (value) => `${value} s` },
-  { key: "vita", label: "Vita, dalla più alta", value: (row) => row.actor?.stats.find((stat) => stat.key === "health")?.value, down: true, note: (value) => `${value} vita` },
-  { key: "fama", label: "Fama, dalla più alta", value: (row) => row.actor?.fame, down: true, note: (value) => `${value} fama` },
-];
-
-/** The orders that some entry of these can be put in. */
-export const ordersFor = (rows: WikiRow[]) => ORDERS.filter((order) => rows.some((row) => order.value(row) !== undefined));
-
-/** `key` is "nome", one of the orders, or nothing: the order of the catalog. */
-export function orderRows(rows: WikiRow[], key: string): { row: WikiRow; note: string }[] {
-  const order = ORDERS.find((one) => one.key === key);
-  const sorted = [...rows];
-  if (key === "nome") sorted.sort((a, b) => a.name.localeCompare(b.name, "it", { numeric: true }));
-  if (order) {
-    const at = (row: WikiRow) => order.value(row) ?? (order.down ? -Infinity : Infinity);
-    sorted.sort((a, b) => (order.down ? at(b) - at(a) : at(a) - at(b)) || a.name.localeCompare(b.name, "it"));
-  }
-  return sorted.map((row) => {
-    const value = order?.value(row);
-    return { row, note: value !== undefined && order?.note ? `${row.note} · ${order.note(value)}` : row.note };
-  });
 }
