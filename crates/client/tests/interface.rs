@@ -2764,7 +2764,7 @@ mod combat_hud {
             StatusId::Enraged,
             StatusId::Hardened,
             StatusId::Bloodthirsty,
-            StatusId::Explosive,
+            StatusId::RunicFireExplosive,
         ] {
             game.apply(enemy, buff.def());
         }
@@ -2780,7 +2780,7 @@ mod combat_hud {
         assert_eq!(game.get::<BorderColor>(harm), BorderColor::all(RED.lighter(0.12)));
         let burn = icon(&mut game, StatusId::Burning);
         let buff = icon(&mut game, StatusId::Furious);
-        let ninth = icon(&mut game, StatusId::Explosive);
+        let ninth = icon(&mut game, StatusId::RunicFireExplosive);
         let boss = icon(&mut game, StatusId::Exposed);
         let first = area(&game, burn);
         assert!(area(&game, own).min.x > 390.0 && area(&game, own).min.y < first.min.y);

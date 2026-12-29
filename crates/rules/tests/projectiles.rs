@@ -99,7 +99,7 @@ fn arrows_end_with_the_caster() {
 fn overlapping_bursts_hit_each_victim_once() {
     let mut game = Game::new();
     let caster = shoot(&mut game, SpellId::TripleArrow);
-    game.apply(caster, StatusId::Explosive.def());
+    game.apply(caster, StatusId::RunicFireExplosive.def());
     let mut targets = Vec::new();
     for angle in [-20.0_f32, 0.0, 20.0] {
         let at = START + Vec2::from_angle(angle.to_radians()) * 4.0;
