@@ -13,6 +13,13 @@ cd "$(dirname "$0")/.."
 # Programs remember the folders they were built in. Those of the person who
 # prepares them, with their name inside, are nobody else's business.
 export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=/build"
+case "$(uname -s)" in
+MINGW* | MSYS*)
+    # Without this the game asks for a library of Visual C++ that many computers
+    # do not have. The flags are separated by a special character.
+    CARGO_ENCODED_RUSTFLAGS="$CARGO_ENCODED_RUSTFLAGS$(printf '\037')-Ctarget-feature=+crt-static"
+    ;;
+esac
 
 game() {
     case "$1" in
