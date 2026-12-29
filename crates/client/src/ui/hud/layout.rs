@@ -6,7 +6,7 @@ use super::{
     BagText, CallBar, CallFill, CallText, DangerBand, DragonBar, DragonName, DragonReturn,
     FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime,
     NoticeText, SpellBlock, SpellCasts, SpellFlash, SpellGlow, SpellIcon, SpellRune, SpellShade,
-    SpellSlot, SpellTime, SpellWindow, Subject, ZoneHint, ZoneName, tips,
+    SpellSlot, SpellTime, SpellWindow, Subject, ZoneHint, ZoneName, consumables, tips,
 };
 use crate::{
     actors::ActorKind,
@@ -213,6 +213,7 @@ fn spawn_player(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
                     }
                     spawn_spell(spells, atlas, key);
                 }
+                consumables::spawn(spells, atlas);
             });
     });
 }
@@ -408,7 +409,7 @@ fn spawn_spell(parent: &mut ChildSpawnerCommands, atlas: &Atlas, key: SpellKey) 
 }
 
 /// A key with its icon, a shade that goes down and the seconds left.
-fn spawn_slot<'a>(
+pub(super) fn spawn_slot<'a>(
     parent: &'a mut ChildSpawnerCommands,
     atlas: &Atlas,
     action: Action,

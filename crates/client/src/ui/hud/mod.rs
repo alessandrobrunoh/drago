@@ -1,5 +1,6 @@
 //! What the player reads while fighting: health, spells, statuses and dragon.
 
+mod consumables;
 mod layout;
 mod tips;
 mod update;
@@ -108,6 +109,15 @@ impl Plugin for HudPlugin {
             .add_systems(
                 Update,
                 wear::update_wear
+                    .after(DrawSet::Input)
+                    .run_if(in_state(AppState::Playing)),
+            )
+            .add_systems(
+                Update,
+                (
+                    consumables::update,
+                    consumables::update_tip.after(tips::update_tip),
+                )
                     .after(DrawSet::Input)
                     .run_if(in_state(AppState::Playing)),
             )

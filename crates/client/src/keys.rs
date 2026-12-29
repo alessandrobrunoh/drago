@@ -19,10 +19,12 @@ pub enum Action {
     Inspect,
     People,
     Guild,
+    Potion,
+    Food,
 }
 
 impl Action {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 16] = [
         Self::Spell(SpellKey::Q),
         Self::Spell(SpellKey::W),
         Self::Spell(SpellKey::E),
@@ -37,6 +39,8 @@ impl Action {
         Self::Inspect,
         Self::People,
         Self::Guild,
+        Self::Potion,
+        Self::Food,
     ];
 
     pub fn name(self) -> &'static str {
@@ -55,6 +59,8 @@ impl Action {
             Self::Inspect => "Ispeziona",
             Self::People => "Chi gioca, online",
             Self::Guild => "Gilda, online",
+            Self::Potion => "Bevi la pozione",
+            Self::Food => "Mangia il cibo",
         }
     }
 
@@ -69,6 +75,8 @@ impl Action {
             Self::Inspect => 11,
             Self::People => 12,
             Self::Guild => 13,
+            Self::Potion => 14,
+            Self::Food => 15,
         }
     }
 }
@@ -161,9 +169,14 @@ impl Default for Keys {
             KeyCode::KeyY,
             KeyCode::Tab,
             KeyCode::KeyG,
+            KeyCode::Digit1,
+            KeyCode::Digit2,
         ])
     }
 }
+
+/// The actions of the first lines that were saved, before the guilds.
+const OLDEST_LINE: usize = 13;
 
 impl Keys {
     pub fn of(&self, action: Action) -> KeyCode {
@@ -202,14 +215,16 @@ impl Keys {
             }
             codes.push(*code);
         }
-        // A line saved before the guilds has no key for them: it takes G, or
-        // the first one that is free.
-        if codes.len() == Action::ALL.len() - 1 {
-            let free = [KeyCode::KeyG]
-                .into_iter()
-                .chain(KNOWN.map(|(code, _)| code))
-                .find(|code| !codes.contains(code))?;
-            codes.push(free);
+        // A line saved before the guilds or before the consumables is shorter:
+        // each missing action takes its usual key, or the first free one.
+        if (OLDEST_LINE..Action::ALL.len()).contains(&codes.len()) {
+            for wanted in &Self::default().0[codes.len()..] {
+                let free = [*wanted]
+                    .into_iter()
+                    .chain(KNOWN.map(|(code, _)| code))
+                    .find(|code| !codes.contains(code))?;
+                codes.push(free);
+            }
         }
         codes.try_into().ok().map(Self)
     }
@@ -287,8 +302,25 @@ mod tests {
         let mut keys = Keys::default();
         keys.set(Action::Bag, KeyCode::KeyB);
         let old = keys.to_text();
-        let old = old.rsplit_once(',').unwrap().0;
-        assert_eq!(Keys::parse(old), Some(keys));
+        assert_eq!(Keys::parse(&first(&old, 13)), Some(keys));
+        assert_eq!(Keys::parse(&first(&old, 14)), Some(keys));
+        assert_eq!(Keys::parse(&first(&old, 12)), None);
+    }
+
+    #[test]
+    fn a_new_action_does_not_steal_a_key_already_chosen() {
+        let mut keys = Keys::default();
+        keys.set(Action::Bag, KeyCode::Digit1);
+        let old = first(&keys.to_text(), 14);
+        let read = Keys::parse(&old).unwrap();
+        assert_eq!(read.of(Action::Bag), KeyCode::Digit1);
+        assert_ne!(read.of(Action::Potion), KeyCode::Digit1);
+        assert_eq!(read.of(Action::Food), KeyCode::Digit2);
+    }
+
+    /// The first names of a saved line.
+    fn first(line: &str, count: usize) -> String {
+        line.split(',').take(count).collect::<Vec<_>>().join(",")
     }
 
     #[test]

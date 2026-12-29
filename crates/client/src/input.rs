@@ -26,9 +26,9 @@ use crate::{
     config::CAST_BUFFER,
     dungeons::{Fixture, Slot, Way},
     items::{
-        catalog::{ItemId, NpcId},
+        catalog::{ItemId, NpcId, Slot as Worn},
         chest::{AtChest, Chest, DungeonChest},
-        inventory::{Inventory, Item, SpellKey},
+        inventory::{Inventory, Item, Place, SpellKey},
         sack::Sack,
     },
     keys::Action,
@@ -848,6 +848,7 @@ type SpellOwner<'w, 's> = Single<
         Has<Shielded>,
         Has<Team>,
         Has<Riding>,
+        Has<InCombat>,
     ),
     With<LocalPlayer>,
 >;
@@ -875,6 +876,7 @@ fn use_spells(
         is_shielded,
         is_in_battle,
         is_riding,
+        is_fighting,
     ) = *player;
     if is_dead || keys.just_pressed(KeyCode::Escape) {
         aiming.0 = None;
@@ -910,16 +912,59 @@ fn use_spells(
     }
     let is_for_me = keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]);
     let rune = inventory.weapon_rune(is_riding);
-    for key in SpellKey::ALL {
-        let code = settings.keys.of(Action::Spell(key));
-        let spell = inventory.spell(key, is_riding);
+    if is_asked(Action::Food) {
+        match inventory.equipped(Worn::Food) {
+            None => {
+                notices.write(Notice("Nessun cibo nello slot"));
+            }
+            Some(_) if is_fighting => {
+                notices.write(Notice("Non puoi mangiare in combattimento"));
+            }
+            Some(food) => {
+                commands.write(PlayerCommand::Consume {
+                    place: Place::Equipped(Worn::Food),
+                    item: food.id,
+                });
+            }
+        }
+    }
+    // The potion that only gives something is drunk without a spell.
+    if is_asked(Action::Potion) {
+        match inventory.equipped(Worn::Potion) {
+            None => {
+                notices.write(Notice("Nessuna pozione nello slot"));
+            }
+            Some(potion) if potion.id.def().gives.is_some() => {
+                commands.write(PlayerCommand::Consume {
+                    place: Place::Equipped(Worn::Potion),
+                    item: potion.id,
+                });
+            }
+            Some(_) => {}
+        }
+    }
+    let spell_keys = SpellKey::ALL
+        .map(|key| (Action::Spell(key), inventory.spell(key, is_riding)))
+        .into_iter()
+        .chain([(Action::Potion, inventory.potion_spell(is_riding))]);
+    for (action, spell) in spell_keys {
+        let code = settings.keys.of(action);
         if keys.just_pressed(code) {
             let Some(spell) = spell else {
-                notices.write(Notice(if is_riding {
-                    "Smonta per usare le tue spell"
-                } else {
-                    "Nessun oggetto per questa spell"
-                }));
+                // An empty potion slot was already told above.
+                if action != Action::Potion {
+                    notices.write(Notice(if is_riding {
+                        "Smonta per usare le tue spell"
+                    } else {
+                        "Nessun oggetto per questa spell"
+                    }));
+                } else if is_riding
+                    && inventory
+                        .equipped(Worn::Potion)
+                        .is_some_and(|potion| potion.id.def().gives.is_none())
+                {
+                    notices.write(Notice("Smonta per usare la pozione"));
+                }
                 continue;
             };
             let def = spell.runic_def(rune);
