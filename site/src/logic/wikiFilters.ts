@@ -2,7 +2,7 @@
 // wiki itself; a filter shows only for the kinds of entry where it means something.
 
 import type { Actor, Item, Spell, Status, Wiki } from "../data/types";
-import type { Entry, Group } from "./catalog";
+import type { Entry, Group, IconKind } from "./catalog";
 import { byName, choice, named, searchFilter, YES_NO, yesNo, type Filter, type Option } from "./filters";
 
 /** An entry with what it stands for, if the filters look into it. */
@@ -30,11 +30,13 @@ export function wikiRows(wiki: Wiki, entries: Entry[]): WikiRow[] {
 
 const ITEMS: Group[] = ["armi", "equipaggiamento", "materiali"];
 const option = (value: string, label: string): Option => ({ value, label });
+const pictured = (kind: IconKind, list: { key: string; name: string }[]) =>
+  byName(list.map((one) => ({ ...option(one.key, one.name), icon: { kind, name: one.key } })));
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 function itemFilters(wiki: Wiki, rows: WikiRow[]): Filter<WikiRow>[] {
   const of = (read: (item: Item) => string[]) => (row: WikiRow) => (row.item ? read(row.item) : []);
-  const names = byName(wiki.items.map((item) => option(item.key, item.full_name)));
+  const names = byName(wiki.items.map((item) => ({ ...option(item.key, item.full_name), icon: { kind: "items" as const, name: item.key } })));
   const stats = [...new Map(wiki.items.flatMap((item) => item.stats.map((stat) => [stat.key, option(stat.key, stat.name)]))).values()];
   return [
     ...choice("ramo", "Ramo", rows, of((item) => (item.category ? [item.category] : [])), named(wiki.categories)),
@@ -47,7 +49,7 @@ function itemFilters(wiki: Wiki, rows: WikiRow[]): Filter<WikiRow>[] {
       ...(item.source ? ["raccoglie"] : []),
     ]), [option("crea", "Si crea"), option("compra", "Si compra"), option("nemici", "Lo lasciano i nemici"), option("raccoglie", "Si raccoglie")]),
     ...choice("materiale", "Materiale usato", rows, of((item) => item.recipe.map((part) => part.item)), names),
-    ...choice("lasciato", "Lo lascia", rows, of((item) => item.dropped_by.map((drop) => drop.actor)), byName(named(wiki.actors))),
+    ...choice("lasciato", "Lo lascia", rows, of((item) => item.dropped_by.map((drop) => drop.actor)), pictured("actors", wiki.actors)),
     ...choice("scambio", "Si può vendere", rows, of((item) => yesNo(item.tradable && !item.bound)), YES_NO),
   ];
 }
@@ -67,7 +69,7 @@ function spellFilters(wiki: Wiki, rows: WikiRow[]): Filter<WikiRow>[] {
       ...(spell.items.some((key) => slots.get(key) !== "weapon") ? ["equip"] : []),
       ...(spell.actors.length ? ["nemico"] : []),
     ]), [option("arma", "Un'arma"), option("equip", "L'equipaggiamento"), option("nemico", "Un nemico")]),
-    ...choice("effetto", "Effetto dato", rows, of((spell) => spell.statuses), byName(named(wiki.statuses))),
+    ...choice("effetto", "Effetto dato", rows, of((spell) => spell.statuses), pictured("statuses", wiki.statuses)),
     limit("mana", "Mana fino a", (spell, most) => spell.mana <= most),
     limit("ricarica", "Ricarica fino a (s)", (spell, most) => spell.cooldown <= most),
     limit("distanza", "Distanza da (caselle)", (spell, least) => spell.range >= least),
@@ -81,7 +83,7 @@ function enemyFilters(wiki: Wiki, rows: WikiRow[]): Filter<WikiRow>[] {
     ...choice("boss", "Boss", rows, of((actor) => yesNo(actor.boss)), YES_NO),
     ...choice("dungeon", "Dungeon", rows, of((actor) => actor.dungeons), named(wiki.dungeons)),
     ...choice("immune", "Immune a", rows, of((actor) => actor.immune_to), byName(immunities)),
-    ...choice("usa", "Usa la spell", rows, of((actor) => actor.spells), byName(named(wiki.spells))),
+    ...choice("usa", "Usa la spell", rows, of((actor) => actor.spells), pictured("spells", wiki.spells)),
   ];
 }
 

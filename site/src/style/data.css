@@ -22,7 +22,7 @@
 .filters { display: flex; flex-wrap: wrap; gap: 10px 16px; }
 .filters label { display: grid; gap: 2px; flex: 1 1 130px; min-width: 0; }
 .filters label.wide { flex: 3 1 240px; }
-.filters input, .filters select {
+.filters input {
   width: 100%; min-height: 42px; padding: 4px 10px; font: inherit; color: var(--bone);
   background: var(--night); border: var(--one) solid #6e5442; border-radius: 0; color-scheme: dark;
 }

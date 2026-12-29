@@ -4,14 +4,9 @@
 .filter-panel > * + * { margin-top: 10px; }
 /* One height and one baseline for every box. */
 .filtering .filters { align-items: flex-end; }
-.filtering .filters label { align-content: end; }
-.filtering .filters input:not([type="checkbox"]), .filtering .filters select, .sort-select select, .pager select {
-  box-sizing: border-box; height: 44px; min-height: 0; margin: 0;
-}
-.sort-select select, .pager select {
-  max-width: 100%; padding: 4px 10px; font: inherit; color: var(--bone);
-  background: var(--night); border: var(--one) solid #6e5442; border-radius: 0; color-scheme: dark;
-}
+.filtering .filters label, .filtering .filters .dropdown { align-content: end; }
+.filtering .filters .dropdown { flex: 1 1 130px; }
+.filtering .filters input:not([type="checkbox"]) { box-sizing: border-box; height: 44px; min-height: 0; margin: 0; }
 .filtering .filters input[type="search"] { appearance: none; }
 .filters-toggle { display: none; }
 
@@ -19,7 +14,7 @@
 .more[open] > summary { margin-bottom: 8px; }
 .filters .check, label.check { display: flex; flex: 1 1 200px; flex-direction: row; align-items: center; gap: 10px; height: 44px; }
 .filtering .filters label.check { align-content: center; }
-.filters .check input { width: 22px; height: 22px; min-height: 0; accent-color: var(--gold); }
+.filters .check input { min-height: 0; }
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .chip { font: inherit; line-height: 1.1; min-height: 44px; padding: 4px 10px; color: var(--night); background: var(--sand); border: 0; cursor: pointer; }
 .chip:hover { background: var(--gold); }

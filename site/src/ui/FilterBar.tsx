@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { applyFilters, type Chosen, type Filter } from "../logic/filters";
+import { allOf, applyFilters, type Chosen, type Filter } from "../logic/filters";
 import { number } from "../logic/format";
+import { Dropdown } from "./Dropdown";
 
 interface Props<T> {
   filters: Filter<T>[];
@@ -12,9 +13,11 @@ interface Props<T> {
   /** One and many of what is counted. */
   noun: [string, string];
   onChange: (changes: Record<string, string>, replace?: boolean) => void;
+  /** A filter whose change drops the others, but for the search. */
+  resets?: string;
 }
 
-export function FilterBar<T>({ filters, chosen, rows, count, noun, onChange }: Props<T>) {
+export function FilterBar<T>({ filters, chosen, rows, count, noun, onChange, resets }: Props<T>) {
   // On a phone the filters wait behind a button.
   const [open, setOpen] = useState(false);
   const active = filters.filter((filter) => chosen[filter.key]);
@@ -32,9 +35,29 @@ export function FilterBar<T>({ filters, chosen, rows, count, noun, onChange }: P
       ? active.filter((filter) => applyFilters(rows, filters, { ...chosen, [filter.key]: "" }).length > 0)
       : [];
 
-  const field = (filter: Filter<T>) => (
-    <Field key={filter.key} filter={filter} value={chosen[filter.key] ?? ""} onChange={onChange} />
-  );
+  // What each option of a filter would give, with the others as they are.
+  const counter = (filter: Filter<T>) => {
+    let base: T[] | undefined;
+    return (value: string) => {
+      const others = filter.key === resets ? { q: chosen.q ?? "" } : { ...chosen, [filter.key]: "" };
+      base ??= applyFilters(rows, filters, others);
+      return value ? base.filter((row) => filter.test(row, value)).length : base.length;
+    };
+  };
+
+  const field = (filter: Filter<T>) =>
+    filter.kind === "select" ? (
+      <Dropdown
+        key={filter.key}
+        label={filter.label}
+        value={chosen[filter.key] ?? ""}
+        options={[{ value: "", label: allOf(filter.label) }, ...filter.options!]}
+        onChange={(value) => onChange({ [filter.key]: value })}
+        count={counter(filter)}
+      />
+    ) : (
+      <Field key={filter.key} filter={filter} value={chosen[filter.key] ?? ""} onChange={onChange} />
+    );
 
   return (
     <div className="filtering">
@@ -90,19 +113,12 @@ function Field<T>({ filter, value, onChange }: { filter: Filter<T>; value: strin
   return (
     <label className={filter.kind === "search" ? "wide" : undefined}>
       {filter.label}
-      {filter.kind === "select" ? (
-        <select value={value} onChange={(event) => put(event.target.value)}>
-          <option value="">Tutti</option>
-          {filter.options!.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
-      ) : (
-        <input
-          type={filter.kind}
-          min={filter.kind === "number" ? 0 : undefined}
-          value={value}
-          onChange={(event) => put(event.target.value, true)}
-        />
-      )}
+      <input
+        type={filter.kind}
+        min={filter.kind === "number" ? 0 : undefined}
+        value={value}
+        onChange={(event) => put(event.target.value, true)}
+      />
     </label>
   );
 }

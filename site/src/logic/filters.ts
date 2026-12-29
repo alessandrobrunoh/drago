@@ -1,12 +1,16 @@
 // A filter of a list: what it asks, and which rows pass it. The chosen values
 // live in the address of the page, so that a filtered list can be shared.
 
-import { fold, matches } from "./catalog";
+import { fold, matches, type IconKind } from "./catalog";
 
 export interface Option {
   value: string;
   label: string;
+  icon?: { kind: IconKind; name: string };
 }
+
+/** The word for every option, agreeing with the name of the filter. */
+export const allOf = (label: string) => (["Rarità", "Runa", "Scuola", "Runica", "Usa la spell"].includes(label) ? "Tutte" : "Tutti");
 
 export interface Filter<T> {
   key: string;

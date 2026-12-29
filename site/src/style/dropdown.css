@@ -1,0 +1,54 @@
+/* The choices and the other controls, drawn as the game draws them. */
+
+.dropdown { display: grid; gap: 2px; min-width: 0; -webkit-tap-highlight-color: transparent; }
+.dropdown.inline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.dropdown-label { cursor: default; }
+.dropdown-box {
+  display: flex; align-items: center; gap: 8px; height: 44px; min-width: 0; padding: 0 12px; cursor: pointer;
+  background: var(--night); border: var(--one) solid #6e5442; color: var(--bone); line-height: 1.1;
+}
+.inline .dropdown-box { min-width: 88px; max-width: 100%; }
+.dropdown-box:hover, .dropdown-box[aria-expanded="true"] { border-color: var(--gold); }
+.dropdown-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.dropdown-box .mark { flex: none; width: calc(7 * var(--one)); color: var(--gold); }
+.dropdown-box[aria-expanded="true"] .mark { transform: scaleY(-1); }
+.dropdown-picture { display: grid; place-items: center; flex: none; width: 36px; height: 36px; overflow: hidden; }
+
+.dropdown-panel {
+  position: fixed; z-index: 20; color: var(--bone); background: var(--dusk) border-box; line-height: 1.1; text-align: left;
+  border: calc(7 * var(--one)) solid; border-image: url("/assets/frame.png") 7 fill / calc(7 * var(--one)) stretch;
+}
+.dropdown-title, .dropdown-shade { display: none; }
+.dropdown-panel ul { display: block; position: relative; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #b45632 var(--night); }
+.dropdown-panel li { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 2px 8px; cursor: pointer; }
+.dropdown-panel li.active { background: var(--night); box-shadow: inset calc(2 * var(--one)) 0 0 var(--gold); }
+.dropdown-panel li[aria-selected="true"] { color: var(--gold); }
+.dropdown-panel li .dropdown-value { white-space: normal; overflow-wrap: anywhere; }
+.dropdown-tick { flex: none; width: calc(7 * var(--one)); }
+.dropdown-tick .mark { display: block; width: 100%; }
+.dropdown-count { color: var(--sand); font-variant-numeric: tabular-nums; }
+
+/* On a phone: a panel at the bottom of the screen, over a darker page. */
+@media (max-width: 599px) {
+  .dropdown-shade { display: block; position: fixed; inset: 0; z-index: 19; background: #211933b3; }
+  .dropdown-panel { left: 0; right: 0; bottom: 0; }
+  .dropdown-title { display: block; padding: 4px 8px 8px; color: var(--sand); }
+  .dropdown-panel ul { max-height: min(60vh, 420px); }
+}
+
+/* Numbers are typed: no little arrows of the browser. */
+input[type="number"] { appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
+input[type="search"]::-webkit-search-cancel-button { appearance: none; }
+
+/* The real box, painted over. */
+input[type="checkbox"] {
+  appearance: none; flex: none; width: calc(11 * var(--one)); height: calc(11 * var(--one)); margin: 0; cursor: pointer;
+  background: var(--night) center / calc(7 * var(--one)) no-repeat; border: var(--one) solid #6e5442; border-radius: 0;
+}
+input[type="checkbox"]:hover { border-color: var(--gold); }
+input[type="checkbox"]:checked {
+  border-color: var(--gold);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 5' shape-rendering='crispEdges'%3E%3Cpath fill='%23ffb52d' d='M6 0h1v2H6zM5 1h1v2H5zM4 2h1v2H4zM3 3h1v2H3zM2 2h1v2H2zM1 1h1v2H1zM0 1h1v1H0z'/%3E%3C/svg%3E");
+}
+@media (forced-colors: active) { input[type="checkbox"] { appearance: auto; } }

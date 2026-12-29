@@ -1,5 +1,6 @@
 import { number } from "../logic/format";
 import { pageList, SIZES } from "../logic/paging";
+import { Dropdown } from "./Dropdown";
 
 interface Props {
   total: number;
@@ -39,12 +40,13 @@ export function Pager({ total, page, pages, from, to, size, onPage, onSize }: Pr
           </li>
         </ul>
       )}
-      <label>
-        Righe per pagina
-        <select value={size} onChange={(event) => onSize(Number(event.target.value))}>
-          {SIZES.map((one) => <option key={one} value={one}>{one}</option>)}
-        </select>
-      </label>
+      <Dropdown
+        className="inline"
+        label="Righe per pagina"
+        value={String(size)}
+        options={SIZES.map((one) => ({ value: String(one), label: String(one) }))}
+        onChange={(value) => onSize(Number(value))}
+      />
     </nav>
   );
 }

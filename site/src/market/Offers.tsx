@@ -39,7 +39,7 @@ export function Offers({ wiki, item, offers }: { wiki: Wiki; item: Item; offers:
       value: (offer) => (offer.rune ? nameOf(wiki.runes, offer.rune) : null),
       cell: (offer) => (offer.rune ? `${nameOf(wiki.runes, offer.rune)}${offer.rune_broken ? ", rotta" : ""}` : "nessuna"),
     });
-    filters.push(...choice("runa", "Runa", offers, (offer) => (offer.rune ? [offer.rune] : []), byName(named(wiki.runes)), true));
+    filters.push(...choice("runa", "Runa", offers, (offer) => (offer.rune ? [offer.rune] : []), byName(wiki.runes.map((rune) => ({ value: rune.key, label: rune.name, icon: { kind: "items" as const, name: rune.item } }))), true));
   }
 
   if (offers.length === 0) return <p>Adesso nessuno lo vende.</p>;

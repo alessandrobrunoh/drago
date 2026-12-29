@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { useNavigate } from "react-router";
 import { compare, paging, SIZES } from "../logic/paging";
+import { Dropdown } from "./Dropdown";
 import { Pager } from "./Pager";
 import { useQuery } from "./useQuery";
 
@@ -68,12 +69,13 @@ export function DataTable<T>(props: Props<T>) {
       {rows.length > 1 && (
         // On a phone there are no heads to press.
         <div className={`sort-select ${cards}`}>
-          <label>
-            Ordina per
-            <select value={sorted.key} onChange={(event) => order(event.target.value, event.target.value !== columns[0]!.key)}>
-              {columns.map((one) => <option key={one.key} value={one.key}>{one.name}</option>)}
-            </select>
-          </label>
+          <Dropdown
+            className="inline"
+            label="Ordina per"
+            value={sorted.key}
+            options={columns.map((one) => ({ value: one.key, label: one.name }))}
+            onChange={(key) => order(key, key !== columns[0]!.key)}
+          />
           <button type="button" className="way" onClick={() => order(sorted.key, !down)}>
             {down ? "▼ dal più alto" : "▲ dal più basso"}
           </button>
