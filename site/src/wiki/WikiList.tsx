@@ -1,10 +1,14 @@
 import { useDeferredValue, useMemo } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import type { Wiki } from "../data/types";
 import { useWiki } from "../data/wiki";
-import { buildEntries, entryPath, filterEntries, GROUPS } from "../logic/catalog";
+import { buildEntries, entryPath, GROUPS } from "../logic/catalog";
+import { applyFilters, readChosen } from "../logic/filters";
+import { orderRows, ordersFor, wikiFilters, wikiRows } from "../logic/wikiFilters";
+import { FilterBar } from "../ui/FilterBar";
 import { Icon } from "../ui/Icon";
 import { Page, Stale, useTitle, Waiting } from "../ui/States";
+import { useQuery } from "../ui/useQuery";
 
 export function WikiList() {
   useTitle("Wiki");
@@ -24,86 +28,52 @@ export function WikiList() {
 }
 
 function Entries({ wiki }: { wiki: Wiki }) {
-  const [params, setParams] = useSearchParams();
-  const filters = {
-    q: params.get("q") ?? "",
-    group: params.get("tipo") ?? "",
-    slot: params.get("slot") ?? "",
-    tier: params.get("tier") ?? "",
-  };
-  const q = useDeferredValue(filters.q);
-  const entries = useMemo(() => buildEntries(wiki), [wiki]);
-  const found = useMemo(
-    () => filterEntries(entries, { q, group: filters.group, slot: filters.slot, tier: filters.tier }),
-    [entries, q, filters.group, filters.slot, filters.tier],
-  );
+  const [params, set] = useQuery();
+  const rows = useMemo(() => wikiRows(wiki, buildEntries(wiki)), [wiki]);
+  // The type decides which other filters exist, so it is read first.
+  const group = GROUPS.find((one) => one.key === params.get("tipo"))?.key ?? "";
+  const filters = useMemo(() => wikiFilters(wiki, rows, group, GROUPS), [wiki, rows, group]);
+  const chosen = readChosen(params, filters);
+  const own = rows.filter((row) => !group || row.group === group);
+  const orders = ordersFor(own);
+  const asked = params.get("ordina") ?? "";
+  const order = asked === "nome" || orders.some((one) => one.key === asked) ? asked : "";
+  const q = useDeferredValue(chosen.q ?? "");
+  const found = applyFilters(rows, filters, { ...chosen, q });
 
-  const set = (name: string, value: string) => {
-    setParams(
-      (old) => {
-        const next = new URLSearchParams(old);
-        if (value) next.set(name, value);
-        else next.delete(name);
-        return next;
-      },
-      { replace: true },
-    );
+  // Another type has other filters: the old ones must not stay in the address.
+  const change = (changes: Record<string, string>, replace?: boolean) => {
+    const gone = "tipo" in changes ? filters.filter((one) => !["q", "tipo"].includes(one.key)).map((one) => [one.key, ""]) : [];
+    set({ ...Object.fromEntries(gone), ...changes }, replace);
   };
 
   return (
     <div className="window">
       <h1>Wiki</h1>
-      <form className="filters" role="search" onSubmit={(event) => event.preventDefault()}>
-        <label className="wide">
-          Cerca
-          <input type="search" value={filters.q} onChange={(event) => set("q", event.target.value)} />
-        </label>
-        <label>
-          Tipo
-          <select value={filters.group} onChange={(event) => set("tipo", event.target.value)}>
-            <option value="">Tutto</option>
-            {GROUPS.map((group) => <option key={group.key} value={group.key}>{group.name}</option>)}
-          </select>
-        </label>
-        <label>
-          Slot
-          <select value={filters.slot} onChange={(event) => set("slot", event.target.value)}>
-            <option value="">Tutti</option>
-            {wiki.slots.map((slot) => <option key={slot.key} value={slot.key}>{slot.name}</option>)}
-          </select>
-        </label>
-        <label>
-          Tier
-          <select value={filters.tier} onChange={(event) => set("tier", event.target.value)}>
-            <option value="">Tutti</option>
-            {["1", "2", "3"].map((tier) => <option key={tier} value={tier}>{tier}</option>)}
-          </select>
-        </label>
-      </form>
+      <FilterBar filters={filters} chosen={chosen} rows={rows} count={found.length} noun={["voce", "voci"]} onChange={change} />
+      <label className="order">
+        Ordina per
+        <select value={order} onChange={(event) => set({ ordina: event.target.value })}>
+          <option value="">Come nel catalogo</option>
+          <option value="nome">Nome</option>
+          {orders.map((one) => <option key={one.key} value={one.key}>{one.label}</option>)}
+        </select>
+      </label>
 
-      <p className="count" role="status">{found.length === 1 ? "1 voce" : `${found.length} voci`}</p>
-
-      {found.length === 0 && (
-        <p>
-          Nessuna voce con questi filtri.{" "}
-          <button className="link" type="button" onClick={() => setParams({}, { replace: true })}>Azzera i filtri</button>
-        </p>
-      )}
-
-      {GROUPS.map((group) => {
-        const rows = found.filter((entry) => entry.group === group.key);
-        if (rows.length === 0) return null;
+      {GROUPS.map((one) => {
+        const listed = orderRows(found.filter((row) => row.group === one.key), order);
+        if (listed.length === 0) return null;
         return (
-          <section key={group.key}>
-            <h2>{group.name}</h2>
+          <section key={one.key}>
+            <h2>{one.name}</h2>
             <ul className="entries">
-              {rows.map((entry) => (
-                <li key={`${entry.kind}/${entry.key}`}>
-                  <Link to={entryPath(entry.kind, entry.key)}>
-                    <span className="thumb"><Icon kind={entry.icon.kind} name={entry.icon.key} scale={entry.icon.kind === "actors" || entry.icon.kind === "npcs" ? 1 : 2} /></span>
-                    <span className="name">{entry.name}</span>
-                    <span className="note">{entry.note}</span>
-                    {entry.tier !== null && <span className={`tier tier-${entry.tier}`}>Tier {entry.tier}</span>}
+              {listed.map(({ row, note }) => (
+                <li key={`${row.kind}/${row.key}`}>
+                  <Link to={entryPath(row.kind, row.key)}>
+                    <span className="thumb"><Icon kind={row.icon.kind} name={row.icon.key} scale={row.icon.kind === "actors" || row.icon.kind === "npcs" ? 1 : 2} /></span>
+                    <span className="name">{row.name}</span>
+                    <span className="note">{note}</span>
+                    {row.tier !== null && <span className={`tier tier-${row.tier}`}>Tier {row.tier}</span>}
                   </Link>
                 </li>
               ))}
