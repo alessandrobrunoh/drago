@@ -61,6 +61,9 @@ pub const ESCALATION_MOST: f32 = 0.25;
 
 /// Seconds without blows that end a fight.
 pub const COMBAT_TIME: f32 = 10.0;
+/// Seconds after a blow in which a living opponent still holds a player, even
+/// without having them in mind.
+pub const OPPONENT_MEMORY: f32 = 2.0;
 /// How many times faster the mana comes back in peace.
 pub const PEACE_MANA: f32 = 3.5;
 

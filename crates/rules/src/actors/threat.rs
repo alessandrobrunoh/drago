@@ -31,6 +31,15 @@ impl Threat {
         Some(*amount)
     }
 
+    /// Everybody in this fight.
+    pub(crate) fn listed(&self) -> impl Iterator<Item = Entity> {
+        self.0.iter().map(|(who, _)| *who)
+    }
+
+    pub(super) fn forget(&mut self, who: Entity) {
+        self.0.retain(|(other, _)| *other != who);
+    }
+
     fn add(&mut self, who: Entity, amount: f32) {
         match self.0.iter_mut().find(|(other, _)| *other == who) {
             Some((_, total)) => *total += amount,

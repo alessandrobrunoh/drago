@@ -198,6 +198,7 @@ impl Plugin for ActorsPlugin {
                         player::handle_commands,
                         player::run_queues,
                         player::follow_orders,
+                        enemies::forget_riders,
                         enemies::think,
                         dragon::think,
                         threat::show_prey,

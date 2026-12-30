@@ -21,6 +21,7 @@ use crate::{
     dungeons::{Belongs, Boss, Storey, floors::busy_floors},
     gold::Ledger,
     items::{drops::sack_of, sack::Fallen},
+    mounts::Riding,
     state::AppState,
     world::{
         chunks::{ActiveChunks, ChunkChanged},
@@ -55,6 +56,9 @@ pub struct Minion {
     pub is_returning: bool,
     repath: f32,
     pause: f32,
+    /// Riders that it forgot: it does not notice them again until they go out
+    /// of its sight, get off or hurt it.
+    ignored: Vec<Entity>,
 }
 
 impl Minion {
@@ -65,6 +69,7 @@ impl Minion {
             is_returning: false,
             repath: 0.0,
             pause: 0.0,
+            ignored: Vec::new(),
         }
     }
 }
@@ -221,10 +226,44 @@ fn step_back(map: &Map, from: Vec2, foe: Vec2, home: Vec2) -> Option<Vec2> {
         })
 }
 
+type Forgetful<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static mut Minion,
+        &'static mut Threat,
+        &'static mut AutoAttack,
+        &'static mut Mover,
+    ),
+    (Without<Dead>, Without<Boss>),
+>;
+
+/// Who gets on an animal is forgotten by the small enemies that had them in
+/// mind. With nobody else to fight, [`think`] sends them home.
+pub(super) fn forget_riders(riders: Query<Entity, Added<Riding>>, mut minions: Forgetful) {
+    for rider in &riders {
+        for (mut minion, mut threat, mut auto, mut mover) in &mut minions {
+            let is_chasing = auto.target == Some(rider);
+            if !is_chasing && threat.of(rider).is_none() {
+                continue;
+            }
+            threat.forget(rider);
+            if is_chasing {
+                auto.target = None;
+                mover.stop();
+            }
+            if !minion.ignored.contains(&rider) {
+                minion.ignored.push(rider);
+            }
+        }
+    }
+}
+
 pub(super) fn think(
     time: Res<Time>,
     map: Res<Map>,
     players: LivingPlayers,
+    riders: Query<(), With<Riding>>,
     mut minions: Thinking,
     mut requests: MessageWriter<CastRequest>,
 ) {
@@ -264,6 +303,18 @@ pub(super) fn think(
         minion.repath -= time.delta_secs();
         minion.pause -= time.delta_secs();
         threat.forget_missing(&players);
+        if !minion.ignored.is_empty() {
+            let home = minion.home;
+            minion.ignored.retain(|&who| {
+                threat.of(who).is_none()
+                    && riders.contains(who)
+                    && players.iter().any(|p| {
+                        p.entity == who
+                            && (position.0.distance(p.position) < SIGHT
+                                || home.distance(p.position) < SIGHT)
+                    })
+            });
+        }
         let taunter = statuses
             .taunted_by()
             .and_then(|who| players.iter().find(|p| p.entity == who).copied());
@@ -285,7 +336,8 @@ pub(super) fn think(
         let ward = tactics.and_then(|tactics| tactics.ward);
         let known = players
             .iter()
-            .filter(|p| noticed.is_none_or(|known| known.0.contains_key(&p.entity)));
+            .filter(|p| noticed.is_none_or(|known| known.0.contains_key(&p.entity)))
+            .filter(|p| !minion.ignored.contains(&p.entity));
         let foe = taunter
             .or_else(|| {
                 let near_home = known
