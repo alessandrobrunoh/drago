@@ -1,6 +1,6 @@
 //! Something with many slots beside the inventory, the vault or a sack. It
-//! scrolls, and the item under the mouse is described over the other window:
-//! there is no room for the card between the two.
+//! scrolls, and the item under the mouse is described over the other window, or
+//! between the two sidebars.
 
 use bevy::{picking::hover::HoverMap, prelude::*};
 
@@ -15,17 +15,19 @@ use crate::{
     online::LocalPlayer,
     render::atlas::Atlas,
     state::AppState,
-    ui::{item_card, window_place},
+    ui::{SIDEBAR_EDGE, SIDEBAR_WIDTH, item_card, window_place},
 };
 
 /// Rows that can be seen at once. The half one says that there are others.
 pub(super) const ROWS: f32 = 5.5;
-/// Width of the window of the inventory and of the space beside it.
-const INVENTORY_WIDTH: f32 = 430.0;
-
-/// The slots, which can be moved with the wheel.
-#[derive(Component)]
-pub(super) struct SlotList;
+/// Slots that can be moved with the wheel. Built again, each list stays where
+/// it was.
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SlotList {
+    Bag,
+    Vault,
+    Sack,
+}
 
 /// Card of the item under the mouse.
 #[derive(Component)]
@@ -82,8 +84,15 @@ pub(super) fn describe(
         return;
     };
     let mut node = window_place();
-    if is_in_inventory && let Val::Px(right) = node.right {
-        node.right = px(right + INVENTORY_WIDTH);
+    if is_at_vault {
+        // Between the two sidebars.
+        node.left = px(0);
+        node.right = px(0);
+        node.justify_content = JustifyContent::Center;
+    } else if is_in_inventory {
+        node.right = px(SIDEBAR_WIDTH + 22.0);
+    } else {
+        node.right = px(SIDEBAR_EDGE);
     }
     commands
         .spawn((

@@ -425,3 +425,74 @@ fn materials_go_to_the_tab_on_the_screen_and_the_others_stay_closed() {
         Some(stone(40))
     );
 }
+
+fn split(place: Place, item: ItemId, amount: u8, across: bool) -> PlayerCommand {
+    PlayerCommand::SplitStack {
+        place,
+        item,
+        amount,
+        across,
+    }
+}
+
+#[test]
+fn part_of_a_pile_moves_with_the_rights_and_the_log_of_the_guild() {
+    let (mut game, leader, recruit) = guild_at_the_vault();
+    let wood = |count| Item::stack(ItemId::Limestone, count);
+    give(&mut game, recruit, 0, wood(30));
+
+    // A recruit puts some, and can neither divide nor take what is in the tab.
+    let put = split(Place::Bag(0), ItemId::Limestone, 12, true);
+    order(&mut game, recruit, put);
+    assert_eq!(bag(&mut game, recruit, 0), Some(wood(18)));
+    assert_eq!(tab_items(&game)[0], Some(wood(12)));
+    for across in [false, true] {
+        let take = split(Place::Tab(0), ItemId::Limestone, 5, across);
+        order(&mut game, recruit, take);
+    }
+    assert_eq!(tab_items(&game)[0], Some(wood(12)));
+
+    // What the network says is not trusted.
+    for wrong in [
+        split(Place::Bag(0), ItemId::Limestone, 0, true),
+        split(Place::Bag(0), ItemId::Limestone, 19, true),
+        split(Place::Bag(0), ItemId::Iron, 3, true),
+        split(Place::Bag(63), ItemId::Limestone, 3, true),
+        split(Place::Bag(200), ItemId::Limestone, 3, false),
+        split(Place::Tab(200), ItemId::Limestone, 3, false),
+    ] {
+        order(&mut game, recruit, wrong);
+    }
+    assert_eq!(bag(&mut game, recruit, 0), Some(wood(18)));
+    assert_eq!(tab_items(&game)[0], Some(wood(12)));
+
+    // The leader divides inside the tab, and takes a part.
+    order(&mut game, leader, split(Place::Tab(0), ItemId::Limestone, 2, false));
+    assert_eq!(tab_items(&game)[..2], [Some(wood(10)), Some(wood(2))]);
+    order(&mut game, leader, split(Place::Tab(0), ItemId::Limestone, 4, true));
+    assert_eq!(tab_items(&game)[0], Some(wood(6)));
+    assert_eq!(bag(&mut game, leader, 0), Some(wood(4)));
+    let tab = "Per tutti".to_owned();
+    let item = ItemId::Limestone;
+    let expected = [
+        LogEvent::Put {
+            tab: tab.clone(),
+            item,
+            count: 12,
+        },
+        LogEvent::Took {
+            tab,
+            item,
+            count: 4,
+        },
+    ];
+    assert_eq!(log(&mut game), expected);
+
+    // Away from the vault only the bag is divided.
+    game.app.world_mut().entity_mut(leader).remove::<AtVault>();
+    order(&mut game, leader, split(Place::Bag(0), ItemId::Limestone, 1, true));
+    order(&mut game, leader, split(Place::Bag(0), ItemId::Limestone, 1, false));
+    assert_eq!(bag(&mut game, leader, 0), Some(wood(3)));
+    assert_eq!(bag(&mut game, leader, 1), Some(wood(1)));
+    assert_eq!(tab_items(&game)[0], Some(wood(6)));
+}

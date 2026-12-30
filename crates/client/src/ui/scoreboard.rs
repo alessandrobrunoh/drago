@@ -71,12 +71,13 @@ fn rebuild(
     mut commands: Commands,
     atlas: Res<Atlas>,
     (keys, settings): (Res<ButtonInput<KeyCode>>, Res<Settings>),
-    (chat, market, vault, guild, friends): (
+    (chat, market, vault, guild, friends, splitting): (
         Res<chat::Chat>,
         Res<MarketWindow>,
         Res<VaultWindow>,
         Res<GuildWindow>,
         Res<super::friends::Open>,
+        Res<super::inventory::Splitting>,
     ),
     own_guild: Res<OwnGuild>,
     battle: Res<Battle>,
@@ -89,8 +90,8 @@ fn rebuild(
 ) {
     let (me, is_fighting, has_party) = *player;
     let is_over = is_fighting && matches!(battle.phase, Phase::Over(_));
-    let is_held =
-        keys.pressed(settings.keys.of(Action::People)) && chat::is_not_writing(chat, market, vault, guild, friends);
+    let is_held = keys.pressed(settings.keys.of(Action::People))
+        && chat::is_not_writing(chat, market, vault, guild, friends, splitting);
     let state = (is_held || is_over, is_fighting);
     let is_stale = if is_fighting {
         standings.is_changed()

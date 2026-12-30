@@ -69,8 +69,8 @@ fn inventory_opens_private_stats_on_its_left() {
 }
 
 #[test]
-fn bag_uses_the_available_width_without_changing_slots() {
-    for (size, columns) in [(UVec2::new(1280, 720), 6), (UVec2::new(1920, 1080), 8)] {
+fn the_bag_has_eight_columns_on_every_screen() {
+    for (size, columns) in [(UVec2::new(1280, 720), 8), (UVec2::new(1920, 1080), 8)] {
         let mut game = start_in_city(size);
         game.press(KeyCode::KeyI);
         game.steps(3);
@@ -706,14 +706,14 @@ fn what_is_gathered_is_told_and_the_bag_is_counted() {
             .count()
     };
     let before = taken(&mut game);
-    assert!(game.shows(&format!("Borsa {before}/24")));
+    assert!(game.shows(&format!("Borsa {before}/64")));
     assert!(!game.shows("+1"), "what one starts with is no news");
 
     let wood = Item::new(ItemId::LightWood);
     assert!(game.inventory(me).add(wood));
     game.steps(3);
     assert!(is_seen(&mut game, "+1 Legno chiaro T1 (1)"));
-    assert!(game.shows(&format!("Borsa {}/24", before + 1)));
+    assert!(game.shows(&format!("Borsa {}/64", before + 1)));
     game.seconds(3.2);
     assert!(!game.shows("Legno chiaro"));
 }

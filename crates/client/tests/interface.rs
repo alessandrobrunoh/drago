@@ -25,7 +25,7 @@ use bevy::{
     prelude::*,
     tasks::tick_global_task_pools_on_main_thread,
     time::TimeUpdateStrategy,
-    ui::UiGlobalTransform,
+    ui::{CalculatedClip, UiGlobalTransform},
     window::{CursorMoved, ExitCondition, PrimaryWindow, WindowEvent, WindowResolution},
     winit::WinitPlugin,
 };
@@ -1442,6 +1442,14 @@ fn inventory_and_map_fit_together() {
     let screen = Rect::from_corners(Vec2::ZERO, Vec2::new(1280.0, 720.0));
     for slot in slots {
         let bounds = area(&game, slot);
+        // The rows of the bag that are scrolled away are cut off.
+        let is_cut = game.has::<CalculatedClip>(slot) && {
+            let clip = game.get::<CalculatedClip>(slot);
+            !(clip.contains_point(bounds.min + 1.0) && clip.contains_point(bounds.max - 1.0))
+        };
+        if is_cut {
+            continue;
+        }
         assert!(screen.contains(bounds.min) && screen.contains(bounds.max), "{bounds:?}");
     }
     assert_eq!(area(&game, map), anchored);

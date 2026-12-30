@@ -11,7 +11,7 @@ use bevy::{
 use super::{
     BUFF, GOLD, GREEN, INK, MUTED, SLOT, TAB_COLORS, TEXT,
     guild::GuildWindow,
-    inventory::{self, VaultWindow},
+    inventory::{self, Splitting, VaultWindow},
     label,
     market::MarketWindow,
     settings::SettingsWindow,
@@ -109,9 +109,10 @@ pub(crate) fn is_not_writing(
     vault: Res<VaultWindow>,
     guild: Res<GuildWindow>,
     friends: Res<super::friends::Open>,
+    splitting: Res<Splitting>,
 ) -> bool {
     !chat.is_open && !market.is_writing() && !vault.is_writing() && !guild.is_writing()
-        && !friends.is_writing()
+        && !friends.is_writing() && splitting.0.is_none()
 }
 
 #[derive(Component)]
@@ -148,13 +149,19 @@ pub(super) fn write(
     online: Option<Res<Online>>,
     settings: Res<SettingsWindow>,
     (market, vault, guild): (Res<MarketWindow>, Res<VaultWindow>, Res<GuildWindow>),
-    friends: Res<super::friends::Open>,
+    (friends, splitting): (Res<super::friends::Open>, Res<Splitting>),
     waiting: Query<(), (With<LocalPlayer>, With<Queued>)>,
     in_guild: Query<(), (With<LocalPlayer>, With<GuildTag>)>,
     mut chat: ResMut<Chat>,
     mut commands: MessageWriter<SocialCommand>,
 ) {
-    if market.is_writing() || vault.is_writing() || guild.is_writing() || friends.is_writing() {
+    // The dialog that splits a pile takes digits and Enter.
+    if market.is_writing()
+        || vault.is_writing()
+        || guild.is_writing()
+        || friends.is_writing()
+        || splitting.0.is_some()
+    {
         keys.clear();
         return;
     }
