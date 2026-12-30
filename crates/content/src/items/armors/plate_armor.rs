@@ -10,7 +10,7 @@ use drago_macros::item;
     physical_defence = 24.0,
     magic_defence = 16.0,
     threat = 0.15,
-    spells = [ShieldWall, StoneSkin, Bulwark],
+    spells = [ShieldWall, StoneSkin, Bulwark, HallowedGround],
     recipe = [(Ore, 12), (Stone, 4)],
 )]
 pub struct PlateArmor {}

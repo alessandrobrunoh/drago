@@ -137,6 +137,10 @@ pub(super) fn show_steps(
         else {
             continue;
         };
+        // The defences have their live pictures, and their pulses add nothing.
+        if super::zones::is_zone(spell) {
+            continue;
+        }
         let def = spell.runic_def(rune);
         let look = def.look;
         let source = stage.map.to_screen(from);

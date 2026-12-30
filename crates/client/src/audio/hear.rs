@@ -76,6 +76,12 @@ fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
         SpellId::RunicLeap => (Sound::Dash, 0.85, 0.95),
         SpellId::RunicGrip => (Sound::Chain, 0.8, 1.1),
         SpellId::RunicCataclysm => (Sound::Explosion, 1.0, 0.75),
+        // Defences.
+        SpellId::DauntingAura => (Sound::DarkCast, 0.9, 0.7),
+        SpellId::HallowedGround => (Sound::Holy, 0.9, 0.75),
+        SpellId::Phalanx => (Sound::Shield, 0.95, 0.65),
+        SpellId::RunicSanctuary => (Sound::Purify, 0.85, 0.7),
+        SpellId::IceBlock => (Sound::Frost, 1.0, 0.6),
         SpellId::Slash => (Sound::Swing, 0.7, 1.0),
         SpellId::Thrust => (Sound::Swing, 0.65, 1.25),
         SpellId::Cleave => (Sound::Swing, 0.85, 0.8),

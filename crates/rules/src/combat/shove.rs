@@ -11,6 +11,7 @@ use super::{
     effects::Field,
     runic::RunicArea,
     shapes::{Area, contact},
+    status::Statuses,
 };
 use crate::{
     actors::{Allegiance, Body, Mover, Position, movement::stopped_by_walls, side_of},
@@ -169,7 +170,10 @@ pub(super) fn move_shoved(
         &mut Mover,
         &mut Shove,
     )>,
-    targets: Query<(Allegiance, &Position, &Body, &Health), (Without<Dead>, Without<Shielded>)>,
+    targets: Query<
+        (Allegiance, &Position, &Body, &Health, Option<&Statuses>),
+        (Without<Dead>, Without<Shielded>),
+    >,
     spells: Query<(Entity, &ActiveSpell)>,
     jumpers: Query<(Entity, &Jumped, &Position, &Body)>,
     walls: Query<(&RunicArea, &ActiveSpell)>,
@@ -210,11 +214,13 @@ pub(super) fn move_shoved(
         {
             let first = targets
                 .iter()
-                .filter(|(other, _, _, health)| {
-                    health.current > 0.0 && side_of(own.into(), (*other).into()) == Side::Hostile
+                .filter(|(other, _, _, health, statuses)| {
+                    health.current > 0.0
+                        && side_of(own.into(), (*other).into()) == Side::Hostile
+                        && !statuses.is_some_and(Statuses::is_untouchable)
                 })
                 .filter(|(_, at, ..)| !map.has_barrier(from, at.0))
-                .filter_map(|(other, at, radius, _)| {
+                .filter_map(|(other, at, radius, ..)| {
                     let distance = contact(from, end, at.0, body.0 + radius.0)?;
                     Some((distance, other.0))
                 })

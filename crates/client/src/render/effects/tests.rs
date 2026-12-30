@@ -115,6 +115,10 @@ fn every_spell_has_art_and_persistent_spells_have_live_pictures() {
                 SpellId::FirePool
                     | SpellId::HolyCircle
                     | SpellId::ProtectionCircle
+                    // Defences.
+                    | SpellId::DauntingAura
+                    | SpellId::HallowedGround
+                    | SpellId::RunicSanctuary
                     // Tailor.
                     | SpellId::RuneLining
                     | SpellId::Caltrops

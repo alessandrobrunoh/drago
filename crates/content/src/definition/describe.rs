@@ -154,7 +154,8 @@ impl SpellDef {
         }
         if let Some(toggle) = self.toggle {
             lines.push(format!(
-                "Resta accesa finché non la spegni: consuma {} mana al secondo",
+                "Resta accesa al massimo {} s: consuma {} mana al secondo",
+                number(toggle.duration),
                 number(toggle.mana_per_second)
             ));
         }
@@ -184,7 +185,7 @@ impl SpellDef {
             format!("lancio {} s", number(self.cast_time))
         };
         let since = if self.toggle.is_some() {
-            " da quando la spegni"
+            " da quando si spegne"
         } else {
             ""
         };
@@ -220,6 +221,7 @@ impl SpellDef {
                 number(self.range)
             ),
             // An area around the caster takes its allies too.
+            Targeting::Caster if self.anchored => "Dove ti trovi, e lì resta".to_owned(),
             Targeting::Caster if shape != Shape::Unit => "Attorno a te".to_owned(),
             Targeting::Caster => "Su di te".to_owned(),
             Targeting::Unit(Side::Allied) => {
@@ -431,6 +433,11 @@ impl StatusDef {
                 parts.push(format!("{label} {:+.0}%", value * 100.0));
             }
         }
+        if self.untouchable {
+            parts.push(
+                "immune a tutto, da alleati e nemici, ma non puoi muoverti né agire".to_owned(),
+            );
+        }
         if !self.immune_to.is_empty() {
             let names: Vec<_> = self
                 .immune_to
@@ -484,7 +491,12 @@ impl StatusDef {
                 number(self.immunity)
             ));
         }
-        if self.max_stacks > 1 {
+        if self.stacks_apart {
+            parts.push(format!(
+                "fino a {} volte, una per chi la lancia",
+                self.max_stacks
+            ));
+        } else if self.max_stacks > 1 {
             parts.push(format!("fino a {} livelli", self.max_stacks));
         }
         if !self.cleansable {

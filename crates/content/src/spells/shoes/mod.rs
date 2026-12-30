@@ -5,6 +5,7 @@ pub mod dodge;
 pub mod frost_field;
 pub mod heavy_step;
 pub mod light_step;
+pub mod phalanx;
 pub mod sprint;
 pub mod tailwind;
 

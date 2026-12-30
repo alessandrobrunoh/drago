@@ -22,6 +22,7 @@ use crate::{
         shapes::Area,
         shove::{self, Shove},
         spells::SpellId,
+        status::Statuses,
     },
     items::{
         catalog::Slot,
@@ -39,6 +40,7 @@ pub fn step_area(def: &SpellDef, step: &Step, aim: &LockedAim, caster: Vec2, uni
         // A path covers the ground walked over, so it stays where the move began.
         Targeting::Direction if matches!(step.shape, Shape::Path { .. }) => aim.origin,
         Targeting::Direction if def.follows_caster() => caster,
+        Targeting::Caster if def.anchored => aim.origin,
         Targeting::Caster => caster,
         Targeting::Direction => aim.origin,
         Targeting::Ground => aim.point,
@@ -126,7 +128,13 @@ pub(in crate::combat) fn start_casts(
             continue;
         };
         // Switching off asks for nothing: no control, base or cast stops it.
-        if cooldowns.is_on(spell) {
+        // Only the ice, which takes no orders, does.
+        if cooldowns.is_on(spell)
+            && !set
+                .p0()
+                .statuses(caster)
+                .is_some_and(Statuses::is_untouchable)
+        {
             let cooldown = spell.def().toggle.map_or(0.0, |toggle| toggle.cooldown);
             cooldowns.switch_off(spell, cooldown);
             runic::switch_off(&mut set.p0().commands(), caster, spell, &active_spells);
@@ -173,19 +181,16 @@ pub(in crate::combat) fn start_casts(
         let aim = lock_aim(def, from, facing, aim);
         if let Some(toggle) = def.toggle {
             let weapon = inventory.and_then(|inventory| inventory.weapon_item());
-            // A player needs the weapon in hand.
-            if !riding && (inventory.is_none() || weapon.is_some()) {
+            // A player needs the weapon in hand for the spells of a weapon.
+            if !riding && (inventory.is_none() || weapon.is_some() || !spell.is_runic()) {
                 let cast = count.next();
-                cooldowns.switch_on(spell);
-                field.commands().entity(caster).insert(runic::Toggled {
-                    spell,
-                    rune,
-                    weapon: weapon.map(|item| item.id),
-                    cast,
-                    // The first pulse is due at once.
-                    elapsed: toggle.every,
-                });
+                cooldowns.switch_on(spell, toggle.duration);
                 field.commands().spawn((
+                    runic::Toggled {
+                        weapon: weapon.map(|item| item.id),
+                        // The first pulse is due at once.
+                        elapsed: toggle.every,
+                    },
                     ActiveSpell {
                         spell,
                         rune,
@@ -368,7 +373,7 @@ pub(crate) fn tick_cooldowns(
         {
             cooldowns.end_recast();
         }
-        if !cooldowns.clocks.is_empty() || cooldowns.recast.is_some() {
+        if !cooldowns.clocks.is_empty() || cooldowns.recast.is_some() || !cooldowns.on.is_empty() {
             cooldowns.bypass_change_detection().tick(time.delta_secs());
         }
     }

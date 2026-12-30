@@ -156,6 +156,7 @@ pub(super) fn update_spells(
             Refusal::Stunned => status.def.stun,
             Refusal::Silenced => status.def.silence,
             Refusal::Rooted => status.def.root,
+            Refusal::Frozen => status.def.untouchable,
             _ => false,
         })?;
         id_of(status.def)
@@ -263,12 +264,26 @@ pub(super) fn update_runic_spells(
         let spell = inventory.spell(key, is_riding)?;
         cooldowns.recast_left(spell)
     };
+    // The same corner and bar tell how long a toggle still stays on.
+    let toggled = |key: SpellKey| {
+        let spell = inventory.spell(key, is_riding)?;
+        cooldowns.toggle_left(spell)
+    };
     for (count, mut text) in &mut casts {
-        let value = left(count.0).map_or_else(String::new, |left| left.casts.to_string());
+        let value = match (left(count.0), toggled(count.0)) {
+            (Some(left), _) => left.casts.to_string(),
+            (None, Some(toggle)) => countdown(toggle.seconds),
+            (None, None) => String::new(),
+        };
         set_text(&mut text, value);
     }
     for (window, mut node) in &mut windows {
-        let width = px((left(window.0).map_or(0.0, |left| left.share) * ICON).ceil());
+        let share = match (left(window.0), toggled(window.0)) {
+            (Some(left), _) => left.share,
+            (None, Some(toggle)) => toggle.share,
+            (None, None) => 0.0,
+        };
+        let width = px((share * ICON).ceil());
         if node.width != width {
             node.width = width;
         }

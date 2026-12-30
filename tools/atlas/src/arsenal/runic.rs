@@ -206,6 +206,7 @@ pub const GROUP: Group = Group {
         ("RunicCircle", circle),
         ("RunicBarrier", barrier),
         ("RunicHalo", halo),
+        ("RunicSanctuary", sanctuary),
         ("RunicGrip", grip),
         ("RunicCataclysm", cataclysm),
     ],
@@ -806,6 +807,17 @@ fn halo(c: &mut Canvas) {
     }
     for (x, y) in [(2, 4), (14, 4)] {
         star(c, (x, y), 1, HOLY);
+    }
+}
+
+fn sanctuary(c: &mut Canvas) {
+    // A ring on the ground, and someone who stands firm in it.
+    c.oval((8, 12), 8, 4, TEAL[0]);
+    c.oval((8, 12), 7, 3, TEAL[1]);
+    c.oval((8, 12), 6, 2, INK);
+    person(c, (8, 5), LEAF);
+    for (x, y) in [(2, 8), (14, 8), (8, 2)] {
+        star(c, (x, y), 2, TEAL);
     }
 }
 
