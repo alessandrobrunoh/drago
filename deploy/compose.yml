@@ -69,6 +69,13 @@ services:
       - traefik.http.routers.drago-web.tls=true
       - traefik.http.routers.drago-web.tls.certresolver=${TRAEFIK_RESOLVER:-le}
       - traefik.http.routers.drago-web.service=drago-web
+      # The site also has a name of its own. A router apart, so each name gets
+      # its certificate: a missing DNS record here leaves the game's name alone.
+      - traefik.http.routers.drago-site.rule=Host(`${DRAGO_SITE_DOMAIN:-drago.alessandrobrunoh.it}`)
+      - traefik.http.routers.drago-site.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.drago-site.tls=true
+      - traefik.http.routers.drago-site.tls.certresolver=${TRAEFIK_RESOLVER:-le}
+      - traefik.http.routers.drago-site.service=drago-web
       - traefik.http.services.drago-web.loadbalancer.server.port=4800
 
   # Without ports: nobody outside can reach it.
