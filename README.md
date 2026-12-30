@@ -195,8 +195,8 @@ tutti, con almeno una persona per squadra, si parte dopo 10 secondi. Una partita
 dura al massimo 10 minuti.
 
 La partita comincia in città, dove nessuno può ferire o essere ferito. Ci sono due
-artigiani: Oreste crea gratis qualsiasi oggetto, Bruna chiede i materiali della
-ricetta. Legno, pietra e metallo si raccolgono da alberi e massi. Quelli di tier 1
+artigiani: Oreste crea gratis qualsiasi oggetto, rune comprese, Bruna chiede i
+materiali della ricetta. Legno, pietra e metallo si raccolgono da alberi e massi. Quelli di tier 1
 anche a mani nude: ascia, mazzuolo e piccone fanno più in fretta, ognuno con il suo
 materiale. Per il tier 2 serve l'attrezzo giusto almeno di tier 1, per il tier 3
 almeno di tier 2.
@@ -236,9 +236,9 @@ fretta fuori dal combattimento. L'attacco automatico non ne costa. In
 combattimento non si cambiano spell ed equipaggiamento. Dopo 10 secondi senza
 colpi torna da sola anche la vita.
 
-I nemici attaccano chi li minaccia di più, con danni e cure. Mazza, piastre e le Q
-della mazza aumentano la minaccia, così un tank li tiene su di sé. Un "!" rosso sta
-sopra i nemici che attaccano te.
+I nemici attaccano chi li minaccia di più, con danni e cure. Le piastre
+aumentano la minaccia, così un tank li tiene su di sé. Un "!" rosso sta sopra i nemici
+che attaccano te.
 
 In sella si corre e i colpi li prende l'animale, che ha una vita sua. Le spell
 dell'equipaggiamento non ci sono: solo il cucciolo di Vharok ha le proprie. Chi
