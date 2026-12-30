@@ -3,16 +3,16 @@
 
 use bevy::prelude::*;
 use bevy_replicon::prelude::ClientId;
-use drago_client::{
+use drago_rules::{
     actors::Position,
     battle::Team,
     combat::{
         cast::{ActiveSpell, Casting, step_area},
         damage::{Dead, Health},
-        definition::Shape,
+        definition::{Shape, Side, SpellDef},
         mana::Mana,
         shapes::Area,
-        spells::SpellId,
+        spells::{SpellId, StatusId},
         status::Statuses,
     },
 };
@@ -63,6 +63,9 @@ pub struct Seen {
     pub is_held: bool,
     /// In a block of ice: nothing reaches it.
     pub is_frozen: bool,
+    /// Carries the arcane mark, or the surge: not to give them twice.
+    pub is_marked: bool,
+    pub is_surging: bool,
     pub casting: Option<SpellId>,
 }
 
@@ -149,6 +152,8 @@ pub fn observe(
                 is_alive: false,
                 is_held: false,
                 is_frozen: false,
+                is_marked: false,
+                is_surging: false,
                 casting: None,
             },
             |(position, health, mana, statuses, casting, dead)| Seen {
@@ -161,6 +166,8 @@ pub fn observe(
                 is_alive: !dead,
                 is_held: statuses.is_stunned() || statuses.is_rooted() || statuses.is_silenced(),
                 is_frozen: statuses.is_untouchable(),
+                is_marked: statuses.level_of(StatusId::ArcaneMark.def()) > 0,
+                is_surging: statuses.level_of(StatusId::ArcaneSurge.def()) > 0,
                 casting: casting.map(|casting| casting.spell),
             },
         );
@@ -174,7 +181,8 @@ pub fn observe(
     };
     for (entity, casting, position) in &casters {
         let def = casting.spell.runic_def(casting.rune);
-        let Some(side) = side_of(&army.minds, entity).filter(|_| is_worth_fleeing(casting.spell))
+        let Some(side) =
+            side_of(&army.minds, entity).filter(|_| is_worth_fleeing(casting.spell, def))
         else {
             continue;
         };
@@ -202,7 +210,7 @@ pub fn observe(
     for active in &spells {
         let def = active.spell.runic_def(active.rune);
         let (Some(side), Some(step)) = (
-            side_of(&army.minds, active.caster).filter(|_| is_worth_fleeing(active.spell)),
+            side_of(&army.minds, active.caster).filter(|_| is_worth_fleeing(active.spell, def)),
             def.steps.get(active.next_step),
         ) else {
             continue;
@@ -217,17 +225,19 @@ pub fn observe(
     }
 }
 
-/// The big areas that leave the time to step out of them.
-fn is_worth_fleeing(spell: SpellId) -> bool {
-    matches!(
-        spell,
-        SpellId::RunicCataclysm
-            | SpellId::RunicSkyRain
-            | SpellId::RunicGrip
-            | SpellId::RunicTidalPull
-            | SpellId::RunicCircle
-            | SpellId::RunicOverhead
-            | SpellId::RunicWave
-            | SpellId::RunicDragonArrow
-    )
+/// The big areas that leave the time to step out of them, unless their rune only
+/// helps who cast them.
+fn is_worth_fleeing(spell: SpellId, def: &SpellDef) -> bool {
+    def.affects(Side::Hostile)
+        && matches!(
+            spell,
+            SpellId::RunicCataclysm
+                | SpellId::RunicSkyRain
+                | SpellId::RunicGrip
+                | SpellId::RunicTidalPull
+                | SpellId::RunicCircle
+                | SpellId::RunicOverhead
+                | SpellId::RunicWave
+                | SpellId::RunicDragonArrow
+        )
 }

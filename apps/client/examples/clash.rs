@@ -10,30 +10,12 @@
 //! `--seed`) sets the first seed of `--numbers`, whose last line holds the
 //! totals, to add up runs made side by side.
 
-#[path = "clash/army.rs"]
-mod army;
-#[path = "clash/battle.rs"]
-mod battle;
-#[path = "clash/brain.rs"]
-mod brain;
-#[path = "clash/caller.rs"]
-mod caller;
-#[path = "clash/field.rs"]
-mod field;
 #[path = "clash/marks.rs"]
 mod marks;
-#[path = "clash/numbers.rs"]
-mod numbers;
 #[path = "clash/panel.rs"]
 mod panel;
 #[path = "clash/pictures.rs"]
 mod pictures;
-#[path = "clash/roster.rs"]
-mod roster;
-#[path = "clash/spells.rs"]
-mod spells;
-#[path = "clash/tally.rs"]
-mod tally;
 #[path = "clash/watch.rs"]
 mod watch;
 
@@ -47,6 +29,7 @@ use bevy::{
     window::{ExitCondition, WindowResolution},
     winit::WinitPlugin,
 };
+use drago_clash::{Clash, battle, field::Field, numbers};
 use drago_client::{
     ClientPlugin, RulesPlugin,
     audio::SoundPlugin,
@@ -55,9 +38,6 @@ use drago_client::{
     state::AppState,
     world::{generate::generate, grid::Map},
 };
-
-pub use battle::Clash;
-use field::Field;
 
 struct Options {
     size: usize,

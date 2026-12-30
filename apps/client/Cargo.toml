@@ -11,6 +11,7 @@ drago-client.workspace = true
 
 [dev-dependencies]
 bevy_replicon.workspace = true
+drago-clash.workspace = true
 
 [features]
 # Faster rebuilds during development. Never enable it for a release build.

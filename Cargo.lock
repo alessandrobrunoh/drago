@@ -2597,7 +2597,30 @@ version = "0.1.2"
 dependencies = [
  "bevy",
  "bevy_replicon",
+ "drago-clash",
  "drago-client",
+]
+
+[[package]]
+name = "drago-arena"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "bevy_replicon",
+ "drago-clash",
+ "drago-rules",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "drago-clash"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "bevy_replicon",
+ "drago-rules",
 ]
 
 [[package]]

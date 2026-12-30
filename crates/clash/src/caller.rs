@@ -1,12 +1,14 @@
 //! The shot-callers. Each army is split in squads that hold a stretch of the
 //! line: they stay out of reach, look for a clump of enemies, go in together and
 //! come back. The two sides engage in turns, when their great spells are ready
-//! again, and who is being clapped shares out its defences.
+//! again, and who is being clapped shares out its defences. Of the supports,
+//! one is told to lay the corridor and one to throw the orb, so that two of them
+//! never spend the same spell on the same moment.
 
 use std::f32::consts::TAU;
 
 use bevy::prelude::*;
-use drago_client::{
+use drago_rules::{
     battle::Team,
     combat::{
         cast::{Cooldowns, check},
@@ -54,6 +56,10 @@ const FRONT_LINE: f32 = 3.0;
 const DEEPEST: f32 = 7.0;
 /// Seconds of the battle after which the first engage is for whoever takes it.
 const FIRST_AT_MOST: f32 = 22.0;
+/// Tiles from who throws the orb to its clump, a few steps included.
+const HEX: f32 = 11.0;
+/// Tiles around an engage where those who cast and heal are worth the orb.
+const BEHIND: f32 = 9.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
@@ -86,6 +92,10 @@ pub struct Squad {
     pub point: Vec2,
     pub focus: Option<usize>,
     pub initiators: Vec<usize>,
+    /// Who lays the corridor for this engage, or to get away from it.
+    pub guide: Option<usize>,
+    /// Who throws the orb now, and on which clump.
+    pub hex: Option<(usize, Vec2)>,
     /// Which engage of the tally it is in.
     engage: usize,
     /// So that the squads do not step forward all together.
@@ -106,6 +116,8 @@ impl Squad {
             point: Vec2::ZERO,
             focus: None,
             initiators: Vec::new(),
+            guide: None,
+            hex: None,
             engage: 0,
             dance: dance * TAU,
         }
@@ -146,7 +158,7 @@ fn has(ready: &Ready, entity: Entity, purpose: Purpose) -> bool {
         return false;
     };
     let rune = inventory.weapon_rune(false);
-    spells::for_purpose(purpose).any(|entry| {
+    spells::for_purpose(purpose, rune).any(|entry| {
         inventory.knows(entry.spell, false)
             // Casting a toggle that is on would switch it off.
             && !cooldowns.is_on(entry.spell)
@@ -176,9 +188,10 @@ const AREAS: [SpellId; 4] = [
 
 /// The part of those who do damage that have their area spell ready.
 fn loaded(army: &Army, squad: &Squad, ready: &Ready) -> f32 {
-    let dealers = squad.members.iter().filter(|&&it| {
-        army.seen[it].is_alive && matches!(army.seen[it].role, Role::Melee | Role::Ranged)
-    });
+    let dealers = squad
+        .members
+        .iter()
+        .filter(|&&it| army.seen[it].is_alive && army.seen[it].role.deals_damage());
     let total = dealers.clone().count();
     let loaded = dealers
         .filter(|&&it| has(ready, army.minds[it].entity, Purpose::Bomb))
@@ -276,7 +289,9 @@ fn answer(army: &mut Army, side: Team, point: Vec2, clock: f32, ready: &Ready) {
         .filter(|&it| !calls.iter().any(|call| call.who == it))
         .collect();
     least(army, &mut holding);
-    for mut found in [holding, healers] {
+    let mut supports = near(army, Role::Support);
+    least(army, &mut supports);
+    for mut found in [holding, healers, supports] {
         found.retain(|&it| has(ready, army.minds[it].entity, Purpose::TeamDefence));
         calls.extend(
             found
@@ -328,6 +343,21 @@ pub fn command(
         .iter()
         .filter(|squad| squad.stage.is_engaged())
         .map(|squad| squad.side)
+        .collect();
+    // Where those who open for each side are running in now.
+    let dives: Vec<(Team, Vec2)> = squads
+        .iter()
+        .filter(|squad| squad.stage == Stage::Dive)
+        .filter_map(|squad| {
+            let inside: Vec<Vec2> = squad
+                .initiators
+                .iter()
+                .filter(|&&it| army.seen[it].is_alive)
+                .map(|&it| army.seen[it].at)
+                .collect();
+            (!inside.is_empty())
+                .then(|| (squad.side, inside.iter().sum::<Vec2>() / inside.len() as f32))
+        })
         .collect();
     for index in order {
         let side = squads[index].side;
@@ -424,6 +454,8 @@ pub fn command(
                 }
             }
         }
+        squad.guide = guide(squad, army, &ready);
+        squad.hex = hex(squad, army, &foes, &dives, &ready);
     }
     for (side, point) in landed {
         answer(army, side, point, clock, &ready);
@@ -612,6 +644,88 @@ fn plan(
         initiators = openers(false);
     }
     (!initiators.is_empty()).then_some(Plan { point, initiators })
+}
+
+/// The members of a squad who can be told to cast something for this.
+fn holders(squad: &Squad, army: &Army, purpose: Purpose, ready: &Ready) -> Vec<usize> {
+    let members = squad.members.iter().copied();
+    members
+        .filter(|&it| {
+            let mind = &army.minds[it];
+            army.seen[it].is_alive
+                && !mind.is_played
+                && mind.flank.is_none()
+                && has(ready, mind.entity, purpose)
+        })
+        .collect()
+}
+
+/// Who lays the corridor: as the squad goes in, or to get away when it was not
+/// spent on the way there.
+fn guide(squad: &Squad, army: &Army, ready: &Ready) -> Option<usize> {
+    if !matches!(squad.stage, Stage::Dive | Stage::Retreat) {
+        return None;
+    }
+    holders(squad, army, Purpose::Corridor, ready)
+        .first()
+        .copied()
+}
+
+/// Who throws the orb, and where: on the enemies who are coming in or, once our
+/// own are inside, on the clump of those who cast and heal behind.
+fn hex(
+    squad: &Squad,
+    army: &Army,
+    foes: &[(usize, f32, f32)],
+    dives: &[(Team, Vec2)],
+    ready: &Ready,
+) -> Option<(usize, Vec2)> {
+    let holders = holders(squad, army, Purpose::Disrupt, ready);
+    let nearest = |point: Vec2| {
+        holders
+            .iter()
+            .map(|&it| (it, army.seen[it].at.distance(point)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .filter(|(_, away)| *away <= HEX)
+            .map(|(it, _)| (it, point))
+    };
+    let coming = dives
+        .iter()
+        .filter(|(side, _)| *side != squad.side)
+        .filter_map(|(_, at)| middle_of(army, foes, *at, 3.0))
+        .find_map(nearest);
+    coming.or_else(|| {
+        matches!(squad.stage, Stage::Bomb | Stage::Collapse)
+            .then(|| back_line(army, foes, squad.point))
+            .flatten()
+            .and_then(nearest)
+    })
+}
+
+/// The middle of the most enemies who cast and heal standing together, near an
+/// engage.
+fn back_line(army: &Army, foes: &[(usize, f32, f32)], point: Vec2) -> Option<Vec2> {
+    let fragile: Vec<Vec2> = foes
+        .iter()
+        .map(|(it, ..)| &army.seen[*it])
+        .filter(|seen| seen.role.is_fragile() && !seen.is_frozen)
+        .map(|seen| seen.at)
+        .filter(|at| at.distance(point) <= BEHIND)
+        .collect();
+    let mut best: Option<(usize, Vec2)> = None;
+    for at in &fragile {
+        let clump: Vec<Vec2> = fragile
+            .iter()
+            .copied()
+            .filter(|other| other.distance(*at) <= 3.0)
+            .collect();
+        // One alone is not worth it.
+        if clump.len() >= 2 && best.is_none_or(|(count, _)| clump.len() > count) {
+            let middle = clump.iter().sum::<Vec2>() / clump.len() as f32;
+            best = Some((clump.len(), middle));
+        }
+    }
+    best.map(|(_, middle)| middle)
 }
 
 /// The middle of the enemies near a point.

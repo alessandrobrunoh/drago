@@ -2,16 +2,24 @@
 //! Azzurri on the left of the screen and the Rossi on its right.
 
 use bevy::prelude::*;
-use drago_client::{
+use drago_rules::{
     battle::Team,
     config::WORLD_SIZE,
-    world::grid::{Map, Tile, tile_center, tile_of},
+    world::{
+        grid::{Arena, Map, Prop, Tile, tile_center, tile_of},
+        random::Rng,
+    },
 };
 
 /// Tiles from the middle to the ends: along the way from one army to the other,
 /// and along the lines.
 pub const DEPTH: f32 = 25.0;
 pub const WIDTH: f32 = 23.0;
+/// Tiles of the wood around the field of [`clearing`], and between the two.
+const WOOD: f32 = 14.0;
+const EDGE: f32 = 2.5;
+/// The part of the tiles of the wood with something on them.
+const THICK: f32 = 0.07;
 
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct Field {
@@ -120,6 +128,45 @@ impl Field {
         }
         Some(blocked)
     }
+}
+
+/// A flat world with nothing but the field and a thin wood around it. The size
+/// of a map never changes, but it takes a moment to make this one, against the
+/// seconds of the whole world. The dragon has to be somewhere: far away.
+pub fn clearing() -> (Map, Field) {
+    let dragon = Vec2::new(90.0, 90.0);
+    let arena = Arena {
+        center: dragon,
+        radius: 13.0,
+        chest: dragon - Vec2::Y * 10.0,
+        exits: [dragon - Vec2::X * 13.0, dragon + Vec2::X * 13.0],
+    };
+    let field = Field {
+        center: Vec2::splat(WORLD_SIZE as f32 / 2.0),
+    };
+    let mut map = Map::open(field.center, arena);
+    let mut rng = Rng::new(1);
+    let middle = tile_of(field.center);
+    let reach = (DEPTH + WIDTH + WOOD) as i32 + 2;
+    for y in -reach..=reach {
+        for x in -reach..=reach {
+            let at = middle + IVec2::new(x, y);
+            let (forward, across) = field.read(Team::Blue, tile_center(at));
+            let outside = (forward.abs() - DEPTH).max(across.abs() - WIDTH);
+            // Asked for every tile, so that one more never moves the others.
+            let (chance, prop) = (
+                rng.unit(),
+                rng.pick(&[Prop::Boulder, Prop::Oak, Prop::Pine, Prop::Birch]),
+            );
+            if (EDGE..=WOOD).contains(&outside)
+                && chance < THICK
+                && let Some(tile) = map.tile_mut(at)
+            {
+                tile.set_prop(Some(prop));
+            }
+        }
+    }
+    (map, field)
 }
 
 /// Sign of the way forward of a side along [`Field::AXIS`].

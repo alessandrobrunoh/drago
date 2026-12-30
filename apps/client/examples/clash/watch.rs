@@ -14,6 +14,14 @@ use bevy::{
     window::PrimaryWindow,
 };
 use bevy_replicon::prelude::ClientId;
+use drago_clash::{
+    Clash,
+    army::Army,
+    battle,
+    field::Field,
+    roster::{self, Role},
+    tally::Tally,
+};
 use drago_client::{
     actors::{Faction, Player, Position},
     battle::Team,
@@ -26,15 +34,7 @@ use drago_client::{
     world::grid::Map,
 };
 
-use crate::{
-    Clash,
-    army::Army,
-    battle,
-    field::Field,
-    panel::Overlay,
-    roster::{self, Role},
-    tally::Tally,
-};
+use crate::panel::Overlay;
 
 /// How much of the world fits on the screen, from the closest.
 const VIEWS: [Vec2; 4] = [

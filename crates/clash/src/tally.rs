@@ -2,12 +2,12 @@
 //! won. It only reads the game.
 
 use bevy::{platform::collections::HashSet, prelude::*};
-use drago_client::{
+use drago_rules::{
     battle::Team,
     combat::{
         cast::CombatEvent,
         damage::{Dead, Died, Health},
-        definition::{School, Side},
+        definition::{EffectKind, School, Side, SpellDef},
         effects::Cause,
         fight::Blow,
         spells::{SpellId, StatusId},
@@ -16,7 +16,7 @@ use drago_client::{
     },
 };
 
-use crate::{Clash, army::Army};
+use crate::{Clash, army::Army, roster::ROLES};
 
 /// After these seconds the side with more survivors wins.
 pub const LIMIT: f32 = 270.0;
@@ -51,12 +51,12 @@ pub struct Defence {
 }
 
 /// What the side that takes an engage lost to it, by role in the order of
-/// [`Role::ALL`].
+/// [`Role::ALL`](crate::roster::Role::ALL).
 #[derive(Clone, Copy, Default)]
 pub struct Cost {
-    pub caught: [u32; 4],
-    pub deaths: [u32; 4],
-    pub one_shots: [u32; 4],
+    pub caught: [u32; ROLES],
+    pub deaths: [u32; ROLES],
+    pub one_shots: [u32; ROLES],
     pub taken: f32,
     /// Stopped by the shields, and by defences and armor.
     pub shielded: f32,
@@ -68,7 +68,7 @@ pub struct Cost {
 
 impl Cost {
     pub fn add(&mut self, other: &Self) {
-        for role in 0..4 {
+        for role in 0..ROLES {
             self.caught[role] += other.caught[role];
             self.deaths[role] += other.deaths[role];
             self.one_shots[role] += other.one_shots[role];
@@ -125,10 +125,16 @@ impl Engage {
 #[derive(Clone, Copy, Default)]
 pub struct Stat {
     pub kills: u32,
+    pub deaths: u32,
     pub damage: f32,
     pub healing: f32,
+    /// Damage stopped by the shields it gave.
+    pub shielding: f32,
     /// Who hurt this fighter last.
-    last: Option<usize>,
+    pub last: Option<usize>,
+    /// Who gave it a shield last: the game does not say whose shield stops a
+    /// blow, so the last one gets the credit.
+    guard: Option<usize>,
     /// When it was last almost whole.
     whole_at: f32,
 }
@@ -139,7 +145,7 @@ pub struct Tally {
     pub stats: Vec<Stat>,
     pub deaths: [u32; 2],
     /// Deaths from almost whole in a moment, by role, in engages or not.
-    pub one_shots: [u32; 4],
+    pub one_shots: [u32; ROLES],
     /// Every cast of the new defences.
     pub defences: Vec<Defence>,
     pub first_contact: Option<f32>,
@@ -148,6 +154,68 @@ pub struct Tally {
 }
 
 type Body = (&'static Health, &'static Sheet, &'static Statuses);
+
+/// Whether a spell shields the friends it hits, and who casts it.
+fn shields(def: &SpellDef) -> (bool, bool) {
+    let trail = def.trail.map_or(&[][..], |trail| trail.effects);
+    let mut given = (false, false);
+    for effect in def.effects().chain(trail) {
+        let is_shield = match effect.kind {
+            EffectKind::Apply(dose)
+            | EffectKind::ApplyAfterHits { dose, .. }
+            | EffectKind::ApplyOnRecast { dose, .. } => dose.shield > 0.0,
+            EffectKind::ShieldPerTarget { .. } => true,
+            _ => false,
+        };
+        let is_own = effect.on_caster || matches!(effect.kind, EffectKind::ShieldPerTarget { .. });
+        if is_shield && is_own {
+            given.1 = true;
+        } else if is_shield && effect.side == Side::Allied {
+            given.0 = true;
+        }
+    }
+    given
+}
+
+/// Remembers who shielded whom, and gives them what the shields stop.
+fn credit_shields(event: &CombatEvent, army: &Army, stats: &mut [Stat]) {
+    match *event {
+        CombatEvent::Absorbed { target, amount } => {
+            let guard = army.index_of(target).and_then(|it| stats[it].guard);
+            if let Some(guard) = guard {
+                stats[guard].shielding += amount;
+            }
+        }
+        CombatEvent::Step {
+            caster,
+            spell,
+            rune,
+            area,
+            at,
+            ..
+        } => {
+            let (friends, own) = shields(spell.runic_def(rune));
+            if !friends && !own {
+                return;
+            }
+            let Some(giver) = army.index_of(caster) else {
+                return;
+            };
+            if own {
+                stats[giver].guard = Some(giver);
+            }
+            if friends {
+                for (it, seen) in army.living(army.minds[giver].side) {
+                    // What aims at a single person has no area.
+                    if area.touches(seen.at, 0.3) || at.distance(seen.at) <= 0.5 {
+                        stats[it].guard = Some(giver);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
 
 pub fn record(
     clash: Res<Clash>,
@@ -184,6 +252,7 @@ pub fn record(
         }
     }
     for event in events.read() {
+        credit_shields(event, &army, &mut tally.stats);
         let (target, hit) = match *event {
             CombatEvent::Damaged {
                 source,
@@ -297,6 +366,7 @@ pub fn record(
         let side = army.minds[victim].side;
         let role = army.minds[victim].role() as usize;
         tally.deaths[side as usize] += 1;
+        tally.stats[victim].deaths += 1;
         if let Some(killer) = tally.stats[victim].last {
             tally.stats[killer].kills += 1;
         }
