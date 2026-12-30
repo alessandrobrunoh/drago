@@ -3,9 +3,9 @@ mod common;
 use bevy::prelude::*;
 use common::{Game, START};
 use drago_rules::{
-    actors::{ActorKind, Position},
+    actors::{ActorKind, Position, player::PlayerCommand},
     combat::{
-        cast::Cooldowns,
+        cast::{Casting, Cooldowns},
         damage::Health,
         definition::{Dose, EffectKind},
         mana::Mana,
@@ -350,4 +350,36 @@ fn a_torch_burns_the_neighbours_and_two_do_not_add_up() {
     }
     game.seconds(1.0);
     assert_eq!(lost(&game, far), 0.0);
+}
+
+/// However short the cast is, and with the button of the walk held down.
+#[test]
+fn a_short_cast_stops_the_walk_and_then_lets_it_go_on() {
+    for (weapon, spell) in [
+        (ItemId::RunicFlamberge, SpellId::RunicSlice),
+        (ItemId::RunicLongbow, SpellId::RunicArrow),
+        (ItemId::RunicLongbow, SpellId::RunicFan),
+        (ItemId::RunicLongbow, SpellId::RunicTrap),
+        (ItemId::RunicRod, SpellId::RunicSpark),
+    ] {
+        let (mut game, player) = armed(weapon, None, spell);
+        let goal = START + Vec2::X * 10.0;
+        game.command(PlayerCommand::MoveTo(goal));
+        game.seconds(0.3);
+        assert!(game.get::<Position>(player).0.distance(START) > 0.3);
+
+        game.cast(player, spell, START + Vec2::X * 3.0, None);
+        game.steps(2);
+        assert!(game.has::<Casting>(player), "{spell:?}");
+        let stood = game.get::<Position>(player).0;
+        for _ in 0..5 {
+            game.command(PlayerCommand::KeepMoving(goal));
+            game.steps(1);
+            assert_eq!(game.get::<Position>(player).0, stood, "{spell:?}");
+        }
+        game.seconds(1.0);
+        assert!(!game.get::<Cooldowns>(player).is_ready(spell), "{spell:?}");
+        let walked = game.get::<Position>(player).0.distance(stood);
+        assert!(walked > 1.0, "{spell:?}: {walked}");
+    }
 }

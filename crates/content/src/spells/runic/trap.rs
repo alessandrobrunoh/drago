@@ -12,7 +12,7 @@ use crate::spells::runic_support::runic_variants;
     range = 5.0,
     targeting = Ground,
     look = Arrow,
-    walk = Slowed(0.3),
+    walk = Still,
     max_targets = 3,
     trigger = Trigger::FirstEligible { side: Hostile, timeout: 10.0 },
     steps = [hit(circle(1.5), &[damage(55.0)])],

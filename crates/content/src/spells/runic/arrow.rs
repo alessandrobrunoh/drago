@@ -13,7 +13,7 @@ use crate::spells::runic_support::runic_variants;
     targeting = Direction,
     look = Arrow,
     delivery = piercing(20.0, 0.5),
-    walk = Slowed(0.3),
+    walk = Still,
     is_arrow = true,
     max_targets = 4,
     steps = [hit(Shape::Unit, &[damage(22.0)])],
