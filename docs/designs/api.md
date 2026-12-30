@@ -29,6 +29,10 @@ Il database serve per mercati e account. Il programma parte, e la wiki funziona,
 anche se il database è fermo. SIGTERM e Ctrl+C lo chiudono dopo le richieste in
 corso.
 
+La pagina `/documentazione-api` del sito (`site/src/docs`) spiega wiki e mercati
+a chi li vuole leggere da fuori. Se qui cambia un campo, un limite o un errore,
+va cambiata anche quella.
+
 ## Le pagine del sito
 
 Il programma dà anche i file di `DRAGO_SITE`. Se la cartella non c'è, rispondono

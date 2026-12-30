@@ -3,6 +3,7 @@ import { NavLink, Route, Routes, useLocation } from "react-router";
 import { AccountPage } from "./account/AccountPage";
 import { LoginPage, RegisterPage } from "./account/Entrance";
 import { useSession } from "./account/session";
+import { ApiPage } from "./docs/ApiPage";
 import { Home } from "./home/Home";
 import { MarketItem } from "./market/MarketItem";
 import { MarketList } from "./market/MarketList";
@@ -24,6 +25,8 @@ export function App() {
           <NavLink to="/" end aria-label="Drago di Cenere">Drago<span className="rest"> di Cenere</span></NavLink>
           <NavLink to="/wiki">Wiki</NavLink>
           <NavLink to="/mercato">Mercato</NavLink>
+          {/* Not under "/api": those addresses are of the server. */}
+          <NavLink to="/documentazione-api">API</NavLink>
           <SessionLink />
         </nav>
       </header>
@@ -36,6 +39,7 @@ export function App() {
         <Route path="/wiki/:tipo/:chiave" element={<WikiEntry />} />
         <Route path="/mercato" element={<MarketList />} />
         <Route path="/mercato/:oggetto" element={<MarketItem />} />
+        <Route path="/documentazione-api" element={<ApiPage />} />
         <Route path="/accedi" element={<LoginPage />} />
         <Route path="/registrati" element={<RegisterPage />} />
         <Route path="/account" element={<AccountPage />} />
