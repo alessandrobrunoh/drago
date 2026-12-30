@@ -1,0 +1,43 @@
+[package]
+name = "drago-arena"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "The battles of Drago di Cenere in a browser"
+
+[lib]
+# The browser loads the first, the tests use the second.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+bevy = { workspace = true, features = ["std", "bevy_state"] }
+bevy_replicon.workspace = true
+drago-clash.workspace = true
+drago-rules.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+wasm-bindgen.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# `web` takes the time from the page. `debug` keeps the names of the systems:
+# see `src/quiet.rs`.
+bevy = { workspace = true, features = ["debug", "web"] }
+
+[dev-dependencies]
+bevy = { workspace = true, features = ["debug"] }
+
+# The compiler uses these by default, but the optimizer has to be told.
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = [
+    "-O3",
+    "--enable-bulk-memory",
+    "--enable-multivalue",
+    "--enable-mutable-globals",
+    "--enable-nontrapping-float-to-int",
+    "--enable-reference-types",
+    "--enable-sign-ext",
+]
+
+[lints]
+workspace = true
