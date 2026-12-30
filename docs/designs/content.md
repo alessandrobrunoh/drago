@@ -184,7 +184,7 @@ pub struct HealingPotion {}
 | Oggetto | Che cosa fa |
 |---|---|
 | Pozione di Cura | Ridà 250 di vita. Ricarica 30 s |
-| Pozione di Pietra | +50 alle due difese e -10% di danni subiti per 12 s. Ricarica 45 s |
+| Pozione di Pietra | +50% alle due difese e -10% di danni subiti per 12 s. Ricarica 45 s |
 | Fiala Incendiaria | Entro 7 caselle, 80 danni magici in un cerchio di raggio 2 e Bruciatura. Ricarica 20 s |
 | Zuppa di Funghi | +8% vita massima |
 | Stufato del Cacciatore | +6% danni |
