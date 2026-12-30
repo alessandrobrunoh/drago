@@ -22,6 +22,8 @@ fn close(actual: f32, expected: f32) {
 fn defence_depends_on_the_school_and_applies_to_ticks() {
     let mut game = Game::new();
     let player = game.player();
+    // The runic sabre ignores a part of the defence.
+    game.hold_wooden_sword(player);
     let target = game.dummy(ActorKind::Goblin, START + Vec2::X);
     game.set(target, Health::full(600.0));
     game.hit(player, SpellId::Slash, &[target], 130.0);

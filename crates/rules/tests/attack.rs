@@ -100,6 +100,7 @@ fn each_weapon_reaches_the_edge_of_the_body() {
 fn chase_stops_in_range_and_new_orders_or_death_end_it() {
     let mut game = Game::new();
     let player = game.player();
+    game.hold_wooden_sword(player);
     let at = START + Vec2::X * 6.0;
     let foe = game.dummy(ActorKind::Goblin, at);
     let full = game.health(foe);
