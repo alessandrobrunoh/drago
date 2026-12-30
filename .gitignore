@@ -11,3 +11,6 @@
 /site/playwright-report/
 .env
 .DS_Store
+/game/node_modules/
+/game/dist/
+/game/src/sim/pkg/
