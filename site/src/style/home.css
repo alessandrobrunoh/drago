@@ -113,7 +113,8 @@
 .runes { margin-top: 64px; }
 .runes ul { display: grid; gap: 20px 40px; margin-top: 24px; }
 .runes li { display: flex; gap: 16px; align-items: center; }
-@media (min-width: 900px) { .runes ul { grid-template-columns: repeat(3, 1fr); } }
+/* Four runes: two rows of two, so that each one has room to say what it does. */
+@media (min-width: 900px) { .runes ul { grid-template-columns: repeat(2, 1fr); } }
 
 .engrave { margin-top: 64px; }
 .status { width: fit-content; padding: 3px 12px 5px; line-height: 1.15; color: var(--gold); background: var(--night); }

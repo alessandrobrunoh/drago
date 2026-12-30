@@ -672,3 +672,35 @@ fn market(id: MarketId) -> Market {
         order_fee: def.order_fee,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The wiki lists the runes from `Rune::ALL`: each one brings its item, and
+    /// every runic spell says what it does with each of them.
+    #[test]
+    fn every_rune_is_in_the_wiki_with_its_item_and_its_spells() {
+        let wiki = Wiki::new(String::new());
+        let keys: Vec<_> = wiki.runes.iter().map(|rune| rune.key).collect();
+        assert_eq!(keys, Rune::ALL.map(Rune::key));
+        for rune in &wiki.runes {
+            let item = wiki
+                .items
+                .iter()
+                .find(|item| item.key == rune.item)
+                .expect("the item of a rune is in the wiki");
+            assert_eq!(item.rune, Some(rune.key), "{}", rune.key);
+            assert!(!rune.spells.is_empty(), "{}", rune.key);
+        }
+        for spell in wiki.spells.iter().filter(|spell| !spell.runes.is_empty()) {
+            let told: Vec<_> = spell.runes.iter().map(|version| version.rune).collect();
+            assert_eq!(told, keys, "{}", spell.key);
+            assert!(
+                spell.runes.iter().all(|version| !version.text.is_empty()),
+                "{}",
+                spell.key
+            );
+        }
+    }
+}
