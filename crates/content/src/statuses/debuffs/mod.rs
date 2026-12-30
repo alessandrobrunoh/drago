@@ -1,6 +1,7 @@
 pub mod blinded;
 pub mod burning;
 pub mod chilled;
+pub mod cowed;
 pub mod cursed;
 pub mod exposed;
 pub mod hampered;

@@ -88,7 +88,7 @@ pub struct Freedom {
 impl Freedom {
     pub fn of(statuses: &Statuses, shove: Option<&Shove>) -> Self {
         let is_shoved = shove.is_some_and(Shove::is_forced);
-        let is_blocked = statuses.is_stunned() || is_shoved;
+        let is_blocked = statuses.is_stunned() || statuses.is_untouchable() || is_shoved;
         let is_moving_alone = shove.is_some();
         let cast = !is_blocked && !statuses.is_silenced();
         Self {

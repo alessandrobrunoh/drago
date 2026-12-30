@@ -275,8 +275,10 @@ pub struct Toggle {
     pub mana_per_second: f32,
     /// Seconds between effect pulses while active.
     pub every: f32,
-    /// Cooldown after it is switched off or runs out of mana.
+    /// Cooldown after it is switched off, runs out of mana or time.
     pub cooldown: f32,
+    /// Seconds it stays on at most.
+    pub duration: f32,
 }
 
 impl Toggle {
@@ -378,6 +380,9 @@ pub struct SpellDef {
     pub held: bool,
     /// Controls that do not keep from casting it: stun and shove only.
     pub even_while: &'static [Control],
+    /// An area cast around the caster that stays where it was placed, instead of
+    /// following them.
+    pub anchored: bool,
 }
 
 impl SpellDef {
@@ -438,6 +443,7 @@ impl SpellDef {
         trail: None,
         held: false,
         even_while: &[],
+        anchored: false,
     };
 
     pub(crate) const fn check(&self) {
@@ -470,7 +476,12 @@ impl SpellDef {
                 toggle.cooldown >= 0.0,
                 "a toggle cannot have a negative cooldown"
             );
+            assert!(toggle.duration > 0.0, "a toggle needs a duration");
         }
+        assert!(
+            !self.anchored || matches!(self.targeting, Targeting::Caster),
+            "only an area around the caster needs to be `anchored`"
+        );
         if let Trigger::FirstEligible { timeout, .. } = self.trigger {
             assert!(timeout > 0.0, "an armed area needs a positive timeout");
         }
@@ -571,7 +582,7 @@ impl SpellDef {
     /// spell started.
     pub fn follows_caster(&self) -> bool {
         match self.targeting {
-            Targeting::Caster => true,
+            Targeting::Caster => !self.anchored,
             Targeting::Direction => self.is_channelled() || self.motion.is_some(),
             Targeting::Unit(_) | Targeting::Ground | Targeting::TwoPoints => false,
         }

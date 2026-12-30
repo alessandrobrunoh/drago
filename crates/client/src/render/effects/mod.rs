@@ -14,6 +14,7 @@ mod steel;
 mod tailor;
 #[cfg(test)]
 mod tests;
+mod zones;
 
 pub use stage::flight_time;
 

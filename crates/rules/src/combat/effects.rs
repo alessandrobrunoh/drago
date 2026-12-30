@@ -190,8 +190,16 @@ impl Field<'_, '_> {
         self.position(who).is_some_and(|at| self.map.is_safe(at))
     }
 
+    /// Whether nothing from outside reaches the character, as in a block of ice.
+    pub fn is_untouchable(&self, who: Entity) -> bool {
+        self.statuses(who).is_some_and(Statuses::is_untouchable)
+    }
+
     /// Whether a blow can do something to a character.
     fn reaches(&self, strike: &Strike, who: Entity, side: Side) -> bool {
+        if self.is_untouchable(who) {
+            return false;
+        }
         match side {
             Side::Hostile => !strike.is_harmless && !self.is_shielded(who),
             Side::Allied => !strike.is_from_city || self.is_in_city(who),
@@ -309,6 +317,9 @@ impl Field<'_, '_> {
                 let other = Stance::from(character.stance);
                 (other.entity(), side_of(own, other))
             })
+            // Who can receive nothing takes no place among the allies of a
+            // spell with a limit. Enemies stay, to see that nothing happens.
+            .filter(|&(who, side)| side == Side::Hostile || !self.is_untouchable(who))
             .collect()
     }
 
@@ -342,6 +353,19 @@ impl Field<'_, '_> {
         touched: &[(Entity, Side)],
         effects: &[Effect],
     ) -> Vec<Entity> {
+        // The blow breaks on the ice: whoever struck sees that it did nothing.
+        for &(who, side) in touched {
+            if side == Side::Hostile
+                && !strike.is_harmless
+                && effects.iter().any(|effect| effect.side == side)
+                && self.is_untouchable(who)
+            {
+                self.events.write(CombatEvent::Absorbed {
+                    target: who,
+                    amount: 0.0,
+                });
+            }
+        }
         let reached: Vec<(Entity, Side)> = touched
             .iter()
             .copied()
@@ -762,8 +786,9 @@ impl Field<'_, '_> {
         area: Option<&Area>,
     ) -> Toll {
         let mut toll = Toll::default();
-        // A character killed by the same blow receives nothing more.
-        if self.health(who).is_none_or(|health| health <= 0.0) {
+        // A character killed by the same blow receives nothing more, and one
+        // in the ice nothing at all.
+        if self.health(who).is_none_or(|health| health <= 0.0) || self.is_untouchable(who) {
             return toll;
         }
         match effect {
@@ -905,6 +930,9 @@ impl Field<'_, '_> {
         let Ok(mut author) = self.characters.get_mut(to) else {
             return;
         };
+        if author.statuses.is_untouchable() {
+            return;
+        }
         let shield = absorb(&mut author, amount);
         let lost = wound(&mut author, shield, amount - shield);
         self.tallies.write(Tally::Damage {
@@ -966,7 +994,8 @@ impl Field<'_, '_> {
             return 0.0;
         };
         let before = target.health.current;
-        if before <= 0.0 {
+        // Neither a healer nor its own lifesteal gets through the ice.
+        if before <= 0.0 || target.statuses.is_untouchable() {
             return 0.0;
         }
         target.health.heal(amount);

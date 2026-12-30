@@ -93,6 +93,20 @@ sono già. Costano da 10 a 30 mana, con 12–40 secondi di attesa, quasi tutte i
 Scudo arcano, Cerchio di protezione e Scatto escono dagli altri pezzi che li avevano. Chi
 li aveva scelti trova la prima spell del pezzo.
 
+### Le difese degli ingaggi
+
+Perché in 20 contro 20 un ingaggio non uccida subito, quattro spell si aggiungono a quelle
+dei pezzi e c'è un elmo nuovo. Le interruttore restano accese per un tempo, poi parte la
+ricarica; vale anche per *Alone runico* (10 s).
+
+| Pezzo | Spell | Che cosa fa |
+|---|---|---|
+| Elmo di piastre | Aura opprimente (`daunting_aura`) | Interruttore, 6 s. Entro 3,5 da te, i nemici infliggono il 50% di danni in meno. Due aure non si sommano |
+| Corazza di piastre | Terreno consacrato (`hallowed_ground`) | Cerchio 3,5 che resta dove l'hai messo, 6 s: difese +50% |
+| Stivali di piastre | Falange (`phalanx`) | Canalizzata 5 s, ti puoi muovere. Entro 3,5: difese +30%, una volta per chi la lancia, al massimo 3 |
+| Pastorale | Santuario runico (`runic_sanctuary`) | Cerchio 3 a terra entro 7, 5 s, al massimo 10 alleati: niente stordimenti, spinte o trascinamenti, difese +10% |
+| Elmo di ghiaccio (`ice_helmet`) | Blocco di ghiaccio (`ice_block`) | Canalizzata 4 s: immune a tutto, da alleati e nemici, ma fermo e senza poter fare nulla |
+
 ## Spell E
 
 | Arma | Spell | Che cosa fa |

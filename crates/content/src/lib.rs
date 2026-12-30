@@ -123,7 +123,7 @@ mod runic_tests {
                 .into_iter()
                 .filter(|spell| spell.is_runic())
                 .count(),
-            24
+            25
         );
     }
 

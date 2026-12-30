@@ -15,16 +15,13 @@ use crate::{
     mounts::Riding,
 };
 
-/// A spell that is switched on. The weapon and rune are captured at
-/// activation, so changing the equipped item cannot silently change its
-/// effects.
+/// On the [`ActiveSpell`] of a spell that is switched on. The weapon, like the
+/// rune of the spell, is captured at activation, so changing the equipped item
+/// cannot silently change its effects.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct Toggled {
-    pub(super) spell: SpellId,
-    pub(super) rune: Option<drago_content::Rune>,
     /// None for who carries no items, such as an enemy.
     pub(super) weapon: Option<ItemId>,
-    pub(super) cast: u32,
     pub(super) elapsed: f32,
 }
 
@@ -78,7 +75,6 @@ pub(super) fn switch_off(
     spell: SpellId,
     active_spells: &Query<(Entity, &ActiveSpell)>,
 ) {
-    commands.entity(caster).remove::<Toggled>();
     for (entity, active) in active_spells {
         if active.caster == caster && active.spell == spell {
             commands.entity(entity).despawn();
@@ -86,45 +82,50 @@ pub(super) fn switch_off(
     }
 }
 
-/// Pulses the spells that are switched on and switches off those whose source
-/// or mana is gone. The first pulse is in the step of the activation.
+/// Pulses the spells that are switched on and switches off those whose source,
+/// mana or time is gone. The first pulse is in the step of the activation.
 pub(super) fn tick_toggles(
     time: Res<Time>,
     mut field: Field,
-    mut toggles: Query<(
+    mut casters: Query<(
         Entity,
-        &mut Toggled,
         &mut Cooldowns,
         Option<&Inventory>,
         Has<Riding>,
         Has<Dead>,
     )>,
-    active_spells: Query<(Entity, &ActiveSpell)>,
+    mut areas: Query<(Entity, &ActiveSpell, &mut Toggled)>,
 ) {
-    for (caster, mut toggle, mut cooldowns, inventory, riding, dead) in &mut toggles {
-        let spell = toggle.spell;
-        let Some(toggle_def) = spell.runic_def(toggle.rune).toggle else {
-            field.commands().entity(caster).remove::<Toggled>();
+    for (area, active, mut toggle) in &mut areas {
+        let (caster, spell) = (active.caster, active.spell);
+        let Some(toggle_def) = spell.runic_def(active.rune).toggle else {
+            field.commands().entity(area).despawn();
             continue;
         };
-        let has_area = active_spells
-            .iter()
-            .any(|(_, active)| active.caster == caster && active.spell == spell);
+        let Ok((_, mut cooldowns, inventory, riding, dead)) = casters.get_mut(caster) else {
+            field.commands().entity(area).despawn();
+            continue;
+        };
         // Death, leaving and arenas end it at no cost.
-        if dead || !has_area || !cooldowns.is_on(spell) {
+        if dead || !cooldowns.is_on(spell) {
             cooldowns.switch_off(spell, 0.0);
-            switch_off(&mut field.commands(), caster, spell, &active_spells);
+            field.commands().entity(area).despawn();
             continue;
         }
+        // Only the spells of a weapon care about which one is held.
         let has_source = !riding
             && inventory.is_none_or(|inventory| {
                 inventory.knows(spell, false)
-                    && inventory.weapon_item().map(|item| item.id) == toggle.weapon
-                    && (!spell.is_runic() || inventory.weapon_rune(false) == toggle.rune)
+                    && (!spell.is_runic()
+                        || (inventory.weapon_item().map(|item| item.id) == toggle.weapon
+                            && inventory.weapon_rune(false) == active.rune))
             });
-        if !has_source {
+        let is_over = cooldowns
+            .toggle_left(spell)
+            .is_none_or(|left| left.seconds <= time.delta_secs() / 2.0);
+        if !has_source || is_over {
             cooldowns.switch_off(spell, toggle_def.cooldown);
-            switch_off(&mut field.commands(), caster, spell, &active_spells);
+            field.commands().entity(area).despawn();
             continue;
         }
 
@@ -134,18 +135,38 @@ pub(super) fn tick_toggles(
         while toggle.elapsed >= toggle_def.every {
             if !field.spend_mana(caster, toggle_def.price()) {
                 cooldowns.switch_off(spell, toggle_def.cooldown);
-                switch_off(&mut field.commands(), caster, spell, &active_spells);
+                field.commands().entity(area).despawn();
                 break;
             }
             toggle.bypass_change_detection().elapsed -= toggle_def.every;
-            pulse(&mut field, caster, *toggle, toggle_def.every);
+            pulse(&mut field, active, toggle_def.every);
+        }
+    }
+    // A toggle whose area is gone ends at no cost.
+    for (caster, mut cooldowns, ..) in &mut casters {
+        let lost: Vec<_> = cooldowns
+            .switched_on()
+            .filter(|&spell| {
+                !areas
+                    .iter()
+                    .any(|(_, active, _)| active.caster == caster && active.spell == spell)
+            })
+            .collect();
+        for spell in lost {
+            cooldowns.switch_off(spell, 0.0);
         }
     }
 }
 
-fn pulse(field: &mut Field, caster: Entity, toggle: Toggled, every: f32) {
-    let spell = toggle.spell;
-    let def = spell.runic_def(toggle.rune);
+fn pulse(field: &mut Field, active: &ActiveSpell, every: f32) {
+    let ActiveSpell {
+        spell,
+        rune,
+        cast,
+        caster,
+        ..
+    } = *active;
+    let def = spell.runic_def(rune);
     let Some((step, own, from)) = def
         .steps
         .first()
@@ -159,7 +180,7 @@ fn pulse(field: &mut Field, caster: Entity, toggle: Toggled, every: f32) {
         origin: from + Vec2::from(step.offset) + direction * step.aim_offset,
         direction,
     };
-    let zone = Zone::Toggle(spell, toggle.rune);
+    let zone = Zone::Toggle(spell, rune);
     let mut touched = field.touched(own, &area, None);
     // Another one like this on someone does not add up with it.
     touched.retain(|&(who, side)| {
@@ -175,7 +196,7 @@ fn pulse(field: &mut Field, caster: Entity, toggle: Toggled, every: f32) {
         |who| field.position(who),
         |who| field.health(who),
     );
-    let Some(strike) = field.spell_strike(caster, spell, toggle.rune, 0, toggle.cast) else {
+    let Some(strike) = field.spell_strike(caster, spell, rune, 0, cast) else {
         return;
     };
     let reached = field.hit(&strike, &area, &touched, step.effects);
@@ -193,7 +214,7 @@ fn pulse(field: &mut Field, caster: Entity, toggle: Toggled, every: f32) {
     field.tell(CombatEvent::Step {
         caster,
         spell,
-        rune: toggle.rune,
+        rune,
         area,
         from,
         at: area.origin,

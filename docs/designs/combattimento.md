@@ -1102,6 +1102,7 @@ Le tabelle qui sotto hanno i valori di oggi.
 | Elmo di piastre | 115 / 160 / 215 | 12 / 18 / 26 | 8 / 12 / 17 | |
 | Corazza di piastre | 230 / 320 / 430 | 24 / 36 / 50 | 16 / 24 / 34 | |
 | Stivali di piastre | 75 / 110 / 145 | 12 / 18 / 26 | 8 / 12 / 17 | |
+| Elmo di ghiaccio | 40 / 55 / 75 | 2 / 3 / 4 | 6 / 9 / 13 | Come il Cappuccio di stoffa, con la sola spell Blocco di ghiaccio |
 | Cappuccio di stoffa | 40 / 55 / 75 | 2 / 3 / 4 | 6 / 9 / 13 | Cure 6% / 9% / 13%, mana 40 / 60 / 85, rigenerazione 0,4 / 0,6 / 0,9 |
 | Tunica di stoffa | 80 / 110 / 150 | 4 / 6 / 9 | 12 / 18 / 26 | Cure 12% / 18% / 25%, mana 80 / 120 / 170, rigenerazione 0,8 / 1,2 / 1,7 |
 | Sandali di stoffa | 25 / 35 / 50 | 2 / 3 / 4 | 6 / 9 / 13 | Cure 4% / 6% / 9%, mana 30 / 45 / 65, velocità 5% / 6% / 7% |
@@ -1175,6 +1176,11 @@ Le altre armi, le altre spell da scegliere e l'elenco di ogni pezzo sono in
 | Campo di gelo `frost_field` | 20 | 18 | Velocità -40% per 3 s entro 3 |
 | Passo di luce `light_step` | 20 | 16 | Ti sposti all'istante fino a 4 |
 | Scia `tailwind` | 20 | 22 | Velocità +40% per 3 s a te e agli alleati entro 6 |
+| Aura opprimente `daunting_aura` | 5 al secondo | 25 | Interruttore 6 s, entro 3,5: i nemici fanno -50% di danni |
+| Terreno consacrato `hallowed_ground` | 25 | 30 | Cerchio 3,5 che resta dov'eri, 6 s: difese +50% |
+| Falange `phalanx` | 25 | 30 | Canalizzata 5 s, entro 3,5: difese +30%, fino a 3 volte |
+| Santuario runico `runic_sanctuary` | 30 | 20 | A terra entro 7, cerchio 3, 5 s, 10 alleati: niente stun né spinte, difese +10% |
+| Blocco di ghiaccio `ice_block` | 20 | 45 | Canalizzata 4 s: immune a tutto, fermo |
 
 *   Sono tutte istantanee.
 *   I danni restituiti da Spine non fanno scattare altre Spine né Sete di sangue,

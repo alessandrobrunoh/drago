@@ -182,6 +182,15 @@ pub(crate) fn handle_commands(
         match command.message {
             // On the ground one can do nothing at all.
             _ if is_down => {}
+            // In the ice one takes no orders, but may still close what is open.
+            _ if statuses.is_untouchable()
+                && !matches!(
+                    command.message,
+                    PlayerCommand::CloseChest
+                        | PlayerCommand::CloseVault
+                        | PlayerCommand::CloseCrafter
+                        | PlayerCommand::CloseSack
+                ) => {}
             PlayerCommand::Finish(victim) => {
                 let is_same = executing.is_some_and(|it| it.target == victim);
                 if !is_dead && victim != entity && !is_same {

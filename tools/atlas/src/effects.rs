@@ -781,6 +781,41 @@ pub fn pillar(c: &mut Canvas, _: usize, f: usize) {
     }
 }
 
+/// A block of ice around whoever stands at the anchor, see-through so that the
+/// character is still there to be seen. A glint goes down its face.
+pub fn ice_block(c: &mut Canvas, _: usize, f: usize) {
+    let [dark, mid, light] = FROST;
+    let (top, side, base) = (-40, 14, 0);
+    let (back, front) = (top - 7, top + 7);
+    c.poly(&[(0, back), (side, top), (0, front), (-side, top)], light);
+    c.poly(
+        &[(-side, top), (0, front), (0, base + 7), (-side, base)],
+        mid,
+    );
+    c.poly(
+        &[(0, front), (side, top), (side, base), (0, base + 7)],
+        dark,
+    );
+    fade(c, 115);
+    for (from, to) in [
+        ((0, back), (side, top)),
+        ((0, back), (-side, top)),
+        ((-side, top), (0, front)),
+        ((0, front), (side, top)),
+        ((-side, top), (-side, base)),
+        ((side, top), (side, base)),
+        ((0, front), (0, base + 7)),
+        ((-side, base), (0, base + 7)),
+        ((0, base + 7), (side, base)),
+    ] {
+        c.line(from, to, light);
+    }
+    let y = -30 + 8 * f as i32;
+    c.line((-11, y), (-7, y - 5), light);
+    c.line((-10, y + 3), (-8, y + 1), light);
+    flash(c, (8, -26 + 6 * ((f as i32 + 2) % 4)), 2, 3, light);
+}
+
 pub fn aura(c: &mut Canvas, row: usize, f: usize) {
     let colors @ [dark, mid, light] = [HOLY, ROCK, RED, FROST, VIOLET][row];
     c.oval((0, 0), 18, 9, mid);

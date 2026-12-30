@@ -104,6 +104,9 @@ pub struct Level {
     damage_multiplier: f32,
     #[serde(default = "one")]
     healing_multiplier: f32,
+    /// Seconds left of this level alone, for the statuses with `stacks_apart`.
+    #[serde(default)]
+    left: f32,
 }
 
 fn one() -> f32 {
@@ -135,6 +138,7 @@ impl Level {
             healing: healing * giver.healing,
             damage_multiplier: giver.damage,
             healing_multiplier: giver.healing,
+            left: dose.duration,
         }
     }
 
@@ -277,8 +281,14 @@ impl Statuses {
         }
     }
 
+    /// Whether nothing from outside reaches the character, as in a block of ice.
+    pub fn is_untouchable(&self) -> bool {
+        self.active.iter().any(|status| status.def.untouchable)
+    }
+
     pub fn is_immune_to(&self, control: Control) -> bool {
-        self.innate.contains(&control)
+        self.is_untouchable()
+            || self.innate.contains(&control)
             || self
                 .active
                 .iter()
@@ -305,7 +315,9 @@ impl Statuses {
 
     pub(super) fn apply_limited(&mut self, dose: Dose, giver: Giver, limit_slow: bool) -> Given {
         let def = dose.def;
-        if self.refused.iter().any(|(other, _)| other.name == def.name) {
+        if self.refused.iter().any(|(other, _)| other.name == def.name)
+            || (!def.untouchable && self.is_untouchable())
+        {
             return Given::Refused;
         }
         let mut duration = dose.duration;
@@ -396,6 +408,24 @@ impl Statuses {
             });
             return Given::Added;
         };
+        // Each author keeps their own level: who finds no place gets nothing.
+        if def.stacks_apart {
+            let mine = status
+                .levels
+                .iter_mut()
+                .find(|level| level.author == Some(giver.author));
+            if let Some(mine) = mine {
+                *mine = new;
+                status.remaining = status.remaining.max(duration);
+                return Given::Renewed;
+            }
+            if status.levels.len() >= usize::from(def.max_stacks) {
+                return Given::Refused;
+            }
+            status.levels.push(new);
+            status.remaining = status.remaining.max(duration);
+            return Given::Added;
+        }
         if duration > status.remaining {
             status.remaining = duration;
             status.duration = duration;
@@ -629,6 +659,7 @@ impl Statuses {
                 healing: 0.0,
                 damage_multiplier: 1.0,
                 healing_multiplier: 1.0,
+                left: remaining,
             }],
             shield: 0.0,
             wait: def.every,
@@ -711,7 +742,15 @@ impl Statuses {
                 }
             }
         }
-        self.remove(|status| status.remaining <= ALMOST);
+        for status in &mut self.active {
+            if status.def.stacks_apart {
+                status.levels.retain_mut(|level| {
+                    level.left -= seconds;
+                    level.left > ALMOST
+                });
+            }
+        }
+        self.remove(|status| status.remaining <= ALMOST || status.levels.is_empty());
         ticks
     }
 

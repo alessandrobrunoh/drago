@@ -156,7 +156,9 @@ pub(super) fn ground(
     let Some(step) = def.steps.first() else {
         return;
     };
-    if super::runic::lasting(map, pictures, active, caster, now) {
+    if super::zones::lasting(map, pictures, active, caster, now)
+        || super::runic::lasting(map, pictures, active, caster, now)
+    {
         return;
     }
     let time = active.elapsed;

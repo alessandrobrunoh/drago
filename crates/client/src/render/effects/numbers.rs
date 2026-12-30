@@ -38,6 +38,15 @@ pub(super) fn show_numbers(
     const MAGIC: Color = Color::srgb(0.9, 0.53, 1.0);
     const HEALED: Color = Color::srgb(0.5, 0.95, 0.45);
     const MANA: Color = Color::srgb(0.35, 0.75, 1.0);
+    const IMMUNE: Color = Color::srgb(0.7, 0.9, 1.0);
+    // What is written over someone, a number but for the immune.
+    let written = |color: Color, prefix: &str, amount: f32| {
+        if color == IMMUNE {
+            "Immune".to_owned()
+        } else {
+            format!("{prefix}{amount:.0}")
+        }
+    };
 
     let mut count = visible.iter().len();
     let mut totals = Vec::<(Entity, Color, f32, f32)>::new();
@@ -75,7 +84,9 @@ pub(super) fn show_numbers(
             }
             CombatEvent::Absorbed { amount, .. } => {
                 stage.hit(Look::Frost, place, 0.0);
-                (amount, Color::WHITE)
+                // Nothing to absorb: the blow broke on someone untouchable.
+                let color = if amount > 0.0 { Color::WHITE } else { IMMUNE };
+                (amount, color)
             }
             CombatEvent::Shoved { .. } => {
                 stage.burst(Look::Stone, feet, 5, 45.0);
@@ -157,7 +168,7 @@ pub(super) fn show_numbers(
             text.amount += amount;
             for id in std::iter::once(entity).chain(children.into_iter().copied()) {
                 if let Ok(mut label) = labels.get_mut(id) {
-                    label.0 = format!("{prefix}{:.0}", text.amount);
+                    label.0 = written(color, prefix, text.amount);
                 }
             }
             continue;
@@ -169,18 +180,18 @@ pub(super) fn show_numbers(
         let Ok((drawn, kind, _, is_riding)) = characters.get(target) else {
             continue;
         };
-        let text = format!("{prefix}{amount:.0}");
+        let text = written(color, prefix, amount);
         let size = if amount >= 120.0 { 13.0 } else { 9.0 };
         let x = if color == MAGIC || color == MANA {
             12.0
-        } else if color == Color::WHITE {
+        } else if color == Color::WHITE || color == IMMUNE {
             0.0
         } else {
             -12.0
         };
         let y = if gain {
             18.0
-        } else if color == Color::WHITE {
+        } else if color == Color::WHITE || color == IMMUNE {
             9.0
         } else {
             0.0
