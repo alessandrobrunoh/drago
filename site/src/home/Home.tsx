@@ -4,6 +4,10 @@ import { Arena } from "./Arena";
 import { Armoury } from "./Armoury";
 import { Sprite } from "./Sprite";
 
+// The latest release, not the artifacts of the workflow: those ask for a GitHub
+// account and expire.
+const DOWNLOADS = "https://github.com/alessandrobrunoh/drago/releases/latest/download";
+
 export function Home() {
   useEffect(() => {
     document.title = "Drago di Cenere, gioco d'azione in pixel art";
@@ -141,7 +145,23 @@ export function Home() {
             <div className="window download" id="scarica">
               <h2 id="t-city">Il viaggio comincia in città</h2>
               <p>Parti da qui, dalla città: dentro le mura nessuno può farti del male. Ci sono due mercati, gli artigiani e un Deposito da 48 posti.</p>
-              <p className="soon">In arrivo per Mac con Apple Silicon e Windows</p>
+              <h3>Scarica il gioco</h3>
+              <div className="buttons">
+                <a className="button" href={`${DOWNLOADS}/drago-windows.zip`}>Windows</a>
+                <a className="button" href={`${DOWNLOADS}/drago-mac.zip`}>Mac</a>
+                <a className="button" href={`${DOWNLOADS}/drago-linux.zip`}>Linux</a>
+              </div>
+              <p>Sono circa 40 MB. Il Mac deve avere un chip Apple Silicon, Linux deve essere recente almeno quanto Ubuntu 24.04.</p>
+              <div className="pair">
+                <div>
+                  <h3>La prima volta su Windows</h3>
+                  <p>Se compare un avviso, premi «Ulteriori informazioni» e poi «Esegui comunque».</p>
+                </div>
+                <div>
+                  <h3>La prima volta su Mac</h3>
+                  <p>Prova ad aprirlo, poi vai in Impostazioni di Sistema, «Privacy e sicurezza», e premi «Apri comunque».</p>
+                </div>
+              </div>
               <h3>Per giocare</h3>
               <p>Scegli «Online» e crea il tuo personaggio. Con «Play» invece provi il gioco per conto tuo, senza salvare.</p>
               <dl className="keys">

@@ -20,7 +20,7 @@ export const Arena = memo(function Arena() {
       <div className="arena-title">
         <h1>Drago di Cenere</h1>
         <p>Un gioco d'azione in pixel art, da solo o online. Lui è Vharok: affrontalo subito, qui nella pagina.</p>
-        <a className="button" href="#scarica">Come si gioca</a>
+        <a className="button" href="#scarica">Scarica il gioco</a>
       </div>
 
       <div className="foe" id="foe">
