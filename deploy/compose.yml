@@ -1,6 +1,7 @@
 # Everything a public server needs, behind the Traefik that already answers on
 # ports 80 and 443. How to use it: README.md, "Server pubblico".
-# The image is published on GitHub Packages by Komodo: deploy/Dockerfile.
+# The images are published on GitHub Packages by Komodo: deploy/Dockerfile and
+# deploy/Dockerfile.web.
 name: drago
 
 x-common: &common
@@ -38,11 +39,37 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=proxy
-      - traefik.http.routers.drago.rule=Host(`${DRAGO_DOMAIN}`)
+      # Only the login of the game: the rest of the name is the site.
+      - traefik.http.routers.drago.rule=Host(`${DRAGO_DOMAIN}`) && Method(`POST`) && (Path(`/login`) || Path(`/register`))
       - traefik.http.routers.drago.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
       - traefik.http.routers.drago.tls=true
       - traefik.http.routers.drago.tls.certresolver=${TRAEFIK_RESOLVER:-le}
+      - traefik.http.routers.drago.service=drago
       - traefik.http.services.drago.loadbalancer.server.port=4700
+
+  # The site and its API. The game does not depend on it.
+  web:
+    <<: *common
+    image: ${DRAGO_WEB_IMAGE:-ghcr.io/alessandrobrunoh/drago-web:latest}
+    # Whatever happens to it, the game keeps its memory.
+    mem_limit: 256m
+    environment:
+      DRAGO_WEB: 0.0.0.0:4800
+      DATABASE_URL: postgres://drago:${DATABASE_PASSWORD}@database/drago
+    # No ports: only Traefik reaches it, in HTTPS.
+    networks:
+      default:
+      proxy:
+        aliases: [drago-web]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.drago-web.rule=Host(`${DRAGO_DOMAIN}`)
+      - traefik.http.routers.drago-web.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.drago-web.tls=true
+      - traefik.http.routers.drago-web.tls.certresolver=${TRAEFIK_RESOLVER:-le}
+      - traefik.http.routers.drago-web.service=drago-web
+      - traefik.http.services.drago-web.loadbalancer.server.port=4800
 
   # Without ports: nobody outside can reach it.
   database:
