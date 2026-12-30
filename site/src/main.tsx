@@ -11,6 +11,7 @@ import "./style/market.css";
 import "./style/tables.css";
 import "./style/dropdown.css";
 import "./style/account.css";
+import "./style/docs.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

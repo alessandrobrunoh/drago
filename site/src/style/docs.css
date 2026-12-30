@@ -1,0 +1,47 @@
+/* The documentation of the API. */
+
+.docs p, .docs .points { max-width: 68ch; }
+.docs [role="tabpanel"] > h2 { margin-top: 36px; }
+.docs [role="tabpanel"] > h2:first-child { margin-top: 12px; }
+/* The font of the game has letters of different widths: code must line up. */
+.docs code, .docs pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.docs code { font-size: .78em; color: var(--buff); }
+
+.code { min-width: 0; background: var(--night); }
+.code figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; padding: 4px 14px; color: var(--sand); border-bottom: 1px solid #ffffff26; }
+.code .link { min-height: 44px; }
+.told-copy { color: var(--bone); }
+.code pre { max-height: 460px; overflow: auto; padding: 12px 14px 16px; font-size: 17px; line-height: 1.5; tab-size: 2; overflow-wrap: normal; }
+.code pre:focus-visible { outline-offset: -3px; }
+.code pre code { font-size: 1em; color: var(--bone); }
+
+.address { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; }
+.address code { padding: 6px 12px; color: var(--bone); background: var(--night); }
+.address .verb { color: var(--gold); }
+.address a { display: inline-flex; align-items: center; min-height: 44px; }
+.addresses { display: grid; gap: 16px; }
+.docs .addresses p + p { margin-top: 4px; }
+
+.fields { width: 100%; border-collapse: collapse; }
+.fields th, .fields td { padding: 7px 16px 7px 0; text-align: left; vertical-align: baseline; font-weight: 400; line-height: 1.2; border-bottom: 1px solid #ffffff26; }
+.fields thead th { font-size: 22px; color: var(--sand); }
+.fields tbody th { white-space: nowrap; }
+.fields .kind { width: 11em; color: var(--sand); }
+
+.docs .more { border-bottom: 1px solid #ffffff26; }
+.docs .more[open] { padding-bottom: 16px; }
+.docs .more > * + * { margin-top: 12px; }
+.points { display: grid; gap: 6px; list-style: square; padding-left: 1.2em; }
+
+@media (max-width: 599px) {
+  /* The name and the kind on a line, the meaning under them. */
+  .fields, .fields tbody { display: block; }
+  .fields thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .fields tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 8px 0; border-bottom: 1px solid #ffffff26; }
+  .fields th, .fields td { padding: 0; border: 0; }
+  .fields .kind { width: auto; }
+  .fields td:last-child { flex-basis: 100%; }
+  /* The filters take its arrow away: here it says that there is something to open. */
+  .docs .more > summary { display: list-item; }
+  .code pre { font-size: 14px; }
+}
