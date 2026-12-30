@@ -20,7 +20,7 @@ use drago_client::{
 
 use crate::{
     Clash,
-    army::{Army, Clap},
+    army::{Army, Call, Clap},
     field::Field,
     roster::Role,
     spells::{self, Purpose},
@@ -148,9 +148,31 @@ fn has(ready: &Ready, entity: Entity, purpose: Purpose) -> bool {
     let rune = inventory.weapon_rune(false);
     spells::for_purpose(purpose).any(|entry| {
         inventory.knows(entry.spell, false)
+            // Casting a toggle that is on would switch it off.
+            && !cooldowns.is_on(entry.spell)
             && check(entry.spell, rune, cooldowns, Some(mana), statuses, None).is_ok()
     })
 }
+
+/// Whether a fighter has this very spell ready.
+fn has_spell(ready: &Ready, entity: Entity, spell: SpellId) -> bool {
+    let Ok((cooldowns, mana, statuses, inventory)) = ready.get(entity) else {
+        return false;
+    };
+    let rune = inventory.weapon_rune(false);
+    inventory.knows(spell, false)
+        && !cooldowns.is_on(spell)
+        && check(spell, rune, cooldowns, Some(mana), statuses, None).is_ok()
+}
+
+/// The areas that the tanks who hold lay on one clap: the phalanx counts up to
+/// three times.
+const AREAS: [SpellId; 4] = [
+    SpellId::DauntingAura,
+    SpellId::HallowedGround,
+    SpellId::Phalanx,
+    SpellId::Phalanx,
+];
 
 /// The part of those who do damage that have their area spell ready.
 fn loaded(army: &Army, squad: &Squad, ready: &Ready) -> f32 {
@@ -185,37 +207,92 @@ fn is_its_turn(army: &Army, squads: &[Squad], side: Team, clock: f32) -> bool {
 }
 
 /// The clap lands: a few of those who take it are called to protect the rest,
-/// first those who did it less often, and the others keep their spells.
+/// and the others keep their spells. The areas of the tanks and the sanctuary
+/// are shared out one by one; of the other defences, those who gave them less
+/// often go first.
 fn answer(army: &mut Army, side: Team, point: Vec2, clock: f32, ready: &Ready) {
+    let turn = army.taken[side as usize];
+    army.taken[side as usize] += 1;
     let each = if army.minds.len() > 40 { 3 } else { 2 };
-    let mut answering = Vec::new();
-    for role in [Role::Tank, Role::Healer] {
-        let mut found: Vec<usize> = army
-            .living(side)
+    // Who holds and heals, near enough to matter.
+    let near = |army: &Army, role: Role| -> Vec<usize> {
+        army.living(side)
             .filter(|(it, seen)| {
                 let mind = &army.minds[*it];
                 seen.role == role
                     && !mind.is_played
                     && !mind.build.is_engager
                     && seen.at.distance(point) < 11.0
-                    && has(ready, mind.entity, Purpose::TeamDefence)
             })
             .map(|(it, _)| it)
-            .collect();
+            .collect()
+    };
+    let mut calls = Vec::new();
+
+    let tanks = near(army, Role::Tank);
+    for (number, spell) in AREAS.into_iter().enumerate() {
+        // The next in line that has it ready.
+        let who = (0..tanks.len())
+            .map(|step| tanks[(number + turn + step) % tanks.len()])
+            .find(|&who| {
+                !calls
+                    .iter()
+                    .any(|call: &Call| call.who == who && call.spell == Some(spell))
+                    && has_spell(ready, army.minds[who].entity, spell)
+            });
+        if let Some(who) = who {
+            calls.push(Call {
+                who,
+                spell: Some(spell),
+            });
+        }
+    }
+
+    let least = |army: &Army, found: &mut Vec<usize>| {
         found.sort_by(|&a, &b| {
             let rank = |it: usize| (army.minds[it].answers, army.seen[it].at.distance(point));
             let (a, b) = (rank(a), rank(b));
             a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))
         });
-        answering.extend(found.into_iter().take(each));
+    };
+    let mut healers = near(army, Role::Healer);
+    least(army, &mut healers);
+    let sanctuary = SpellId::RunicSanctuary;
+    let keeper = healers
+        .iter()
+        .copied()
+        .find(|&it| has_spell(ready, army.minds[it].entity, sanctuary));
+    if let Some(who) = keeper {
+        calls.push(Call {
+            who,
+            spell: Some(sanctuary),
+        });
+        healers.retain(|&it| it != who);
     }
-    for &it in &answering {
-        army.minds[it].answers += 1;
+    // Without the areas, tanks answer as the healers do.
+    let mut holding: Vec<usize> = tanks
+        .iter()
+        .copied()
+        .filter(|&it| !calls.iter().any(|call| call.who == it))
+        .collect();
+    least(army, &mut holding);
+    for mut found in [holding, healers] {
+        found.retain(|&it| has(ready, army.minds[it].entity, Purpose::TeamDefence));
+        calls.extend(
+            found
+                .into_iter()
+                .take(each)
+                .map(|who| Call { who, spell: None }),
+        );
+    }
+
+    for call in &calls {
+        army.minds[call.who].answers += 1;
     }
     army.claps[side as usize] = Some(Clap {
         point,
         until: clock + ANSWER,
-        answering,
+        calls,
     });
 }
 
@@ -555,7 +632,8 @@ fn weakest(army: &Army, foes: &[(usize, f32, f32)], point: Vec2, reach: f32) -> 
     };
     foes.iter()
         .map(|(it, ..)| *it)
-        .filter(|&it| army.seen[it].at.distance(point) <= reach)
+        // Who is in the ice is not worth a blow.
+        .filter(|&it| !army.seen[it].is_frozen && army.seen[it].at.distance(point) <= reach)
         .min_by(|&a, &b| worth(a).total_cmp(&worth(b)))
 }
 

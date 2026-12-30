@@ -14,7 +14,7 @@ use crate::{
     army::Army,
     caller,
     marks::color,
-    tally::{Engage, Stat, Tally},
+    tally::{DEFENCES, Engage, Stat, Tally},
     watch::Watching,
 };
 
@@ -31,6 +31,7 @@ enum Words {
     Title,
     Alive(Team),
     Caller(Team),
+    Defences(Team),
     Engages,
     Call,
     Outcome,
@@ -144,6 +145,7 @@ fn build(mut commands: Commands, atlas: Res<Atlas>) {
                                 BackgroundColor(color(side)),
                             ));
                         panel.spawn(line(atlas, Words::Caller(side), 18.0, TEXT));
+                        panel.spawn(line(atlas, Words::Defences(side), 16.0, MUTED));
                     }
                     panel.spawn(line(atlas, Words::Engages, 18.0, MUTED));
                 });
@@ -271,6 +273,28 @@ fn ending(army: &Army, tally: &Tally, alive: [usize; 2]) -> Option<String> {
     Some(text)
 }
 
+/// How often a side used each of the new defences, under their names in the
+/// game.
+fn defences(tally: &Tally, side: Team) -> String {
+    let used: Vec<String> = DEFENCES
+        .iter()
+        .enumerate()
+        .filter_map(|(ability, (spell, _))| {
+            let casts = tally
+                .defences
+                .iter()
+                .filter(|defence| defence.ability == ability && defence.side == side)
+                .count();
+            (casts > 0).then(|| format!("{} {casts}", spell.def().name))
+        })
+        .collect();
+    if used.is_empty() {
+        "Difese: ancora nessuna".to_owned()
+    } else {
+        format!("Difese: {}", used.join(" · "))
+    }
+}
+
 fn clock_words(seconds: f32) -> String {
     let seconds = seconds as u32;
     format!("{}:{:02}", seconds / 60, seconds % 60)
@@ -336,6 +360,11 @@ fn write(
                 alive[side as usize]
             )),
             Words::Caller(side) => Some(format!("Comando: {}", caller::report(&army, side))),
+            Words::Defences(side) => Some(if clash.has_defences {
+                defences(&tally, side)
+            } else {
+                "Senza le nuove difese".to_owned()
+            }),
             Words::Engages => Some(format!("Ingaggi: {}", tally.engages.len())),
             Words::Call => latest.filter(|_| !is_over).map(call),
             Words::Outcome => settled.filter(|_| !is_over).map(outcome),

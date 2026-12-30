@@ -263,6 +263,25 @@ impl Build {
         }
     }
 
+    /// Changes what is worn for the defences of the engages: the tanks who hold
+    /// get the aura, the ground and the phalanx, who heals with the Pastorale
+    /// the sanctuary.
+    fn take_defences(&mut self) {
+        use ItemId as I;
+        use SpellId as S;
+        match self.role {
+            Role::Tank if !self.is_engager => {
+                self.helmet = (I::PlateHelmet3, S::DauntingAura);
+                self.armor = (I::PlateArmor3, S::HallowedGround);
+                self.boots = (I::PlateBoots3, S::Phalanx);
+            }
+            Role::Healer if self.weapon == I::RunicCrook3 => {
+                self.spells[1] = S::RunicSanctuary;
+            }
+            _ => {}
+        }
+    }
+
     fn inventory(&self) -> Inventory {
         let mut inventory = Inventory::empty();
         let mut wear = |mut item: Item, slot: Slot, spells: &[SpellId]| {
@@ -320,6 +339,22 @@ impl Build {
             item: self.food,
         }
     }
+}
+
+/// The party as it goes to battle, with the defences of the engages or with what
+/// was worn before them.
+pub fn armed(kind: usize, has_defences: bool) -> [Build; PARTY] {
+    let mut five = party(kind);
+    if has_defences {
+        for build in &mut five {
+            build.take_defences();
+        }
+        // Two fragile ones who can leave the fight: the third of these two.
+        if matches!(kind % 4, 1 | 2) {
+            five[2].helmet = (ItemId::IceHelmet3, SpellId::IceBlock);
+        }
+    }
+    five
 }
 
 /// Spawns a character of a party, on a side.

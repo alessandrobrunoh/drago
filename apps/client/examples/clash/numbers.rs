@@ -13,7 +13,7 @@ use crate::{
     battle::{BattlePlugin, Clash, set_up},
     field::Field,
     roster::Role,
-    tally::{Cost, LIMIT, Tally},
+    tally::{Cost, DEFENCES, LIMIT, Tally},
 };
 
 #[derive(Default)]
@@ -29,13 +29,22 @@ struct Totals {
     cost: Cost,
     one_shots: [u32; 4],
     deaths: u32,
+    /// Casts of each new defence, and how many each covered in all.
+    defences: [(u32, usize); DEFENCES.len()],
 }
 
-pub fn run(map: Map, field: Field, size: usize, first_seed: u64, battles: u64) {
+pub fn run(map: Map, field: Field, first: Clash, battles: u64) {
     let mut totals = Totals::default();
-    println!("{size} contro {size}, {battles} battaglie");
+    let size = first.size;
+    let kit = if first.has_defences {
+        "con le nuove difese"
+    } else {
+        "senza le nuove difese"
+    };
+    println!("{size} contro {size}, {battles} battaglie, {kit}");
     for battle in 0..battles {
-        fight(&map, field, size, first_seed + battle, &mut totals);
+        let clash = first.again(size, first.seed + battle);
+        fight(&map, field, clash, &mut totals);
     }
     let count = battles as f32;
     println!(
@@ -58,6 +67,15 @@ pub fn run(map: Map, field: Field, size: usize, first_seed: u64, battles: u64) {
         );
     }
     engage_averages(&totals, count);
+    println!("difese nuove, a battaglia, le due squadre insieme:");
+    for ((spell, _), (casts, covered)) in DEFENCES.iter().zip(totals.defences) {
+        println!(
+            "  {:20} {:5.1} usi, {:4.1} persone coperte a uso",
+            spell.def().name,
+            casts as f32 / count,
+            covered as f32 / casts.max(1) as f32
+        );
+    }
     totals.steps.sort_by(f32::total_cmp);
     let steps = &totals.steps;
     println!(
@@ -65,6 +83,46 @@ pub fn run(map: Map, field: Field, size: usize, first_seed: u64, battles: u64) {
         steps.iter().sum::<f32>() / steps.len() as f32,
         steps[steps.len() * 99 / 100]
     );
+    println!("{}", sums(&totals, first, battles));
+}
+
+/// The totals in one line, all of them sums, so that runs on different seeds
+/// can be added up. Lists by role are tank, melee, ranged and healer; those of
+/// the defences follow [`DEFENCES`].
+fn sums(totals: &Totals, first: Clash, battles: u64) -> String {
+    let list = |values: &[String]| values.join(",");
+    let counts = |values: [u32; 4]| list(&values.map(|value| value.to_string()));
+    let work = |of: fn(&(f32, f32)) -> f32| list(&totals.work.map(|it| format!("{:.1}", of(&it))));
+    let cost = &totals.cost;
+    let steps: f32 = totals.steps.iter().sum();
+    format!(
+        "TOTALE difese={} seme={} battaglie={battles} azzurri={} rossi={} pari={} \
+         secondi={:.1} ingaggi={} presi={} morti_ingaggio={} one_shot_ingaggio={} \
+         subiti={:.1} scudi={:.1} difese_armature={:.1} aura={:.1} curati={:.1} \
+         morti={} one_shot={} danni={} cure={} usi={} coperti={} passi={} passi_ms={steps:.1}",
+        u8::from(first.has_defences),
+        first.seed,
+        totals.wins[0],
+        totals.wins[1],
+        totals.draws,
+        totals.seconds,
+        totals.engages,
+        counts(cost.caught),
+        counts(cost.deaths),
+        counts(cost.one_shots),
+        cost.taken,
+        cost.shielded,
+        cost.stopped,
+        cost.cowed,
+        cost.healed,
+        totals.deaths,
+        counts(totals.one_shots),
+        work(|it| it.0),
+        work(|it| it.1),
+        list(&totals.defences.map(|(casts, _)| casts.to_string())),
+        list(&totals.defences.map(|(_, covered)| covered.to_string())),
+        totals.steps.len(),
+    )
 }
 
 /// "tank 1, mischia 2, distanza 0, cure 0".
@@ -111,10 +169,11 @@ fn engage_averages(totals: &Totals, battles: f32) {
         by_role(cost.one_shots, engages)
     );
     println!(
-        "  danni subiti {:.0}, fermati dagli scudi {:.0}, da difese e armature {:.0}, curati {:.0}",
+        "  danni subiti {:.0}, fermati dagli scudi {:.0}, da difese e armature {:.0}, dall'aura {:.0}, curati {:.0}",
         cost.taken / engages,
         cost.shielded / engages,
         cost.stopped / engages,
+        cost.cowed / engages,
         cost.healed / engages
     );
     println!(
@@ -125,7 +184,8 @@ fn engage_averages(totals: &Totals, battles: f32) {
     );
 }
 
-fn fight(map: &Map, field: Field, size: usize, seed: u64, totals: &mut Totals) {
+fn fight(map: &Map, field: Field, clash: Clash, totals: &mut Totals) {
+    let seed = clash.seed;
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,
@@ -146,7 +206,7 @@ fn fight(map: &Map, field: Field, size: usize, seed: u64, totals: &mut Totals) {
         .resource_mut::<NextState<AppState>>()
         .set(AppState::Playing);
     app.update();
-    set_up(app.world_mut(), Clash::new(size, seed));
+    set_up(app.world_mut(), clash);
 
     let most = ((LIMIT + 5.0) * TICKS_PER_SECOND as f32) as u32;
     for _ in 0..most {
@@ -177,7 +237,7 @@ fn fight(map: &Map, field: Field, size: usize, seed: u64, totals: &mut Totals) {
         let cost = &engage.cost;
         totals.cost.add(cost);
         println!(
-            "    {:2}. {:7} {:5.1} s: presi {:2} ({}), morti {} ({}), one-shot {}; subiti {:5.0}, scudi {:4.0}, difese {:5.0}, curati {:5.0}",
+            "    {:2}. {:7} {:5.1} s: presi {:2} ({}), morti {} ({}), one-shot {}; subiti {:5.0}, scudi {:4.0}, difese {:5.0}, aura {:4.0}, curati {:5.0}",
             number + 1,
             engage.side.name(),
             engage.started,
@@ -189,8 +249,14 @@ fn fight(map: &Map, field: Field, size: usize, seed: u64, totals: &mut Totals) {
             cost.taken,
             cost.shielded,
             cost.stopped,
+            cost.cowed,
             cost.healed,
         );
+    }
+    for defence in &tally.defences {
+        let (casts, covered) = &mut totals.defences[defence.ability];
+        *casts += 1;
+        *covered += defence.covered.len();
     }
     for role in 0..4 {
         totals.one_shots[role] += tally.one_shots[role];

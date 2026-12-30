@@ -45,7 +45,7 @@ type Own = (
     &'static Mover,
     &'static Order,
     Has<Casting>,
-    Has<Channeling>,
+    Option<&'static Channeling>,
 );
 
 pub fn think(
@@ -95,17 +95,25 @@ pub fn think(
             order: *order,
             asked: Vec::new(),
             is_busy: false,
+            has_cast: false,
+            is_holding: false,
         };
+        // The phalanx is held while walking, with room for what is instant. Any
+        // other channel takes all the attention.
+        let holds = channeling.is_some_and(|channel| channel.spell == SpellId::Phalanx);
         if tally.over.is_some() {
             if mover.is_moving() || *order != Order::None {
                 head.ask(PlayerCommand::Stop);
             }
         } else if clash.clock < 1.0 {
             head.ask(mind.build.meal());
-        } else if !casting && !channeling {
+        } else if !casting && (channeling.is_none() || holds) {
+            head.is_holding = holds;
             head.act(&mut rng);
         }
-        let (asked, evasion) = (head.asked, head.mind.evasion);
+        let (mut asked, evasion) = (head.asked, head.mind.evasion);
+        // A walk drops the spell waiting to start: the spell is asked last.
+        asked.sort_by_key(|command| matches!(command, PlayerCommand::Cast { .. }));
         army.minds[me].evasion = evasion;
         out.write_batch(asked.into_iter().map(|message| FromClient {
             client_id: mind.client,
@@ -131,6 +139,10 @@ struct Head<'a> {
     asked: Vec<PlayerCommand>,
     /// A spell that takes time is asked: nothing else until the next thought.
     is_busy: bool,
+    /// The game keeps one spell waiting for each character: one a thought.
+    has_cast: bool,
+    /// The phalanx is up: only instant spells.
+    is_holding: bool,
 }
 
 impl<'a> Head<'a> {
@@ -149,6 +161,8 @@ impl<'a> Head<'a> {
     fn can(&self, spell: SpellId) -> bool {
         let rune = self.inventory.weapon_rune(false);
         self.knows(spell)
+            // Casting a toggle that is on would switch it off.
+            && !self.cooldowns.is_on(spell)
             && check(
                 spell,
                 rune,
@@ -160,10 +174,21 @@ impl<'a> Head<'a> {
             .is_ok()
     }
 
+    /// Whether this spell can be the one of this thought.
+    fn may_cast(&self, spell: SpellId) -> bool {
+        let def = spell.runic_def(self.inventory.weapon_rune(false));
+        !self.has_cast && (!self.is_holding || def.is_effortless()) && self.can(spell)
+    }
+
+    fn note_cast(&mut self, spell: SpellId) {
+        let def = spell.runic_def(self.inventory.weapon_rune(false));
+        self.has_cast = true;
+        self.is_busy = !def.is_effortless();
+    }
+
     /// Casts at a point, if it is ready and no other spell was asked for.
     fn cast(&mut self, spell: SpellId, point: Vec2) -> bool {
-        let def = spell.runic_def(self.inventory.weapon_rune(false));
-        if self.is_busy || !self.can(spell) {
+        if !self.may_cast(spell) {
             return false;
         }
         // The cataclysm lies along the line, with its middle on the point.
@@ -173,7 +198,7 @@ impl<'a> Head<'a> {
         } else {
             (point, None)
         };
-        self.is_busy = !def.is_effortless();
+        self.note_cast(spell);
         self.ask(PlayerCommand::Cast {
             spell,
             aim: Aim {
@@ -194,7 +219,7 @@ impl<'a> Head<'a> {
             }
             let is_cast = match entry.at {
                 At::Point => self.cast(entry.spell, point),
-                At::Myself => self.cast(entry.spell, self.at),
+                At::Myself | At::Foes | At::Friends => self.cast(entry.spell, self.at),
                 At::Friend => self.cast_on_friend(entry.spell, point),
             };
             if is_cast {
@@ -213,11 +238,10 @@ impl<'a> Head<'a> {
         let Some((friend, seen)) = friend else {
             return false;
         };
-        let def = spell.runic_def(self.inventory.weapon_rune(false));
-        if self.is_busy || !self.can(spell) {
+        if !self.may_cast(spell) {
             return false;
         }
-        self.is_busy = !def.is_effortless();
+        self.note_cast(spell);
         self.ask(PlayerCommand::Cast {
             spell,
             aim: Aim {
@@ -278,12 +302,15 @@ impl<'a> Head<'a> {
         point + (self.forward() * turn.x + Field::LINE * turn.y) * reach
     }
 
+    /// Who is in the ice is left out: nothing reaches them, friend or foe.
     fn foes(&self) -> impl Iterator<Item = (usize, &'a Seen)> + use<'a> {
-        self.army.living(self.mind.side.other())
+        let living = self.army.living(self.mind.side.other());
+        living.filter(|(_, seen)| !seen.is_frozen)
     }
 
     fn friends(&self) -> impl Iterator<Item = (usize, &'a Seen)> + use<'a> {
-        self.army.living(self.mind.side)
+        let living = self.army.living(self.mind.side);
+        living.filter(|(_, seen)| !seen.is_frozen)
     }
 
     fn nearest_foe(&self, reach: f32) -> Option<usize> {
@@ -305,7 +332,10 @@ impl<'a> Head<'a> {
         let in_reach = |it: usize| self.army.seen[it].at.distance(self.at) <= reach;
         self.squad
             .focus
-            .filter(|&it| self.army.seen[it].is_alive && in_reach(it))
+            .filter(|&it| {
+                let seen = &self.army.seen[it];
+                seen.is_alive && !seen.is_frozen && in_reach(it)
+            })
             .or_else(|| {
                 let worth = |seen: &Seen| seen.health + seen.at.distance(self.at) * 60.0;
                 self.foes()
@@ -319,6 +349,9 @@ impl<'a> Head<'a> {
         use SpellId as S;
         if self.statuses.is_stunned() {
             self.cast(S::Purify, self.at);
+            return;
+        }
+        if self.freeze() {
             return;
         }
         self.drink();
@@ -378,24 +411,109 @@ impl<'a> Head<'a> {
         }
     }
 
-    /// Who was called to answer the clap protects the others with one defence,
-    /// getting close enough first.
+    /// Out of the fight for a moment: about to fall, with somebody after it.
+    fn freeze(&mut self) -> bool {
+        let fraction = self.seen().fraction;
+        if fraction >= 0.35 {
+            return false;
+        }
+        let side = self.mind.side;
+        let is_called = self
+            .army
+            .squads
+            .iter()
+            .any(|squad| squad.side != side && squad.focus == Some(self.me));
+        let is_under = self
+            .army
+            .dangers
+            .iter()
+            .any(|danger| danger.side != side && danger.area.touches(self.at, 0.3));
+        let is_clapped = self.army.claps[side as usize]
+            .as_ref()
+            .is_some_and(|clap| self.at.distance(clap.point) <= 4.5);
+        let is_targeted = is_called || is_under || is_clapped || self.nearest_foe(3.5).is_some();
+        // Nearly gone, it does not wait to be sure.
+        (is_targeted || fraction < 0.2) && self.use_for(Purpose::LastResort, self.at)
+    }
+
+    /// Who was called to answer the clap protects the others, with the area it
+    /// was given or with one defence of the team, getting close enough first.
     fn defend(&mut self) -> bool {
         let Some(clap) = &self.army.claps[self.mind.side as usize] else {
             return false;
         };
-        if !clap.answering.contains(&self.me) {
-            return false;
+        let (point, until) = (clap.point, clap.until);
+        let spent = |head: &Self, spell: SpellId| {
+            head.cooldowns.is_on(spell)
+                || head.cooldowns.remaining(spell) > spell.def().cooldown - ANSWERED
+        };
+        for call in clap.calls.iter().filter(|call| call.who == self.me) {
+            if let Some(spell) = call.spell {
+                if spent(self, spell) || !self.can(spell) {
+                    continue;
+                }
+                return self.lay(spell, point, until);
+            }
+            // One defence for each clap: after it, back to the rest.
+            let has_answered = spells::for_purpose(Purpose::TeamDefence)
+                .any(|entry| self.knows(entry.spell) && spent(self, entry.spell));
+            if has_answered || self.use_for(Purpose::TeamDefence, point) {
+                return false;
+            }
+            self.go(point - self.forward() * 1.5);
+            return true;
         }
-        // One defence for each clap: after it, back to the rest.
-        let has_answered = spells::for_purpose(Purpose::TeamDefence).any(|entry| {
-            self.knows(entry.spell)
-                && self.cooldowns.remaining(entry.spell) > entry.spell.def().cooldown - ANSWERED
-        });
-        if has_answered || self.use_for(Purpose::TeamDefence, clap.point) {
+        false
+    }
+
+    /// Lays a defensive area where it is of use: the aura among the enemies who
+    /// came in, the others among our own who were caught. Says whether it is
+    /// still on the way there.
+    fn lay(&mut self, spell: SpellId, point: Vec2, until: f32) -> bool {
+        let Some(entry) = spells::entry(spell, Purpose::Zone) else {
             return false;
+        };
+        // In the last moments one takes what there is.
+        let is_late = self.clock > until - 2.0;
+        match entry.at {
+            At::Foes => {
+                let near = self.foes_near(self.at, entry.reach - 0.2);
+                if near >= 2 || (is_late && near >= 1) {
+                    self.cast(spell, self.at);
+                    return false;
+                }
+                self.go(point);
+            }
+            At::Friends => {
+                let near = self
+                    .friends()
+                    .filter(|(it, seen)| *it != self.me && seen.at.distance(self.at) <= 3.0)
+                    .count();
+                let is_there = self.at.distance(point) <= 3.0;
+                if (is_there && near >= 3) || (is_late && near >= 2) {
+                    self.cast(spell, self.at);
+                    return false;
+                }
+                self.go(point);
+            }
+            At::Point | At::Myself | At::Friend => {
+                // On the middle of the friends caught.
+                let caught: Vec<Vec2> = self
+                    .friends()
+                    .filter(|(_, seen)| seen.at.distance(point) <= 4.0)
+                    .map(|(_, seen)| seen.at)
+                    .collect();
+                if caught.is_empty() {
+                    return false;
+                }
+                let middle = caught.iter().sum::<Vec2>() / caught.len() as f32;
+                if self.at.distance(middle) <= entry.reach {
+                    self.cast(spell, middle);
+                    return false;
+                }
+                self.go(middle - self.forward() * (entry.reach - 1.5));
+            }
         }
-        self.go(clap.point - self.forward() * 1.5);
         true
     }
 
@@ -524,19 +642,21 @@ impl<'a> Head<'a> {
         self.attack(foe);
     }
 
-    /// Who goes in first: the buffs, then the leap, then the pull or the grip.
+    /// Who goes in first: the pull or the grip as soon as it reaches, with the
+    /// buffs and the leap on the way.
     fn open(&mut self) {
         use SpellId as S;
         let point = self.squad.point;
         let away = self.at.distance(point);
-        for buff in [S::HeavyStep, S::StoneSkin] {
-            self.cast(buff, self.at);
-        }
         let opener = spells::for_purpose(Purpose::Engage).find(|entry| self.can(entry.spell));
         if let Some(opener) = opener {
             if away <= opener.reach {
                 self.cast(opener.spell, point);
-            } else if !self.use_for(Purpose::Mobility, point) {
+                return;
+            }
+            let buffs = [S::HeavyStep, S::StoneSkin];
+            if !self.use_for(Purpose::Mobility, point) {
+                self.any(&buffs, self.at);
                 self.go(point - self.forward() * (opener.reach - 1.8));
             }
             return;

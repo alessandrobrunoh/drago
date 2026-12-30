@@ -143,7 +143,7 @@ fn keys(
         pressed.clear();
         return;
     };
-    let next = |size| Restart(Clash::new(size, clash.seed));
+    let next = |size| Restart(clash.again(size, clash.seed));
     for press in pressed.read() {
         if !press.state.is_pressed() || press.repeat {
             continue;
@@ -169,7 +169,7 @@ fn keys(
             KeyCode::Digit2 => commands.insert_resource(next(50)),
             KeyCode::Digit3 => commands.insert_resource(next(100)),
             KeyCode::KeyR => {
-                commands.insert_resource(Restart(Clash::new(clash.size, clash.seed + 1)));
+                commands.insert_resource(Restart(clash.again(clash.size, clash.seed + 1)));
             }
             KeyCode::Space => watching.is_paused = !watching.is_paused,
             KeyCode::KeyC => {

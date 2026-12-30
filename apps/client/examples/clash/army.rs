@@ -61,6 +61,8 @@ pub struct Seen {
     pub mana: f32,
     pub is_alive: bool,
     pub is_held: bool,
+    /// In a block of ice: nothing reaches it.
+    pub is_frozen: bool,
     pub casting: Option<SpellId>,
 }
 
@@ -68,7 +70,14 @@ pub struct Seen {
 pub struct Clap {
     pub point: Vec2,
     pub until: f32,
-    pub answering: Vec<usize>,
+    pub calls: Vec<Call>,
+}
+
+/// One who was called, and with which area: none for any defence of the team.
+#[derive(Clone, Copy)]
+pub struct Call {
+    pub who: usize,
+    pub spell: Option<SpellId>,
 }
 
 /// An area of one side that is about to hit.
@@ -91,6 +100,8 @@ pub struct Army {
     pub engaged_at: f32,
     /// What each side is taking now.
     pub claps: [Option<Clap>; 2],
+    /// Claps each side has taken, to share the areas in turns.
+    pub taken: [usize; 2],
 }
 
 impl Army {
@@ -137,6 +148,7 @@ pub fn observe(
                 mana: 0.0,
                 is_alive: false,
                 is_held: false,
+                is_frozen: false,
                 casting: None,
             },
             |(position, health, mana, statuses, casting, dead)| Seen {
@@ -148,6 +160,7 @@ pub fn observe(
                 mana: mana.fraction(),
                 is_alive: !dead,
                 is_held: statuses.is_stunned() || statuses.is_rooted() || statuses.is_silenced(),
+                is_frozen: statuses.is_untouchable(),
                 casting: casting.map(|casting| casting.spell),
             },
         );

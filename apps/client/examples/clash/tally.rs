@@ -10,6 +10,7 @@ use drago_client::{
         definition::{School, Side},
         effects::Cause,
         fight::Blow,
+        spells::{SpellId, StatusId},
         stats::{Sheet, defence_multiplier},
         status::Statuses,
     },
@@ -30,6 +31,25 @@ const AROUND: f32 = 10.0;
 const WHOLE: f32 = 0.8;
 const SUDDEN: f32 = 1.5;
 
+/// The new defences, each with the status that who is covered carries.
+pub const DEFENCES: [(SpellId, StatusId); 5] = [
+    (SpellId::DauntingAura, StatusId::Cowed),
+    (SpellId::HallowedGround, StatusId::Consecrated),
+    (SpellId::Phalanx, StatusId::PhalanxGuard),
+    (SpellId::RunicSanctuary, StatusId::Steadfast),
+    (SpellId::IceBlock, StatusId::IceBound),
+];
+
+/// One cast of a new defence, and who it covered: enemies for the aura, friends
+/// for the others.
+pub struct Defence {
+    /// Its place in [`DEFENCES`].
+    pub ability: usize,
+    pub side: Team,
+    caster: Entity,
+    pub covered: HashSet<usize>,
+}
+
 /// What the side that takes an engage lost to it, by role in the order of
 /// [`Role::ALL`].
 #[derive(Clone, Copy, Default)]
@@ -41,6 +61,8 @@ pub struct Cost {
     /// Stopped by the shields, and by defences and armor.
     pub shielded: f32,
     pub stopped: f32,
+    /// Stopped by the daunting aura on who struck.
+    pub cowed: f32,
     pub healed: f32,
 }
 
@@ -54,6 +76,7 @@ impl Cost {
         self.taken += other.taken;
         self.shielded += other.shielded;
         self.stopped += other.stopped;
+        self.cowed += other.cowed;
         self.healed += other.healed;
     }
 }
@@ -117,6 +140,8 @@ pub struct Tally {
     pub deaths: [u32; 2],
     /// Deaths from almost whole in a moment, by role, in engages or not.
     pub one_shots: [u32; 4],
+    /// Every cast of the new defences.
+    pub defences: Vec<Defence>,
     pub first_contact: Option<f32>,
     /// The winner, if any, and when.
     pub over: Option<(Option<Team>, f32)>,
@@ -168,6 +193,50 @@ pub fn record(
                 amount,
             } => (target, Some((source, cause, school, amount))),
             CombatEvent::Absorbed { target, .. } => (target, None),
+            CombatEvent::Released { caster, spell, .. } => {
+                let ability = DEFENCES.iter().position(|(it, _)| *it == spell);
+                if let (Some(ability), Some(index)) = (ability, army.index_of(caster)) {
+                    // The ice covers its caster only, the others whom they reach.
+                    let mut covered = HashSet::new();
+                    if spell == SpellId::IceBlock {
+                        covered.insert(index);
+                    }
+                    tally.defences.push(Defence {
+                        ability,
+                        side: army.minds[index].side,
+                        caster,
+                        covered,
+                    });
+                }
+                continue;
+            }
+            // Each pulse of an area covers who stands in it.
+            CombatEvent::Step {
+                caster,
+                spell,
+                area,
+                ..
+            } => {
+                let cast = tally.defences.iter_mut().rev().find(|defence| {
+                    defence.caster == caster && DEFENCES[defence.ability].0 == spell
+                });
+                if let Some(defence) = cast {
+                    let status = DEFENCES[defence.ability].1.def();
+                    let on_enemies = spell == SpellId::DauntingAura;
+                    for (it, mind) in army.minds.iter().enumerate() {
+                        if (mind.side != defence.side) == on_enemies
+                            && army.seen[it].is_alive
+                            && area.touches(army.seen[it].at, 0.3)
+                            && bodies.get(mind.entity).is_ok_and(|(.., statuses)| {
+                                statuses.iter().any(|active| active.def == status)
+                            })
+                        {
+                            defence.covered.insert(it);
+                        }
+                    }
+                }
+                continue;
+            }
             _ => continue,
         };
         let Some(victim) = army.index_of(target) else {
@@ -191,6 +260,17 @@ pub fn record(
             continue;
         };
         engage.cost.taken += amount;
+        // The aura takes half from who strikes: as much as got through.
+        let is_cowed = source
+            .and_then(|source| bodies.get(source).ok())
+            .is_some_and(|(.., statuses)| {
+                statuses
+                    .iter()
+                    .any(|active| active.def == StatusId::Cowed.def())
+            });
+        if is_cowed {
+            engage.cost.cowed += amount;
+        }
         // What the body took away, told by what is left.
         if let Ok((_, sheet, statuses)) = bodies.get(target) {
             let armor = match school {

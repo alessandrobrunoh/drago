@@ -5,6 +5,10 @@
 //!
 //! Without a window: `--pictures <folder>` saves the interesting moments, and
 //! `--numbers [battles]` runs the rules alone and prints how they ended.
+//! `--without-defences` takes the defences of the engages off the fighters, to
+//! compare the same seeds with and without them. `--from N` (the same as
+//! `--seed`) sets the first seed of `--numbers`, whose last line holds the
+//! totals, to add up runs made side by side.
 
 #[path = "clash/army.rs"]
 mod army;
@@ -61,6 +65,17 @@ struct Options {
     plays: bool,
     pictures: Option<PathBuf>,
     numbers: Option<u64>,
+    has_defences: bool,
+}
+
+impl Options {
+    /// The first battle asked for.
+    fn clash(&self) -> Clash {
+        Clash {
+            has_defences: self.has_defences,
+            ..Clash::new(self.size, self.seed)
+        }
+    }
 }
 
 fn options() -> Result<Options, String> {
@@ -70,6 +85,7 @@ fn options() -> Result<Options, String> {
         plays: false,
         pictures: None,
         numbers: None,
+        has_defences: true,
     };
     let mut arguments = std::env::args().skip(1).peekable();
     while let Some(argument) = arguments.next() {
@@ -77,11 +93,12 @@ fn options() -> Result<Options, String> {
             "20" => options.size = 20,
             "50" => options.size = 50,
             "100" => options.size = 100,
-            "--seed" => {
+            "--seed" | "--from" => {
                 let seed = arguments.next().and_then(|seed| seed.parse().ok());
                 options.seed = seed.ok_or("--seed vuole un numero")?;
             }
             "--play" => options.plays = true,
+            "--without-defences" => options.has_defences = false,
             "--pictures" => {
                 let folder = arguments.next().ok_or("--pictures vuole una cartella")?;
                 options.pictures = Some(folder.into());
@@ -113,14 +130,14 @@ fn main() -> AppExit {
         Ok(options) => options,
         Err(problem) => {
             eprintln!(
-                "{problem}\nuso: clash [20|50|100] [--seed N] [--play] [--pictures cartella] [--numbers [battaglie]]"
+                "{problem}\nuso: clash [20|50|100] [--seed|--from N] [--play] [--without-defences] [--pictures cartella] [--numbers [battaglie]]"
             );
             return AppExit::error();
         }
     };
     let (map, field) = battlefield();
     if let Some(battles) = options.numbers {
-        numbers::run(map, field, options.size, options.seed, battles);
+        numbers::run(map, field, options.clash(), battles);
         return AppExit::Success;
     }
     show(map, field, options)
@@ -150,7 +167,7 @@ fn show(map: Map, field: Field, options: Options) -> AppExit {
     app.insert_resource(settings)
         .insert_resource(field)
         .insert_resource(watch::Watching::new(options.plays, !is_headless))
-        .insert_resource(watch::Restart(Clash::new(options.size, options.seed)));
+        .insert_resource(watch::Restart(options.clash()));
     let plugins = DefaultPlugins
         .set(WindowPlugin {
             primary_window: Some(window),

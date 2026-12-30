@@ -33,6 +33,9 @@ pub struct Clash {
     pub clock: f32,
     pub step: u64,
     pub lineup: f32,
+    /// Whether the fighters carry the defences of the engages. Without them the
+    /// same seeds give the battles to compare with.
+    pub has_defences: bool,
 }
 
 impl Clash {
@@ -43,6 +46,15 @@ impl Clash {
             clock: 0.0,
             step: 0,
             lineup: LINEUP,
+            has_defences: true,
+        }
+    }
+
+    /// Another battle with the same choices.
+    pub fn again(&self, size: usize, seed: u64) -> Self {
+        Self {
+            has_defences: self.has_defences,
+            ..Self::new(size, seed)
         }
     }
 }
@@ -148,7 +160,7 @@ pub fn set_up(world: &mut World, clash: Clash) {
         })
         .collect();
     for (at, &(squad, party, member)) in places.iter().enumerate() {
-        let build = roster::party(party)[member];
+        let build = roster::armed(party, clash.has_defences)[member];
         let (depth, across) = spots[at];
         // Nobody stands exactly in line.
         let mut rng = world.resource_mut::<Rng>();

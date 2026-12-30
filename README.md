@@ -409,17 +409,30 @@ Il video richiede `ffmpeg`. Per rifarne solo una parte:
 
 ## Grandi scontri da guardare
 
-Venti, cinquanta o cento contro cento, in gruppi da cinque (un tank, due da
-mischia, uno a distanza e uno che cura), gli stessi dalle due parti. Ogni
-esercito ha un comando che studia il nemico, sceglie dove ingaggiare e ripiega.
+Venti contro venti, con le sole armi runiche e le stesse squadre dalle due
+parti: in ciascuna 5 tank (2 che ingaggiano e 3 che difendono), 5 che curano e
+10 che fanno danni. Gli ingaggi si alternano, circa uno ogni 30 secondi: una
+parte entra, l'altra risponde con le difese. Si può scegliere anche 50 o 100 per
+parte, ma sono tarati solo i 20.
 
 ```sh
-cargo run --features dev --example clash -- 50              # 20, 50 o 100
-cargo run --features dev --example clash -- 100 --seed 7    # un'altra battaglia
-cargo run --features dev --example clash -- 20 --play       # ci giochi anche tu
-cargo run --features dev --example clash -- 50 --pictures target/clash   # solo foto
-cargo run --features dev --example clash -- 20 --numbers 20              # solo conti
+cargo run --features dev --example clash -- 20                  # guarda
+cargo run --features dev --example clash -- 20 --seed 7         # un'altra battaglia
+cargo run --features dev --example clash -- 20 --play           # ci giochi anche tu
+cargo run --features dev --example clash -- 20 --pictures target/clash    # solo foto
+cargo run --features dev --example clash -- 20 --numbers 20               # solo conti
+cargo run --features dev --example clash -- 20 --numbers 20 --without-defences
 ```
+
+Le difese degli ingaggi sono queste: i tank che difendono hanno l'Aura
+opprimente (elmo), il Terreno consacrato (corazza) e la Falange (stivali), chi
+cura con la Pastorale ha il Santuario e due che fanno danni hanno l'Elmo di
+ghiaccio con il Blocco di ghiaccio. `--without-defences` toglie tutto questo, per
+confrontare le stesse battaglie con e senza. `--numbers` scrive, ingaggio per
+ingaggio e in media, chi è stato preso, chi è caduto e chi è stato abbattuto in
+un colpo solo (per ruolo), e quanto è stata usata ogni difesa. Con `--from N` si
+parte dal seme N e l'ultima riga (`TOTALE`) porta solo somme, da aggiungere tra
+più conti lanciati insieme su semi diversi.
 
 Mentre si guarda:
 

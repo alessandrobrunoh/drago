@@ -15,14 +15,19 @@ pub enum Purpose {
     Poke,
     /// Protects the friends around.
     TeamDefence,
+    /// An area that defends who stands in it: the caller of the defence says
+    /// who lays it.
+    Zone,
     /// Protects who casts it.
     SelfDefence,
+    /// Leaves the fight for a moment, only when about to fall.
+    LastResort,
     Heal,
     /// Gets there, or away.
     Mobility,
 }
 
-/// Where the spell is aimed.
+/// Where the spell is aimed, and what has to be there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum At {
     /// The point that matters: the clap, the enemy, the hurt.
@@ -31,6 +36,10 @@ pub enum At {
     Myself,
     /// The most hurt friend near the point.
     Friend,
+    /// Who casts it, once the enemies are around.
+    Foes,
+    /// Who casts it, once the friends to protect are around.
+    Friends,
 }
 
 pub struct Entry {
@@ -52,7 +61,7 @@ const fn row(spell: SpellId, purpose: Purpose, at: At, reach: f32) -> Entry {
 
 /// Within a purpose, the first that can be cast is chosen.
 pub const TABLE: &[Entry] = {
-    use At::{Friend, Myself, Point};
+    use At::{Foes, Friend, Friends, Myself, Point};
     use Purpose as P;
     use SpellId as S;
     &[
@@ -77,10 +86,15 @@ pub const TABLE: &[Entry] = {
         row(S::RunicBarrier, P::TeamDefence, Point, 5.0),
         row(S::Bulwark, P::TeamDefence, Friend, 7.0),
         row(S::Purity, P::TeamDefence, Myself, 5.5),
+        row(S::DauntingAura, P::Zone, Foes, 3.5),
+        row(S::HallowedGround, P::Zone, Friends, 3.5),
+        row(S::Phalanx, P::Zone, Friends, 3.5),
+        row(S::RunicSanctuary, P::Zone, Point, 7.0),
         row(S::StoneSkin, P::SelfDefence, Myself, 99.0),
         row(S::ShieldWall, P::SelfDefence, Myself, 99.0),
         row(S::HeavyStep, P::SelfDefence, Myself, 99.0),
         row(S::PatchUp, P::SelfDefence, Myself, 99.0),
+        row(S::IceBlock, P::LastResort, Myself, 99.0),
         row(S::LifeThread, P::Heal, Myself, 6.0),
         row(S::RunicCircle, P::Heal, Point, 7.0),
         row(S::RunicCataclysm, P::Heal, Point, 6.0),
@@ -94,4 +108,9 @@ pub const TABLE: &[Entry] = {
 
 pub fn for_purpose(purpose: Purpose) -> impl Iterator<Item = &'static Entry> {
     TABLE.iter().filter(move |entry| entry.purpose == purpose)
+}
+
+/// The row of a spell with this purpose.
+pub fn entry(spell: SpellId, purpose: Purpose) -> Option<&'static Entry> {
+    for_purpose(purpose).find(|entry| entry.spell == spell)
 }
