@@ -19,6 +19,9 @@ pub(crate) use execute::execute;
 pub use executing::Executing;
 pub(crate) use get_up::get_up;
 pub(crate) use orders::follow_orders;
+// The client predicts the walk of its own character with the same limits.
+pub use orders::HERE;
+pub use queue::COMMITTED;
 pub(crate) use queue::run_queues;
 pub(crate) use respawn::respawn;
 pub use revived_grace::RevivedGrace;

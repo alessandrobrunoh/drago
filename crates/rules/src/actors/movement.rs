@@ -80,6 +80,71 @@ impl Mover {
     pub fn destination(&self) -> Option<Vec2> {
         self.path.first().copied()
     }
+
+    /// The point the character is walking to now.
+    pub fn next_point(&self) -> Option<Vec2> {
+        self.path.last().copied()
+    }
+
+    /// Who cannot walk for a moment starts again from still.
+    pub fn halt(&mut self) {
+        self.pace = 0.0;
+    }
+
+    /// Walks along the path for a step, at a speed in tiles per second, until
+    /// something denies the way. Returns where it looked while walking.
+    ///
+    /// The rules walk everybody with it, and the client its own character before
+    /// the server answers.
+    pub fn advance(
+        &mut self,
+        at: &mut Vec2,
+        speed: f32,
+        seconds: f32,
+        is_denied: impl Fn(Vec2, Vec2) -> bool,
+    ) -> Option<Vec2> {
+        self.pace = (self.pace + seconds / START_TIME).min(1.0);
+        let mut left = speed * self.pace * seconds;
+        let mut looks = None;
+        while let Some(&target) = self.path.last() {
+            let offset = target - *at;
+            let distance = offset.length();
+            let direction = offset.normalize_or_zero();
+            if direction != Vec2::ZERO {
+                looks = Some(direction);
+            }
+            let haste = haste(direction);
+            let next = *at + direction * distance.min(left * haste);
+            if is_denied(*at, next) {
+                break;
+            }
+            if distance > left * haste {
+                *at = next;
+                break;
+            }
+            *at = target;
+            left -= distance / haste;
+            self.path.pop();
+        }
+        looks
+    }
+}
+
+/// Tiles per second of a character that walks freely, with effects and load.
+pub fn walking_speed(
+    sheet: &Sheet,
+    statuses: &Statuses,
+    inventory: Option<&Inventory>,
+    riding: Option<&Riding>,
+    is_in_arena: bool,
+) -> f32 {
+    // After every effect: a spell of speed helps, and does not undo it. In the
+    // Arena nobody carries anything away.
+    let load = inventory.filter(|_| !is_in_arena).map_or(1.0, |inventory| {
+        let limit = carry_limit(riding.map(|riding| riding.animal));
+        burden(inventory.carried_weight(), limit)
+    });
+    Stat::Speed.now(sheet, statuses) * load
 }
 
 type Walkers<'w, 's> = Query<
@@ -132,37 +197,21 @@ pub(super) fn walk(
         let pace = cast::pace(casting, channel, stand);
         if !mover.is_moving() || !Freedom::of(statuses, shove).walk || pace <= 0.0 {
             if mover.pace > 0.0 {
-                mover.pace = 0.0;
+                mover.halt();
             }
             continue;
         }
-        mover.pace = (mover.pace + seconds / START_TIME).min(1.0);
-        // After every effect: a spell of speed helps, and does not undo it. In
-        // the Arena nobody carries anything away.
-        let load = inventory.filter(|_| !is_in_arena).map_or(1.0, |inventory| {
-            let limit = carry_limit(riding.map(|riding| riding.animal));
-            burden(inventory.carried_weight(), limit)
+        let speed = walking_speed(sheet, statuses, inventory, riding, is_in_arena) * pace;
+        let mut at = position.0;
+        let looks = mover.advance(&mut at, speed, seconds, |from, to| {
+            is_denied(&walls, &stances, entity, from, to, body.0)
         });
-        let mut left = Stat::Speed.now(sheet, statuses) * pace * mover.pace * load * seconds;
-        while let Some(&target) = mover.path.last() {
-            let offset = target - position.0;
-            let distance = offset.length();
-            let direction = offset.normalize_or_zero();
-            if casting.is_none() && channel.is_none() && direction != Vec2::ZERO {
-                facing.0 = direction;
-            }
-            let haste = haste(direction);
-            let next = position.0 + direction * distance.min(left * haste);
-            if is_denied(&walls, &stances, entity, position.0, next, body.0) {
-                break;
-            }
-            if distance > left * haste {
-                position.0 = next;
-                break;
-            }
-            position.0 = target;
-            left -= distance / haste;
-            mover.path.pop();
+        // Only what changed is marked, or it would be sent again.
+        if at != position.0 {
+            position.0 = at;
+        }
+        if let Some(direction) = looks.filter(|_| casting.is_none() && channel.is_none()) {
+            facing.0 = direction;
         }
     }
 }

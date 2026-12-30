@@ -33,7 +33,7 @@ use crate::{
 };
 
 /// Orders to walk closer than this are ignored, or the character would tremble.
-pub(super) const HERE: f32 = 0.3;
+pub const HERE: f32 = 0.3;
 
 type Ordered<'w, 's> = Query<
     'w,

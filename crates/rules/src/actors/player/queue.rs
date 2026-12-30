@@ -21,7 +21,7 @@ use crate::{
 };
 
 /// A click does not cancel a cast with less than this left: it waits for it.
-pub(super) const COMMITTED: f32 = 0.25;
+pub const COMMITTED: f32 = 0.25;
 
 type Waiting<'w, 's> = Query<
     'w,
