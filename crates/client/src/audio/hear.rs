@@ -213,6 +213,7 @@ fn attack_sound(look: Look) -> (Sound, f32, f32) {
         Look::Stone => (Sound::HeavyHit, 0.55, 1.15),
         Look::Rage => (Sound::Claw, 0.55, 1.1),
         Look::Leaf => (Sound::LightCast, 0.45, 0.9),
+        Look::Arcane => (Sound::ArcaneCast, 0.5, 1.15),
     }
 }
 
@@ -223,6 +224,7 @@ fn hit_sound(look: Look) -> (Sound, f32, f32) {
         Look::Light => (Sound::LightHit, 0.6, 1.0),
         Look::Dark => (Sound::DarkHit, 0.7, 1.0),
         Look::Fire => (Sound::Burn, 0.45, 1.2),
+        Look::Arcane => (Sound::ArcaneHit, 0.55, 1.0),
         Look::Frost | Look::Stone | Look::Rage | Look::Leaf => (Sound::Hit, 0.4, 0.85),
     }
 }

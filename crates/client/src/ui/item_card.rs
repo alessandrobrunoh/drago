@@ -232,7 +232,7 @@ fn draw_card(
             if let Some(choice) = choice {
                 card.commands().entity(choice).with_children(|row| {
                     row.spawn(paper_text(atlas, "Con una runa:", 18.0));
-                    for rune in [Rune::Fire, Rune::Stone, Rune::Holy] {
+                    for rune in Rune::ALL {
                         rune_button(row, atlas, rune, preview);
                     }
                 });

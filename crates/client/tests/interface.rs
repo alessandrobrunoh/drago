@@ -50,7 +50,7 @@ use drago_client::{
     gold::{Gold, Ledger},
     input::Aiming,
     items::{
-        catalog::{ItemId, MarketId, NpcId, Slot},
+        catalog::{ItemId, MarketId, NpcId, Rune, Slot},
         chest::{AtChest, Chest},
         crafting::AtCrafter,
         inventory::{Inventory, Item, Place, SpellKey},
@@ -64,7 +64,11 @@ use drago_client::{
     mounts::{Calling, Near, Riding},
     net::Online,
     online::ServerAddress,
-    render::{Zoom, frames::MOUNT_SIGN},
+    render::{
+        Zoom,
+        atlas::{Atlas, Sheet, broken_rune_icon, rune_icon, rune_seal},
+        frames::{MOUNT_SIGN, SHEET_SIZES},
+    },
     selection::Selection,
     settings::{CastMode, Settings},
     social::{Channel, Companion, Companions, Party, Roster, SocialCommand},
@@ -2498,8 +2502,6 @@ fn every_item_has_a_card_and_a_tier_mark() {
 /// The hotbar tooltip, not the card, holds the hovered spell's description.
 #[test]
 fn every_spell_with_every_rune_fits_on_the_card() {
-    use drago_client::items::catalog::Rune;
-
     let mut game = start_playing();
     let player = game.player();
     game.press(KeyCode::KeyI);
@@ -2537,6 +2539,70 @@ fn every_spell_with_every_rune_fits_on_the_card() {
                 }
             }
         }
+    }
+}
+
+/// Every rune has its pictures, and they all lie inside `runes.png`: the tool
+/// that draws them must have run after the last one was added.
+#[test]
+fn every_rune_has_its_pictures_inside_the_sheet() {
+    let (width, height) = SHEET_SIZES[Sheet::Runes as usize];
+    let mut whole = Vec::new();
+    for rune in Rune::ALL {
+        let frames = [
+            rune_icon(rune),
+            broken_rune_icon(rune),
+            rune_seal(Some(rune), false),
+            rune_seal(Some(rune), true),
+        ];
+        for frame in frames {
+            assert!(
+                frame.x + frame.w <= width && frame.y + frame.h <= height,
+                "{rune:?}: {frame:?} is outside {width}x{height}"
+            );
+        }
+        whole.push(rune_seal(Some(rune), false).x);
+    }
+    // One place for each: nobody shown with the seal of another.
+    whole.sort_unstable();
+    whole.dedup();
+    assert_eq!(whole.len(), Rune::ALL.len());
+}
+
+/// The card of a runic weapon without a rune offers a picture for each rune,
+/// one beside the other, all inside its window.
+#[test]
+fn the_card_offers_a_picture_for_every_rune() {
+    let mut game = start_playing();
+    let player = game.player();
+    game.press(KeyCode::KeyI);
+    let place = Place::Bag(2);
+    game.resource_mut::<InventoryWindow>().selected = Some(place);
+    let mut inventory = Inventory::default();
+    assert!(inventory.put(place, Item::new(ItemId::RunicSabre)));
+    game.set(player, inventory);
+    game.steps(3);
+
+    let line = text_entity(&mut game, "Con una runa:");
+    let window = comfort::window_around(&game, line);
+    let runes = game.resource::<Atlas>().image(Sheet::Runes);
+    let world = game.app.world_mut();
+    let pictures: Vec<Entity> = world
+        .query::<(Entity, &ImageNode)>()
+        .iter(world)
+        // The small runes of the sheet, not the seal behind the weapon.
+        .filter(|(_, node)| {
+            node.image == runes && node.rect.is_some_and(|rect| rect.height() == 18.0)
+        })
+        .map(|(entity, _)| entity)
+        .collect();
+    assert_eq!(pictures.len(), Rune::ALL.len(), "{pictures:?}");
+    for picture in pictures {
+        let at = area(&game, picture);
+        assert!(
+            window.contains(at.min) && window.contains(at.max),
+            "{at:?} outside {window:?}"
+        );
     }
 }
 

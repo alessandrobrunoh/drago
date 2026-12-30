@@ -26,6 +26,7 @@ pub(super) fn rune_name(rune: Rune) -> &'static str {
         Rune::Fire => "Fire",
         Rune::Stone => "Pietra",
         Rune::Holy => "Holy",
+        Rune::Arcane => "Arcana",
     }
 }
 
@@ -34,6 +35,7 @@ pub(super) fn rune_role(rune: Rune) -> &'static str {
         Rune::Fire => "Danno",
         Rune::Stone => "Tank e controllo",
         Rune::Holy => "Cura",
+        Rune::Arcane => "Support",
     }
 }
 

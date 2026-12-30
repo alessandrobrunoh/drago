@@ -215,18 +215,17 @@ pub(super) fn rebuild_dialog(
                 ));
                 let consequence = match plan.mode {
                     SocketMode::FirstSocket => {
-                        "La runa resterà legata all'arma. Non potrai rimuoverla."
+                        "La runa resterà legata all'arma. Non potrai rimuoverla.".to_owned()
                     }
                     SocketMode::Replace => match weapon.rune {
                         Some(old) if old == rune => {
-                            "La runa attuale verrà distrutta e sostituita con una nuova."
+                            "La runa attuale verrà distrutta e sostituita con una nuova.".to_owned()
                         }
-                        Some(old) => match old {
-                            Rune::Fire => "Fire verrà distrutta irreversibilmente e sostituita.",
-                            Rune::Stone => "Pietra verrà distrutta irreversibilmente e sostituita.",
-                            Rune::Holy => "Holy verrà distrutta irreversibilmente e sostituita.",
-                        },
-                        None => "Nessuna runa da sostituire.",
+                        Some(old) => format!(
+                            "{} verrà distrutta irreversibilmente e sostituita.",
+                            rune_name(old)
+                        ),
+                        None => "Nessuna runa da sostituire.".to_owned(),
                     },
                 };
                 card.spawn(label(atlas.as_ref(), consequence, 19.0, MUTED));

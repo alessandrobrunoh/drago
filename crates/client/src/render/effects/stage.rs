@@ -258,6 +258,7 @@ pub(super) fn orb(look: Look) -> &'static [Frame] {
     &frames::ORBS[match look {
         Look::Dark => 1,
         Look::Fire => 2,
+        Look::Arcane => 3,
         Look::Leaf | Look::Light => 0,
         _ => 0,
     }]
