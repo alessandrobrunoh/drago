@@ -1,6 +1,7 @@
 //! Several people on the same server, through real network packets.
 
 mod crowd;
+mod latency;
 mod market;
 mod network;
 #[path = "../../../server/tests/common/mod.rs"]

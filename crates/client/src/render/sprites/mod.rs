@@ -9,7 +9,7 @@ mod mounts;
 #[cfg(test)]
 mod tests;
 
-pub use animate::Visual;
+pub use animate::{OWN_TURN, TURN, Visual, turn_towards};
 pub use mounts::OwnAnimal;
 
 use std::f32::consts::FRAC_PI_4;

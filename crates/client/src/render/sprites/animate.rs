@@ -33,6 +33,7 @@ use crate::{
         atlas::{Atlas, Sheet, set_color, set_frame, set_sheet},
         dungeons::Unseen,
         frames,
+        predict::Prediction,
     },
     siege::Striking,
     world::{
@@ -51,7 +52,10 @@ const HURT: f32 = 0.18;
 const HIT_STOP: f32 = 0.05;
 
 /// Turning speed, in radians per second.
-const TURN: f32 = 18.0;
+pub const TURN: f32 = 18.0;
+/// The own character looks where it is told almost at once: half a turn in
+/// 60 ms.
+pub const OWN_TURN: f32 = 52.0;
 
 /// What the drawing remembers about a character.
 #[derive(Component, Debug)]
@@ -203,7 +207,7 @@ type Animated<'w, 's> = Query<
 pub(super) fn animate(
     time: Res<Time>,
     (atlas, map): (Res<Atlas>, Res<Map>),
-    (zoom, focus): (Res<Zoom>, Res<Focus>),
+    (zoom, focus, prediction): (Res<Zoom>, Res<Focus>, Res<Prediction>),
     pointer: Res<Pointer>,
     mut characters: Animated,
     mut footsteps: MessageWriter<Footstep>,
@@ -240,6 +244,11 @@ pub(super) fn animate(
             visual.strike = None;
             visual.hurt = HURT;
         }
+        let (casting, channel) = if is_me {
+            (prediction.casting(casting), prediction.channeling(channel))
+        } else {
+            (casting, channel)
+        };
         if let Some(channel) = channel {
             visual.strike = Some((channel.spell, channel.elapsed));
         } else if visual
@@ -261,7 +270,10 @@ pub(super) fn animate(
             .map(|(frame, _)| frame)
             .or_else(|| striking.map(strike_structure));
         visual.frame = visual.advance(body, drawn.0, casting, work, dead, seconds);
-        visual.turn(facing.0, seconds);
+        // The own character looks where it was told before the server says it.
+        let predicted = prediction.facing().filter(|_| is_me);
+        let rate = if is_me { OWN_TURN } else { TURN };
+        visual.turn_at(rate, predicted.unwrap_or(facing.0), seconds);
         // The steps of who is hidden in the dark would tell where it is.
         let is_heard = !dead && !displaced && !is_unseen;
         if (visual.walked * 2.0) as usize != old_step && is_heard {
@@ -355,19 +367,20 @@ impl Visual {
         Vec2::new(if flip_x { -x } else { x }, y.into())
     }
 
-    /// Turns through the eight views instead of jumping to the new one.
+    #[cfg(test)]
     pub(super) fn turn(&mut self, facing: Vec2, seconds: f32) {
+        self.turn_at(TURN, facing, seconds);
+    }
+
+    /// Turns through the eight views instead of jumping to the new one.
+    fn turn_at(&mut self, rate: f32, facing: Vec2, seconds: f32) {
         if let Some((SpellId::Whirlwind, _)) = self.strike {
             let spin = 3.0 / SpellId::Whirlwind.def().channel;
             self.heading = (self.heading + spin * TAU * seconds).rem_euclid(TAU);
+            self.sector = shown_sector(self.heading, self.sector);
         } else {
-            let away = turn_between(self.heading, facing.to_angle());
-            self.heading += away.clamp(-TURN * seconds, TURN * seconds);
-        }
-        // Near the border between two views the character keeps the current one.
-        let middle = self.sector as f32 * FRAC_PI_4;
-        if turn_between(middle, self.heading).abs() > FRAC_PI_4 * 0.62 {
-            self.sector = sector(self.heading);
+            (self.heading, self.sector) =
+                turn_towards(self.heading, self.sector, facing, rate, seconds);
         }
     }
 
@@ -469,6 +482,29 @@ impl Visual {
         } else {
             clips.idle.start + (self.clock / IDLE_FRAME) as usize % clips.idle.len()
         }
+    }
+}
+
+/// The heading and the view after turning towards a direction for a while.
+pub fn turn_towards(
+    heading: f32,
+    view: usize,
+    facing: Vec2,
+    rate: f32,
+    seconds: f32,
+) -> (f32, usize) {
+    let away = turn_between(heading, facing.to_angle());
+    let heading = heading + away.clamp(-rate * seconds, rate * seconds);
+    (heading, shown_sector(heading, view))
+}
+
+/// Near the border between two views the character keeps the current one.
+fn shown_sector(heading: f32, view: usize) -> usize {
+    let middle = view as f32 * FRAC_PI_4;
+    if turn_between(middle, heading).abs() > FRAC_PI_4 * 0.62 {
+        sector(heading)
+    } else {
+        view
     }
 }
 

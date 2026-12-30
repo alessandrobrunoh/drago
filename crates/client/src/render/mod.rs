@@ -19,6 +19,7 @@ mod gathering;
 pub mod ground;
 mod harvest_label;
 pub mod names;
+pub mod predict;
 pub mod signals;
 mod skull;
 pub mod sprites;
@@ -156,10 +157,8 @@ impl Plugin for RenderPlugin {
                 Update,
                 (
                     interpolate.run_if(not(resource_exists::<Online>)),
-                    follow_updates.run_if(resource_exists::<Online>),
-                    follow_player,
+                    follow_player.after(interpolate).after(predict::predict),
                 )
-                    .chain()
                     .in_set(DrawSet::Place),
             )
             .add_systems(
@@ -188,6 +187,8 @@ impl Plugin for RenderPlugin {
                 battle::BattleRenderPlugin,
                 territory::TerritoryPlugin,
             ));
+        // Online, what follows the server and what runs ahead of it.
+        predict::add_prediction(app);
     }
 }
 
