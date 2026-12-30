@@ -12,7 +12,7 @@ use crate::spells::runic_support::runic_variants;
     range = 0.0,
     targeting = Direction,
     look = Slash,
-    walk = Slowed(0.3),
+    walk = Still,
     max_targets = 5,
     steps = [hit(cone(3.0, 90.0), &[damage(30.0)])],
 )]
