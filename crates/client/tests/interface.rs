@@ -1564,7 +1564,6 @@ fn visit(game: &mut Game, npc: NpcId) {
     assert_eq!(game.get::<AtCrafter>(player), AtCrafter(npc));
 }
 
-#[cfg(debug_assertions)]
 #[test]
 fn oreste_gives_the_selected_runic_weapon_and_loose_rune() {
     let mut game = start_in_city(UVec2::new(1280, 720));
