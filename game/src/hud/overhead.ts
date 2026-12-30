@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
-import { SIDE_COLORS, RUNE_COLORS, type HudContext } from '../contracts'
-import { FIELD, FLAG, type BattleInfo, type Frame, type Moment, type SimEvent } from '../protocol'
+import { SIDE_COLORS, RUNE_COLORS, type HudContext, type Moment } from '../contracts'
+import { FIELD, FLAG, type BattleInfo, type Frame, type SimEvent } from '../protocol'
 import { at, fraction } from './format'
 import { canvasIcons, roleLook } from './icons'
 import { color } from './menu'

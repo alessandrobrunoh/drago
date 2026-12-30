@@ -1,4 +1,5 @@
-import type { BattleInfo, Hud, HudContext } from '../contracts'
+import type { Hud, HudContext } from '../contracts'
+import type { BattleInfo } from '../protocol'
 import { battle } from './battle'
 import { element, hide, text } from './dom'
 import { choose, createSettings } from './menu'
