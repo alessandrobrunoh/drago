@@ -20,12 +20,8 @@ serde_json.workspace = true
 wasm-bindgen.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-# `web` takes the time from the page. `debug` keeps the names of the systems:
-# see `src/quiet.rs`.
-bevy = { workspace = true, features = ["debug", "web"] }
-
-[dev-dependencies]
-bevy = { workspace = true, features = ["debug"] }
+# It takes the time from the page.
+bevy = { workspace = true, features = ["web"] }
 
 # The compiler uses these by default, but the optimizer has to be told.
 [package.metadata.wasm-pack.profile.release]

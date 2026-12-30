@@ -3,7 +3,7 @@
 use bevy::{platform::collections::HashMap, prelude::*};
 use bevy_replicon::prelude::FromClient;
 use drago_clash::{Clash, army::Army, field::Field, headless};
-use drago_rules::{actors::Player, world::grid::Map};
+use drago_rules::world::grid::Map;
 
 use crate::{
     events::{Event, Watch},
@@ -49,17 +49,9 @@ pub struct Battle {
 impl Battle {
     pub fn new(map: Map, field: Field, clash: Clash) -> Self {
         let mut app = headless::app(map, field, clash.seed);
-        #[cfg(any(target_arch = "wasm32", test))]
-        crate::quiet::stop_the_clocks(&mut app);
         headless::begin(&mut app, clash);
         let world = app.world_mut();
         let people = People::of(world.resource::<Army>());
-        // Fights are written down, with their date, only for who has a number.
-        for &who in &people.all {
-            if let Some(mut player) = world.get_mut::<Player>(who) {
-                player.id = 0;
-            }
-        }
         // The others eat on their own.
         if let Some(hero) = people.hero {
             let mind = world.resource::<Army>().minds[hero];

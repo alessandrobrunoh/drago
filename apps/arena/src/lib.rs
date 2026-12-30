@@ -8,8 +8,6 @@ mod frame;
 mod info;
 mod options;
 mod orders;
-#[cfg(any(target_arch = "wasm32", test))]
-mod quiet;
 #[cfg(test)]
 mod tests;
 

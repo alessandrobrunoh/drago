@@ -10,7 +10,7 @@ pub mod fees;
 mod show;
 pub mod trade;
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use bevy::{
     ecs::message::MessageCursor, platform::collections::HashMap, prelude::*,
@@ -18,6 +18,7 @@ use bevy::{
 };
 use bevy_replicon::prelude::*;
 use serde::{Deserialize, Serialize};
+use web_time::{SystemTime, UNIX_EPOCH};
 
 use crate::{
     GameSet,
