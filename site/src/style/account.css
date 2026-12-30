@@ -1,0 +1,53 @@
+/* The forms of the account and the character, built like the windows of the wiki. */
+
+.entrance { justify-self: center; width: min(560px, 100%); }
+
+.account-form > * + * { margin-top: 14px; }
+.field label { display: block; }
+.field > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.field input {
+  flex: 1 1 180px; min-width: 0; min-height: 44px; padding: 4px 10px; font: inherit; color: var(--bone);
+  background: var(--night); border: var(--one) solid #6e5442; border-radius: 0; color-scheme: dark;
+}
+.reveal { min-height: 44px; padding: 2px 12px 4px; font: inherit; color: var(--bone); background: var(--night); border: var(--one) solid #6e5442; cursor: pointer; }
+.reveal[aria-pressed="true"] { color: var(--night); background: var(--gold); }
+.rule { font-size: 19px; color: var(--sand); }
+.form-error { padding: 2px 12px 4px; color: var(--bone); background: #6d1f35; border-left: calc(2 * var(--one)) solid var(--scale); }
+.button[aria-disabled="true"] { opacity: .6; cursor: progress; }
+p[role="status"]:empty { display: none; }
+
+.choices { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; padding: 6px 4px; }
+.confirm { margin-top: 14px; }
+
+.character { width: min(960px, 100%); }
+.portrait { display: grid; place-items: center; min-width: 76px; }
+.vitals { display: flex; flex-wrap: wrap; gap: 2px 24px; }
+.vitals div { display: flex; gap: 8px; }
+.vitals dt { color: var(--sand); }
+.coins { color: var(--gold); }
+.fame { color: #cca0ff; }
+
+/* On a phone one piece under the other, the square first. */
+.gear { display: grid; gap: 16px; }
+.gear li { display: flex; gap: 14px; align-items: flex-start; min-width: 0; }
+.gear li > div { min-width: 0; line-height: 1.2; }
+.gear .empty { opacity: .45; }
+.worn .badge { position: absolute; top: -6px; right: -6px; display: grid; background: var(--night); }
+/* The colour of the rarity on the edge of the square, as in the game. */
+.worn[class*="rarity-"] { outline: var(--one) solid currentColor; }
+.wear { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #181425; }
+.wear span { display: block; height: 100%; }
+.spent { color: var(--scale); }
+.chosen { margin-top: 4px; }
+
+/* On a wide screen they stand where they are worn. */
+@media (min-width: 800px) {
+  .gear { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: ". helmet ." "weapon armor mount" "tool shoes ."; gap: 32px 20px; }
+  .gear li { flex-direction: column; align-items: center; text-align: center; }
+  .gear [data-slot="helmet"] { grid-area: helmet; }
+  .gear [data-slot="armor"] { grid-area: armor; }
+  .gear [data-slot="shoes"] { grid-area: shoes; }
+  .gear [data-slot="weapon"] { grid-area: weapon; }
+  .gear [data-slot="mount"] { grid-area: mount; }
+  .gear [data-slot="tool"] { grid-area: tool; }
+}

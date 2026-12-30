@@ -3,5 +3,11 @@
 /tools/sounds/target/
 /.postgres/
 /dist/
+/site/node_modules/
+/site/dist/
+/site/dist-demo/
+/site/demo/
+/site/test-results/
+/site/playwright-report/
 .env
 .DS_Store

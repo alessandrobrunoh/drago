@@ -1,0 +1,27 @@
+/* The filters of the lists. */
+
+.filtering > * + * { margin-top: 10px; }
+.filter-panel > * + * { margin-top: 10px; }
+/* One height and one baseline for every box. */
+.filtering .filters { align-items: flex-end; }
+.filtering .filters label, .filtering .filters .dropdown { align-content: end; }
+.filtering .filters .dropdown { flex: 1 1 130px; }
+.filtering .filters input:not([type="checkbox"]) { box-sizing: border-box; height: 44px; min-height: 0; margin: 0; }
+.filtering .filters input[type="search"] { appearance: none; }
+.filters-toggle { display: none; }
+
+.more > summary { cursor: pointer; color: var(--gold); padding: 8px 0; min-height: 44px; }
+.more[open] > summary { margin-bottom: 8px; }
+.filters .check, label.check { display: flex; flex: 1 1 200px; flex-direction: row; align-items: center; gap: 10px; height: 44px; }
+.filtering .filters label.check { align-content: center; }
+.filters .check input { min-height: 0; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.chip { font: inherit; line-height: 1.1; min-height: 44px; padding: 4px 10px; color: var(--night); background: var(--sand); border: 0; cursor: pointer; }
+.chip:hover { background: var(--gold); }
+
+@media (max-width: 599px) {
+  .filters-toggle { display: block; width: 100%; min-height: 44px; font: inherit; color: var(--bone); background: var(--night); border: var(--one) solid #6e5442; cursor: pointer; }
+  .filter-panel { display: none; }
+  .filter-panel.open { display: block; }
+  .more > summary { display: flex; align-items: center; }
+}

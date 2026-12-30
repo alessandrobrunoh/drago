@@ -1,0 +1,92 @@
+/* The wiki and the market: windows of the game on the ground of a zone. */
+
+.page {
+  /* The light grounds of the home write in dark: here all text is on dark boxes. */
+  color: var(--bone);
+  min-height: calc(100vh - var(--header)); padding: clamp(10px, 3vw, 40px) 0 64px;
+  background: var(--ground) center top / calc(384 * var(--one)) calc(192 * var(--one));
+}
+.page.city { padding-bottom: 64px; }
+.page-wrap { width: min(1240px, 100% - clamp(12px, 4vw, 64px)); margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.page h1 { font-size: clamp(40px, 8vw, 72px); }
+.page h2 { font-size: 36px; margin: 24px 0 10px; }
+.page .window > * + * { margin-top: 12px; }
+.page .window { overflow-wrap: anywhere; }
+
+.state { justify-self: center; width: min(560px, 100%); text-align: center; }
+.state h1 { font-size: 40px; }
+.stale { color: var(--night); background: var(--gold); justify-self: start; padding: 0 10px; }
+.stale:empty { display: none; }
+.back { justify-self: start; background: var(--night); padding: 2px 12px 4px; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 10px 16px; }
+.filters label { display: grid; gap: 2px; flex: 1 1 130px; min-width: 0; }
+.filters label.wide { flex: 3 1 240px; }
+.filters input {
+  width: 100%; min-height: 42px; padding: 4px 10px; font: inherit; color: var(--bone);
+  background: var(--night); border: var(--one) solid #6e5442; border-radius: 0; color-scheme: dark;
+}
+.count { color: var(--sand); }
+
+/* Dense lines to run through with the eye. */
+.entries { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 2px 20px; }
+.entries li { min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 48px; }
+.entries a {
+  /* A giant is wider than the others: its column takes the room it needs. */
+  display: grid; grid-template-columns: minmax(56px, max-content) minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; column-gap: 10px;
+  min-height: 48px; padding: 2px 6px; text-decoration: none; line-height: 1.05;
+}
+.entries a:hover { background: var(--night); }
+.entries a:focus-visible { outline-offset: -3px; }
+.thumb { grid-row: 1 / span 2; justify-self: center; display: grid; place-items: center; min-width: 40px; min-height: 40px; background: var(--night); }
+.entries .name { grid-column: 2; align-self: end; }
+.entries .note { grid-column: 2; align-self: start; font-size: 19px; color: var(--sand); }
+.entries .tier { grid-column: 3; grid-row: 1 / span 2; font-size: 19px; }
+.icon { display: inline-block; flex: none; background: url("/assets/icons.png") no-repeat; }
+
+.tier-2 { color: var(--buff); }
+.tier-3 { color: var(--debuff); }
+.buff { color: var(--buff); }
+.debuff { color: var(--debuff); }
+.rarity-normal { color: #c4c0c8; }
+.rarity-good { color: #6cd062; }
+.rarity-outstanding { color: #79b0ff; }
+.rarity-excellent { color: #cf8cf5; }
+.rarity-masterpiece { color: var(--gold); }
+
+.card { justify-self: center; width: min(760px, 100%); }
+.ribbon {
+  display: flex; gap: 14px; align-items: center; padding: 4px; background: var(--night) border-box;
+  border: calc(3 * var(--one)) solid; border-image: url("/assets/ribbon.png") 3 fill / calc(3 * var(--one)) stretch;
+}
+.ribbon > div { min-width: 0; }
+.page .ribbon h1 { font-size: clamp(32px, 6vw, 52px); color: var(--gold); }
+.figure { display: flex; justify-content: center; }
+.lines { white-space: pre-line; }
+.version + .version { margin-top: 14px; }
+
+.facts { display: grid; gap: 4px; }
+.facts div { display: flex; flex-wrap: wrap; gap: 0 16px; justify-content: space-between; align-items: center; border-bottom: 1px solid #ffffff1f; }
+.facts dt { color: var(--sand); }
+
+.refs { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+.ref { display: inline-flex; gap: 8px; align-items: center; min-height: 32px; }
+
+.data { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.data th, .data td { padding: 5px 6px; text-align: right; vertical-align: middle; border-bottom: 1px solid #ffffff26; font-weight: 400; }
+.data th:first-child, .data td:first-child { text-align: left; }
+.data thead th { font-size: 22px; color: var(--sand); vertical-align: bottom; }
+/* Long names in the cells may break anywhere, the names of the columns never. */
+.data thead th { overflow-wrap: normal; word-break: keep-all; }
+.data tbody tr:hover { background: #21193366; }
+
+.markets { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+.markets a { padding: 4px 14px 6px; background: var(--night); text-decoration: none; }
+.markets a[aria-current="true"] { color: var(--night); background: var(--gold); }
+.quantity, .none { color: var(--sand); }
+
+@media (max-width: 599px) {
+  .page .window { padding: 4px; }
+  .data { font-size: 19px; }
+  .data th, .data td { padding-inline: 3px; }
+}

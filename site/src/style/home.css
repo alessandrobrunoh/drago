@@ -1,0 +1,188 @@
+/* The arena --------------------------------------------------------------- */
+
+/* It fills the screen under what stands above it (`--taken`). The least height
+   is what title, dragon, spells and hint need without covering each other: a
+   higher one would push the spells of a phone under the fold. */
+.arena { --taken: var(--header); position: relative; height: calc(100vh - var(--taken)); height: calc(100svh - var(--taken)); min-height: 640px; background: #644758; overflow: hidden; }
+.arena-field { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: pointer; }
+.arena-field:focus-visible { outline-offset: -6px; }
+.arena-field.pointed { outline: none; }
+.arena-title { position: absolute; top: clamp(24px, 8vh, 96px); left: var(--edge); right: var(--edge); pointer-events: none; }
+.arena-title p { max-width: 21em; margin: 14px 0 24px; }
+.arena-title .button { pointer-events: auto; }
+.arena h1, .arena p, .foe-name { text-shadow: 0 2px 0 var(--night), 0 0 12px #21193399; }
+.arena h1 { text-shadow: 0 var(--one) 0 var(--night); }
+
+.foe { position: absolute; transform: translateX(-50%); width: min(420px, 80vw); text-align: center; pointer-events: none; }
+.foe-name { display: block; font-size: 30px; line-height: 1; margin-bottom: 6px; }
+.bar { height: calc(5 * var(--one)); padding: var(--one); background: var(--night); }
+.bar i { display: block; height: 100%; background: var(--scale); transform-origin: left; }
+
+.actions { position: absolute; left: var(--edge); right: var(--edge); bottom: 24px; display: flex; gap: 20px; align-items: center; pointer-events: none; }
+.actions button { pointer-events: auto; }
+.spells { display: flex; gap: 8px; }
+.spell {
+  position: relative; display: grid; place-items: center; padding: 0; cursor: pointer; color: var(--bone); background: var(--night) border-box;
+  width: calc(24 * var(--one)); height: calc(24 * var(--one));
+  border: calc(2 * var(--one)) solid; border-image: url("/assets/slot.png") 2 fill / calc(2 * var(--one)) stretch;
+}
+.spell img { width: calc(18 * var(--one)); }
+.spell i { position: absolute; inset: 0; background: #211933cc; transform: scaleY(var(--wait, 0)); transform-origin: bottom; }
+.spell b { position: absolute; font: 30px/1 "Jersey 10"; }
+.spell kbd { position: absolute; left: 0; top: -8px; font: 20px/1 "Jersey 10"; padding: 0 5px 1px; background: var(--night); }
+.spell:hover { filter: brightness(1.15); }
+.hint { max-width: 26em; }
+/* On a phone it lies on the fight: it needs a ground of its own. */
+@media (max-width: 899px) { .hint { padding: 5px 10px 7px; background: var(--night); } }
+.hint .link { margin-right: 20px; white-space: nowrap; }
+/* With the buttons of the chest, a phone gives the words the whole width: beside
+   the spells they would climb over the hero. */
+@media (max-width: 599px) {
+  .actions:has(.hint .link:not([hidden])) { flex-wrap: wrap; gap: 8px; }
+  .actions:has(.hint .link:not([hidden])) .hint { order: -1; flex-basis: 100%; }
+}
+
+/* Over the chest, and so never over the spells and the hint, which are lower. */
+.loot {
+  --one: 1px; --wide: min(480px, 100% - 24px);
+  position: absolute; z-index: 1; width: var(--wide); padding: 4px 6px; translate: -50% 0;
+  left: clamp(12px + var(--wide) / 2, var(--chest-x), 100% - 12px - var(--wide) / 2);
+  bottom: calc(100% - var(--chest-top)); max-height: calc(var(--chest-top) - 8px); overflow: auto;
+}
+.loot-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.loot h2 { font-size: 26px; line-height: 1; }
+/* Inside: the window scrolls, and would cut a frame drawn around. */
+.loot-head .link:focus-visible { outline-offset: -3px; }
+.loot-head .link { padding: 4px 8px; margin: -2px 0; font-size: 20px; line-height: 1; }
+.loot ul { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin-top: 4px; }
+.loot li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 18px; line-height: 1; }
+/* Small, so that on a phone it fits between the title and the chest. */
+.loot .slot { width: 42px; height: 42px; border-width: 3px; border-image-width: 3px; }
+
+@media (max-width: 899px) { .hint { font-size: 20px; line-height: 1.15; } }
+@media (max-width: 385px) { h1 { font-size: 50px; } }
+@media (min-width: 900px) {
+  .arena-title p { max-width: min(21em, 40vw); }
+  .foe { width: min(420px, 30vw); }
+}
+@media (min-width: 900px) and (max-width: 1199px), (min-width: 900px) and (max-height: 760px) { h1 { font-size: 90px; } }
+
+/* The zones --------------------------------------------------------------- */
+
+.zone {
+  position: relative; padding: calc(128 * var(--one)) 0 calc(24 * var(--one));
+  background: var(--ground) center top / calc(384 * var(--one)) calc(192 * var(--one));
+}
+.zone::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: calc(150 * var(--one)); pointer-events: none;
+  background: var(--border) center top / calc(1152 * var(--one)) calc(150 * var(--one)) repeat-x;
+}
+.ash { --ground: url("/assets/ground-ash.png"); --border: url("/assets/border-arena.png"); }
+.rocks { --ground: url("/assets/ground-rocks.png"); --border: url("/assets/border-ash.png"); }
+.forest { --ground: url("/assets/ground-forest.png"); --border: url("/assets/border-rocks.png"); }
+.meadow { --ground: url("/assets/ground-meadow.png"); --border: url("/assets/border-forest.png"); color: var(--night); }
+.city { --ground: url("/assets/ground-city.png"); --border: url("/assets/border-meadow.png"); color: var(--night); padding-bottom: 72px; }
+
+.wrap { position: relative; width: min(1240px, 100% - 2 * var(--edge)); margin-inline: auto; }
+.wrap + .wrap { margin-top: 72px; }
+.split, .pair { display: grid; gap: 40px; }
+@media (min-width: 900px) {
+  .split { grid-template-columns: 7fr 5fr; gap: 72px; align-items: center; }
+  .pair { grid-template-columns: 1fr 1fr; gap: 56px; }
+}
+
+.risks { display: grid; gap: 24px 48px; margin-top: 20px; }
+.risks dt { color: var(--gold); }
+@media (min-width: 900px) { .risks { grid-template-columns: repeat(3, 1fr); } }
+
+.armoury { display: grid; gap: 24px; margin-top: 40px; align-items: center; }
+.weapons { display: grid; grid-template-columns: repeat(3, max-content); gap: 8px; min-width: 0; justify-content: center; }
+.weapons label { position: relative; cursor: pointer; }
+.weapons input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.weapons input:checked + .slot { outline: var(--one) solid var(--gold); }
+.weapons input:focus-visible + .slot { outline: var(--one) solid var(--bone); outline-offset: 3px; }
+.stage { width: calc(96 * var(--one)); height: calc(84 * var(--one)); justify-self: center; }
+.kit li { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; margin-top: 14px; }
+.kit li p { line-height: 1.2; }
+@media (min-width: 900px) {
+  .armoury { grid-template-columns: auto auto 1fr; gap: 32px; }
+  .weapons { grid-template-columns: repeat(2, max-content); }
+  .kit { min-height: 340px; }
+}
+
+.runes { margin-top: 64px; }
+.runes ul { display: grid; gap: 20px 40px; margin-top: 24px; }
+.runes li { display: flex; gap: 16px; align-items: center; }
+@media (min-width: 900px) { .runes ul { grid-template-columns: repeat(3, 1fr); } }
+
+.engrave { margin-top: 64px; }
+.status { width: fit-content; padding: 3px 12px 5px; line-height: 1.15; color: var(--gold); background: var(--night); }
+.engraving { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px 36px; margin-top: 24px; justify-items: center; }
+.engraving canvas { width: min(100%, calc(200 * var(--one))); height: auto; }
+.engraving .circle { background: #21193366; }
+.choice { display: grid; gap: 24px; justify-items: center; }
+.choice fieldset { min-width: 0; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.choice legend { width: 100%; text-align: center; margin-bottom: 10px; }
+.choice label { position: relative; }
+.choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.choice span { display: block; padding: 6px 16px 9px; background: var(--night); }
+.choice input:checked + span { outline: var(--one) solid var(--gold); color: var(--gold); }
+.choice input:focus-visible + span { outline: var(--one) solid var(--bone); outline-offset: 3px; }
+.choice input:disabled { cursor: default; }
+.choice input:disabled:not(:checked) + span { opacity: .55; }
+.choice .button { min-width: min(11em, 100%); }
+@media (max-width: 420px) { .choice .button { font-size: 24px; padding-inline: 12px; } }
+.choice .button[aria-disabled="true"] { background: #6d1f35; cursor: default; }
+.told { min-height: 2.7em; text-align: center; }
+@media (min-width: 1100px) {
+  .engraving { grid-template-columns: auto 1fr; align-items: center; }
+  .engraving canvas { width: calc(200 * var(--one)); max-width: 52vw; }
+}
+/* Not `.facts`: that is the list of an entry of the wiki. */
+.engrave-facts { display: grid; gap: 24px 48px; margin-top: 32px; align-items: start; }
+.engrave-facts dt { color: var(--gold); }
+@media (min-width: 900px) { .engrave-facts { grid-template-columns: 1fr 1fr; } }
+
+.sprite { display: inline-block; flex: none; }
+.sprite canvas { display: block; max-width: 100%; }
+
+.dungeon { display: grid; grid-template-columns: auto 1fr; gap: 16px 24px; align-items: end; margin-top: 56px; }
+.dungeon .text { grid-column: 1 / -1; grid-row: 2; }
+.dungeon .boss { justify-self: center; min-width: 0; }
+@media (min-width: 900px) {
+  .dungeon { grid-template-columns: calc(87 * var(--one)) minmax(0, 1fr) minmax(0, calc(195 * var(--one))); gap: 40px; align-items: center; }
+  .dungeon .text { grid-column: 2; grid-row: 1; }
+  .dungeon > .sprite:first-child { justify-self: center; }
+}
+
+.zone table { border-collapse: separate; border-spacing: 0; width: 100%; color: var(--bone); }
+.zone thead { color: var(--night); font-size: 20px; }
+.zone thead th { font-weight: 400; text-align: left; padding: 0 16px 6px; }
+.zone tbody th { font-weight: 400; text-align: left; }
+.zone tbody th, .zone tbody td { padding: 12px 16px; }
+.zone th + td, .zone thead th + th { text-align: right; }
+.zone tbody tr { position: relative; isolation: isolate; }
+/* On the row itself every cell would paint its own piece, with a seam. */
+.zone tbody th::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--ground) center / calc(384 * var(--one)) calc(192 * var(--one)); image-rendering: pixelated; }
+.zone tbody { outline: var(--one) solid var(--night); }
+.on-meadow { --ground: url("/assets/ground-meadow.png"); color: var(--night); }
+.on-forest { --ground: url("/assets/ground-forest.png"); }
+.on-rocks { --ground: url("/assets/ground-rocks.png"); }
+.on-ash { --ground: url("/assets/ground-ash.png"); }
+
+.mounts { display: flex; flex-wrap: wrap; gap: 24px 64px; align-items: end; margin: 28px 0 64px; }
+.mounts li { display: grid; gap: 8px; justify-items: center; }
+
+.houses { position: relative; display: flex; justify-content: center; align-items: end; gap: calc(10 * var(--one)); margin-bottom: 40px; overflow: hidden; }
+.houses img { width: calc(147 * var(--one)); }
+.download { scroll-margin-top: 24px; max-width: 1000px; margin-inline: auto; }
+.download > * + *, .download .pair h3 + p { margin-top: 18px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 24px; padding: 12px 6px; }
+.download .pair { padding: 14px 0; gap: 24px 48px; }
+.keys { display: grid; gap: 10px 48px; }
+.keys dt { flex: none; min-width: 112px; }
+.keys div { display: flex; gap: 14px; align-items: baseline; }
+.keys kbd { font: inherit; background: var(--night); color: var(--sand); padding: 0 9px 2px; }
+@media (min-width: 900px) { .keys { grid-template-columns: 1fr 1fr; } }
+
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

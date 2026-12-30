@@ -347,7 +347,7 @@ fn who_was_here_before_the_horses_gets_one() {
          guild_roles, guilds",
     );
     database.execute("DROP TABLE siege_sides, territory_pieces, territories");
-    database.execute("DROP TABLE combat_history, mailbox, friendships");
+    database.execute("DROP TABLE combat_history, mailbox, friendships, web_sessions");
     database.execute("DELETE FROM _sqlx_migrations WHERE version >= 2");
 
     let mut serials = Vec::new();
