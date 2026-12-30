@@ -377,7 +377,8 @@ fn leave_sacks(commands: &mut Commands) {
             gold: 10,
             items: vec![Item::new(ItemId::RunicSabre); 30],
         };
-        commands.spawn(fallen.into_bundle(SACK_TIME));
+        let pile_at = fallen.position + Vec2::new(0.0, 0.9);
+        fallen.put_down(commands, pile_at, SACK_TIME);
     }
 }
 

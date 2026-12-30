@@ -859,6 +859,47 @@ pub fn sack(c: &mut Canvas, _: usize, _: usize) {
     c.outline(INK);
 }
 
+/// A pile of Gold coins, seen from above and a little from the front: a few,
+/// some or many.
+pub fn coins(c: &mut Canvas, _: usize, size: usize) {
+    // Where each coin lies, from the back to the front.
+    let places: &[(i32, i32)] = match size {
+        0 => &[(1, -3), (-4, -1), (3, 1)],
+        1 => &[
+            (-2, -5),
+            (3, -4),
+            (-6, -1),
+            (0, -2),
+            (6, -1),
+            (-3, 2),
+            (3, 2),
+        ],
+        _ => &[
+            (0, -8),
+            (-4, -6),
+            (4, -6),
+            (-7, -2),
+            (-1, -4),
+            (7, -2),
+            (2, -1),
+            (-4, 0),
+            (-9, 2),
+            (9, 2),
+            (-2, 3),
+            (4, 3),
+            (0, 0),
+        ],
+    };
+    for &(x, y) in places {
+        // The edge, the face and the light on it.
+        c.oval((x, y + 1), 3, 2, INK);
+        c.oval((x, y), 3, 2, GOLD[0]);
+        c.oval((x, y - 1), 2, 1, GOLD[1]);
+        c.rect((x - 1, y - 1), 2, 1, GOLD[2]);
+    }
+    c.outline(INK);
+}
+
 pub fn shadow(c: &mut Canvas, _: usize, _: usize) {
     let (w, h) = c.image.dimensions();
     let [r, g, b] = INK;

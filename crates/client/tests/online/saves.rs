@@ -19,6 +19,7 @@ use drago_client::{
         catalog::{ItemId, Slot},
         chest::Chest,
         inventory::{Inventory, Item, Place, Signature, SpellKey},
+        pile::{self, GoldPile},
         sack::{AtSack, Fallen, Sack, SackContent, Taking},
     },
     net::Controller,
@@ -121,14 +122,14 @@ fn kill(net: &mut Network, id: u64) {
 }
 
 /// Puts a sack on the ground of the server.
-fn leave_sack(net: &mut Network, position: Vec2, gold: u64, items: Vec<Item>) {
+fn leave_sack(net: &mut Network, position: Vec2, items: Vec<Item>) {
     let fallen = Fallen {
         name: "Luca".to_owned(),
         position,
-        gold,
+        gold: 0,
         items,
     };
-    net.server.world_mut().spawn(fallen.into_bundle(100.0));
+    net.server.world_mut().spawn(fallen.into_sack(100.0));
 }
 
 /// The person walks to the only sack in sight and looks inside.
@@ -153,7 +154,7 @@ fn everything_is_found_again_after_a_restart() {
 
     // Another weapon, another spell, a wound, an item found on the ground.
     let spot = START + Vec2::new(7.0, 3.0);
-    leave_sack(&mut net, spot, 40, vec![Item::new(ItemId::PlateHelmet)]);
+    leave_sack(&mut net, spot, vec![Item::new(ItemId::PlateHelmet)]);
     net.people[anna].order(take_bow());
     for (slot, spell) in [
         (Slot::Helmet, SpellId::Purify),
@@ -279,10 +280,9 @@ fn a_sack_is_still_there_after_a_restart() {
         Item::new(ItemId::PlateHelmet),
         Item::stack(ItemId::LightWood, 12),
     ];
-    leave_sack(&mut net, spot, 40, items);
+    leave_sack(&mut net, spot, items);
     open_sack(&mut net, anna);
     // Half of it is taken before the end.
-    net.people[anna].order(PlayerCommand::Take(Taking::Gold));
     net.people[anna].order(PlayerCommand::Take(Taking::Item(1)));
     net.until("the wood is in the bag", |net| {
         own(net, anna).2.count(ItemId::LightWood) == 12
@@ -293,14 +293,11 @@ fn a_sack_is_still_there_after_a_restart() {
     let sack = only::<Sack>(&mut net.server).expect("only one sack");
     let content = net.server.world().get::<SackContent>(sack).unwrap();
     let inside: Vec<ItemId> = content.items().map(|item| item.id).collect();
-    assert_eq!((content.gold(), inside), (0, vec![ItemId::PlateHelmet]));
+    assert_eq!(inside, vec![ItemId::PlateHelmet]);
     assert!(content.left() < 100.0 && content.left() > 60.0);
 
     let anna = enter(&mut net, Entrance::Login, "Anna");
     assert_eq!(own(&mut net, anna).2.count(ItemId::LightWood), 12);
-    let me = net.people[anna].me().unwrap();
-    let gold = *net.people[anna].get::<Gold>(me).unwrap();
-    assert_eq!(gold, Gold(START_GOLD + 40));
     open_sack(&mut net, anna);
     net.people[anna].order(PlayerCommand::Take(Taking::All));
     net.until("the sack is gone", |net| {
@@ -313,6 +310,63 @@ fn a_sack_is_still_there_after_a_restart() {
     assert!(only::<Sack>(&mut net.server).is_none());
     let anna = enter(&mut net, Entrance::Login, "Anna");
     assert_eq!(own(&mut net, anna).2.count(ItemId::PlateHelmet), 1);
+}
+
+/// The Gold of the only pile of the server.
+fn lying(net: &mut Network) -> Option<u64> {
+    let pile = only::<GoldPile>(&mut net.server)?;
+    Some(net.server.world().get::<GoldPile>(pile)?.amount)
+}
+
+#[test]
+fn a_pile_is_found_again_and_picked_up_once() {
+    let database = Database::new();
+    let mut net = serve(&database);
+    enter(&mut net, Entrance::Register, "Anna");
+    let spot = START + Vec2::new(6.0, 0.0);
+    net.server.world_mut().spawn(pile::bundle(40, spot, 100.0));
+    net.seconds(0.3);
+    close(net);
+
+    let mut net = serve(&database);
+    assert_eq!(lying(&mut net), Some(40));
+    let anna = enter(&mut net, Entrance::Login, "Anna");
+    let id = net.people[anna].own_id();
+    net.place(id, spot);
+    net.until("the Gold is picked up", |net| {
+        net.on_server::<Gold>(id) == Some(Gold(START_GOLD + 40))
+    });
+    net.seconds(0.3);
+    close(net);
+
+    let mut net = serve(&database);
+    assert_eq!(lying(&mut net), None);
+    let anna = enter(&mut net, Entrance::Login, "Anna");
+    let id = net.people[anna].own_id();
+    assert_eq!(net.on_server::<Gold>(id), Some(Gold(START_GOLD + 40)));
+}
+
+#[test]
+fn an_old_sack_with_gold_becomes_a_sack_and_a_pile() {
+    let database = Database::new();
+    let mut net = serve(&database);
+    let spot = START + Vec2::new(6.0, 0.0);
+    leave_sack(&mut net, spot, vec![Item::new(ItemId::PlateHelmet)]);
+    net.seconds(0.3);
+    close(net);
+    // As a sack was saved when the Gold was inside it.
+    database.execute("UPDATE sacks SET gold = 40");
+
+    // Twice: the second time the two are already apart.
+    for _ in 0..2 {
+        let mut net = serve(&database);
+        assert_eq!(lying(&mut net), Some(40));
+        let sack = only::<Sack>(&mut net.server).expect("one sack");
+        let content = net.server.world().get::<SackContent>(sack).unwrap();
+        assert_eq!(content.items().count(), 1);
+        net.seconds(0.3);
+        close(net);
+    }
 }
 
 #[test]

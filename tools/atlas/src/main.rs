@@ -61,6 +61,7 @@ fn group(
                             | "VAULT"
                             | "CHEST"
                             | "SACK"
+                            | "COINS"
                             | "TOWER"
                             | "FLAGS"
                             | "BODIES"
@@ -117,6 +118,8 @@ fn sheets() -> [(&'static str, Vec<Group>); 7] {
         group("VAULT", 1, 1, (56, 60), (28, 42), city::vault),
         group("CHEST", 1, 5, (48, 48), (24, 35), scenery::chest),
         group("SACK", 1, 1, (26, 28), (13, 21), scenery::sack),
+        // Piles of Gold, from the smallest.
+        group("COINS", 1, 3, (26, 20), (13, 13), scenery::coins),
         // Island in the sky. Towers: of nobody, then of each team.
         group("TOWER", 1, 3, (88, 152), (44, 132), scenery::tower),
         group("FLAGS", 1, 2, (72, 104), (16, 94), scenery::flag),
@@ -636,6 +639,7 @@ mod tests {
                             | "VAULT"
                             | "CHEST"
                             | "SACK"
+                            | "COINS"
                             | "TOWER"
                             | "FLAGS"
                             | "CLOUDS"

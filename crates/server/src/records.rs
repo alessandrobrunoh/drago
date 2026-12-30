@@ -16,6 +16,7 @@ use drago_rules::{
     social::Friends,
     items::{
         inventory::Inventory,
+        pile::{GoldPile, PileClock},
         sack::{Sack, SackContent},
         tabs::{OwnTabs, TabChanges, TabId, TabOwner},
     },
@@ -270,6 +271,9 @@ fn save_changes(
     mut players: Query<Changing, Touched>,
     mut sacks: Query<(Entity, &Sack, &Position, &mut SackContent), Changed<SackContent>>,
     mut gone: RemovedComponents<Sack>,
+    // A pile never changes: it comes, and then it goes.
+    piles: Query<(Entity, &GoldPile, &Position, &PileClock), Added<GoldPile>>,
+    mut taken: RemovedComponents<GoldPile>,
     ledger: Res<Ledger>,
     mut exchange: ResMut<Exchange>,
     mut expected: ResMut<Expected>,
@@ -312,17 +316,24 @@ fn save_changes(
     // changed are taken. Nothing of this is news for the members.
     let guilds = guilds.bypass_change_detection();
     tabs.extend(guild_tabs(guilds, &changed));
-    let sacks = sacks
+    let mut lying: Vec<_> = sacks
         .iter_mut()
         .map(|(entity, sack, position, mut content)| {
             let content = content.bypass_change_detection();
             numbers.saved(entity, sack, position, content)
         })
         .collect();
+    for (entity, pile, position, clock) in &piles {
+        lying.push(numbers.saved_pile(entity, pile, position, clock));
+    }
     records.save(Changes {
         characters,
-        sacks,
-        gone: gone.read().filter_map(|it| numbers.forget(it)).collect(),
+        sacks: lying,
+        gone: gone
+            .read()
+            .chain(taken.read())
+            .filter_map(|it| numbers.forget(it))
+            .collect(),
         ledger: ledger.is_changed().then_some(*ledger),
         market: market::changes(&mut exchange, &mut expected),
         territory: is_siege_changed.then(|| territory.saved()),
@@ -367,6 +378,7 @@ fn save_everybody(
     numbers: Res<Numbers>,
     players: Query<Kept>,
     sacks: Query<(Entity, &SackContent)>,
+    piles: Query<(Entity, &PileClock)>,
 ) {
     let characters = players
         .iter()
@@ -376,7 +388,9 @@ fn save_everybody(
         .collect();
     let clocks = sacks
         .iter()
-        .filter_map(|(entity, content)| Some((numbers.find(entity)?, content.left())))
+        .map(|(entity, content)| (entity, content.left()))
+        .chain(piles.iter().map(|(entity, clock)| (entity, clock.left())))
+        .filter_map(|(entity, left)| Some((numbers.find(entity)?, left)))
         .collect();
     records.save(Changes {
         characters,

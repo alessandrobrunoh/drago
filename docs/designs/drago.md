@@ -462,8 +462,9 @@ intrappolato.
 *   I materiali stanno in mucchi, fino a 99 pezzi per spazio.
 *   Togliere o cambiare un pezzo non azzera la ricarica della sua spell.
     Altrimenti basterebbe scambiare due pezzi per lanciare senza attendere.
-*   I nemici lasciano a terra una sacchetta, che dura 3 minuti. Ciò che non entra
-    nell'inventario resta lì: vedi [loot.md](loot.md).
+*   I nemici lasciano a terra un mucchietto di Gold, che si raccoglie passandoci
+    accanto, e, se hanno oggetti, una sacchetta. Durano 3 minuti. Ciò che non entra
+    nell'inventario resta nella sacchetta: vedi [loot.md](loot.md).
 *   La cassa si chiude quando il drago ricompare. Se è già aperta, resta
     utilizzabile finché il giocatore non chiude la finestra. Alla nuova uccisione
     il contenuto viene sostituito.
@@ -874,6 +875,7 @@ Tutti i file sono da creare.
 | `src/items/chest.rs` | Apertura, riempimento e chiusura della cassa | Segue gli stati del drago |
 | `src/items/drops.rs` | Ciò che lascia un nemico, dalla sua scheda | Ricompense dei nemici |
 | `src/items/sack.rs` | Sacchette a terra | Vedi [loot.md](loot.md) |
+| `src/items/pile.rs` | Mucchietti di Gold e raccolta | Vedi [loot.md](loot.md) |
 
 #### Comandi, disegno e interfaccia
 

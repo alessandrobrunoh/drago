@@ -7,22 +7,18 @@ use common::{ARENA, Game, START};
 use drago_rules::{
     actors::{
         ActorKind, Position,
-        enemies::{Called, Minion},
         player::{Order, PlayerCommand},
     },
     combat::{damage::Dead, fight::InCombat},
     config::{SACK_TIME, START_GOLD, WALK_AWAY},
-    gold::{Gold, GoldReason, Ledger},
+    gold::Gold,
     items::{
         catalog::{ItemId, Slot},
         drops::loot,
         inventory::{Item, Place, Signature},
         sack::{AtSack, Fallen, Sack, SackContent, Taking},
     },
-    world::{
-        grid::{Camp, Map},
-        random::Rng,
-    },
+    world::{grid::Map, random::Rng},
 };
 
 const HELMET: ItemId = ItemId::PlateHelmet;
@@ -37,8 +33,8 @@ fn fallen(position: Vec2, gold: u64, items: &[Item]) -> Fallen {
 }
 
 /// Puts a sack on the ground, as if somebody just fell.
-fn leave(game: &mut Game, position: Vec2, gold: u64, items: &[Item]) -> Entity {
-    let bundle = fallen(position, gold, items).into_bundle(SACK_TIME);
+fn leave(game: &mut Game, position: Vec2, items: &[Item]) -> Entity {
+    let bundle = fallen(position, 0, items).into_sack(SACK_TIME);
     let sack = game.app.world_mut().spawn(bundle).id();
     game.steps(1);
     sack
@@ -85,18 +81,13 @@ fn a_sack_is_reached_opened_and_emptied() {
     let mut game = Game::new();
     let player = game.player();
     let wood = Item::stack(ItemId::LightWood, 12);
-    let sack = leave(
-        &mut game,
-        START + Vec2::X * 6.0,
-        70,
-        &[Item::new(HELMET), wood],
-    );
+    let sack = leave(&mut game, START + Vec2::X * 6.0, &[Item::new(HELMET), wood]);
     game.command(PlayerCommand::OpenSack(sack));
     game.steps(3);
     assert!(!game.has::<AtSack>(player), "it is still far");
     game.seconds(2.0);
     let window = game.get::<AtSack>(player);
-    assert_eq!((window.name.as_str(), window.gold), ("Luca", 70));
+    assert_eq!(window.name.as_str(), "Luca");
     assert_eq!(
         seen(&game, player),
         [(0, HELMET), (1, ItemId::LightWood)],
@@ -113,7 +104,6 @@ fn a_sack_is_reached_opened_and_emptied() {
     game.command(PlayerCommand::Take(Taking::All));
     game.steps(2);
     assert_eq!(owned(&mut game, player, HELMET), 1);
-    assert_eq!(gold(&game, player), START_GOLD + 70);
     // An empty sack goes away, and its window with it.
     assert!(!exists(&game, sack));
     assert!(!game.has::<AtSack>(player));
@@ -127,7 +117,6 @@ fn an_item_goes_to_one_player_only() {
     let sack = leave(
         &mut game,
         START + Vec2::Y,
-        0,
         &[Item::new(HELMET), Item::new(ItemId::PlateBoots)],
     );
     for player in [host, guest] {
@@ -148,34 +137,16 @@ fn an_item_goes_to_one_player_only() {
 }
 
 #[test]
-fn gold_is_given_once() {
-    let mut game = Game::new();
-    let host = game.player();
-    let guest = game.guest(7, START + Vec2::X);
-    let sack = leave(&mut game, START + Vec2::Y, 55, &[Item::new(HELMET)]);
-    for player in [host, guest] {
-        open(&mut game, player, sack);
-    }
-    for player in [host, guest, host] {
-        game.command_from(player, PlayerCommand::Take(Taking::Gold));
-    }
-    game.steps(2);
-    assert_eq!(gold(&game, host), START_GOLD + 55);
-    assert_eq!(gold(&game, guest), START_GOLD);
-}
-
-#[test]
 fn what_does_not_fit_in_the_bag_stays_in_the_sack() {
     let mut game = Game::new();
     let player = game.player();
     let mut inventory = game.inventory(player);
     while inventory.add(Item::new(ItemId::PlateBoots)) {}
-    let sack = leave(&mut game, START + Vec2::Y, 30, &[Item::new(HELMET)]);
+    let sack = leave(&mut game, START + Vec2::Y, &[Item::new(HELMET)]);
     open(&mut game, player, sack);
     game.command(PlayerCommand::Take(Taking::All));
     game.steps(2);
     assert_eq!(owned(&mut game, player, HELMET), 0);
-    assert_eq!(gold(&game, player), START_GOLD + 30, "Gold always fits");
     assert_eq!(seen(&game, player), [(0, HELMET)]);
     assert!(exists(&game, sack));
 }
@@ -183,9 +154,10 @@ fn what_does_not_fit_in_the_bag_stays_in_the_sack() {
 #[test]
 fn a_sack_disappears_after_three_minutes_wherever_it_is() {
     let mut game = Game::new();
-    let near = leave(&mut game, START + Vec2::Y, 20, &[Item::new(HELMET)]);
+    let near = leave(&mut game, START + Vec2::Y, &[Item::new(HELMET)]);
     // Nobody is around this one.
-    let far = leave(&mut game, START + Vec2::splat(150.0), 5, &[]);
+    let spot = START + Vec2::splat(150.0);
+    let far = leave(&mut game, spot, &[Item::new(HELMET)]);
     let player = game.player();
     open(&mut game, player, near);
     game.seconds(f64::from(SACK_TIME) - 2.0);
@@ -193,14 +165,13 @@ fn a_sack_disappears_after_three_minutes_wherever_it_is() {
     game.seconds(3.0);
     assert!(!exists(&game, near) && !exists(&game, far));
     assert!(!game.has::<AtSack>(player));
-    assert_eq!(game.resource::<Ledger>().total(GoldReason::Expired), 25);
 }
 
 #[test]
 fn a_sack_closes_far_away_and_at_death_but_not_for_a_blow() {
     let mut game = Game::new();
     let player = game.player();
-    let sack = leave(&mut game, START + Vec2::Y, 1, &[Item::new(HELMET)]);
+    let sack = leave(&mut game, START + Vec2::Y, &[Item::new(HELMET)]);
     open(&mut game, player, sack);
     game.set(player, InCombat::default());
     game.steps(3);
@@ -212,7 +183,7 @@ fn a_sack_closes_far_away_and_at_death_but_not_for_a_blow() {
     game.command(PlayerCommand::Take(Taking::All));
     game.steps(2);
     assert!(!game.has::<AtSack>(player));
-    assert_eq!(gold(&game, player), START_GOLD);
+    assert_eq!(owned(&mut game, player, HELMET), 0);
 
     game.place(player, START);
     open(&mut game, player, sack);
@@ -225,7 +196,7 @@ fn a_sack_closes_far_away_and_at_death_but_not_for_a_blow() {
 fn a_closed_sack_gives_nothing() {
     let mut game = Game::new();
     let player = game.player();
-    let sack = leave(&mut game, START + Vec2::Y, 9, &[Item::new(HELMET)]);
+    let sack = leave(&mut game, START + Vec2::Y, &[Item::new(HELMET)]);
     game.command(PlayerCommand::Take(Taking::All));
     game.steps(2);
     open(&mut game, player, sack);
@@ -233,7 +204,6 @@ fn a_closed_sack_gives_nothing() {
     game.steps(1);
     game.command(PlayerCommand::Take(Taking::All));
     game.steps(2);
-    assert_eq!(gold(&game, player), START_GOLD);
     assert_eq!(owned(&mut game, player, HELMET), 0);
     // A number that was never there changes nothing either.
     open(&mut game, player, sack);
@@ -246,8 +216,11 @@ fn a_closed_sack_gives_nothing() {
 fn sacks_never_hide_each_other_and_an_empty_one_is_not_left() {
     let mut game = Game::new();
     let spot = START + Vec2::X * 5.0;
+    let helmet = [Item::new(HELMET)];
     for index in 0..12 {
-        game.app.world_mut().write_message(fallen(spot, index, &[]));
+        // The first has nothing at all.
+        let items = &helmet[..usize::from(index > 0)];
+        game.app.world_mut().write_message(fallen(spot, 0, items));
     }
     game.steps(3);
     let places = sacks(&mut game);
@@ -314,7 +287,7 @@ fn who_dies_leaves_everything_but_the_gold() {
     // The very same items go to who comes first.
     open(&mut game, winner, sack);
     let window = game.get::<AtSack>(winner);
-    assert_eq!((window.name.as_str(), window.gold), ("Ospite 7", 0));
+    assert_eq!(window.name.as_str(), "Ospite 7");
     let (number, _) = *seen(&game, winner)
         .iter()
         .find(|(_, id)| *id == HELMET)
@@ -411,35 +384,4 @@ fn enemies_leave_what_their_card_says() {
             assert!((share - line.chance).abs() < 1.5, "{}: {share}", def.name);
         }
     }
-}
-
-#[test]
-fn an_enemy_leaves_its_gold_but_not_one_that_was_called() {
-    let mut map = Map::open(START, ARENA);
-    map.camps.push(Camp {
-        position: START + Vec2::X * 9.0,
-        members: vec![ActorKind::Goblin, ActorKind::Goblin],
-    });
-    let mut game = Game::on(map);
-    let world = game.app.world_mut();
-    let goblins: Vec<Entity> = world
-        .query_filtered::<Entity, With<Minion>>()
-        .iter(world)
-        .collect();
-    let [first, called] = goblins[..] else {
-        panic!("two goblins");
-    };
-    game.set(called, Called);
-    for goblin in [first, called] {
-        game.set_health(goblin, 0.0);
-    }
-    game.seconds(1.5);
-    let left = sacks(&mut game);
-    assert_eq!(left.len(), 1);
-    let content = game.get::<SackContent>(left[0].0);
-    let range = ActorKind::Goblin.def().gold;
-    assert!((range.least.into()..=range.most.into()).contains(&content.gold()));
-    // What enemies leave is new, and is written down.
-    let total = game.resource::<Ledger>().total(GoldReason::Enemies);
-    assert_eq!(total, content.gold());
 }

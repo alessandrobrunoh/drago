@@ -36,7 +36,8 @@ use attached::{
 };
 use clips::VIEW;
 use dress::dress_characters;
-use items::{dress_sacks, spawn_chest, update_chest};
+pub use items::pile_picture;
+use items::{dress_piles, dress_sacks, spawn_chest, update_chest};
 use mounts::{animate_animals, dress_animals, show_sign};
 
 const BAR_WIDTH: f32 = 20.0;
@@ -100,7 +101,13 @@ impl Plugin for SpritesPlugin {
             .add_systems(
                 Update,
                 (
-                    (dress_characters, dress_animals, dress_sacks, add_details)
+                    (
+                        dress_characters,
+                        dress_animals,
+                        dress_sacks,
+                        dress_piles,
+                        add_details,
+                    )
                         .chain()
                         .in_set(DrawSet::Dress),
                     (read_events, glide_shoves.run_if(resource_exists::<Online>))

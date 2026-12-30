@@ -27,6 +27,7 @@ use crate::{
     items::{
         chest::DungeonChest,
         drops::sack_of,
+        pile::PileClock,
         sack::{Fallen, SackContent},
     },
     social::tell,
@@ -240,6 +241,11 @@ fn clear(world: &mut World, slot: Slot) {
     for (_, mut content) in lost {
         content.expire();
     }
+    let mut piles = world.query::<(&Position, &mut PileClock)>();
+    let lost = piles.iter_mut(world).filter(|(at, _)| slot.contains(at.0));
+    for (_, mut clock) in lost {
+        clock.expire();
+    }
 }
 
 /// The enemies are only from a certain floor on.
@@ -416,6 +422,7 @@ pub(super) fn close(
     people: Query<(Entity, &Inside)>,
     belongings: Query<(Entity, &Belongs)>,
     mut sacks: Query<(&Position, &mut SackContent)>,
+    mut piles: Query<(&Position, &mut PileClock)>,
     mut vacancies: ResMut<Vacancies>,
     dead: Query<(), (With<Dead>, Without<KnockedOut>)>,
 ) {
@@ -459,6 +466,9 @@ pub(super) fn close(
         // Nobody can go back for what is left inside.
         for (_, mut content) in sacks.iter_mut().filter(|(at, _)| slot.contains(at.0)) {
             content.expire();
+        }
+        for (_, mut clock) in piles.iter_mut().filter(|(at, _)| slot.contains(at.0)) {
+            clock.expire();
         }
         commands.entity(entity).despawn();
         vacancies.0[slot.index()] = Some(PORTAL_REST);

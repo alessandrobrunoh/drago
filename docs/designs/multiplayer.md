@@ -184,7 +184,7 @@ PostgreSQL. Lo schema è in `crates/server/migrations`.
 | `character_statuses` | I buff che restano dopo la morte, con i secondi rimasti |
 | `items` | Numero unico, tipo, proprietario o sacchetta, posto, spell scelte, quantità, firma di chi l'ha creato |
 | `item_log` | Chi ha ottenuto o ceduto un oggetto, e quando |
-| `sacks` | Le sacchette a terra: nome, posizione, Gold, secondi rimasti |
+| `sacks` | Le sacchette e i mucchietti di Gold a terra: nome, posizione, Gold, secondi rimasti |
 | `market_orders` | Gli ordini aperti nei [mercati](mercato.md): proprietario, oggetto, prezzo, pezzi rimasti, Gold bloccati, fee |
 | `trades` | Ogni vendita conclusa: chi, che cosa, a quanto, quando |
 | `gold_totals` | Tutti i Gold creati e tolti dal gioco, divisi per motivo |
@@ -203,7 +203,7 @@ PostgreSQL. Lo schema è in `crates/server/migrations`.
 *   Le statistiche restano nel codice. Il database conosce solo il nome fisso
     dell'oggetto (`ItemId::key`), che non deve mai cambiare.
 *   Oggetti, Gold, ordini e sacchette si salvano a ogni cambiamento. Posizione, vita, Fama,
-    tempo rimasto ai buff e alle sacchette ogni 30 secondi, all'uscita e quando il server si
+    tempo rimasto ai buff, alle sacchette e ai mucchietti ogni 30 secondi, all'uscita e quando il server si
     spegne.
 *   Il tempo di un buff salvato non passa mentre il personaggio è fuori dal gioco. Un buff che
     non esiste più si ignora e non impedisce di entrare.

@@ -18,7 +18,7 @@ use drago_rules::{
         fight::InCombat,
     },
     config::{MESSAGES, MESSAGES_TIME, MOST_SUMMONED, SUMMONED_TIME},
-    items::sack::Sack,
+    items::{pile::GoldPile, sack::Sack},
     net::Controller,
     social::{ChatLine, Party, SocialCommand, TestCommands},
 };
@@ -126,7 +126,9 @@ fn enemies_have_limits_and_leave_nothing() {
     game.seconds(2.0);
     assert_eq!(alive(&mut game), 10);
     let world = game.app.world_mut();
-    let left = world.query::<&Sack>().iter(world).count();
+    let sacks = world.query::<&Sack>().iter(world).count();
+    let piles = world.query::<&GoldPile>().iter(world).count();
+    let left = sacks + piles;
     assert_eq!(left, 0, "or they would be a mine of Gold and items");
 
     // The others go away on their own.

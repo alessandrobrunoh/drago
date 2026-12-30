@@ -1,5 +1,6 @@
 //! Names over the heads of the other players, of who looks like one and over the
-//! sacks, and a mark over the enemies that are after the player.
+//! sacks, a mark over the enemies that are after the player, and the amount of
+//! the pile of Gold under the mouse.
 
 use bevy::prelude::*;
 
@@ -9,12 +10,13 @@ use crate::{
     combat::{damage::Dead, definition::Side},
     dungeons::{Slot, masquerade::Guise},
     guilds::{GuildId, GuildTag},
-    items::sack::Sack,
+    input::Pointer,
+    items::{pile::GoldPile, sack::Sack},
     mounts::Riding,
     online::LocalPlayer,
     siege::{Side as SiegeSide, SideId},
     social::Companions,
-    ui::TAB_COLORS,
+    ui::{GOLD, TAB_COLORS, gold_text},
 };
 
 const SIZE: f32 = 10.0;
@@ -22,6 +24,8 @@ const SIZE: f32 = 10.0;
 const COMPANION_SIZE: f32 = 13.0;
 /// Pixels from the ground to the name of a sack.
 const SACK_RISE: f32 = 21.0;
+/// Pixels from the ground to the amount of a pile of Gold.
+const PILE_RISE: f32 = 15.0;
 const NEUTRAL: Color = Color::srgb_u8(240, 226, 200);
 const FRIEND: Color = Color::srgb_u8(134, 226, 120);
 const OPPONENT: Color = Color::srgb_u8(255, 128, 112);
@@ -54,13 +58,17 @@ struct Danger;
 #[derive(Component)]
 struct Named(Entity);
 
+/// How much a pile of Gold is, while the mouse is over it.
+#[derive(Component)]
+struct PileLine;
+
 pub struct NamesPlugin;
 
 impl Plugin for NamesPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            (write_names, mark_hunters, name_sacks).in_set(DrawSet::Dress),
+            (write_names, mark_hunters, name_sacks, name_pile).in_set(DrawSet::Dress),
         );
     }
 }
@@ -230,6 +238,33 @@ fn name_sacks(
         let text = line(&atlas, &zoom, &sack.name, NEUTRAL, SACK_RISE);
         let tag = commands.spawn((text, ChildOf(entity))).id();
         commands.entity(entity).insert(Named(tag));
+    }
+}
+
+/// The amount of the pile under the mouse.
+fn name_pile(
+    mut commands: Commands,
+    atlas: Res<Atlas>,
+    zoom: Res<Zoom>,
+    pointer: Res<Pointer>,
+    piles: Query<&GoldPile>,
+    lines: Query<(Entity, &ChildOf), With<PileLine>>,
+) {
+    let under = pointer.pile.filter(|&pile| piles.contains(pile));
+    let mut is_there = false;
+    for (old, owner) in &lines {
+        if under == Some(owner.parent()) && !zoom.is_changed() {
+            is_there = true;
+        } else {
+            commands.entity(old).try_despawn();
+        }
+    }
+    let Some(pile) = under.filter(|_| !is_there) else {
+        return;
+    };
+    if let Ok(amount) = piles.get(pile).map(|pile| pile.amount) {
+        let text = line(&atlas, &zoom, &gold_text(amount), GOLD, PILE_RISE);
+        commands.spawn((PileLine, text, ChildOf(pile)));
     }
 }
 

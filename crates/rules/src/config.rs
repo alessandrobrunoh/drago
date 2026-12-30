@@ -200,8 +200,14 @@ pub const RUNE_PRICE: u64 = 300;
 pub const RUNE_CHANGE_PRICES: [u64; 3] = [150, 300, 600];
 /// Gold to repair a piece of each tier from 1% to 100%, before the fee.
 pub const REPAIR_PRICES: [u64; 3] = [100, 200, 400];
-/// Seconds before a sack on the ground disappears with what is inside.
+/// Seconds before a sack or a pile of Gold on the ground disappears with what is
+/// in it.
 pub const SACK_TIME: f32 = 180.0;
+/// Seconds after it falls before a pile of Gold can be picked up: who fights at
+/// arm's length must see it.
+pub const PILE_DELAY: f32 = 0.5;
+/// Tiles from a pile of Gold, in each direction, at which it is picked up.
+pub const PILE_REACH: i32 = 1;
 /// Distance at which the player can use a chest or a sack, talk or gather.
 pub const REACH: f32 = 1.8;
 /// Walking farther than this from a chest or from a crafter closes the window.

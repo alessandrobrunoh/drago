@@ -52,6 +52,7 @@ use crate::{
         chest::{AtChest, Chest, DungeonChest},
         crafting::AtCrafter,
         inventory::{Held, Inventory, Worn},
+        pile::GoldPile,
         sack::{self, AtSack, Sack},
         tabs::{OpenTab, TabList, VaultCommand},
         vault::AtVault,
@@ -70,7 +71,7 @@ use crate::{
 /// city, who lives in it and where, and the rules of `world/sources.rs` that say
 /// what each tile gives. The maps of the dungeons are content, and compared as
 /// such, but where their copies are is a rule: see `dungeons/slots.rs`.
-pub const PROTOCOL: u64 = 0x0D2A_7014;
+pub const PROTOCOL: u64 = 0x0D2A_7015;
 
 /// Chunks around a player whose content is sent to them. One more than those
 /// that are drawn, so that things exist before they enter the screen.
@@ -254,6 +255,7 @@ impl Plugin for NetPlugin {
             .replicate::<Team>()
             .replicate::<Queued>()
             .replicate_once::<Sack>()
+            .replicate_once::<GoldPile>()
             .replicate::<AtSack>()
             .replicate::<Gold>()
             .replicate::<Fame>()
