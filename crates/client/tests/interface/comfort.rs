@@ -371,7 +371,7 @@ fn the_inspected_enemy_has_its_window_until_it_falls() {
 
 /// The runic weapon, the rune and the spell with the longest words.
 fn longest_spell() -> (ItemId, Rune, SpellId) {
-    let runes = [Rune::Fire, Rune::Stone, Rune::Holy];
+    let runes = Rune::ALL;
     ItemId::ALL
         .into_iter()
         .filter(|id| id.is_runic())

@@ -416,7 +416,7 @@ def main():
     cut("SACK", 0, 0)[0].save(OUT / "sack.png", optimize=True)
     cut("CHEST", 0, 3)[0].save(OUT / "chest.png", optimize=True)
 
-    for name in [*ARMOURY, "FireRune", "StoneRune", "HolyRune"]:
+    for name in [*ARMOURY, "FireRune", "StoneRune", "HolyRune", "ArcaneRune"]:
         icon("ItemId", name, "ITEM_ICONS").save(OUT / f"item-{name}.png", optimize=True)
     spells = (
         "Slice Wave Dance Thrust Overhead TidalPull Arrow Fan DragonArrow RunningShot Trap SkyRain "

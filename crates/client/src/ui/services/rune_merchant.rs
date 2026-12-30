@@ -1,4 +1,4 @@
-//! The window of who sells runes: the three of them in large, what each would
+//! The window of who sells runes: the four of them in large, what each would
 //! do with the weapon in hand, and the price.
 
 use bevy::prelude::*;
@@ -20,7 +20,7 @@ use crate::{
     },
 };
 
-const WIDTH: f32 = 460.0;
+const WIDTH: f32 = 500.0;
 
 /// The rune that the player is looking at.
 #[derive(Resource)]
@@ -43,6 +43,7 @@ fn role(rune: Rune) -> &'static str {
         Rune::Fire => "Danno",
         Rune::Stone => "Tank",
         Rune::Holy => "Cura",
+        Rune::Arcane => "Support",
     }
 }
 

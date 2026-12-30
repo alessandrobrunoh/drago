@@ -54,6 +54,7 @@ export function Home() {
                 <li><span className="slot"><img src={asset("item-FireRune.png")} alt="" /></span><p><strong>Fuoco</strong> brucia chi ci sta dentro.</p></li>
                 <li><span className="slot"><img src={asset("item-StoneRune.png")} alt="" /></span><p><strong>Pietra</strong> tira tutti al centro e li rallenta.</p></li>
                 <li><span className="slot"><img src={asset("item-HolyRune.png")} alt="" /></span><p><strong>Sacra</strong> cura chi ci sta dentro.</p></li>
+                <li><span className="slot"><img src={asset("item-ArcaneRune.png")} alt="" /></span><p><strong>Arcana</strong> dà slancio a chi ci sta dentro e gli ridà mana.</p></li>
               </ul>
             </div>
             <Engraving />

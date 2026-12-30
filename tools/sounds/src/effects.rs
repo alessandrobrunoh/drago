@@ -220,6 +220,32 @@ pub fn dark_hit() -> Clip {
     clip.echo(0.45, 0.4).faded()
 }
 
+/// A violet note that turns, with a second one a step behind: lighter than the
+/// dark one, colder than the light one.
+pub fn arcane_cast() -> Clip {
+    let mut wave = Wave::default();
+    let mut clip = Clip::new(0.3, |t| {
+        wave.triangle(glide(660.0, 990.0, t / 0.3)) * swell(t, 0.3, 0.3) * 0.35
+    });
+    for (index, note) in [79.0, 86.0, 91.0].into_iter().enumerate() {
+        clip.add(&bell(note, 0.08), 0.02 + index as f32 * 0.04, 0.45);
+    }
+    clip.add(&whoosh(151, 0.25, 900.0, 3600.0, 0.5), 0.0, 0.5);
+    clip.echo(0.5, 0.4).faded()
+}
+
+pub fn arcane_hit() -> Clip {
+    let mut clip = bell(80.0, 0.1);
+    clip.add(
+        &ring(&[(1244.0, 0.3), (1318.0, 0.3)], 0.1),
+        0.0,
+        0.6,
+    );
+    clip.add(&crack(161, 2400.0, 0.4, 0.04), 0.0, 0.6);
+    clip.add(&thud(260.0, 90.0, 0.05), 0.0, 0.6);
+    clip.echo(0.4, 0.35).faded()
+}
+
 pub fn frost() -> Clip {
     let mut rng = Rng::new(141);
     let mut clip = whoosh(142, 0.55, 2200.0, 6000.0, 0.35);

@@ -1,10 +1,11 @@
-//! The three runes. Each has its own outline, so that nobody needs the colors to
+//! The four runes. Each has its own outline, so that nobody needs the colors to
 //! tell them apart: a diamond with a flame, a square with a mountain, a circle
-//! with a sun. Around them there is nothing, so they can lie on anything.
+//! with a sun, a triangle with an eye. Around them there is nothing, so they can
+//! lie on anything.
 use crate::{Point, paint::Canvas, palette::*};
 use image::{Rgba, RgbaImage, imageops};
 
-pub const COUNT: usize = 3;
+pub const COUNT: usize = 4;
 /// Side of a rune, and of the seal behind a weapon.
 const SMALL: i32 = 18;
 const LARGE: i32 = 48;
@@ -73,6 +74,27 @@ const FACES: [([Color; 4], [&str; 16]); COUNT] = [
             ".....111111.....",
         ],
     ),
+    (
+        [NIGHT[1], ARCANE[1], VIOLET[1], ARCANE[2]],
+        [
+            ".......11.......",
+            "......1221......",
+            ".....122221.....",
+            ".....122221.....",
+            "....12233221....",
+            "...1234444321...",
+            "...1234044321...",
+            "..122340443221..",
+            "..123344443321..",
+            ".12223344332221.",
+            ".12222233222221.",
+            "1222222222222221",
+            "1222222222222221",
+            "1222222222222221",
+            "1222222222222221",
+            ".11111111111111.",
+        ],
+    ),
 ];
 
 pub fn rune(c: &mut Canvas, index: usize) {
@@ -134,8 +156,8 @@ fn dull(c: &mut Canvas) {
     }
 }
 
-/// The same outline, large, to put behind a weapon. The last one is for a weapon
-/// that has no rune yet, and then come the broken ones.
+/// The same outline, large, to put behind a weapon: one for each rune, then the
+/// one for a weapon that has no rune yet, then the broken ones.
 fn seal(c: &mut Canvas, index: usize) {
     let kind = index % (COUNT + 1);
     let (fill, inner, edge, line, thin) = [
@@ -148,6 +170,7 @@ fn seal(c: &mut Canvas, index: usize) {
             TRAIL_FOREST[0],
         ),
         (OILSKIN[0], TRAIL_FOREST[0], BONE[2], HOLY[1], OILSKIN[1]),
+        (DAMASK[0], VIOLET[0], ARCANE[1], VIOLET[2], ARCANE[1]),
         (GRANITE[0], NIGHT[0], ROCK[1], ROCK[0], ROCK[0]),
     ][kind];
     let layers = [
@@ -169,8 +192,8 @@ fn seal(c: &mut Canvas, index: usize) {
                 ],
                 color,
             ),
-            // The last one is nearly a circle, unlike the three.
-            1 | 3 => {
+            // The one without a rune is nearly a circle, unlike the runes.
+            1 | 4 => {
                 let r = reach - 3;
                 let cut = if kind == 1 { 3.min(reach / 4) } else { r / 2 };
                 c.poly(
@@ -187,13 +210,28 @@ fn seal(c: &mut Canvas, index: usize) {
                     color,
                 );
             }
+            3 => c.poly(
+                &[
+                    (24, 26 - reach),
+                    (24 + reach, 22 + reach),
+                    (24 - reach, 22 + reach),
+                ],
+                color,
+            ),
             _ => c.oval((24, 24), reach - 1, reach - 1, color),
         }
     }
     if kind < COUNT {
-        for (x, y) in [(0, -1), (1, 0), (0, 1), (-1, 0)] {
-            let far = if kind == 0 { 21 } else { 20 };
-            c.rect((23 + x * far, 23 + y * far), 3, 3, line);
+        if kind == 3 {
+            // A stud on each corner of the triangle.
+            for (x, y) in [(0, -16), (17, 15), (-17, 15)] {
+                c.rect((23 + x, 23 + y), 3, 3, line);
+            }
+        } else {
+            for (x, y) in [(0, -1), (1, 0), (0, 1), (-1, 0)] {
+                let far = if kind == 0 { 21 } else { 20 };
+                c.rect((23 + x * far, 23 + y * far), 3, 3, line);
+            }
         }
     }
     if index > COUNT {
@@ -245,9 +283,10 @@ fn trap(c: &mut Canvas) {
 }
 
 /// The runes and the broken ones, then the seals, then the broken seals, and at
-/// the end what stays on the ground.
+/// the end what stays on the ground. A row of seals holds one more than there
+/// are runes, so that the frames already in the game do not move.
 pub fn sheet() -> RgbaImage {
-    let width = 1 + 4 * (LARGE as u32 + 1);
+    let width = 1 + (COUNT + 1) * (LARGE as u32 + 1);
     let mut sheet = RgbaImage::new(
         width,
         SMALL as u32 + 2 * LARGE as u32 + 4 + BLOCK.1 as u32 + 1,
@@ -261,8 +300,9 @@ pub fn sheet() -> RgbaImage {
         let at = (1 + index as i32 * (SMALL + 1), 1);
         put((SMALL, SMALL), at, &|c| rune(c, index));
     }
+    let per_row = (COUNT + 1) as i32;
     for index in 0..COUNT * 2 + 1 {
-        let (row, column) = (index as i32 / 4, index as i32 % 4);
+        let (row, column) = (index as i32 / per_row, index as i32 % per_row);
         let at = (1 + column * (LARGE + 1), SMALL + 2 + row * (LARGE + 1));
         put((LARGE, LARGE), at, &|c| seal(c, index));
     }

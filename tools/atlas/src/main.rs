@@ -240,9 +240,9 @@ fn sheets() -> [(&'static str, Vec<Group>); 7] {
         (
             "effects.png",
             vec![
-                effect("SPARKS", 9, 4, 12, 12, effects::spark),
+                effect("SPARKS", 10, 4, 12, 12, effects::spark),
                 effect("ARROWS", 1, 16, 24, 24, effects::arrow),
-                effect("ORBS", 3, 4, 16, 16, effects::orb),
+                effect("ORBS", 4, 4, 16, 16, effects::orb),
                 effect("LINK", 1, 1, 12, 8, effects::link),
                 effect("CIRCLES", 3, 4, 212, 112, effects::circle),
                 group("METEOR", 1, 4, (48, 64), (24, 64), effects::meteor),
@@ -252,7 +252,7 @@ fn sheets() -> [(&'static str, Vec<Group>); 7] {
                 group("MOUNT_SIGN", 1, 3, (33, 28), (16, 24), effects::mount_sign),
                 group("SWINGS", 2, 96, (224, 136), (112, 80), effects::swing),
                 group("WHIRL", 1, 6, (224, 160), (112, 100), effects::whirl),
-                effect("IMPACTS", 9, 5, 32, 32, effects::impact),
+                effect("IMPACTS", 10, 5, 32, 32, effects::impact),
                 group("EXPLOSION", 1, 8, (160, 160), (80, 112), effects::explosion),
                 effect("SHOCKWAVES", 4, 6, 288, 160, effects::shockwave),
                 effect("FLAMES", 1, 8, 24, 24, effects::flame),

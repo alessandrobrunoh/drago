@@ -46,6 +46,8 @@ sounds! {
     Purify = "purify",
     DarkCast = "dark_cast",
     DarkHit = "dark_hit",
+    ArcaneCast = "arcane_cast",
+    ArcaneHit = "arcane_hit",
     Frost = "frost",
     Stone = "stone",
     Rage = "rage",

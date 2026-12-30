@@ -1,6 +1,6 @@
 //! Spells of the runic weapons. The shape of what is seen belongs to the spell,
-//! and what it is made of to the rune: fire, stone or light, and plain steel
-//! when there is none.
+//! and what it is made of to the rune: fire, stone, light or arcane, and plain
+//! steel when there is none.
 use std::f32::consts::TAU;
 
 use bevy::prelude::*;
@@ -287,6 +287,7 @@ pub(super) fn look_of(rune: Rune) -> Look {
         Rune::Fire => Look::Fire,
         Rune::Stone => Look::Stone,
         Rune::Holy => Look::Light,
+        Rune::Arcane => Look::Arcane,
     }
 }
 

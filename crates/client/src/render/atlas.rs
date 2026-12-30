@@ -127,11 +127,15 @@ const fn large(column: u16, row: u16) -> Frame {
     runic(x, y, SEAL, SEAL, 24)
 }
 
+/// The column of a rune in the first row of `runes.png`. It is the order of
+/// `tools/atlas/src/runes.rs`, not that of `Rune::ALL`: the frames of a rune
+/// stay where they are when another one is added.
 fn column(rune: Rune) -> usize {
     match rune {
         Rune::Fire => 0,
         Rune::Stone => 1,
         Rune::Holy => 2,
+        Rune::Arcane => 3,
     }
 }
 
@@ -144,26 +148,36 @@ pub fn takes_rune(spell: SpellId) -> bool {
 pub static BLOCK: Frame = runic(1, RUNE + 2 * SEAL + 4, 20, 30, 24);
 pub static TRAP: Frame = runic(22, RUNE + 2 * SEAL + 4, 34, 20, 10);
 
+/// The number of columns that `tools/atlas` draws for the runes: one for each
+/// rune, then the one for a weapon without a rune.
+const SEAL_COLUMNS: usize = Rune::ALL.len() + 1;
+
 /// The rune, for icons and for the ground.
 pub fn rune_icon(rune: Rune) -> &'static Frame {
-    static ICONS: [Frame; 3] = [small(0), small(1), small(2)];
+    static ICONS: [Frame; Rune::ALL.len()] = [small(0), small(1), small(2), small(3)];
     &ICONS[column(rune)]
 }
 
 /// The same outline, grey and in pieces.
 pub fn broken_rune_icon(rune: Rune) -> &'static Frame {
-    static ICONS: [Frame; 3] = [small(3), small(4), small(5)];
+    static ICONS: [Frame; Rune::ALL.len()] = [small(4), small(5), small(6), small(7)];
     &ICONS[column(rune)]
 }
 
 /// What lies behind a runic weapon in the windows. Missing: it has no rune.
 pub fn rune_seal(rune: Option<Rune>, is_broken: bool) -> &'static Frame {
-    static SEALS: [Frame; 4] = [large(0, 0), large(1, 0), large(2, 0), large(3, 0)];
-    static BROKEN: [Frame; 3] = [large(0, 1), large(1, 1), large(2, 1)];
+    static SEALS: [Frame; SEAL_COLUMNS] = [
+        large(0, 0),
+        large(1, 0),
+        large(2, 0),
+        large(3, 0),
+        large(4, 0),
+    ];
+    static BROKEN: [Frame; Rune::ALL.len()] = [large(0, 1), large(1, 1), large(2, 1), large(3, 1)];
     match rune {
         Some(rune) if is_broken => &BROKEN[column(rune)],
         Some(rune) => &SEALS[column(rune)],
-        None => &SEALS[3],
+        None => &SEALS[Rune::ALL.len()],
     }
 }
 
@@ -173,6 +187,7 @@ pub fn rune_color(rune: Rune) -> Color {
         Rune::Fire => Color::srgb_u8(255, 121, 38),
         Rune::Stone => Color::srgb_u8(209, 156, 96),
         Rune::Holy => Color::srgb_u8(255, 218, 56),
+        Rune::Arcane => Color::srgb_u8(165, 107, 255),
     }
 }
 
