@@ -238,7 +238,7 @@ fn outcome(engage: &Engage) -> String {
     )
 }
 
-/// Winner, survivors and the three who did the most.
+/// Winner, survivors and who did the most of each thing.
 fn ending(army: &Army, tally: &Tally, alive: [usize; 2]) -> Option<String> {
     let (winner, at) = tally.over?;
     let title = match winner {
@@ -253,10 +253,11 @@ fn ending(army: &Army, tally: &Tally, alive: [usize; 2]) -> Option<String> {
         tally.engages.len()
     );
     type Measure = fn(&Stat) -> f32;
-    let measures: [(&str, Measure); 3] = [
+    let measures: [(&str, Measure); 4] = [
         ("Uccisioni", |stat| stat.kills as f32),
         ("Danni", |stat| stat.damage),
         ("Cure", |stat| stat.healing),
+        ("Scudi", |stat| stat.shielding),
     ];
     for (name, measure) in measures {
         let best = (0..tally.stats.len())

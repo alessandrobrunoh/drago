@@ -4,7 +4,8 @@
 use bevy::prelude::*;
 use bevy_replicon::prelude::ClientId;
 use drago_rules::{
-    GameSet, battle::Team, combat::cast::ActiveSpell, state::AppState, world::random::Rng,
+    GameSet, battle::Team, combat::cast::ActiveSpell, items::catalog::ItemId, state::AppState,
+    world::random::Rng,
 };
 
 use crate::{
@@ -12,7 +13,7 @@ use crate::{
     brain,
     caller::{self, Squad},
     field::Field,
-    roster::{self, PARTY},
+    roster::{self, PARTY, ROLES, Role},
     tally::{self, Tally},
 };
 
@@ -22,6 +23,15 @@ pub const LINEUP: f32 = 6.0;
 const START: f32 = 9.5;
 /// Tiles between the middles of two squads.
 const LANE: f32 = 9.3;
+/// Tiles of each line behind the front, and between two of it, by rank.
+const RANKS: [(f32, f32); ROLES] = [(0.0, 2.2), (1.6, 1.7), (4.5, 2.0), (5.8, 2.2), (7.2, 2.2)];
+
+/// Who a person plays: it takes the place of an Azzurro with the same role.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Hero {
+    pub role: Role,
+    pub weapon: ItemId,
+}
 
 /// The battle that is being fought.
 #[derive(Resource, Clone, Copy, Debug)]
@@ -36,6 +46,8 @@ pub struct Clash {
     /// Whether the fighters carry the defences of the engages. Without them the
     /// same seeds give the battles to compare with.
     pub has_defences: bool,
+    /// Moved by somebody else from the start.
+    pub hero: Option<Hero>,
 }
 
 impl Clash {
@@ -47,6 +59,7 @@ impl Clash {
             step: 0,
             lineup: LINEUP,
             has_defences: true,
+            hero: None,
         }
     }
 
@@ -54,6 +67,7 @@ impl Clash {
     pub fn again(&self, size: usize, seed: u64) -> Self {
         Self {
             has_defences: self.has_defences,
+            hero: self.hero,
             ..Self::new(size, seed)
         }
     }
@@ -88,7 +102,8 @@ fn tick(mut clash: ResMut<Clash>) {
 pub fn clear(world: &mut World) {
     let army = world.remove_resource::<Army>().unwrap_or_default();
     for mind in army.minds {
-        if !mind.is_played {
+        // Who gave its place to a person may already be gone.
+        if world.get_entity(mind.entity).is_ok() {
             world.despawn(mind.entity);
         }
         if let ClientId::Client(connection) = mind.client {
@@ -111,7 +126,7 @@ pub fn set_up(world: &mut World, clash: Clash) {
     world.insert_resource(clash);
     world.insert_resource(Rng::new(clash.seed));
     let field = *world.resource::<Field>();
-    let parties = clash.size / PARTY;
+    let parties = roster::parties(clash.size, clash.has_defences);
     let count = match clash.size {
         0..=20 => 1,
         21..=50 => 3,
@@ -139,18 +154,20 @@ pub fn set_up(world: &mut World, clash: Clash) {
     }
     // Each fighter with its squad, in the order of the parties.
     let mut places: Vec<(usize, usize, usize)> = Vec::new();
-    for party in 0..parties {
+    for party in 0..parties.len() {
         for member in 0..PARTY {
             places.push((party % count, party, member));
         }
     }
-    let rank_of = |&(_, party, member): &(usize, usize, usize)| roster::party(party)[member].rank();
+    let rank_of = |&(_, party, member): &(usize, usize, usize)| parties[party][member].rank();
+    // The first Azzurro with the role of who plays leaves them the place.
+    let mut hero = clash.hero;
     let spots: Vec<(f32, f32)> = places
         .iter()
         .enumerate()
         .map(|(at, place)| {
             let rank = rank_of(place);
-            let (depth, spacing) = [(0.0, 2.2), (1.6, 1.7), (4.5, 2.0), (6.5, 2.2)][rank];
+            let (depth, spacing) = RANKS[rank];
             let same =
                 |other: &&(usize, usize, usize)| other.0 == place.0 && rank_of(other) == rank;
             let index = places[..at].iter().filter(same).count();
@@ -160,7 +177,8 @@ pub fn set_up(world: &mut World, clash: Clash) {
         })
         .collect();
     for (at, &(squad, party, member)) in places.iter().enumerate() {
-        let build = roster::armed(party, clash.has_defences)[member];
+        let usual = parties[party][member];
+        let played = hero.take_if(|hero| hero.role == usual.role);
         let (depth, across) = spots[at];
         // Nobody stands exactly in line.
         let mut rng = world.resource_mut::<Rng>();
@@ -176,6 +194,8 @@ pub fn set_up(world: &mut World, clash: Clash) {
             let index = at * 2 + side as usize;
             let client = ClientId::Client(world.spawn_empty().id());
             let spot = field.at(side, -START - depth, lane(squad) + across);
+            let played = played.filter(|_| side == Team::Blue);
+            let build = played.map_or(usual, |hero| roster::chosen(hero.role, hero.weapon));
             let person = build.person(index as u64 + 1, client, spot);
             let number = (party * 2 + side as usize) as u32 + 1;
             let entity = roster::spawn(world, person, side, number);
@@ -190,7 +210,7 @@ pub fn set_up(world: &mut World, clash: Clash) {
                 across,
                 evasion: None,
                 flank: None,
-                is_played: false,
+                is_played: played.is_some(),
                 answers: 0,
             });
         }
