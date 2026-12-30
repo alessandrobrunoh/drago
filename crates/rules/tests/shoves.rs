@@ -167,11 +167,10 @@ fn a_dash_gets_past_a_wall() {
     let enemy = game.dummy(ActorKind::Goblin, wall + Vec2::X * 1.5);
     game.cast(player, SpellId::WindWall, START + Vec2::X * 3.0, None);
     game.seconds(0.7);
-    let out = x(&game, enemy);
-    assert!(out > 3.0, "out of the wall: {out}");
+    assert!((x(&game, enemy) - 3.0).abs() < 0.001, "out of the wall");
     game.cast(enemy, SpellId::Dodge, START, None);
     game.seconds(0.3);
-    assert!((x(&game, enemy) - (out - 3.5)).abs() < 0.001);
+    assert!((x(&game, enemy) + 0.5).abs() < 0.001);
 }
 
 #[test]

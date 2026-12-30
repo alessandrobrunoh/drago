@@ -27,6 +27,8 @@ fn focus_counts_different_players_but_not_ticks_or_goblins() {
         .enumerate()
     {
         let player = game.guest(index as u64 + 1, START + Vec2::X);
+        // The runic sabre ignores a part of the defence.
+        game.hold_wooden_sword(player);
         for _ in 0..2 {
             game.set_health(target, 1000.0);
             // Cancel leather's +15% damage and the target's 22 defence.
@@ -44,6 +46,8 @@ fn focus_counts_different_players_but_not_ticks_or_goblins() {
 fn escalation_only_counts_and_benefits_players() {
     let mut game = Game::new();
     let caster = game.player();
+    // The runic sabre ignores a part of the defence.
+    game.hold_wooden_sword(caster);
     let goblin = game.dummy(ActorKind::Goblin, START + Vec2::X);
     let mut targets = vec![goblin];
     for (index, expected) in [100.0, 100.0, 105.0, 110.0, 115.0, 120.0, 125.0, 125.0]

@@ -527,6 +527,18 @@ fn a_sale_cut_in_half_never_happened() {
         let mut market = Market::default();
         let wood = ItemId::LightWood;
 
+        // With a rune on it the bow is not as new, and who asks for one does not
+        // get it.
+        let armed = bruno
+            .inventory
+            .items()
+            .find(|(_, item)| item.id == ItemId::RunicRecurve);
+        let (place, armed) = armed.expect("a bow in the bag");
+        assert!(bruno.inventory.discard(place, armed.id));
+        assert!(bruno.inventory.put(place, Item::new(armed.id)));
+        number_items(&mut bruno.inventory);
+        save(&pool, &bruno).await.unwrap();
+
         // Carla sells wood and Dario wants a bow. Then they both leave.
         assert!(carla.inventory.add(Item::stack(wood, 40)));
         number_items(&mut carla.inventory);
