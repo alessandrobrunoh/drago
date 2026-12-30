@@ -114,6 +114,14 @@ pub struct StatusDef {
     /// Share of the damage taken that goes back to its author.
     pub reflect: f32,
     pub immune_to: &'static [Control],
+    /// Nothing from outside reaches the bearer: no damage, healing, shield,
+    /// buff, debuff, control or movement, from enemies and allies alike. What is
+    /// already on it keeps its time and does no harm. The bearer can neither
+    /// move nor act until it ends.
+    pub untouchable: bool,
+    /// Each author holds one stack of their own, which goes away [`Self::duration`]
+    /// after they last gave it, whoever else keeps the status going.
+    pub stacks_apart: bool,
     pub arrow_burst: Option<ArrowBurst>,
     /// Enemy projectiles go no further than who carries it.
     pub stops_projectiles: bool,
@@ -167,6 +175,8 @@ impl StatusDef {
         lifesteal: 0.0,
         reflect: 0.0,
         immune_to: &[],
+        untouchable: false,
+        stacks_apart: false,
         arrow_burst: None,
         stops_projectiles: false,
         parries: 0.0,
@@ -267,6 +277,7 @@ impl StatusDef {
             || self.lifesteal > 0.0
             || self.reflect > 0.0
             || !self.immune_to.is_empty()
+            || self.untouchable
             || self.arrow_burst.is_some()
             || self.stops_projectiles
             || self.parries > 0.0;

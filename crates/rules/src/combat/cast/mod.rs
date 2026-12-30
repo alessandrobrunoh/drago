@@ -60,9 +60,26 @@ pub struct Cooldowns {
     /// The sequence of a spell with `recast` that is still open.
     #[serde(default)]
     pub(super) recast: Option<OpenRecast>,
-    /// The spell with `toggle` that is switched on.
+    /// The spells with `toggle` that are switched on: a helmet and a weapon can
+    /// each have one.
     #[serde(default)]
-    on: Option<SpellId>,
+    on: Vec<SwitchedOn>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+struct SwitchedOn {
+    spell: SpellId,
+    left: f32,
+    total: f32,
+}
+
+/// What is left of a toggle that is on, for the interface.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ToggleLeft {
+    /// Seconds before it switches itself off.
+    pub seconds: f32,
+    /// Share of its duration left, from 1 to 0.
+    pub share: f32,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -124,17 +141,35 @@ impl Cooldowns {
 
     /// Whether a spell with `toggle` is switched on. Clients know it too.
     pub fn is_on(&self, spell: SpellId) -> bool {
-        self.on == Some(spell)
+        self.on.iter().any(|on| on.spell == spell)
     }
 
-    pub(super) fn switch_on(&mut self, spell: SpellId) {
-        self.on = Some(spell);
+    /// Missing when this spell is not switched on.
+    pub fn toggle_left(&self, spell: SpellId) -> Option<ToggleLeft> {
+        let on = self.on.iter().find(|on| on.spell == spell)?;
+        Some(ToggleLeft {
+            seconds: on.left.max(0.0),
+            share: (on.left / on.total).clamp(0.0, 1.0),
+        })
+    }
+
+    pub(super) fn switched_on(&self) -> impl Iterator<Item = SpellId> {
+        self.on.iter().map(|on| on.spell)
+    }
+
+    pub(super) fn switch_on(&mut self, spell: SpellId, duration: f32) {
+        self.on.retain(|on| on.spell != spell);
+        self.on.push(SwitchedOn {
+            spell,
+            left: duration,
+            total: duration,
+        });
     }
 
     /// Ends a toggle, with its cooldown on the key. Zero for none.
     pub(super) fn switch_off(&mut self, spell: SpellId, cooldown: f32) {
         if self.is_on(spell) {
-            self.on = None;
+            self.on.retain(|on| on.spell != spell);
             self.start_for(spell, cooldown);
         }
     }
@@ -191,7 +226,7 @@ impl Cooldowns {
     pub fn clear(&mut self) {
         self.clocks.clear();
         self.recast = None;
-        self.on = None;
+        self.on.clear();
     }
 
     pub(super) fn end_recast(&mut self) {
@@ -221,6 +256,10 @@ impl Cooldowns {
             clock.left -= seconds;
             clock.left > 0.0
         });
+        // Who switches them off decides it, not the clock.
+        for on in &mut self.on {
+            on.left -= seconds;
+        }
         if let Some(recast) = &mut self.recast {
             recast.left -= seconds;
             if recast.left <= 0.0 {
@@ -310,6 +349,8 @@ pub enum Refusal {
     Rooted,
     /// The character is being pushed.
     Shoved,
+    /// Nothing gets in or out, as in a block of ice.
+    Frozen,
 }
 
 impl Refusal {
@@ -321,6 +362,7 @@ impl Refusal {
             Self::Silenced => "Sei silenziato",
             Self::Rooted => "Le radici ti bloccano",
             Self::Shoved => "Ti stanno spostando",
+            Self::Frozen => "Sei chiuso nel ghiaccio",
         }
     }
 }
@@ -338,7 +380,10 @@ pub fn check(
     let def = spell.runic_def(rune);
     let leaps = def.motion.is_some();
     let despite = |control| def.even_while.contains(&control);
-    // Switching off always works.
+    if statuses.is_untouchable() {
+        return Err(Refusal::Frozen);
+    }
+    // Otherwise switching off always works.
     if cooldowns.is_on(spell) {
         return Ok(());
     }

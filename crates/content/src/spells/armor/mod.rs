@@ -4,6 +4,7 @@ pub mod adrenaline;
 pub mod barrier;
 pub mod bloodthirst;
 pub mod counter_beat;
+pub mod hallowed_ground;
 pub mod protection_circle;
 pub mod regeneration;
 pub mod spikes;

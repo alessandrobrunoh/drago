@@ -15,6 +15,7 @@ pub mod leap;
 pub mod orb;
 pub mod overhead;
 pub mod running_shot;
+pub mod sanctuary;
 pub mod sky_rain;
 pub mod slice;
 pub mod spark;

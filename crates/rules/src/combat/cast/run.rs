@@ -68,7 +68,8 @@ pub(in crate::combat) fn run_spells(
             touched.retain(|(who, target_side)| {
                 let target_at = field.position(*who).unwrap_or(strike.from);
                 (*target_side == Side::Allied || !is_walled(&map, def, strike.from, target_at))
-                    && !(*target_side == Side::Hostile && field.is_shielded(*who))
+                    && !(*target_side == Side::Hostile
+                        && (field.is_shielded(*who) || field.is_untouchable(*who)))
             });
             if !touched.iter().any(|(who, target_side)| {
                 *target_side == side && field.health(*who).unwrap_or(0.0) > 0.0
@@ -276,7 +277,8 @@ pub(in crate::combat) fn run_spells(
                                 strike.from,
                                 field.position(*who).unwrap_or(strike.from),
                             ))
-                        && !(*side == Side::Hostile && field.is_shielded(*who))
+                        && !(*side == Side::Hostile
+                            && (field.is_shielded(*who) || field.is_untouchable(*who)))
                 });
                 touched.retain(|&(_, side)| step.effects.iter().any(|e| e.side == side));
                 let mut touched = super::super::runic::cap_targets(

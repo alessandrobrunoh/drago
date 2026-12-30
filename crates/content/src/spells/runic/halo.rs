@@ -14,7 +14,7 @@ use crate::spells::runic_support::runic_variants;
     look = Light,
     walk = Free,
     max_targets = 8,
-    toggle = Toggle { mana_per_second: 8.0, every: 1.0, cooldown: 10.0 },
+    toggle = Toggle { mana_per_second: 8.0, every: 1.0, cooldown: 10.0, duration: 10.0 },
     steps = [hit(circle(3.0), &[damage(4.0)])],
 )]
 pub struct RunicHalo {}

@@ -12,7 +12,7 @@ const MARKETS: [&str; 2] = ["market", "black_market"];
 
 /// First tier of the items in the saved games, with their place. The other two
 /// tiers have the same key with `_2` and `_3`.
-const PUBLISHED: [(&str, &str); 12] = [
+const PUBLISHED: [(&str, &str); 13] = [
     ("leather_helmet", "helmet"),
     ("plate_helmet", "helmet"),
     ("leather_jacket", "armor"),
@@ -25,6 +25,7 @@ const PUBLISHED: [(&str, &str); 12] = [
     ("axe", "tool"),
     ("mallet", "tool"),
     ("pickaxe", "tool"),
+    ("ice_helmet", "helmet"),
 ];
 
 /// First tier of the runic weapons, the only ones with three tiers.
@@ -124,7 +125,13 @@ const POTIONS: [(&str, &str); 3] = [
 /// Spells that a player can choose: their keys are saved with the items. One
 /// that is gone is replaced by the first of its group, so its key must not come
 /// back with another meaning.
-const CHOSEN: [&str; 104] = [
+const CHOSEN: [&str; 109] = [
+    // Defences for the engages.
+    "runic_sanctuary",
+    "daunting_aura",
+    "hallowed_ground",
+    "phalanx",
+    "ice_block",
     // Runic weapons.
     "runic_arrow",
     "runic_backflip",
@@ -505,18 +512,21 @@ fn weapons_and_armor_leave_enough_to_choose() {
             continue;
         }
         match def.slot {
-            // Runic weapons have two, four and one.
+            // Runic weapons have two, four and one, the crook one more.
             Some(Slot::Weapon) if item.is_runic() => {
                 let sizes: Vec<_> = def.spells.iter().map(|group| group.len()).collect();
-                assert_eq!(sizes, [2, 4, 1], "{}", item.key());
+                let w = if item == ItemId::RunicCrook { 5 } else { 4 };
+                assert_eq!(sizes, [2, w, 1], "{}", item.key());
             }
             Some(Slot::Weapon) => {
                 assert!(def.spells[0].len() >= 3, "Q of {}", item.key());
                 assert!(def.spells[1].len() >= 5, "W of {}", item.key());
             }
             Some(Slot::Helmet | Slot::Armor | Slot::Shoes) => {
-                assert!(def.spells[0].len() >= 3, "{}", item.key());
-                for &spell in def.spells[0] {
+                // The ice helmet is only its block of ice.
+                let least = if item == ItemId::IceHelmet { 1 } else { 3 };
+                assert!(def.spells[0].len() >= least, "{}", item.key());
+                for&spell in def.spells[0] {
                     let other = worn.iter().find(|(seen, _)| *seen == spell);
                     assert_eq!(other, None, "{} is also on {}", spell.key(), item.key());
                     worn.push((spell, item));
