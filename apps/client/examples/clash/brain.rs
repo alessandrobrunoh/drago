@@ -1,0 +1,774 @@
+//! The head of each fighter. It asks for what a person could ask for, with the
+//! same [`PlayerCommand`]s, so cooldowns, mana, cast times and reach are those
+//! of the game.
+
+use bevy::prelude::*;
+use bevy_replicon::prelude::FromClient;
+use drago_client::{
+    actors::{
+        Mover, Position,
+        player::{Order, PlayerCommand},
+    },
+    combat::{
+        cast::{Aim, Casting, Channeling, Cooldowns, check},
+        definition::Shape,
+        mana::Mana,
+        spells::SpellId,
+        status::Statuses,
+    },
+    items::inventory::Inventory,
+    world::random::Rng,
+};
+
+use crate::{
+    Clash,
+    army::{Army, Danger, Mind, Seen},
+    caller::{FLANK, Squad, Stage},
+    field::Field,
+    roster::Role,
+    spells::{self, At, Purpose},
+    tally::Tally,
+};
+
+/// Each head thinks once in this many steps, five times a second, each at its
+/// own moment.
+const THOUGHT: u64 = 12;
+/// Seconds after a defence in which the call to answer counts as done.
+const ANSWERED: f32 = 4.5;
+
+type Own = (
+    &'static Position,
+    &'static Mana,
+    &'static Cooldowns,
+    &'static Statuses,
+    &'static Inventory,
+    &'static Mover,
+    &'static Order,
+    Has<Casting>,
+    Has<Channeling>,
+);
+
+pub fn think(
+    clash: Res<Clash>,
+    field: Res<Field>,
+    tally: Res<Tally>,
+    mut army: ResMut<Army>,
+    mut rng: ResMut<Rng>,
+    own: Query<Own>,
+    mut out: MessageWriter<FromClient<PlayerCommand>>,
+) {
+    let army = &mut *army;
+    let count = army.minds.len();
+    for turn in 0..count {
+        // Neither side always moves first.
+        let me = if (clash.step / THOUGHT).is_multiple_of(2) {
+            turn
+        } else {
+            count - 1 - turn
+        };
+        // The two of a mirrored pair think in the same step.
+        if (me as u64 / 2) % THOUGHT != clash.step % THOUGHT {
+            continue;
+        }
+        let mind = army.minds[me];
+        if mind.is_played || !army.seen[me].is_alive {
+            continue;
+        }
+        let Ok((position, mana, cooldowns, statuses, inventory, mover, order, casting, channeling)) =
+            own.get(mind.entity)
+        else {
+            continue;
+        };
+        let mut head = Head {
+            me,
+            mind,
+            army,
+            squad: &army.squads[mind.squad],
+            field: &field,
+            clock: clash.clock,
+            at: position.0,
+            mana,
+            cooldowns,
+            statuses,
+            inventory,
+            going_to: mover.destination(),
+            order: *order,
+            asked: Vec::new(),
+            is_busy: false,
+        };
+        if tally.over.is_some() {
+            if mover.is_moving() || *order != Order::None {
+                head.ask(PlayerCommand::Stop);
+            }
+        } else if clash.clock < 1.0 {
+            head.ask(mind.build.meal());
+        } else if !casting && !channeling {
+            head.act(&mut rng);
+        }
+        let (asked, evasion) = (head.asked, head.mind.evasion);
+        army.minds[me].evasion = evasion;
+        out.write_batch(asked.into_iter().map(|message| FromClient {
+            client_id: mind.client,
+            message,
+        }));
+    }
+}
+
+struct Head<'a> {
+    me: usize,
+    mind: Mind,
+    army: &'a Army,
+    squad: &'a Squad,
+    field: &'a Field,
+    clock: f32,
+    at: Vec2,
+    mana: &'a Mana,
+    cooldowns: &'a Cooldowns,
+    statuses: &'a Statuses,
+    inventory: &'a Inventory,
+    going_to: Option<Vec2>,
+    order: Order,
+    asked: Vec<PlayerCommand>,
+    /// A spell that takes time is asked: nothing else until the next thought.
+    is_busy: bool,
+}
+
+impl<'a> Head<'a> {
+    fn ask(&mut self, command: PlayerCommand) {
+        self.asked.push(command);
+    }
+
+    fn seen(&self) -> &'a Seen {
+        &self.army.seen[self.me]
+    }
+
+    fn knows(&self, spell: SpellId) -> bool {
+        self.inventory.knows(spell, false)
+    }
+
+    fn can(&self, spell: SpellId) -> bool {
+        let rune = self.inventory.weapon_rune(false);
+        self.knows(spell)
+            && check(
+                spell,
+                rune,
+                self.cooldowns,
+                Some(self.mana),
+                self.statuses,
+                None,
+            )
+            .is_ok()
+    }
+
+    /// Casts at a point, if it is ready and no other spell was asked for.
+    fn cast(&mut self, spell: SpellId, point: Vec2) -> bool {
+        let def = spell.runic_def(self.inventory.weapon_rune(false));
+        if self.is_busy || !self.can(spell) {
+            return false;
+        }
+        // The cataclysm lies along the line, with its middle on the point.
+        let (point, second_point) = if spell == SpellId::RunicCataclysm {
+            let start = point - Field::LINE * 3.5;
+            (start, Some(start + Field::LINE))
+        } else {
+            (point, None)
+        };
+        self.is_busy = !def.is_effortless();
+        self.ask(PlayerCommand::Cast {
+            spell,
+            aim: Aim {
+                point,
+                second_point,
+                unit: None,
+            },
+        });
+        true
+    }
+
+    /// Casts the first spell of the table with this purpose that is ready and
+    /// of use on the point.
+    fn use_for(&mut self, purpose: Purpose, point: Vec2) -> bool {
+        for entry in spells::for_purpose(purpose) {
+            if self.at.distance(point) > entry.reach || !self.can(entry.spell) {
+                continue;
+            }
+            let is_cast = match entry.at {
+                At::Point => self.cast(entry.spell, point),
+                At::Myself => self.cast(entry.spell, self.at),
+                At::Friend => self.cast_on_friend(entry.spell, point),
+            };
+            if is_cast {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// On the most hurt friend near the point.
+    fn cast_on_friend(&mut self, spell: SpellId, point: Vec2) -> bool {
+        let friend = self
+            .friends()
+            .filter(|(_, seen)| seen.at.distance(point) <= 3.5)
+            .min_by(|a, b| a.1.fraction.total_cmp(&b.1.fraction));
+        let Some((friend, seen)) = friend else {
+            return false;
+        };
+        let def = spell.runic_def(self.inventory.weapon_rune(false));
+        if self.is_busy || !self.can(spell) {
+            return false;
+        }
+        self.is_busy = !def.is_effortless();
+        self.ask(PlayerCommand::Cast {
+            spell,
+            aim: Aim {
+                point: seen.at,
+                second_point: None,
+                unit: Some(self.army.minds[friend].entity),
+            },
+        });
+        true
+    }
+
+    /// The first of these spells that can be cast.
+    fn any(&mut self, spells: &[SpellId], point: Vec2) -> bool {
+        spells.iter().any(|&spell| self.cast(spell, point))
+    }
+
+    fn go(&mut self, to: Vec2) {
+        if self.is_busy {
+            return;
+        }
+        let to = self.field.hold(to);
+        // Small changes of mind would make them tremble.
+        if self.at.distance(to) < 0.7 || self.going_to.is_some_and(|end| end.distance(to) < 0.9) {
+            return;
+        }
+        self.ask(PlayerCommand::MoveTo(to));
+    }
+
+    fn attack(&mut self, foe: usize) {
+        let entity = self.army.minds[foe].entity;
+        if self.order != Order::Attack(entity) {
+            self.ask(PlayerCommand::Attack(entity));
+        }
+    }
+
+    /// The way towards the enemy.
+    fn forward(&self) -> Vec2 {
+        Field::AXIS * crate::field::direction(self.mind.side)
+    }
+
+    fn slot_behind(&self, extra: f32) -> Vec2 {
+        self.field.at(
+            self.mind.side,
+            self.squad.front - self.mind.depth - extra,
+            self.squad.lane + self.mind.across,
+        )
+    }
+
+    fn slot(&self) -> Vec2 {
+        self.slot_behind(0.0)
+    }
+
+    /// A place of its own around a point, so that they do not stand in a heap.
+    /// The two of a mirrored pair take mirrored places.
+    fn around(&self, point: Vec2, reach: f32) -> Vec2 {
+        // Blue and Red of a pair are one after the other in the army.
+        let turn = Vec2::from_angle((self.me / 2) as f32 * 2.4);
+        point + (self.forward() * turn.x + Field::LINE * turn.y) * reach
+    }
+
+    fn foes(&self) -> impl Iterator<Item = (usize, &'a Seen)> + use<'a> {
+        self.army.living(self.mind.side.other())
+    }
+
+    fn friends(&self) -> impl Iterator<Item = (usize, &'a Seen)> + use<'a> {
+        self.army.living(self.mind.side)
+    }
+
+    fn nearest_foe(&self, reach: f32) -> Option<usize> {
+        self.foes()
+            .map(|(it, seen)| (it, seen.at.distance(self.at)))
+            .filter(|(_, away)| *away <= reach)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(it, _)| it)
+    }
+
+    fn foes_near(&self, point: Vec2, reach: f32) -> usize {
+        self.foes()
+            .filter(|(_, seen)| seen.at.distance(point) <= reach)
+            .count()
+    }
+
+    /// The called enemy if in reach, or else the most hurt in reach.
+    fn target(&self, reach: f32) -> Option<usize> {
+        let in_reach = |it: usize| self.army.seen[it].at.distance(self.at) <= reach;
+        self.squad
+            .focus
+            .filter(|&it| self.army.seen[it].is_alive && in_reach(it))
+            .or_else(|| {
+                let worth = |seen: &Seen| seen.health + seen.at.distance(self.at) * 60.0;
+                self.foes()
+                    .filter(|(it, _)| in_reach(*it))
+                    .min_by(|a, b| worth(a.1).total_cmp(&worth(b.1)))
+                    .map(|(it, _)| it)
+            })
+    }
+
+    fn act(&mut self, rng: &mut Rng) {
+        use SpellId as S;
+        if self.statuses.is_stunned() {
+            self.cast(S::Purify, self.at);
+            return;
+        }
+        self.drink();
+        self.withstand();
+        if self.defend() {
+            return;
+        }
+        if self.mind.flank.is_some() {
+            self.go_around();
+            return;
+        }
+        let is_opening = self.squad.stage.is_engaged() && self.squad.initiators.contains(&self.me);
+        // Tanks hold their ground: the clap is theirs to take.
+        if !is_opening && self.mind.role() != Role::Tank && self.step_out(rng) {
+            // Who heals does it on the way too.
+            if self.mind.role() == Role::Healer {
+                self.mend();
+            }
+            return;
+        }
+        if matches!(self.mind.role(), Role::Healer | Role::Ranged) && self.keep_away() {
+            if self.mind.role() == Role::Healer {
+                self.mend();
+            }
+            return;
+        }
+        match self.mind.role() {
+            Role::Healer => self.heal(),
+            Role::Ranged => self.shoot(),
+            Role::Tank if is_opening => self.open(),
+            Role::Melee if is_opening => self.open(),
+            Role::Tank => self.guard(),
+            Role::Melee => self.brawl(),
+        }
+    }
+
+    /// Those of the back line walk out of a clap, towards their own side. Who
+    /// is pulled or stunned stays in it.
+    fn keep_away(&mut self) -> bool {
+        let Some(clap) = &self.army.claps[self.mind.side as usize] else {
+            return false;
+        };
+        if self.at.distance(clap.point) > 4.0 {
+            return false;
+        }
+        self.go(self.at - self.forward() * 4.0);
+        true
+    }
+
+    /// Caught in a clap: what keeps one's own skin.
+    fn withstand(&mut self) {
+        let Some(clap) = &self.army.claps[self.mind.side as usize] else {
+            return;
+        };
+        if self.at.distance(clap.point) <= 4.5 {
+            self.use_for(Purpose::SelfDefence, clap.point);
+        }
+    }
+
+    /// Who was called to answer the clap protects the others with one defence,
+    /// getting close enough first.
+    fn defend(&mut self) -> bool {
+        let Some(clap) = &self.army.claps[self.mind.side as usize] else {
+            return false;
+        };
+        if !clap.answering.contains(&self.me) {
+            return false;
+        }
+        // One defence for each clap: after it, back to the rest.
+        let has_answered = spells::for_purpose(Purpose::TeamDefence).any(|entry| {
+            self.knows(entry.spell)
+                && self.cooldowns.remaining(entry.spell) > entry.spell.def().cooldown - ANSWERED
+        });
+        if has_answered || self.use_for(Purpose::TeamDefence, clap.point) {
+            return false;
+        }
+        self.go(clap.point - self.forward() * 1.5);
+        true
+    }
+
+    /// The front line: stands where the line is, against who comes to it.
+    fn guard(&mut self) {
+        let is_back = matches!(self.squad.stage, Stage::Formation | Stage::Retreat);
+        match self.nearest_foe(3.2) {
+            Some(foe) if !is_back => self.strike(foe),
+            _ => self.go(self.slot()),
+        }
+    }
+
+    fn drink(&mut self) {
+        let fraction = self.seen().fraction;
+        if fraction < 0.45 {
+            self.cast(SpellId::HealingDraught, self.at);
+        }
+        if fraction < 0.55 {
+            self.cast(SpellId::PatchUp, self.at);
+        }
+        let is_hot =
+            self.squad.stage.is_engaged() || self.army.claps[self.mind.side as usize].is_some();
+        if is_hot && self.mind.role() == Role::Tank && self.nearest_foe(4.0).is_some() {
+            self.cast(SpellId::StoneDraught, self.at);
+        }
+    }
+
+    /// Out of the areas of the enemy, when noticed in time.
+    fn step_out(&mut self, rng: &mut Rng) -> bool {
+        if let Some((to, until)) = self.mind.evasion {
+            if self.clock < until && self.at.distance(to) > 0.7 {
+                self.go(to);
+                return true;
+            }
+            self.mind.evasion = None;
+        }
+        let danger = self
+            .army
+            .dangers
+            .iter()
+            .find(|danger| danger.side != self.mind.side && danger.area.touches(self.at, 0.3));
+        let Some(&Danger { area, .. }) = danger else {
+            return false;
+        };
+        // Not everybody sees it in time.
+        if rng.unit() > 0.55 {
+            return false;
+        }
+        let offset = self.at - area.origin;
+        let to = match area.shape {
+            Shape::Circle { radius } => {
+                let way = offset.try_normalize().unwrap_or(-self.forward());
+                area.origin + way * (radius + 1.0)
+            }
+            Shape::Line { width, .. } | Shape::Path { width, .. } | Shape::Wall { width, .. } => {
+                let side = area.direction.perp();
+                let aside = offset.dot(side);
+                self.at + side * aside.signum() * (width / 2.0 + 1.0 - aside.abs())
+            }
+            Shape::Cone { .. } | Shape::Unit | Shape::Contact => {
+                let side = area.direction.perp();
+                self.at + side * offset.dot(side).signum() * 2.0
+            }
+        };
+        self.mind.evasion = Some((to, self.clock + 1.0));
+        if self.can(SpellId::RunicSkyRain) || self.mind.role() != Role::Ranged {
+            self.cast(SpellId::Dodge, to);
+        }
+        self.go(to);
+        true
+    }
+
+    /// Those who strike up close wait just behind the tanks, go in for the
+    /// bomb and come back.
+    fn brawl(&mut self) {
+        let is_hurt = self.seen().fraction < 0.3;
+        let point = self.squad.point;
+        match self.squad.stage {
+            _ if is_hurt && self.squad.stage != Stage::Bomb => {
+                if let Some(foe) = self.nearest_foe(2.0) {
+                    self.strike(foe);
+                }
+                self.go(self.slot_behind(3.0));
+            }
+            Stage::Formation | Stage::Retreat => self.go(self.slot()),
+            Stage::Study => match self.nearest_foe(2.2) {
+                Some(foe) => self.strike(foe),
+                None => self.go(self.slot()),
+            },
+            Stage::Dive => self.go(self.around(point - self.forward() * 4.0, 1.2)),
+            Stage::Bomb => {
+                if self.foes_near(point, 3.0) > 0 && self.use_for(Purpose::Bomb, point) {
+                    return;
+                }
+                self.go(self.around(point - self.forward() * 2.0, 1.2));
+            }
+            Stage::Collapse => match self.target(5.0) {
+                Some(foe) if self.army.seen[foe].at.distance(point) <= 4.0 => self.strike(foe),
+                _ => self.go(self.slot()),
+            },
+        }
+    }
+
+    /// Reaches an enemy and hits it with all it has.
+    fn strike(&mut self, foe: usize) {
+        use SpellId as S;
+        let at = self.army.seen[foe].at;
+        let away = self.at.distance(at);
+        if away > 2.8 {
+            // Its great spell waits for the engage.
+            let dashes = [S::RunicFlank, S::RunicThrust];
+            if (2.8..4.5).contains(&away) && self.any(&dashes, at) {
+                return;
+            }
+            self.go(self.around(at, 1.2));
+            return;
+        }
+        let spells = [
+            S::RunicOverhead,
+            S::RunicWave,
+            S::RunicThrust,
+            S::RunicSlice,
+            S::RunicSpark,
+        ];
+        self.any(&spells, at);
+        self.attack(foe);
+    }
+
+    /// Who goes in first: the buffs, then the leap, then the pull or the grip.
+    fn open(&mut self) {
+        use SpellId as S;
+        let point = self.squad.point;
+        let away = self.at.distance(point);
+        for buff in [S::HeavyStep, S::StoneSkin] {
+            self.cast(buff, self.at);
+        }
+        let opener = spells::for_purpose(Purpose::Engage).find(|entry| self.can(entry.spell));
+        if let Some(opener) = opener {
+            if away <= opener.reach {
+                self.cast(opener.spell, point);
+            } else if !self.use_for(Purpose::Mobility, point) {
+                self.go(point - self.forward() * (opener.reach - 1.8));
+            }
+            return;
+        }
+        // The chain is thrown: now silence them and stay in.
+        if self.foes_near(self.at, 3.8) >= 2 {
+            self.use_for(Purpose::Control, self.at);
+        }
+        if (2.5..=6.0).contains(&away) && self.use_for(Purpose::Mobility, point) {
+            return;
+        }
+        match self.nearest_foe(4.0) {
+            Some(foe) => self.strike(foe),
+            None => self.go(self.around(point, 1.0)),
+        }
+    }
+
+    fn shoot(&mut self) {
+        use SpellId as S;
+        let point = self.squad.point;
+        // Too close: away, and shoot on the way.
+        if let Some(foe) = self.nearest_foe(3.0) {
+            let at = self.army.seen[foe].at;
+            let away = self.at + (self.at - at).normalize_or(-self.forward()) * 4.0;
+            if !self.cast(S::RunicBackflip, at) {
+                self.cast(S::Dodge, away);
+            }
+            self.go(away - self.forward() * 1.5);
+            self.use_for(Purpose::Poke, at);
+            return;
+        }
+        if matches!(self.squad.stage, Stage::Dive | Stage::Bomb) {
+            let distance = self.at.distance(point);
+            if self.squad.stage == Stage::Bomb
+                && self.foes_near(point, 3.5) > 0
+                && self.use_for(Purpose::Bomb, point)
+            {
+                return;
+            }
+            // Within reach of the clap before it lands.
+            if distance > 6.5 {
+                self.go(point - self.forward() * 6.0 + Field::LINE * self.mind.across * 0.5);
+                return;
+            }
+        }
+        let spot = match self.squad.stage {
+            Stage::Dive | Stage::Bomb => self.at,
+            _ => self.slot(),
+        };
+        if self.squad.stage == Stage::Formation {
+            self.go(spot);
+            return;
+        }
+        let Some(foe) = self.target(8.5) else {
+            self.go(spot);
+            return;
+        };
+        let at = self.army.seen[foe].at;
+        if self.foes_near(at, 3.0) >= 3 {
+            self.any(&[S::RunicFan, S::RunicCircle], at);
+        }
+        self.cast(S::RunicExplosiveArrows, self.at);
+        if self.at.distance(spot) > 1.8 {
+            self.go(spot);
+            self.cast(S::RunicArrow, at);
+        } else {
+            self.use_for(Purpose::Poke, at);
+            self.attack(foe);
+        }
+    }
+
+    /// The ally who needs it most, with its place in the army.
+    fn needy(&self, reach: f32) -> Option<(usize, &'a Seen)> {
+        let worth = |seen: &Seen| seen.fraction + seen.at.distance(self.at) * 0.02;
+        self.friends()
+            .filter(|(_, seen)| seen.fraction < 0.9 && seen.at.distance(self.at) <= reach)
+            .min_by(|a, b| worth(a.1).total_cmp(&worth(b.1)))
+    }
+
+    /// Where the most health is missing in one place.
+    fn hurt_spot(&self, reach: f32) -> Option<(Vec2, f32)> {
+        let missing = |point: Vec2| {
+            self.friends()
+                .filter(|(_, seen)| seen.at.distance(point) <= 2.8)
+                .map(|(_, seen)| 1.0 - seen.fraction)
+                .sum::<f32>()
+        };
+        self.friends()
+            .filter(|(_, seen)| seen.fraction < 0.85 && seen.at.distance(self.at) <= reach)
+            .map(|(_, seen)| (seen.at, missing(seen.at)))
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
+    /// The healing spells, without moving.
+    fn mend(&mut self) {
+        use SpellId as S;
+        let Some((ally, seen)) = self.needy(8.0) else {
+            return;
+        };
+        if let Some((spot, missing)) = self.hurt_spot(7.0)
+            && missing > 0.7
+        {
+            self.use_for(Purpose::Heal, spot);
+        }
+        let away = seen.at.distance(self.at);
+        if away <= 6.0 && self.cast(S::RunicSpark, seen.at) {
+            return;
+        }
+        if ally != self.me {
+            self.cast(S::RunicOrb, seen.at);
+        }
+    }
+
+    fn heal(&mut self) {
+        use SpellId as S;
+        let held = self
+            .friends()
+            .filter(|(_, seen)| seen.is_held && seen.at.distance(self.at) <= 6.0)
+            .count();
+        if held >= 2 {
+            self.cast(S::Purity, self.at);
+        }
+        if self.squad.stage == Stage::Dive {
+            self.cast(S::Tailwind, self.at);
+        }
+        if self
+            .friends()
+            .any(|(_, seen)| seen.mana < 0.25 && seen.at.distance(self.at) <= 6.0)
+        {
+            self.cast(S::Inspiration, self.at);
+        }
+        if let Some(foe) = self.nearest_foe(3.2) {
+            let at = self.army.seen[foe].at;
+            let away = self.at + (self.at - at).normalize_or(-self.forward()) * 4.0;
+            self.cast(S::Gust, self.at);
+            self.cast(S::LightStep, away);
+            self.go(away - self.forward() * 1.5);
+            self.mend();
+            return;
+        }
+        self.mend();
+        // Behind its line, and near who is hurt.
+        let slot = self.slot();
+        let spot = match self.needy(12.0) {
+            Some((_, seen)) if seen.at.distance(self.at) > 5.5 => seen.at - self.forward() * 4.0,
+            _ => slot,
+        };
+        self.go(spot);
+        if self.needy(8.0).is_none()
+            && self.squad.stage != Stage::Formation
+            && let Some(foe) = self.target(7.0)
+        {
+            self.any(&[S::RunicSpark, S::RunicOrb], self.army.seen[foe].at);
+            if self.at.distance(spot) <= 1.5 {
+                self.attack(foe);
+            }
+        }
+    }
+
+    /// The party that goes around: wide past the end of the enemy line, then on
+    /// those who shoot and heal.
+    fn go_around(&mut self) {
+        use SpellId as S;
+        let Some((until, end)) = self.mind.flank else {
+            return;
+        };
+        let side = self.mind.side;
+        let mut back = Vec2::ZERO;
+        let mut count = 0.0;
+        let mut widest: f32 = 0.0;
+        for (_, seen) in self.foes() {
+            let (_, across) = self.field.read(side, seen.at);
+            if (across - self.squad.lane).abs() < 14.0 {
+                widest = widest.max(across * end);
+                if matches!(seen.role, Role::Healer | Role::Ranged) {
+                    back += seen.at;
+                    count += 1.0;
+                }
+            }
+        }
+        if count == 0.0 {
+            self.brawl();
+            return;
+        }
+        let back = back / count;
+        let (forward, _) = self.field.read(side, back);
+        let corner = self.field.at(side, forward - 3.0, end * (widest + 4.0));
+        let is_travelling = until - self.clock > FLANK - 7.0
+            && self.at.distance(corner) > 3.0
+            && self.at.distance(back) > 7.0;
+        if self.mind.role() == Role::Healer {
+            self.mend();
+            let spot = if is_travelling { corner } else { back };
+            self.go(spot - self.forward() * 5.0);
+            return;
+        }
+        if is_travelling {
+            self.cast(S::HeavyStep, self.at);
+            self.go(self.around(corner, 1.5));
+            return;
+        }
+        let prey = self
+            .foes()
+            .filter(|(_, seen)| matches!(seen.role, Role::Healer | Role::Ranged))
+            .map(|(it, seen)| (it, seen.at.distance(self.at)))
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        let Some((foe, away)) = prey else {
+            self.brawl();
+            return;
+        };
+        let at = self.army.seen[foe].at;
+        if self.mind.role() == Role::Ranged {
+            if away <= 8.0 {
+                if self.foes_near(at, 3.0) >= 3 {
+                    self.use_for(Purpose::Bomb, at);
+                }
+                self.any(&[S::RunicArrow, S::RunicOrb], at);
+                self.attack(foe);
+            } else {
+                self.go(self.around(at, 6.0));
+            }
+            return;
+        }
+        if away <= 4.2 && self.cast(S::RunicTidalPull, at) {
+            return;
+        }
+        if away <= 7.0 && self.cast(S::RunicGrip, at) {
+            return;
+        }
+        if (3.0..6.0).contains(&away) && self.any(&[S::Charge, S::RunicLeap], at) {
+            return;
+        }
+        self.strike(foe);
+    }
+}

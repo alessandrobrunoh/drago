@@ -1,0 +1,130 @@
+//! Saves a picture of the interesting moments of a battle, without a window:
+//! to see how it looks while changing it. Time advances in equal steps.
+
+use std::path::PathBuf;
+
+use bevy::{
+    camera::RenderTarget,
+    prelude::*,
+    render::{
+        render_resource::TextureFormat,
+        view::screenshot::{Screenshot, save_to_disk},
+    },
+};
+use drago_client::state::AppState;
+
+use crate::{Clash, tally::Tally};
+
+const SIZE: UVec2 = UVec2::new(2560, 1440);
+/// Engages photographed one after the other, and then one now and then.
+const FIRST_ENGAGES: usize = 3;
+
+#[derive(Resource)]
+pub struct Album {
+    folder: PathBuf,
+    canvas: Handle<Image>,
+    /// Pictures still to take: when, and their name.
+    due: Vec<(f32, String)>,
+    taken: usize,
+    seen_engages: usize,
+    had_contact: bool,
+    last_engage: f32,
+    was_over: bool,
+    /// Frames left before leaving, once everything is taken.
+    leaving: u32,
+}
+
+pub struct PicturesPlugin(pub PathBuf);
+
+impl Plugin for PicturesPlugin {
+    fn build(&self, app: &mut App) {
+        std::fs::create_dir_all(&self.0).expect("the folder of the pictures can be made");
+        app.insert_resource(Album {
+            folder: self.0.clone(),
+            canvas: Handle::default(),
+            due: vec![(3.0, "schieramento".to_owned()), (60.0, "meta".to_owned())],
+            taken: 0,
+            seen_engages: 0,
+            had_contact: false,
+            last_engage: 0.0,
+            was_over: false,
+            leaving: 90,
+        })
+        .add_systems(PostStartup, aim_camera)
+        .add_systems(Last, shoot.run_if(in_state(AppState::Playing)));
+    }
+}
+
+/// The camera draws on a picture in memory in place of a window.
+fn aim_camera(
+    mut commands: Commands,
+    mut album: ResMut<Album>,
+    mut images: ResMut<Assets<Image>>,
+    camera: Single<Entity, With<Camera2d>>,
+) {
+    let canvas = Image::new_target_texture(SIZE.x, SIZE.y, TextureFormat::Rgba8UnormSrgb, None);
+    album.canvas = images.add(canvas);
+    commands.entity(*camera).insert((
+        RenderTarget::Image(album.canvas.clone().into()),
+        IsDefaultUiCamera,
+    ));
+}
+
+fn shoot(
+    mut commands: Commands,
+    mut album: ResMut<Album>,
+    clash: Option<Res<Clash>>,
+    tally: Res<Tally>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let Some(clash) = clash else {
+        return;
+    };
+    let album = &mut *album;
+    let clock = clash.clock;
+    if !album.had_contact
+        && let Some(at) = tally.first_contact
+    {
+        album.had_contact = true;
+        album.due.push((at + 0.8, "primo-contatto".to_owned()));
+    }
+    while album.seen_engages < tally.engages.len() {
+        let engage = &tally.engages[album.seen_engages];
+        album.seen_engages += 1;
+        let number = album.seen_engages;
+        // The first ones as they open and as they land, then one now and then.
+        if number <= FIRST_ENGAGES || engage.started - album.last_engage > 25.0 {
+            album.last_engage = engage.started;
+            for (after, part) in [(0.5, "apre"), (1.8, "colpisce")] {
+                album.due.push((
+                    engage.started + after,
+                    format!("ingaggio-{number:02}-{part}"),
+                ));
+            }
+        }
+    }
+    if !album.was_over && tally.over.is_some() {
+        album.was_over = true;
+        album.due.retain(|(at, _)| *at <= clock);
+        album.due.push((clock + 1.5, "fine".to_owned()));
+    }
+
+    let ready = album.due.iter().position(|(at, _)| *at <= clock);
+    if let Some(ready) = ready {
+        let (_, name) = album.due.remove(ready);
+        album.taken += 1;
+        let path = album
+            .folder
+            .join(format!("{}-{:02}-{name}.png", clash.size, album.taken));
+        println!("{clock:6.1} s  {}", path.display());
+        commands
+            .spawn(Screenshot::image(album.canvas.clone()))
+            .observe(save_to_disk(path));
+    } else if album.was_over && album.due.is_empty() {
+        // The last picture needs some frames to reach the disk.
+        album.leaving = album.leaving.saturating_sub(1);
+        if album.leaving == 0 {
+            exit.write(AppExit::Success);
+        }
+    }
+}

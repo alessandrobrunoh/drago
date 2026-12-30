@@ -407,6 +407,39 @@ I test usano un PostgreSQL temporaneo, creato e cancellato da loro.
 Il video richiede `ffmpeg`. Per rifarne solo una parte:
 `cargo run --features dev --example trailer -- target/drago.mp4 dragon`.
 
+## Grandi scontri da guardare
+
+Venti, cinquanta o cento contro cento, in gruppi da cinque (un tank, due da
+mischia, uno a distanza e uno che cura), gli stessi dalle due parti. Ogni
+esercito ha un comando che studia il nemico, sceglie dove ingaggiare e ripiega.
+
+```sh
+cargo run --features dev --example clash -- 50              # 20, 50 o 100
+cargo run --features dev --example clash -- 100 --seed 7    # un'altra battaglia
+cargo run --features dev --example clash -- 20 --play       # ci giochi anche tu
+cargo run --features dev --example clash -- 50 --pictures target/clash   # solo foto
+cargo run --features dev --example clash -- 20 --numbers 20              # solo conti
+```
+
+Mentre si guarda:
+
+| Tasto | Cosa fa |
+| --- | --- |
+| `1` `2` `3` | ricomincia con 20, 50 o 100 per parte |
+| `R` | ricomincia con un altro seme |
+| `Spazio` | pausa |
+| `-` `+` (o `,` `.`) | velocità: 0,25x, 0,5x, 1x, 2x |
+| `M` | accende o spegne il rallentatore agli ingaggi |
+| `WASD`, frecce, tasto centrale | sposta la visuale |
+| rotella | avvicina o allontana |
+| `C` | ridà la visuale alla regia |
+| `H` | nasconde il pannello |
+| `G` | allo schieramento, prendi il posto di un tank azzurro |
+| `Esc` | esce |
+
+Quando giochi valgono i comandi normali; `F1` torna a guardare e `F5`
+ricomincia.
+
 ## Grafica
 
 Le immagini in `apps/client/assets/atlas` sono create da `tools/atlas`, un progetto separato:
