@@ -99,11 +99,7 @@ pub(super) fn show_movements(
                 let from = previous.get(&caster).copied().unwrap_or(drawn.0);
                 for at in [from, drawn.0] {
                     let at = stage.map.to_screen(at);
-                    match spell {
-                        SpellId::Emerge => super::ambush::vanish(&mut stage, at),
-                        SpellId::FireLeap => super::forge::vanish(&mut stage, at),
-                        _ => stage.play(&frames::PILLAR[0], at, LAYER_EFFECT, 0.32, 0.0),
-                    }
+                    stage.play(&frames::PILLAR[0], at, LAYER_EFFECT, 0.32, 0.0);
                 }
             }
             Some(Motion::Dash { .. } | Motion::Dodge { .. }) => {
@@ -164,12 +160,8 @@ pub(super) fn show_steps(
             continue;
         }
         // Each branch of weapons draws its own spells, and so does the armor.
-        if super::weight::show(&mut stage, spell, &area, source, target)
-            || super::tailor::show(&mut stage, spell, &area, source, target)
+        if super::tailor::show(&mut stage, spell, &area, source, target)
             || super::armorer::show(&mut stage, spell, &area, source, target)
-            || super::forge::show(&mut stage, spell, &area, source, target)
-            || super::ambush::show(&mut stage, spell, &area, source + chest, target + chest)
-            || super::wild::show(&mut stage, spell, &area, source, target)
         {
             continue;
         }
@@ -179,18 +171,11 @@ pub(super) fn show_steps(
             stage.burst(look, target + chest, 5, 65.0);
             continue;
         }
-        if super::dawn::step(&mut stage, spell, &area, target)
-            || super::steel::show(&mut stage, spell, &area)
-        {
+        if super::steel::show(&mut stage, spell, &area) {
             continue;
         }
         // The persistent picture already covers each tick, including empty ones.
-        if def.is_channelled()
-            || matches!(
-                spell,
-                SpellId::FireWall | SpellId::FirePool | SpellId::ProtectionCircle
-            )
-        {
+        if def.is_channelled() || matches!(spell, SpellId::FirePool | SpellId::ProtectionCircle) {
             continue;
         }
         match (area.shape, look) {
@@ -202,10 +187,7 @@ pub(super) fn show_steps(
                 stage.burst(look, target + chest, 12, 80.0);
             }
             (Shape::Unit, _) => {
-                if matches!(
-                    spell,
-                    SpellId::Heal | SpellId::HolyTouch | SpellId::Purify | SpellId::Sprout
-                ) {
+                if matches!(spell, SpellId::Heal | SpellId::HolyTouch | SpellId::Purify) {
                     let layer = stage.map.depth(at) + 0.05;
                     stage.play(&frames::PILLAR[0], target, layer, 0.5, 0.0);
                 } else {
@@ -279,11 +261,7 @@ pub(super) fn show_steps(
             }
         }
         match spell {
-            SpellId::MeteorRain
-            | SpellId::Meteor
-            | SpellId::TailSweep
-            | SpellId::Earthquake
-            | SpellId::SnuffingWings => {
+            SpellId::MeteorRain | SpellId::Meteor | SpellId::TailSweep | SpellId::SnuffingWings => {
                 shake.add(0.8);
             }
             SpellId::Roar => shake.add(1.0),

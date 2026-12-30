@@ -14,3 +14,11 @@ export const between = (least: number, most: number) =>
   least === most ? number(least) : `da ${number(least)} a ${number(most)}`;
 export const moment = (at: string) => moments.format(new Date(at));
 export const clock = (at: Date) => hours.format(at);
+
+const compacts = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1 });
+/** For the axis of a chart: from ten thousand on, in thousands. */
+export const compact = (value: number) =>
+  value >= 10_000 ? `${compacts.format(value / 1000)}K` : numbers.format(value);
+export const signed = (value: number) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${numbers.format(Math.abs(value))}`;
+export const rounded = (value: number) => compacts.format(value);
+export const pieces = (count: number) => (count === 1 ? "1 pezzo" : `${numbers.format(count)} pezzi`);

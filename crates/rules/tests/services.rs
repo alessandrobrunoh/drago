@@ -50,7 +50,16 @@ fn the_three_of_runes_stand_close_and_craft_nothing() {
     for npc in [NpcId::RuneMerchant, NpcId::RuneKeeper, NpcId::Repairer] {
         assert!(!npc.def().is_crafter(), "{npc:?}");
         assert!(ItemId::made_by(npc).next().is_none(), "{npc:?}");
-        assert!(craft(&Inventory::empty(), Gold(1_000), ItemId::Sword, npc, None).is_err());
+        assert!(
+            craft(
+                &Inventory::empty(),
+                Gold(1_000),
+                ItemId::RunicSabre,
+                npc,
+                None
+            )
+            .is_err()
+        );
     }
     assert_eq!(
         NpcId::Repairer.def().service,
@@ -150,7 +159,7 @@ fn a_repair_costs_the_fee_and_leaves_the_rune_broken() {
     assert!(game.inventory(player).put(HAND, sword));
     game.command(PlayerCommand::Repair {
         place: HAND,
-        item: ItemId::Sword,
+        item: ItemId::RunicSabre,
     });
     game.steps(3);
     assert_eq!(gold(&game, player), 1_000, "another item is there");

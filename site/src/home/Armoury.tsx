@@ -4,51 +4,51 @@ import { animate, calm, draw, SPRITES } from "./stage";
 
 const WEAPONS: { id: string; blow: string; name: string; spells: [string, string, string][] }[] = [
   {
-    id: "Sword", blow: "Slash", name: "Spada",
+    id: "RunicSabre", blow: "Slash", name: "Sciabola",
     spells: [
-      ["Thrust", "Affondo", "95 danni e una ferita: per un po' il nemico si cura meno."],
-      ["Whirlwind", "Turbine", "Tre colpi da 100 a tutti quelli che hai intorno."],
-      ["FuriousBlade", "Lama furiosa", "Per 8 secondi colpisci più forte e più in fretta."],
+      ["RunicSlice", "Taglio", "Un colpo a cono davanti a te: 30 danni, fino a 5 nemici."],
+      ["RunicWave", "Onda", "Una linea lunga 6 caselle: 70 danni, fino a 8 nemici."],
+      ["RunicDance", "Danza", "Scatti in avanti e colpisci: 50 danni. Puoi rilanciarla fino a 3 volte."],
     ],
   },
   {
-    id: "Bow", blow: "Shoot", name: "Arco",
+    id: "RunicFlamberge", blow: "Slash", name: "Flamberga",
     spells: [
-      ["TripleArrow", "Tripla freccia", "Tre frecce a ventaglio, 80 danni ciascuna."],
-      ["SkyArrow", "Freccia del cielo", "Cade dall'alto: 200 danni, e il nemico resta stordito."],
-      ["ArrowRain", "Pioggia di frecce", "Sei ondate da 125 danni sull'area che scegli."],
+      ["RunicThrust", "Affondo", "Avanzi di 2 caselle e colpisci: 50 danni."],
+      ["RunicOverhead", "Fendente dall'alto", "Si carica per mezzo secondo, poi 90 danni in linea."],
+      ["RunicTidalPull", "Mareggiata", "Raduna i nemici davanti a te e infligge 90 danni."],
     ],
   },
   {
-    id: "HolyStaff", blow: "Cast", name: "Bastone sacro",
+    id: "RunicRecurve", blow: "Shoot", name: "Arco ricurvo",
     spells: [
-      ["HolyTouch", "Tocco di luce", "Cura un alleato."],
-      ["HolyCircle", "Cerchio sacro", "Per 6 secondi benedice e cura chi resta nel cerchio."],
-      ["Miracle", "Miracolo", "Toglie gli effetti negativi e cura tutti gli alleati vicini."],
+      ["RunicArrow", "Freccia", "Attraversa i nemici: 22 danni, fino a 4."],
+      ["RunicFan", "Ventaglio", "Cinque frecce a ventaglio da 48 danni."],
+      ["RunicDragonArrow", "Freccia del drago", "125 danni, e di più a chi colpisce dopo il primo."],
     ],
   },
   {
-    id: "FireStaff", blow: "Cast", name: "Bastone di fuoco",
+    id: "RunicLongbow", blow: "Shoot", name: "Arco lungo",
     spells: [
-      ["Fireball", "Palla di fuoco", "60 danni, poi il nemico continua a bruciare."],
-      ["FireWall", "Muro di fuoco", "Respinge e brucia chi prova ad attraversarlo."],
-      ["Meteor", "Meteorite", "750 danni su un'area. Ci mette un po' a cadere."],
+      ["RunicRunningShot", "Tiro in corsa", "Schivi di 2 caselle e tiri: 45 danni."],
+      ["RunicTrap", "Trappola", "Resta nascosta fino a 10 secondi, poi scatta: 55 danni."],
+      ["RunicSkyRain", "Frecce dal cielo", "Otto volte 18 danni sull'area che scegli."],
     ],
   },
   {
-    id: "Mace", blow: "Slash", name: "Mazza",
+    id: "RunicCrook", blow: "Cast", name: "Pastorale",
     spells: [
-      ["HeavyBlow", "Colpo pesante", "60 danni, e il nemico diventa più debole e più lento."],
-      ["Chain", "Catena", "120 danni, e tiri il nemico verso di te."],
-      ["Earthquake", "Terremoto", "320 danni a tutti intorno, che restano storditi."],
+      ["RunicOrb", "Sfera", "Scoppia sul primo nemico: 25 danni lì intorno."],
+      ["RunicCircle", "Cerchio", "Un'area che per 5 secondi colpisce 5 volte, 17 danni."],
+      ["RunicGrip", "Morsa", "Stordisce per 0,8 secondi e infligge 130 danni."],
     ],
   },
   {
-    id: "DragonSpear", blow: "Point", name: "Lancia del drago",
+    id: "RunicRod", blow: "Cast", name: "Verga",
     spells: [
-      ["Claw", "Artiglio", "75 danni a tutti quelli che hai davanti."],
-      ["Scales", "Scaglie", "Per 5 secondi subisci meno danni."],
-      ["FireBreath", "Soffio di fuoco", "Quattro fiammate da 110 danni, e chi le prende brucia."],
+      ["RunicSpark", "Scintilla", "Colpisce un punto lontano: 22 danni a un nemico."],
+      ["RunicBarrier", "Barriera", "Un muro largo 6 caselle, per 4 secondi: 36 danni."],
+      ["RunicCataclysm", "Cataclisma", "125 danni lungo una linea, che resta accesa per 3 secondi."],
     ],
   },
 ];
@@ -69,7 +69,7 @@ export function Armoury() {
       const count = SPRITES[`arm${weapon.id}`]!.length;
       let index = 6 + blow < count ? 6 + blow : Math.floor(now / 0.16) % 6;
       if (calm.matches) index = 0;
-      ctx.clearRect(0, 0, 96, 72);
+      ctx.clearRect(0, 0, 96, 84);
       draw(ctx, `armBody${weapon.blow}`, index, 46, 58);
       draw(ctx, `arm${weapon.id}`, index, 46, 58);
     });
@@ -86,7 +86,7 @@ export function Armoury() {
           </label>
         ))}
       </fieldset>
-      <canvas ref={stage} className="stage" width={96} height={72} role="img" aria-label="Il tuo personaggio con l'arma scelta" />
+      <canvas ref={stage} className="stage" width={96} height={84} role="img" aria-label="Il tuo personaggio con l'arma scelta" />
       <div className="kit" aria-live="polite">
         <h3>{weapon.name}</h3>
         <ul>

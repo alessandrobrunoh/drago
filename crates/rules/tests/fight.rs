@@ -143,7 +143,7 @@ fn spells_and_equipment_cannot_change_in_combat() {
         game.command(command);
     }
     game.steps(3);
-    assert_eq!(game.weapon(host), Some(ItemId::Sword));
+    assert_eq!(game.weapon(host), Some(ItemId::RunicSabre));
     let choice = |game: &mut Game| {
         let helmet = game.inventory(host).get(helmet, &chest).unwrap();
         helmet.spell(0)
@@ -157,7 +157,7 @@ fn spells_and_equipment_cannot_change_in_combat() {
         game.command(command);
     }
     game.steps(3);
-    assert_eq!(game.weapon(host), Some(ItemId::Bow));
+    assert_eq!(game.weapon(host), Some(ItemId::RunicRecurve));
     assert_eq!(choice(&mut game), Some(SpellId::Whistle));
 }
 

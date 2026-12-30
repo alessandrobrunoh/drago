@@ -36,13 +36,6 @@ export interface Entry {
   search: string;
 }
 
-export interface Filters {
-  q: string;
-  group: string;
-  slot: string;
-  tier: string;
-}
-
 /** Without accents and capitals, so that "citta" finds "Città". */
 export const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
@@ -103,14 +96,4 @@ export function buildEntries(wiki: Wiki): Entry[] {
 /** Whether every word of the query is in the folded text. */
 export function matches(search: string, query: string): boolean {
   return fold(query).split(/\s+/).every((word) => search.includes(word));
-}
-
-export function filterEntries(entries: Entry[], { q, group, slot, tier }: Filters): Entry[] {
-  return entries.filter(
-    (one) =>
-      (!group || one.group === group) &&
-      (!slot || one.slot === slot) &&
-      (!tier || String(one.tier) === tier) &&
-      matches(one.search, q),
-  );
 }

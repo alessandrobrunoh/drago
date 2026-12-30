@@ -1,0 +1,75 @@
+/* The market: figures, the page of an item and its charts, drawn in pixels. */
+
+.views { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+.views button { font: inherit; line-height: 1.1; min-height: 44px; padding: 4px 14px 6px; color: var(--bone); background: var(--night); border: 0; cursor: pointer; }
+.views button[aria-pressed="true"] { color: var(--night); background: var(--gold); }
+
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tile { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 14px 12px; background: var(--night); line-height: 1.1; }
+.tile dt { color: var(--sand); }
+.tile dd { display: grid; gap: 4px; margin-top: auto; }
+.tile-value { font: 48px/1 "Jersey 10", system-ui, sans-serif; }
+.tile-note { font-size: 19px; color: var(--sand); }
+.verdict { font: 36px/1.1 "Jersey 10", system-ui, sans-serif; }
+.verdict.good { color: #6fd8a8; }
+.verdict.dear { color: #ff9c92; }
+.note { color: var(--sand); }
+/* Never the only sign: an arrow, a sign or a word stands beside them. */
+.up { color: #6fd8a8; }
+.down { color: #ff9c92; }
+
+.invented { display: inline-block; vertical-align: middle; font: 19px/1 "Jersey 20", system-ui, sans-serif; color: var(--night); background: var(--sand); padding: 3px 8px; }
+.tabbed h3, .legend + .chart { margin-top: 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 2px 20px; color: var(--sand); }
+.legend li { display: flex; align-items: center; gap: 8px; }
+.key { flex: none; width: calc(5 * var(--one)); height: calc(5 * var(--one)); box-shadow: 0 0 0 var(--one) var(--night); }
+.key.price { background: #d98a00; }
+.key.quantity { background: #3a9dc0; }
+.key.held { background: #8a4a20; height: calc(2 * var(--one)); }
+
+/* A chart stands in a frame of the game; a finger still scrolls the page over it. */
+.chart {
+  position: relative; touch-action: pan-y; user-select: none; min-width: 0;
+  background: var(--night) border-box; padding: calc(2 * var(--one)) calc(2 * var(--one)) 0;
+  border: calc(2 * var(--one)) solid; border-image: url("/assets/slot.png") 2 fill / calc(2 * var(--one)) stretch;
+}
+.pixel-box { min-width: 0; }
+.pixel-art { position: relative; margin-inline: auto; padding-bottom: 30px; }
+.pixel-art canvas { display: block; image-rendering: pixelated; }
+.price-label, .date-label, .best-label, .price-row span { position: absolute; font-size: 19px; line-height: 1; white-space: nowrap; color: var(--sand); pointer-events: none; }
+.price-label { left: 0; text-align: right; transform: translateY(-50%); }
+.date-label { bottom: 6px; }
+.best-label { transform: translate(-50%, -100%); margin-top: -2px; color: var(--bone); }
+.price-row { position: absolute; left: 0; right: 0; bottom: 6px; height: 1em; font-size: 19px; }
+.price-row span { bottom: 0; transform: translateX(-50%); }
+
+/* Like the item card of the game. */
+.tip { position: absolute; z-index: 1; top: 4px; width: 192px; background: var(--dusk); border: var(--one) solid var(--night); outline: var(--one) solid #b45632; padding-bottom: 6px; pointer-events: none; line-height: 1.2; }
+.tip p, .tip p + p { padding-inline: 10px; margin: 0; }
+.tip p.tip-name { background: #8f2038; color: var(--gold); padding-block: 4px; margin-bottom: 4px; }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: calc(2 * var(--one)) solid var(--night); }
+.tabs button { font: 30px/1 "Jersey 10", system-ui, sans-serif; min-height: 48px; padding: 6px 18px; color: var(--sand); background: #21193388; border: 0; cursor: pointer; }
+.tabs button[aria-selected="true"] { color: var(--bone); background: var(--night); box-shadow: inset 0 var(--one) 0 var(--gold); }
+[role="tabpanel"] { padding-top: 8px; }
+[role="tabpanel"] > * + * { margin-top: 12px; }
+
+.recipe { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 18px; }
+.recipe li, .recipe a { display: grid; justify-items: center; gap: 4px; max-width: 130px; text-align: center; line-height: 1.1; }
+.recipe a { text-decoration: none; }
+.recipe .equals { font: 48px/1 "Jersey 10", system-ui, sans-serif; align-self: center; }
+.result { font: 48px/1.1 "Jersey 10", system-ui, sans-serif; }
+.quantity { color: var(--sand); }
+.page .card.wide { width: 100%; }
+
+@media (max-width: 599px) {
+  .tiles { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  /* One under the other: the name on the left, the figure on the right. */
+  .tile { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; padding-block: 6px 8px; }
+  .tile dd { justify-items: end; margin: 0 0 0 auto; text-align: right; }
+  .tile-value { font-size: 36px; }
+  .views.quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .tabs { gap: 2px; }
+  .tabs button { flex: 1 1 auto; font-size: 22px; padding-inline: 3px; }
+  .verdict { font-size: 30px; }
+}

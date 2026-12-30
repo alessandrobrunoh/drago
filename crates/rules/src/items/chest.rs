@@ -56,7 +56,7 @@ impl Chests<'_, '_> {
 }
 
 impl Chest {
-    /// The scales for a Dragon Spear, two random pieces and, rarely, a cub of
+    /// The scales of the dragon, two random pieces and, rarely, a cub of
     /// Vharok replace whatever was left.
     pub fn refill(&mut self, rng: &mut Rng) {
         self.items = [None; CHEST_SLOTS];

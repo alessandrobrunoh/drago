@@ -32,6 +32,32 @@
 .spell kbd { position: absolute; left: 0; top: -8px; font: 20px/1 "Jersey 10"; padding: 0 5px 1px; background: var(--night); }
 .spell:hover { filter: brightness(1.15); }
 .hint { max-width: 26em; }
+/* On a phone it lies on the fight: it needs a ground of its own. */
+@media (max-width: 899px) { .hint { padding: 5px 10px 7px; background: var(--night); } }
+.hint .link { margin-right: 20px; white-space: nowrap; }
+/* With the buttons of the chest, a phone gives the words the whole width: beside
+   the spells they would climb over the hero. */
+@media (max-width: 599px) {
+  .actions:has(.hint .link:not([hidden])) { flex-wrap: wrap; gap: 8px; }
+  .actions:has(.hint .link:not([hidden])) .hint { order: -1; flex-basis: 100%; }
+}
+
+/* Over the chest, and so never over the spells and the hint, which are lower. */
+.loot {
+  --one: 1px; --wide: min(480px, 100% - 24px);
+  position: absolute; z-index: 1; width: var(--wide); padding: 4px 6px; translate: -50% 0;
+  left: clamp(12px + var(--wide) / 2, var(--chest-x), 100% - 12px - var(--wide) / 2);
+  bottom: calc(100% - var(--chest-top)); max-height: calc(var(--chest-top) - 8px); overflow: auto;
+}
+.loot-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.loot h2 { font-size: 26px; line-height: 1; }
+/* Inside: the window scrolls, and would cut a frame drawn around. */
+.loot-head .link:focus-visible { outline-offset: -3px; }
+.loot-head .link { padding: 4px 8px; margin: -2px 0; font-size: 20px; line-height: 1; }
+.loot ul { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin-top: 4px; }
+.loot li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 18px; line-height: 1; }
+/* Small, so that on a phone it fits between the title and the chest. */
+.loot .slot { width: 42px; height: 42px; border-width: 3px; border-image-width: 3px; }
 
 @media (max-width: 899px) { .hint { font-size: 20px; line-height: 1.15; } }
 @media (max-width: 385px) { h1 { font-size: 50px; } }
@@ -65,10 +91,6 @@
   .pair { grid-template-columns: 1fr 1fr; gap: 56px; }
 }
 
-.recipe { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.recipe .big { width: calc(42 * var(--one)); height: calc(42 * var(--one)); margin-left: 20px; }
-.recipe .big img { width: calc(36 * var(--one)); }
-
 .risks { display: grid; gap: 24px 48px; margin-top: 20px; }
 .risks dt { color: var(--gold); }
 @media (min-width: 900px) { .risks { grid-template-columns: repeat(3, 1fr); } }
@@ -79,7 +101,7 @@
 .weapons input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .weapons input:checked + .slot { outline: var(--one) solid var(--gold); }
 .weapons input:focus-visible + .slot { outline: var(--one) solid var(--bone); outline-offset: 3px; }
-.stage { width: calc(96 * var(--one)); height: calc(72 * var(--one)); justify-self: center; }
+.stage { width: calc(96 * var(--one)); height: calc(84 * var(--one)); justify-self: center; }
 .kit li { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; margin-top: 14px; }
 .kit li p { line-height: 1.2; }
 @media (min-width: 900px) {
@@ -92,6 +114,34 @@
 .runes ul { display: grid; gap: 20px 40px; margin-top: 24px; }
 .runes li { display: flex; gap: 16px; align-items: center; }
 @media (min-width: 900px) { .runes ul { grid-template-columns: repeat(3, 1fr); } }
+
+.engrave { margin-top: 64px; }
+.status { width: fit-content; padding: 3px 12px 5px; line-height: 1.15; color: var(--gold); background: var(--night); }
+.engraving { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px 36px; margin-top: 24px; justify-items: center; }
+.engraving canvas { width: min(100%, calc(200 * var(--one))); height: auto; }
+.engraving .circle { background: #21193366; }
+.choice { display: grid; gap: 24px; justify-items: center; }
+.choice fieldset { min-width: 0; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.choice legend { width: 100%; text-align: center; margin-bottom: 10px; }
+.choice label { position: relative; }
+.choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.choice span { display: block; padding: 6px 16px 9px; background: var(--night); }
+.choice input:checked + span { outline: var(--one) solid var(--gold); color: var(--gold); }
+.choice input:focus-visible + span { outline: var(--one) solid var(--bone); outline-offset: 3px; }
+.choice input:disabled { cursor: default; }
+.choice input:disabled:not(:checked) + span { opacity: .55; }
+.choice .button { min-width: min(11em, 100%); }
+@media (max-width: 420px) { .choice .button { font-size: 24px; padding-inline: 12px; } }
+.choice .button[aria-disabled="true"] { background: #6d1f35; cursor: default; }
+.told { min-height: 2.7em; text-align: center; }
+@media (min-width: 1100px) {
+  .engraving { grid-template-columns: auto 1fr; align-items: center; }
+  .engraving canvas { width: calc(200 * var(--one)); max-width: 52vw; }
+}
+/* Not `.facts`: that is the list of an entry of the wiki. */
+.engrave-facts { display: grid; gap: 24px 48px; margin-top: 32px; align-items: start; }
+.engrave-facts dt { color: var(--gold); }
+@media (min-width: 900px) { .engrave-facts { grid-template-columns: 1fr 1fr; } }
 
 .sprite { display: inline-block; flex: none; }
 .sprite canvas { display: block; max-width: 100%; }

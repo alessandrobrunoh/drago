@@ -31,9 +31,7 @@ fn area_spells_pay_once_and_deal_their_full_damage() {
         (Cleave, 15.0, 10.0, 215.0),
         (FuriousBlade, 35.0, 25.0, 0.0),
         (SkyArrow, 20.0, 12.0, 200.0),
-        (ExplosiveArrows, 25.0, 20.0, 0.0),
         (QuickHand, 20.0, 18.0, 0.0),
-        (ArrowRain, 40.0, 25.0, 750.0),
         (FirePool, 0.0, 4.0, 160.0 + 5.0 + 12.0),
         (FireTongue, 30.0, 12.0, 300.0 + 5.0 + 12.0),
         (Meteor, 45.0, 28.0, 755.0),
@@ -41,10 +39,8 @@ fn area_spells_pay_once_and_deal_their_full_damage() {
         (Light, 0.0, 1.2, 75.0),
         (HolyCircle, 35.0, 14.0, 0.0),
         (HolyShield, 25.0, 10.0, 0.0),
-        (Miracle, 60.0, 35.0, 0.0),
         (HeavyBlow, 0.0, 1.2, 60.0),
         (Stomp, 25.0, 14.0, 130.0),
-        (Earthquake, 50.0, 35.0, 320.0),
         (ArcaneShield, -40.0, 25.0, 0.0),
         (Taunt, 15.0, 18.0, 0.0),
         (BattleRoar, 25.0, 25.0, 0.0),
@@ -64,7 +60,6 @@ fn area_spells_pay_once_and_deal_their_full_damage() {
         (FrostField, 20.0, 18.0, 0.0),
         (Tailwind, 20.0, 22.0, 0.0),
         (Claw, 0.0, 1.6, 75.0),
-        (Scales, 15.0, 14.0, 0.0),
         (FireBreath, 40.0, 25.0, 440.0 + 5.0 + 6.0),
         (Arrow, 0.0, 1.2, 70.0),
         (Curse, 15.0, 6.0, 100.0),
@@ -110,17 +105,18 @@ fn area_spells_pay_once_and_deal_their_full_damage() {
 }
 
 #[test]
-fn arrow_rain_stays_put_but_uses_the_casters_current_damage() {
+fn sky_rain_stays_put_but_uses_the_casters_current_damage() {
     let mut game = Game::new();
     let caster = game.dummy(ActorKind::Player, START + Vec2::X * 5.0);
     let enemy = game.dummy(ActorKind::Goblin, START + Vec2::X * 9.0);
-    game.cast(caster, SpellId::ArrowRain, START + Vec2::X * 9.0, None);
-    game.seconds(0.5);
+    let spell = SpellId::RunicSkyRain;
+    game.cast(caster, spell, START + Vec2::X * 9.0, None);
+    game.seconds(f64::from(spell.def().cast_time) + 0.1);
     let first = game.full_health(enemy) - game.health(enemy);
     assert!(first > 0.0);
     game.place(caster, START + Vec2::Y * 10.0);
     game.cast(caster, SpellId::WarCry, START, None);
-    game.seconds(0.4);
+    game.seconds(0.5);
     let second = game.full_health(enemy) - game.health(enemy) - first;
     assert!((second - first * 1.25).abs() < 0.01);
 }
@@ -229,6 +225,7 @@ fn a_unit_out_of_range_cannot_be_hit() {
 fn the_player_walks_close_enough_to_cast() {
     let mut game = Game::new();
     let player = game.player();
+    game.hold_wooden_sword(player);
     let far = game.dummy(ActorKind::Goblin, START + Vec2::X * 12.0);
     game.command(PlayerCommand::Cast {
         spell: SpellId::Thrust,
@@ -347,6 +344,7 @@ fn a_buff_can_start_in_the_middle_of_a_cast() {
 fn a_spell_asked_a_little_early_starts_when_it_can() {
     let mut game = Game::new();
     let player = game.player();
+    game.hold_wooden_sword(player);
     game.command(PlayerCommand::ChooseSpell {
         place: Place::Equipped(Slot::Weapon),
         spell: SpellId::Slash,
@@ -380,6 +378,7 @@ fn a_spell_asked_a_little_early_starts_when_it_can() {
 fn an_attack_order_chases_and_repeats_until_the_enemy_falls() {
     let mut game = Game::new();
     let player = game.player();
+    game.hold_wooden_sword(player);
     let enemy = game.dummy(ActorKind::Goblin, START + Vec2::X * 7.0);
     game.command(PlayerCommand::Attack(enemy));
     game.seconds(3.0);

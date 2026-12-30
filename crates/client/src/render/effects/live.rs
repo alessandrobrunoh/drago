@@ -73,24 +73,21 @@ pub(super) fn missile(map: &Map, active: &ActiveSpell) -> Option<Picture> {
     let place = projectile::position_at(active, active.elapsed);
     let at = in_flight(map, place, active.aim.direction);
     let frame = match def.look {
-        // Ambush.
-        _ if active.spell == SpellId::KnifeFan => super::ambush::knife(active.elapsed),
         // An arrow with a rune does not turn into a ball of fire.
         _ if active.spell.def().look == Look::Arrow => {
             &frames::ARROWS[0][arrow_frame(to_screen(active.aim.direction))]
         }
         Look::Stone => &frames::IMPACTS[Look::Stone as usize][1],
-        // Steel. A small whirl: a blade that spins as it goes.
+        // A small whirl: a blade that spins as it goes.
         Look::Slash if active.spell == SpellId::ThrownBlade => {
             &frames::WHIRL[0][(active.elapsed * 18.0) as usize % 6]
         }
         look => &orb(look)[(active.elapsed * 16.0) as usize % 4],
     };
     let scale = match active.spell {
-        // Steel.
         SpellId::ThrownBlade => 0.25,
-        // Weight. Longer than an arrow.
-        SpellId::Javelin | SpellId::RunicDragonArrow => 2.0,
+        // Longer than an arrow.
+        SpellId::RunicDragonArrow => 2.0,
         _ => 1.0,
     };
     Some(Picture::new(frame, at, LAYER_EFFECT + 1.0, scale))
@@ -111,7 +108,7 @@ fn links(pictures: &mut Vec<Picture>, from: Vec2, to: Vec2) {
 /// The same offsets before and after release keep the first volley continuous.
 fn rain(map: &Map, pictures: &mut Vec<Picture>, spell: SpellId, aim: &LockedAim, elapsed: f32) {
     let count = match spell {
-        SpellId::ArrowRain | SpellId::RunicSkyRain => 8,
+        SpellId::RunicSkyRain => 8,
         SpellId::SkyArrow
         | SpellId::Meteor
         | SpellId::MeteorRain
@@ -167,27 +164,8 @@ pub(super) fn ground(
     let center = active.aim.point;
     let layer = LAYER_GROUND_SIGNAL + 1.0;
     match (active.spell, step.shape) {
-        // Dawn.
-        (SpellId::WinterBreath, Shape::Cone { length, angle }) => {
-            super::dawn::breath(map, pictures, caster, direction, time, length, angle);
-        }
-        (SpellId::Spire, _) => {
-            super::dawn::fall(pictures, map.to_screen(center), step.at - time);
-        }
-        (SpellId::Snowfall, Shape::Circle { radius }) => {
-            super::dawn::snow(map, pictures, center, radius, time);
-        }
-        (SpellId::FireWall, Shape::Wall { length, .. }) => {
-            let across = direction.perp() * length;
-            for i in 0..16 {
-                let place = center + across * (i as f32 / 15.0 - 0.5);
-                let at = map.to_screen(place) + Vec2::Y * 9.0;
-                let frame = &frames::FLAMES[0][((time * 13.0) as usize + i * 3) % 5];
-                pictures.push(Picture::new(frame, at, LAYER_EFFECT, 1.4));
-            }
-        }
         (
-            SpellId::FirePool | SpellId::HolyCircle | SpellId::ProtectionCircle | SpellId::Glade,
+            SpellId::FirePool | SpellId::HolyCircle | SpellId::ProtectionCircle,
             Shape::Circle { radius },
         ) => {
             let row = match def.look {
@@ -199,30 +177,8 @@ pub(super) fn ground(
             let at = map.to_screen(center);
             pictures.push(Picture::new(frame, at, layer, radius / 3.0));
         }
-        // Ambush.
-        (SpellId::AcidVial, Shape::Circle { radius }) => {
-            super::ambush::acid(map, pictures, active, radius);
-        }
-        // Forge.
-        (SpellId::Pavise | SpellId::EmberMantle, shape) => {
-            super::forge::lasting(map, pictures, active, caster, shape);
-        }
-        // Wild.
-        (SpellId::Swarm | SpellId::FairyRing, Shape::Circle { radius }) => {
-            super::wild::circle(map, pictures, active, caster, radius);
-        }
-        (SpellId::BlackMist, Shape::Circle { radius }) => {
-            super::wild::mist(map, pictures, center, radius, time);
-        }
-        (SpellId::Moss, Shape::Circle { radius }) => {
-            super::wild::moss(map, pictures, center, radius, time);
-        }
-        // Weight.
-        (SpellId::BrokenGround, Shape::Circle { radius }) => {
-            super::weight::slabs(map, pictures, active, layer, radius);
-        }
-        // Both reach as far as the picture. The second is of Steel.
-        (SpellId::Whirlwind | SpellId::Millstone, _) => {
+        // It reaches as far as the picture.
+        (SpellId::Whirlwind, _) => {
             let frame = &frames::WHIRL[0][(time * 12.0) as usize % 6];
             let at = map.to_screen(caster);
             pictures.push(Picture::new(frame, at, LAYER_EFFECT, 1.0));
@@ -249,11 +205,6 @@ pub(super) fn ground(
                 let frame = &frames::SPARKS[Look::Dark as usize][i % 3];
                 pictures.push(Picture::new(frame, at, LAYER_EFFECT, 1.0));
             }
-        }
-        (SpellId::Earthquake, Shape::Circle { radius }) if def.is_channelled() => {
-            let frame = &frames::SHOCKWAVES[0][(time * 12.0) as usize % 6];
-            let at = map.to_screen(caster);
-            pictures.push(Picture::new(frame, at, layer, radius / 4.0));
         }
         _ => {
             super::tailor::lasting(map, pictures, active, caster);
@@ -318,18 +269,6 @@ pub(super) fn draw_live(
         let owner = casters.get(spell.caster).ok();
         let caster = owner.map_or(spell.aim.origin, |(drawn, _)| drawn.0);
         if let Some(head) = missile(&map, spell) {
-            // Dawn.
-            if spell.spell == SpellId::Snowball {
-                super::dawn::ball(&mut pictures, &head, spell.elapsed);
-            }
-            // Wild.
-            if spell.spell == SpellId::Flock {
-                super::wild::wings(&mut pictures, &head, spell);
-            }
-            // Forge.
-            if spell.spell == SpellId::FlareBolt {
-                super::forge::tail(&mut pictures, &head, spell);
-            }
             super::runic::tail(&mut pictures, &head, spell);
             if spell.spell == SpellId::Chain {
                 let from = map.to_screen(caster) + Vec2::Y * FLIGHT_HEIGHT;

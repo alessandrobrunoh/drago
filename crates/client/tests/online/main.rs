@@ -83,13 +83,13 @@ fn two_people_see_each_other() {
     net.until("Bruno sees the bow", |net| {
         let seen = net.people[bruno].player(1).unwrap();
         let bruno = &net.people[bruno];
-        let has_bow = |worn: &Worn| worn.0.iter().any(|piece| piece.id == ItemId::Bow);
-        bruno.get::<Held>(seen) == Some(&Held(Some(ItemId::Bow)))
+        let has_bow = |worn: &Worn| worn.0.iter().any(|piece| piece.id == ItemId::RunicRecurve);
+        bruno.get::<Held>(seen) == Some(&Held(Some(ItemId::RunicRecurve)))
             && bruno.get::<Worn>(seen).is_some_and(has_bow)
     });
     let me = net.people[anna].me().unwrap();
     let mine = net.people[anna].get::<Inventory>(me).unwrap();
-    assert_eq!(mine.weapon(), Some(ItemId::Bow));
+    assert_eq!(mine.weapon(), Some(ItemId::RunicRecurve));
     let expected = Worn::from(mine);
     let seen = net.people[bruno].player(1).unwrap();
     assert_eq!(net.people[bruno].get::<Worn>(seen), Some(&expected));
@@ -283,7 +283,7 @@ fn two_people_fight_the_same_dragon() {
         let before = health(&mut net.people[shooter]);
         let dragon = net.people[shooter].only::<Dragon>().unwrap();
         net.people[shooter].order(PlayerCommand::Cast {
-            spell: SpellId::PiercingArrow,
+            spell: SpellId::RunicArrow,
             aim: Aim {
                 point: ARENA.center,
                 second_point: None,
@@ -351,11 +351,11 @@ fn two_people_fight_each_other() {
     net.people[anna].order(take_bow());
     net.until("Anna sees Bruno and has the bow", |net| {
         net.people[anna].player(2).is_some()
-            && net.on_server::<Held>(1) == Some(Held(Some(ItemId::Bow)))
+            && net.on_server::<Held>(1) == Some(Held(Some(ItemId::RunicRecurve)))
     });
     let target = net.people[anna].player(2).unwrap();
     net.people[anna].order(PlayerCommand::Cast {
-        spell: SpellId::PiercingArrow,
+        spell: SpellId::RunicArrow,
         aim: Aim {
             point: START + Vec2::X * 5.0,
             second_point: None,
@@ -408,10 +408,10 @@ fn the_game_works_with_fifty_milliseconds_of_delay() {
 
     net.people[bruno].order(PlayerCommand::ChooseSpell {
         place: Place::Equipped(Slot::Weapon),
-        spell: SpellId::Slash,
+        spell: SpellId::RunicSlice,
     });
     net.people[bruno].order(PlayerCommand::Cast {
-        spell: SpellId::Slash,
+        spell: SpellId::RunicSlice,
         aim: Aim {
             point: START,
             second_point: None,
@@ -423,7 +423,7 @@ fn the_game_works_with_fifty_milliseconds_of_delay() {
         !net.people[bruno]
             .get::<Cooldowns>(me)
             .unwrap()
-            .is_ready(SpellId::Slash)
+            .is_ready(SpellId::RunicSlice)
     });
     // From here the clock runs on his computer.
     net.until("the cooldown ends", |net| {
@@ -431,7 +431,7 @@ fn the_game_works_with_fifty_milliseconds_of_delay() {
         net.people[bruno]
             .get::<Cooldowns>(me)
             .unwrap()
-            .is_ready(SpellId::Slash)
+            .is_ready(SpellId::RunicSlice)
     });
 }
 
@@ -441,7 +441,7 @@ fn a_second_login_takes_the_place_of_the_first() {
     let old = net.join(1, START);
     net.people[old].order(take_bow());
     net.until("the bow is in hand", |net| {
-        net.on_server::<Inventory>(1).unwrap().weapon() == Some(ItemId::Bow)
+        net.on_server::<Inventory>(1).unwrap().weapon() == Some(ItemId::RunicRecurve)
     });
     // What was saved is older than what is in the world, and is ignored.
     let new = net.join(1, START + Vec2::X * 50.0);
@@ -455,7 +455,7 @@ fn a_second_login_takes_the_place_of_the_first() {
     let me = net.people[new].me().unwrap();
     assert_eq!(net.people[new].position(1), Some(START));
     let mine = net.people[new].get::<Inventory>(me).unwrap();
-    assert_eq!(mine.weapon(), Some(ItemId::Bow));
+    assert_eq!(mine.weapon(), Some(ItemId::RunicRecurve));
     net.people[new].order(PlayerCommand::MoveTo(START + Vec2::Y * 2.0));
     net.until("the new one is in command", |net| {
         net.on_server::<Position>(1).unwrap().0 != START
@@ -616,10 +616,10 @@ fn a_spell_that_hits_nobody_does_not_hold_back() {
     let anna = net.join(1, START);
     net.people[anna].order(PlayerCommand::ChooseSpell {
         place: Place::Equipped(Slot::Weapon),
-        spell: SpellId::Slash,
+        spell: SpellId::RunicSlice,
     });
     net.people[anna].order(PlayerCommand::Cast {
-        spell: SpellId::Slash,
+        spell: SpellId::RunicSlice,
         aim: Aim {
             point: START + Vec2::X,
             second_point: None,
@@ -628,7 +628,7 @@ fn a_spell_that_hits_nobody_does_not_hold_back() {
     });
     net.until("the spell is cast", |net| {
         let cooldowns = net.on_server::<Cooldowns>(1).unwrap();
-        !cooldowns.is_ready(SpellId::Slash)
+        !cooldowns.is_ready(SpellId::RunicSlice)
     });
     net.people.clear();
     let wait = net.until("Anna is gone", |net| find(&mut net.server, 1).is_none());

@@ -7,7 +7,7 @@ use drago_rules::gathering::Gathering;
 
 use super::{
     Blow, Footstep, IDLE_FRAME,
-    clips::{Body, MOUNT_VIEW, STRIKE_FRAME, STRIKE_HOLD, clips, gather, strike, weapon_attack},
+    clips::{Body, MOUNT_VIEW, STRIKE_FRAME, STRIKE_HOLD, attack, clips, gather, strike},
     frame_of, is_big, look, sector, sheet_of, view,
 };
 use crate::{
@@ -22,7 +22,7 @@ use crate::{
     },
     dungeons::masquerade::Guise,
     input::Pointer,
-    items::{catalog::ItemId, inventory::Held},
+    items::inventory::Held,
     mounts::Riding,
     online::LocalPlayer,
     render::{
@@ -64,7 +64,7 @@ pub struct Visual {
     clock: f32,
     /// Last spell released and the time since then.
     strike: Option<(SpellId, f32)>,
-    attack: Option<(Look, Option<ItemId>, f32)>,
+    attack: Option<(Look, f32)>,
     displaced: bool,
     flash: f32,
     hurt: f32,
@@ -121,7 +121,7 @@ pub(super) fn read_events(
                     let look = super::attack_of(*kind, held, riding)
                         .map_or(Look::Slash, |attack| attack.look);
                     visual.strike = None;
-                    visual.attack = Some((look, held.and_then(|h| h.0), 0.0));
+                    visual.attack = Some((look, 0.0));
                 }
             }
             CombatEvent::Damaged {
@@ -333,7 +333,7 @@ impl Visual {
     }
 
     /// Where fire comes out, from the feet on the screen: the mouth of the
-    /// dragon or of its cub, or the tip of the spear.
+    /// dragon or of its cub, or the tip of the weapon.
     pub fn mouth(&self) -> Vec2 {
         let (view, flip_x) = view(self.sector);
         let (x, y) = match self.body {
@@ -419,10 +419,10 @@ impl Visual {
             self.attack = None;
             return strike(body, casting.spell).frame(casting.spell, casting.elapsed);
         }
-        if let Some((look, weapon, since)) = &mut self.attack {
+        if let Some((look, since)) = &mut self.attack {
             *since += running;
             if *since < STRIKE_HOLD {
-                return weapon_attack(body, *look, *weapon).released(*since);
+                return attack(body, *look).released(*since);
             }
             self.attack = None;
         }

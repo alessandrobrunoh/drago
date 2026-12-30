@@ -1,6 +1,5 @@
-//! Weapons of `docs/designs/arsenal.md`: in the hand, their icons and those of
-//! their spells. Each file has two branches; the last two have the spells of the
-//! armor.
+//! The runic weapons in the hand, their icons and those of their spells, and the
+//! icons of the spells of the wooden sword and of the armor.
 use crate::{
     Point,
     characters::Pose,
@@ -9,15 +8,10 @@ use crate::{
     palette::{Color, Ramp},
 };
 
-mod ambush;
 mod armorer;
-mod dawn;
-mod forge;
 mod runic;
 mod steel;
 mod tailor;
-mod weight;
-mod wild;
 
 type Draw = fn(&mut Canvas);
 
@@ -38,17 +32,7 @@ pub struct Group {
     pub spells: &'static [(&'static str, Draw)],
 }
 
-const GROUPS: [Group; 9] = [
-    steel::GROUP,
-    weight::GROUP,
-    ambush::GROUP,
-    forge::GROUP,
-    dawn::GROUP,
-    wild::GROUP,
-    tailor::GROUP,
-    armorer::GROUP,
-    runic::GROUP,
-];
+const GROUPS: [Group; 4] = [steel::GROUP, tailor::GROUP, armorer::GROUP, runic::GROUP];
 
 pub fn weapons() -> impl Iterator<Item = &'static Weapon> {
     GROUPS.iter().flat_map(|group| group.weapons)

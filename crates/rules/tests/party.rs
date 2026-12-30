@@ -49,11 +49,11 @@ fn everyone_obeys_only_their_own_person() {
     );
     game.seconds(3.0);
     assert_eq!(game.get::<Position>(host).0, START);
-    assert_eq!(game.weapon(host), Some(ItemId::Sword));
+    assert_eq!(game.weapon(host), Some(ItemId::RunicSabre));
     let goal = START + Vec2::new(6.0, 5.0);
     assert!(game.get::<Position>(guest).0.distance(goal) < 0.3);
-    assert_eq!(game.weapon(guest), Some(ItemId::Bow));
-    assert_eq!(game.get::<Held>(guest), Held(Some(ItemId::Bow)));
+    assert_eq!(game.weapon(guest), Some(ItemId::RunicRecurve));
+    assert_eq!(game.get::<Held>(guest), Held(Some(ItemId::RunicRecurve)));
 }
 
 #[test]
@@ -208,7 +208,7 @@ fn players_fight_each_other() {
     // Who dies comes back at the start without the items, but never unarmed.
     game.place(guest, START + Vec2::Y * 2.0);
     game.set_health(guest, 1.0);
-    game.cast(host, SpellId::Earthquake, START, None);
+    game.cast(host, SpellId::Stomp, START, None);
     game.seconds(1.0);
     assert!(game.has::<Dead>(guest));
     game.place(host, START + Vec2::X * 20.0);
@@ -274,7 +274,7 @@ fn a_party_helps_and_does_not_hurt() {
         game.set_health(player, 500.0);
         game.set(player, InCombat::default());
     }
-    game.cast(host, SpellId::Earthquake, START, None);
+    game.cast(host, SpellId::Stomp, START, None);
     game.seconds(1.0);
     assert_eq!(game.health(friend), 500.0);
     let wounded = game.health(stranger);
@@ -376,6 +376,7 @@ fn nobody_is_a_party_alone() {
 fn impossible_orders_are_ignored() {
     let mut game = Game::new();
     let player = game.player();
+    game.hold_wooden_sword(player);
     let cast = |spell, point| PlayerCommand::Cast {
         spell,
         aim: Aim {
@@ -415,7 +416,7 @@ fn impossible_orders_are_ignored() {
     game.command(PlayerCommand::Craft(ItemId::Axe));
     game.command(PlayerCommand::Discard {
         place: Place::Bag(usize::MAX),
-        item: ItemId::Bow,
+        item: ItemId::RunicRecurve,
     });
     for at in [IVec2::MAX, IVec2::MIN, IVec2::NEG_ONE, IVec2::splat(100)] {
         game.command(PlayerCommand::Gather(at));
@@ -427,7 +428,7 @@ fn impossible_orders_are_ignored() {
     assert!(!game.has::<Casting>(player));
     let cooldowns = game.get::<Cooldowns>(player);
     assert!(cooldowns.is_ready(SpellId::Cleave) && cooldowns.is_ready(SpellId::FireBreath));
-    assert_eq!(game.weapon(player), Some(ItemId::Sword));
+    assert_eq!(game.weapon(player), Some(ItemId::WoodenSword));
 }
 
 #[test]
@@ -437,7 +438,7 @@ fn the_dead_can_only_look_at_their_items() {
     game.slay(player);
     game.steps(3);
     // What was in the bag is on the ground: this is only to have something.
-    assert!(game.inventory(player).add(Item::new(ItemId::Bow)));
+    assert!(game.inventory(player).add(Item::new(ItemId::RunicRecurve)));
     game.command(PlayerCommand::MoveTo(START + Vec2::X * 5.0));
     game.command(PlayerCommand::MoveItem {
         from: Place::Bag(0),
@@ -446,5 +447,5 @@ fn the_dead_can_only_look_at_their_items() {
     game.seconds(1.0);
     assert!(game.has::<Dead>(player));
     assert_eq!(game.get::<Position>(player).0, START);
-    assert_eq!(game.weapon(player), Some(ItemId::Bow));
+    assert_eq!(game.weapon(player), Some(ItemId::RunicRecurve));
 }

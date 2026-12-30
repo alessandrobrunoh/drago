@@ -1,10 +1,9 @@
 import { useSearchParams, Link } from "react-router";
 import type { Resource } from "../data/resource";
 import type { Market, Wiki } from "../data/types";
+export { REFRESH } from "../data/markets";
 import { useWiki } from "../data/wiki";
 import { Waiting } from "../ui/States";
-
-export const REFRESH = 15_000;
 
 /** The main market first, whatever the order of the catalog. */
 const inOrder = (markets: Market[]) => [...markets].sort((a, b) => Number(b.key === "market") - Number(a.key === "market"));
@@ -17,10 +16,18 @@ export function useMarket(wiki: Wiki | undefined): { asked: string; market: Mark
 }
 
 export function MarketChoice({ wiki, chosen, path }: { wiki: Wiki; chosen: string; path: string }) {
+  // The filters and the range of the chart stay when the market changes.
+  const [params] = useSearchParams();
+  const search = (market: string) => {
+    const next = new URLSearchParams(params);
+    next.set("mercato", market);
+    next.delete("pagina");
+    return `${path}?${next}`;
+  };
   return (
     <nav className="markets" aria-label="Scegli il mercato">
       {inOrder(wiki.markets).map((market) => (
-        <Link key={market.key} to={`${path}?mercato=${market.key}`} replace aria-current={market.key === chosen ? "true" : undefined}>
+        <Link key={market.key} to={search(market.key)} replace aria-current={market.key === chosen ? "true" : undefined}>
           {market.name}
         </Link>
       ))}

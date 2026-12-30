@@ -93,7 +93,11 @@ fn api(pool: PgPool, writer: PgPool, limit: &Arc<Limit>) -> Router {
         )
         .route(
             "/v1/market/{market}/{item}",
-            get(market::detail).with_state(markets),
+            get(market::detail).with_state(markets.clone()),
+        )
+        .route(
+            "/v1/market/{market}/{item}/history",
+            get(market::history).with_state(markets),
         );
     // What is of one person is never open, nor kept by anybody on the way.
     let account = guarded(account::router(writer), limit)

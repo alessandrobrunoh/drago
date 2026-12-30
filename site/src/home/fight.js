@@ -6,33 +6,56 @@ import { asset } from "../asset";
 import SPRITES from "../sprites.json";
 import { calm, draw, ready, whileVisible } from "./stage";
 
-/** Starts the fight in the page already drawn. Returns how to end it. */
-export function startArena() {
+// As in the game (crates/rules/src/items/chest.rs): the scales, two random
+// pieces and, rarely, a cub of Vharok.
+const PIECES = [
+  "leather_helmet", "plate_helmet", "cloth_hood", "leather_jacket", "plate_armor",
+  "cloth_robe", "leather_boots", "plate_boots", "cloth_sandals",
+];
+const CUB_CHANCE = 0.1;
+
+function fillChest() {
+  const piece = () => PIECES[Math.floor(Math.random() * PIECES.length)];
+  const loot = ["dragon_scale", piece(), piece()];
+  if (Math.random() < CUB_CHANCE) loot.push("vharok_cub");
+  return loot;
+}
+
+/**
+ * Starts the fight in the page already drawn. `tell` hears what becomes of the
+ * chest: null when there is none. Returns how to end the fight, and how to open
+ * and close the chest.
+ */
+export function startArena(tell) {
   // Ends every listener at once: the page can be left and opened again.
   const listening = new AbortController();
   const { signal } = listening;
   let observer = null;
+  let lower = null;
   let stopFrames = null;
 
   const root = document.getElementById("arena");
   const canvas = document.getElementById("field");
   const ctx = canvas.getContext("2d");
+  const actions = root.querySelector(".actions");
   const hint = document.getElementById("hint");
   const again = document.getElementById("again");
   const foe = document.getElementById("foe");
   const life = document.getElementById("foe-life");
 
-  const DRAGON_LIFE = 4200;
+  // Less than in the game, where one does not fight him alone.
+  const DRAGON_LIFE = 900;
   const HERO_LIFE = 1000;
   const RANGE = 230;
   const SPEED = 150;
+  const DODGE = 68;
   const RESPAWN = 60;
   // The view of a body for every eighth of a turn, from down and right.
   const VIEWS = [[1, false], [0, false], [1, true], [2, true], [3, true], [4, false], [3, false], [2, false]];
   const SPELLS = {
-    q: { wait: 2.5, left: 0 },
-    w: { wait: 8, left: 0 },
-    e: { wait: 12, left: 0 },
+    q: { wait: 4, left: 0 },
+    w: { wait: 12, left: 0 },
+    e: { wait: 35, left: 0 },
   };
 
   let px = 3;
@@ -49,9 +72,12 @@ export function startArena() {
   let numbers = [];
   let timers = [];
   let clock = 0;
+  // What he leaves, where he fell. "closed", then "seek" while the hero walks to
+  // it, "opening" and "open".
+  let chest = null;
 
-  const hero = { x: 0, y: 0, life: HERO_LIFE, face: -Math.PI / 4, goal: null, attack: false, state: "idle", t: 0, rest: 0, queued: null, hurt: 0 };
-  const dragon = { x: 0, y: 0, life: DRAGON_LIFE, face: Math.PI * 0.75, state: "idle", t: 0, next: 1.4, kind: "", chest: 0, back: 0 };
+  const hero = { x: 0, y: 0, life: HERO_LIFE, face: -Math.PI / 4, goal: null, attack: false, state: "idle", t: 0, rest: 0, queued: null, hurt: 0, dodge: null };
+  const dragon = { x: 0, y: 0, life: DRAGON_LIFE, face: Math.PI * 0.75, state: "idle", t: 0, next: 1.4, kind: "", back: 0 };
 
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const angle = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
@@ -91,7 +117,7 @@ export function startArena() {
   }
   const DANGER = [237, 66, 39];
   const OURS = [255, 181, 45];
-  const rainArea = area(70, OURS);
+  const rainArea = area(102, OURS);
   const stoneArea = area(44, DANGER);
 
   function measure() {
@@ -116,11 +142,15 @@ export function startArena() {
     } else {
       hero.x = Math.round(width * (narrow ? 0.3 : 0.46));
       hero.y = narrow ? dragon.y + 76 : Math.round(height * 0.79) * 2;
+      keepInside(hero);
       hero.face = angle(hero, dragon);
       dragon.face = angle(dragon, hero);
     }
     foe.style.left = `${dragon.x * px}px`;
-    foe.style.top = `${(dragon.y / 2 - 80) * px - (narrow ? 44 : 62)}px`;
+    foe.style.top = `${(dragon.y / 2 - 80) * px - (narrow ? 44 : 34)}px`;
+    // For the window of what is inside the chest, which stands over it.
+    root.style.setProperty("--chest-x", `${dragon.x * px}px`);
+    root.style.setProperty("--chest-top", `${(dragon.y / 2 - 30) * px}px`);
     props = [
       ["dead", 0, 0.95, 0.34], ["boulder", 1, 0.9, 0.86], ["bones", 1, 0.8, 0.8], ["bones", 2, 0.56, 0.42],
       ["pebbles", 0, 0.52, 0.66], ["pebbles", 2, 0.74, 0.9], ["boulder", 2, 0.03, 0.72], ["pebbles", 1, 0.2, 0.74],
@@ -128,8 +158,10 @@ export function startArena() {
   }
 
   function keepInside(p) {
+    // On a phone the hint lies across the screen: nobody walks under it.
+    const below = root.clientWidth < 900 ? root.clientHeight - actions.offsetTop : 100;
     p.x = Math.max(12, Math.min(width - 12, p.x));
-    p.y = Math.max(height * 0.6, Math.min((height - 100 / px) * 2, p.y));
+    p.y = Math.max(height * 0.6, Math.min((height - below / px) * 2, p.y));
   }
 
   // The hero -----------------------------------------------------------------
@@ -148,6 +180,8 @@ export function startArena() {
     hero.goal = p;
     hero.attack = false;
     hero.queued = null;
+    // Walking elsewhere leaves the chest as it is.
+    if (chest && chest.state !== "open") chest.state = "closed";
     if (mark) sparks.push({ name: "click", x: p.x, y: p.y, z: 0, t: 0, life: 0.3 });
   }
 
@@ -158,30 +192,74 @@ export function startArena() {
     hero.attack = true;
   }
 
-  function shoot(spread, damage) {
+  // The chest ----------------------------------------------------------------
+
+  /** `keyboard` says whether the focus must follow into the window. */
+  function openChest(keyboard) {
+    if (!chest || chest.state === "open") return;
+    start();
+    chest.keyboard = keyboard;
+    if (chest.state !== "closed") return;
+    chest.state = "seek";
+    hero.attack = false;
+    hero.queued = null;
+  }
+
+  function closeChest() {
+    if (chest?.state !== "open") return;
+    chest.state = "closed";
+    hero.goal = null;
+    tell({ state: "closed" });
+  }
+
+  function moveChest(step) {
+    if (chest?.state !== "opening") return;
+    chest.t += step;
+    if (!calm.matches && chest.t < 0.48) return;
+    chest.state = "open";
+    say("Hai trovato le Scaglie di drago. Vharok torna tra un minuto.");
+    tell({ state: "open", loot: chest.loot, keyboard: chest.keyboard });
+  }
+
+  /** Arrows of the same `volley` strike once between them. */
+  function shoot(spread, damage, volley = { struck: false }) {
     const face = angle(hero, dragon) + spread;
-    shots.push({ x: hero.x, y: hero.y, vx: Math.cos(face) * 420, vy: Math.sin(face) * 420, damage, left: RANGE + 60 });
+    shots.push({ x: hero.x, y: hero.y, vx: Math.cos(face) * 420, vy: Math.sin(face) * 420, damage, volley, left: RANGE + 60 });
   }
 
   function drop(x, y, wait, land) {
     falling.push({ x, y, t: -wait, land });
   }
 
+  // Damage, waits and reach are those of the game, with no rune.
   const RELEASE = {
-    hit: () => shoot(0, 60),
-    q: () => [-0.14, 0, 0.14].forEach((spread) => shoot(spread, 80)),
-    w: () => drop(dragon.x, dragon.y, 0.1, () => {
-      strike(200);
-      stun(1.2);
-    }),
+    hit: () => shoot(0, 34),
+    // Tiro in corsa: the shot, then two tiles back, or aside where back is too far.
+    q: () => {
+      shoot(0, 45);
+      const away = angle(dragon, hero);
+      const turn = [0, Math.PI / 2, -Math.PI / 2].find((side) => {
+        const p = { x: hero.x + Math.cos(away + side) * DODGE, y: hero.y + Math.sin(away + side) * DODGE };
+        const before = { ...p };
+        keepInside(p);
+        return distance(p, before) < 1 && distance(p, dragon) <= RANGE;
+      }) ?? 0;
+      hero.dodge = { way: away + turn, left: DODGE };
+    },
+    // Ventaglio: five arrows that open out. Who more than one reaches is struck once.
+    w: () => {
+      const fan = { struck: false };
+      [-2, -1, 0, 1, 2].forEach((i) => shoot((i * Math.PI) / 12, 48, fan));
+    },
+    // Frecce dal cielo: eight volleys, half a second apart.
     e: () => {
       const center = { x: dragon.x, y: dragon.y };
-      zones.push({ ...rainArea, ...center, until: clock + 1.9 });
-      for (let wave = 0; wave < 6; wave++) {
+      zones.push({ ...rainArea, ...center, until: clock + 3.8 });
+      for (let wave = 0; wave < 8; wave++) {
         for (let i = 0; i < 5; i++) {
           const turn = Math.random() * 7;
-          const far = Math.sqrt(Math.random()) * 62;
-          drop(center.x + Math.cos(turn) * far, center.y + Math.sin(turn) * far, wave * 0.25 + Math.random() * 0.12, i ? null : () => strike(125));
+          const far = Math.sqrt(Math.random()) * (rainArea.radius - 8);
+          drop(center.x + Math.cos(turn) * far, center.y + Math.sin(turn) * far, wave * 0.5 + Math.random() * 0.12, i ? null : () => strike(18));
         }
       }
     },
@@ -195,8 +273,17 @@ export function startArena() {
       if (hero.t < 3) return;
       hero.state = "idle";
       hero.life = HERO_LIFE;
+      hero.dodge = null;
       dragon.next = 1.5;
       say("Di nuovo in piedi. Quando il terreno diventa rosso, spostati.");
+    }
+    if (hero.dodge) {
+      const stride = Math.min(hero.dodge.left, 460 * step);
+      hero.x += Math.cos(hero.dodge.way) * stride;
+      hero.y += Math.sin(hero.dodge.way) * stride;
+      keepInside(hero);
+      hero.dodge.left -= stride;
+      if (hero.dodge.left <= 0) hero.dodge = null;
     }
     if (hero.state === "shoot") {
       if (hero.t >= 0.24 && hero.release) {
@@ -207,13 +294,24 @@ export function startArena() {
       hero.state = "idle";
     }
     const alive = dragon.state !== "dead";
+    if (chest?.state === "seek") {
+      // `dragon` is also where the chest is.
+      if (distance(hero, dragon) <= 41) {
+        hero.goal = null;
+        hero.face = angle(hero, dragon);
+        chest.state = "opening";
+        chest.t = 0;
+      } else {
+        hero.goal = { x: dragon.x, y: dragon.y };
+      }
+    }
     if (alive && hero.attack && distance(hero, dragon) <= RANGE) {
       const key = hero.queued;
       hero.goal = null;
       if (key || hero.rest <= 0) {
         if (key) SPELLS[key].left = SPELLS[key].wait;
         hero.queued = null;
-        hero.rest = 1.1;
+        hero.rest = 1;
         hero.release = key || "hit";
         hero.face = angle(hero, dragon);
         hero.state = "shoot";
@@ -236,12 +334,13 @@ export function startArena() {
       hero.x += Math.cos(hero.face) * stride;
       hero.y += Math.sin(hero.face) * stride;
     }
-    // Nobody walks through a dragon.
-    if (alive && distance(hero, dragon) < 52) {
+    // Nobody walks through a dragon, or through his chest.
+    const room = alive ? 52 : chest ? 40 : 0;
+    if (distance(hero, dragon) < room) {
       const out = angle(dragon, hero);
-      hero.x = dragon.x + Math.cos(out) * 52;
-      hero.y = dragon.y + Math.sin(out) * 52;
-      if (hero.goal && distance(hero.goal, dragon) < 52) hero.goal = null;
+      hero.x = dragon.x + Math.cos(out) * room;
+      hero.y = dragon.y + Math.sin(out) * room;
+      if (hero.goal && distance(hero.goal, dragon) < room) hero.goal = null;
     }
     hero.state = "walk";
   }
@@ -265,6 +364,7 @@ export function startArena() {
     showLife();
     if (dragon.life > 0) return;
     Object.assign(dragon, { state: "dead", t: 0, back: performance.now() + RESPAWN * 1000 });
+    say("Vharok è caduto.");
     zones = [];
     timers = [];
     hero.attack = false;
@@ -278,16 +378,11 @@ export function startArena() {
     life.setAttribute("aria-valuenow", Math.ceil(part * 100));
   }
 
-  function stun(seconds) {
-    if (dragon.state === "dead") return;
-    zones = zones.filter((zone) => !zone.cone);
-    timers = timers.filter((timer) => !timer.breath);
-    Object.assign(dragon, { state: "stun", t: 0, next: seconds });
-    numbers.push({ x: dragon.x, y: dragon.y / 2 - 78, text: "Stordito", color: "#ffb52d", t: 0 });
-  }
-
   function comeBack() {
-    Object.assign(dragon, { life: DRAGON_LIFE, state: "idle", t: 0, next: 1.5, chest: 0 });
+    Object.assign(dragon, { life: DRAGON_LIFE, state: "idle", t: 0, next: 1.5 });
+    if (chest?.state === "seek") hero.goal = null;
+    chest = null;
+    tell(null);
     showLife();
     foe.style.visibility = "";
     again.hidden = true;
@@ -331,19 +426,19 @@ export function startArena() {
     if (dragon.state === "dead") {
       const left = Math.ceil((dragon.back - performance.now()) / 1000);
       if (left <= 0) return comeBack();
-      if (dragon.t > 1.3) {
-        dragon.chest += step;
+      if (dragon.t > 1.3 && !chest) {
+        chest = { state: "closed", t: 0, keyboard: false, loot: fillChest() };
         foe.style.visibility = "hidden";
+        say("Clicca sul forziere per aprirlo.");
+        tell({ state: "closed" });
       }
-      say(dragon.t < 1.3 ? "Vharok è caduto." : "Nel forziere ci sono le sue scaglie. Torna tra un minuto.");
       return;
     }
-    if (dragon.state === "idle" || dragon.state === "stun") {
-      if (dragon.state === "idle") dragon.face = angle(dragon, hero);
+    if (dragon.state === "idle") {
+      dragon.face = angle(dragon, hero);
       if (started) dragon.next -= step;
       if (dragon.next > 0) return;
-      if (dragon.state === "stun") Object.assign(dragon, { state: "idle", next: 0.5 });
-      else if (hero.state !== "down") attack();
+      if (hero.state !== "down") attack();
       return;
     }
     const { warn, act } = ATTACKS[dragon.kind];
@@ -354,7 +449,6 @@ export function startArena() {
       if (dragon.kind === "breath") {
         for (let i = 0; i < 4; i++) {
           later(0.08 + i * 0.2, () => { if (dragon.area.holds(dragon, hero)) wound(110); });
-          timers.at(-1).breath = true;
         }
       }
     } else if (dragon.state === "act") {
@@ -383,6 +477,7 @@ export function startArena() {
     }
     moveHero(step);
     moveDragon(step);
+    moveChest(step);
     zones = zones.filter((zone) => zone.until > clock);
     for (const shot of shots) {
       shot.x += shot.vx * step;
@@ -390,7 +485,8 @@ export function startArena() {
       shot.left -= 420 * step;
       if (dragon.state !== "dead" && distance(shot, dragon) < 40) {
         shot.left = 0;
-        strike(shot.damage);
+        if (!shot.volley.struck) strike(shot.damage);
+        shot.volley.struck = true;
       }
     }
     shots = shots.filter((shot) => shot.left > 0);
@@ -428,7 +524,6 @@ export function startArena() {
 
   function dragonFrame() {
     if (dragon.state === "dead") return 29 + Math.min(9, Math.floor(dragon.t / 0.13));
-    if (dragon.state === "stun") return 0;
     if (dragon.state === "idle") return calm.matches && !started ? 0 : Math.floor(clock / 0.16) % 6;
     const { warn, act, windup, blow } = ATTACKS[dragon.kind];
     if (dragon.state === "warn") return pick(windup, dragon.t / warn);
@@ -456,8 +551,9 @@ export function startArena() {
     for (const zone of zones) ctx.drawImage(zone.picture, Math.round(zone.x - zone.radius), Math.round(zone.y / 2 - zone.radius / 2));
 
     const things = props.map((p) => ({ y: p.y, draw: () => draw(ctx, p.name, p.index, p.x, p.y / 2) }));
-    if (dragon.chest > 0) {
-      things.push({ y: dragon.y, draw: () => draw(ctx, "chest", Math.max(0, Math.min(4, Math.floor(dragon.chest / 0.12) - 3)), dragon.x, dragon.y / 2) });
+    if (chest) {
+      const lid = chest.state === "open" ? 4 : chest.state === "opening" ? Math.min(4, Math.floor(chest.t / 0.12)) : 0;
+      things.push({ y: dragon.y, draw: () => draw(ctx, "chest", lid, dragon.x, dragon.y / 2) });
     } else {
       const [side, flip] = view(dragon.face);
       things.push({ y: dragon.y, draw: () => {
@@ -471,7 +567,7 @@ export function startArena() {
         shadow(hero.x, hero.y, 9);
         const index = heroFrame();
         draw(ctx, `hero${side}`, index, hero.x, hero.y / 2, flip);
-        draw(ctx, `Bow${side}`, index, hero.x, hero.y / 2, flip);
+        draw(ctx, `RunicLongbow${side}`, index, hero.x, hero.y / 2, flip);
       } });
     }
     for (const spark of sparks) {
@@ -516,8 +612,16 @@ export function startArena() {
   };
   const onDragon = (p) => dragon.state !== "dead" && Math.abs(p.x - dragon.x) < 50 && p.y / 2 > dragon.y / 2 - 74 && p.y / 2 < dragon.y / 2 + 12;
 
+  // Wider than the picture, for a finger.
+  const onChest = (p) => chest !== null && Math.abs(p.x - dragon.x) < 30 && p.y / 2 > dragon.y / 2 - 40 && p.y / 2 < dragon.y / 2 + 14;
+
   function order(event) {
     const p = place(event);
+    if (onChest(p)) {
+      // Or the hand that moves while held would walk away from it.
+      held = false;
+      return openChest(false);
+    }
     if (!onDragon(p)) return walkTo(p.x, p.y, true);
     start();
     if (hero.state !== "down") hero.attack = true;
@@ -534,7 +638,7 @@ export function startArena() {
   canvas.addEventListener("pointermove", (event) => {
     if (event.pointerType !== "mouse") return;
     const p = place(event);
-    canvas.style.cursor = onDragon(p) ? "crosshair" : "";
+    canvas.style.cursor = onChest(p) ? "pointer" : onDragon(p) ? "crosshair" : "";
     if (held && !hero.attack) walkTo(p.x, p.y, false);
   }, { signal });
   addEventListener("pointerup", () => { held = false; }, { signal });
@@ -575,16 +679,24 @@ export function startArena() {
     measure();
     observer = new ResizeObserver(measure);
     observer.observe(root);
+    // The hint grows with its words and buttons: whoever is under it steps back.
+    lower = new ResizeObserver(() => {
+      keepInside(hero);
+      if (hero.goal) keepInside(hero.goal);
+    });
+    lower.observe(actions);
     stopFrames = whileVisible(canvas, (now, step) => {
       update(step);
       paint();
     });
   });
 
-  return () => {
+  const stop = () => {
     listening.abort();
     onScreen.disconnect();
     observer?.disconnect();
+    lower?.disconnect();
     stopFrames?.();
   };
+  return { stop, openChest, closeChest };
 }

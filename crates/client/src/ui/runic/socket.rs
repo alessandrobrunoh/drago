@@ -292,7 +292,7 @@ mod tests {
             None
         );
         assert_eq!(
-            socket_mode(ItemId::Sword, None, Rune::Fire.item(), false, false),
+            socket_mode(ItemId::WoodenSword, None, Rune::Fire.item(), false, false),
             None
         );
     }

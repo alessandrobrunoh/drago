@@ -1,0 +1,55 @@
+/* The long tables: heads that order, cards on narrow screens, pages. */
+
+.datatable { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; scroll-margin-top: 16px; }
+.datatable:focus { outline: none; }
+.datatable:focus-visible { outline: 3px solid var(--gold); }
+.data .sort { font: inherit; color: inherit; background: none; border: 0; min-height: 44px; padding: 4px 0; cursor: pointer; }
+.data .sort:hover { color: var(--bone); }
+.data th[aria-sort] .sort { color: var(--gold); }
+.data .arrow { display: inline-block; width: 1.3em; font-size: .8em; }
+/* Before the name, so that the names end where the numbers do. */
+.data th:not(:first-child) .sort { display: inline-flex; flex-direction: row-reverse; align-items: center; }
+.data tbody th, .data td { height: 48px; }
+.data tr.opens { cursor: pointer; }
+.data tbody tr:hover { background: var(--night); }
+.data .ref { min-height: 44px; line-height: 1.05; text-align: left; }
+/* One box for every icon, so that the names line up. */
+.data .ref > .icon, .data .ref > .thumb { flex: none; }
+.data .ref > .thumb { display: grid; place-items: center; width: 56px; min-height: 40px; }
+/* An inline block, so that the underline of the link stops at the name. */
+.entry .note { display: inline-block; width: 100%; font-size: 19px; color: var(--sand); }
+.spark { width: calc(27 * var(--one)); height: calc(12 * var(--one)); image-rendering: pixelated; margin-left: auto; display: block; }
+
+.sort-select { display: none; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.way { font: inherit; color: var(--gold); background: none; border: 0; min-height: 44px; cursor: pointer; }
+
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; }
+.pager ul { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pager button { font: inherit; min-width: 44px; min-height: 44px; color: var(--bone); background: var(--night); border: 0; cursor: pointer; }
+.pager button[aria-current="page"] { color: var(--night); background: var(--gold); }
+.pager button:disabled { opacity: .4; cursor: default; }
+
+@media (max-width: 599px) {
+  .pager { justify-content: center; }
+  .pager .near { display: none; }
+  .sort-select.narrow { display: flex; }
+  .data.cards-narrow, .data.cards-narrow tbody { display: block; }
+  .data.cards-narrow thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .data.cards-narrow tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; padding: 6px 0; border-bottom: 1px solid #ffffff40; }
+  .data.cards-narrow tbody th { grid-column: 1 / -1; }
+  .data.cards-narrow th, .data.cards-narrow td { height: auto; border: 0; padding-block: 1px; }
+  .data.cards-narrow td { display: flex; justify-content: space-between; align-items: center; gap: 6px; text-align: right; }
+  .data.cards-narrow td::before { content: attr(data-label); color: var(--sand); text-align: left; }
+}
+@media (max-width: 899px) {
+  .sort-select.wide { display: flex; }
+  .data.cards-wide, .data.cards-wide tbody { display: block; }
+  .data.cards-wide thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .data.cards-wide tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; padding: 8px 0; border-bottom: 1px solid #ffffff40; }
+  .data.cards-wide tbody th { grid-column: 1 / -1; }
+  .data.cards-wide th, .data.cards-wide td { height: auto; border: 0; padding-block: 2px; }
+  /* The name of the value above it: two fit side by side. */
+  .data.cards-wide td { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.1; }
+  .data.cards-wide td::before { content: attr(data-label); color: var(--sand); font-size: 19px; }
+  .data.cards-wide .spark { margin-left: 0; }
+}

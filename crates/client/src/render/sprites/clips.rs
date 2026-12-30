@@ -8,7 +8,6 @@ use super::is_big;
 use crate::{
     actors::ActorKind,
     combat::{definition::Look, spells::SpellId},
-    items::catalog::ItemId,
 };
 
 /// Seconds for each frame after the spell has been released.
@@ -31,7 +30,7 @@ pub(super) struct Clips {
 }
 
 /// Frames of a character in each of the five directions of its strip.
-pub(super) const VIEW: usize = 75;
+pub(super) const VIEW: usize = 63;
 
 /// The same for an animal, alone and with its rider.
 pub(super) const MOUNT_VIEW: usize = 45;
@@ -110,84 +109,12 @@ pub(super) fn strike(body: Body, spell: SpellId) -> Strike {
         (Body::Dragon, SpellId::WingDust | SpellId::Gale) => Strike::new(21..30, 5, 4),
         (Body::Dragon, SpellId::SnuffingWings) => Strike::new(30..38, 4, 1),
         (Body::Dragon, _) => attack(body, spell.def().look),
-        // The spear is pointed forward to breathe fire.
+        // Fire comes out in front.
         (_, SpellId::FireBreath | SpellId::FireTongue) => Strike::new(21..27, 3, 2),
         (_, SpellId::Whirlwind) => Strike::new(14..21, 3, 4),
         (_, SpellId::Charge | SpellId::Thrust) => Strike::new(21..27, 3, 1),
         (_, SpellId::Dodge) => Strike::new(6..14, 1, 7),
         (_, SpellId::HeavyBlow | SpellId::Stomp) => Strike::new(14..21, 3, 1),
-        // Weight.
-        (_, SpellId::Toll) => Strike::new(68..75, 4, 1),
-        (_, SpellId::Forging) => Strike::new(49..56, 4, 1),
-        (_, SpellId::BigCatch | SpellId::SpearTip) => Strike::new(21..27, 3, 1),
-        (_, SpellId::Vault) => Strike::new(21..27, 3, 2),
-        (_, SpellId::Picket | SpellId::Standard) => Strike::new(33..40, 4, 1),
-        (_, SpellId::ShaftSweep) => Strike::new(14..21, 3, 1),
-        (_, SpellId::Dent | SpellId::Rebound) => Strike::new(14..21, 3, 1),
-        (_, SpellId::BrokenGround | SpellId::Javelin) => Strike::new(49..56, 4, 1),
-        (_, SpellId::DoubleTip) => Strike::new(56..62, 2, 1),
-        (_, SpellId::SpearRing) => Strike::new(14..21, 3, 4),
-        (_, SpellId::Skewer) => Strike::new(21..27, 3, 1),
-        // Dawn.
-        (_, SpellId::Reflection | SpellId::FirstSong) => Strike::new(68..75, 4, 1),
-        (_, SpellId::WinterBreath) => Strike::new(21..27, 3, 2),
-        (_, SpellId::Ray) => Strike::new(21..27, 3, 1),
-        (_, SpellId::Snowball | SpellId::Shatter) => Strike::new(14..21, 3, 1),
-        (Body::OnFoot, SpellId::Dazzle) => Strike::new(68..75, 4, 1),
-        // Forge.
-        (_, SpellId::NailStorm) => Strike::new(62..68, 3, 3),
-        (
-            _,
-            SpellId::Quarrel
-            | SpellId::BarbedQuarrel
-            | SpellId::Recoil
-            | SpellId::Snare
-            | SpellId::SiegeQuarrel
-            | SpellId::ForgeGust
-            | SpellId::DoubleLatch
-            | SpellId::FlareBolt
-            | SpellId::HotOil,
-        ) => crossbow(),
-        (_, SpellId::EmberShower | SpellId::BrokenLantern | SpellId::FlareUp) => {
-            Strike::new(68..75, 4, 1)
-        }
-        // Planted in front with both hands.
-        (_, SpellId::Pavise) => Strike::new(49..56, 4, 1),
-        (_, SpellId::Spark) => Strike::new(21..27, 3, 1),
-        // Ambush.
-        (
-            Body::OnFoot,
-            SpellId::Prick
-            | SpellId::TwinCut
-            | SpellId::SmokeStep
-            | SpellId::DustThrow
-            | SpellId::DoubleBite
-            | SpellId::SideThorn
-            | SpellId::CleanCut
-            | SpellId::Drip
-            | SpellId::Emerge,
-        ) => Strike::new(56..62, 2, 1),
-        (_, SpellId::KnifeFan) => Strike::new(14..21, 3, 1),
-        // It runs, with the bow in its hand.
-        (_, SpellId::HunterStep) => Strike::new(6..14, 1, 7),
-        // Steel.
-        (
-            _,
-            SpellId::LavaFlow
-            | SpellId::Splinter
-            | SpellId::Notch
-            | SpellId::RollingLog
-            | SpellId::Sap
-            | SpellId::Fell,
-        ) => Strike::new(49..56, 4, 1),
-        (_, SpellId::MoonTide | SpellId::Millstone | SpellId::Stump) => Strike::new(14..21, 3, 4),
-        (_, SpellId::StagRush | SpellId::Onslaught) => Strike::new(21..27, 3, 1),
-        // Wild.
-        (Body::OnFoot, SpellId::TornPage | SpellId::Swarm | SpellId::Dandelion) => {
-            Strike::new(68..75, 4, 1)
-        }
-        (_, SpellId::VineWhip) => Strike::new(14..21, 3, 1),
-        (_, SpellId::ShadeChain | SpellId::Theft) => Strike::new(21..27, 3, 1),
         // Tailor.
         (_, SpellId::Whistle) => Strike::new(33..40, 4, 1),
         // Thrown low, or swept around.
@@ -197,23 +124,12 @@ pub(super) fn strike(body: Body, spell: SpellId) -> Strike {
         (_, SpellId::Chrysalis) => Strike::new(40..42, 1, 1),
         // Armorer.
         (_, SpellId::Headbutt) => Strike::new(21..27, 3, 1),
-        (_, SpellId::Rally) => Strike::new(68..75, 4, 1),
+        (_, SpellId::Rally) => Strike::new(56..63, 4, 1),
         (_, SpellId::PlateBurst) => Strike::new(14..21, 3, 1),
         (_, SpellId::Furrow) => Strike::new(49..56, 4, 1),
         // Raised in flight, down on landing.
         (_, SpellId::QuakeLeap) => Strike::new(49..56, 1, 1),
         _ => attack(body, spell.def().look),
-    }
-}
-
-fn crossbow() -> Strike {
-    Strike::new(62..68, 3, 1)
-}
-
-pub(super) fn weapon_attack(body: Body, look: Look, weapon: Option<ItemId>) -> Strike {
-    match (body, weapon.map(ItemId::first_tier)) {
-        (Body::OnFoot, Some(ItemId::Crossbow | ItemId::Nailer | ItemId::Bellows)) => crossbow(),
-        _ => attack(body, look),
     }
 }
 

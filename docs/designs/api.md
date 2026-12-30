@@ -89,21 +89,45 @@ Tutto quello che c'è nel gioco. È scritta una volta, all'avvio.
 ## `GET /api/v1/market/{market}`
 
 Per ogni oggetto, il prezzo di vendita più basso e quello di acquisto più alto,
-con i pezzi a quel prezzo, e l'ultimo prezzo pagato. Compaiono solo gli oggetti
-con almeno una delle tre cose.
+con i pezzi a quel prezzo, l'ultimo prezzo pagato e le statistiche delle vendite.
+Compaiono solo gli oggetti con almeno una tra `sell`, `buy` e `last`.
 
 ```json
 {
   "market": "market",
   "name": "Mercato",
   "items": [{
-    "item": "sword",
+    "item": "runic_sabre",
     "sell": {"price": 400, "quantity": 2},
     "buy": null,
-    "last": {"price": 390, "at": "2026-12-28T18:04:11Z"}
+    "last": {"price": 390, "at": "2026-12-28T18:04:11Z"},
+    "on_sale": 7,
+    "wanted": 0,
+    "day": {"trades": 4, "quantity": 5, "turnover": 1950, "average": 390,
+            "low": 380, "high": 400},
+    "week": {"trades": 20, "quantity": 31, "turnover": 12000, "average": 387.1,
+             "low": 350, "high": 420},
+    "change": 2.6,
+    "spark": [380, 382, null, 385, 390, 388, 390]
   }]
 }
 ```
+
+*   I prezzi sono in Oro per un pezzo, gli orari in UTC.
+*   `on_sale` e `wanted` sono tutti i pezzi negli ordini di vendita e di acquisto,
+    a qualsiasi prezzo.
+*   `day` e `week` sono le ultime 24 ore e gli ultimi 7 giorni fino ad adesso,
+    `null` se non si è venduto nulla. `turnover` è l'Oro scambiato, `average` è
+    `turnover / quantity` con 2 decimali.
+*   `change` è la percentuale, con 1 decimale, dell'ultimo prezzo rispetto
+    all'ultimo pagato prima di 24 ore fa, per quanto vecchio. È `null` senza una
+    vendita nelle ultime 24 ore o senza una precedente.
+*   `spark` è il prezzo medio di ognuno degli ultimi 7 blocchi di 24 ore, dal più
+    vecchio, `null` dove non si è venduto nulla.
+*   `day`, `week`, `change` e `spark` possono essere indietro di 60 secondi
+    rispetto al resto.
+*   **Le vendite non registrano rarità, usura né runa**: medie, minimi e massimi
+    li mescolano, e per l'equipaggiamento le pagine lo dicono.
 
 ## `GET /api/v1/market/{market}/{item}`
 
@@ -124,6 +148,28 @@ con almeno una delle tre cose.
 *   Venditore, acquirente, chi ha creato l'oggetto e numero dell'ordine non escono
     mai.
 *   Oggetti e rune che non sono più nel gioco si saltano.
+
+## `GET /api/v1/market/{market}/{item}/history`
+
+Le vendite di un oggetto nel tempo, per i grafici.
+
+```json
+{
+  "market": "market",
+  "item": "runic_sabre",
+  "hours": [{"at": "2026-12-28T18:00:00Z", "average": 388.5, "low": 380,
+             "high": 400, "quantity": 5, "trades": 4}],
+  "days": [{"at": "2026-12-28T00:00:00Z", "average": 388.5, "low": 380,
+            "high": 400, "quantity": 5, "trades": 4}]
+}
+```
+
+*   `hours` sono le ore UTC degli ultimi 7 giorni (quella in corso e le 167
+    precedenti), `days` i giorni UTC degli ultimi 365 (oggi e i 364 precedenti).
+    Dal più vecchio, e solo quelli con almeno una vendita.
+*   `average`, `low`, `high`, `quantity` e `trades` sono come in `day` e `week`
+    del riepilogo.
+*   Come nel riepilogo, rarità, usura e runa sono mescolate.
 
 ## Account
 
@@ -195,8 +241,9 @@ stessa risposta e lo stesso tempo.
 *   **120 richieste al minuto** per indirizzo alle API; i file del sito non
     contano. L'indirizzo è l'ultimo di
     `x-forwarded-for`, scritto dal programma davanti; senza, è questo computer.
-*   **5 secondi** di cache per ogni mercato e per ogni oggetto di un mercato. Una
-    sola lettura alla volta per ciascuno: molti visitatori non pesano sul gioco.
+*   **5 secondi** di cache per ogni mercato e per ogni oggetto di un mercato,
+    **60 secondi** per le statistiche di un mercato e per la storia di un oggetto.
+    Una sola lettura alla volta per ciascuno: molti visitatori non pesano sul gioco.
 *   **5 secondi** di tempo massimo per richiesta.
 *   Al massimo **4 connessioni** al database in sola lettura, per i mercati, e
     **2** che possono scrivere, per gli account.

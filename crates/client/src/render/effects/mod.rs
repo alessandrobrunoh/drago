@@ -2,10 +2,7 @@
 //! follow what happened and never decide it.
 
 mod ambient;
-mod ambush;
 mod armorer;
-mod dawn;
-mod forge;
 mod gains;
 mod live;
 mod motion;
@@ -17,8 +14,6 @@ mod steel;
 mod tailor;
 #[cfg(test)]
 mod tests;
-mod weight;
-mod wild;
 
 pub use stage::flight_time;
 
@@ -112,7 +107,6 @@ impl Plugin for EffectsPlugin {
                     live::draw_live,
                     spells::show_attacks,
                     spells::show_movements,
-                    forge::show_flare_ups,
                     show_numbers,
                     show_gains,
                     mark_clicks,

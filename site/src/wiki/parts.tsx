@@ -77,10 +77,11 @@ export function Card(props: {
   picture?: React.ReactNode;
   title: string;
   kind: React.ReactNode;
+  wide?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <article className="window card">
+    <article className={props.wide ? "window card wide" : "window card"}>
       <header className="ribbon">
         {props.picture}
         <div>
@@ -109,22 +110,19 @@ export function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
   );
 }
 
-/**
- * A table whose columns after the first are numbers, unless told otherwise. With
- * `stack`, a phone shows each row as a block, a value and its name on each line.
- */
-export function Table(props: { label: string; head: string[]; rows: React.ReactNode[][]; stack?: boolean }) {
-  const { label, head, rows, stack } = props;
+/** A short table whose columns after the first are numbers, unless told otherwise. */
+export function Table(props: { label: string; head: string[]; rows: React.ReactNode[][] }) {
+  const { label, head, rows } = props;
   if (rows.length === 0) return null;
   return (
-    <table className={stack ? "data stack" : "data"}>
+    <table className="data">
       <caption className="hidden">{label}</caption>
       <thead>
         <tr>{head.map((name) => <th key={name} scope="col">{name}</th>)}</tr>
       </thead>
       <tbody>
         {rows.map((cells, row) => (
-          <tr key={row}>{cells.map((cell, column) => <td key={column} data-label={head[column]}>{cell}</td>)}</tr>
+          <tr key={row}>{cells.map((cell, column) => <td key={column}>{cell}</td>)}</tr>
         ))}
       </tbody>
     </table>
