@@ -21,6 +21,11 @@ fn interface_scale(size: Vec2) -> f32 {
         .min(fit(Vec2::new(1280., 720.)))
 }
 
+/// Art pixels that the wheel can show at most, in place of the usual limit. Only
+/// for who watches without playing, like the example of the big battles.
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct Reach(pub Vec2);
+
 /// Relation between art pixels and window.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct Zoom {
@@ -98,10 +103,17 @@ impl Closeness {
         self.0.round() < 0.0
     }
 
-    /// Screen pixels for each art pixel, starting from the usual ones. What goes
-    /// over the limits is forgotten, so that turning back answers at once.
+    /// [`Self::pixels_within`] the usual limit.
+    #[cfg(test)]
     fn pixels(&mut self, window: Vec2, usual: f32) -> f32 {
-        let farthest = (window / FARTHEST).max_element().ceil().min(usual);
+        self.pixels_within(FARTHEST, window, usual)
+    }
+
+    /// Screen pixels for each art pixel, starting from the usual ones. What goes
+    /// over the limits, `reach` for the farthest, is forgotten, so that turning
+    /// back answers at once.
+    fn pixels_within(&mut self, reach: Vec2, window: Vec2, usual: f32) -> f32 {
+        let farthest = (window / reach).max_element().ceil().min(usual);
         let closest = (window.y / CLOSEST).ceil().max(usual);
         self.0 = self.0.clamp(farthest - usual, closest - usual);
         usual + self.0.round()
@@ -121,6 +133,7 @@ pub(super) fn fit_window(
     mut zoom: ResMut<Zoom>,
     mut projection: Single<&mut Projection, With<Camera2d>>,
     mut ui_scale: ResMut<UiScale>,
+    reach: Option<Res<Reach>>,
 ) {
     let size = window.physical_size().as_vec2();
     // As it is while the window is minimized.
@@ -128,7 +141,8 @@ pub(super) fn fit_window(
         return;
     }
     let usual = usual_pixels(size);
-    let pixels = closeness.pixels(size, usual);
+    let reach = reach.map_or(FARTHEST, |reach| reach.0);
+    let pixels = closeness.pixels_within(reach, size, usual);
     let wanted = Zoom {
         pixels,
         scale: window.scale_factor() / pixels,

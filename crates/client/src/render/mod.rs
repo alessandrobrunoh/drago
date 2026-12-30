@@ -27,7 +27,7 @@ mod tiles;
 mod zoom;
 
 pub use skull::skull_area;
-pub use zoom::{Closeness, Zoom};
+pub use zoom::{Closeness, Reach, Zoom};
 
 use crate::{
     GameSet,
