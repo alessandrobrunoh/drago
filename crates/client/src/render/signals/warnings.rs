@@ -8,10 +8,11 @@ use crate::{
     battle::{Battle, Team},
     combat::{
         cast::{Aim, LockedAim, lock_aim, step_area},
-        definition::{Motion, Shape, Side, SpellDef, Targeting},
+        definition::{EffectKind, Motion, Shape, Side, SpellDef, Targeting},
         projectile,
         shapes::Area,
         shove::arrival,
+        spells::StatusId,
     },
     config::{BASE_RADIUS, CITY_RADIUS, TOWER_RADIUS},
     render::battle::team_light,
@@ -182,9 +183,43 @@ fn paths(
     }
 }
 
+/// The color of the areas that defend, told by what they give: violet, gold,
+/// steel blue and teal, to tell them apart in a crowd.
+pub(super) fn zone_color(def: &SpellDef) -> Option<LinearRgba> {
+    let colors = [
+        (StatusId::Cowed, LinearRgba::new(0.55, 0.1, 0.75, 1.0)),
+        (StatusId::Consecrated, LinearRgba::new(1.0, 0.78, 0.15, 1.0)),
+        (StatusId::PhalanxGuard, LinearRgba::new(0.35, 0.6, 1.0, 1.0)),
+        (StatusId::Steadfast, LinearRgba::new(0.1, 0.95, 0.75, 1.0)),
+    ];
+    def.effects().find_map(|effect| {
+        let EffectKind::Apply(dose) = effect.kind else {
+            return None;
+        };
+        let found = colors.iter().find(|(status, _)| status.def() == dose.def);
+        found.map(|&(_, color)| color)
+    })
+}
+
 impl Coming<'_> {
     /// Adds each different area once: steps repeated in the same place overlap.
     pub(super) fn add(&self, signals: &mut Vec<Signal>, is_friend: bool, is_casting: bool) {
+        // A defence has its own color, the same for both sides. It goes under
+        // everything else, not to hide a warning.
+        if let Some(color) = zone_color(self.def) {
+            self.areas(is_casting, |area, _| {
+                let signal = Signal {
+                    area,
+                    color,
+                    inside: None,
+                    fill: 0.06,
+                    border: 0.9,
+                    progress: 0.0,
+                };
+                signals.insert(0, signal);
+            });
+            return;
+        }
         // Whatever opponents cast to hurt is a danger, players included.
         let (color, strength) = if !is_friend && self.def.affects(Side::Hostile) {
             (DANGER, 1.0)
@@ -226,7 +261,9 @@ impl Coming<'_> {
     /// has already done all that it had to.
     fn first_step(&self, is_casting: bool) -> usize {
         let count = self.def.steps.len();
-        let stays = self.def.toggle.is_some() || self.elapsed < self.def.area_duration;
+        let stays = self.def.toggle.is_some()
+            || self.elapsed < self.def.area_duration
+            || zone_color(self.def).is_some();
         if stays && !is_casting {
             self.next_step.min(count.saturating_sub(1))
         } else {

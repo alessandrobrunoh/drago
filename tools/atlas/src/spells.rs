@@ -55,7 +55,53 @@ pub const DRAWN: &[(&str, Draw)] = &[
     ("Gale", lighthouse::gale),
     ("SnuffingWings", lighthouse::snuffing_wings),
     ("DustPuff", lighthouse::dust_puff),
+    ("DauntingAura", daunting_aura),
+    ("HallowedGround", hallowed_ground),
+    ("Phalanx", phalanx),
+    ("IceBlock", ice_block),
 ];
+
+fn daunting_aura(c: &mut Canvas) {
+    // A heavy ring around the tank, and two blows that fall short of it.
+    c.oval((8, 10), 8, 6, VIOLET[0]);
+    c.oval((8, 10), 7, 5, VIOLET[1]);
+    c.oval((8, 10), 6, 4, INK);
+    shield(c, (8, 9), 4, STEEL, VIOLET);
+    for x in [2, 14] {
+        c.line((x, 1), (x, 4), RED[2]);
+        c.line((x - 1, 3), (x, 4), RED[1]);
+        c.line((x + 1, 3), (x, 4), RED[1]);
+    }
+}
+
+fn hallowed_ground(c: &mut Canvas) {
+    // Lit ground, with light that rises from it.
+    c.oval((8, 12), 8, 4, GOLD[0]);
+    c.oval((8, 12), 7, 3, GOLD[1]);
+    c.oval((8, 12), 3, 1, GOLD[2]);
+    for (x, top) in [(3, 6), (8, 2), (13, 5)] {
+        c.line((x, top), (x, 10), HOLY[1]);
+        star(c, (x, top), 2, HOLY);
+    }
+}
+
+fn phalanx(c: &mut Canvas) {
+    // Three shields side by side, the middle one in front.
+    shield(c, (4, 9), 3, STEEL, FROST);
+    shield(c, (12, 9), 3, STEEL, FROST);
+    shield(c, (8, 8), 5, STEEL, GOLD);
+}
+
+fn ice_block(c: &mut Canvas) {
+    // A block of ice with someone inside.
+    c.poly(&[(8, 1), (15, 4), (8, 7), (1, 4)], FROST[2]);
+    c.poly(&[(1, 4), (8, 7), (8, 16), (1, 13)], FROST[1]);
+    c.poly(&[(8, 7), (15, 4), (15, 13), (8, 16)], FROST[0]);
+    c.oval((8, 8), 2, 2, BLUE[0]);
+    c.rect((6, 10), 5, 4, BLUE[0]);
+    c.line((3, 7), (3, 11), FROST[2]);
+    c.dot((4, 6), FROST[2]);
+}
 
 /// The field stays clear along the rim, like in the stamped icons.
 pub fn draw(c: &mut Canvas, index: usize) {

@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use super::{
     Bar,
     rows::spans,
-    warnings::{Coming, DANGER, RING, add_preview, circle},
+    warnings::{Coming, DANGER, RING, add_preview, circle, zone_color},
 };
 use crate::{
     actors::ActorKind,
@@ -95,7 +95,8 @@ fn warnings_match_every_spell() {
         };
         let mut warnings = Vec::new();
         coming.add(&mut warnings, false, true);
-        if def.affects(Side::Hostile) {
+        // The defences have their own colors.
+        if def.affects(Side::Hostile) && zone_color(def).is_none() {
             assert!(warnings.iter().all(|signal| signal.color == DANGER));
         }
         let mut expected = Vec::new();

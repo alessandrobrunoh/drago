@@ -256,6 +256,7 @@ fn sheets() -> [(&'static str, Vec<Group>); 7] {
                 group("DUST", 1, 5, (16, 16), (8, 12), effects::dust),
                 group("PILLAR", 1, 6, (32, 112), (16, 104), effects::pillar),
                 effect("AURAS", 5, 6, 40, 24, effects::aura),
+                group("ICE_BLOCK", 1, 4, (40, 56), (20, 48), effects::ice_block),
                 icons("SPELL_ICONS", icons::spell_names().count(), icons::spell),
                 icons("STATUS_ICONS", icons::STATUSES.len(), icons::status),
                 icons("FOCUS_ICON", 1, icons::focus),

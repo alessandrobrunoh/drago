@@ -45,7 +45,7 @@ use crate::{
 use rows::Rows;
 use warnings::{
     Coming, DANGER, RING, SELECTED, TARGET, WAITING, add_battlefield, add_preview, add_safe_zone,
-    circle,
+    circle, zone_color,
 };
 
 /// Seconds of light left on an area after a hit.
@@ -190,6 +190,8 @@ fn collect_flashes(
             spell, rune, area, ..
         } = event
             && !matches!(area.shape, Shape::Unit | Shape::Contact)
+            // A defence is already lit for as long as it lasts.
+            && zone_color(spell.def()).is_none()
         {
             let color = spell_color(*spell, *rune);
             flashes.0.push((*area, color, FLASH));
