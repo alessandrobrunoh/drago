@@ -217,6 +217,11 @@ e telecamera si muovono invece di un pixel dello schermo alla volta, quattro
 volte più piccolo: con passi interi la camminata andrebbe a scatti. La telecamera
 raggiunge il giocatore con un leggero ritardo.
 
+Il ritardo è solo della telecamera. Il proprio personaggio cammina, si gira e
+inizia a lanciare appena si preme, anche online: vedi "Risposta immediata" in
+[multiplayer.md](multiplayer.md). Si gira in circa 60 ms per mezzo giro, gli
+altri in 175 ms.
+
 La vista schiaccia il terreno a metà: a velocità costante, camminare in su o in giù
 sembrerebbe lento la metà che camminare di lato. Per questo tutti i personaggi, a
 piedi e in sella, percorrono più caselle in verticale (+33%) e meno in orizzontale

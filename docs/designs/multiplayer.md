@@ -128,7 +128,7 @@ mondo, perché è condiviso.
 *   Ricariche, stati e tempi di lancio si inviano solo quando iniziano: poi ogni
     computer fa scorrere il tempo da sé.
 *   Tra un aggiornamento e l'altro i personaggi scivolano verso l'ultima
-    posizione ricevuta.
+    posizione ricevuta. Il proprio no: vedi "Risposta immediata".
 *   Chat, gruppi e coda viaggiano in `SocialCommand`. Il nome di chi scrive lo
     mette il server.
 *   Vita e posizione dei compagni lontani arrivano una volta al secondo, solo al
@@ -138,6 +138,30 @@ mondo, perché è condiviso.
 *   Con 20 persone che combattono senza sosta attorno a una torre, sul Mac M1 un
     passo del server dura circa 1,4 ms, e 99 su 100 stanno entro 4,2 ms. Il limite
     è 8 ms. Lo misura `crates/client/tests/online/crowd.rs`.
+
+## Risposta immediata
+
+Online decide il server, ma la sua risposta arriva dopo un giro di rete. Per il
+solo personaggio di chi gioca il disegno non la aspetta
+(`crates/client/src/render/predict.rs`):
+
+*   **Camminata:** al click il client calcola il percorso con le stesse funzioni
+    del server e muove subito il disegno. La posizione usata da regole, colpi,
+    distanze e mira resta quella del server.
+*   **Accordo:** ogni posizione del server si confronta con dove il disegno era un
+    ping prima. Una piccola differenza si assorbe senza scatti. Oltre 1,5 caselle,
+    o se il server sta fermo, vale il server. Stordimento, radici, spinte, scatti,
+    teletrasporti, morte, caricamenti e sella riportano subito al server. Da fermo
+    il personaggio è esattamente dove dice il server.
+*   **Girarsi e lanciare:** il personaggio guarda subito dove va o dove mira e
+    inizia il lancio che il client vede possibile, fermandosi o rallentando come
+    chiede la spell. Se il server non conferma, si torna a ciò che dice. Danni,
+    ricariche, mana, suoni dei colpi ed effetti sugli altri restano del server.
+*   **Ordini che cammina il server:** attacco, raccolta, portali e simili partono
+    come prima, dopo la risposta.
+
+I muri creati dalle spell li conosce solo il server: contro uno di essi il
+disegno avanza per un momento e torna indietro.
 
 ## Ingresso e uscita
 
