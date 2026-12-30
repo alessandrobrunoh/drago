@@ -526,7 +526,7 @@ fn weapons_and_armor_leave_enough_to_choose() {
                 // The ice helmet is only its block of ice.
                 let least = if item == ItemId::IceHelmet { 1 } else { 3 };
                 assert!(def.spells[0].len() >= least, "{}", item.key());
-                for&spell in def.spells[0] {
+                for &spell in def.spells[0] {
                     let other = worn.iter().find(|(seen, _)| *seen == spell);
                     assert_eq!(other, None, "{} is also on {}", spell.key(), item.key());
                     worn.push((spell, item));

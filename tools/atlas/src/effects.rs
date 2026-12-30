@@ -787,15 +787,15 @@ pub fn ice_block(c: &mut Canvas, _: usize, f: usize) {
     let [dark, mid, light] = FROST;
     let (top, side, base) = (-40, 14, 0);
     let (back, front) = (top - 7, top + 7);
-    c.poly(
-        &[(0, back), (side, top), (0, front), (-side, top)],
-        light,
-    );
+    c.poly(&[(0, back), (side, top), (0, front), (-side, top)], light);
     c.poly(
         &[(-side, top), (0, front), (0, base + 7), (-side, base)],
         mid,
     );
-    c.poly(&[(0, front), (side, top), (side, base), (0, base + 7)], dark);
+    c.poly(
+        &[(0, front), (side, top), (side, base), (0, base + 7)],
+        dark,
+    );
     fade(c, 115);
     for (from, to) in [
         ((0, back), (side, top)),
