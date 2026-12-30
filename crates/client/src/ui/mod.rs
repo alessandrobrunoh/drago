@@ -91,6 +91,8 @@ pub const ICON: f32 = 54.0;
 /// Just enough for the eight columns of the bag and the frame.
 const SIDEBAR_WIDTH: f32 = 460.0;
 const SIDEBAR_TOP: f32 = 86.0;
+/// Under the two lines of our effects, which stay in sight.
+const LEFT_SIDEBAR_TOP: f32 = 134.0;
 const SIDEBAR_EDGE: f32 = 14.0;
 
 fn dialog(
@@ -125,7 +127,7 @@ fn left_sidebar() -> Node {
     Node {
         position_type: PositionType::Absolute,
         left: px(SIDEBAR_EDGE),
-        top: px(SIDEBAR_TOP),
+        top: px(LEFT_SIDEBAR_TOP),
         bottom: px(SIDEBAR_EDGE),
         width: px(SIDEBAR_WIDTH),
         ..default()
