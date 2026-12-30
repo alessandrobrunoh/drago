@@ -7,6 +7,7 @@ pub mod battle;
 mod brain;
 pub mod caller;
 pub mod field;
+pub mod headless;
 /// It measures time, which the browser does not give to the rules.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod numbers;
