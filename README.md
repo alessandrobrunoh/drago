@@ -439,6 +439,52 @@ I test usano un PostgreSQL temporaneo, creato e cancellato da loro.
 Il video richiede `ffmpeg`. Per rifarne solo una parte:
 `cargo run --features dev --example trailer -- target/drago.mp4 dragon`.
 
+## Grandi scontri da guardare
+
+Venti contro venti, con le sole armi runiche e le stesse squadre dalle due
+parti: in ciascuna 5 tank (2 che ingaggiano e 3 che difendono), 5 che curano e
+10 che fanno danni. Gli ingaggi si alternano, circa uno ogni 30 secondi: una
+parte entra, l'altra risponde con le difese. Si può scegliere anche 50 o 100 per
+parte, ma sono tarati solo i 20.
+
+```sh
+cargo run --features dev --example clash -- 20                  # guarda
+cargo run --features dev --example clash -- 20 --seed 7         # un'altra battaglia
+cargo run --features dev --example clash -- 20 --play           # ci giochi anche tu
+cargo run --features dev --example clash -- 20 --pictures target/clash    # solo foto
+cargo run --features dev --example clash -- 20 --numbers 20               # solo conti
+cargo run --features dev --example clash -- 20 --numbers 20 --without-defences
+```
+
+Le difese degli ingaggi sono queste: i tank che difendono hanno l'Aura
+opprimente (elmo), il Terreno consacrato (corazza) e la Falange (stivali), chi
+cura con la Pastorale ha il Santuario e due che fanno danni hanno l'Elmo di
+ghiaccio con il Blocco di ghiaccio. `--without-defences` toglie tutto questo, per
+confrontare le stesse battaglie con e senza. `--numbers` scrive, ingaggio per
+ingaggio e in media, chi è stato preso, chi è caduto e chi è stato abbattuto in
+un colpo solo (per ruolo), e quanto è stata usata ogni difesa. Con `--from N` si
+parte dal seme N e l'ultima riga (`TOTALE`) porta solo somme, da aggiungere tra
+più conti lanciati insieme su semi diversi.
+
+Mentre si guarda:
+
+| Tasto | Cosa fa |
+| --- | --- |
+| `1` `2` `3` | ricomincia con 20, 50 o 100 per parte |
+| `R` | ricomincia con un altro seme |
+| `Spazio` | pausa |
+| `-` `+` (o `,` `.`) | velocità: 0,25x, 0,5x, 1x, 2x |
+| `M` | accende o spegne il rallentatore agli ingaggi |
+| `WASD`, frecce, tasto centrale | sposta la visuale |
+| rotella | avvicina o allontana |
+| `C` | ridà la visuale alla regia |
+| `H` | nasconde il pannello |
+| `G` | allo schieramento, prendi il posto di un tank azzurro |
+| `Esc` | esce |
+
+Quando giochi valgono i comandi normali; `F1` torna a guardare e `F5`
+ricomincia.
+
 ## Grafica
 
 Le immagini in `apps/client/assets/atlas` sono create da `tools/atlas`, un progetto separato:
