@@ -6,7 +6,7 @@
 use std::f32::consts::TAU;
 
 use bevy::prelude::*;
-use drago_client::{
+use drago_rules::{
     battle::Team,
     combat::{
         cast::{Cooldowns, check},

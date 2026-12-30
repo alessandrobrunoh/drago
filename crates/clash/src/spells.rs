@@ -1,7 +1,7 @@
 //! What each spell is for. The callers read it to know who is ready, the
 //! fighters to choose what to cast: a new ability is a new row here.
 
-use drago_client::combat::spells::SpellId;
+use drago_rules::combat::spells::SpellId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Purpose {

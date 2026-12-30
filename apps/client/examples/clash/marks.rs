@@ -10,6 +10,7 @@ use bevy::{
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
 };
+use drago_clash::{Clash, army::Army, tally::Tally};
 use drago_client::{
     actors::ActorKind,
     battle::Team,
@@ -23,7 +24,7 @@ use drago_client::{
     },
 };
 
-use crate::{Clash, army::Army, tally::Tally, watch::Watching};
+use crate::watch::Watching;
 
 pub const BLUE: Color = Color::srgb_u8(72, 156, 255);
 pub const ROSSO: Color = Color::srgb_u8(244, 70, 72);

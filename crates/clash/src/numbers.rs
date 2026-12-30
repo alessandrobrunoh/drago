@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use bevy::{prelude::*, state::app::StatesPlugin, time::TimeUpdateStrategy};
-use drago_client::{
+use drago_rules::{
     RulesPlugin, battle::Team, config::TICKS_PER_SECOND, state::AppState, world::grid::Map,
 };
 

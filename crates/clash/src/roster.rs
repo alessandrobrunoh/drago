@@ -4,7 +4,7 @@
 
 use bevy::prelude::*;
 use bevy_replicon::prelude::ClientId;
-use drago_client::{
+use drago_rules::{
     actors::{
         Player,
         player::{NewPlayer, PlayerCommand},

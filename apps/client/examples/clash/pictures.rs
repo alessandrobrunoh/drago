@@ -11,18 +11,17 @@ use bevy::{
         view::screenshot::{Screenshot, save_to_disk},
     },
 };
-use drago_client::state::AppState;
-
-use crate::{
+use drago_clash::{
     Clash,
     tally::{DEFENCES, Tally},
 };
+use drago_client::state::AppState;
 
 const SIZE: UVec2 = UVec2::new(2560, 1440);
 /// Engages photographed one after the other, and then one now and then.
 const FIRST_ENGAGES: usize = 3;
 /// The pictures of the defences, in the order of
-/// [`DEFENCES`](crate::tally::DEFENCES).
+/// [`DEFENCES`].
 const DEFENCE_NAMES: [&str; DEFENCES.len()] =
     ["aura", "terreno", "falange", "santuario", "ghiaccio"];
 

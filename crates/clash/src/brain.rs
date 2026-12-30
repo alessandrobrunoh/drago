@@ -4,7 +4,7 @@
 
 use bevy::prelude::*;
 use bevy_replicon::prelude::FromClient;
-use drago_client::{
+use drago_rules::{
     actors::{
         Mover, Position,
         player::{Order, PlayerCommand},

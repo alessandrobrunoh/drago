@@ -2,6 +2,12 @@
 //! each engage and, at the end, how it went.
 
 use bevy::prelude::*;
+use drago_clash::{
+    Clash,
+    army::Army,
+    caller,
+    tally::{DEFENCES, Engage, RESULT, Stat, Tally},
+};
 use drago_client::{
     battle::Team,
     render::{DrawSet, atlas::Atlas},
@@ -9,14 +15,7 @@ use drago_client::{
     ui::{EDGE, GOLD, MUTED, PANEL, SLOT, TEXT, label},
 };
 
-use crate::{
-    Clash,
-    army::Army,
-    caller,
-    marks::color,
-    tally::{DEFENCES, Engage, Stat, Tally},
-    watch::Watching,
-};
+use crate::{marks::color, watch::Watching};
 
 /// Seconds that the line of an engage and that of its result stay.
 const CALL: f32 = 3.5;
@@ -333,7 +332,7 @@ fn write(
         .rev()
         .find(|engage| clock - engage.started < CALL);
     let settled = tally.engages.iter().rev().find(|engage| {
-        let since = clock - engage.started - crate::tally::RESULT;
+        let since = clock - engage.started - RESULT;
         (0.0..CALL).contains(&since) && engage.fallen != [0, 0]
     });
     let is_over = tally.over.is_some();

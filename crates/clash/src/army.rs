@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 use bevy_replicon::prelude::ClientId;
-use drago_client::{
+use drago_rules::{
     actors::Position,
     battle::Team,
     combat::{

@@ -2,7 +2,7 @@
 //! won. It only reads the game.
 
 use bevy::{platform::collections::HashSet, prelude::*};
-use drago_client::{
+use drago_rules::{
     battle::Team,
     combat::{
         cast::CombatEvent,

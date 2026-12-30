@@ -2,7 +2,7 @@
 //! Azzurri on the left of the screen and the Rossi on its right.
 
 use bevy::prelude::*;
-use drago_client::{
+use drago_rules::{
     battle::Team,
     config::WORLD_SIZE,
     world::grid::{Map, Tile, tile_center, tile_of},
