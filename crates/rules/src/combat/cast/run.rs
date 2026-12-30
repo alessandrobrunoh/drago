@@ -222,7 +222,10 @@ pub(in crate::combat) fn run_spells(
                     origin: origin + Vec2::from(trail.offset),
                     direction,
                 };
-                let touched = field.touched(own, &area, None);
+                let mut touched = field.touched(own, &area, None);
+                // As for a step: allies in a trail that only harms enemies must
+                // not take their places under the limit.
+                touched.retain(|&(_, side)| trail.effects.iter().any(|effect| effect.side == side));
                 let touched = super::super::runic::cap_targets(
                     spell,
                     trail.shape,
