@@ -204,13 +204,15 @@ dei materiali e degli oggetti che se ne ricavano. Le scaglie per la Lancia del d
 stanno solo nella sua cassa.
 
 Vicino al centro della città c'è il Deposito, una cassa con 48 posti dove ognuno
-trova solo i propri oggetti. Ciò che è lì resta anche dopo la morte. Con il clic
-destro un oggetto passa dalla borsa al Deposito e viceversa, e "Deposita materiali"
-svuota la borsa dai materiali.
+trova solo i propri oggetti. Ciò che è lì resta anche dopo la morte. Si apre sulla
+sinistra dello schermo, con la borsa a destra. Con Maiusc + clic un oggetto passa
+dalla borsa al Deposito e viceversa, e "Deposita materiali" svuota la borsa dai
+materiali. Il campo "Cerca" e i filtri scuriscono nella scheda ciò che non
+corrisponde.
 
 I nemici lasciano a terra una sacchetta con Gold e oggetti. Resta 3 minuti, e chi
-arriva prima prende: con il clic destro un oggetto alla volta, o tutto insieme con
-"Prendi tutto". I Gold sono la valuta del gioco: un personaggio nuovo ne ha 1000, e
+arriva prima prende: con il clic destro o Maiusc + clic un oggetto alla volta, o
+tutto insieme con "Prendi tutto". I Gold sono la valuta del gioco: un personaggio nuovo ne ha 1000, e
 si leggono nell'inventario.
 
 Chi muore fuori dalla città lascia a terra tutto ciò che porta, cavalcatura compresa, e
@@ -245,8 +247,10 @@ capo. In combattimento si scende ma non si sale. Il cavallo c'è dall'inizio, il
 lupo di brina lo lasciano di rado i nemici, il cucciolo sta a volte nella cassa del
 drago.
 
-Nell'inventario gli oggetti si trascinano. Un clic destro li indossa o li toglie,
-un clic sinistro mostra la scheda. Lì si scelgono le spell: Q, W ed E dell'arma e
+La borsa ha 64 posti, e "Ordina" unisce i mucchi e la mette in ordine. Nell'inventario
+gli oggetti si trascinano. Un clic destro li indossa o li toglie, Maiusc + clic li
+sposta nell'altra finestra aperta, Ctrl + clic divide un mucchio, un clic sinistro
+mostra la scheda. Lì si scelgono le spell: Q, W ed E dell'arma e
 quella di elmo, armatura e scarpe. La scelta resta nell'oggetto. Il pulsante "i"
 apre le statistiche, con la provenienza di ogni valore. Per distruggere un oggetto
 lo si trascina fuori dalla finestra: il gioco chiede conferma, poi l'oggetto è

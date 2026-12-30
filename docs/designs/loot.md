@@ -94,7 +94,8 @@ I nemici diventano il modo in cui ne entrano di nuovi nel gioco.
 *   Si apre al centro dello schermo cliccando la sacchetta. Mostra gli oggetti in
     una griglia che scorre, come quella dell'inventario, che si apre accanto.
 *   In alto ci sono il nome di chi l'ha lasciata e il tempo rimasto, che scende.
-*   Un oggetto si prende trascinandolo nella borsa o con il clic destro. Il pulsante
+*   Un oggetto si prende trascinandolo nella borsa, con il clic destro o con Maiusc + clic.
+    Il pulsante
     **Prendi tutto** prende ciò che ci sta.
 *   Passando il mouse su un oggetto se ne legge la scheda.
 *   Con la borsa piena un avviso lo dice, e ciò che non entra resta nella sacchetta.

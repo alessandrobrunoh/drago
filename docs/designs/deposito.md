@@ -16,7 +16,7 @@ e riprende i propri oggetti. Ciò che è nel Deposito non si perde morendo.
 1.  **Tutto ciò che si possiede è sempre a rischio.** Con il full loot, descritto nel
     documento del [loot](loot.md), chi muore perde borsa ed equipaggiamento. Oggi
     non esiste un posto dove lasciare qualcosa prima di uscire.
-2.  **La borsa è piccola.** Ha 24 posti. Chi raccoglie materiali per creare un oggetto la
+2.  **La borsa è piccola.** Ha 64 posti. Chi raccoglie materiali per creare un oggetto la
     riempie in fretta e può solo distruggere ciò che avanza.
 3.  **Il mercato verrebbe usato al suo posto.** Un oggetto in vendita è al sicuro. Senza un
     deposito, molti metterebbero in vendita a prezzi assurdi ciò che vogliono conservare.
@@ -48,7 +48,7 @@ e riprende i propri oggetti. Ciò che è nel Deposito non si perde morendo.
 
 *   È **personale**. Tutti cliccano la stessa cassa, ma ognuno vede solo i propri oggetti.
 *   Resta quando si muore, quando ci si scollega e quando il server si riavvia. Non scade.
-*   Ha 48 posti, il doppio della borsa, **uguali per tutti**. Non se ne possono avere altri.
+*   Ha 48 posti, **uguali per tutti**. Non se ne possono avere altri.
     I materiali si sommano fino a 99 per posto.
 *   Ci si può mettere tutto, anche ciò che non si può vendere. Fa eccezione la Spada di
     legno, che resta sempre al personaggio.
@@ -57,8 +57,11 @@ e riprende i propri oggetti. Ciò che è nel Deposito non si perde morendo.
 
 ### La finestra
 
-*   Il Deposito è una griglia che scorre, con l'inventario accanto, come per la sacchetta.
-*   Un oggetto si sposta trascinandolo o con il clic destro, in entrambe le direzioni.
+*   Il Deposito è una griglia che scorre in una barra a sinistra, come quella della gilda,
+    con l'inventario a destra. Si vede una barra sinistra alla volta.
+*   Un oggetto si sposta trascinandolo o con Maiusc + clic, in entrambe le direzioni. Il
+    clic destro sulla borsa indossa anche qui. Ctrl + clic divide un mucchio.
+*   Il campo **Cerca** e i filtri scuriscono nella scheda ciò che non corrisponde.
 *   Il pulsante **Deposita materiali** svuota la borsa dai materiali con un clic. Prima
     riempie i mucchi già presenti.
 *   Passando il mouse su un oggetto se ne legge la scheda. In alto si vede quanti posti
@@ -85,7 +88,7 @@ e riprende i propri oggetti. Ciò che è nel Deposito non si perde morendo.
 *   **Trasporto automatico** tra i Depositi di città diverse.
 *   **Deposito nella partita in solitaria**, che non salva niente. In futuro il gioco sarà
     solo online.
-*   **Cercare e riordinare.** Con 48 posti si vede tutto con poco scorrimento.
+*   **Riordinare il Deposito.** Si riordina solo la borsa: nel Deposito si cerca e si filtra.
 
 ## Open Questions
 
