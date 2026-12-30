@@ -437,12 +437,8 @@ pub(crate) fn handle_commands(
                 };
                 let numbers = match what {
                     Taking::Item(number) => vec![number],
-                    Taking::Gold => Vec::new(),
                     Taking::All => content.numbers(),
                 };
-                if !matches!(what, Taking::Item(_)) && content.gold() > 0 {
-                    content.give_gold(&mut gold);
-                }
                 for number in numbers {
                     match content.find(number) {
                         // What does not fit stays there, and nothing changes.

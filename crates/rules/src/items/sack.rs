@@ -1,23 +1,26 @@
-//! What the fallen leave on the ground: a sack that anybody can empty, until
-//! its time is over. Who comes first, takes. Nobody can put anything inside.
+//! The items that the fallen leave on the ground: a sack that anybody can
+//! empty, until its time is over. Who comes first, takes. Nobody can put
+//! anything inside. Gold is not in the sacks: see [`super::pile`].
 
 use bevy::prelude::*;
 use bevy_replicon::prelude::Replicated;
 use serde::{Deserialize, Serialize};
 
-use super::inventory::{Inventory, Item};
+use super::{
+    inventory::{Inventory, Item},
+    pile::{self, GoldPile},
+};
 use crate::{
     actors::Position,
     combat::damage::Dead,
     config::{SACK_TIME, WALK_AWAY},
-    gold::{Gold, GoldReason, Ledger},
     state::AppState,
     world::grid::{Map, tile_of},
 };
 
-/// Sacks closer than this would hide each other.
+/// Sacks and piles closer than this would hide each other.
 const GAP: f32 = 0.8;
-/// How many times [`GAP`] a new sack can move away to find a free place.
+/// How many times [`GAP`] something new can move away to find a free place.
 const RINGS: usize = 8;
 
 /// A sack on the ground. Who is near sees only this.
@@ -39,7 +42,6 @@ pub struct Kept {
 /// [`AtSack`].
 #[derive(Component, Clone, Debug)]
 pub struct SackContent {
-    gold: u64,
     items: Vec<Kept>,
     /// Seconds before everything is lost.
     left: f32,
@@ -48,10 +50,6 @@ pub struct SackContent {
 }
 
 impl SackContent {
-    pub fn gold(&self) -> u64 {
-        self.gold
-    }
-
     pub fn left(&self) -> f32 {
         self.left
     }
@@ -65,7 +63,7 @@ impl SackContent {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.gold == 0 && self.items.is_empty()
+        self.items.is_empty()
     }
 
     /// The sack cannot be reached any more: it goes away in this same step.
@@ -95,10 +93,6 @@ impl SackContent {
         }
         is_given
     }
-
-    pub(crate) fn give_gold(&mut self, gold: &mut Gold) {
-        gold.add(std::mem::take(&mut self.gold));
-    }
 }
 
 /// What a player asks from the open sack.
@@ -106,13 +100,12 @@ impl SackContent {
 pub enum Taking {
     /// The item with this number.
     Item(u32),
-    Gold,
-    /// Gold, and every item that fits in the bag.
+    /// Every item that fits in the bag.
     All,
 }
 
-/// Somebody fell, and this is what they leave. It becomes a sack before the end
-/// of the step.
+/// Somebody fell, and this is what they leave. Before the end of the step the
+/// items become a sack and the Gold a pile.
 #[derive(Message, Clone, Debug, PartialEq)]
 pub struct Fallen {
     pub name: String,
@@ -126,13 +119,13 @@ impl Fallen {
         self.gold == 0 && self.items.is_empty()
     }
 
-    /// A sack that lasts this many seconds.
-    pub fn into_bundle(self, left: f32) -> impl Bundle {
+    /// The sack of the items, that lasts this many seconds. The Gold is not in
+    /// it.
+    pub fn into_sack(self, left: f32) -> impl Bundle {
         let items = (0..).zip(self.items);
         (
             Sack { name: self.name },
             SackContent {
-                gold: self.gold,
                 items: items.map(|(number, item)| Kept { number, item }).collect(),
                 left,
                 taken: Vec::new(),
@@ -141,6 +134,23 @@ impl Fallen {
             Replicated,
             DespawnOnExit(AppState::Playing),
         )
+    }
+
+    /// Puts on the ground the sack and the pile of Gold, at `pile_at`, each only
+    /// if there is something for it. Both last this many seconds.
+    pub fn put_down(
+        self,
+        commands: &mut Commands,
+        pile_at: Vec2,
+        left: f32,
+    ) -> (Option<Entity>, Option<Entity>) {
+        let gold = self.gold;
+        let pile = (gold > 0).then(|| commands.spawn(pile::bundle(gold, pile_at, left)).id());
+        // With nothing at all it is a sack that goes away at once, so that what
+        // was saved of it goes away too.
+        let has_sack = !self.items.is_empty() || gold == 0;
+        let sack = has_sack.then(|| commands.spawn(self.into_sack(left)).id());
+        (sack, pile)
     }
 }
 
@@ -151,7 +161,6 @@ pub struct AtSack {
     #[entities]
     pub sack: Entity,
     pub name: String,
-    pub gold: u64,
     pub items: Vec<Kept>,
     /// Seconds before the sack disappears. Each computer counts them on its own.
     pub left: f32,
@@ -162,7 +171,6 @@ impl AtSack {
         Self {
             sack: entity,
             name: sack.name.clone(),
-            gold: content.gold,
             items: content.items.clone(),
             left: content.left,
         }
@@ -170,25 +178,38 @@ impl AtSack {
 }
 
 /// Puts on the ground what the fallen of this step left.
-pub(super) fn place_sacks(
+pub(super) fn place_fallen(
     mut commands: Commands,
     map: Res<Map>,
     mut fallen: MessageReader<Fallen>,
-    sacks: Query<&Position, With<Sack>>,
+    lying: Query<&Position, Or<(With<Sack>, With<GoldPile>)>>,
 ) {
     if fallen.is_empty() {
         return;
     }
-    let mut taken: Vec<Vec2> = sacks.iter().map(|position| position.0).collect();
+    let mut taken: Vec<Vec2> = lying.iter().map(|position| position.0).collect();
     for left in fallen.read().filter(|left| !left.is_empty()) {
         let mut left = left.clone();
-        left.position = free_spot(&map, left.position, &taken);
-        taken.push(left.position);
-        commands.spawn(left.into_bundle(SACK_TIME));
+        let wanted = left.position;
+        if !left.items.is_empty() {
+            left.position = free_spot(&map, wanted, &taken);
+            taken.push(left.position);
+        }
+        let mut pile_at = wanted;
+        if left.gold > 0 {
+            pile_at = free_spot(&map, wanted, &taken);
+            taken.push(pile_at);
+        }
+        left.put_down(&mut commands, pile_at, SACK_TIME);
     }
 }
 
-/// The nearest place without another sack on it, on the same floor.
+/// A free place next to something that is already there.
+pub fn beside(map: &Map, position: Vec2) -> Vec2 {
+    free_spot(map, position, &[position])
+}
+
+/// The nearest place with nothing else lying on it, on the same floor.
 fn free_spot(map: &Map, wanted: Vec2, taken: &[Vec2]) -> Vec2 {
     let is_free = |spot: &Vec2| taken.iter().all(|other| other.distance(*spot) >= GAP);
     if is_free(&wanted) {
@@ -212,7 +233,6 @@ fn free_spot(map: &Map, wanted: Vec2, taken: &[Vec2]) -> Vec2 {
 pub(super) fn pass_time(
     mut commands: Commands,
     time: Res<Time>,
-    mut ledger: ResMut<Ledger>,
     mut sacks: Query<(Entity, &mut SackContent)>,
     mut open: Query<&mut AtSack>,
 ) {
@@ -220,11 +240,7 @@ pub(super) fn pass_time(
         // The passing of time is not worth telling the clients.
         let content = content.bypass_change_detection();
         content.left -= time.delta_secs();
-        let is_over = content.left <= 0.0;
-        if is_over && content.gold > 0 {
-            ledger.count(GoldReason::Expired, content.gold);
-        }
-        if is_over || content.is_empty() {
+        if content.left <= 0.0 || content.is_empty() {
             commands.entity(entity).despawn();
         }
     }
@@ -259,7 +275,6 @@ pub(super) fn show_sacks(
             continue;
         };
         if content.is_changed() {
-            open.gold = content.gold;
             open.items.clone_from(&content.items);
             open.left = content.left;
         }

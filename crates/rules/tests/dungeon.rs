@@ -22,7 +22,10 @@ use drago_rules::{
         Belongs, Boss, Closing, Dungeon, DungeonId, Fixture, Inside, Phase, Slot, Storey,
         Stragglers, Using, Way,
     },
-    items::chest::{AtChest, DungeonChest},
+    items::{
+        chest::{AtChest, DungeonChest},
+        pile::GoldPile,
+    },
     world::grid::{Map, tile_of},
 };
 
@@ -247,6 +250,38 @@ fn the_boss_waits_for_the_last_floor_to_be_free() {
     game.app.world_mut().despawn(guard);
     game.steps(5);
     assert!(!game.has::<Shielded>(boss));
+}
+
+#[test]
+fn a_boss_leaves_its_gold_in_a_pile() {
+    let (mut game, player, slot) = inside(DungeonId::DeadDragon);
+    let last = slot.last();
+    let world = game.app.world_mut();
+    let mut bosses = world.query::<(Entity, &Boss, &ActorKind)>();
+    let boss = bosses.iter(world).find(|(_, boss, _)| boss.slot == slot);
+    let (boss, kind) = boss.map(|(boss, _, kind)| (boss, *kind)).unwrap();
+    for storey in slot.storeys() {
+        let guards = usize::from(storey.is_last());
+        clear(&mut game, storey, guards);
+    }
+    let guard = enemies(&mut game, last)[0];
+    game.place(player, slot.lair().boss + Vec2::X * 3.0);
+    game.app.world_mut().despawn(guard);
+    game.steps(5);
+    game.set_health(boss, 0.0);
+    game.seconds(1.0);
+    let world = game.app.world_mut();
+    let piles: Vec<u64> = world
+        .query::<&GoldPile>()
+        .iter(world)
+        .map(|pile| pile.amount)
+        .collect();
+    assert_eq!(piles.len(), 1, "{piles:?}");
+    let range = kind.def().gold;
+    assert!(
+        (range.least.into()..=range.most.into()).contains(&piles[0]),
+        "{piles:?}"
+    );
 }
 
 #[test]

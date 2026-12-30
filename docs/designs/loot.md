@@ -11,10 +11,12 @@
 Un mostro può mettere un giocatore KO, ma non gli fa perdere nulla.
 Fuori dalla città e dalle battaglie, chi viene ucciso da un altro giocatore
 lascia a terra una **sacchetta** con tutti i suoi
-oggetti. Chiunque può aprirla e prenderli. Anche i nemici lasciano una sacchetta, con
-Gold e oggetti decisi dalla loro scheda.
+oggetti. Chiunque può aprirla e prenderli. Anche i nemici lasciano ciò che dice la
+loro scheda: gli oggetti in una sacchetta e i Gold in un **mucchietto**, che va al
+primo che ci passa accanto.
 
-Una sacchetta resta a terra 3 minuti, poi sparisce con ciò che contiene.
+Sacchette e mucchietti restano a terra 3 minuti, poi spariscono con ciò che
+contengono.
 
 I Gold sono la valuta descritta nel documento del [mercato](mercato.md).
 I nemici diventano il modo in cui ne entrano di nuovi nel gioco.
@@ -88,6 +90,27 @@ I nemici diventano il modo in cui ne entrano di nuovi nel gioco.
     spento. Dopo un riavvio la sacchetta è ancora al suo posto con il tempo che le
     restava.
 *   Si può solo prendere. Non si possono mettere oggetti dentro una sacchetta.
+*   Nella sacchetta ci sono solo oggetti. Senza oggetti non compare: i Gold di un
+    nemico stanno nel [mucchietto](#mucchietto-di-gold).
+
+### Mucchietto di Gold
+
+*   Compare dove muore il nemico: piccolo, medio o grande secondo la quantità. Passando
+    il mouse si legge quanti Gold sono. Non si clicca e non intralcia i clic sul
+    terreno, sui nemici o sulle sacchette.
+*   Lo raccoglie da solo il primo giocatore vivo (non morto e non KO), a piedi o a
+    cavallo, che si trova nella sua casella o in una di quelle attorno: un quadrato di
+    3 x 3. Non attraverso un muro o un dislivello.
+*   Se nello stesso istante arrivano in più, lo prende il più vicino.
+*   Va tutto **a chi lo raccoglie**: non si divide con il gruppo. Sopra di lui sale la
+    scritta con i Gold presi, che vede solo lui, con il suono delle monete.
+*   Si può raccogliere solo mezzo secondo dopo la caduta, così chi combatte da vicino
+    fa in tempo a vederlo.
+*   I mucchietti non si uniscono e non si nascondono sotto una sacchetta o un altro
+    mucchietto.
+*   Dura come una sacchetta: 3 minuti. I Gold che nessuno raccoglie contano come tolti
+    dal gioco.
+*   I giocatori conservano i Gold morendo: non lasciano mai mucchietti.
 
 ### Finestra della sacchetta
 
@@ -110,11 +133,12 @@ I nemici diventano il modo in cui ne entrano di nuovi nel gioco.
     scrive in `#[enemy]`, accanto a vita e spell.
 *   Ogni oggetto si estrae per conto suo: un nemico può lasciarne più di uno o
     nessuno.
-*   Gold e oggetti finiscono nella stessa sacchetta. I Gold presi vanno direttamente
-    al personaggio e non occupano posti.
+*   Gli oggetti finiscono in una sacchetta, i Gold in un mucchietto accanto. Vale per
+    tutti i nemici: piccoli, boss dei dungeon e drago. I Gold raccolti vanno
+    direttamente al personaggio e non occupano posti.
 *   Il bottino è **di chiunque arrivi per primo**, anche se non ha combattuto. Le
     sacchette dei nemici e quelle dei giocatori seguono la stessa regola.
-*   Anche in un gruppo i Gold vanno tutti **a chi li prende**. Non si dividono tra i
+*   Anche in un gruppo i Gold vanno tutti **a chi li raccoglie**. Non si dividono tra i
     compagni.
 *   Un nemico senza campo `loot` non lascia niente. Una probabilità sbagliata, un
     minimo più alto del massimo o un oggetto inesistente non compilano.
@@ -199,16 +223,17 @@ Nessuna.
 
 *   **Given**: La scheda del goblin dice da 5 a 10 Gold e il 10% di probabilità per
     un elmo di cuoio.
-*   **When**: Una persona sconfigge un goblin e apre la sacchetta.
-*   **Then**: Trova da 5 a 10 Gold e, circa una volta su dieci, anche l'elmo.
+*   **When**: Una persona sconfigge un goblin.
+*   **Then**: Cade un mucchietto da 5 a 10 Gold, che raccoglie passandoci accanto. Circa
+    una volta su dieci c'è anche una sacchetta con l'elmo.
 
 ### CUJ 6: La borsa è piena
 
 *   **Given**: Una persona ha un solo posto libero e apre una sacchetta con quattro
     oggetti.
 *   **When**: Preme **Prendi tutto**.
-*   **Then**: Riceve un oggetto e gli eventuali Gold. Gli altri tre restano nella
-    sacchetta, e un avviso dice che la borsa è piena.
+*   **Then**: Riceve un oggetto. Gli altri tre restano nella sacchetta, e un avviso
+    dice che la borsa è piena.
 
 ### CUJ 7: Scade il tempo
 
@@ -249,7 +274,7 @@ flowchart TD
     C --> G{"C'è qualcosa da lasciare?"}
     F --> G
     G -- "No" --> H["Nessuna sacchetta"]
-    G -- "Sì" --> I["Sacchetta a terra per 3 minuti"]
+    G -- "Sì" --> I["Oggetti in una sacchetta e Gold in un mucchietto, per 3 minuti"]
     F --> L["Premendo Rinasci torna in città"]
     L --> M["Senza armi: riceve la Spada di legno"]
 ```
@@ -257,8 +282,8 @@ flowchart TD
 *   Non serve controllare se il giocatore è in città: lì non può essere ferito.
 *   Gli oggetti passano dal personaggio alla sacchetta nello stesso passo del server in
     cui muore. Non esiste un momento in cui sono in due posti o in nessuno.
-*   Se il punto è già occupato da un'altra sacchetta, la nuova si sposta sul posto libero
-    più vicino. Dopo uno scontro di gruppo restano tutte cliccabili.
+*   Se il punto è già occupato da una sacchetta o da un mucchietto, ciò che cade si
+    sposta sul posto libero più vicino. Dopo uno scontro di gruppo restano tutte cliccabili.
 
 ### Scheda di un nemico
 
@@ -332,7 +357,8 @@ pub struct Stableman {}
 
 ### Sacchetta sul server
 
-Una sacchetta contiene nome, posizione, Gold, oggetti e tempo rimasto. Non ha un numero
+Una sacchetta contiene nome, posizione, oggetti e tempo rimasto. Un mucchietto
+contiene posizione, quantità di Gold e tempo rimasto. Non ha un numero
 fisso di posti, perché deve contenere tutto ciò che un personaggio porta.
 
 *   Gli oggetti a terra di oggi spariscono quando nessun giocatore è vicino. Le sacchette
@@ -373,7 +399,7 @@ sequenceDiagram
 
 ```
 ┌ Sacchetta di Luca ─────── 2:14 ┐ ┌ Inventario ───────────┐
-│  120 Gold            [Prendi]  │ │  Equipaggiamento      │
+│                                │ │  Equipaggiamento      │
 │ ┌──┐┌──┐┌──┐┌──┐┌──┐┌──┐    ▲ │ │                       │
 │ │  ││  ││  ││  ││  ││  │    █ │ │  Borsa                │
 │ └──┘└──┘└──┘└──┘└──┘└──┘    █ │ │ ┌──┐┌──┐┌──┐┌──┐      │
@@ -385,7 +411,7 @@ sequenceDiagram
 ```
 
 Caselle, icone e scheda dell'oggetto sono quelle dell'inventario. Negli ultimi 30 secondi
-il tempo diventa rosso. Il riquadro dei Gold compare solo se ce ne sono.
+il tempo diventa rosso.
 
 ### Salvataggio
 
@@ -402,13 +428,18 @@ la copia esatta di un momento passato.
 | Tabella | Che cosa cambia |
 |---|---|
 | `characters` | Colonna `gold`, mai negativa, 1000 anche per chi esiste già |
-| `sacks`, nuova | Nome, posizione, Gold, secondi rimasti |
+| `sacks`, nuova | Sacchette e mucchietti: nome, posizione, Gold, secondi rimasti. Una riga con Gold e senza oggetti è un mucchietto |
 | `items` | Un oggetto può stare anche in una sacchetta. Il database rifiuta un oggetto in due posti |
 | `gold_totals`, nuova | Gold creati e tolti, divisi per motivo |
 
 *   I secondi rimasti si salvano ogni 30 secondi e alla chiusura. Dopo un arresto
     improvviso una sacchetta può quindi durare fino a 30 secondi in più.
-*   I Gold di una sacchetta scaduta contano come tolti.
+*   I Gold di un mucchietto scaduto contano come tolti.
+*   Una riga salvata prima dei mucchietti, con Gold e oggetti insieme, all'avvio diventa
+    una sacchetta e un mucchietto. Le due righe si scrivono nella stessa operazione: un
+    server che si ferma prima ritrova la riga di prima.
+*   Raccogliere un mucchietto salva nella stessa operazione i Gold del personaggio e la
+    sua riga tolta.
 *   Se il database rifiuta una scrittura per un errore, e non perché è irraggiungibile, il
     server si ferma. Continuare vorrebbe dire lavorare con una copia sbagliata.
 
@@ -425,7 +456,7 @@ la copia esatta di un momento passato.
     senza essere ferito, oppure rientrare subito dopo averla svuotata.
 *   **Rubare il bottino.** Chi aspetta vicino a un accampamento può prendere la sacchetta
     di un nemico sconfitto da altri. Fuori dalla città ci si difende combattendo.
-*   **Il più veloce del gruppo prende i Gold.** Si nota soprattutto con i 300–500 del
+*   **Il più vicino del gruppo prende i Gold.** Si nota soprattutto con i 300–500 del
     drago. Non essendoci uno scambio diretto, i compagni non hanno un modo comodo per
     dividerli dopo.
 *   **A piedi senza Gold.** Chi perde il cavallo e ha meno di 200 Gold cammina finché non

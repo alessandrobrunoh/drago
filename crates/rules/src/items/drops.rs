@@ -34,7 +34,7 @@ fn range(least: u32, most: u32, rng: &mut Rng) -> u32 {
     least + rng.below(options) as u32
 }
 
-/// The sack of an enemy, and the new Gold written down.
+/// What an enemy leaves, with the new Gold written down.
 pub(crate) fn sack_of(
     kind: ActorKind,
     position: Vec2,

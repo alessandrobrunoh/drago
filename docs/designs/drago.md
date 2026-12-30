@@ -421,6 +421,15 @@ Chi ha dato o ricevuto un colpo negli ultimi 10 secondi è in combattimento: non
 può cambiare spell né equipaggiamento. Fuori dal combattimento la vita torna da
 sola, del 3% al secondo.
 
+Contro i nemici i 10 secondi sono l'attesa più lunga: un giocatore esce subito dal
+combattimento quando nessun nemico ce l'ha più con lui, perché sono tutti morti o
+hanno rinunciato. Un avversario ancora vivo trattiene però il giocatore per 2
+secondi dall'ultimo colpo scambiato con lui, anche se non lo ha come bersaglio né
+in lista; chi è morto o sparito non trattiene nessuno. I 10 secondi restano interi
+dopo un colpo dato o ricevuto da un altro giocatore, e finché è vivo un nemico che
+sceglie a modo suo, come i boss dei dungeon. I danni nel tempo lasciati da un
+nemico morto o sparito non rimettono un giocatore in combattimento.
+
 I giocatori hanno 200 di mana. Torna sempre da sola: 3,5 al secondo in
 combattimento, 12 fuori. È piena al risveglio, all'ingresso nel mondo e all'inizio
 di una battaglia. Nemici e drago non hanno mana e lanciano gratis.
@@ -458,8 +467,9 @@ intrappolato.
 *   I materiali stanno in mucchi, fino a 99 pezzi per spazio.
 *   Togliere o cambiare un pezzo non azzera la ricarica della sua spell.
     Altrimenti basterebbe scambiare due pezzi per lanciare senza attendere.
-*   I nemici lasciano a terra una sacchetta, che dura 3 minuti. Ciò che non entra
-    nell'inventario resta lì: vedi [loot.md](loot.md).
+*   I nemici lasciano a terra un mucchietto di Gold, che si raccoglie passandoci
+    accanto, e, se hanno oggetti, una sacchetta. Durano 3 minuti. Ciò che non entra
+    nell'inventario resta nella sacchetta: vedi [loot.md](loot.md).
 *   La cassa si chiude quando il drago ricompare. Se è già aperta, resta
     utilizzabile finché il giocatore non chiude la finestra. Alla nuova uccisione
     il contenuto viene sostituito.
@@ -870,6 +880,7 @@ Tutti i file sono da creare.
 | `src/items/chest.rs` | Apertura, riempimento e chiusura della cassa | Segue gli stati del drago |
 | `src/items/drops.rs` | Ciò che lascia un nemico, dalla sua scheda | Ricompense dei nemici |
 | `src/items/sack.rs` | Sacchette a terra | Vedi [loot.md](loot.md) |
+| `src/items/pile.rs` | Mucchietti di Gold e raccolta | Vedi [loot.md](loot.md) |
 
 #### Comandi, disegno e interfaccia
 

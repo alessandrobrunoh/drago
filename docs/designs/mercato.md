@@ -142,7 +142,7 @@ altre città, ognuna avrà il proprio.
 ### Limiti misurabili
 
 *   La somma dei Gold dei personaggi, di quelli bloccati negli ordini, di quelli a terra
-    nelle sacchette e di quelli tolti dal gioco è sempre uguale ai Gold creati. Una prova
+    nei mucchietti e di quelli tolti dal gioco è sempre uguale ai Gold creati. Una prova
     ferma il server in ogni punto di una vendita e ricontrolla la somma, e che nessun
     oggetto manchi o esista due volte.
 *   Con 10.000 ordini aperti, un acquisto si conclude entro mezzo secondo e la prima
@@ -423,7 +423,7 @@ erDiagram
 *   I materiali nei Ritiri e negli ordini restano mucchi da 99, come nella borsa.
 *   `trades` dà l'ultimo prezzo pagato e permette di ricostruire una vendita contestata.
 *   `gold_totals`, creata con il loot, registra i Gold creati all'inizio e dai nemici, e
-    quelli tolti da fee, stalliere e sacchette scadute. La prova del server fermato a metà
+    quelli tolti da fee, stalliere e mucchietti scaduti. La prova del server fermato a metà
     confronta la somma con questi numeri.
 
 ### Fee e arrotondamento

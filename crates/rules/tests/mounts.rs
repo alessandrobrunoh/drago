@@ -3,13 +3,15 @@
 mod common;
 
 use bevy::prelude::*;
-use common::{Game, START};
+use common::{ARENA, Game, START};
 use drago_rules::{
     actors::{
         ActorKind, Mover, Position,
+        enemies::Minion,
         player::{Order, PlayerCommand},
     },
     combat::{
+        attack::AutoAttack,
         cast::{Aim, Casting, Cooldowns},
         damage::{Dead, Health},
         fight::InCombat,
@@ -24,7 +26,10 @@ use drago_rules::{
         inventory::{Item, Place},
     },
     mounts::{Calling, Near, Parked, Riding},
-    world::random::Rng,
+    world::{
+        grid::{Camp, Map},
+        random::Rng,
+    },
 };
 
 const SADDLE: Place = Place::Equipped(Slot::Mount);
@@ -443,4 +448,79 @@ fn an_animal_without_its_player_goes_away() {
     game.app.world_mut().despawn(guest);
     game.steps(3);
     assert!(parked(&mut game).is_empty());
+}
+
+/// Where the camp of [`chased`] is: within sight of the start.
+const CAMP: Vec2 = Vec2::new(START.x + 6.0, START.y);
+
+/// A goblin that has just noticed the player, and never falls.
+fn chased() -> (Game, Entity, Entity) {
+    let mut map = Map::open(START, ARENA);
+    map.camps.push(Camp {
+        position: CAMP,
+        members: vec![ActorKind::Goblin],
+    });
+    let mut game = Game::on(map);
+    let player = game.player();
+    let world = game.app.world_mut();
+    let goblin = world
+        .query_filtered::<Entity, With<Minion>>()
+        .single(world)
+        .expect("one goblin");
+    game.set(goblin, Health::full(1e5));
+    game.steps(3);
+    assert_eq!(prey(&game, goblin), Some(player));
+    (game, player, goblin)
+}
+
+fn prey(game: &Game, enemy: Entity) -> Option<Entity> {
+    game.get::<AutoAttack>(enemy).target
+}
+
+/// In the saddle at once, without waiting for the animal.
+fn mount_now(game: &mut Game, player: Entity) {
+    let riding = Riding {
+        animal: ItemId::Horse,
+        health: Health::full(300.0),
+    };
+    game.set(player, riding);
+    game.steps(2);
+}
+
+#[test]
+fn small_enemies_forget_who_gets_on_an_animal() {
+    let (mut game, player, goblin) = chased();
+    mount_now(&mut game, player);
+    assert_eq!(prey(&game, goblin), None);
+
+    // Back at home it still sees the rider, and leaves them alone.
+    game.seconds(4.0);
+    assert!(game.get::<Position>(goblin).0.distance(CAMP) < 0.6);
+    assert_eq!(prey(&game, goblin), None);
+
+    // After being out of its sight, the rider is noticed as anybody.
+    game.place(player, START - Vec2::X * 20.0);
+    game.seconds(1.0);
+    game.place(player, START);
+    game.seconds(0.5);
+    assert_eq!(prey(&game, goblin), Some(player));
+}
+
+#[test]
+fn a_rider_who_hurts_an_enemy_is_attacked_again() {
+    let (mut game, player, goblin) = chased();
+    mount_now(&mut game, player);
+    game.hit(player, SpellId::Slash, &[goblin], 20.0);
+    game.seconds(0.5);
+    assert_eq!(prey(&game, goblin), Some(player));
+}
+
+#[test]
+fn a_companion_on_foot_keeps_the_enemy() {
+    let (mut game, player, goblin) = chased();
+    let guest = game.guest(7, START + Vec2::Y * 2.0);
+    game.steps(2);
+    mount_now(&mut game, player);
+    game.seconds(0.5);
+    assert_eq!(prey(&game, goblin), Some(guest));
 }

@@ -1,4 +1,4 @@
-//! Items, inventory, chest, vault, crafters, drops and sacks.
+//! Items, inventory, chest, vault, crafters, drops, sacks and piles of Gold.
 
 use bevy::prelude::*;
 
@@ -8,6 +8,7 @@ pub mod crafting;
 pub mod drops;
 pub mod durability;
 pub mod inventory;
+pub mod pile;
 pub mod rarity;
 pub mod repair;
 pub mod repair_quote;
@@ -56,7 +57,8 @@ impl Plugin for ItemsPlugin {
                         chest::close_when_far,
                         crafting::close_when_far,
                         vault::close_when_far,
-                        sack::place_sacks,
+                        sack::place_fallen,
+                        pile::tend_piles,
                         sack::pass_time,
                         sack::show_sacks,
                     )

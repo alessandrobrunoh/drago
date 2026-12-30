@@ -13,13 +13,9 @@ use crate::{
     input::FULL_BAG,
     items::sack::{AtSack, Kept, Taking},
     online::LocalPlayer,
-    render::{
-        atlas::{Atlas, Sheet},
-        frames,
-    },
+    render::atlas::Atlas,
     ui::{
-        EDGE, GOLD, MUTED, RED, SLOT, TEXT, gold_text, label, panel, scroll, set_text,
-        style::Surface, text_button,
+        EDGE, MUTED, RED, SLOT, TEXT, label, panel, scroll, set_text, style::Surface, text_button,
     },
 };
 
@@ -70,9 +66,6 @@ impl View<'_> {
             self.header(panel, &title(&sack.name), None, false);
             let (text, color) = time_left(sack);
             panel.spawn((Countdown, label(self.atlas, text, 20.0, color)));
-            if sack.gold > 0 {
-                self.gold(panel, sack.gold);
-            }
             if !sack.items.is_empty() {
                 panel
                     .spawn((
@@ -105,48 +98,6 @@ impl View<'_> {
             let hint = "Clic destro o Maiusc + clic: prendi";
             panel.spawn(label(self.atlas, hint, 18.0, MUTED));
         });
-    }
-
-    fn gold(&self, parent: &mut ChildSpawnerCommands, gold: u64) {
-        parent
-            .spawn((
-                Node {
-                    align_items: AlignItems::Center,
-                    padding: UiRect::axes(px(10), px(4)),
-                    border: px(2).all(),
-                    ..default()
-                },
-                BackgroundColor(SLOT),
-                Surface::Trim,
-                BorderColor::all(EDGE),
-                Pickable::IGNORE,
-            ))
-            .with_children(|row| {
-                row.spawn((
-                    Node {
-                        width: px(36),
-                        height: px(36),
-                        ..default()
-                    },
-                    self.atlas.picture(Sheet::Effects, &frames::GOLD_ICON[0][0]),
-                    Pickable::IGNORE,
-                ));
-                row.spawn((
-                    Node {
-                        flex_grow: 1.0,
-                        margin: px(8).left(),
-                        ..default()
-                    },
-                    label(self.atlas, gold_text(gold), 24.0, GOLD),
-                ));
-                text_button(row, self.atlas, "Prendi", RED).observe(
-                    |click: On<PointerClick>, mut hands: Hands| {
-                        if click.button == PointerButton::Primary {
-                            hands.take(Taking::Gold);
-                        }
-                    },
-                );
-            });
     }
 
     fn kept(&self, parent: &mut ChildSpawnerCommands, kept: Kept) {
@@ -226,7 +177,6 @@ impl Hands<'_, '_> {
         let mut after = self.inventory().clone();
         let mut fits = |kept: &Kept| after.add(kept.item);
         let (is_useful, has_room) = match what {
-            Taking::Gold => (sack.gold > 0, true),
             Taking::Item(number) => {
                 let kept = sack.items.iter().find(|kept| kept.number == number);
                 let has_room = kept.is_none_or(&mut fits);
@@ -234,7 +184,7 @@ impl Hands<'_, '_> {
             }
             Taking::All => {
                 let taken = sack.items.iter().filter(|&kept| fits(kept)).count();
-                (sack.gold > 0 || taken > 0, taken == sack.items.len())
+                (taken > 0, taken == sack.items.len())
             }
         };
         if is_useful {

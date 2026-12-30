@@ -1,4 +1,4 @@
-//! The dragon's chest and the sacks on the ground.
+//! The dragon's chest, the sacks and the piles of Gold on the ground.
 
 use bevy::{prelude::*, sprite::Anchor};
 
@@ -7,10 +7,11 @@ use crate::{
     actors::Position,
     items::{
         chest::{AtChest, Chest},
+        pile::GoldPile,
         sack::Sack,
     },
     render::{
-        atlas::{Atlas, Sheet, set_frame},
+        atlas::{Atlas, Frame, Sheet, set_frame},
         frames, standing,
     },
     state::AppState,
@@ -71,5 +72,29 @@ pub(super) fn dress_sacks(
                 Shadow,
                 atlas.sprite(Sheet::Environment, &frames::SHADOW_SMALL[0][0]),
             ));
+    }
+}
+
+/// From how much Gold a pile is drawn larger.
+const PILE_SIZES: [u64; 2] = [25, 150];
+
+/// The picture of a pile: the more Gold, the more coins.
+pub fn pile_picture(amount: u64) -> &'static Frame {
+    let size = PILE_SIZES.iter().filter(|&&least| amount >= least).count();
+    &frames::COINS[0][size]
+}
+
+/// Coins lie flat: they have no shadow of their own.
+pub(super) fn dress_piles(
+    mut commands: Commands,
+    atlas: Res<Atlas>,
+    map: Res<Map>,
+    piles: Query<(Entity, &GoldPile, &Position), Without<Sprite>>,
+) {
+    for (entity, pile, position) in &piles {
+        commands.entity(entity).insert((
+            atlas.sprite(Sheet::Environment, pile_picture(pile.amount)),
+            standing(&map, position.0),
+        ));
     }
 }

@@ -53,6 +53,7 @@ use drago_client::{
         catalog::{ItemId, NpcId, Rune, Slot, Source},
         chest::Chest,
         inventory::{Inventory, Item, Place},
+        pile,
         sack::Fallen,
     },
     mounts::{Parked, Riding},
@@ -502,10 +503,15 @@ const SCENES: &[Scene] = &[
             let fallen = Fallen {
                 name: "Luca".to_owned(),
                 position,
-                gold: 120,
+                gold: 0,
                 items,
             };
-            let sack = world.spawn(fallen.into_bundle(SACK_TIME)).id();
+            let sack = world.spawn(fallen.into_sack(SACK_TIME)).id();
+            // A pile of each size, out of reach.
+            for (amount, along) in [(8, 0.0), (60, 1.2), (400, 2.4)] {
+                let at = position + Vec2::new(2.0 + along, -along);
+                world.spawn(pile::bundle(amount, at, SACK_TIME));
+            }
             world.write_message(PlayerCommand::OpenSack(sack));
         },
         wait: 1.0,

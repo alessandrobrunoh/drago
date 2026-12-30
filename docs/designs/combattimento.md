@@ -729,6 +729,13 @@ attaccano chi ha più minaccia. Le regole sono in
 *   Chi muore, si scollega o è protetto in città esce dalla lista. La lista si svuota
     quando il nemico rinuncia e torna a casa, e quando lo scontro del drago
     ricomincia.
+*   Chi sale su un animale viene dimenticato dai nemici piccoli che lo avevano in
+    mente: se non hanno altri in lista tornano a casa. Non lo notano di nuovo finché
+    non esce dalla loro vista, scende o li colpisce. Drago e boss non cambiano.
+*   Un giocatore esce subito dal combattimento quando nessun nemico vivo lo ha come
+    bersaglio o in lista. Valgono le eccezioni scritte in [drago.md](drago.md): gli
+    altri giocatori, i nemici che scelgono a modo loro e i 2 secondi dall'ultimo
+    colpo scambiato con un avversario vivo.
 *   Durante Provocazione il nemico attacca chi l'ha provocato, che intanto resta
     almeno pari al primo della lista: quando finisce, il nemico rimane su di lui
     finché un altro non lo supera.

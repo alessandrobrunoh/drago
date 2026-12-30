@@ -29,6 +29,7 @@ use crate::{
         catalog::{ItemId, NpcId, Slot as Worn},
         chest::{AtChest, Chest, DungeonChest},
         inventory::{Inventory, Item, Place, SpellKey},
+        pile::GoldPile,
         sack::Sack,
     },
     keys::Action,
@@ -39,7 +40,7 @@ use crate::{
         atlas::Frame,
         dungeons::{Unseen, picture},
         frames, skull_area, snapped,
-        sprites::{OwnAnimal, half_width, height},
+        sprites::{OwnAnimal, half_width, height, pile_picture},
     },
     selection::{Selection, Tracked},
     settings::{CastMode, Settings},
@@ -189,6 +190,9 @@ pub struct Pointer {
     /// oneself instead.
     lost: Option<Notice>,
     pub sack: Option<Entity>,
+    /// A pile of Gold under the mouse, only to say how much it is: no click is
+    /// for it.
+    pub pile: Option<Entity>,
     pub is_on_chest: bool,
     /// A portal, or something else to use in a dungeon.
     pub fixture: Option<Entity>,
@@ -413,6 +417,7 @@ struct Targets<'w, 's> {
     map: Res<'w, Map>,
     characters: Query<'w, 's, Clickable, (Without<Dead>, Without<Unseen>)>,
     sacks: Query<'w, 's, (Entity, &'static Position), With<Sack>>,
+    piles: Query<'w, 's, (Entity, &'static GoldPile, &'static Position)>,
     deposits: Query<'w, 's, &'static Deposit>,
     fixtures: Query<'w, 's, (Entity, &'static Fixture, &'static Position)>,
     animal: OwnAnimal<'w, 's>,
@@ -544,6 +549,19 @@ impl Targets<'_, '_> {
                 let mut area = body.inflate(SACK_MARGIN);
                 area.max.y += SACK_ABOVE;
                 area.contains(mouse)
+                    .then(|| (entity, body.center().distance(mouse)))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(entity, _)| entity)
+    }
+
+    fn pile(&self, mouse: Vec2) -> Option<Entity> {
+        self.piles
+            .iter()
+            .filter_map(|(entity, pile, position)| {
+                let picture = pile_picture(pile.amount);
+                let body = picture.bounds(snapped(&self.map, position.0));
+                body.contains(mouse)
                     .then(|| (entity, body.center().distance(mouse)))
             })
             .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -816,6 +834,7 @@ fn read_pointer(
     pointer.enemy = pointer.pointed_hostile;
     pointer.character = within(targets.nearest_other(mouse, view), TOLERANCE);
     pointer.sack = targets.sack(mouse);
+    pointer.pile = targets.pile(mouse);
     let chest: &Frame = &frames::CHEST[0][0];
     pointer.is_on_chest = chest
         .bounds(snapped(map, map.arena.chest))
