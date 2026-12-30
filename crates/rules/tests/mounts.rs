@@ -185,14 +185,18 @@ fn nobody_gets_on_during_a_fight() {
     assert!(!game.has::<Calling>(player), "the animal is right there");
 
     game.seconds(f64::from(COMBAT_TIME) - 1.0);
-    hit(&mut game, player);
+    let at = game.get::<Position>(player).0;
+    let goblin = game.dummy(ActorKind::Goblin, at + Vec2::X);
+    game.cast(goblin, SpellId::Slash, at, None);
     game.seconds(2.0);
     call(&mut game);
     assert!(
         !game.has::<Calling>(player),
         "the blow starts the wait again"
     );
-    game.seconds(f64::from(COMBAT_TIME) - 2.0);
+    // With nobody left to fight there is nothing to wait for.
+    game.app.world_mut().despawn(goblin);
+    game.steps(2);
     ride(&mut game, player);
 }
 

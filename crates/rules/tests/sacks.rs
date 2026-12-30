@@ -3,7 +3,7 @@
 mod common;
 
 use bevy::prelude::*;
-use common::{ARENA, Game, START};
+use common::{Game, START};
 use drago_rules::{
     actors::{
         ActorKind, Position,
@@ -18,7 +18,7 @@ use drago_rules::{
         inventory::{Item, Place, Signature},
         sack::{AtSack, Fallen, Sack, SackContent, Taking},
     },
-    world::{grid::Map, random::Rng},
+    world::random::Rng,
 };
 
 const HELMET: ItemId = ItemId::PlateHelmet;

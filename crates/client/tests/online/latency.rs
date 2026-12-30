@@ -10,7 +10,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-use bevy::prelude::*;
 use drago_client::{
     actors::{Facing, Position, player::PlayerCommand},
     render::{
