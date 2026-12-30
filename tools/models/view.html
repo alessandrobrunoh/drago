@@ -1,0 +1,74 @@
+<!doctype html>
+<!-- A quick look at a model, without the game. From the root of the project:
+     `python3 -m http.server 8123 --bind 127.0.0.1`, then
+     http://127.0.0.1:8123/tools/models/view.html?clip=run&at=0.2&eye=2,1.6,4&to=0,1,0 -->
+<meta charset="utf-8" />
+<title>Modelli</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #565a64 }
+</style>
+<script type="importmap">
+  { "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }
+</script>
+<script type="module">
+  import * as THREE from 'three'
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+  import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+  import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+
+  const ask = new URLSearchParams(location.search)
+  const three = (name, other) => (ask.get(name) ?? other).split(',').map(Number)
+  const renderer = new THREE.WebGLRenderer({ antialias: true })
+  renderer.setSize(innerWidth, innerHeight)
+  renderer.setPixelRatio(devicePixelRatio)
+  // The painted colours have to stay as they are.
+  renderer.toneMapping = THREE.NeutralToneMapping
+  renderer.toneMappingExposure = 0.85
+  renderer.shadowMap.enabled = true
+  document.body.append(renderer.domElement)
+
+  const scene = new THREE.Scene()
+  scene.background = new THREE.Color(0x565a64)
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.03).texture
+  scene.environmentIntensity = 0.75
+  const sun = new THREE.DirectionalLight(0xffe2bd, 3.6)
+  sun.position.set(3, 5, 4)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  Object.assign(sun.shadow.camera, { left: -2, right: 2, top: 2.5, bottom: -2 })
+  sun.shadow.normalBias = 0.01
+  const back = new THREE.DirectionalLight(0x8fb7ff, 2)
+  back.position.set(-3, 3, -4)
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(6, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5b5548, roughness: 1 }))
+  ground.receiveShadow = true
+  scene.add(sun, back, ground)
+
+  const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.05, 50)
+  camera.position.set(...three('eye', '1,1.6,4.8'))
+  const controls = new OrbitControls(camera, renderer.domElement)
+  controls.target.set(...three('to', '0,1,0'))
+  controls.update()
+
+  const load = (name) => new GLTFLoader().loadAsync(`../../apps/client/assets/models/${name}.glb`)
+  const model = ask.get('model') ?? 'tank'
+  const file = await load(model)
+  scene.add(file.scene)
+  let mixer
+  if (file.animations.length) {
+    const held = await load(ask.get('weapon') ?? 'flamberge')
+    file.scene.getObjectByName('weapon').add(held.scene)
+    mixer = new THREE.AnimationMixer(file.scene)
+    mixer.clipAction(file.animations.find(({ name }) => name === (ask.get('clip') ?? 'idle'))).play()
+    if (ask.has('at')) mixer.setTime(Number(ask.get('at')))
+  }
+  scene.traverse((object) => {
+    if (object.isMesh && object !== ground) object.castShadow = object.receiveShadow = true
+    if (object.isSkinnedMesh) object.frustumCulled = false
+  })
+  const clock = new THREE.Clock()
+  renderer.setAnimationLoop(() => {
+    if (!ask.has('at')) mixer?.update(clock.getDelta())
+    renderer.render(scene, camera)
+    document.title = 'pronto'
+  })
+</script>

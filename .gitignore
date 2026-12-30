@@ -1,6 +1,7 @@
 /target/
 /tools/atlas/target/
 /tools/sounds/target/
+/tools/models/node_modules/
 /.postgres/
 /dist/
 /site/node_modules/
