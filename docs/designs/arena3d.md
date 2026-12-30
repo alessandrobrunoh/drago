@@ -50,6 +50,10 @@ Rispetto alla stessa spell con Fire:
 
 La Q di Holy e Arcana resta abbastanza forte da poter giocare da soli.
 
+Contano i colpi su un bersaglio, senza la bruciatura e la scia a terra. Per la
+Trappola conta anche la Torcia, che è metà dei suoi danni. Una W o una E può non
+fare danni, se fa altro: per esempio il Cerchio e la Barriera.
+
 ### Arcana, spell per spell
 
 Stati nuovi, in `crates/content/src/statuses/runic/`:
@@ -61,7 +65,7 @@ Stati nuovi, in `crates/content/src/statuses/runic/`:
 | `ArcaneCurrent`, Corrente | Buff, 1,2 s: velocità +35%, velocità d'attacco +25% |
 | `ArcaneDrag`, Risacca | Debuff, 1,2 s: velocità -30% |
 | `RunicArcaneFury`, Furore arcano | Buff, 6 s: velocità +20%, rigenerazione del mana +100% |
-| `RunicArcaneExplosive`, Frecce arcane | Buff, 6 s: le frecce esplodono e lasciano il Marchio |
+| `RunicArcaneExplosive`, Frecce arcane | Buff, 6 s: le frecce esplodono, 10 danni, e lasciano il Marchio |
 | `RunicHaloArcane`, Alone arcano | Buff, 1,5 s: mana +60%, danni e cure fatti +5% |
 
 | Spell | Con Arcana |
@@ -89,8 +93,8 @@ Stati nuovi, in `crates/content/src/statuses/runic/`:
 | Mareggiata | Tira, 70 danni, silenzio 1,2 s |
 | Freccia del drago | 90 danni, toglie i buff, Marchio 5 s |
 | Frecce dal cielo | 16 danni a colpo, Marchio finché si resta dentro |
-| **Morsa: Orbe arcano** | Niente stordimento: 80 danni, toglie i buff, silenzio 1,7 s |
-| **Cataclisma: Corridoio arcano** | 60 danni, poi per 6 s una striscia: Corrente agli alleati, Risacca ai nemici |
+| **Morsa: Orbe arcano** | Niente stordimento: toglie i buff, dopo 0,3 s 85 danni e silenzio 1,7 s |
+| **Cataclisma: Corridoio arcano** | 80 danni, poi per 6 s una striscia: Corrente agli alleati, Risacca ai nemici |
 
 Le ultime due sono prese da Albion Online. I valori sono di partenza: li decide
 la prova di equilibrio.
