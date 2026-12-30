@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 use super::{Allegiance, Body, Facing, Faction, Position, Stance, side_of};
 use crate::{
+    battle::Team,
     combat::{
         cast::{self, ActiveSpell, Casting, Channeling, Standing},
         control::Freedom,
@@ -13,10 +14,12 @@ use crate::{
         stats::{Sheet, Stat},
         status::Statuses,
     },
+    items::inventory::{Inventory, burden, carry_limit},
+    mounts::Riding,
     world::{
-        grid::Map,
+        grid::{Map, tile_of},
         iso::haste,
-        pathfinding::{find_path, is_line_clear, walk_straight},
+        pathfinding::{CLEARANCE, find_path, is_line_clear, walk_straight},
     },
 };
 
@@ -54,6 +57,25 @@ impl Mover {
         !self.path.is_empty()
     }
 
+    /// Whether the way from a position passes over one of these tiles, for who
+    /// was going there before something was built on them.
+    pub(crate) fn crosses(&self, from: Vec2, tiles: &[IVec2]) -> bool {
+        let mut at = from;
+        self.path.iter().rev().any(|&next| {
+            let steps = (at.distance(next) / 0.1).ceil().max(1.0) as i32;
+            let is_crossing = (1..=steps).any(|step| {
+                let point = at.lerp(next, step as f32 / steps as f32);
+                let low = tile_of(point - CLEARANCE);
+                let high = tile_of(point + CLEARANCE);
+                tiles.iter().any(|tile| {
+                    (low.x..=high.x).contains(&tile.x) && (low.y..=high.y).contains(&tile.y)
+                })
+            });
+            at = next;
+            is_crossing
+        })
+    }
+
     /// Where the character will stop.
     pub fn destination(&self) -> Option<Vec2> {
         self.path.first().copied()
@@ -75,6 +97,12 @@ type Walkers<'w, 's> = Query<
         Option<&'static Channeling>,
         Option<&'static Standing>,
         Option<&'static Shove>,
+        // What slows who carries too much. Only people have an inventory.
+        (
+            Option<&'static Inventory>,
+            Option<&'static Riding>,
+            Has<Team>,
+        ),
     ),
     Without<Dead>,
 >;
@@ -98,6 +126,7 @@ pub(super) fn walk(
         channel,
         stand,
         shove,
+        (inventory, riding, is_in_arena),
     ) in &mut walkers
     {
         let pace = cast::pace(casting, channel, stand);
@@ -108,7 +137,13 @@ pub(super) fn walk(
             continue;
         }
         mover.pace = (mover.pace + seconds / START_TIME).min(1.0);
-        let mut left = Stat::Speed.now(sheet, statuses) * pace * mover.pace * seconds;
+        // After every effect: a spell of speed helps, and does not undo it. In
+        // the Arena nobody carries anything away.
+        let load = inventory.filter(|_| !is_in_arena).map_or(1.0, |inventory| {
+            let limit = carry_limit(riding.map(|riding| riding.animal));
+            burden(inventory.carried_weight(), limit)
+        });
+        let mut left = Stat::Speed.now(sheet, statuses) * pace * mover.pace * load * seconds;
         while let Some(&target) = mover.path.last() {
             let offset = target - position.0;
             let distance = offset.length();

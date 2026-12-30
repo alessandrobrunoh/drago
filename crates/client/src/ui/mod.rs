@@ -13,13 +13,17 @@ pub mod death;
 pub mod dungeon;
 pub mod durability_bar;
 mod gains;
+pub(crate) mod friends;
+pub mod guild;
 pub mod hud;
 pub mod inspect;
 pub mod inventory;
 pub mod item_card;
 pub mod lobby;
 pub mod login;
+pub mod look_picker;
 pub mod market;
+mod mail;
 pub mod menu;
 pub mod minimap;
 pub mod party;
@@ -29,11 +33,13 @@ pub mod runic;
 pub mod scoreboard;
 pub mod services;
 pub mod settings;
+pub mod siege;
 mod speed;
 pub mod stats;
 pub mod statuses;
 mod style;
 pub mod waypoint;
+mod weight;
 pub mod world_map;
 
 use crate::render::atlas::Atlas;
@@ -53,8 +59,80 @@ pub const SADDLE: Color = Color::srgb_u8(196, 122, 58);
 pub const BUFF: Color = Color::srgb_u8(140, 215, 255);
 pub const DEBUFF: Color = Color::srgb_u8(222, 150, 255);
 
+/// The colors that a guild, a role or a tab of the vault can have, in the order
+/// of their number: white-grey, red, orange, gold, green, cyan, blue, violet.
+/// These are for words, and are read on the dark backgrounds of both themes.
+pub const TAB_COLORS: [Color; 8] = [
+    Color::srgb_u8(214, 208, 220),
+    Color::srgb_u8(255, 132, 132),
+    Color::srgb_u8(255, 164, 92),
+    Color::srgb_u8(255, 200, 74),
+    Color::srgb_u8(134, 218, 120),
+    Color::srgb_u8(96, 216, 222),
+    Color::srgb_u8(141, 184, 255),
+    Color::srgb_u8(200, 164, 255),
+];
+/// The same colors, deeper: for a chip with white words or an icon on it, the
+/// only way to show them on [`style::Surface::Paper`].
+pub const TAB_FILLS: [Color; 8] = [
+    Color::srgb_u8(141, 135, 148),
+    Color::srgb_u8(200, 65, 75),
+    Color::srgb_u8(207, 112, 48),
+    Color::srgb_u8(185, 138, 29),
+    Color::srgb_u8(63, 155, 70),
+    Color::srgb_u8(44, 154, 160),
+    Color::srgb_u8(63, 120, 214),
+    Color::srgb_u8(141, 85, 201),
+];
+
 /// Side of an icon: its 18 pixels at three times their size.
 pub const ICON: f32 = 54.0;
+
+/// Just enough for the eight columns of the bag and the frame.
+const SIDEBAR_WIDTH: f32 = 460.0;
+const SIDEBAR_TOP: f32 = 86.0;
+/// Under the two lines of our effects, which stay in sight.
+const LEFT_SIDEBAR_TOP: f32 = 134.0;
+const SIDEBAR_EDGE: f32 = 14.0;
+
+fn dialog(
+    commands: &mut Commands,
+    marker: impl Component,
+    draw: impl FnOnce(&mut ChildSpawnerCommands),
+) {
+    commands.spawn((
+        marker,
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        BackgroundColor(INK.with_alpha(0.65)),
+        GlobalZIndex(15),
+        DespawnOnExit(crate::state::AppState::Playing),
+    )).with_children(|screen| {
+        screen.spawn(panel(Node {
+            width: px(460),
+            max_width: percent(92),
+            row_gap: px(12),
+            ..default()
+        })).with_children(draw);
+    });
+}
+
+fn left_sidebar() -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        left: px(SIDEBAR_EDGE),
+        top: px(LEFT_SIDEBAR_TOP),
+        bottom: px(SIDEBAR_EDGE),
+        width: px(SIDEBAR_WIDTH),
+        ..default()
+    }
+}
 
 pub struct InterfacePlugin;
 
@@ -69,7 +147,11 @@ impl Plugin for InterfacePlugin {
             death::DeathPlugin,
             dungeon::DungeonInterfacePlugin,
             gains::GainsPlugin,
+            mail::MailPlugin,
+            friends::FriendsPlugin,
             inspect::InspectPlugin,
+            siege::SiegeInterfacePlugin,
+            guild::GuildInterfacePlugin,
             speed::SpeedPlugin,
             waypoint::WaypointPlugin,
         ));

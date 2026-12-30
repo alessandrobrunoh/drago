@@ -15,7 +15,7 @@ use argon2::{
     password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
 };
 use axum::{
-    Form, Router,
+    Form, Json, Router,
     extract::{DefaultBodyLimit, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
@@ -160,6 +160,7 @@ fn broken(problem: impl std::fmt::Display) -> Refusal {
 pub fn router(pool: PgPool, news: UnboundedSender<News>) -> Router {
     Router::new()
         .route("/login", post(login))
+        .route("/api/v1/combat-history", post(history))
         .route("/register", post(register))
         .layer(DefaultBodyLimit::max(1024))
         .with_state(Office {
@@ -188,7 +189,21 @@ async fn login(
     headers: HeaderMap,
     Form(person): Form<Credentials>,
 ) -> Result<Vec<u8>, Refusal> {
-    if !office.logins.allows(origin(&headers)) {
+    let character = authenticate(&office, &headers, person).await?;
+    office.ticket(character).await
+}
+
+async fn history(
+    State(office): State<Office>,
+    headers: HeaderMap,
+    Form(person): Form<Credentials>,
+) -> Result<Json<drago_rules::combat::history::History>, Refusal> {
+    let character = authenticate(&office, &headers, person).await?;
+    storage::combat_history(&office.pool, character).await.map(Json).map_err(broken)
+}
+
+async fn authenticate(office: &Office, headers: &HeaderMap, person: Credentials) -> Result<u64, Refusal> {
+    if !office.logins.allows(origin(headers)) {
         return Err(Refusal::TooMany);
     }
     let (character, fingerprint) = storage::find_account(&office.pool, &person.name)
@@ -203,7 +218,7 @@ async fn login(
     if !is_right {
         return Err(Refusal::Wrong);
     }
-    office.ticket(character).await
+    Ok(character)
 }
 
 async fn register(

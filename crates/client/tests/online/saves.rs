@@ -23,8 +23,9 @@ use drago_client::{
     },
     net::Controller,
     online::{ConnectionProblem, Entrance, ServerAddress, log_in},
+    siege::{Banner, Side, Phase, Territory},
     state::AppState,
-    world::island::ISLAND,
+    world::{grid::Map, island::ISLAND, territory::CORE_HEALTH},
 };
 use drago_server::records::{Records, RecordsPlugin};
 
@@ -32,6 +33,10 @@ use crate::{
     network::{Network, START, find, only},
     postgres::Database,
     state, take_bow,
+    territory::{
+        ATTACKERS, DEFENDERS, all_follow, break_core, conquer, give, lead, leader, plot, raise_all,
+        raise_banner, territory,
+    },
 };
 
 const PASSWORD: &str = "una password lunga & strana";
@@ -324,15 +329,25 @@ fn who_was_here_before_the_horses_gets_one() {
          DROP COLUMN vault, DROP COLUMN vault_city, DROP COLUMN sack, DROP COLUMN market_order,
          DROP COLUMN collector, DROP COLUMN collect_market, DROP COLUMN rune,
          DROP COLUMN rarity, DROP COLUMN durability, DROP COLUMN rune_broken,
+         DROP COLUMN tab, DROP COLUMN tab_slot,
          ALTER COLUMN owner SET NOT NULL,
          ADD CONSTRAINT items_check CHECK (num_nonnulls(bag, worn) = 1),
          ADD COLUMN choice smallint NOT NULL DEFAULT 0",
     );
     database.execute("ALTER TABLE items ALTER COLUMN choice DROP DEFAULT");
-    database.execute("ALTER TABLE characters DROP COLUMN gold, DROP COLUMN fame");
+    database.execute(
+        "ALTER TABLE characters DROP COLUMN gold, DROP COLUMN fame, DROP COLUMN main_tab_name,
+         DROP COLUMN main_tab_icon, DROP COLUMN main_tab_color",
+    );
     database.execute(
         "DROP TABLE sacks, gold_totals, market_orders, trades, last_addition, character_statuses",
     );
+    database.execute(
+        "DROP TABLE tab_access, vault_tabs, guild_log, guild_expelled, guild_people,
+         guild_roles, guilds",
+    );
+    database.execute("DROP TABLE siege_sides, territory_pieces, territories");
+    database.execute("DROP TABLE combat_history, mailbox, friendships");
     database.execute("DELETE FROM _sqlx_migrations WHERE version >= 2");
 
     let mut serials = Vec::new();
@@ -534,4 +549,68 @@ fn the_world_goes_on_while_the_database_is_down() {
     let mut net = serve(&database);
     let anna = enter(&mut net, Entrance::Login, "Anna");
     assert_eq!(own(&mut net, anna).2.weapon(), Some(ItemId::RunicRecurve));
+}
+
+#[test]
+fn a_conquest_is_still_there_after_a_restart() {
+    let database = Database::new();
+    let serve = || {
+        let anywhere = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+        let records = Records::open(&database.url(), anywhere).expect("the database answers");
+        Network::with_plot(|server| {
+            server.insert_resource(records).add_plugins(RecordsPlugin);
+        })
+    };
+    let mut net = serve();
+    let plot = plot(&net);
+    let anna = enter(&mut net, Entrance::Register, "Anna");
+    let bruno = enter(&mut net, Entrance::Register, "Bruno");
+    let ids = [anna, bruno].map(|person| net.people[person].own_id());
+    lead(&mut net, ids[0], DEFENDERS);
+    lead(&mut net, ids[1], ATTACKERS);
+    for id in ids {
+        give(&mut net, id, Item::new(ItemId::FieldBanner));
+    }
+
+    // A base with a hole and a damaged wall, taken by Bruno.
+    raise_all(&mut net);
+    let mut state = net.server.world_mut().resource_mut::<Territory>();
+    state.pieces[0] = Some(120.0);
+    state.pieces[1] = None;
+    break_core(&mut net);
+    net.place(ids[1], plot.center - Vec2::X * 1.5);
+    raise_banner(&mut net, bruno);
+    conquer(&mut net, bruno);
+    // Blows alone are not saved as they come: closing keeps them.
+    net.server.world_mut().resource_mut::<Territory>().pieces[2] = Some(50.0);
+    let pieces = territory(&net.server).pieces;
+    close(net);
+
+    let mut net = serve();
+    net.step();
+    let expected = Territory {
+        owner: ATTACKERS,
+        pieces,
+        core: CORE_HEALTH,
+        phase: Phase::Peace,
+    };
+    assert_eq!(*territory(&net.server), expected);
+    let map = net.server.world().resource::<Map>();
+    assert!(expected.is_raised(plot, map));
+
+    let anna = enter(&mut net, Entrance::Login, "Anna");
+    let bruno = enter(&mut net, Entrance::Login, "Bruno");
+    all_follow(&mut net);
+    for (person, id, guild, banners) in
+        [(anna, ids[0], DEFENDERS, 1), (bruno, ids[1], ATTACKERS, 0)]
+    {
+        net.until("the guild is back", |net| {
+            let me = net.people[person].me().unwrap();
+            net.people[person].get::<Side>(me) == Some(&leader(guild))
+        });
+        assert_eq!(net.on_server::<Side>(id), Some(leader(guild)));
+        assert_eq!(own(&mut net, person).2.count(ItemId::FieldBanner), banners);
+        assert!(net.on_server::<Banner>(id).is_none());
+        assert_eq!(territory(&net.people[person].0).pieces, pieces);
+    }
 }

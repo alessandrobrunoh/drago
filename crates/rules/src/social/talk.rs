@@ -13,6 +13,7 @@ use super::{
 use crate::{
     actors::Player,
     battle,
+    guilds::{GuildRefusal, Guilds},
     config::{LONGEST_MESSAGE, MESSAGES, MESSAGES_TIME},
     net::Controller,
 };
@@ -75,6 +76,8 @@ pub(super) fn answer_requests(
             SocialCommand::LeaveBattle => battle::leave(world, player),
             SocialCommand::ChooseTeam(team) => battle::choose_team(world, player, team),
             SocialCommand::GetReady { is_ready } => battle::get_ready(world, player, is_ready),
+            SocialCommand::FriendRequest { name } => super::friends::request(world, player, name),
+            SocialCommand::FriendReply { other, accept } => super::friends::respond(world, player, other, accept),
         }
     }
 }
@@ -130,7 +133,7 @@ pub(super) fn tell_party(world: &mut World, party: Party, text: &str) {
     }
 }
 
-pub(super) fn may_talk(world: &mut World, player: Entity) -> bool {
+pub(crate) fn may_talk(world: &mut World, player: Entity) -> bool {
     let now = world.resource::<Time>().elapsed_secs();
     let is_allowed = world
         .get_mut::<Talk>(player)
@@ -178,6 +181,28 @@ fn say(world: &mut World, player: Entity, channel: Channel, text: &str) {
             for member in members(world, party) {
                 let line = ChatLine {
                     voice: Voice::Party(name.clone()),
+                    text: text.clone(),
+                };
+                send(world, member, line);
+            }
+        }
+        Channel::Guild => {
+            let person = world.get::<Player>(player).map(|player| player.id);
+            let guild = person.and_then(|person| world.resource::<Guilds>().of_member(person));
+            let Some(guild) = guild else {
+                tell(world, player, GuildRefusal::NoGuild.message());
+                return;
+            };
+            let members: Vec<u64> = guild.members.iter().map(|member| member.id).collect();
+            let online: Vec<Entity> = world
+                .query::<(Entity, &Player)>()
+                .iter(world)
+                .filter(|(_, player)| members.contains(&player.id))
+                .map(|(entity, _)| entity)
+                .collect();
+            for member in online {
+                let line = ChatLine {
+                    voice: Voice::Guild(name.clone()),
                     text: text.clone(),
                 };
                 send(world, member, line);

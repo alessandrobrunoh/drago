@@ -47,18 +47,21 @@ use crate::{
     fame::Fame,
     gathering::{self, Deposit, Gathering},
     gold::Gold,
+    guilds::{self, GuildCommand, GuildNews, GuildTag},
     items::{
         chest::{AtChest, Chest, DungeonChest},
         crafting::AtCrafter,
         inventory::{Held, Inventory, Worn},
         sack::{self, AtSack, Sack},
+        tabs::{OpenTab, TabList, VaultCommand},
         vault::AtVault,
     },
     market::{MarketCommand, MarketNews},
     mounts::{self, Calling, Near, Parked, Riding},
-    social::{self, ChatLine, Companions, Invitation, Party, Roster, SocialCommand},
+    siege::{self, Banner, Claiming, Side as SiegeSide, Striking, Territory},
+    social::{self, ChatLine, Companions, FriendList, Invitation, Party, Roster, SocialCommand},
     state::AppState,
-    world::grid::chunk_of,
+    world::grid::{Map, chunk_of},
 };
 
 /// Tells this game from any other program that knocks on the same port. What is
@@ -67,7 +70,7 @@ use crate::{
 /// city, who lives in it and where, and the rules of `world/sources.rs` that say
 /// what each tile gives. The maps of the dungeons are content, and compared as
 /// such, but where their copies are is a rule: see `dungeons/slots.rs`.
-pub const PROTOCOL: u64 = 0x0D2A_7012;
+pub const PROTOCOL: u64 = 0x0D2A_7013;
 
 /// Chunks around a player whose content is sent to them. One more than those
 /// that are drawn, so that things exist before they enter the screen.
@@ -106,15 +109,16 @@ impl VisibilityFilter for Controller {
     }
 }
 
-/// The client of a player, who alone receives its Fame. The library takes no more
-/// components than those that [`Controller`] hides already.
+/// The client of a player, who alone receives its Fame and the tabs of its
+/// vault. The library takes no more components than those that [`Controller`]
+/// hides already.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 #[component(immutable)]
 struct FameOwner(Option<Entity>);
 
 impl VisibilityFilter for FameOwner {
     type ClientComponent = AuthorizedClient;
-    type Scope = SingleComponent<Fame>;
+    type Scope = (Fame, TabList, OpenTab);
 
     fn is_visible(&self, client: Entity, _: Option<&Self::ClientComponent>) -> bool {
         self.0 == Some(client)
@@ -192,6 +196,10 @@ struct ArenaNews {
     chest: Chest,
 }
 
+/// The whole territory, sent to everybody when anything but its clock changes.
+#[derive(Message, Clone, Debug, Serialize, Deserialize)]
+struct TerritoryNews(Territory);
+
 pub(crate) struct NetPlugin;
 
 impl Plugin for NetPlugin {
@@ -249,6 +257,9 @@ impl Plugin for NetPlugin {
             .replicate::<AtSack>()
             .replicate::<Gold>()
             .replicate::<Fame>()
+            .replicate::<TabList>()
+            .replicate::<OpenTab>()
+            .add_client_message::<VaultCommand>(Channel::Ordered)
             .replicate_once::<ActiveSpell>()
             // The braziers change.
             .replicate::<Fixture>()
@@ -262,6 +273,11 @@ impl Plugin for NetPlugin {
             .replicate::<Guise>()
             .replicate::<Gaze>()
             .replicate::<Glowing>()
+            .replicate::<GuildTag>()
+            .replicate::<SiegeSide>()
+            .replicate::<Banner>()
+            .replicate::<Striking>()
+            .replicate::<Claiming>()
             .add_visibility_filter::<Controller>()
             .add_visibility_filter::<FameOwner>()
             .add_visibility_filter::<Spot>()
@@ -271,16 +287,24 @@ impl Plugin for NetPlugin {
             .add_mapped_client_message::<PlayerCommand>(Channel::Ordered)
             .add_mapped_server_message::<CombatEvent>(Channel::Ordered)
             .add_server_message::<ArenaNews>(Channel::Ordered)
+            .add_server_message::<TerritoryNews>(Channel::Ordered)
             .add_client_message::<SocialCommand>(Channel::Ordered)
             .add_server_message::<ChatLine>(Channel::Ordered)
             .add_server_message::<Invitation>(Channel::Ordered)
             .add_server_message::<Roster>(Channel::Ordered)
+            .add_server_message::<FriendList>(Channel::Ordered)
+            .add_client_message::<crate::mail::MailRequest>(Channel::Ordered)
+            .add_server_message::<crate::mail::Mailbox>(Channel::Ordered)
+            .add_client_message::<crate::combat::history::HistoryRequest>(Channel::Ordered)
+            .add_server_message::<crate::combat::history::History>(Channel::Ordered)
             .add_server_message::<Companions>(Channel::Ordered)
             .add_server_message::<Battle>(Channel::Ordered)
             .add_server_message::<Standings>(Channel::Ordered)
             .add_server_message::<Lobby>(Channel::Ordered)
             .add_client_message::<MarketCommand>(Channel::Ordered)
             .add_server_message::<MarketNews>(Channel::Ordered)
+            .add_client_message::<GuildCommand>(Channel::Ordered)
+            .add_server_message::<GuildNews>(Channel::Ordered)
             .add_systems(
                 FixedPostUpdate,
                 increment_tick
@@ -297,7 +321,9 @@ impl Plugin for NetPlugin {
                     veil_characters.run_if(resource_changed::<ServerTick>),
                     tell_events,
                     tell_arena,
+                    tell_territory,
                     social::tell_roster,
+                    social::tell_friends,
                     battle::tell_battle,
                     battle::tell_lobby,
                     (social::tell_companions, battle::tell_standings)
@@ -311,7 +337,11 @@ impl Plugin for NetPlugin {
                 FixedUpdate,
                 (
                     hear_arena,
+                    hear_territory,
+                    siege::follow_siege,
                     social::hear_people,
+                    social::hear_friends,
+                    guilds::hear_guild,
                     battle::hear_battle,
                     status::follow_statuses,
                     cast::tick_cooldowns,
@@ -575,6 +605,48 @@ fn hear_arena(
     if let Some(news) = inbox.read().last() {
         *dragon = news.dragon;
         *chest = news.chest.clone();
+    }
+}
+
+fn tell_territory(
+    territory: Res<Territory>,
+    newcomers: Query<Entity, Added<AuthorizedClient>>,
+    mut last: Local<Option<Territory>>,
+    mut outbox: MessageWriter<ToClients<TerritoryNews>>,
+) {
+    let is_news = last
+        .as_ref()
+        .is_none_or(|told| territory.is_news_after(told));
+    if is_news {
+        *last = Some(territory.clone());
+        outbox.write(ToClients {
+            targets: SendTargets::CLIENTS_ONLY,
+            message: TerritoryNews(territory.clone()),
+        });
+        return;
+    }
+    for client in &newcomers {
+        outbox.write(ToClients {
+            targets: SendTargets::Single(client.into()),
+            message: TerritoryNews(territory.clone()),
+        });
+    }
+}
+
+/// Keeps the last news, with the walls of the map as those of the host.
+fn hear_territory(
+    mut inbox: MessageReader<TerritoryNews>,
+    mut territory: ResMut<Territory>,
+    mut map: ResMut<Map>,
+) {
+    let Some(TerritoryNews(news)) = inbox.read().last() else {
+        return;
+    };
+    *territory = news.clone();
+    if let Some(plot) = map.plot
+        && !territory.is_raised(plot, &map)
+    {
+        territory.raise(plot, &mut map);
     }
 }
 

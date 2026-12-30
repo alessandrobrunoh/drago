@@ -127,6 +127,10 @@ fn rows(old: &Old) -> String {
              VALUES ({id}, 'p{id}', 'impronta');
          INSERT INTO characters (id, account, name) OVERRIDING SYSTEM VALUE
              VALUES ({id}, {id}, 'p{id}');
+         UPDATE characters SET main_tab_name = 'Mia', main_tab_icon = '{kind}', main_tab_color = 1
+             WHERE id = {id};
+         INSERT INTO vault_tabs (id, owner, position, name, icon, color)
+             VALUES ({id}, {id}, 0, 'Armi', '{kind}', 2);
          INSERT INTO sacks (id, name, x, y, gold, seconds)
              VALUES ('{sack}', 'p{id}', 1, 2, {id}, 60);
          INSERT INTO market_orders (id, market, owner, side, kind, price, quantity, locked_gold,
@@ -195,7 +199,7 @@ fn every_old_weapon_becomes_runic_wherever_it_is() {
     let old = old_weapons();
     let gold = runtime.block_on(async {
         let pool = PgPool::connect(&database.url()).await.unwrap();
-        sqlx::migrate!().run_to(11, &pool).await.unwrap();
+        sqlx::migrate!().run_to(16, &pool).await.unwrap();
         for weapons in old.chunks(12) {
             database.execute(&weapons.iter().map(rows).collect::<String>());
         }
@@ -252,6 +256,9 @@ fn every_old_weapon_becomes_runic_wherever_it_is() {
 
         let spells = "SELECT count(*) FROM items WHERE spells <> '{}' OR rune_broken";
         assert_eq!(number(&pool, spells).await, 0);
+        let icons = "SELECT count(*) FROM characters JOIN vault_tabs ON owner = characters.id
+            WHERE icon LIKE 'runic%' AND main_tab_icon = icon";
+        assert_eq!(number(&pool, icons).await, old.len() as i64);
         // History keeps the old names.
         let history = "SELECT count(*) FROM trades WHERE kind = 'sword'";
         assert_eq!(number(&pool, history).await, 1);

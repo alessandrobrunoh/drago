@@ -3,6 +3,7 @@ use drago_macros::item;
 #[item(
     key = "leather_jacket",
     name = "Giacca di cuoio",
+    weight = 6.0,
     tier = 1,
     slot = Armor,
     health = 100.0,

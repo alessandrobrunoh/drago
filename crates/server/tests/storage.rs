@@ -9,23 +9,28 @@ use drago_rules::{
     config::START_GOLD,
     fame::Fame,
     gold::{Gold, GoldReason, Ledger},
+    guilds::{Guild, GuildId, GuildMember, Guilds, LogEvent, RoleId},
     items::{
         catalog::{ItemId, MarketId, Rune, Slot},
         chest::Chest,
         inventory::{Inventory, Item, Place, Signature},
         rarity::Rarity,
         sack::Fallen,
+        tabs::{Tab, TabId, TabLook, TabOwner},
     },
     market::{
         fees::Rate,
+        now,
         trade::{Customer, Exchange, Goods, Receipt, Refusal},
     },
+    siege::{Side, SideId, SideRank, Sides, SavedTerritory, Territory},
+    world::territory::SLOTS,
 };
 use drago_server::{
     people::Character,
     storage::{
-        Changes, SavedSack, create_account, find_account, load, load_world, number_items, open,
-        write,
+        Changes, SavedSack, SavedTab, create_account, find_account, load, load_world, number_items,
+        open, write,
     },
 };
 use sqlx::PgPool;
@@ -116,6 +121,25 @@ fn what_is_saved_is_what_is_read() {
         }
         // Seven at the beginning and one found later, each written down once.
         assert_eq!(count(&pool, "SELECT count(*) FROM item_log").await, 8);
+    });
+}
+
+#[test]
+fn what_is_in_the_slots_of_potion_and_food_is_read_as_it_was() {
+    with_database(|pool| async move {
+        let id = create_account(&pool, "Anna", "impronta").await.unwrap();
+        let mut anna = load(&pool, id).await.unwrap();
+        for (slot, item, count) in [
+            (Slot::Potion, ItemId::HealingPotion, 10),
+            (Slot::Food, ItemId::HunterStew, 3),
+        ] {
+            let pile = Item::stack(item, count);
+            assert!(anna.inventory.put(Place::Equipped(slot), pile));
+        }
+        number_items(&mut anna.inventory);
+        anna.lasting = vec![(StatusId::StewFed, 600.0)];
+        save(&pool, &anna).await.unwrap();
+        assert_eq!(load(&pool, id).await.unwrap(), anna);
     });
 }
 
@@ -227,7 +251,7 @@ async fn stop_saves(pool: &PgPool, name: &str, trigger: &str) {
     run(
         pool,
         format!(
-            "CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql
+            "CREATE OR REPLACE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql
                  AS $$ BEGIN RAISE EXCEPTION 'stopped'; END $$;
              CREATE {trigger} FOR EACH ROW EXECUTE FUNCTION {name}();"
         ),
@@ -299,6 +323,17 @@ async fn snapshot(pool: &PgPool) -> Vec<String> {
              FROM market_orders
          UNION ALL SELECT concat_ws(' ', id, kind, quantity, price, buyer, seller, fees)
              FROM trades
+         UNION ALL SELECT territories::text FROM territories
+         UNION ALL SELECT territory_pieces::text FROM territory_pieces
+         UNION ALL SELECT siege_sides::text FROM siege_sides
+         UNION ALL SELECT concat_ws(' ', id, main_tab_name) FROM characters
+         UNION ALL SELECT guilds::text FROM guilds
+         UNION ALL SELECT guild_roles::text FROM guild_roles
+         UNION ALL SELECT guild_people::text FROM guild_people
+         UNION ALL SELECT guild_log::text FROM guild_log
+         UNION ALL SELECT guild_expelled::text FROM guild_expelled
+         UNION ALL SELECT vault_tabs::text FROM vault_tabs
+         UNION ALL SELECT tab_access::text FROM tab_access
          ORDER BY 1",
     )
     .fetch_all(pool)
@@ -927,5 +962,497 @@ fn a_rune_stays_on_its_weapon_across_saves() {
             .unwrap();
         let safe = load(&pool, id).await.unwrap();
         assert_eq!(safe.inventory.weapon_rune(false), None);
+    });
+}
+
+/// The territory with these pieces, and the rest of the slots empty.
+fn held(owner: SideId, standing: &[(usize, f32)]) -> SavedTerritory {
+    let mut pieces = [None; SLOTS];
+    for (slot, health) in standing {
+        pieces[*slot] = Some(*health);
+    }
+    SavedTerritory { owner, pieces }
+}
+
+fn members(list: &[(&Character, SideId, SideRank)]) -> Sides {
+    let mut sides = Sides::default();
+    for (person, id, rank) in list {
+        sides.0.insert(
+            person.id,
+            Side {
+                id: *id,
+                rank: *rank,
+            },
+        );
+    }
+    sides
+}
+
+/// Two people, their guilds and a standing base of the Wolves, saved. The second
+/// one carries the banner that a conquest costs. Returns them and what the
+/// conquest changes.
+async fn before_a_conquest(pool: &PgPool) -> (Character, Character, Changes, Changes) {
+    let anna = person(pool, "Anna").await;
+    let mut bruno = person(pool, "Bruno").await;
+    assert!(bruno.inventory.add(Item::new(ItemId::FieldBanner)));
+    number_items(&mut bruno.inventory);
+    let before = Changes {
+        characters: vec![bruno.clone()],
+        territory: Some(held(
+            SideId::Wolves,
+            &[(0, 300.0), (1, 40.0), (7, 200.0), (11, 10.0)],
+        )),
+        sides: Some(members(&[
+            (&anna, SideId::Wolves, SideRank::Leader),
+            (&bruno, SideId::Ravens, SideRank::Recruit),
+        ])),
+        ..Changes::default()
+    };
+    write(pool, &before).await.unwrap();
+
+    let mut conqueror = bruno.clone();
+    assert!(conqueror.inventory.take(ItemId::FieldBanner, 1));
+    let after = Changes {
+        characters: vec![conqueror],
+        // One piece has fallen, one is new and one took some blows.
+        territory: Some(held(
+            SideId::Ravens,
+            &[(0, 120.0), (2, 300.0), (7, 200.0), (11, 10.0)],
+        )),
+        sides: Some(members(&[(&bruno, SideId::Ravens, SideRank::Leader)])),
+        ..Changes::default()
+    };
+    (anna, bruno, before, after)
+}
+
+/// What is read must be what these changes wrote.
+async fn assert_saved(pool: &PgPool, changes: &Changes) {
+    let world = load_world(pool).await.unwrap();
+    assert_eq!(Some(world.territory), changes.territory);
+    assert_eq!(Some(world.sides), changes.sides);
+    for character in &changes.characters {
+        assert_eq!(&load(pool, character.id).await.unwrap(), character);
+    }
+}
+
+#[test]
+fn a_conquest_is_read_back_with_the_banner_gone() {
+    with_database(|pool| async move {
+        let (anna, _, before, after) = before_a_conquest(&pool).await;
+        assert_saved(&pool, &before).await;
+        write(&pool, &after).await.unwrap();
+        assert_saved(&pool, &after).await;
+        assert_eq!(load(&pool, anna.id).await.unwrap(), anna);
+        let banners = "SELECT count(*) FROM items WHERE kind = 'field_banner'";
+        assert_eq!(count(&pool, banners).await, 0);
+    });
+}
+
+#[test]
+fn a_conquest_cut_in_half_never_happened() {
+    with_database(|pool| async move {
+        let (_, _, before, after) = before_a_conquest(&pool).await;
+        let moments = [
+            ("person_written", "characters", "AFTER UPDATE"),
+            ("item_deleted", "items", "AFTER DELETE"),
+            ("owner_written", "territories", "AFTER INSERT OR UPDATE"),
+            ("pieces_deleted", "territory_pieces", "AFTER DELETE"),
+            ("pieces_written", "territory_pieces", "AFTER INSERT"),
+            ("members_deleted", "siege_sides", "AFTER DELETE"),
+            ("members_written", "siege_sides", "AFTER INSERT"),
+        ];
+        assert_saved(&pool, &before).await;
+        // Nothing of the conquest stays at any of these moments.
+        cut_short(&pool, &after, &moments).await;
+        assert_saved(&pool, &after).await;
+    });
+}
+
+#[test]
+fn an_unknown_guild_stops_the_world_from_loading() {
+    with_database(|pool| async move {
+        before_a_conquest(&pool).await;
+        for (spoil, mend) in [
+            (
+                "UPDATE territories SET owner = 'draghi'",
+                "UPDATE territories SET owner = 'lupi'",
+            ),
+            (
+                "UPDATE siege_sides SET guild = 'draghi'",
+                "UPDATE siege_sides SET guild = 'lupi'",
+            ),
+        ] {
+            run(&pool, spoil.to_owned()).await;
+            assert!(load_world(&pool).await.is_err(), "{spoil}");
+            run(&pool, mend.to_owned()).await;
+            load_world(&pool).await.unwrap();
+        }
+    });
+}
+
+#[test]
+fn who_was_here_before_the_territories_loses_nothing() {
+    with_database(|pool| async move {
+        let mut anna = person(&pool, "Anna").await;
+        anna.gold = Gold(4321);
+        assert!(anna.inventory.add(Item::stack(ItemId::LightWood, 12)));
+        number_items(&mut anna.inventory);
+        save(&pool, &anna).await.unwrap();
+        // The tables as they were.
+        let old = "DROP TABLE siege_sides, territory_pieces, territories;";
+        // The name that the guilds take from them later.
+        let renamed = "ALTER TABLE guild_members RENAME TO siege_sides;";
+        let territories = include_str!("../migrations/0011_territories.sql");
+        for change in [old, territories, renamed] {
+            sqlx::raw_sql(change).execute(&pool).await.unwrap();
+        }
+        assert_eq!(load(&pool, anna.id).await.unwrap(), anna);
+        let world = load_world(&pool).await.unwrap();
+        assert_eq!(world.territory, Territory::default().saved());
+        assert_eq!(world.sides, Sides::default());
+    });
+}
+
+#[test]
+fn an_empty_database_has_the_territory_of_the_beginning() {
+    with_database(|pool| async move {
+        let world = load_world(&pool).await.unwrap();
+        assert_eq!(world.territory, Territory::default().saved());
+        assert_eq!(world.sides, Sides::default());
+        assert_eq!(world.guilds.iter().count(), 0);
+        assert_eq!(world.last_tab, 0);
+    });
+}
+
+/// A guild with only its leader and no tab.
+fn found(guilds: &mut Guilds, leader: &Character, name: &str) -> GuildId {
+    let id = guilds.next_id();
+    let member = GuildMember::new(leader.id, &leader.name, RoleId::LEADER, now());
+    let guild = Guild::new(id, name, 3, ItemId::RunicRecurve, member, now()).unwrap();
+    guilds.insert(guild);
+    id
+}
+
+/// Gives a guild a tab with these items in its first slots.
+fn add_tab(guilds: &mut Guilds, guild: GuildId, id: u64, items: &[Item]) -> TabId {
+    let look = TabLook::new("Per tutti", ItemId::LightWood, 0);
+    let mut tab = Tab::new(TabId(id), look);
+    let guild = guilds.get_mut(guild).unwrap();
+    tab.access = guild.first_access();
+    for (slot, item) in tab.items.iter_mut().zip(items) {
+        *slot = Some(*item);
+    }
+    guild.tabs.push(tab);
+    TabId(id)
+}
+
+fn numbered(id: ItemId) -> Item {
+    let mut item = Item::new(id);
+    item.serial = Some(Uuid::new_v4().as_u128());
+    item
+}
+
+/// What to save of a tab of a guild.
+fn saved_tab(guilds: &Guilds, guild: GuildId, id: TabId) -> SavedTab {
+    let tabs = &guilds.get(guild).unwrap().tabs;
+    let position = tabs.iter().position(|tab| tab.id == id).unwrap();
+    SavedTab {
+        owner: TabOwner::Guild(guild),
+        position: position as u32,
+        tab: tabs[position].clone(),
+    }
+}
+
+fn all_guilds(guilds: &Guilds) -> Vec<Guild> {
+    guilds.iter().cloned().collect()
+}
+
+#[test]
+fn a_guild_with_its_tabs_is_read_back() {
+    with_database(|pool| async move {
+        let mut anna = person(&pool, "Anna").await;
+        let bruno = person(&pool, "Bruno").await;
+        let carla = person(&pool, "Carla").await;
+
+        let mut guilds = Guilds::default();
+        let id = found(&mut guilds, &anna, "Lupi di Brina");
+        let member = GuildMember::new(bruno.id, "Bruno", RoleId::RECRUIT, now());
+        let joined = guilds
+            .change(id, |guild| guild.join(member, "Anna"))
+            .unwrap();
+        guilds.log(id, "Bruno", joined);
+        let added = guilds
+            .change(id, |guild| guild.add_role(anna.id, "Magazziniere", 4))
+            .unwrap();
+        guilds.log(id, "Anna", added);
+        let message = guilds
+            .change(id, |guild| guild.set_message(anna.id, "Stasera alle 21"))
+            .unwrap();
+        guilds.log(id, "Anna", message);
+        let shared = add_tab(&mut guilds, id, 1, &[numbered(ItemId::RunicRecurve)]);
+        for what in [
+            LogEvent::TabBought {
+                tab: "Armi".to_owned(),
+                gold: 4000,
+            },
+            LogEvent::Put {
+                tab: "Per tutti".to_owned(),
+                item: ItemId::RunicRecurve,
+                count: 1,
+            },
+        ] {
+            guilds.log(id, "Anna", what);
+        }
+        guilds.note_expelled(carla.id, "Lupi di Brina");
+
+        anna.tabs.main = Some(TabLook::new("Mia", ItemId::RunicRecurve, 2));
+        let mut wood = Item::stack(ItemId::LightWood, 30);
+        wood.serial = Some(Uuid::new_v4().as_u128());
+        for (tab, name) in [(2, "Materiali"), (3, "Vuota")] {
+            let look = TabLook::new(name, ItemId::LightWood, 1);
+            anna.tabs.tabs.push(Tab::new(TabId(tab), look));
+        }
+        anna.tabs.tabs[0].items[47] = Some(wood);
+        let own = anna.tabs.tabs.iter().enumerate();
+        let mut tabs: Vec<SavedTab> = own
+            .map(|(position, tab)| SavedTab {
+                owner: TabOwner::Character(anna.id),
+                position: position as u32,
+                tab: tab.clone(),
+            })
+            .collect();
+        tabs.push(saved_tab(&guilds, id, shared));
+        let expected = all_guilds(&guilds);
+        let (lines, _) = guilds.log_page(id, None);
+        let changes = Changes {
+            characters: vec![anna.clone()],
+            guilds: guilds.take_changes(),
+            tabs,
+            ..Changes::default()
+        };
+
+        // Twice: what is written again changes nothing.
+        for _ in 0..2 {
+            write(&pool, &changes).await.unwrap();
+            let mut world = load_world(&pool).await.unwrap();
+            assert_eq!(all_guilds(&world.guilds), expected);
+            assert_eq!(world.guilds.log_page(id, None), (lines.clone(), true));
+            assert_eq!(world.guilds.take_expelled(carla.id), wolves());
+            assert_eq!(world.last_tab, 3);
+            assert_eq!(load(&pool, anna.id).await.unwrap(), anna);
+        }
+
+        // A guild that changed without its tabs keeps what is in them.
+        guilds.seen(bruno.id, now() + 100);
+        assert_eq!(guilds.take_expelled(carla.id), wolves());
+        let expected = all_guilds(&guilds);
+        let seen = Changes {
+            guilds: guilds.take_changes(),
+            ..Changes::default()
+        };
+        write(&pool, &seen).await.unwrap();
+        let mut world = load_world(&pool).await.unwrap();
+        assert_eq!(all_guilds(&world.guilds), expected);
+        assert_eq!(world.guilds.take_expelled(carla.id), None);
+        // And so does a character saved on their own.
+        save(&pool, &anna).await.unwrap();
+        assert_eq!(load(&pool, anna.id).await.unwrap(), anna);
+
+        // The lines that are too old go away when the server starts.
+        run(&pool, "UPDATE guild_log SET at = at - 3000000".to_owned()).await;
+        load_world(&pool).await.unwrap();
+        assert_eq!(count(&pool, "SELECT count(*) FROM guild_log").await, 0);
+    });
+}
+
+fn wolves() -> Option<String> {
+    Some("Lupi di Brina".to_owned())
+}
+
+#[test]
+fn an_item_on_its_way_to_the_guild_is_in_exactly_one_place() {
+    with_database(|pool| async move {
+        let mut anna = person(&pool, "Anna").await;
+        let mut guilds = Guilds::default();
+        let id = found(&mut guilds, &anna, "Lupi di Brina");
+        let shared = add_tab(&mut guilds, id, 1, &[]);
+        let before = Changes {
+            guilds: guilds.take_changes(),
+            ..Changes::default()
+        };
+        write(&pool, &before).await.unwrap();
+
+        let (place, bow) = anna
+            .inventory
+            .items()
+            .find(|(_, item)| item.id == ItemId::RunicRecurve)
+            .expect("a bow");
+        assert!(anna.inventory.discard(place, bow.id));
+        let tab = guilds.get_mut(id).unwrap().tab_mut(shared).unwrap();
+        tab.items[3] = Some(bow);
+        let put = LogEvent::Put {
+            tab: "Per tutti".to_owned(),
+            item: ItemId::RunicRecurve,
+            count: 1,
+        };
+        guilds.log(id, "Anna", put);
+        let changes = Changes {
+            characters: vec![anna.clone()],
+            tabs: vec![saved_tab(&guilds, id, shared)],
+            guilds: guilds.take_changes(),
+            ..Changes::default()
+        };
+        let moments = [
+            ("members_written", "guild_people", "AFTER INSERT"),
+            ("tab_written", "vault_tabs", "AFTER INSERT OR UPDATE"),
+            ("person_written", "characters", "AFTER UPDATE"),
+            ("item_logged", "item_log", "AFTER INSERT"),
+            ("item_written", "items", "AFTER INSERT OR UPDATE"),
+            ("line_written", "guild_log", "AFTER INSERT"),
+        ];
+        let all = serials(&pool).await;
+        cut_short(&pool, &changes, &moments).await;
+        assert_eq!(serials(&pool).await, all);
+        assert_eq!(load(&pool, anna.id).await.unwrap(), anna);
+        let world = load_world(&pool).await.unwrap();
+        assert_eq!(all_guilds(&world.guilds), all_guilds(&guilds));
+
+        // And back to the bag.
+        let tab = guilds.get_mut(id).unwrap().tab_mut(shared).unwrap();
+        let bow = tab.items[3].take().unwrap();
+        assert!(anna.inventory.add(bow));
+        let changes = Changes {
+            characters: vec![anna.clone()],
+            tabs: vec![saved_tab(&guilds, id, shared)],
+            guilds: guilds.take_changes(),
+            ..Changes::default()
+        };
+        cut_short(&pool, &changes, &moments[..5]).await;
+        assert_eq!(serials(&pool).await, all);
+        assert_eq!(load(&pool, anna.id).await.unwrap(), anna);
+        let in_tabs = "SELECT count(*) FROM items WHERE tab IS NOT NULL";
+        assert_eq!(count(&pool, in_tabs).await, 0);
+    });
+}
+
+#[test]
+fn two_guilds_never_have_the_same_name() {
+    with_database(|pool| async move {
+        let anna = person(&pool, "Anna").await;
+        let bruno = person(&pool, "Bruno").await;
+        let mut guilds = Guilds::default();
+        found(&mut guilds, &anna, "Lupi di Brina");
+        let first = Changes {
+            guilds: guilds.take_changes(),
+            ..Changes::default()
+        };
+        write(&pool, &first).await.unwrap();
+        found(&mut guilds, &bruno, "LUPI DI BRINA");
+        let second = Changes {
+            guilds: guilds.take_changes(),
+            ..Changes::default()
+        };
+        assert!(write(&pool, &second).await.is_err());
+        assert_eq!(count(&pool, "SELECT count(*) FROM guilds").await, 1);
+        assert_eq!(count(&pool, "SELECT count(*) FROM guild_people").await, 1);
+    });
+}
+
+#[test]
+fn a_disbanded_guild_leaves_nothing_behind_but_what_was_taken() {
+    with_database(|pool| async move {
+        let mut anna = person(&pool, "Anna").await;
+        let mut guilds = Guilds::default();
+        let id = found(&mut guilds, &anna, "Lupi di Brina");
+        let shared = add_tab(&mut guilds, id, 1, &[numbered(ItemId::RunicRecurve)]);
+        guilds.log(id, "Anna", LogEvent::Created);
+        let before = Changes {
+            tabs: vec![saved_tab(&guilds, id, shared)],
+            guilds: guilds.take_changes(),
+            ..Changes::default()
+        };
+        write(&pool, &before).await.unwrap();
+        let all = serials(&pool).await;
+
+        // In one step: the last item is taken, the guild goes, and another one
+        // takes its name and its leader.
+        let tab = guilds.get_mut(id).unwrap().tab_mut(shared).unwrap();
+        let bow = tab.items[0].take().unwrap();
+        assert!(anna.inventory.add(bow));
+        assert!(guilds.remove(id).is_some());
+        found(&mut guilds, &anna, "Lupi di Brina");
+        let changes = Changes {
+            characters: vec![anna.clone()],
+            guilds: guilds.take_changes(),
+            ..Changes::default()
+        };
+        let moments = [
+            ("guild_deleted", "guilds", "AFTER DELETE"),
+            ("guild_written", "guilds", "AFTER INSERT"),
+            ("person_written", "characters", "AFTER UPDATE"),
+            ("item_written", "items", "AFTER INSERT OR UPDATE"),
+        ];
+        cut_short(&pool, &changes, &moments).await;
+
+        assert_eq!(serials(&pool).await, all);
+        assert_eq!(load(&pool, anna.id).await.unwrap(), anna);
+        let world = load_world(&pool).await.unwrap();
+        assert_eq!(all_guilds(&world.guilds), all_guilds(&guilds));
+        for table in [
+            "SELECT count(*) FROM vault_tabs",
+            "SELECT count(*) FROM tab_access",
+            "SELECT count(*) FROM guild_log",
+        ] {
+            assert_eq!(count(&pool, table).await, 0, "{table}");
+        }
+    });
+}
+
+#[test]
+fn who_was_here_before_the_guilds_loses_nothing() {
+    with_database(|pool| async move {
+        let mut anna = person(&pool, "Anna").await;
+        anna.gold = Gold(4321);
+        assert!(anna.inventory.add(Item::stack(ItemId::LightWood, 12)));
+        number_items(&mut anna.inventory);
+        assert!(anna.inventory.swap(Place::Bag(0), Place::Vault(7), None));
+        let sides = members(&[(&anna, SideId::Ravens, SideRank::Leader)]);
+        let changes = Changes {
+            characters: vec![anna.clone()],
+            sides: Some(sides.clone()),
+            ..Changes::default()
+        };
+        write(&pool, &changes).await.unwrap();
+        let all = serials(&pool).await;
+        // The tables as they were.
+        let old = "
+            ALTER TABLE items
+                DROP CONSTRAINT items_one_place,
+                DROP CONSTRAINT items_one_holder,
+                DROP COLUMN tab,
+                DROP COLUMN tab_slot,
+                ADD CONSTRAINT items_one_place
+                    CHECK (num_nonnulls(bag, worn, vault, sack, market_order, collector) = 1),
+                ADD CONSTRAINT items_one_holder
+                    CHECK (num_nonnulls(owner, sack, market_order, collector) = 1);
+            ALTER TABLE characters
+                DROP COLUMN main_tab_name,
+                DROP COLUMN main_tab_icon,
+                DROP COLUMN main_tab_color;
+            DROP TABLE tab_access, vault_tabs, guild_log, guild_expelled, guild_people,
+                guild_roles, guilds;
+            ALTER TABLE siege_sides RENAME TO guild_members;";
+        for change in [
+            old,
+            include_str!("../migrations/0012_guilds.sql"),
+            include_str!("../migrations/0013_guild_treasury.sql"),
+        ] {
+            sqlx::raw_sql(change).execute(&pool).await.unwrap();
+        }
+        assert_eq!(load(&pool, anna.id).await.unwrap(), anna);
+        assert_eq!(serials(&pool).await, all);
+        let world = load_world(&pool).await.unwrap();
+        assert_eq!(world.sides, sides);
+        assert_eq!(world.guilds.iter().count(), 0);
     });
 }

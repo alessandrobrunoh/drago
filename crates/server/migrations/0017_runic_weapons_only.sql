@@ -88,3 +88,16 @@ UPDATE items SET
     spells = '{}'
 FROM converted_weapons
 WHERE items.kind = converted_weapons.old;
+
+-- The emblems of the guilds and the icons of the tabs were weapons too.
+UPDATE guilds SET emblem = converted_weapons.new
+FROM converted_weapons
+WHERE guilds.emblem = converted_weapons.old;
+
+UPDATE vault_tabs SET icon = converted_weapons.new
+FROM converted_weapons
+WHERE vault_tabs.icon = converted_weapons.old;
+
+UPDATE characters SET main_tab_icon = converted_weapons.new
+FROM converted_weapons
+WHERE characters.main_tab_icon = converted_weapons.old;

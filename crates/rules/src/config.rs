@@ -132,12 +132,59 @@ pub const TOWER_RADIUS: f32 = 5.0;
 pub const BASE_RADIUS: f32 = 7.0;
 
 /// Slots in the bag, equipped items excluded.
-pub const BAG_SLOTS: usize = 24;
+pub const BAG_SLOTS: usize = 64;
 /// Pieces of a material in one slot, at most.
 pub const STACK: u8 = 99;
+/// Potions or portions of food in their place of the equipment, at most.
+pub const WORN_STACK: u8 = 10;
 /// Slots in the vault of the city, the same for everybody. The database knows
 /// this number too.
 pub const VAULT_SLOTS: usize = 48;
+/// Kilograms that a tab of the vault holds, Principale too.
+pub const TAB_WEIGHT: f32 = 1000.0;
+/// Letters in the name of a tab, at most. The database knows this number too.
+pub const TAB_NAME: usize = 16;
+/// Colors to choose from for a tab, a guild and a role.
+pub const TAB_COLOR_COUNT: u8 = 8;
+/// Gold for a tab of one's own, for each tab that one has.
+pub const OWN_TAB_PRICE: u64 = 2000;
+/// Gold for a tab of a guild, for each tab that the guild has.
+pub const GUILD_TAB_PRICE: u64 = 4000;
+/// Changes to the tabs that one person can ask in a second.
+pub const VAULT_REQUESTS: usize = 5;
+/// Gold to create a guild.
+pub const GUILD_PRICE: u64 = 2000;
+/// Letters in the name of a guild, at least and at most. The database knows these
+/// numbers too.
+pub const GUILD_NAME: std::ops::RangeInclusive<usize> = 3..=24;
+/// Letters in the name of a role, at most.
+pub const ROLE_NAME: usize = 16;
+/// Letters in the message of a guild, at most.
+pub const GUILD_MESSAGE: usize = 120;
+/// People in a guild, at most.
+pub const GUILD_MEMBERS: usize = 50;
+/// Roles of a guild, at most.
+pub const GUILD_ROLES: usize = 10;
+/// Seconds that a line stays in the log of a guild.
+pub const GUILD_LOG_TIME: u64 = 30 * 24 * 60 * 60;
+/// Lines of the log of one guild, at most.
+pub const GUILD_LOG_LINES: usize = 5000;
+/// Seconds within which what is moved again joins the same line.
+pub const GUILD_LOG_JOIN: u64 = 60;
+/// Lines of the log sent for each request.
+pub const GUILD_LOG_PAGE: usize = 50;
+/// Seconds after which a leader who does not play loses the command.
+pub const GUILD_ABSENCE: u64 = 30 * 24 * 60 * 60;
+/// Requests about a guild that a person can make in [`GUILD_REQUESTS_TIME`]
+/// seconds.
+pub const GUILD_REQUESTS: usize = 30;
+pub const GUILD_REQUESTS_TIME: f32 = 10.0;
+/// Kilograms that a person on foot carries without slowing down.
+pub const CARRY_ON_FOOT: f32 = 100.0;
+/// Share of the speed lost for each kilogram over the limit.
+pub const BURDEN_PER_KILO: f32 = 0.0035;
+/// Share of the speed that the weight takes away, at most.
+pub const MOST_BURDEN: f32 = 0.7;
 /// Slots in the dragon's chest.
 pub const CHEST_SLOTS: usize = 6;
 /// Dragon scales in the chest after each victory: enough for one spear.

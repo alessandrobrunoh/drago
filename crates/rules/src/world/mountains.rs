@@ -16,6 +16,9 @@ const SPACING: i32 = 44;
 const TRIES: usize = 6;
 /// Free ground around a mountain, before the trail or another mountain.
 const MARGIN: f32 = 4.0;
+/// Tiles from the core of the territory to the corners of its clearing, and a
+/// way around it.
+const PLOT_MARGIN: f32 = 20.0;
 /// Narrowest strip between the edges of two floors: stairs and their landing.
 const TERRACE: i32 = 4;
 /// Stairs are this many tiles wide on each side of their middle.
@@ -84,6 +87,10 @@ impl Site {
             && world.contains(&center.y)
             && center.distance(map.start) > reach + CITY_RADIUS
             && center.distance(map.arena.center) > reach + map.arena.radius + 8.0
+            // The clearing of the territory and the way around it stay flat.
+            && map
+                .plot
+                .is_none_or(|plot| center.distance(plot.center) > reach + PLOT_MARGIN)
             && square(reach as i32)
                 .filter(|offset| offset.as_vec2().length() <= reach)
                 .filter_map(|offset| map.tile(self.middle + offset))

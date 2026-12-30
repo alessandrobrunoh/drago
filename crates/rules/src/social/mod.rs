@@ -5,13 +5,16 @@
 //! cannot exceed its size.
 
 mod commands;
+mod friends;
 mod news;
 mod party;
 mod talk;
 
 pub use commands::TestCommands;
+pub use friends::{FriendEntry, FriendList, FriendState, Friends, Friendship};
+pub(crate) use friends::{hear_friends, tell_friends};
 pub(crate) use news::{hear_people, tell_companions, tell_roster};
-pub(crate) use talk::{find, tell};
+pub(crate) use talk::{find, may_talk, tell};
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -29,6 +32,7 @@ pub enum Channel {
     #[default]
     World,
     Party,
+    Guild,
 }
 
 /// What a person asks, apart from the orders to the character. On a server it
@@ -56,6 +60,8 @@ pub enum SocialCommand {
     GetReady {
         is_ready: bool,
     },
+    FriendRequest { name: String },
+    FriendReply { other: u64, accept: bool },
 }
 
 /// Who wrote a line.
@@ -63,6 +69,7 @@ pub enum SocialCommand {
 pub enum Voice {
     World(String),
     Party(String),
+    Guild(String),
     /// The game itself, for one person only.
     Game,
 }
@@ -102,6 +109,8 @@ impl Plugin for SocialPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<LastParty>()
             .init_resource::<Roster>()
+            .init_resource::<Friends>()
+            .init_resource::<FriendList>()
             .init_resource::<Companions>()
             .register_required_components::<Player, Talk>()
             .add_systems(

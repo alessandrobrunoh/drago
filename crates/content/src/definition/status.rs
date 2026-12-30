@@ -67,6 +67,10 @@ pub struct StatusDef {
     /// Whether it stays after a death and a battle, and is saved for the next
     /// visit. Its time passes only while the character is in the world.
     pub persist_death: bool,
+    /// Whether it is saved for the next visit, but not kept after a death.
+    pub persist_logout: bool,
+    /// A food: only one at a time, the new one takes the place of the old one.
+    pub meal: bool,
 
     /// Blocks walking, spells and attacks.
     pub stun: bool,
@@ -85,6 +89,8 @@ pub struct StatusDef {
     pub primary_dealt: f32,
     /// Change to the damage the character takes.
     pub taken: f32,
+    /// Change to the damage taken from players only, on top of `taken`.
+    pub taken_from_players: f32,
     pub heal_dealt: f32,
     /// Change to healing done by primary/Q spells.
     pub primary_heal: f32,
@@ -98,6 +104,8 @@ pub struct StatusDef {
     pub attack_speed: f32,
     /// Change to the Fame that the character earns.
     pub fame: f32,
+    pub max_health: f32,
+    pub mana_regen: f32,
 
     /// Damage absorbed before health.
     pub shield: f32,
@@ -133,6 +141,8 @@ impl StatusDef {
         immunity: 0.0,
         cleansable: true,
         persist_death: false,
+        persist_logout: false,
+        meal: false,
         stun: false,
         root: false,
         silence: false,
@@ -141,6 +151,7 @@ impl StatusDef {
         attack_dealt: 0.0,
         primary_dealt: 0.0,
         taken: 0.0,
+        taken_from_players: 0.0,
         heal_dealt: 0.0,
         primary_heal: 0.0,
         attack_heal: 0.0,
@@ -150,6 +161,8 @@ impl StatusDef {
         speed: 0.0,
         attack_speed: 0.0,
         fame: 0.0,
+        max_health: 0.0,
+        mana_regen: 0.0,
         shield: 0.0,
         lifesteal: 0.0,
         reflect: 0.0,
@@ -169,6 +182,11 @@ impl StatusDef {
     /// follow the resistance to control and nothing else.
     pub const fn is_control(&self) -> bool {
         self.stun || self.root || self.silence || self.taunt
+    }
+
+    /// Whether what is left of it is saved for the next visit.
+    pub const fn is_saved(&self) -> bool {
+        self.persist_death || self.persist_logout
     }
 
     /// Every kind of control it contains.
@@ -204,15 +222,15 @@ impl StatusDef {
             "a status that deals damage needs a `school`"
         );
         assert!(
-            !self.persist_death
+            !self.is_saved()
                 || !(self.is_debuff
                     || self.cleansable
                     || self.max_stacks > 1
                     || self.shield > 0.0
                     || !self.on_apply.is_empty()
                     || !self.tick.is_empty()),
-            "with `persist_death` only the time left is saved: it is for a buff with \
-             `cleansable = false`, without stacks, shield, `on_apply` and `tick`"
+            "with `persist_death` or `persist_logout` only the time left is saved: it is for a \
+             buff with `cleansable = false`, without stacks, shield, `on_apply` and `tick`"
         );
         if let Some(burst) = &self.arrow_burst {
             // So that against one target it never does more than twice as much.
@@ -232,13 +250,16 @@ impl StatusDef {
             || self.primary_heal != 0.0
             || self.attack_heal != 0.0
             || self.taken != 0.0
+            || self.taken_from_players != 0.0
             || self.heal_dealt != 0.0
             || self.heal_taken != 0.0
             || self.physical_defence != 0.0
             || self.magic_defence != 0.0
             || self.speed != 0.0
             || self.attack_speed != 0.0
-            || self.fame != 0.0;
+            || self.fame != 0.0
+            || self.max_health != 0.0
+            || self.mana_regen != 0.0;
         let acts = !self.on_apply.is_empty()
             || !self.tick.is_empty()
             || !self.aura_tick.is_empty()

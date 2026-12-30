@@ -8,6 +8,7 @@ use super::is_big;
 use crate::{
     actors::ActorKind,
     combat::{definition::Look, spells::SpellId},
+    siege::{BLOW_EVERY, Striking},
 };
 
 /// Seconds for each frame after the spell has been released.
@@ -165,6 +166,25 @@ pub(super) fn gather(gathering: &Gathering) -> (usize, usize) {
     }
     let frame = strike.released((part - LIFT) * pace);
     (frame, landed as usize + 1)
+}
+
+/// Frame of who strikes a wall or the core with a tool. The blow is seen when
+/// the wait for it begins again, and the arms go up just before the next one.
+pub(super) fn strike_structure(striking: &Striking) -> usize {
+    /// Seconds with the arms going up, and of the blow that follows.
+    const LIFT: f32 = 0.5;
+    const AFTER: f32 = 0.4;
+    let strike = attack(Body::OnFoot, Look::Slash);
+    let since = BLOW_EVERY - striking.wait;
+    if striking.wait <= LIFT {
+        let part = 1.0 - striking.wait / LIFT;
+        let index = (part * strike.windup as f32) as usize;
+        strike.frames.start + index.min(strike.windup - 1)
+    } else if since < AFTER {
+        strike.released(since.max(0.0))
+    } else {
+        strike.frames.start
+    }
 }
 
 impl Strike {

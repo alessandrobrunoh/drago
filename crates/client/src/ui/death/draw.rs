@@ -25,6 +25,7 @@ const WIDTH: f32 = 560.0;
 /// What is on the screen: it is built again only when this changes.
 #[derive(Clone, PartialEq)]
 pub(super) struct Shown {
+    confirming_death: bool,
     is_knocked_out: bool,
     is_small: bool,
     is_in_battle: bool,
@@ -65,7 +66,11 @@ pub(super) fn draw(
     if !is_dead {
         window.is_small = false;
     }
+    if !is_knocked_out {
+        window.confirming_death = false;
+    }
     let shown = is_dead.then(|| Shown {
+        confirming_death: window.confirming_death,
         is_knocked_out,
         is_small: window.is_small,
         is_in_battle,
@@ -152,7 +157,7 @@ fn fill(panel: &mut ChildSpawnerCommands, atlas: &Atlas, shown: &Shown) {
     }
     if !shown.is_small {
         let loss = if shown.is_knocked_out {
-            "Non perdi niente, a meno che un giocatore non ti finisca".to_owned()
+            "Non perdi niente se ti rialzi. Se muori lasci gli oggetti a terra".to_owned()
         } else if shown.is_in_battle {
             String::new()
         } else {
@@ -161,6 +166,9 @@ fn fill(panel: &mut ChildSpawnerCommands, atlas: &Atlas, shown: &Shown) {
         };
         panel.spawn(label(atlas, loss, 18.0, TEXT));
     }
+    if shown.confirming_death {
+        panel.spawn(label(atlas, "Morendo lasci gli oggetti a terra. Confermi?", 20.0, GOLD));
+    }
     panel
         .spawn(Node {
             justify_content: JustifyContent::SpaceBetween,
@@ -168,12 +176,34 @@ fn fill(panel: &mut ChildSpawnerCommands, atlas: &Atlas, shown: &Shown) {
             ..default()
         })
         .with_children(|buttons| {
+            if shown.confirming_death {
+                text_button(buttons, atlas, "Annulla", SLOT).observe(
+                    |_: On<PointerClick>, mut window: ResMut<DeathWindow>| window.confirming_death = false,
+                );
+                text_button(buttons, atlas, "Conferma morte", RED).observe(
+                    |click: On<PointerClick>, mut orders: MessageWriter<PlayerCommand>| {
+                        if click.button == PointerButton::Primary {
+                            orders.write(PlayerCommand::GiveUp);
+                        }
+                    },
+                );
+                return;
+            }
             let size = if shown.is_small { "Mostra" } else { "Riduci" };
             text_button(buttons, atlas, size, SLOT).observe(
                 |_: On<PointerClick>, mut window: ResMut<DeathWindow>| {
                     window.is_small = !window.is_small;
                 },
             );
+            if shown.is_knocked_out {
+                text_button(buttons, atlas, "Muori", RED).observe(
+                    |click: On<PointerClick>, mut window: ResMut<DeathWindow>| {
+                        if click.button == PointerButton::Primary {
+                            window.confirming_death = true;
+                        }
+                    },
+                );
+            }
             buttons
                 .spawn(button_frame(SLOT))
                 .observe(

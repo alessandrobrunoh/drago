@@ -20,7 +20,7 @@ use drago_client::{
     config::{CITY_RADIUS, TICKS_PER_SECOND},
     fame::Fame,
     gold::Gold,
-    items::{catalog::Source, inventory::Inventory},
+    items::{catalog::Source, inventory::Inventory, tabs::OwnTabs},
     market::{
         MarketCommand, MarketNews, MarketPage,
         trade::{Receipt, Refusal},
@@ -217,6 +217,11 @@ impl Network {
         Self::open(Map::open_with_city, None, prepare)
     }
 
+    /// With a territory east of the start, after adding something to the server.
+    pub fn with_plot(prepare: impl FnOnce(&mut App)) -> Self {
+        Self::open(Map::open_with_plot, None, prepare)
+    }
+
     /// Somebody on the starting screen, with the same world of the server.
     pub fn newcomer(&self) -> Person {
         Person::on(self.map)
@@ -264,6 +269,7 @@ impl Network {
             position: Some(position),
             health: None,
             inventory: Inventory::default(),
+            tabs: OwnTabs::default(),
             gold: Gold::default(),
             fame: Fame::default(),
             lasting: Vec::new(),

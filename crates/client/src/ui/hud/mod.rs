@@ -1,5 +1,6 @@
 //! What the player reads while fighting: health, spells, statuses and dragon.
 
+mod consumables;
 mod layout;
 mod tips;
 mod update;
@@ -80,13 +81,13 @@ struct CallText;
 
 /// The bosses of the dungeons use it too.
 #[derive(Component)]
-struct DragonBar;
+pub(super) struct DragonBar;
 #[derive(Component)]
 struct DragonName;
 /// What there is to know when the bar is not there: when the dragon comes back,
 /// or how a dungeon is going.
 #[derive(Component)]
-struct DragonReturn;
+pub(super) struct DragonReturn;
 #[derive(Component)]
 struct ZoneName;
 /// Where to go, or that nothing can happen here; useless once arrived.
@@ -108,6 +109,15 @@ impl Plugin for HudPlugin {
             .add_systems(
                 Update,
                 wear::update_wear
+                    .after(DrawSet::Input)
+                    .run_if(in_state(AppState::Playing)),
+            )
+            .add_systems(
+                Update,
+                (
+                    consumables::update,
+                    consumables::update_tip.after(tips::update_tip),
+                )
                     .after(DrawSet::Input)
                     .run_if(in_state(AppState::Playing)),
             )

@@ -6,6 +6,11 @@
 
 use std::{path::PathBuf, time::Duration};
 
+#[path = "snapshot/guild.rs"]
+mod guild_scenes;
+#[path = "snapshot/vault.rs"]
+mod vault_scenes;
+
 use bevy::{
     app::ScheduleRunnerPlugin,
     audio::AudioPlugin,
@@ -1064,6 +1069,46 @@ const SCENES: &[Scene] = &[
         },
         wait: 0.3,
     },
+    Scene {
+        name: "guild-none",
+        prepare: guild_scenes::none,
+        wait: 1.0,
+    },
+    Scene {
+        name: "guild-members",
+        prepare: guild_scenes::members_page,
+        wait: 1.0,
+    },
+    Scene {
+        name: "guild-roles",
+        prepare: guild_scenes::roles_page,
+        wait: 0.5,
+    },
+    Scene {
+        name: "guild-tabs",
+        prepare: guild_scenes::tabs_page,
+        wait: 0.5,
+    },
+    Scene {
+        name: "guild-log",
+        prepare: guild_scenes::log_page,
+        wait: 0.5,
+    },
+    Scene {
+        name: "vault-tabs",
+        prepare: vault_scenes::tabs,
+        wait: 1.5,
+    },
+    Scene {
+        name: "vault-new-tab",
+        prepare: vault_scenes::new_tab,
+        wait: 0.5,
+    },
+    Scene {
+        name: "overweight",
+        prepare: vault_scenes::overweight,
+        wait: 0.8,
+    },
 ];
 
 /// Seen from the eight sides, with a rider and, farther away, alone.
@@ -1146,6 +1191,7 @@ fn start_battle(world: &mut World) {
             position: spot,
             health: Some(1000.0 - index as f32 * 90.0),
             inventory: Inventory::default(),
+            tabs: default(),
             gold: Gold::default(),
             fame: Fame::default(),
             lasting: Vec::new(),
@@ -1260,13 +1306,23 @@ fn main() -> AppExit {
     let wanted = Wanted(wanted);
     // Scenes are played in order, because each one starts from the previous.
     let last = SCENES.iter().rposition(|scene| wanted.has(scene));
-    // Those of the runes need nothing from the others but the start.
-    let is_runic = |name: &str| name.starts_with("runic_");
-    let only_runic = !wanted.0.is_empty() && wanted.0.iter().all(|name| is_runic(name));
+    // Those of the runes, of the guild and of the vault need nothing from the
+    // others but the start.
+    let group = |name: &str| match name {
+        // It carries what the scenes of the vault put in the bag.
+        "overweight" => Some("vault-"),
+        _ => ["runic_", "guild-", "vault-"]
+            .into_iter()
+            .find(|group| name.starts_with(group)),
+    };
+    let only_apart = !wanted.0.is_empty() && wanted.0.iter().all(|name| group(name).is_some());
+    let is_asked = |name: &str| {
+        group(name).is_some_and(|it| wanted.0.iter().any(|other| group(other) == Some(it)))
+    };
     let scenes = SCENES
         .iter()
         .take(last.map_or(0, |last| last + 1))
-        .filter(|scene| !only_runic || scene.name == "start" || is_runic(scene.name))
+        .filter(|scene| !only_apart || scene.name == "start" || is_asked(scene.name))
         .collect();
     // Never shown: the game only reads its size.
     let window = Window {

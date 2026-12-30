@@ -76,12 +76,35 @@ pub(super) fn paper_text(atlas: &Atlas, text: impl Into<String>, size: f32) -> i
     )
 }
 
+/// Words on [`Surface::Paper`] that matter less.
+#[derive(Component)]
+pub(super) struct PaperMuted;
+
+pub(super) fn paper_muted(atlas: &Atlas, text: impl Into<String>, size: f32) -> impl Bundle {
+    (
+        PaperMuted,
+        Text::new(text),
+        atlas.interface_font(size),
+        TextColor(super::MUTED),
+        Pickable::IGNORE,
+    )
+}
+
+/// Words on [`Surface::Paper`] that tell whether a change is for the better.
+#[derive(Component, Clone, Copy)]
+pub(super) enum PaperChange {
+    Better,
+    Worse,
+}
+
 pub(super) fn apply(
     settings: Res<Settings>,
     atlas: Res<Atlas>,
     mut last: Local<Option<Theme>>,
     mut surfaces: Query<(Ref<Surface>, &mut ImageNode, &mut BackgroundColor)>,
-    mut labels: Query<(Ref<PaperText>, &mut TextColor)>,
+    mut labels: Query<(Ref<PaperText>, &mut TextColor), (Without<PaperMuted>, Without<PaperChange>)>,
+    mut muted: Query<(Ref<PaperMuted>, &mut TextColor), (Without<PaperText>, Without<PaperChange>)>,
+    mut changes: Query<(Ref<PaperChange>, &mut TextColor), (Without<PaperText>, Without<PaperMuted>)>,
 ) {
     let theme = settings.theme;
     let changed = *last != Some(theme);
@@ -113,6 +136,28 @@ pub(super) fn apply(
     for (label, mut color) in &mut labels {
         if changed || label.is_added() {
             color.0 = ink;
+        }
+    }
+    let faded = match theme {
+        Theme::Leather => Color::srgb_u8(125, 92, 85),
+        Theme::Iron => super::MUTED,
+    };
+    for (label, mut color) in &mut muted {
+        if changed || label.is_added() {
+            color.0 = faded;
+        }
+    }
+    // Deeper on the light paper of leather.
+    let (better, worse) = match theme {
+        Theme::Leather => (Color::srgb_u8(32, 105, 40), Color::srgb_u8(179, 32, 44)),
+        Theme::Iron => (super::TAB_COLORS[4], super::TAB_COLORS[1]),
+    };
+    for (label, mut color) in &mut changes {
+        if changed || label.is_added() {
+            color.0 = match *label {
+                PaperChange::Better => better,
+                PaperChange::Worse => worse,
+            };
         }
     }
 }

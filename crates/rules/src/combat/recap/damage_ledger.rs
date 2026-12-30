@@ -22,6 +22,10 @@ pub struct DamageLedger {
 }
 
 impl DamageLedger {
+    pub(crate) fn fatal_author(&self) -> Option<Entity> {
+        self.fatal.map(|(author, _)| author)
+    }
+
     /// Whether the last health was taken by another player.
     pub fn killed_by_player(&self) -> bool {
         self.fatal.is_some_and(|(author, _)| {

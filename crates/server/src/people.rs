@@ -23,7 +23,8 @@ use drago_rules::{
     gathering::Gathering,
     gold::Gold,
     items::{
-        chest::AtChest, crafting::AtCrafter, inventory::Inventory, sack::AtSack, vault::AtVault,
+        chest::AtChest, crafting::AtCrafter, inventory::Inventory, sack::AtSack, tabs::OwnTabs,
+        vault::AtVault,
     },
     mounts::Calling,
     net::Controller,
@@ -50,6 +51,8 @@ pub struct Character {
     /// Full when missing.
     pub health: Option<f32>,
     pub inventory: Inventory,
+    /// The tabs of the vault that they bought, and the look of the first one.
+    pub tabs: OwnTabs,
     pub gold: Gold,
     pub fame: Fame,
     /// Buffs that stay from a visit to the next, with the seconds left.
@@ -69,7 +72,13 @@ pub type Away<'a> = (
 );
 
 /// What a player has, wherever it is.
-pub type Belongings<'a> = (&'a Inventory, &'a Gold, &'a Fame, &'a Statuses);
+pub type Belongings<'a> = (
+    &'a Inventory,
+    &'a OwnTabs,
+    &'a Gold,
+    &'a Fame,
+    &'a Statuses,
+);
 
 impl Character {
     /// What to keep of a player in the world.
@@ -77,7 +86,7 @@ impl Character {
         player: &Player,
         position: &Position,
         health: &Health,
-        (inventory, gold, fame, statuses): Belongings,
+        (inventory, tabs, gold, fame, statuses): Belongings,
         (battle, dungeon, knocked_out): Away,
     ) -> Self {
         let is_alive = health.current > 0.0 || knocked_out.is_some();
@@ -103,9 +112,14 @@ impl Character {
             position,
             health,
             inventory: inventory.clone(),
+            tabs: tabs.clone(),
             gold: *gold,
             fame: *fame,
-            lasting: statuses.lasting().collect(),
+            // A food does not survive a death, even of who leaves before coming back.
+            lasting: statuses
+                .lasting()
+                .filter(|(status, _)| is_alive || status.def().persist_death)
+                .collect(),
         }
     }
 
@@ -126,6 +140,7 @@ impl Character {
             position,
             health: self.health,
             inventory: self.inventory,
+            tabs: self.tabs,
             gold: self.gold,
             fame: self.fame,
             lasting: self.lasting,

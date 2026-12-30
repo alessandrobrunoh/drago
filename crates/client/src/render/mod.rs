@@ -22,6 +22,7 @@ pub mod names;
 pub mod signals;
 mod skull;
 pub mod sprites;
+pub mod territory;
 mod tiles;
 mod zoom;
 
@@ -185,6 +186,7 @@ impl Plugin for RenderPlugin {
                 signals::SignalsPlugin,
                 effects::EffectsPlugin,
                 battle::BattleRenderPlugin,
+                territory::TerritoryPlugin,
             ));
     }
 }

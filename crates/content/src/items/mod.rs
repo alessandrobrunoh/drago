@@ -73,19 +73,17 @@ impl ItemId {
         !self.def().recipe.is_empty()
     }
 
-    /// Whether this crafter can make it. Who asks for nothing gives the animals
-    /// and what is used too, to try them: they have no recipe. Who sells has only
-    /// what it sells.
+    /// Whether this crafter can make it. Who asks for nothing gives the animals,
+    /// the runes and what is used too, to try them: they have no recipe. Who sells
+    /// has only what it sells.
     pub fn is_made_by(self, crafter: NpcId) -> bool {
-        // Oreste gives runic weapons and loose runes only to try them.
-        if crafter == NpcId::FreeCrafter && (self.is_runic() || Rune::from_item(self).is_some()) {
-            return cfg!(debug_assertions);
-        }
         let crafter = crafter.def();
         if !crafter.sells.is_empty() {
             return crafter.price(self).is_some();
         }
-        let is_for_trial = self.def().mount.is_some() || self.def().gives.is_some();
+        let is_for_trial = self.def().mount.is_some()
+            || self.def().is_consumable()
+            || Rune::from_item(self).is_some();
         crafter.is_crafter() && (self.is_craftable() || (crafter.is_free && is_for_trial))
     }
 

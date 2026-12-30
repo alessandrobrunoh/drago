@@ -66,7 +66,7 @@ fn slot_of(net: &mut Network, id: u64, kind: ItemId) -> u8 {
         let item = bag.get(Place::Bag(usize::from(*slot)), &Chest::default());
         item.is_some_and(|item| item.id == kind)
     };
-    (0..24).find(is_there).expect("in the bag")
+    (0..64).find(is_there).expect("in the bag")
 }
 
 #[test]

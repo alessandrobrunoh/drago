@@ -15,6 +15,7 @@ mod mountains;
 pub mod pathfinding;
 pub mod random;
 pub mod sources;
+pub mod territory;
 
 use crate::{GameSet, actors::movement};
 

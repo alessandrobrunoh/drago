@@ -1,10 +1,15 @@
-//! The three characters whose effects and shields we can inspect.
+//! The three characters whose effects and shields we can inspect. Ours are large,
+//! beside our own badge; those of the others are small, under their bars.
 
-use bevy::{ecs::system::SystemParam, picking::hover::Hovered, prelude::*, window::PrimaryWindow};
+use bevy::{
+    ecs::system::SystemParam, picking::hover::Hovered, prelude::*, ui::UiGlobalTransform,
+    window::PrimaryWindow,
+};
 
-use super::{GREEN, INK, RED, TEXT, label, panel, set_text, shown};
+use super::{GOLD, GREEN, INK, RED, TEXT, label, panel, set_text, shown, weight::Load};
 use crate::{
     actors::dragon::Dragon,
+    battle::Team,
     combat::{
         crowd::Focused,
         damage::{Health, Shielded},
@@ -14,10 +19,12 @@ use crate::{
     },
     config::{CONTROL_MEMORY, FOCUS_TIME},
     dungeons::Boss,
+    items::{catalog::ItemId, inventory::Inventory},
+    mounts::Riding,
     online::LocalPlayer,
     render::{
         DrawSet,
-        atlas::{Atlas, Frame, Sheet, status_icon},
+        atlas::{Atlas, Frame, Sheet, item_icon, status_icon},
         dungeons::Unseen,
         frames,
     },
@@ -25,7 +32,24 @@ use crate::{
     state::AppState,
 };
 
+/// Side of a small icon: its 18 pixels and the border.
 const SIDE: f32 = 22.0;
+/// Side of one of ours: the same pixels at twice their size, and the border.
+const LARGE: f32 = 40.0;
+/// Between two of ours.
+const GAP: f32 = 4.0;
+/// Under one of ours, for the time that it has left.
+const TIME_SPACE: f32 = 17.0;
+/// Most of ours in a line, and fewest that are worth a place left of what is in
+/// the middle of the screen.
+const MOST: u16 = 8;
+const FEWEST: u16 = 3;
+/// Room for the buttons of the top right corner.
+const CORNER: f32 = 230.0;
+/// Our icons start here, and what begins lower than `BLOCK_BOTTOM` is not in
+/// their way.
+const BLOCK_TOP: f32 = 6.0;
+const BLOCK_BOTTOM: f32 = 130.0;
 const TOOLTIP: Vec2 = Vec2::new(340.0, 270.0);
 const FIXED: Color = Color::srgb_u8(184, 176, 173);
 
@@ -36,6 +60,14 @@ pub(super) enum Subject {
     /// The boss of a dungeon while it fights, or else the dragon.
     Boss,
 }
+
+/// The badge of a character: our icons go to the right of those on show.
+#[derive(Component)]
+pub(super) struct BadgeFrame(pub Subject);
+
+/// What is shown at the top in the middle of the screen: our icons keep off it.
+#[derive(Component)]
+pub(super) struct TopCentre;
 
 #[derive(SystemParam)]
 pub(super) struct Subjects<'w, 's> {
@@ -96,15 +128,27 @@ fn update_shields(
 #[derive(Component)]
 struct Row {
     subject: Subject,
+    /// Only the bad effects or only the good ones, or both.
+    only_bad: Option<bool>,
     icons: Vec<Icon>,
 }
+
+/// Where our two lines of icons are.
+#[derive(Component)]
+struct OwnBlock;
 
 #[derive(Component)]
 struct Details;
 
-#[derive(Component)]
-struct DetailsText;
+/// The words of the tooltip: the name, what it does, and what is left of it.
+#[derive(Component, Clone, Copy)]
+enum DetailsLine {
+    Name,
+    What,
+    Left,
+}
 
+/// The line of small icons of the selected character or of the boss.
 pub(super) fn row(subject: Subject) -> impl Bundle {
     let place = if subject == Subject::Boss {
         Node::default()
@@ -120,11 +164,12 @@ pub(super) fn row(subject: Subject) -> impl Bundle {
     (
         Row {
             subject,
+            only_bad: None,
             icons: Vec::new(),
         },
         Node {
             display: Display::Grid,
-            grid_template_columns: RepeatedGridTrack::px(8, SIDE),
+            grid_template_columns: RepeatedGridTrack::px(MOST, SIDE),
             row_gap: px(2),
             column_gap: px(1),
             ..place
@@ -133,16 +178,123 @@ pub(super) fn row(subject: Subject) -> impl Bundle {
     )
 }
 
+/// Our good effects, and under them the bad ones.
+fn spawn_own_rows(mut commands: Commands) {
+    commands
+        .spawn((
+            OwnBlock,
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(BLOCK_TOP),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(GAP),
+                ..default()
+            },
+            Pickable::IGNORE,
+            DespawnOnExit(AppState::Playing),
+        ))
+        .with_children(|block| {
+            for only_bad in [false, true] {
+                block.spawn((
+                    Row {
+                        subject: Subject::Player,
+                        only_bad: Some(only_bad),
+                        icons: Vec::new(),
+                    },
+                    Node {
+                        display: Display::Grid,
+                        grid_template_columns: RepeatedGridTrack::px(MOST, LARGE),
+                        row_gap: px(GAP),
+                        column_gap: px(GAP),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ));
+            }
+        });
+}
+
+/// Left edge of our icons and how many go in a line, on a screen this wide, with
+/// the badges ending at `badges` and `centre` taken in the middle. Right of the
+/// badges, and past what is in the middle when there is no room before it.
+fn block_place(screen: f32, badges: f32, centre: Option<(f32, f32)>) -> (f32, u16) {
+    let fit = |from: f32, to: f32| {
+        let count = ((to - from + GAP) / (LARGE + GAP)).floor().max(0.0);
+        (count as u16).min(MOST)
+    };
+    let left = badges + 2.0 * GAP;
+    let Some((start, end)) = centre else {
+        return (left, fit(left, screen - CORNER).max(1));
+    };
+    let before = fit(left, start - 2.0 * GAP);
+    if before >= FEWEST {
+        return (left, before);
+    }
+    let left = left.max(end + 2.0 * GAP);
+    (left, fit(left, screen - CORNER).max(1))
+}
+
+/// Where a node is, in the pixels of the interface.
+fn area(node: &ComputedNode, place: &UiGlobalTransform) -> Rect {
+    let scale = node.inverse_scale_factor();
+    Rect::from_center_size(place.translation * scale, node.size() * scale)
+}
+
+fn place_own_rows(
+    screen: Single<&Window, With<PrimaryWindow>>,
+    scale: Res<UiScale>,
+    badges: Query<(
+        &BadgeFrame,
+        &ComputedNode,
+        &UiGlobalTransform,
+        &InheritedVisibility,
+    )>,
+    centre: Query<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<TopCentre>>,
+    mut block: Single<&mut Node, With<OwnBlock>>,
+    mut rows: Query<(&Row, &mut Node), Without<OwnBlock>>,
+) {
+    let end = badges
+        .iter()
+        // Ours keeps its place even while it is hidden.
+        .filter(|(badge, _, _, visible)| badge.0 == Subject::Player || visible.get())
+        .map(|(_, node, place, _)| area(node, place).max.x)
+        .fold(0.0, f32::max);
+    let taken = centre
+        .iter()
+        .filter(|(node, _, visible)| visible.get() && !node.is_empty())
+        .map(|(node, place, _)| area(node, place))
+        .filter(|area| area.min.y < BLOCK_BOTTOM)
+        .reduce(|a, b| a.union(b))
+        .map(|area| (area.min.x, area.max.x));
+    let (left, count) = block_place(screen.width() / scale.0, end, taken);
+    if block.left != px(left) {
+        block.left = px(left);
+    }
+    for (row, mut node) in &mut rows {
+        if row.only_bad.is_none() {
+            continue;
+        }
+        let columns: Vec<RepeatedGridTrack> = RepeatedGridTrack::px(count, LARGE);
+        if node.grid_template_columns != columns {
+            node.grid_template_columns = columns;
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Icon {
     Status(StatusId),
     Focus,
     Resistance(Control),
+    /// Carrying more than one can without slowing down.
+    Burden,
 }
 
 impl Icon {
     fn frame(self) -> &'static Frame {
         match self {
+            // A stone: what weighs.
+            Self::Burden => item_icon(ItemId::Granite),
             Self::Status(id) => status_icon(id),
             Self::Focus => &frames::FOCUS_ICON[0][0],
             Self::Resistance(control) => {
@@ -163,6 +315,7 @@ impl Icon {
             Self::Status(id) if !id.def().cleansable => FIXED,
             Self::Status(id) if id.def().is_debuff => RED.lighter(0.12),
             Self::Status(_) => GREEN.lighter(0.12),
+            Self::Burden => RED.lighter(0.12),
             _ => FIXED,
         }
     }
@@ -173,14 +326,31 @@ enum Effect<'a> {
     Status(StatusId, &'a ActiveStatus),
     Focus(Focused),
     Resistance(Control, f32, f32),
+    Burden(Load),
+}
+
+/// What the tooltip says about an effect.
+struct Told {
+    name: String,
+    what: String,
+    left: String,
 }
 
 impl Effect<'_> {
     fn icon(self) -> Icon {
         match self {
+            Self::Burden(_) => Icon::Burden,
             Self::Status(id, _) => Icon::Status(id),
             Self::Focus(_) => Icon::Focus,
             Self::Resistance(control, ..) => Icon::Resistance(control),
+        }
+    }
+
+    fn is_bad(self) -> bool {
+        match self {
+            Self::Status(_, status) => status.def.is_debuff,
+            Self::Burden(_) => true,
+            Self::Focus(_) | Self::Resistance(..) => false,
         }
     }
 
@@ -191,22 +361,34 @@ impl Effect<'_> {
             Self::Resistance(_, 0.0, _) => 3,
             Self::Resistance(_, share, _) if share < 0.5 => 2,
             Self::Resistance(..) => 1,
+            Self::Burden(_) => 1,
         }
     }
 
-    fn shade(self) -> Val {
+    /// Height of the veil over a picture of this side.
+    fn shade(self, side: f32) -> Val {
         let fraction = match self {
             Self::Status(_, status) => status.remaining / status.duration,
             Self::Resistance(_, _, left) => left / CONTROL_MEMORY,
             // Only the count, not the individual clocks, travels online.
-            Self::Focus(_) => 0.0,
+            // It lasts until something is put down.
+            Self::Focus(_) | Self::Burden(_) => 0.0,
         };
-        px(((SIDE - 4.0) * fraction.clamp(0.0, 1.0)).ceil())
+        px((side * fraction.clamp(0.0, 1.0)).ceil())
     }
 
-    fn details(self) -> String {
+    /// The time written under one of ours, for what has one.
+    fn time(self) -> String {
+        match self {
+            Self::Status(_, status) => short_time(status.remaining),
+            Self::Resistance(_, _, left) => short_time(left),
+            Self::Focus(_) | Self::Burden(_) => String::new(),
+        }
+    }
+
+    fn details(self) -> Told {
         let level = self.level();
-        let (name, description, left, removal) = match self {
+        let (name, what, left, removal) = match self {
             Self::Status(_, status) => {
                 let removal = match (status.def.cleansable, status.def.is_debuff) {
                     (false, _) => "",
@@ -222,9 +404,25 @@ impl Effect<'_> {
             }
             Self::Focus(focus) => {
                 let avoided = focus.avoided() * 100.0;
-                return format!(
-                    "Focus Fire\nDanni subiti -{avoided:.0}%\nAvversari negli ultimi {FOCUS_TIME} s: {level}\nNon si può togliere"
-                );
+                return Told {
+                    name: "Focus Fire".to_owned(),
+                    what: format!(
+                        "Danni subiti -{avoided:.0}%\nAvversari negli ultimi {FOCUS_TIME} s: {level}"
+                    ),
+                    left: "Non si può togliere".to_owned(),
+                };
+            }
+            Self::Burden(load) => {
+                let way_out = if load.is_riding {
+                    "Lascia qualcosa nel Deposito"
+                } else {
+                    "Lascia qualcosa o sali su un animale"
+                };
+                return Told {
+                    name: "Troppo peso".to_owned(),
+                    what: format!("Porti {}\nVelocità -{}%", load.text(), load.lost()),
+                    left: way_out.to_owned(),
+                };
             }
             Self::Resistance(control, share, left) => (
                 format!("Resistenza: {}", control.name()),
@@ -238,7 +436,11 @@ impl Effect<'_> {
             ),
         };
         let left = time_text(left);
-        format!("{name}\n{description}\nLivello {level}   {left}{removal}")
+        Told {
+            name,
+            what,
+            left: format!("Ancora {left}   Livello {level}{removal}"),
+        }
     }
 }
 
@@ -248,6 +450,16 @@ pub(super) fn time_text(seconds: f32) -> String {
         format!("{:.0} min", (seconds / 60.0).ceil())
     } else {
         format!("{seconds:.1} s").replace('.', ",")
+    }
+}
+
+/// "45 s", or "20 min": whole numbers, to fit under an icon.
+fn short_time(seconds: f32) -> String {
+    let seconds = seconds.ceil();
+    if seconds >= 60.0 {
+        format!("{:.0} min", (seconds / 60.0).ceil())
+    } else {
+        format!("{seconds:.0} s")
     }
 }
 
@@ -268,17 +480,30 @@ fn effects(statuses: &Statuses, focus: Option<Focused>) -> impl Iterator<Item = 
     active.chain(focus).chain(resistance)
 }
 
-fn spawn_icon(row: &mut ChildSpawnerCommands, atlas: &Atlas, effect: Effect) {
+/// The parts of an icon are its veil, its level and, on ours, its time.
+fn spawn_icon(row: &mut ChildSpawnerCommands, atlas: &Atlas, effect: Effect, is_own: bool) {
     let icon = effect.icon();
+    let side = if is_own { LARGE } else { SIDE };
+    // In our lines the colour says on which side of us it is.
+    let border = match (is_own, effect.is_bad()) {
+        (false, _) => icon.border(),
+        (true, true) => RED.lighter(0.12),
+        (true, false) => GREEN.lighter(0.12),
+    };
     row.spawn((
         Node {
-            width: px(SIDE),
-            height: px(SIDE),
+            width: px(side),
+            height: px(side),
             border: px(2).all(),
+            margin: if is_own {
+                px(TIME_SPACE).bottom()
+            } else {
+                UiRect::default()
+            },
             ..default()
         },
         Hovered::default(),
-        BorderColor::all(icon.border()),
+        BorderColor::all(border),
         BackgroundColor(INK),
         atlas.picture(Sheet::Effects, icon.frame()),
     ))
@@ -288,7 +513,7 @@ fn spawn_icon(row: &mut ChildSpawnerCommands, atlas: &Atlas, effect: Effect) {
                 position_type: PositionType::Absolute,
                 bottom: px(0),
                 width: percent(100),
-                height: effect.shade(),
+                height: effect.shade(side - 4.0),
                 ..default()
             },
             BackgroundColor(INK.with_alpha(0.72)),
@@ -300,14 +525,44 @@ fn spawn_icon(row: &mut ChildSpawnerCommands, atlas: &Atlas, effect: Effect) {
         } else {
             String::new()
         };
+        if !is_own {
+            icon.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    bottom: px(-3),
+                    right: px(0),
+                    ..default()
+                },
+                label(atlas, label_text, 18.0, Color::WHITE),
+            ));
+            return;
+        }
         icon.spawn((
             Node {
                 position_type: PositionType::Absolute,
-                bottom: px(-3),
-                right: px(0),
+                top: px(-2),
+                right: px(-2),
                 ..default()
             },
-            label(atlas, label_text, 18.0, Color::WHITE),
+            BackgroundColor(INK),
+            label(atlas, label_text, 21.0, GOLD),
+        ));
+        icon.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: percent(100),
+                left: px(-6),
+                right: px(-6),
+                margin: px(2).top(),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            label(atlas, effect.time(), 18.0, TEXT),
+            TextLayout::no_wrap(),
+            BackgroundColor(INK.with_alpha(0.85)),
         ));
     });
 }
@@ -319,22 +574,39 @@ fn update(
     characters: Query<(&Statuses, Option<&Focused>)>,
     mut rows: Query<(Entity, &mut Row, Option<&Children>)>,
     icons: Query<(&Hovered, &Children)>,
+    wrappers: Query<&Children>,
     mut nodes: Query<&mut Node, Without<Details>>,
-    mut texts: Query<&mut Text, Without<DetailsText>>,
+    mut texts: Query<&mut Text, Without<DetailsLine>>,
     details: Single<(&mut Node, &mut Visibility), With<Details>>,
-    mut text: Single<&mut Text, With<DetailsText>>,
+    mut lines: Query<(&DetailsLine, &mut Text)>,
     screen: Single<&Window, With<PrimaryWindow>>,
     scale: Res<UiScale>,
+    // Nothing is carried on the island of the battles.
+    carrier: Query<(&Inventory, Option<&Riding>), (With<LocalPlayer>, Without<Team>)>,
 ) {
+    let load = carrier
+        .single()
+        .ok()
+        .map(|(inventory, riding)| Load::of(inventory, riding))
+        .filter(|load| load.is_over());
     let mut tooltip = None;
     for (entity, mut row, children) in &mut rows {
         let character = subjects
             .entity(row.subject)
             .and_then(|id| characters.get(id).ok());
+        // Only our own weight is known.
+        let burden = load.filter(|_| row.subject == Subject::Player);
+        let only_bad = row.only_bad;
+        let is_own = row.subject == Subject::Player;
         let current = || {
-            character
+            let effects = character
                 .into_iter()
-                .flat_map(|(statuses, focus)| effects(statuses, focus.copied()))
+                .flat_map(|(statuses, focus)| effects(statuses, focus.copied()));
+            burden
+                .map(Effect::Burden)
+                .into_iter()
+                .chain(effects)
+                .filter(move |effect| only_bad.is_none_or(|bad| effect.is_bad() == bad))
         };
         if !row.icons.iter().copied().eq(current().map(Effect::icon)) {
             row.icons = current().map(Effect::icon).collect();
@@ -342,14 +614,14 @@ fn update(
             list.despawn_children();
             list.with_children(|row| {
                 for effect in current() {
-                    spawn_icon(row, &atlas, effect);
+                    spawn_icon(row, &atlas, effect, is_own);
                 }
             });
         } else if let Some(children) = children {
             for (&child, effect) in children.into_iter().zip(current()) {
                 let (hovered, parts) = icons.get(child).unwrap();
                 let mut shade = nodes.get_mut(parts[0]).unwrap();
-                let height = effect.shade();
+                let height = effect.shade(if is_own { LARGE } else { SIDE } - 4.0);
                 if shade.height != height {
                     shade.height = height;
                 }
@@ -360,6 +632,10 @@ fn update(
                 } else if !text.is_empty() {
                     text.0.clear();
                 }
+                if is_own {
+                    let time = wrappers.get(parts[2]).unwrap()[0];
+                    set_text(&mut texts.get_mut(time).unwrap(), effect.time());
+                }
                 if hovered.get() {
                     tooltip = Some(effect.details());
                 }
@@ -367,11 +643,22 @@ fn update(
         }
     }
     let (mut node, mut visibility) = details.into_inner();
-    visibility.set_if_neq(shown(tooltip.is_some()));
-    set_text(&mut text, tooltip.unwrap_or_default());
-    if !text.is_empty()
-        && let Some(cursor) = screen.cursor_position()
-    {
+    let is_told = tooltip.is_some();
+    visibility.set_if_neq(shown(is_told));
+    let told = tooltip.unwrap_or_else(|| Told {
+        name: String::new(),
+        what: String::new(),
+        left: String::new(),
+    });
+    for (line, mut text) in &mut lines {
+        let words = match line {
+            DetailsLine::Name => &told.name,
+            DetailsLine::What => &told.what,
+            DetailsLine::Left => &told.left,
+        };
+        set_text(&mut text, words.clone());
+    }
+    if is_told && let Some(cursor) = screen.cursor_position() {
         let screen = screen.size() / scale.0;
         let free = screen - TOOLTIP;
         let corner = (cursor / scale.0 + 16.0).min(free).max(Vec2::ZERO);
@@ -396,7 +683,11 @@ fn spawn_details(mut commands: Commands, atlas: Res<Atlas>) {
             ..default()
         }),
         Pickable::IGNORE,
-        children![(DetailsText, label(&atlas, "", 20.0, TEXT))],
+        children![
+            (DetailsLine::Name, label(&atlas, "", 24.0, GOLD)),
+            (DetailsLine::What, label(&atlas, "", 18.0, TEXT)),
+            (DetailsLine::Left, label(&atlas, "", 18.0, FIXED)),
+        ],
         Visibility::Hidden,
         GlobalZIndex(9),
         DespawnOnExit(AppState::Playing),
@@ -407,12 +698,36 @@ pub(super) struct StatusesPlugin;
 
 impl Plugin for StatusesPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::Playing), spawn_details)
+        app.add_systems(OnEnter(AppState::Playing), (spawn_details, spawn_own_rows))
             .add_systems(
                 Update,
-                (update, update_shields)
+                (update, place_own_rows, update_shields)
                     .after(DrawSet::Input)
                     .run_if(in_state(AppState::Playing)),
             );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ours_keep_off_the_middle_of_the_screen() {
+        // Nothing in the middle: a whole line beside the badges.
+        assert_eq!(block_place(1280.0, 396.0, None), (404.0, MOST));
+        // Room before the bar of the boss for a shorter line.
+        let boss = Some((420.0, 860.0));
+        assert_eq!(block_place(1280.0, 201.0, boss), (209.0, 4));
+        // With somebody selected there is none: past the bar.
+        let (left, count) = block_place(1280.0, 396.0, boss);
+        assert_eq!(left, 868.0);
+        assert!(left + f32::from(count) * (LARGE + GAP) <= 1280.0 - CORNER + GAP);
+    }
+
+    #[test]
+    fn short_times_are_whole() {
+        assert_eq!(short_time(44.2), "45 s");
+        assert_eq!(short_time(1199.5), "20 min");
     }
 }

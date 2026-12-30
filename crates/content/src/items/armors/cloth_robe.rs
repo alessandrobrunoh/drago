@@ -3,6 +3,7 @@ use drago_macros::item;
 #[item(
     key = "cloth_robe",
     name = "Tunica di stoffa",
+    weight = 3.0,
     tier = 1,
     slot = Armor,
     health = 80.0,

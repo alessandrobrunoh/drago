@@ -1,0 +1,1 @@
+ALTER TABLE guilds ADD COLUMN treasury BIGINT NOT NULL DEFAULT 0 CHECK (treasury >= 0);

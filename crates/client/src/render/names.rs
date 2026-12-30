@@ -3,15 +3,18 @@
 
 use bevy::prelude::*;
 
-use super::{DrawSet, Zoom, atlas::Atlas, sprites::height};
+use super::{DrawSet, Zoom, atlas::Atlas, sprites::height, territory::side_color};
 use crate::{
-    actors::{ActorKind, Allegiance, Faction, Player, Stance, side_of, threat::Prey},
+    actors::{ActorKind, Allegiance, Faction, Player, Position, Stance, side_of, threat::Prey},
     combat::{damage::Dead, definition::Side},
-    dungeons::masquerade::Guise,
+    dungeons::{Slot, masquerade::Guise},
+    guilds::{GuildId, GuildTag},
     items::sack::Sack,
     mounts::Riding,
     online::LocalPlayer,
+    siege::{Side as SiegeSide, SideId},
     social::Companions,
+    ui::TAB_COLORS,
 };
 
 const SIZE: f32 = 10.0;
@@ -29,7 +32,19 @@ struct NameTag {
     color: Color,
     rise: f32,
     size: f32,
+    side: Option<SideId>,
+    /// The guild under the name, and its color.
+    guild: Option<(GuildId, u8)>,
 }
+
+/// The guild written under a name, or else the side of the siege.
+#[derive(Component)]
+struct GuildLine;
+
+/// Of the name of a guild or of a side, and pixels it takes under the name of a
+/// person.
+const SIDE_SIZE: f32 = 8.0;
+const SIDE_LINE: f32 = 9.0;
 
 /// Over an enemy that attacks this player.
 #[derive(Component)]
@@ -70,10 +85,22 @@ fn write_names(
     zoom: Res<Zoom>,
     companions: Res<Companions>,
     me: Query<Allegiance, With<LocalPlayer>>,
-    players: Query<(Entity, &Player, Allegiance, Has<Riding>), Without<LocalPlayer>>,
+    place: Query<&Position, With<LocalPlayer>>,
+    players: Query<
+        (
+            Entity,
+            &Player,
+            Allegiance,
+            Has<Riding>,
+            Option<&SiegeSide>,
+            Option<&GuildTag>,
+        ),
+        Without<LocalPlayer>,
+    >,
     guises: Query<(Entity, &Guise), Without<Player>>,
     mut unmasked: RemovedComponents<Guise>,
     old: Query<(Entity, &ChildOf, &NameTag)>,
+    old_guilds: Query<(Entity, &ChildOf), With<GuildLine>>,
 ) {
     for entity in unmasked.read().filter(|entity| !guises.contains(*entity)) {
         // With the character its name went away too.
@@ -90,27 +117,41 @@ fn write_names(
             SIZE
         }
     };
+    // In a dungeon nobody's guild is shown, or it would find who wears a mask.
+    let is_in_dungeon = place.single().is_ok_and(|at| Slot::at(at.0).is_some());
     let players = players
         .iter()
         .filter(|(_, player, ..)| !player.name.is_empty())
-        .map(|(entity, player, other, is_riding)| {
+        .map(|(entity, player, other, is_riding, side, guild)| {
             (
                 entity,
                 &player.name,
                 name_color(me, other.into()),
                 size_of(&player.name),
                 is_riding,
+                // Who has a guild shows that, and not the side of the siege.
+                side.filter(|_| guild.is_none()).map(|side| side.id),
+                guild.filter(|_| !is_in_dungeon),
             )
         });
     // Who only looks like a player has the name of a stranger, or everybody
     // would know.
     let guises = guises
         .iter()
-        .map(|(entity, guise)| (entity, &guise.0, NEUTRAL, SIZE, false));
-    for (entity, name, color, size, is_riding) in players.chain(guises) {
+        .map(|(entity, guise)| (entity, &guise.0, NEUTRAL, SIZE, false, None, None));
+    for (entity, name, color, size, is_riding, side, guild) in players.chain(guises) {
         // Over the bars, which are two in the saddle.
-        let rise = height(ActorKind::Player, is_riding) + if is_riding { 19.0 } else { 14.0 };
-        let new = NameTag { color, rise, size };
+        let under = height(ActorKind::Player, is_riding) + if is_riding { 19.0 } else { 14.0 };
+        // With a second line the name makes room for it.
+        let is_tall = side.is_some() || guild.is_some();
+        let rise = under + if is_tall { SIDE_LINE } else { 0.0 };
+        let new = NameTag {
+            color,
+            rise,
+            size,
+            side,
+            guild: guild.map(|guild| (guild.id, guild.color)),
+        };
         let tag = old.iter().find(|(_, owner, _)| owner.parent() == entity);
         if let Some((tag, _, written)) = tag {
             if *written == new && !zoom.is_changed() {
@@ -118,9 +159,27 @@ fn write_names(
             }
             commands.entity(tag).despawn();
         }
+        for (line, _) in old_guilds
+            .iter()
+            .filter(|(_, owner)| owner.parent() == entity)
+        {
+            commands.entity(line).despawn();
+        }
         commands
             .entity(entity)
             .with_child((new, line_of(size, &atlas, &zoom, name, color, rise)));
+        let second = match (guild, side) {
+            (Some(guild), _) => {
+                let color = TAB_COLORS.get(usize::from(guild.color));
+                Some((guild.name.as_str(), color.copied().unwrap_or(NEUTRAL)))
+            }
+            (None, Some(side)) => Some((side.name(), side_color(side))),
+            (None, None) => None,
+        };
+        if let Some((text, color)) = second {
+            let text = line_of(SIDE_SIZE, &atlas, &zoom, text, color, under);
+            commands.entity(entity).with_child((GuildLine, text));
+        }
     }
 }
 

@@ -276,7 +276,7 @@ pub(super) fn update_runic_spells(
 }
 
 /// Seconds left before something can be used again.
-fn countdown(seconds: f32) -> String {
+pub(super) fn countdown(seconds: f32) -> String {
     match seconds {
         0.0 => String::new(),
         s if s < 1.0 => format!("{s:.1}").replace('.', ","),

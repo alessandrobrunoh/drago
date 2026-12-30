@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 use super::{
     EDGE, GOLD, INK, MUTED, Paint, RED, SLOT, TEXT, button, button_frame, label, set_text, shown,
+    statuses::TopCentre,
 };
 use crate::{
     actors::Position,
@@ -113,11 +114,15 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>) {
             DespawnOnExit(AppState::Playing),
         ))
         .with_children(|corner| {
-            let mut entry = corner.spawn((EntryButton, button_frame(RED)));
-            button(&mut entry, RED);
-            entry
-                .with_child((EntryText, label(&atlas, "", 26.0, TEXT)))
-                .observe(ask);
+            corner.spawn((Node { column_gap: px(8), ..default() }, Pickable::IGNORE))
+                .with_children(|row| {
+                    super::mail::entry(row, &atlas);
+                    let mut entry = row.spawn((EntryButton, button_frame(RED)));
+                    button(&mut entry, RED);
+                    entry
+                        .with_child((EntryText, label(&atlas, "", 26.0, TEXT)))
+                        .observe(ask);
+                });
             corner.spawn((EntryHint, label(&atlas, "", 18.0, TEXT)));
         });
     commands
@@ -160,6 +165,7 @@ fn ask(
 
 fn spawn_points(bar: &mut ChildSpawnerCommands, atlas: &Atlas) {
     bar.spawn((
+        TopCentre,
         Node {
             align_items: AlignItems::Center,
             column_gap: px(16),

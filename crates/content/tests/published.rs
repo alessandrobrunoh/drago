@@ -40,12 +40,55 @@ const RUNIC: [&str; 6] = [
 /// Weapon of who has none: it never gets a second tier.
 const GIVEN: &str = "wooden_sword";
 
+/// Kilograms of some items: tabs and the load of a person are counted with these.
+const WEIGHTS: [(ItemId, f32); 12] = [
+    (ItemId::LightWood, 0.5),
+    (ItemId::Limestone, 1.0),
+    (ItemId::DragonScale, 2.0),
+    (ItemId::FieldBanner, 3.0),
+    (ItemId::Axe, 3.0),
+    (ItemId::RunicRecurve, 4.0),
+    (ItemId::RunicFlamberge, 7.0),
+    (ItemId::WoodenSword, 4.0),
+    (ItemId::PlateHelmet, 6.0),
+    (ItemId::PlateArmor, 15.0),
+    (ItemId::LeatherBoots, 3.0),
+    (ItemId::Horse, 20.0),
+];
+
+#[test]
+fn everything_weighs_something_and_the_tiers_weigh_the_same() {
+    for id in ItemId::ALL {
+        let def = id.def();
+        assert!(def.weight > 0.0, "{}", def.name);
+        if let Some(first) = def.like {
+            assert_eq!(def.weight, first.def().weight, "{}", def.name);
+        }
+    }
+    for (id, weight) in WEIGHTS {
+        assert_eq!(id.def().weight, weight, "{}", id.def().name);
+    }
+}
+
+#[test]
+fn each_mount_carries_its_load() {
+    for (id, carries) in [
+        (ItemId::FrostWolf, 150.0),
+        (ItemId::VharokCub, 200.0),
+        (ItemId::Horse, 250.0),
+    ] {
+        let mount = id.def().mount.expect("a mount");
+        assert_eq!(mount.carries, carries);
+    }
+}
+
 /// Animals in the saved games. They have no tiers.
 const ANIMALS: [&str; 3] = ["horse", "frost_wolf", "vharok_cub"];
 
 /// Materials in the saved games. Each one has a key of its own, whatever the
 /// tier.
-const MATERIALS: [&str; 13] = [
+const MATERIALS: [&str; 14] = [
+    "field_banner",
     "fire_rune",
     "stone_rune",
     "holy_rune",
@@ -63,12 +106,25 @@ const MATERIALS: [&str; 13] = [
 
 /// What is used, in the saved games, with the status that it leaves. The time
 /// left of the status is saved too.
-const CONSUMABLES: [(&str, &str); 1] = [("fame_elixir", "renowned")];
+/// The potions and foods that only give a status, and the status.
+const CONSUMABLES: [(&str, &str); 4] = [
+    ("fame_elixir", "renowned"),
+    ("mushroom_soup", "soup_fed"),
+    ("hunter_stew", "stew_fed"),
+    ("frost_bread", "bread_fed"),
+];
+
+/// The potions that cast a spell, and the spell.
+const POTIONS: [(&str, &str); 3] = [
+    ("healing_potion", "healing_draught"),
+    ("stone_potion", "stone_draught"),
+    ("fire_vial", "fire_flask"),
+];
 
 /// Spells that a player can choose: their keys are saved with the items. One
 /// that is gone is replaced by the first of its group, so its key must not come
 /// back with another meaning.
-const CHOSEN: [&str; 101] = [
+const CHOSEN: [&str; 104] = [
     // Runic weapons.
     "runic_arrow",
     "runic_backflip",
@@ -175,6 +231,10 @@ const CHOSEN: [&str; 101] = [
     "counter_beat",
     "shield_wall",
     "wind_wall",
+    // One for each potion that casts.
+    "healing_draught",
+    "stone_draught",
+    "fire_flask",
 ];
 
 /// First tier of the weapons that are not in the game any more. The database
@@ -363,7 +423,13 @@ fn published_items_never_change() {
         let item = ItemId::from_key(key).unwrap_or_else(|| panic!("{key} is gone"));
         let given = item.def().gives.expect("a status");
         assert_eq!(given.key(), status, "{key}");
-        assert!(given.def().persist_death, "{status}");
+        assert!(given.def().is_saved(), "{status}");
+    }
+    for (key, spell) in POTIONS {
+        let item = ItemId::from_key(key).unwrap_or_else(|| panic!("{key} is gone"));
+        assert_eq!(item.def().slot, Some(Slot::Potion), "{key}");
+        let spells: Vec<_> = item.def().all_spells().map(SpellId::key).collect();
+        assert_eq!(spells, [spell], "{key}");
     }
     assert_eq!(
         ItemId::ALL.len(),
@@ -372,6 +438,7 @@ fn published_items_never_change() {
             + ANIMALS.len()
             + MATERIALS.len()
             + CONSUMABLES.len()
+            + POTIONS.len()
             + 1,
         "add the new items to the list of what is published"
     );
@@ -379,7 +446,7 @@ fn published_items_never_change() {
 
 #[test]
 fn what_left_the_game_is_converted_and_never_comes_back() {
-    const MIGRATION: &str = include_str!("../../server/migrations/0012_runic_weapons_only.sql");
+    const MIGRATION: &str = include_str!("../../server/migrations/0017_runic_weapons_only.sql");
     // The tiers of every family.
     assert!(MIGRATION.contains("CROSS JOIN (VALUES (''), ('_2'), ('_3')) AS tier (suffix)"));
     for first in CONVERTED {
@@ -464,7 +531,7 @@ fn weapons_and_armor_leave_enough_to_choose() {
 fn a_higher_tier_is_the_same_item_but_better() {
     for item in ItemId::ALL {
         // Animals have no tiers, and each tier of a material is on its own.
-        if matches!(item.def().slot, None | Some(Slot::Mount)) {
+        if item.def().is_consumable() || matches!(item.def().slot, None | Some(Slot::Mount)) {
             continue;
         }
         let Some(first) = item.def().like else {
@@ -518,7 +585,9 @@ fn a_higher_tier_is_the_same_item_but_better() {
 #[test]
 fn every_tier_of_weapons_clothes_and_tools_has_a_recipe() {
     for item in ItemId::ALL {
-        let is_crafted = !item.def().bound && !matches!(item.def().slot, None | Some(Slot::Mount));
+        let is_crafted = !item.def().bound
+            && !item.def().is_consumable()
+            && !matches!(item.def().slot, None | Some(Slot::Mount));
         assert_eq!(item.is_craftable(), is_crafted, "{}", item.key());
         for (material, count) in item.recipe() {
             assert!(count > 0, "{}", item.key());
@@ -618,7 +687,9 @@ fn a_spell_is_in_one_group_only() {
 fn slots_never_change() {
     assert_eq!(
         Slot::ALL.map(Slot::key),
-        ["weapon", "helmet", "armor", "shoes", "mount", "tool"]
+        [
+            "weapon", "helmet", "armor", "shoes", "mount", "tool", "potion", "food"
+        ]
     );
 }
 

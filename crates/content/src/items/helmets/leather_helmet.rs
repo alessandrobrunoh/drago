@@ -3,6 +3,7 @@ use drago_macros::item;
 #[item(
     key = "leather_helmet",
     name = "Elmo di cuoio",
+    weight = 3.0,
     tier = 1,
     slot = Helmet,
     health = 50.0,

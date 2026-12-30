@@ -377,6 +377,10 @@ impl Statuses {
                 seconds: duration,
             });
         }
+        // Only one food at a time.
+        if def.meal {
+            self.remove(|other| other.def.meal && other.def.name != def.name);
+        }
         let new = Level::new(&dose, &giver);
         let Some(status) = self.active.iter_mut().find(|it| it.def.name == def.name) else {
             self.active.push(ActiveStatus {
@@ -419,6 +423,38 @@ impl Statuses {
             *weakest = new;
         }
         Given::Renewed
+    }
+
+    /// Sets a status to exactly so many levels, none included, for what depends
+    /// on where the character is and not on who cast what. A change starts its
+    /// time again. Returns whether anything changed.
+    pub fn set_levels(&mut self, def: &'static StatusDef, levels: u8, author: Entity) -> bool {
+        let levels = levels.min(def.max_stacks);
+        if self.level_of(def) == levels {
+            return false;
+        }
+        self.remove(|status| status.def.name == def.name);
+        let giver = Giver {
+            author,
+            cast: 0,
+            damage: 1.0,
+            healing: 1.0,
+        };
+        let level = Level::new(&Dose::new(def), &giver);
+        if levels > 0 {
+            self.active.push(ActiveStatus {
+                def,
+                remaining: def.duration,
+                duration: def.duration,
+                levels: vec![level; usize::from(levels)],
+                shield: 0.0,
+                wait: def.every,
+                aura_wait: def.aura_every,
+                kept: 0.0,
+                age: 0.0,
+            });
+        }
+        true
     }
 
     /// An enemy cast touches the character. The first one that arrives while
@@ -571,14 +607,14 @@ impl Statuses {
     pub fn lasting(&self) -> impl Iterator<Item = (StatusId, f32)> {
         self.active
             .iter()
-            .filter(|status| status.def.persist_death)
+            .filter(|status| status.def.is_saved())
             .filter_map(|status| Some((id_of(status.def)?, status.remaining)))
     }
 
     /// Puts back something that was saved. Nobody gave it.
     pub fn restore(&mut self, status: StatusId, seconds: f32) {
         let def = status.def();
-        if !def.persist_death || seconds.is_nan() || seconds <= ALMOST {
+        if !def.is_saved() || seconds.is_nan() || seconds <= ALMOST {
             return;
         }
         let remaining = seconds.min(def.duration);
@@ -766,6 +802,11 @@ impl Statuses {
 
     pub fn taken_multiplier(&self) -> f32 {
         self.limited(|def| def.taken)
+    }
+
+    /// What changes only the damage that comes from a person.
+    pub fn taken_from_players_multiplier(&self) -> f32 {
+        self.limited(|def| def.taken_from_players)
     }
 
     pub fn heal_taken_multiplier(&self) -> f32 {

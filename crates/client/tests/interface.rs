@@ -5,6 +5,10 @@
 mod comfort;
 #[path = "../../rules/tests/common/mod.rs"]
 mod common;
+#[path = "interface/guild.rs"]
+mod guild;
+#[path = "interface/vault_tabs.rs"]
+mod vault_tabs;
 
 use std::time::Duration;
 
@@ -21,7 +25,7 @@ use bevy::{
     prelude::*,
     tasks::tick_global_task_pools_on_main_thread,
     time::TimeUpdateStrategy,
-    ui::UiGlobalTransform,
+    ui::{CalculatedClip, UiGlobalTransform},
     window::{CursorMoved, ExitCondition, PrimaryWindow, WindowEvent, WindowResolution},
     winit::WinitPlugin,
 };
@@ -35,6 +39,7 @@ use drago_client::{
         attack::AutoAttack,
         cast::Cooldowns,
         damage::Dead,
+        definition::number,
         fight::InCombat,
         mana::Mana,
         spells::{SpellId, StatusId},
@@ -1450,6 +1455,9 @@ fn area(game: &Game, entity: Entity) -> Rect {
 #[test]
 fn inventory_and_map_fit_together() {
     let mut game = start_playing();
+    let world = game.app.world_mut();
+    let map = world.query_filtered::<Entity, With<Minimap>>().single(world).unwrap();
+    let anchored = area(&game, map);
     game.press(KeyCode::KeyI);
     let slot = game.slot(Place::Equipped(Slot::Helmet));
     game.click(slot, MouseButton::Left);
@@ -1460,9 +1468,20 @@ fn inventory_and_map_fit_together() {
         .iter(world)
         .collect();
     assert!(!slots.is_empty());
+    let screen = Rect::from_corners(Vec2::ZERO, Vec2::new(1280.0, 720.0));
     for slot in slots {
-        check_window(&mut game, slot, Vec2::new(1280.0, 720.0));
+        let bounds = area(&game, slot);
+        // The rows of the bag that are scrolled away are cut off.
+        let is_cut = game.has::<CalculatedClip>(slot) && {
+            let clip = game.get::<CalculatedClip>(slot);
+            !(clip.contains_point(bounds.min + 1.0) && clip.contains_point(bounds.max - 1.0))
+        };
+        if is_cut {
+            continue;
+        }
+        assert!(screen.contains(bounds.min) && screen.contains(bounds.max), "{bounds:?}");
     }
+    assert_eq!(area(&game, map), anchored);
 }
 
 /// The window around an entity is whole on the screen, and does not cover the
@@ -1495,13 +1514,15 @@ fn check_window(game: &mut Game, inside: Entity, size: Vec2) {
     );
 }
 
-/// The entity with exactly this text.
+/// The entity with exactly this text. One laid out on the screen comes before
+/// those hidden with their parent, which take no room.
 fn text_entity(game: &mut Game, text: &str) -> Entity {
     let world = game.app.world_mut();
     world
-        .query::<(Entity, &Text)>()
+        .query::<(Entity, &Text, &ComputedNode)>()
         .iter(world)
-        .find(|(_, shown)| shown.0 == text)
+        .filter(|(_, shown, _)| shown.0 == text)
+        .min_by_key(|(_, _, node)| node.is_empty())
         .unwrap_or_else(|| panic!("\"{text}\" is on the screen"))
         .0
 }
@@ -1543,7 +1564,6 @@ fn visit(game: &mut Game, npc: NpcId) {
     assert_eq!(game.get::<AtCrafter>(player), AtCrafter(npc));
 }
 
-#[cfg(debug_assertions)]
 #[test]
 fn oreste_gives_the_selected_runic_weapon_and_loose_rune() {
     let mut game = start_in_city(UVec2::new(1280, 720));
@@ -2199,6 +2219,9 @@ fn a_sack_is_opened_and_emptied_with_the_mouse() {
     game.seconds(1.5);
     assert!(game.has::<AtSack>(player));
     assert!(game.shows("Sacchetta di Luca") && game.shows("1.234 Gold"));
+    let title = text_entity(&mut game, "Sacchetta di Luca");
+    let loot = comfort::window_around(&game, title);
+    assert!((loot.center() - Vec2::new(640., 360.)).length() < 2., "{loot:?}");
     // The bag is beside it, and the time goes down by itself.
     assert!(game.shows("Inventario") && game.shows("Sparisce tra 1:0"));
     game.seconds(5.0);
@@ -2361,7 +2384,7 @@ fn bow_choices_follow_the_item_and_are_locked_in_combat() {
     game.steps(4);
     let title = text_entity(&mut game, "Cassa del drago");
     let chest = comfort::window_around(&game, title);
-    assert!(chest.min.x >= 0.0, "{chest:?}");
+    assert!((chest.center() - Vec2::new(640., 360.)).length() < 2., "{chest:?}");
     let (from, to) = (game.slot(bag), game.slot(Place::Chest(0)));
     game.drag(from, to);
     assert_eq!(game.resource::<Chest>().items[0], Some(chosen));
@@ -2427,7 +2450,8 @@ fn every_item_has_a_card_and_a_tier_mark() {
         check_tier_mark(&mut game, place, tier);
         assert!(game.shows(&format!("Tier {tier}")));
         if let Some(attack) = def.attack {
-            assert!(game.shows(&attack.describe()));
+            assert!(game.shows("Danno per colpo"));
+            assert!(game.shows(&format!("{} caselle", number(attack.range))));
         }
         let world = game.app.world_mut();
         let buttons: Vec<(SpellId, Entity)> = world
@@ -2463,19 +2487,20 @@ fn every_item_has_a_card_and_a_tier_mark() {
                 "{spell:?} of {id:?}"
             );
         }
-        if let Some(first) = def.all_spells().next() {
-            assert!(game.shows(first.def().name));
-        }
+        let rows: Vec<_> = def.spells.iter().filter_map(|group| {
+            let first = group.first()?;
+            let (_, entity) = buttons.iter().find(|(spell, _)| spell == first)?;
+            Some(area(&game, *entity).center().y)
+        }).collect();
+        assert!(rows.windows(2).all(|pair| pair[0] < pair[1]), "{id:?}: {rows:?}");
     }
 }
 
-/// The card grows with the longest texts: it must fit all the same.
+/// The hotbar tooltip, not the card, holds the hovered spell's description.
 #[test]
 fn every_spell_with_every_rune_fits_on_the_card() {
     use drago_client::items::catalog::Rune;
 
-    /// The line with the three runes, which only a weapon without one has.
-    const CHOICE: f32 = 38.0;
     let mut game = start_playing();
     let player = game.player();
     game.press(KeyCode::KeyI);
@@ -2496,14 +2521,44 @@ fn every_spell_with_every_rune_fits_on_the_card() {
                 game.steps(2);
                 let text = spell.runic_def(Some(rune)).describe();
                 let text = text_entity(&mut game, &text);
-                let card = area(&game, game.get::<ChildOf>(text).parent());
+                let tip = area(&game, game.get::<ChildOf>(text).parent());
                 assert!(
-                    card.min.y - CHOICE / 2.0 >= 0.0 && card.max.y + CHOICE / 2.0 <= 720.0,
-                    "{spell:?} of {id:?} with {rune:?}: {card:?}"
+                    tip.min.min_element() >= 0.0 && tip.max.x <= 1280.0 && tip.max.y <= 720.0,
+                    "{spell:?} of {id:?} with {rune:?}: {tip:?}"
                 );
+                // Beside the icons, over none of them.
+                let world = game.app.world_mut();
+                let buttons: Vec<Entity> = world
+                    .query_filtered::<Entity, With<SpellButton>>()
+                    .iter(world)
+                    .collect();
+                for button in buttons {
+                    let button = area(&game, button);
+                    assert!(tip.intersect(button).is_empty(), "{tip:?} covers {button:?}");
+                }
             }
         }
     }
+}
+
+#[test]
+fn the_card_compares_with_what_is_worn() {
+    let mut game = start_playing();
+    let player = game.player();
+    let mut inventory = game.get::<Inventory>(player);
+    assert!(inventory.put(Place::Bag(2), Item::new(ItemId::LeatherHelmet2)));
+    game.set(player, inventory);
+    game.press(KeyCode::KeyI);
+    game.steps(3);
+    let better = game.slot(Place::Bag(2));
+    game.click(better, MouseButton::Left);
+    game.steps(3);
+    assert!(game.shows("Rispetto a: Elmo di cuoio (tier 1)"));
+    assert!(game.shows("+20"), "more health than the worn one");
+    let worn = game.slot(Place::Equipped(Slot::Helmet));
+    game.click(worn, MouseButton::Left);
+    game.steps(3);
+    assert!(!game.shows("Rispetto a"), "not with itself");
 }
 
 #[test]
@@ -2513,18 +2568,12 @@ fn inventory_info_button_toggles_stats() {
     let mut game = start_playing();
     game.press(KeyCode::KeyI);
     assert!(!game.resource::<StatsWindow>().is_open);
-    for expected in [true, false] {
-        let world = game.app.world_mut();
-        let at = world
-            .query::<(&Text, &UiGlobalTransform)>()
-            .iter(world)
-            .find(|(text, _)| text.0 == "i")
-            .unwrap()
-            .1
-            .translation;
-        game.click(at, MouseButton::Left);
-        assert_eq!(game.resource::<StatsWindow>().is_open, expected);
-    }
+    click_word(&mut game, "<");
+    game.steps(3);
+    assert!(game.resource::<StatsWindow>().is_open);
+    click_word(&mut game, "Chiudi");
+    assert!(!game.resource::<StatsWindow>().is_open);
+    assert!(game.resource::<InventoryWindow>().is_open);
 }
 
 /// Inside of our own badge.
@@ -2532,20 +2581,15 @@ const PROFILE: Vec2 = Vec2::new(40.0, 40.0);
 
 #[test]
 fn a_click_on_the_profile_opens_the_sheet_in_the_middle() {
-    use drago_client::ui::stats::StatsWindow;
+    use drago_client::ui::{inspect::InspectWindow, stats::StatsWindow};
 
     let mut game = start_playing();
     let player = game.player();
-    let is_open = |game: &Game| game.resource::<StatsWindow>().is_open;
-    // The panel, whose parent is as large as the screen.
+    let is_open = |game: &Game| game.resource::<InspectWindow>().0 == Some(player);
     let sheet = |game: &mut Game| {
-        let mut panel = text_entity(game, "0 Fama");
-        while game.has::<ChildOf>(game.get::<ChildOf>(panel).parent()) {
-            panel = game.get::<ChildOf>(panel).parent();
-        }
-        area(game, panel)
+        let title = text_entity(game, "Personaggio");
+        comfort::window_around(game, title)
     };
-    assert!(!game.shows("0 Fama"));
     game.click(PROFILE, MouseButton::Left);
     game.steps(3);
     assert!(is_open(&game));
@@ -2554,33 +2598,8 @@ fn a_click_on_the_profile_opens_the_sheet_in_the_middle() {
         (middle - Vec2::new(640.0, 360.0)).length() < 2.0,
         "{middle}"
     );
-    for text in [
-        "Avventuriero",
-        "0 Fama",
-        &gold_text(START_GOLD),
-        "Attacco",
-        "Magia",
-        "Difesa",
-        "Movimento",
-    ] {
-        assert!(is_seen(&mut game, text), "{text}");
-    }
-    let inside = text_entity(&mut game, "0 Fama");
-    check_window(&mut game, inside, Vec2::new(1280.0, 720.0));
-
-    // What changes is written at once.
-    game.set(player, Fame(1_250_300));
-    game.steps(3);
-    assert!(is_seen(&mut game, "1.250.300 Fama"));
-    game.set(player, Fame(0));
-    game.steps(3);
-
-    // The inventory needs the room.
-    game.press(KeyCode::KeyI);
-    game.steps(3);
-    assert!(sheet(&mut game).min.x < 20.0);
-    game.press(KeyCode::KeyI);
-    game.steps(3);
+    assert!(!game.resource::<StatsWindow>().is_open);
+    assert!(!game.shows("Attacco"));
 
     game.click(PROFILE, MouseButton::Left);
     assert!(!is_open(&game), "the same click closes it");
@@ -2602,10 +2621,13 @@ fn the_sheet_fits_in_small_screens_too() {
 
     for size in [UVec2::new(1024, 600), UVec2::new(1024, 768)] {
         let mut game = start_in_city(size);
+        game.press(KeyCode::KeyI);
         game.resource_mut::<StatsWindow>().is_open = true;
         game.steps(5);
         let inside = text_entity(&mut game, "0 Fama");
-        check_window(&mut game, inside, size.as_vec2());
+        let bounds = area(&game, inside);
+        let screen = Rect::from_corners(Vec2::ZERO, size.as_vec2());
+        assert!(screen.contains(bounds.min) && screen.contains(bounds.max));
     }
 }
 
@@ -2632,7 +2654,7 @@ fn an_elixir_is_used_from_its_card() {
     let elixir = game.slot(place_of(ItemId::FameElixir));
     game.click(elixir, MouseButton::Left);
     game.steps(3);
-    assert!(is_seen(&mut game, "Consumabile"));
+    assert!(is_seen(&mut game, "Pozione"));
     assert!(game.shows("Fama guadagnata +50%") && game.shows("Dura 60 min"));
     click_word(&mut game, "Usa");
     game.steps(3);
@@ -2731,6 +2753,7 @@ mod combat_hud {
         let enemy = game.dummy(ActorKind::Goblin, ARENA.center + Vec2::X * 6.0);
         game.resource_mut::<Selection>().0 = Some(enemy);
         game.apply(me, StatusId::Hasted.def());
+        game.apply(me, StatusId::Weakened.def());
         game.apply(dragon, StatusId::Exposed.def());
         for buff in [
             StatusId::Furious,
@@ -2748,13 +2771,18 @@ mod combat_hud {
         game.give(enemy, me, dose, 1);
         game.steps(4);
         assert!(game.shows("60 / 60"));
-        let own = icon(&mut game, StatusId::Hasted);
+        // Ours are twice as large, beside the badges: the good ones first.
+        let own = image(&mut game, status_icon(StatusId::Hasted), 40.0);
+        let harm = image(&mut game, status_icon(StatusId::Weakened), 40.0);
+        assert!(area(&game, harm).min.y > area(&game, own).max.y);
+        assert_eq!(game.get::<BorderColor>(own), BorderColor::all(GREEN.lighter(0.12)));
+        assert_eq!(game.get::<BorderColor>(harm), BorderColor::all(RED.lighter(0.12)));
         let burn = icon(&mut game, StatusId::Burning);
         let buff = icon(&mut game, StatusId::Furious);
         let ninth = icon(&mut game, StatusId::RunicFireExplosive);
         let boss = icon(&mut game, StatusId::Exposed);
         let first = area(&game, burn);
-        assert!(area(&game, own).max.x < first.min.x);
+        assert!(area(&game, own).min.x > 390.0 && area(&game, own).min.y < first.min.y);
         assert!(first.max.x < area(&game, buff).min.x);
         assert!(area(&game, ninth).min.y > first.max.y);
         assert_eq!(area(&game, ninth).min.x, first.min.x);

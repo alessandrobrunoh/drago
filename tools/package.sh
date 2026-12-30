@@ -3,7 +3,7 @@
 #
 #   tools/package.sh game https://gioco.example.it
 #
-# The game is made for the system the command runs on: macOS or Windows.
+# The game is made for the system the command runs on: macOS, Windows or Linux.
 # The server is not prepared here: GitHub Actions builds its image, see
 # deploy/Dockerfile.
 set -eu
@@ -13,6 +13,13 @@ cd "$(dirname "$0")/.."
 # Programs remember the folders they were built in. Those of the person who
 # prepares them, with their name inside, are nobody else's business.
 export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=/build"
+case "$(uname -s)" in
+MINGW* | MSYS*)
+    # Without this the game asks for a library of Visual C++ that many computers
+    # do not have. The flags are separated by a special character.
+    CARGO_ENCODED_RUSTFLAGS="$CARGO_ENCODED_RUSTFLAGS$(printf '\037')-Ctarget-feature=+crt-static"
+    ;;
+esac
 
 game() {
     case "$1" in
@@ -50,8 +57,16 @@ game() {
             "Compress-Archive -Path 'dist/Drago di Cenere' -DestinationPath 'dist/drago-windows.zip'"
         echo "pronto: dist/drago-windows.zip"
         ;;
+    Linux)
+        rm -rf "dist/Drago di Cenere" dist/drago-linux.zip
+        mkdir -p "dist/Drago di Cenere"
+        cp target/release/drago "dist/Drago di Cenere/"
+        cp -R apps/client/assets "dist/Drago di Cenere/"
+        (cd dist && zip -qr drago-linux.zip "Drago di Cenere")
+        echo "pronto: dist/drago-linux.zip"
+        ;;
     *)
-        echo "per ora il gioco si prepara solo su macOS e Windows" >&2
+        echo "il gioco si prepara solo su macOS, Windows e Linux" >&2
         exit 1
         ;;
     esac

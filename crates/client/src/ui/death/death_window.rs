@@ -5,4 +5,5 @@ use bevy::prelude::*;
 pub struct DeathWindow {
     /// Reduced, to look at the field.
     pub is_small: bool,
+    pub(super) confirming_death: bool,
 }

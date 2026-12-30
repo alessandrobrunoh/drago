@@ -10,7 +10,7 @@ name = "drago_server"
 
 [dependencies]
 argon2 = "0.6.0"
-axum = { version = "0.8.9", default-features = false, features = ["form", "http1", "tokio"] }
+axum = { version = "0.8.9", default-features = false, features = ["form", "http1", "json", "tokio"] }
 bevy.workspace = true
 bevy_replicon.workspace = true
 bevy_replicon_renet = { workspace = true, features = ["server"] }

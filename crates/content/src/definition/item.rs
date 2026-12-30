@@ -14,17 +14,28 @@ pub enum Slot {
     Mount,
     /// What makes gathering faster. The weapon stays in hand.
     Tool,
+    /// A few potions, ready to drink with their key.
+    Potion,
+    /// A few portions of a food, ready to eat with their key.
+    Food,
 }
 
 impl Slot {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::Weapon,
         Self::Helmet,
         Self::Armor,
         Self::Shoes,
         Self::Mount,
         Self::Tool,
+        Self::Potion,
+        Self::Food,
     ];
+
+    /// Whether what goes there is used up: it stacks, and has no tier.
+    pub const fn is_consumable(self) -> bool {
+        matches!(self, Self::Potion | Self::Food)
+    }
 
     pub fn name(self) -> &'static str {
         match self {
@@ -34,6 +45,8 @@ impl Slot {
             Self::Shoes => "Scarpe",
             Self::Mount => "Cavalcatura",
             Self::Tool => "Attrezzo",
+            Self::Potion => "Pozione",
+            Self::Food => "Cibo",
         }
     }
 
@@ -46,6 +59,8 @@ impl Slot {
             Self::Shoes => "shoes",
             Self::Mount => "mount",
             Self::Tool => "tool",
+            Self::Potion => "potion",
+            Self::Food => "food",
         }
     }
 
@@ -61,7 +76,9 @@ impl Slot {
             Self::Weapon => groups == MOST_GROUPS,
             Self::Helmet | Self::Armor | Self::Shoes => groups == 1,
             Self::Mount => groups == MOST_GROUPS || groups == 0,
-            Self::Tool => groups == 0,
+            Self::Tool | Self::Food => groups == 0,
+            // The spell that the potion casts, if it casts one.
+            Self::Potion => groups <= 1,
         }
     }
 }
@@ -115,6 +132,8 @@ pub struct MountDef {
     pub health: f32,
     /// Seconds to call it from far away.
     pub call: f32,
+    /// Kilograms that the rider carries without slowing it down.
+    pub carries: f32,
 }
 
 /// Groups of spells that an item can have, at most.
@@ -150,7 +169,7 @@ pub struct ItemDef {
     /// For the materials that are gathered, the lowest tier of the tool that
     /// takes them. Without it bare hands are enough.
     pub needs_tool: Option<u8>,
-    /// Status left on who uses it. The piece is gone.
+    /// Status left on who drinks or eats it. The piece is gone.
     pub gives: Option<StatusId>,
     /// What the crafters ask for it. Without a recipe nobody crafts it.
     pub recipe: &'static [Ingredient],
@@ -159,6 +178,8 @@ pub struct ItemDef {
     /// Whether it never leaves its owner. It stays in hand when they die, and it
     /// disappears when something else takes its place.
     pub bound: bool,
+    /// Kilograms of one piece, more than zero.
+    pub weight: f32,
 }
 
 impl ItemDef {
@@ -180,6 +201,7 @@ impl ItemDef {
         recipe: &[],
         tradable: true,
         bound: false,
+        weight: 0.0,
     };
 
     pub(crate) const MATERIAL: Self = Self::PLAIN;
@@ -194,6 +216,16 @@ impl ItemDef {
     pub(crate) const fn check(&self) {
         assert!(!self.name.is_empty(), "the name is empty");
         assert!(
+            self.weight > 0.0,
+            "`weight` is in kilograms, greater than zero"
+        );
+        if let Some(mount) = &self.mount {
+            assert!(
+                mount.carries > 0.0,
+                "a mount `carries` more than zero kilograms"
+            );
+        }
+        assert!(
             matches!(self.slot, Some(Slot::Mount)) == self.mount.is_some(),
             "`mount` goes with `slot = Mount`, and only with it"
         );
@@ -203,7 +235,7 @@ impl ItemDef {
         );
         assert!(
             match self.slot {
-                Some(Slot::Mount) => self.tier.is_none(),
+                Some(Slot::Mount | Slot::Potion | Slot::Food) => self.tier.is_none(),
                 Some(_) => matches!(self.tier, Some(1..=3)),
                 None => matches!(
                     (self.source, self.tier),
@@ -217,8 +249,13 @@ impl ItemDef {
             "only materials have a `source`"
         );
         assert!(
-            self.gives.is_none() || (self.slot.is_none() && self.source.is_none()),
-            "what has `gives` is neither worn nor gathered"
+            match self.slot {
+                // One or the other.
+                Some(Slot::Potion) => self.gives.is_some() == self.spells.is_empty(),
+                Some(Slot::Food) => self.gives.is_some(),
+                _ => self.gives.is_none(),
+            },
+            "a potion has `gives` or a spell, a food has `gives`, and nothing else has it"
         );
         if let Some(needed) = self.needs_tool {
             // A tool is made of materials of its own tier: with the same tier
@@ -297,14 +334,22 @@ impl ItemDef {
     }
 
     /// Whether many pieces share one place of the bag: materials and what is used
-    /// do, what is worn does not.
+    /// do, what is worn for good does not.
     pub const fn stacks(&self) -> bool {
-        self.slot.is_none()
+        match self.slot {
+            Some(slot) => slot.is_consumable(),
+            None => true,
+        }
     }
 
     /// Whether it only serves to craft.
     pub const fn is_material(&self) -> bool {
-        self.slot.is_none() && self.gives.is_none()
+        self.slot.is_none()
+    }
+
+    /// Whether it is a potion or a food.
+    pub const fn is_consumable(&self) -> bool {
+        matches!(self.slot, Some(slot) if slot.is_consumable())
     }
 
     /// Every spell it can give.

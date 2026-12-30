@@ -3,6 +3,7 @@ use drago_macros::item;
 #[item(
     key = "plate_boots",
     name = "Stivali di piastre",
+    weight = 6.0,
     tier = 1,
     slot = Shoes,
     health = 75.0,

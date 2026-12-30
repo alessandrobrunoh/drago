@@ -28,15 +28,18 @@ use crate::{
     gathering::Gathering,
     gold::{Gold, GoldReason, Ledger},
     items::{
+        catalog::Slot,
         chest::{AtChest, Chest, DungeonChest},
         crafting::{AtCrafter, craft_drawn},
-        inventory::{Inventory, Signature},
+        inventory::{Inventory, MoveRefusal, Place, Signature, TOO_HEAVY},
         rarity::Rarity,
         sack::{AtSack, SackContent, Taking},
+        tabs::Desk,
         vault::AtVault,
     },
     mounts::{Calling, Riding},
     net::Controller,
+    siege::Claiming,
     social::tell,
     world::{grid::Map, random::Rng},
 };
@@ -74,6 +77,7 @@ type Commanded<'w, 's> = Query<
             Has<KnockedOut>,
             Option<&'static Arriving>,
             Option<&'static Executing>,
+            Has<Claiming>,
         ),
         Has<InCombat>,
         Has<Riding>,
@@ -94,6 +98,7 @@ pub(crate) fn handle_commands(
     mut sacks: Query<(&Position, &mut SackContent)>,
     mut ledger: ResMut<Ledger>,
     mut rng: ResMut<Rng>,
+    mut desk: Desk,
 ) {
     if inbox.is_empty() {
         return;
@@ -143,7 +148,7 @@ pub(crate) fn handle_commands(
             (mana, mut statuses),
             (casting, channel, shove),
             (at_chest, is_at_vault, at_crafter, at_sack),
-            (is_dead, is_down, arriving, executing),
+            (is_dead, is_down, arriving, executing, is_claiming),
             is_fighting,
             is_riding,
             is_calling,
@@ -161,6 +166,13 @@ pub(crate) fn handle_commands(
             && !matches!(command.message, PlayerCommand::Finish(it) if it == executing.target)
         {
             commands.entity(entity).remove::<Executing>();
+        }
+        // Doing anything else gives up a claim. Asking again does not.
+        if is_claiming
+            && command.message.stops_finishing()
+            && !matches!(command.message, PlayerCommand::Claim)
+        {
+            commands.entity(entity).remove::<Claiming>();
         }
         let casting = casting.filter(|_| !cancelled.contains(&entity));
         let channel = channel.filter(|_| !cancelled.contains(&entity));
@@ -186,13 +198,21 @@ pub(crate) fn handle_commands(
             message if is_fighting && message.changes_equipment() => {}
             // Nobody reaches into the vault from far away.
             PlayerCommand::MoveItem { from, to }
-                if !is_at_vault && [from, to].iter().any(|place| place.is_in_vault()) => {}
+                if !is_at_vault && [from, to].iter().any(|place| place.needs_vault()) => {}
             PlayerCommand::MoveItem { from, to } => {
+                if [from, to].iter().any(|place| place.is_in_tab()) {
+                    let moved = desk.swap(entity, player, &mut inventory, from, to);
+                    tell_moved(&mut commands, entity, moved);
+                    continue;
+                }
                 let uses_chest = [from, to].iter().any(|place| place.is_in_chest());
                 if !uses_chest {
-                    if inventory.can_swap(from, to, None) {
-                        inventory.swap(from, to, None);
+                    // A move that is refused leaves the bag unchanged.
+                    let done = inventory.bypass_change_detection().try_swap(from, to, None);
+                    if done.is_ok() {
+                        inventory.set_changed();
                     }
+                    tell_moved(&mut commands, entity, done.map(|done| done.is_cut));
                     continue;
                 }
                 let Some(at) = at_chest else {
@@ -243,9 +263,35 @@ pub(crate) fn handle_commands(
             }
             PlayerCommand::DepositMaterials => {
                 if is_at_vault {
-                    let mut after = inventory.clone();
-                    after.deposit_materials();
-                    inventory.set_if_neq(after);
+                    desk.deposit_materials(&mut commands, entity, player, &mut inventory);
+                }
+            }
+            // A bag already in order is neither sent nor saved.
+            PlayerCommand::TidyBag => {
+                let mut after = Inventory::clone(&inventory);
+                after.tidy();
+                inventory.set_if_neq(after);
+            }
+            PlayerCommand::SplitStack {
+                place,
+                item,
+                amount,
+                across,
+            } => {
+                // Only a pile of the bag that stays in it needs no vault.
+                if is_at_vault || (!across && matches!(place, Place::Bag(_))) {
+                    let pile = (place, item, amount);
+                    desk.split(&mut commands, entity, player, &mut inventory, pile, across);
+                }
+            }
+            PlayerCommand::OpenTab(tab) => {
+                if is_at_vault {
+                    desk.open(entity, player.id, tab);
+                }
+            }
+            PlayerCommand::MoveToTab { from, to } => {
+                if is_at_vault {
+                    desk.move_to(&mut commands, entity, player, &mut inventory, from, to);
                 }
             }
             PlayerCommand::CloseVault => {
@@ -267,6 +313,13 @@ pub(crate) fn handle_commands(
             _ if is_dead => {}
             // The piece and the status change in the same step, and are saved
             // together.
+            PlayerCommand::Consume { item, .. }
+                if is_fighting && item.def().slot == Some(Slot::Food) =>
+            {
+                commands.queue(move |world: &mut World| {
+                    tell(world, entity, "Non puoi mangiare in combattimento");
+                });
+            }
             PlayerCommand::Consume { place, item } => {
                 if let Some(status) = inventory.bypass_change_detection().use_one(place, item) {
                     inventory.set_changed();
@@ -428,12 +481,49 @@ pub(crate) fn handle_commands(
                     order.set_if_neq(Order::Gather(at));
                 }
             }
-            // The mounts read it on their own, and so do the returns.
-            PlayerCommand::Mount | PlayerCommand::Respawn => {}
+            // Whether it can be done, the siege says on the way.
+            PlayerCommand::Strike(target) => {
+                queue.walk = None;
+                queue.cast = None;
+                order.set_if_neq(Order::Strike(target));
+            }
+            PlayerCommand::PassGate(slot) => {
+                queue.walk = None;
+                queue.cast = None;
+                order.set_if_neq(Order::PassGate(slot));
+            }
+            PlayerCommand::Claim => {
+                if !is_claiming {
+                    queue.walk = None;
+                    queue.cast = None;
+                    order.set_if_neq(Order::Claim);
+                }
+            }
+            // The mounts read it on their own, and so do the returns and the
+            // rest of the siege.
+            PlayerCommand::Mount
+            | PlayerCommand::Respawn
+            | PlayerCommand::GiveUp
+            | PlayerCommand::RaiseBanner
+            | PlayerCommand::DeclareSiege
+            | PlayerCommand::Build(_) => {}
             // Served above: here only for the dead, who were skipped already.
             PlayerCommand::BuyRune(_) | PlayerCommand::Repair { .. } => {}
         }
     }
+}
+
+/// Says why something did not go into a tab, or only a part of it.
+fn tell_moved(commands: &mut Commands, player: Entity, moved: Result<bool, MoveRefusal>) {
+    let text = match moved {
+        Ok(true) => TOO_HEAVY,
+        // Where it is not allowed, the item simply stays in its place.
+        Ok(false) | Err(MoveRefusal::Impossible) => return,
+        Err(refusal) => refusal.message(),
+    };
+    commands.queue(move |world: &mut World| {
+        tell(world, player, text);
+    });
 }
 
 /// A cast has not been paid for yet. A channel has, and loses its remaining steps.

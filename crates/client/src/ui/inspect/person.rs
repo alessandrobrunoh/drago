@@ -3,6 +3,7 @@
 //! piece.
 
 use bevy::prelude::*;
+use drago_rules::combat::history::{History, HistoryRequest, Report};
 
 use super::{
     super::{
@@ -19,6 +20,8 @@ use crate::{
     actors::{ActorKind, Player, Position},
     combat::spells::SpellId,
     dungeons::{self, masquerade::Guise},
+    fame::Fame,
+    guilds::GuildTag,
     items::{
         catalog::{Rune, Slot},
         inventory::{Item, SpellKey, Worn},
@@ -34,8 +37,6 @@ use crate::{
     state::AppState,
 };
 
-/// It ends over the bar of our health in the smallest window.
-const TOP: f32 = 58.0;
 const HEIGHT: f32 = 548.0;
 const WIDTH: f32 = 540.0;
 const SPELLS_WIDTH: f32 = 500.0;
@@ -48,7 +49,7 @@ const COLUMN: f32 = 132.0;
 
 /// Piece whose card is open, instead of the spells.
 #[derive(Resource, Default)]
-pub(super) struct ShownPiece(Option<Slot>);
+pub(super) struct ShownPiece(Option<Slot>, bool, bool, Option<i64>, Option<(bool, usize)>);
 
 /// What is on the screen. It is drawn again only when it changes.
 #[derive(Component, Clone, PartialEq)]
@@ -58,6 +59,13 @@ pub(super) struct PersonPage {
     worn: Vec<WornPiece>,
     card: Option<Slot>,
     has_spells: bool,
+    guild: Option<GuildTag>,
+    guild_open: bool,
+    own_fame: Option<u64>,
+    history: Option<History>,
+    history_open: bool,
+    report: Option<i64>,
+    equipment: Option<(bool, usize)>,
 }
 
 #[derive(Component)]
@@ -78,20 +86,31 @@ pub(super) fn draw(
     settings: Res<Settings>,
     window: Res<InspectWindow>,
     mut card: ResMut<ShownPiece>,
-    people: Query<(&Player, Has<Guise>, Option<&Worn>)>,
-    me: Single<&Position, With<LocalPlayer>>,
+    people: Query<(&Player, Has<Guise>, Option<&Worn>, Option<&GuildTag>)>,
+    me: Single<(Entity, &Position, Option<&Fame>), With<LocalPlayer>>,
     pages: Query<(Entity, &PersonPage)>,
+    history: Res<History>,
+    online: Option<Res<crate::net::Online>>,
+    mut requests: MessageWriter<HistoryRequest>,
 ) {
     let old = pages.iter().next();
-    let is_in_dungeon = dungeons::Slot::at(me.0).is_some();
+    let (own, position, fame) = *me;
+    let is_in_dungeon = dungeons::Slot::at(position.0).is_some();
     let shown = window
         .0
         .and_then(|entity| Some((entity, people.get(entity).ok()?)))
-        .filter(|(_, (_, has_guise, _))| is_open_book(true, *has_guise, is_in_dungeon));
-    if card.0.is_some() && shown.map(|(entity, _)| entity) != old.map(|(_, page)| page.entity) {
+        .filter(|(_, (_, has_guise, _, _))| is_open_book(true, *has_guise, is_in_dungeon));
+    if shown.map(|(entity, _)| entity) != old.map(|(_, page)| page.entity) {
         card.0 = None;
+        card.1 = false;
+        card.2 = false;
+        card.3 = None;
+        card.4 = None;
+        if online.is_some() && shown.is_some_and(|(entity, _)| entity == own) {
+            requests.write(HistoryRequest);
+        }
     }
-    let page = shown.map(|(entity, (player, _, worn))| {
+    let page = shown.map(|(entity, (player, _, worn, guild))| {
         let worn = worn.map(|worn| worn.0.clone()).unwrap_or_default();
         PersonPage {
             entity,
@@ -99,6 +118,13 @@ pub(super) fn draw(
             card: card.0.filter(|slot| piece(&worn, *slot).is_some()),
             worn,
             has_spells: settings.inspects_spells,
+            guild: guild.cloned(),
+            guild_open: card.1,
+            own_fame: (entity == own).then(|| fame.map_or(0, |fame| fame.0)),
+            history: (entity == own && online.is_some()).then(|| history.clone()),
+            history_open: card.2,
+            report: card.3,
+            equipment: card.4,
         }
     });
     if old.map(|(_, page)| page) == page.as_ref() {
@@ -109,6 +135,12 @@ pub(super) fn draw(
     }
     if let Some(page) = page {
         spawn(&mut commands, &atlas, page);
+    }
+}
+
+pub(super) fn receive_history(mut incoming: MessageReader<History>, mut history: ResMut<History>) {
+    if let Some(new) = incoming.read().last() {
+        *history = new.clone();
     }
 }
 
@@ -139,9 +171,10 @@ fn spawn(commands: &mut Commands, atlas: &Atlas, page: PersonPage) {
                 position_type: PositionType::Absolute,
                 left: px(0),
                 right: px(0),
-                top: px(TOP),
+                top: px(0),
+                bottom: px(0),
                 justify_content: JustifyContent::Center,
-                align_items: AlignItems::FlexStart,
+                align_items: AlignItems::Center,
                 ..default()
             },
             GlobalZIndex(2),
@@ -149,6 +182,35 @@ fn spawn(commands: &mut Commands, atlas: &Atlas, page: PersonPage) {
             DespawnOnExit(AppState::Playing),
         ))
         .with_children(|row| {
+            if let Some(guild) = page.guild.as_ref().filter(|_| page.guild_open) {
+                row.spawn(panel(Node {
+                    width: px(320),
+                    ..default()
+                }))
+                .with_children(|window| {
+                    window.spawn(label(atlas, "Gilda", 24.0, TEXT));
+                    window.spawn(super::super::look_picker::picture(atlas, guild.emblem, 60.0));
+                    window.spawn(label(atlas, &guild.name, 28.0, GOLD));
+                    text_button(window, atlas, "Torna al profilo", SLOT).observe(
+                        |_: On<PointerClick>, mut shown: ResMut<ShownPiece>| shown.1 = false,
+                    );
+                });
+                return;
+            }
+            if let Some(fame) = page.own_fame {
+                row.spawn(panel(Node { width: px(WIDTH), ..default() })).with_children(|window| {
+                    window.spawn(label(atlas, if page.name.is_empty() { "Personaggio" } else { page.name.as_str() }, 28.0, GOLD));
+                    guild_button(window, atlas, &page);
+                    window.spawn(label(atlas, format!("Fama totale: {}", super::super::number_text(fame)), 24.0, TEXT));
+                    if let Some(history) = &page.history {
+                        draw_history(window, atlas, &page, history);
+                    }
+                    text_button(window, atlas, "Chiudi", SLOT).observe(
+                        |_: On<PointerClick>, mut inspect: ResMut<InspectWindow>| inspect.0 = None,
+                    );
+                });
+                return;
+            }
             let is_open = shown.is_some() || page.has_spells;
             spawn_tab(row, atlas, socket, color, is_open);
             if let Some(piece) = shown {
@@ -157,8 +219,64 @@ fn spawn(commands: &mut Commands, atlas: &Atlas, page: PersonPage) {
                 spawn_spells(row, atlas, &page.worn, weapon);
             }
             spawn_body(row, atlas, &page, socket, color);
+            if !is_open {
+                row.spawn((
+                    Node { width: px(44), flex_shrink: 0.0, ..default() },
+                    Pickable::IGNORE,
+                ));
+            }
         })
         .insert(page);
+}
+
+fn draw_history(window: &mut ChildSpawnerCommands, atlas: &Atlas, page: &PersonPage, history: &History) {
+    window.spawn(label(atlas, format!("Kill: {}   Morti: {}", history.kills, history.deaths), 22.0, TEXT));
+    text_button(window, atlas, if page.history_open { "Riepilogo" } else { "Scontri recenti" }, SLOT)
+        .observe(|_: On<PointerClick>, mut shown: ResMut<ShownPiece>, mut out: MessageWriter<HistoryRequest>| {
+            shown.2 = !shown.2;
+            shown.3 = None;
+            shown.4 = None;
+            if shown.2 { out.write(HistoryRequest); }
+        });
+    if !page.history_open { return; }
+    window.spawn((
+        Node { flex_direction: FlexDirection::Column, row_gap: px(6), max_height: px(310), overflow: Overflow::scroll_y(), ..default() },
+        ScrollPosition::default(),
+    )).observe(super::super::scroll).with_children(|list| {
+        if let Some(report) = history.recent.iter().find(|it| Some(it.id) == page.report) {
+            draw_report(list, atlas, page, report);
+            text_button(list, atlas, "Torna agli scontri", SLOT)
+                .observe(|_: On<PointerClick>, mut shown: ResMut<ShownPiece>| { shown.3 = None; shown.4 = None; });
+        } else {
+            if history.recent.is_empty() {
+                list.spawn(label(atlas, "Nessuno scontro registrato", 20.0, MUTED));
+            }
+            for report in &history.recent {
+                let id = report.id;
+                let title = format!("{} → {}", report.killer.as_deref().unwrap_or("Mondo"), report.victim);
+                text_button(list, atlas, &title, SLOT)
+                    .observe(move |_: On<PointerClick>, mut shown: ResMut<ShownPiece>| shown.3 = Some(id));
+            }
+        }
+    });
+}
+
+fn draw_report(list: &mut ChildSpawnerCommands, atlas: &Atlas, page: &PersonPage, report: &Report) {
+    list.spawn(label(atlas, format!("Fama guadagnata: {}", report.fame_awarded), 22.0, GOLD));
+    for (killer, name, items) in [
+        (false, report.victim.as_str(), &report.victim_equipment),
+        (true, report.killer.as_deref().unwrap_or("Mondo"), &report.killer_equipment),
+    ] {
+        list.spawn(label(atlas, name, 22.0, TEXT));
+        for (index, item) in items.iter().enumerate() {
+            let (title, spells) = item.split_once(": ").unwrap_or((item.as_str(), ""));
+            text_button(list, atlas, title, SLOT)
+                .observe(move |_: On<PointerClick>, mut shown: ResMut<ShownPiece>| shown.4 = Some((killer, index)));
+            if page.equipment == Some((killer, index)) && !spells.is_empty() {
+                list.spawn(label(atlas, spells, 20.0, TEXT));
+            }
+        }
+    }
 }
 
 /// Opens and closes what is on the left. It has the rune, which is then known
@@ -270,6 +388,7 @@ fn spawn_body(
                     },
                 );
             });
+        guild_button(window, atlas, page);
         window
             .spawn((
                 Node {
@@ -305,6 +424,16 @@ fn spawn_body(
             TextLayout::justify(Justify::Center),
         ));
     });
+}
+
+fn guild_button(window: &mut ChildSpawnerCommands, atlas: &Atlas, page: &PersonPage) {
+    if let Some(guild) = &page.guild {
+        text_button(window, atlas, &guild.name, SLOT)
+            .with_children(|button| {
+                button.spawn(super::super::look_picker::picture(atlas, guild.emblem, 20.0));
+            })
+            .observe(|_: On<PointerClick>, mut shown: ResMut<ShownPiece>| shown.1 = true);
+    }
 }
 
 fn spawn_person(room: &mut ChildSpawnerCommands, atlas: &Atlas) {

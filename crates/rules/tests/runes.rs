@@ -6,7 +6,7 @@ use drago_rules::{
     gold::Gold,
     items::{
         catalog::{ItemId, NpcId, Rune, Slot},
-        crafting::{AtCrafter, Refusal, craft},
+        crafting::{AtCrafter, craft},
         inventory::{Inventory, Item, Place},
     },
     world::grid::Map,
@@ -77,7 +77,7 @@ fn rune_accessor_only_reports_the_weapon_in_hand_on_foot() {
 }
 
 #[test]
-fn oreste_provides_trial_runes_and_weapons_only_in_debug_builds() {
+fn oreste_gives_every_runic_weapon_and_rune() {
     let items = ItemId::ALL
         .into_iter()
         .filter(|item| item.is_runic())
@@ -90,11 +90,7 @@ fn oreste_provides_trial_runes_and_weapons_only_in_debug_builds() {
             NpcId::FreeCrafter,
             None,
         );
-        if cfg!(debug_assertions) {
-            assert!(result.is_ok(), "{item:?}");
-        } else {
-            assert_eq!(result, Err(Refusal::NoRecipe), "{item:?}");
-        }
+        assert!(result.is_ok(), "{item:?}");
     }
 }
 

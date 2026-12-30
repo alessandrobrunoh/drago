@@ -1,49 +1,74 @@
-# Builds the game to send to the players, for Windows and macOS. It starts only
-# by hand, from "Actions".
+# Builds the game to send to the players, for macOS, Windows and Linux. It starts
+# when `main` receives something that ends up in the game, or by hand from
+# "Actions".
 name: Gioco per i giocatori
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - apps/client/**
+      - crates/**
+      # The game does not contain the server, nor the tests.
+      - "!crates/server/**"
+      - "!crates/*/tests/**"
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .cargo/**
+      - tools/package.sh
+      - tools/Info.plist
+      - .github/workflows/game.yml
   workflow_dispatch:
     inputs:
       server:
-        description: Indirizzo del server, con https://
-        required: true
+        description: Indirizzo del server, con https://. Vuoto, quello pubblico
 
 permissions:
   contents: read
 
+# A newer push takes the place of the one still building. Those started by hand
+# are left alone: each can be for a different server.
+concurrency:
+  group: game-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
-  windows:
-    runs-on: windows-latest
+  game:
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
+    strategy:
+      # A system that fails does not take the zips of the others away.
+      fail-fast: false
+      matrix:
+        include:
+          # Only for Apple Silicon, like the machine it runs on: Macs with an
+          # Intel chip cannot open it.
+          - system: mac
+            runner: macos-latest
+          - system: windows
+            runner: windows-latest
+          # Not the latest: the game opens only on a Linux as recent as the one
+          # it was built on.
+          - system: linux
+            runner: ubuntu-24.04
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+      - name: Install the sound library
+        if: matrix.system == 'linux'
+        run: sudo apt-get update && sudo apt-get install --yes libasound2-dev
       - uses: Swatinem/rust-cache@v2
       - run: sh tools/package.sh game "$SERVER"
         env:
-          SERVER: ${{ inputs.server }}
+          # A push has no inputs: it is for the public server.
+          SERVER: ${{ inputs.server || 'https://gioco.alessandrobrunoh.it' }}
       - uses: actions/upload-artifact@v7
         with:
-          name: drago-windows
-          path: dist/drago-windows.zip
-          if-no-files-found: error
-
-  # Only for Apple Silicon, like the machine it runs on: Macs with an Intel chip
-  # cannot open it.
-  macos:
-    runs-on: macos-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v7
-      - uses: Swatinem/rust-cache@v2
-      - run: sh tools/package.sh game "$SERVER"
-        env:
-          SERVER: ${{ inputs.server }}
-      - uses: actions/upload-artifact@v7
-        with:
-          name: drago-mac
-          path: dist/drago-mac.zip
+          path: dist/drago-${{ matrix.system }}.zip
+          # It is a zip already.
+          archive: false
           if-no-files-found: error

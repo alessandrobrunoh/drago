@@ -85,6 +85,7 @@ impl Plugin for InspectPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<InspectWindow>()
             .init_resource::<person::ShownPiece>()
+            .init_resource::<drago_rules::combat::history::History>()
             .add_systems(
                 PreUpdate,
                 close
@@ -102,13 +103,16 @@ impl Plugin for InspectPlugin {
                         .run_if(|map: Res<WorldMap>| !map.is_open),
                     drop_lost,
                     draw,
+                    person::receive_history,
                     person::draw,
                 )
                     .chain()
                     .after(DrawSet::Input)
                     .run_if(in_state(AppState::Playing)),
             )
-            .add_systems(OnExit(AppState::Playing), forget);
+            .add_systems(OnExit(AppState::Playing), (forget, |mut history: ResMut<drago_rules::combat::history::History>| {
+                *history = Default::default();
+            }));
     }
 }
 

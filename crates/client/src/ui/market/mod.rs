@@ -115,7 +115,7 @@ impl Family {
         match self {
             Self::All => true,
             Self::Worn(slot) => item.def().slot == Some(slot),
-            Self::Materials => item.def().stacks(),
+            Self::Materials => item.def().is_material(),
         }
     }
 

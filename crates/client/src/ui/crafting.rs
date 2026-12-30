@@ -270,7 +270,7 @@ impl View<'_> {
                             flex_shrink: 0.0,
                             ..default()
                         },
-                        label(self.atlas, slot.map_or("Da usare", group_name), 21.0, GOLD),
+                        label(self.atlas, slot.map_or("Altro", group_name), 21.0, GOLD),
                     ));
                     for item in items {
                         self.entry(list, item);
@@ -521,6 +521,8 @@ fn group_name(slot: Slot) -> &'static str {
         Slot::Shoes => "Scarpe",
         Slot::Mount => "Cavalcature",
         Slot::Tool => "Attrezzi",
+        Slot::Potion => "Pozioni",
+        Slot::Food => "Cibi",
     }
 }
 

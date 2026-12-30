@@ -3,7 +3,13 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use super::{damage::Dead, definition::SpellDef, fight::InCombat, stats::Sheet};
+use super::{
+    damage::Dead,
+    definition::SpellDef,
+    fight::InCombat,
+    stats::{Sheet, Stat},
+    status::Statuses,
+};
 use crate::{actors::ActorKind, config::PEACE_MANA};
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -48,6 +54,7 @@ type Thirsty<'w, 's> = Query<
         &'static mut Mana,
         &'static ActorKind,
         Option<&'static Sheet>,
+        Option<&'static Statuses>,
         Has<InCombat>,
     ),
     Without<Dead>,
@@ -60,7 +67,7 @@ pub(crate) fn recover_mana(time: Res<Time>, mut characters: Thirsty) {
     if now.as_secs() == (now - time.delta()).as_secs() {
         return;
     }
-    for (mut mana, kind, sheet, is_fighting) in &mut characters {
+    for (mut mana, kind, sheet, statuses, is_fighting) in &mut characters {
         // A client does not know what the others wear: it is a little behind
         // until the next cast.
         let stats = sheet.map_or(&kind.def().stats, |sheet| &sheet.0);
@@ -69,6 +76,7 @@ pub(crate) fn recover_mana(time: Res<Time>, mut characters: Thirsty) {
         } else {
             stats.mana_regen * PEACE_MANA
         };
-        mana.bypass_change_detection().restore(speed);
+        let change = statuses.map_or(1.0, |statuses| statuses.multiplier(Stat::ManaRegen));
+        mana.bypass_change_detection().restore(speed * change);
     }
 }

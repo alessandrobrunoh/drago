@@ -380,6 +380,9 @@ impl PlayerCommand {
                 | Self::Gather(_)
                 | Self::Use(_)
                 | Self::Finish(_)
+                | Self::Strike(_)
+                | Self::PassGate(_)
+                | Self::Claim
         )
     }
 }

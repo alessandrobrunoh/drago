@@ -13,6 +13,7 @@ use super::{
     island, mountains,
     pathfinding::can_step,
     random::{Rng, cell, layered_noise, noise},
+    territory::{self, Plot},
 };
 use crate::{actors::ActorKind, config::WORLD_SIZE, dungeons::slots};
 
@@ -38,6 +39,11 @@ const PORTAL_CELL: i32 = 44;
 const FROM_START: f32 = 45.0;
 const FROM_ARENA: f32 = 32.0;
 const FROM_CAMP: f32 = 11.0;
+/// Core of the territory from the start: south of the city, off the trail.
+const PLOT: Vec2 = Vec2::new(12.0, 44.0);
+/// Tiles between the core and a camp, or the place of a portal.
+const CAMP_FROM_PLOT: f32 = 22.0;
+const PORTAL_FROM_PLOT: f32 = 30.0;
 
 pub fn generate(seed: u64) -> Map {
     let exit = |angle: f32| ARENA_CENTER + Vec2::from_angle(angle) * (ARENA_RADIUS + WALL / 2.0);
@@ -52,6 +58,11 @@ pub fn generate(seed: u64) -> Map {
     carve_trail(&mut map, seed);
     build_arena(&mut map, seed);
     scatter_scenery(&mut map, seed);
+    let plot = Plot {
+        center: tile_center(tile_of(START + PLOT)),
+    };
+    territory::clear(&mut map, plot);
+    map.plot = Some(plot);
     mountains::raise(&mut map, seed);
     place_camps(&mut map, seed);
     city::build(&mut map);
@@ -287,6 +298,10 @@ fn place_camps(map: &mut Map, seed: u64) {
             };
             let progress = position.x / SIZE;
             let members = members(tile.zone(), progress, &mut rng);
+            // After the draws, or every camp that follows would change.
+            if !is_far_from_plot(map, position, CAMP_FROM_PLOT) {
+                continue;
+            }
             map.camps.push(Camp { position, members });
         }
     }
@@ -321,7 +336,13 @@ fn place_portals(map: &mut Map, seed: u64) {
             portals.extend(spot.map(tile_center));
         }
     }
+    portals.retain(|place| is_far_from_plot(map, *place, PORTAL_FROM_PLOT));
     map.portals = portals;
+}
+
+fn is_far_from_plot(map: &Map, position: Vec2, far: f32) -> bool {
+    map.plot
+        .is_none_or(|plot| plot.center.distance(position) >= far)
 }
 
 /// Wild ground without anything on it, where one gets from the start.

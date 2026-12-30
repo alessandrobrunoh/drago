@@ -145,6 +145,78 @@ fn a_stunned_character_neither_walks_nor_casts() {
     assert!(game.has_status(player, StatusId::Stunned.def()));
 }
 
+/// Health lost by a player for one blow, with so many levels of the banner.
+fn lost_near_banners(levels: u8, from_a_player: bool) -> f32 {
+    let mut game = Game::new();
+    let target = game.player();
+    let author = if from_a_player {
+        game.guest(1, START + Vec2::X)
+    } else {
+        game.dummy(ActorKind::Goblin, START + Vec2::X)
+    };
+    game.steps(2);
+    let mut statuses = game.get::<Statuses>(target);
+    statuses.set_levels(StatusId::Bannered.def(), levels, target);
+    game.set(target, statuses);
+    let before = game.health(target);
+    game.hit(author, SpellId::Slash, &[target], 40.0);
+    before - game.health(target)
+}
+
+#[test]
+fn a_banner_softens_the_blows_of_players_only() {
+    let bare = lost_near_banners(0, true);
+    assert!(bare > 0.0);
+    for levels in 1..=3 {
+        let expected = bare * (1.0 - 0.05 * f32::from(levels));
+        let lost = lost_near_banners(levels, true);
+        assert!((lost - expected).abs() < 0.01, "{levels}: {lost}");
+    }
+    let enemy = lost_near_banners(0, false);
+    assert!(enemy > 0.0);
+    assert_eq!(lost_near_banners(3, false), enemy);
+}
+
+#[test]
+fn a_banner_softens_the_wounds_left_by_a_player_who_has_died() {
+    let ticked = |levels: u8| {
+        let mut game = Game::new();
+        let target = game.player();
+        let author = game.guest(1, START + Vec2::X);
+        game.steps(2);
+        let burn = Dose::new(StatusId::Burning.def()).dealing(20.0);
+        game.give(target, author, burn, 1);
+        let mut statuses = game.get::<Statuses>(target);
+        statuses.set_levels(StatusId::Bannered.def(), levels, target);
+        game.set(target, statuses);
+        game.slay(author);
+        let before = game.health(target);
+        game.seconds(1.1);
+        before - game.health(target)
+    };
+    let (bare, covered) = (ticked(0), ticked(3));
+    assert!(bare > 0.0);
+    assert!(covered < bare * 0.9, "{covered} {bare}");
+}
+
+#[test]
+fn banner_levels_stop_at_three_and_speed_up_the_attack() {
+    let mut game = Game::new();
+    let who = game.player();
+    let def = StatusId::Bannered.def();
+    let mut statuses = Statuses::default();
+    let normal = statuses.multiplier(Stat::AttackSpeed);
+    for (asked, got) in [(1, 1), (2, 2), (3, 3), (7, 3), (0, 0)] {
+        statuses.set_levels(def, asked, who);
+        assert_eq!(statuses.level_of(def), got);
+        let faster = normal + 0.1 * f32::from(got);
+        assert!((statuses.multiplier(Stat::AttackSpeed) - faster).abs() < 0.001);
+    }
+    assert!(!statuses.set_levels(def, 0, who), "nothing to change");
+    statuses.set_levels(def, 2, who);
+    assert!(!statuses.purge(), "only the banner takes it away");
+}
+
 #[test]
 fn speed_changes_how_far_one_walks() {
     let walked = |status: Option<&'static StatusDef>| {

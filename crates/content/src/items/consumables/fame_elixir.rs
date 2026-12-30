@@ -5,6 +5,8 @@ use drago_macros::consumable;
 #[consumable(
     key = "fame_elixir",
     name = "Elisir della Fama",
+    slot = Potion,
+    weight = 0.5,
     gives = Renowned,
     tradable = false,
 )]

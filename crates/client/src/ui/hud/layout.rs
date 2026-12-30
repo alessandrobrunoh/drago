@@ -6,7 +6,7 @@ use super::{
     BagText, CallBar, CallFill, CallText, DangerBand, DragonBar, DragonName, DragonReturn,
     FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime,
     NoticeText, SpellBlock, SpellCasts, SpellFlash, SpellGlow, SpellIcon, SpellRune, SpellShade,
-    SpellSlot, SpellTime, SpellWindow, Subject, ZoneHint, ZoneName, tips,
+    SpellSlot, SpellTime, SpellWindow, Subject, ZoneHint, ZoneName, consumables, tips,
 };
 use crate::{
     actors::ActorKind,
@@ -62,7 +62,10 @@ pub(super) fn spawn_hud(mut commands: Commands, atlas: Res<Atlas>, online: Optio
         let bag = keys.label(Action::Bag);
         if is_online {
             let people = keys.label(Action::People);
-            format!("{bag}: inventario   Invio: chat\n{people}: chi gioca   Esc: opzioni")
+            let guild = keys.label(Action::Guild);
+            format!(
+                "{bag}: inventario   {guild}: gilda\nInvio: chat   Esc: opzioni\n{people}: chi gioca"
+            )
         } else {
             format!("{bag}: inventario   Invio: comandi\nEsc: opzioni")
         }
@@ -145,6 +148,7 @@ fn spawn_dragon(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
         .with_children(|top| {
             let name = ActorKind::Dragon.def().name;
             top.spawn((
+                statuses::TopCentre,
                 Node {
                     width: px(DRAGON_WIDTH),
                     max_width: percent(100),
@@ -161,7 +165,11 @@ fn spawn_dragon(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
             top.spawn(statuses::row(Subject::Boss));
         });
     hud.spawn((top, Pickable::IGNORE))
-        .with_child((DragonReturn, label(atlas, "", 24.0, MUTED)));
+        .with_child((
+            DragonReturn,
+            statuses::TopCentre,
+            label(atlas, "", 24.0, MUTED),
+        ));
 }
 
 fn spawn_player(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
@@ -210,6 +218,7 @@ fn spawn_player(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
                     }
                     spawn_spell(spells, atlas, key);
                 }
+                consumables::spawn(spells, atlas);
             });
     });
 }
@@ -405,7 +414,7 @@ fn spawn_spell(parent: &mut ChildSpawnerCommands, atlas: &Atlas, key: SpellKey) 
 }
 
 /// A key with its icon, a shade that goes down and the seconds left.
-fn spawn_slot<'a>(
+pub(super) fn spawn_slot<'a>(
     parent: &'a mut ChildSpawnerCommands,
     atlas: &Atlas,
     action: Action,

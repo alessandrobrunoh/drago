@@ -4,8 +4,9 @@ use drago_macros::item;
 #[item(
     key = "horse",
     name = "Cavallo",
+    weight = 20.0,
     slot = Mount,
-    mount = steed(0.7, 300.0, 3.0),
+    mount = steed(0.7, 300.0, 3.0, 250.0),
     spells = [],
 )]
 pub struct Horse {}

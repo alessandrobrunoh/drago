@@ -9,12 +9,17 @@ use bevy::{
 };
 
 use super::{
-    BUFF, GOLD, GREEN, INK, MUTED, SLOT, TEXT, inventory, label, market::MarketWindow,
+    BUFF, GOLD, GREEN, INK, MUTED, SLOT, TAB_COLORS, TEXT,
+    guild::GuildWindow,
+    inventory::{self, Splitting, VaultWindow},
+    label,
+    market::MarketWindow,
     settings::SettingsWindow,
 };
 use crate::{
     battle::Queued,
     config::LONGEST_MESSAGE,
+    guilds::GuildTag,
     net::Online,
     online::LocalPlayer,
     render::{DrawSet, atlas::Atlas},
@@ -22,6 +27,8 @@ use crate::{
     state::AppState,
 };
 
+/// Of what is said in the guild.
+const GUILD: Color = TAB_COLORS[7];
 /// Lines kept, and lines shown at most.
 const KEPT: usize = 50;
 const SHOWN: usize = 8;
@@ -42,6 +49,11 @@ pub struct Chat {
 }
 
 impl Chat {
+    /// Whether something is being written: then Esc is for the chat.
+    pub(super) fn is_open(&self) -> bool {
+        self.is_open
+    }
+
     fn hear(&mut self, line: ChatLine, now: f32) {
         self.lines.push_back((line, now));
         if self.lines.len() > KEPT {
@@ -89,9 +101,18 @@ impl Past {
 }
 
 /// Condition of whatever else reads the keyboard. The market has fields to write
-/// in too.
-pub fn is_not_writing(chat: Res<Chat>, market: Res<MarketWindow>) -> bool {
-    !chat.is_open && !market.is_writing()
+/// in too, and so have the dialog of a tab of the vault and the window of the
+/// guild.
+pub(crate) fn is_not_writing(
+    chat: Res<Chat>,
+    market: Res<MarketWindow>,
+    vault: Res<VaultWindow>,
+    guild: Res<GuildWindow>,
+    friends: Res<super::friends::Open>,
+    splitting: Res<Splitting>,
+) -> bool {
+    !chat.is_open && !market.is_writing() && !vault.is_writing() && !guild.is_writing()
+        && !friends.is_writing() && splitting.0.is_none()
 }
 
 #[derive(Component)]
@@ -127,12 +148,20 @@ pub(super) fn write(
     held: Res<ButtonInput<KeyCode>>,
     online: Option<Res<Online>>,
     settings: Res<SettingsWindow>,
-    market: Res<MarketWindow>,
+    (market, vault, guild): (Res<MarketWindow>, Res<VaultWindow>, Res<GuildWindow>),
+    (friends, splitting): (Res<super::friends::Open>, Res<Splitting>),
     waiting: Query<(), (With<LocalPlayer>, With<Queued>)>,
+    in_guild: Query<(), (With<LocalPlayer>, With<GuildTag>)>,
     mut chat: ResMut<Chat>,
     mut commands: MessageWriter<SocialCommand>,
 ) {
-    if market.is_writing() {
+    // The dialog that splits a pile takes digits and Enter.
+    if market.is_writing()
+        || vault.is_writing()
+        || guild.is_writing()
+        || friends.is_writing()
+        || splitting.0.is_some()
+    {
         keys.clear();
         return;
     }
@@ -144,6 +173,10 @@ pub(super) fn write(
             chat.is_open = false;
         }
         return;
+    }
+    // Out of the guild, its channel is not there any more.
+    if chat.channel == Channel::Guild && in_guild.is_empty() {
+        chat.channel = Channel::World;
     }
     let is_shortcut = held.any_pressed([
         KeyCode::ControlLeft,
@@ -196,7 +229,8 @@ pub(super) fn write(
             Key::Tab => {
                 chat.channel = match chat.channel {
                     Channel::World => Channel::Party,
-                    Channel::Party => Channel::World,
+                    Channel::Party if !in_guild.is_empty() => Channel::Guild,
+                    Channel::Party | Channel::Guild => Channel::World,
                 };
             }
             Key::Backspace => {
@@ -286,6 +320,7 @@ fn rebuild(
                         format!("[Gruppo] {name}: {}", line.text),
                         GREEN.lighter(0.15),
                     ),
+                    Voice::Guild(name) => (format!("[Gilda] {name}: {}", line.text), GUILD),
                     Voice::Game => (line.text.clone(), GOLD),
                 };
                 chat_box.spawn(label(&atlas, text, 20.0, color));
@@ -301,6 +336,7 @@ fn spawn_field(chat_box: &mut ChildSpawnerCommands, atlas: &Atlas, chat: &Chat, 
         _ if is_alone => ("Comando", GOLD),
         Channel::World => ("Globale", BUFF),
         Channel::Party => ("Gruppo", GREEN.lighter(0.15)),
+        Channel::Guild => ("Gilda", GUILD),
     };
     let help = if is_alone {
         "Invio: manda    /aiuto: i comandi"

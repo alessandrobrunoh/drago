@@ -15,6 +15,6 @@ use drago_macros::enemy;
     spells = [StoneSkin, Stomp, Charge, HeavyBlow],
     gold = between(8, 14),
     fame = 250,
-    loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0)],
+    loot = [any_of(PLATE, 15.0), drop(FrostWolf, 1.0), drop(HealingPotion, 4.0), drop(FireVial, 2.0)],
 )]
 pub struct MaskedGuard {}

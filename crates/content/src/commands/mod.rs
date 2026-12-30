@@ -4,6 +4,7 @@
 pub mod help;
 pub mod invite;
 pub mod leave;
+pub mod siege;
 pub mod spawn;
 
 use crate::CommandId;

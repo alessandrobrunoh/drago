@@ -12,7 +12,7 @@ const SIDE: usize = (PATH_RADIUS * 2 + 1) as usize;
 const STRAIGHT: u32 = 10;
 const DIAGONAL: u32 = 14;
 /// Room a walking character needs around its center.
-pub(super) const CLEARANCE: f32 = 0.24;
+pub(crate) const CLEARANCE: f32 = 0.24;
 /// Distance between two positions checked on a line.
 const STEP: f32 = 0.15;
 

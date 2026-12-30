@@ -7,7 +7,10 @@ use drago_rules::gathering::Gathering;
 
 use super::{
     Blow, Footstep, IDLE_FRAME,
-    clips::{Body, MOUNT_VIEW, STRIKE_FRAME, STRIKE_HOLD, attack, clips, gather, strike},
+    clips::{
+        Body, MOUNT_VIEW, STRIKE_FRAME, STRIKE_HOLD, attack, clips, gather, strike,
+        strike_structure,
+    },
     frame_of, is_big, look, sector, sheet_of, view,
 };
 use crate::{
@@ -31,6 +34,7 @@ use crate::{
         dungeons::Unseen,
         frames,
     },
+    siege::Striking,
     world::{
         grid::Map,
         island::is_in_the_sky,
@@ -185,6 +189,7 @@ type Animated<'w, 's> = Query<
             Option<&'static Casting>,
             Option<&'static Gathering>,
             Option<&'static Guise>,
+            Option<&'static Striking>,
         ),
         Option<&'static Channeling>,
         Option<&'static Shove>,
@@ -214,7 +219,7 @@ pub(super) fn animate(
         mut sprite,
         mut anchor,
         mut transform,
-        (casting, gathering, guise),
+        (casting, gathering, guise, striking),
         channel,
         shove,
         dead,
@@ -252,7 +257,9 @@ pub(super) fn animate(
             blows.write(Blow(gathering.at));
         }
         visual.blows = landed;
-        let work = work.map(|(frame, _)| frame);
+        let work = work
+            .map(|(frame, _)| frame)
+            .or_else(|| striking.map(strike_structure));
         visual.frame = visual.advance(body, drawn.0, casting, work, dead, seconds);
         visual.turn(facing.0, seconds);
         // The steps of who is hidden in the dark would tell where it is.

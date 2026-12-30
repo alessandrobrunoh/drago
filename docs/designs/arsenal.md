@@ -2,7 +2,8 @@
 
 * **Autore:** Alessandro Bruno
 * **Data:** 2026-12-26
-* **Stato:** scritto, valori da provare in partita
+* **Stato:** superato. Nel gioco restano solo le sei armi runiche: quelle descritte qui e le
+  loro spell sono state tolte, e la migrazione `0017` converte quelle già salvate
 
 ## La scelta
 

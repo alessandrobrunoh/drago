@@ -3,6 +3,7 @@ use drago_macros::item;
 #[item(
     key = "plate_helmet",
     name = "Elmo di piastre",
+    weight = 6.0,
     tier = 1,
     slot = Helmet,
     health = 115.0,
