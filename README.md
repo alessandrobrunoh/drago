@@ -442,10 +442,10 @@ Il video richiede `ffmpeg`. Per rifarne solo una parte:
 ## Grandi scontri da guardare
 
 Venti contro venti, con le sole armi runiche e le stesse squadre dalle due
-parti: in ciascuna 5 tank (2 che ingaggiano e 3 che difendono), 5 che curano e
-10 che fanno danni. Gli ingaggi si alternano, circa uno ogni 30 secondi: una
-parte entra, l'altra risponde con le difese. Si può scegliere anche 50 o 100 per
-parte, ma sono tarati solo i 20.
+parti: in ciascuna 5 tank (2 che ingaggiano e 3 che difendono), 4 che curano, 3
+di supporto e 8 che fanno danni. Gli ingaggi si alternano, circa uno ogni 30
+secondi: una parte entra, l'altra risponde con le difese. Si può scegliere anche
+50 o 100 per parte, ma sono tarati solo i 20.
 
 ```sh
 cargo run --features dev --example clash -- 20                  # guarda
@@ -484,6 +484,25 @@ Mentre si guarda:
 
 Quando giochi valgono i comandi normali; `F1` torna a guardare e `F5`
 ricomincia.
+
+## La battaglia in 3D, nel browser
+
+La stessa battaglia si gioca nel browser, disegnata con Three.js: si sceglie un
+ruolo e un'arma, gli altri li muove il computer. Le regole sono quelle del gioco,
+compilate in WebAssembly. Servono Node 22.22 o successivo e
+[wasm-pack](https://rustwasm.github.io/wasm-pack/).
+
+```sh
+cd game
+npm install
+npm run sim                            # compila le regole: da rifare se cambiano
+npm run dev                            # il gioco, all'indirizzo che scrive
+```
+
+Aggiungendo `?fake` all'indirizzo parte una battaglia finta, utile per lavorare
+alla grafica senza compilare le regole. Con `?ombre=leggere` le ombre sono
+semplici, per i computer più lenti. Il progetto è in
+[docs/designs/arena3d.md](docs/designs/arena3d.md).
 
 ## Grafica
 
