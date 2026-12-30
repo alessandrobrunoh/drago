@@ -977,6 +977,43 @@ fn a_rune_stays_on_its_weapon_across_saves() {
     });
 }
 
+/// The column keeps the key of the loose item, so a new rune needs no
+/// migration: it is enough that the game knows its item.
+#[test]
+fn every_rune_stays_on_its_weapon_and_in_the_bag_across_saves() {
+    with_database(|pool| async move {
+        for (index, rune) in Rune::ALL.into_iter().enumerate() {
+            let id = create_account(&pool, &format!("Runa{index}"), "impronta")
+                .await
+                .unwrap();
+            let mut character = load(&pool, id).await.unwrap();
+            let mut weapon = Item::new(ItemId::RunicRod);
+            weapon.rune = Some(rune);
+            weapon.rune_broken = index % 2 == 1;
+            assert!(character.inventory.add(weapon));
+            assert!(character.inventory.add(Item::new(rune.item())));
+            number_items(&mut character.inventory);
+
+            save(&pool, &character).await.unwrap();
+            assert_eq!(load(&pool, id).await.unwrap(), character, "{rune:?}");
+
+            let stored: Vec<String> = sqlx::query_scalar(
+                "SELECT rune FROM items WHERE owner = $1 AND rune IS NOT NULL ORDER BY id",
+            )
+            .bind(id as i64)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+            assert_eq!(stored, [rune.item().key()], "{rune:?}");
+            let loose = load(&pool, id).await.unwrap().inventory;
+            assert_eq!(loose.count(rune.item()), 1, "{rune:?}");
+            let worn: Vec<_> = loose.items().filter(|(_, item)| item.id.is_runic()).collect();
+            assert_eq!(worn[0].1.rune, Some(rune), "{rune:?}");
+            assert_eq!(worn[0].1.rune_broken, index % 2 == 1, "{rune:?}");
+        }
+    });
+}
+
 /// The territory with these pieces, and the rest of the slots empty.
 fn held(owner: SideId, standing: &[(usize, f32)]) -> SavedTerritory {
     let mut pieces = [None; SLOTS];
