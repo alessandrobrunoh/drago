@@ -27,7 +27,6 @@ export const SIDES: Record<Side, Tint> = { 0: tint(SIDE_COLORS[0]), 1: tint(SIDE
 export const HOT = tint(0xffc25a)
 export const DUST = tint(0xb79a74)
 export const ROCK = tint(0x8d7a66)
-export const PALE_GOLD = mixed(RUNES.holy, WHITE, 0.45)
 export const PALE_VIOLET = mixed(RUNES.arcane, WHITE, 0.4)
 export const HEAL = tint(0x8dff9a)
 export const SHIELD = tint(0xbfe2ff)
