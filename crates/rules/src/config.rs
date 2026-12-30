@@ -132,7 +132,7 @@ pub const TOWER_RADIUS: f32 = 5.0;
 pub const BASE_RADIUS: f32 = 7.0;
 
 /// Slots in the bag, equipped items excluded.
-pub const BAG_SLOTS: usize = 24;
+pub const BAG_SLOTS: usize = 64;
 /// Pieces of a material in one slot, at most.
 pub const STACK: u8 = 99;
 /// Slots in the vault of the city, the same for everybody. The database knows

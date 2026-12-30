@@ -30,7 +30,7 @@ use crate::{
     items::{
         chest::{AtChest, Chest, DungeonChest},
         crafting::{AtCrafter, craft_drawn},
-        inventory::{Inventory, MoveRefusal, Signature, TOO_HEAVY},
+        inventory::{Inventory, MoveRefusal, Place, Signature, TOO_HEAVY},
         rarity::Rarity,
         sack::{AtSack, SackContent, Taking},
         tabs::Desk,
@@ -263,6 +263,24 @@ pub(crate) fn handle_commands(
             PlayerCommand::DepositMaterials => {
                 if is_at_vault {
                     desk.deposit_materials(&mut commands, entity, player, &mut inventory);
+                }
+            }
+            // A bag already in order is neither sent nor saved.
+            PlayerCommand::TidyBag => {
+                let mut after = Inventory::clone(&inventory);
+                after.tidy();
+                inventory.set_if_neq(after);
+            }
+            PlayerCommand::SplitStack {
+                place,
+                item,
+                amount,
+                across,
+            } => {
+                // Only a pile of the bag that stays in it needs no vault.
+                if is_at_vault || (!across && matches!(place, Place::Bag(_))) {
+                    let pile = (place, item, amount);
+                    desk.split(&mut commands, entity, player, &mut inventory, pile, across);
                 }
             }
             PlayerCommand::OpenTab(tab) => {

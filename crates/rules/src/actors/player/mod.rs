@@ -94,6 +94,17 @@ pub enum PlayerCommand {
         from: Place,
         to: WhichTab,
     },
+    /// Joins the piles of the bag and puts it in order.
+    TidyBag,
+    /// Takes some pieces of a pile of the bag or of the vault and leaves the
+    /// others: into a free slot of the same container, or to the other side, the
+    /// tab on the screen or the bag. The pile must still be of this item.
+    SplitStack {
+        place: Place,
+        item: ItemId,
+        amount: u8,
+        across: bool,
+    },
     /// Walks to a sack on the ground and opens it.
     OpenSack(#[entities] Entity),
     CloseSack,

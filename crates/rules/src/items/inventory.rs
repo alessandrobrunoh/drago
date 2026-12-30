@@ -1,6 +1,6 @@
 //! Bag, equipment, vault and the rules to move items around, chest included.
 
-use std::sync::LazyLock;
+use std::{cmp::Reverse, sync::LazyLock};
 
 use bevy::{platform::collections::HashMap, prelude::*};
 use serde::{Deserialize, Serialize};
@@ -418,7 +418,8 @@ pub fn source_of(spell: SpellId) -> Option<(Slot, u8)> {
 /// What a player owns.
 #[derive(Component, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Inventory {
-    bag: [Option<Item>; BAG_SLOTS],
+    /// Always [`BAG_SLOTS`] long.
+    bag: Vec<Option<Item>>,
     equipped: [Option<Item>; WORN],
     /// Always [`VAULT_SLOTS`] long. Here, and not on its own, so that an item
     /// that moves is sent and saved in one go.
@@ -431,7 +432,7 @@ const WORN: usize = Slot::ALL.len();
 impl Default for Inventory {
     /// Leather set, sword in hand, a horse, the other weapons in the bag.
     fn default() -> Self {
-        let mut bag = [None; BAG_SLOTS];
+        let mut bag = vec![None; BAG_SLOTS];
         bag[0] = Some(Item::new(ItemId::Bow));
         bag[1] = Some(Item::new(ItemId::HolyStaff));
         let equipped = [
@@ -516,6 +517,73 @@ impl Inventory {
         left.any(|item| is_too_heavy_for(slots, *item))
     }
 
+    /// Joins the piles of the same material and puts the bag in order, without
+    /// gaps: by kind, then from the highest tier, then by name. Pieces that
+    /// differ in anything but their number stay apart.
+    pub fn tidy(&mut self) {
+        let mut kept: Vec<Item> = Vec::new();
+        for mut item in self.bag.iter().flatten().copied() {
+            if item.def().stacks() {
+                let joined = item;
+                for pile in kept.iter_mut().filter(|pile| is_same_kind(pile, &joined)) {
+                    let moved = item.count.min(STACK.saturating_sub(pile.count));
+                    pile.count += moved;
+                    item.count -= moved;
+                }
+            }
+            if item.count > 0 {
+                kept.push(item);
+            }
+        }
+        // Stable: among equals the order stays, so tidying twice changes nothing.
+        kept.sort_by_key(|item| {
+            let def = item.def();
+            (kind_rank(item.id), Reverse(def.tier), def.name)
+        });
+        let kept = kept.into_iter().map(Some);
+        self.bag = kept.chain(std::iter::repeat(None)).take(BAG_SLOTS).collect();
+    }
+
+    /// Splits a pile of the bag or of the vault: see [`divide`].
+    pub fn divide(&mut self, place: Place, amount: u8) -> bool {
+        match place {
+            Place::Bag(index) => divide(&mut self.bag, index, amount),
+            Place::Vault(index) => divide(&mut self.vault, index, amount),
+            Place::Equipped(_) | Place::Chest(_) | Place::Tab(_) => false,
+        }
+    }
+
+    /// Moves to the bag at most `amount` pieces of the pile in `source`, which is
+    /// not in the bag. Returns how many went: the others stay where they were.
+    pub fn withdraw(&mut self, source: &mut Option<Item>, amount: u8) -> u8 {
+        let Some(pile) = *source else {
+            return 0;
+        };
+        let mut part = pile;
+        if amount < pile.count {
+            part.count = amount;
+            part.serial = None;
+        }
+        if part.count == 0 || part.def().bound {
+            return 0;
+        }
+        let moved = part.count - self.add_some(part).map_or(0, |left| left.count);
+        if moved > 0 {
+            split(source, u32::from(moved));
+        }
+        moved
+    }
+
+    /// Like [`Self::withdraw`], from a slot of Principale.
+    pub fn withdraw_from_vault(&mut self, index: usize, amount: u8) -> u8 {
+        let Some(mut source) = self.vault.get(index).copied().flatten().map(Some) else {
+            return 0;
+        };
+        let moved = self.withdraw(&mut source, amount);
+        self.vault[index] = source;
+        moved
+    }
+
     /// Slots of the vault that hold something.
     pub fn vault_used(&self) -> usize {
         self.vault.iter().flatten().count()
@@ -558,7 +626,7 @@ impl Inventory {
 
     /// Everything in the bag that is this item.
     fn piles(&self, id: ItemId) -> impl Iterator<Item = (Place, Item)> {
-        let bag = (0..).map(Place::Bag).zip(self.bag);
+        let bag = (0..).map(Place::Bag).zip(self.bag.iter().copied());
         bag.filter_map(move |(place, item)| Some((place, item.filter(|item| item.id == id)?)))
     }
 
@@ -807,7 +875,7 @@ impl Inventory {
 
     pub fn empty() -> Self {
         Self {
-            bag: [None; BAG_SLOTS],
+            bag: vec![None; BAG_SLOTS],
             equipped: [None; WORN],
             vault: vec![None; VAULT_SLOTS],
         }
@@ -815,7 +883,7 @@ impl Inventory {
 
     /// Everything the player owns, vault included, each thing with its place.
     pub fn items(&self) -> impl Iterator<Item = (Place, Item)> {
-        let bag = (0..).map(Place::Bag).zip(self.bag);
+        let bag = (0..).map(Place::Bag).zip(self.bag.iter().copied());
         let worn = Slot::ALL
             .map(Place::Equipped)
             .into_iter()
@@ -1055,6 +1123,54 @@ pub(crate) fn split(slot: &mut Option<Item>, most: u32) -> Option<Item> {
         serial: None,
         ..*pile
     })
+}
+
+/// Takes `amount` pieces of the pile in a slot and puts them in the first free
+/// one. Nothing changes, and it returns false, when some pieces would not stay
+/// behind or there is no free slot.
+pub fn divide(slots: &mut [Option<Item>], index: usize, amount: u8) -> bool {
+    let Some(free) = slots.iter().position(Option::is_none) else {
+        return false;
+    };
+    let Some(slot) = slots.get_mut(index) else {
+        return false;
+    };
+    if !slot.is_some_and(|pile| pile.def().stacks() && (1..pile.count).contains(&amount)) {
+        return false;
+    }
+    slots[free] = split(&mut slots[index], u32::from(amount));
+    true
+}
+
+/// Whether two piles differ only in how many pieces they are.
+fn is_same_kind(pile: &Item, other: &Item) -> bool {
+    let like = Item {
+        count: other.count,
+        serial: other.serial,
+        ..*pile
+    };
+    like == *other
+}
+
+/// Whether an item is used up, one piece at a time.
+pub fn is_consumable(id: ItemId) -> bool {
+    id.def().gives.is_some()
+}
+
+/// Where [`Inventory::tidy`] puts each kind: weapons, armour, tools, mounts,
+/// consumables, runes and materials.
+fn kind_rank(id: ItemId) -> u8 {
+    if is_consumable(id) {
+        return 4;
+    }
+    match id.def().slot {
+        Some(Slot::Weapon) => 0,
+        Some(Slot::Helmet | Slot::Armor | Slot::Shoes) => 1,
+        Some(Slot::Tool) => 2,
+        Some(Slot::Mount) => 3,
+        _ if Rune::from_item(id).is_some() => 5,
+        _ => 6,
+    }
 }
 
 /// What [`Inventory::deposit_materials`] moves.

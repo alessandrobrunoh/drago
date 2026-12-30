@@ -20,8 +20,8 @@ use crate::{
     items::{
         catalog::ItemId,
         inventory::{
-            Beside, BesideMut, Inventory, Item, MoveRefusal, Place, TOO_HEAVY, is_too_heavy_for,
-            store, weight_of,
+            Beside, BesideMut, Inventory, Item, MoveRefusal, Place, TOO_HEAVY, divide,
+            is_too_heavy_for, store, weight_of,
         },
         vault::AtVault,
     },
@@ -31,6 +31,7 @@ use crate::{
 
 /// Told when a tab has no free place left.
 const FULL_TAB: &str = "La scheda è piena";
+const FULL_BAG: &str = "La borsa è piena";
 
 /// Sends a line of the game to a person at the end of the step.
 fn notify(commands: &mut Commands, to: Entity, text: impl Into<String>) {
@@ -261,7 +262,7 @@ impl Desk<'_, '_> {
             // The bag and what is worn are in no tab.
             _ => {
                 if let Some(item) = inventory.carried(from) {
-                    self.put_in(commands, entity, person, inventory, item, from, to);
+                    self.put_in(commands, entity, person, inventory, item, item.count, from, to);
                 }
                 return;
             }
@@ -287,10 +288,11 @@ impl Desk<'_, '_> {
             notify(commands, entity, MoveRefusal::NotAllowed.message());
             return;
         }
-        self.put_in(commands, entity, person, inventory, item, from, to);
+        self.put_in(commands, entity, person, inventory, item, item.count, from, to);
     }
 
-    /// The second half of [`Self::move_to`]: what is left stays where it was.
+    /// The second half of [`Self::move_to`], with `amount` pieces of the item:
+    /// what is left stays where it was.
     fn put_in(
         &mut self,
         commands: &mut Commands,
@@ -298,6 +300,7 @@ impl Desk<'_, '_> {
         person: &Player,
         inventory: &mut Mut<Inventory>,
         item: Item,
+        amount: u8,
         from: Place,
         to: WhichTab,
     ) {
@@ -314,7 +317,13 @@ impl Desk<'_, '_> {
             return;
         }
         let mut after = Inventory::clone(inventory);
-        let mut left = Some(item);
+        let mut part = item;
+        if amount < item.count {
+            part.count = amount;
+            // A pile that is split leaves its number to the pieces that stay.
+            part.serial = None;
+        }
+        let mut left = Some(part);
         let (moved, is_heavy) = match slots(&own, guild, to) {
             Some(items) => {
                 let mut items = items.to_vec();
@@ -339,6 +348,10 @@ impl Desk<'_, '_> {
         if moved == 0 {
             return;
         }
+        let stays = u32::from(item.count).saturating_sub(moved) as u8;
+        let mut rest = item;
+        rest.count = stays;
+        let left = (stays > 0).then_some(rest);
         match from {
             Place::Tab(index) => {
                 let Ok((own, _)) = self.people.get(entity) else {
@@ -359,6 +372,98 @@ impl Desk<'_, '_> {
             }
         }
         inventory.set_if_neq(after);
+    }
+
+    /// Takes some pieces of a pile of the bag or of the vault, if it is still of
+    /// this item: see [`PlayerCommand::SplitStack`](crate::actors::player::PlayerCommand).
+    /// The amount comes from the network: what cannot be done changes nothing.
+    pub(crate) fn split(
+        &mut self,
+        commands: &mut Commands,
+        entity: Entity,
+        person: &Player,
+        inventory: &mut Mut<Inventory>,
+        (place, id, amount): (Place, ItemId, u8),
+        across: bool,
+    ) {
+        let shown = self.shown(entity, person.id);
+        let Ok((own, _)) = self.people.get(entity) else {
+            return;
+        };
+        let guild = self.guilds.of_member(person.id);
+        let (pile, rights, mut items) = match place {
+            Place::Tab(index) => {
+                let (Some(rights), Some(items)) = (
+                    rights(&own, guild, person.id, shown),
+                    slots(&own, guild, shown),
+                ) else {
+                    return;
+                };
+                let pile = items.get(index).copied().flatten();
+                (pile, rights, items.to_vec())
+            }
+            Place::Bag(_) | Place::Vault(_) => {
+                let pile = inventory.get_beside(place, Beside::Nothing);
+                (pile, (true, true), Vec::new())
+            }
+            Place::Equipped(_) | Place::Chest(_) => return,
+        };
+        let Some(pile) = pile.filter(|pile| {
+            pile.id == id
+                && pile.def().stacks()
+                && !pile.def().bound
+                && (1..=pile.count).contains(&amount)
+        }) else {
+            return;
+        };
+        let (can_put, can_take) = rights;
+        let mut after = Inventory::clone(inventory);
+        if !across {
+            // Taking and putting back, as any move inside a tab.
+            if !(can_put && can_take) {
+                notify(commands, entity, MoveRefusal::NotAllowed.message());
+                return;
+            }
+            // All of it would only be a move.
+            if amount == pile.count {
+                return;
+            }
+            let is_done = match place {
+                Place::Tab(index) => divide(&mut items, index, amount),
+                _ => after.divide(place, amount),
+            };
+            if !is_done {
+                let is_bag = matches!(place, Place::Bag(_));
+                notify(commands, entity, if is_bag { FULL_BAG } else { FULL_TAB });
+                return;
+            }
+        } else {
+            let moved = match place {
+                Place::Bag(_) => {
+                    self.put_in(commands, entity, person, inventory, pile, amount, place, shown);
+                    return;
+                }
+                Place::Vault(index) => after.withdraw_from_vault(index, amount),
+                Place::Tab(index) => {
+                    if !can_take {
+                        notify(commands, entity, MoveRefusal::NotAllowed.message());
+                        return;
+                    }
+                    after.withdraw(&mut items[index], amount)
+                }
+                Place::Equipped(_) | Place::Chest(_) => return,
+            };
+            if moved < amount {
+                notify(commands, entity, FULL_BAG);
+            }
+            if moved == 0 {
+                return;
+            }
+        }
+        inventory.set_if_neq(after);
+        if matches!(place, Place::Tab(_)) {
+            self.write(entity, person, shown, &items);
+        }
     }
 
     /// Moves the materials of the bag to the tab on the screen.
