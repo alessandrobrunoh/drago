@@ -33,6 +33,8 @@ const SOUNDS: &[Entry] = &[
     ("purify", effects::purify, 0.6),
     ("dark_cast", effects::dark_cast, 0.7),
     ("dark_hit", effects::dark_hit, 0.75),
+    ("arcane_cast", effects::arcane_cast, 0.6),
+    ("arcane_hit", effects::arcane_hit, 0.65),
     ("frost", effects::frost, 0.6),
     ("stone", effects::stone, 0.8),
     ("rage", effects::rage, 0.75),
