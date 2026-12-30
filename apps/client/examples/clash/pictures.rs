@@ -13,11 +13,18 @@ use bevy::{
 };
 use drago_client::state::AppState;
 
-use crate::{Clash, tally::Tally};
+use crate::{
+    Clash,
+    tally::{DEFENCES, Tally},
+};
 
 const SIZE: UVec2 = UVec2::new(2560, 1440);
 /// Engages photographed one after the other, and then one now and then.
 const FIRST_ENGAGES: usize = 3;
+/// The pictures of the defences, in the order of
+/// [`DEFENCES`](crate::tally::DEFENCES).
+const DEFENCE_NAMES: [&str; DEFENCES.len()] =
+    ["aura", "terreno", "falange", "santuario", "ghiaccio"];
 
 #[derive(Resource)]
 pub struct Album {
@@ -27,6 +34,9 @@ pub struct Album {
     due: Vec<(f32, String)>,
     taken: usize,
     seen_engages: usize,
+    seen_defences: usize,
+    /// Which defences already have their picture.
+    has_defence: [bool; DEFENCES.len()],
     had_contact: bool,
     last_engage: f32,
     was_over: bool,
@@ -45,6 +55,8 @@ impl Plugin for PicturesPlugin {
             due: vec![(3.0, "schieramento".to_owned()), (60.0, "meta".to_owned())],
             taken: 0,
             seen_engages: 0,
+            seen_defences: 0,
+            has_defence: [false; DEFENCES.len()],
             had_contact: false,
             last_engage: 0.0,
             was_over: false,
@@ -101,6 +113,15 @@ fn shoot(
                     format!("ingaggio-{number:02}-{part}"),
                 ));
             }
+        }
+    }
+    // Each defence the first time somebody uses it.
+    for defence in tally.defences.iter().skip(album.seen_defences) {
+        album.seen_defences += 1;
+        if !album.has_defence[defence.ability] {
+            album.has_defence[defence.ability] = true;
+            let name = DEFENCE_NAMES[defence.ability].to_owned();
+            album.due.push((clock + 0.8, name));
         }
     }
     if !album.was_over && tally.over.is_some() {
