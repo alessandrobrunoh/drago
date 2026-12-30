@@ -148,6 +148,7 @@ fn spawn_dragon(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
         .with_children(|top| {
             let name = ActorKind::Dragon.def().name;
             top.spawn((
+                statuses::TopCentre,
                 Node {
                     width: px(DRAGON_WIDTH),
                     max_width: percent(100),
@@ -164,7 +165,11 @@ fn spawn_dragon(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
             top.spawn(statuses::row(Subject::Boss));
         });
     hud.spawn((top, Pickable::IGNORE))
-        .with_child((DragonReturn, label(atlas, "", 24.0, MUTED)));
+        .with_child((
+            DragonReturn,
+            statuses::TopCentre,
+            label(atlas, "", 24.0, MUTED),
+        ));
 }
 
 fn spawn_player(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {

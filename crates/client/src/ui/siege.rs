@@ -8,6 +8,7 @@ use super::{
     GOLD, GREEN, INK, RED, SLOT, TEXT,
     hud::{DragonBar, DragonReturn},
     label, set_text,
+    statuses::TopCentre,
     style::Surface,
     text_button,
 };
@@ -90,6 +91,7 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>) {
         .with_children(|screen| {
             screen
                 .spawn((
+                    TopCentre,
                     Node {
                         padding: UiRect::axes(px(16), px(8)),
                         flex_direction: FlexDirection::Column,

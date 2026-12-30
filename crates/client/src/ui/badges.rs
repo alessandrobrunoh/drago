@@ -8,7 +8,7 @@ use super::{
     guild::invite_in_guild,
     inspect::InspectWindow,
     label, set_text, shown,
-    statuses::{self, Subject, Subjects},
+    statuses::{self, BadgeFrame, Subject, Subjects},
     style::Surface,
     text_button,
 };
@@ -119,6 +119,7 @@ fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject) {
     let paper = INK.with_alpha(0.94);
     let mut badge = row.spawn((
         Badge(owner),
+        BadgeFrame(owner),
         Node {
             padding: px(5).all(),
             column_gap: px(7),
@@ -142,7 +143,10 @@ fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject) {
         );
     }
     badge.with_children(|badge| {
-        badge.spawn(statuses::row(owner));
+        // Ours are beside the badge, where they can be large.
+        if owner == Subject::Selected {
+            badge.spawn(statuses::row(owner));
+        }
         let mut face = badge.spawn(face_frame());
         // The face of the others opens what they wear and cast.
         if owner == Subject::Selected {

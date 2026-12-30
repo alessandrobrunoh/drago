@@ -36,8 +36,8 @@ use drago_client::{
     actors::{ActorKind, Facing, Player, Position, player::Order, threat::Prey},
     battle::{Battle, Lobby, Phase, Queued, Score, Seat, Standing, Standings, Team},
     combat::{
-        attack::AutoAttack, cast::Cooldowns, damage::Dead, fight::InCombat, mana::Mana,
-        spells::SpellId, status::Statuses,
+        attack::AutoAttack, cast::Cooldowns, damage::Dead, definition::number, fight::InCombat,
+        mana::Mana, spells::SpellId, status::Statuses,
     },
     config::{MOUNT_RANGE, SCALES, START_GOLD, TICKS_PER_SECOND},
     fame::Fame,
@@ -2404,7 +2404,8 @@ fn every_item_has_a_card_and_a_tier_mark() {
         check_tier_mark(&mut game, place, tier);
         assert!(game.shows(&format!("Tier {tier}")));
         if let Some(attack) = def.attack {
-            assert!(game.shows(&attack.describe()));
+            assert!(game.shows("Danno per colpo"));
+            assert!(game.shows(&format!("{} caselle", number(attack.range))));
         }
         let world = game.app.world_mut();
         let buttons: Vec<(SpellId, Entity)> = world
@@ -2474,14 +2475,44 @@ fn every_spell_with_every_rune_fits_on_the_card() {
                 game.steps(2);
                 let text = spell.runic_def(Some(rune)).describe();
                 let text = text_entity(&mut game, &text);
-                let card = area(&game, game.get::<ChildOf>(text).parent());
+                let tip = area(&game, game.get::<ChildOf>(text).parent());
                 assert!(
-                    card.min.y >= 0.0 && card.max.y <= 720.0,
-                    "{spell:?} of {id:?} with {rune:?}: {card:?}"
+                    tip.min.min_element() >= 0.0 && tip.max.x <= 1280.0 && tip.max.y <= 720.0,
+                    "{spell:?} of {id:?} with {rune:?}: {tip:?}"
                 );
+                // Beside the icons, over none of them.
+                let world = game.app.world_mut();
+                let buttons: Vec<Entity> = world
+                    .query_filtered::<Entity, With<SpellButton>>()
+                    .iter(world)
+                    .collect();
+                for button in buttons {
+                    let button = area(&game, button);
+                    assert!(tip.intersect(button).is_empty(), "{tip:?} covers {button:?}");
+                }
             }
         }
     }
+}
+
+#[test]
+fn the_card_compares_with_what_is_worn() {
+    let mut game = start_playing();
+    let player = game.player();
+    let mut inventory = game.get::<Inventory>(player);
+    assert!(inventory.put(Place::Bag(2), Item::new(ItemId::LeatherHelmet2)));
+    game.set(player, inventory);
+    game.press(KeyCode::KeyI);
+    game.steps(3);
+    let better = game.slot(Place::Bag(2));
+    game.click(better, MouseButton::Left);
+    game.steps(3);
+    assert!(game.shows("Rispetto a: Elmo di cuoio (tier 1)"));
+    assert!(game.shows("+20"), "more health than the worn one");
+    let worn = game.slot(Place::Equipped(Slot::Helmet));
+    game.click(worn, MouseButton::Left);
+    game.steps(3);
+    assert!(!game.shows("Rispetto a"), "not with itself");
 }
 
 #[test]
@@ -2676,6 +2707,7 @@ mod combat_hud {
         let enemy = game.dummy(ActorKind::Goblin, ARENA.center + Vec2::X * 6.0);
         game.resource_mut::<Selection>().0 = Some(enemy);
         game.apply(me, StatusId::Hasted.def());
+        game.apply(me, StatusId::Weakened.def());
         game.apply(dragon, StatusId::Exposed.def());
         for buff in [
             StatusId::Furious,
@@ -2693,13 +2725,18 @@ mod combat_hud {
         game.give(enemy, me, dose, 1);
         game.steps(4);
         assert!(game.shows("60 / 60"));
-        let own = icon(&mut game, StatusId::Hasted);
+        // Ours are twice as large, beside the badges: the good ones first.
+        let own = image(&mut game, status_icon(StatusId::Hasted), 40.0);
+        let harm = image(&mut game, status_icon(StatusId::Weakened), 40.0);
+        assert!(area(&game, harm).min.y > area(&game, own).max.y);
+        assert_eq!(game.get::<BorderColor>(own), BorderColor::all(GREEN.lighter(0.12)));
+        assert_eq!(game.get::<BorderColor>(harm), BorderColor::all(RED.lighter(0.12)));
         let burn = icon(&mut game, StatusId::Burning);
         let buff = icon(&mut game, StatusId::Furious);
         let ninth = icon(&mut game, StatusId::Explosive);
         let boss = icon(&mut game, StatusId::Exposed);
         let first = area(&game, burn);
-        assert!(area(&game, own).max.x < first.min.x);
+        assert!(area(&game, own).min.x > 390.0 && area(&game, own).min.y < first.min.y);
         assert!(first.max.x < area(&game, buff).min.x);
         assert!(area(&game, ninth).min.y > first.max.y);
         assert_eq!(area(&game, ninth).min.x, first.min.x);
