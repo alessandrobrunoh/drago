@@ -32,10 +32,7 @@ fn hurt() -> (Game, Entity) {
 }
 
 fn wear(game: &mut Game, player: Entity, place: Place, item: ItemId, count: u8) {
-    assert!(
-        game.inventory(player)
-            .put(place, Item::stack(item, count))
-    );
+    assert!(game.inventory(player).put(place, Item::stack(item, count)));
 }
 
 /// Puts a pile in the bag and tells where it went.
@@ -79,7 +76,11 @@ fn a_slot_takes_ten_pieces_by_every_road() {
     assert_eq!(count_at(&game, player, bag), 15);
 
     // What was taken out is made up again, up to ten.
-    assert!(game.inventory(player).take_from(POTION, ItemId::HealingPotion).is_some());
+    assert!(
+        game.inventory(player)
+            .take_from(POTION, ItemId::HealingPotion)
+            .is_some()
+    );
     wear(&mut game, player, POTION, ItemId::HealingPotion, 4);
     assert!(game.inventory(player).swap(bag, POTION, None));
     assert_eq!(count_at(&game, player, POTION), 10);
@@ -247,7 +248,11 @@ fn one_food_at_a_time_and_not_while_fighting() {
     assert!(left > 1198.0, "renewed: {left}");
     assert_eq!(statuses.level_of(StatusId::SoupFed.def()), 1);
 
-    assert!(game.inventory(player).take_from(FOOD, ItemId::MushroomSoup).is_some());
+    assert!(
+        game.inventory(player)
+            .take_from(FOOD, ItemId::MushroomSoup)
+            .is_some()
+    );
     wear(&mut game, player, FOOD, ItemId::HunterStew, 2);
     game.set(player, InCombat::default());
     eat(&mut game, ItemId::HunterStew);

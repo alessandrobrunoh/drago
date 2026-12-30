@@ -125,6 +125,25 @@ fn what_is_saved_is_what_is_read() {
 }
 
 #[test]
+fn what_is_in_the_slots_of_potion_and_food_is_read_as_it_was() {
+    with_database(|pool| async move {
+        let id = create_account(&pool, "Anna", "impronta").await.unwrap();
+        let mut anna = load(&pool, id).await.unwrap();
+        for (slot, item, count) in [
+            (Slot::Potion, ItemId::HealingPotion, 10),
+            (Slot::Food, ItemId::HunterStew, 3),
+        ] {
+            let pile = Item::stack(item, count);
+            assert!(anna.inventory.put(Place::Equipped(slot), pile));
+        }
+        number_items(&mut anna.inventory);
+        anna.lasting = vec![(StatusId::StewFed, 600.0)];
+        save(&pool, &anna).await.unwrap();
+        assert_eq!(load(&pool, id).await.unwrap(), anna);
+    });
+}
+
+#[test]
 fn who_was_here_before_the_fame_starts_from_nothing_and_loses_nothing() {
     with_database(|pool| async move {
         let mut anna = person(&pool, "Anna").await;
