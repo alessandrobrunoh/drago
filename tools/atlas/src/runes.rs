@@ -286,7 +286,7 @@ fn trap(c: &mut Canvas) {
 /// the end what stays on the ground. A row of seals holds one more than there
 /// are runes, so that the frames already in the game do not move.
 pub fn sheet() -> RgbaImage {
-    let width = 1 + (COUNT + 1) * (LARGE as u32 + 1);
+    let width = 1 + (COUNT as u32 + 1) * (LARGE as u32 + 1);
     let mut sheet = RgbaImage::new(
         width,
         SMALL as u32 + 2 * LARGE as u32 + 4 + BLOCK.1 as u32 + 1,
