@@ -47,7 +47,7 @@ pub fn item_names() -> impl Iterator<Item = String> {
         .chain(MATERIALS.iter().map(|icon| icon.0.to_owned()))
         .chain(GIVEN.iter().map(|icon| icon.0.to_owned()))
         .chain(CONSUMABLES.iter().map(|icon| icon.0.to_owned()))
-        .chain(["FireRune", "StoneRune", "HolyRune"].map(str::to_owned))
+        .chain(["FireRune", "StoneRune", "HolyRune", "ArcaneRune"].map(str::to_owned))
 }
 
 pub fn item(c: &mut Canvas, _: usize, index: usize) {
@@ -237,6 +237,14 @@ pub const STATUSES: &[Sign] = &[
     ("PhalanxGuard", STEEL, FROST, "........ 33.66.33 33666633 32655623 32655623 22.55.22 .2.44.2. ........"),
     ("Steadfast", TEAL, STEEL, "...33... ..3333.. ...33... ...22... 6..22..6 6..22..6 66622666 .555555."),
     ("IceBound", FROST, BLUE, "33333333 32222223 32366223 32655623 32555523 32555523 32222223 33333333"),
+    // Arcane. They come last so that the icons before them stay where they are.
+    ("ArcaneMark", ARCANE, RED, "...33... ..3..3.. .3.66.3. 3.6666.3 3.6666.3 .3.66.3. ..3..3.. ...33..."),
+    ("ArcaneSurge", ARCANE, GOLD, "........ ...33... ..3333.. .336633. 33666633 ...33... ...33... ........"),
+    ("ArcaneCurrent", ARCANE, TEAL, "........ 6666666. .65555.. 33355... .235.... ..22.... ..11111. ........"),
+    ("ArcaneDrag", VIOLET, ROCK, "...66... ..6..6.. ...55... ..3333.. .332222. .322221. ..2111.. ........"),
+    ("RunicArcaneFury", RED, ARCANE, "........ 33....33 233..332 .233332. ..6556.. .65..56. 55....55 ........"),
+    ("RunicArcaneExplosive", ARCANE, STEEL, ".....33. ....3..2 ...56... ..6666.. .665555. .655554. ..5544.. ...44..."),
+    ("RunicHaloArcane", ARCANE, VIOLET, "..6666.. .6....6. 6.3333.6 6.3223.6 6.3223.6 6..22..6 .6....6. ..6666.."),
 ];
 
 /// Ink between the effects doubles as a keyline against the HUD.

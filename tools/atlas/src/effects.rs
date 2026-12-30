@@ -2,7 +2,9 @@
 use crate::{Point, paint::Canvas, palette::*};
 
 /// In the order of `Look` in the game.
-const LOOKS: [Ramp; 9] = [STEEL, BONE, HOLY, FIRE, FROST, VIOLET, ROCK, RED, LEAF];
+const LOOKS: [Ramp; 10] = [
+    STEEL, BONE, HOLY, FIRE, FROST, VIOLET, ROCK, RED, LEAF, ARCANE,
+];
 
 fn rotate((x, y): Point, angle: f32, along: f32, across: f32) -> Point {
     let (s, c) = angle.to_radians().sin_cos();
@@ -305,7 +307,7 @@ pub fn circle(c: &mut Canvas, row: usize, f: usize) {
 }
 
 pub fn orb(c: &mut Canvas, row: usize, f: usize) {
-    let [dark, mid, light] = [HOLY, VIOLET, FIRE][row];
+    let [dark, mid, light] = [HOLY, VIOLET, FIRE, ARCANE][row];
     c.oval((0, 0), 7, 7, mid);
     fade(c, 65);
     let r = [4, 5, 4, 4][f];
@@ -545,7 +547,9 @@ pub fn impact(c: &mut Canvas, row: usize, f: usize) {
         4 => &[-30., 30., 90., 150., 210., 270.],
         5 => &[12., 84., 156., 228., 300.],
         6 => &[4., 65., 146., 183., 216., 265., 313.],
-        _ => &[18., 54., 123., 201., 252., 293., 318.],
+        // Arcane: six points, like the glyph of its rune.
+        7 | 8 => &[18., 54., 123., 201., 252., 293., 318.],
+        _ => &[0., 60., 120., 180., 240., 300.],
     };
     if f < 3 {
         let r = [4, 8, 6][f];

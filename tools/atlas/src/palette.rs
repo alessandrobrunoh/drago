@@ -74,6 +74,7 @@ ramps! {
     OILSKIN = [0x7d4429,0xd0912a,0xf8d757];
     MOTH = [0x6a5478,0xb29ca6,0xf0e2c8];
     MOTH_NIGHT = [0x2b1c40,0x47305f,0x6d4f86];
+    ARCANE = [0x5a2a8c,0xa56bff,0xe9d6ff];
 }
 pub const INK: Color = NIGHT[0];
 pub const FITTINGS: [Ramp; 3] = [BRONZE, STEEL, GOLD];
