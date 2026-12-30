@@ -1439,7 +1439,11 @@ fn who_was_here_before_the_guilds_loses_nothing() {
             DROP TABLE tab_access, vault_tabs, guild_log, guild_expelled, guild_people,
                 guild_roles, guilds;
             ALTER TABLE siege_sides RENAME TO guild_members;";
-        for change in [old, include_str!("../migrations/0012_guilds.sql")] {
+        for change in [
+            old,
+            include_str!("../migrations/0012_guilds.sql"),
+            include_str!("../migrations/0013_guild_treasury.sql"),
+        ] {
             sqlx::raw_sql(change).execute(&pool).await.unwrap();
         }
         assert_eq!(load(&pool, anna.id).await.unwrap(), anna);
