@@ -21,6 +21,7 @@ pub struct RunicWave {}
 runic_variants!(
     RunicWave,
     &[hit(line(6.0, 2.0), &[damage(170.0)])],
-    &[hit(line(6.0, 2.0), &[damage(100.0), push(2.5)])],
-    &[hit(line(6.0, 2.0), &[damage(60.0), heal(75.0)])]
+    &[hit(line(6.0, 2.0), &[damage(80.0), push(3.0)])],
+    &[hit(line(6.0, 2.0), &[damage(58.0), heal(78.0)])],
+    &[hit(line(6.0, 2.0), &[damage(55.0), purge()])]
 );

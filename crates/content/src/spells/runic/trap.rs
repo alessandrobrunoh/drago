@@ -30,11 +30,14 @@ runic_variants!(
         &[damage(60.0), inflict(Rooted.lasting(1.5))]
     )],
     &[hit(circle(1.5), &[heal(80.0)])],
-    None,
-    None,
-    None,
-    Some(Trigger::FirstEligible {
-        side: Allied,
-        timeout: 10.0,
-    })
+    &[hit(
+        circle(1.5),
+        &[damage(45.0), inflict(Silenced), inflict(ArcaneMark)]
+    )],
+    holy {
+        trigger: Trigger::FirstEligible {
+            side: Allied,
+            timeout: 10.0,
+        }
+    }
 );

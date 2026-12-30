@@ -29,7 +29,8 @@ runic_variants!(
     &[hit(Shape::Unit, &[damage(110.0), inflict(RunicBurning)])],
     &[hit(
         Shape::Unit,
-        &[damage(80.0), inflict(Hampered.lasting(1.5))]
+        &[damage(66.0), inflict(Hampered.lasting(2.0))]
     )],
-    &[hit(Shape::Unit, &[damage(80.0), heal(45.0)])]
+    &[hit(Shape::Unit, &[damage(50.0), heal(54.0)])],
+    &[hit(Shape::Unit, &[damage(55.0), inflict(ArcaneMark)])]
 );

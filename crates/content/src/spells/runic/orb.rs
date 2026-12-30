@@ -25,10 +25,15 @@ runic_variants!(
     &[hit(
         circle(1.0),
         &[
-            damage(55.0),
-            inflict_after_hits(Rooted.lasting(1.0), 3, 5.0)
+            damage(36.0),
+            inflict_after_hits(Rooted.lasting(1.3), 3, 5.0)
         ]
     )],
-    &[hit(circle(1.0), &[damage(50.0), heal(16.0)])],
-    holy_mana = 4.0
+    &[hit(circle(1.0), &[damage(27.0), heal(19.0)])],
+    &[hit(
+        circle(1.0),
+        &[damage(30.0), grant(Warded.shielding(20.0).lasting(3.0))]
+    )],
+    holy { mana: 4.0 },
+    arcane { mana: 4.0 }
 );

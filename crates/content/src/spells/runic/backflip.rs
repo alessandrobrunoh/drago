@@ -25,6 +25,7 @@ pub struct RunicBackflip {}
 runic_variants!(
     RunicBackflip,
     &[hit(circle(2.0), &[damage(110.0), inflict(RunicBurning)]).forward(4.0)],
-    &[hit(circle(2.0), &[damage(60.0), inflict(Rooted.lasting(1.2))]).forward(4.0)],
-    &[hit(circle(2.0), &[heal(70.0), heal_caster(40.0)]).forward(4.0)]
+    &[hit(circle(2.0), &[damage(50.0), inflict(Rooted.lasting(1.4))]).forward(4.0)],
+    &[hit(circle(2.0), &[heal(70.0), heal_caster(40.0)]).forward(4.0)],
+    &[hit(circle(2.0), &[damage(40.0), inflict(Silenced.lasting(0.8))]).forward(4.0)]
 );

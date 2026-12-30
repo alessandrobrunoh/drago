@@ -255,28 +255,24 @@ fn list(family: &Family, entries: &Entries) -> String {
 }
 
 /// Helpers for the runic spell family. The spell's ordinary definition is the
-/// no-rune fallback; each runic spell type supplies its three rune variants.
+/// no-rune fallback; each runic spell type supplies a variant for every rune.
 fn spell_helpers(entries: &Entries) -> Tokens {
     let runic: Vec<_> = entries
         .values()
         .filter(|entry| entry.name.to_string().starts_with("Runic"))
         .collect();
     let names = runic.iter().map(|entry| &entry.name);
-    let fire = runic.iter().map(|entry| {
-        let name = &entry.name;
-        let path = &entry.path;
-        quote!((Self::#name, Some(crate::Rune::Fire)) => &#path::FIRE)
-    });
-    let stone = runic.iter().map(|entry| {
-        let name = &entry.name;
-        let path = &entry.path;
-        quote!((Self::#name, Some(crate::Rune::Stone)) => &#path::STONE)
-    });
-    let holy = runic.iter().map(|entry| {
-        let name = &entry.name;
-        let path = &entry.path;
-        quote!((Self::#name, Some(crate::Rune::Holy)) => &#path::HOLY)
-    });
+    let variants = ["Fire", "Stone", "Holy", "Arcane"]
+        .into_iter()
+        .flat_map(|rune| {
+            let variant = format_ident!("{}", rune.to_uppercase());
+            let rune = format_ident!("{}", rune);
+            runic.iter().map(move |entry| {
+                let name = &entry.name;
+                let path = &entry.path;
+                quote!((Self::#name, Some(crate::Rune::#rune)) => &#path::#variant)
+            })
+        });
     quote! {
         impl SpellId {
             /// Whether this spell is part of the runic weapon catalog.
@@ -293,9 +289,7 @@ fn spell_helpers(entries: &Entries) -> Tokens {
             /// Returns this spell's plain or rune-specific definition.
             pub const fn runic_def(self, rune: Option<crate::Rune>) -> &'static crate::definition::SpellDef {
                 match (self, rune) {
-                    #(#fire,)*
-                    #(#stone,)*
-                    #(#holy,)*
+                    #(#variants,)*
                     _ => self.def(),
                 }
             }

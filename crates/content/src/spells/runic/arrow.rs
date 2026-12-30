@@ -25,8 +25,12 @@ runic_variants!(
     &[hit(Shape::Unit, &[damage(50.0), inflict(RunicBurning)])],
     &[hit(
         Shape::Unit,
-        &[damage(45.0), inflict(RunicWeakened.lasting(2.0))]
+        &[damage(30.0), inflict(RunicWeakened.lasting(3.0))]
     )],
-    &[hit(Shape::Unit, &[damage(50.0), heal(16.0)])],
-    holy_mana = 4.0
+    &[hit(Shape::Unit, &[damage(23.0), heal(19.0)])],
+    &[hit(
+        Shape::Unit,
+        &[damage(25.0), inflict(ArcaneMark.lasting(3.0))]
+    )],
+    holy { mana: 4.0 }
 );

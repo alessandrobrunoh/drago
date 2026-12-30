@@ -22,6 +22,10 @@ pub struct RunicLeap {}
 runic_variants!(
     RunicLeap,
     &[hit(circle(2.0), &[damage(95.0), inflict(RunicBurning)])],
-    &[hit(circle(2.0), &[damage(60.0), push(2.0)])],
-    &[hit(circle(2.0), &[heal(65.0)])]
+    &[hit(circle(2.0), &[damage(45.0), push(2.5)])],
+    &[hit(circle(2.0), &[heal(65.0)])],
+    &[hit(
+        circle(2.0),
+        &[damage(35.0), grant(Warded.shielding(60.0).lasting(3.0))]
+    )]
 );

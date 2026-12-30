@@ -39,5 +39,13 @@ runic_variants!(
     &[
         hit(cone(5.0, 120.0), &[pull_to_point(2.0)]),
         hit(cone(5.0, 120.0), &[damage(60.0), heal(160.0)]).after(0.3),
+    ],
+    &[
+        hit(cone(5.0, 120.0), &[pull_to_point(2.0)]),
+        hit(
+            cone(5.0, 120.0),
+            &[damage(70.0), inflict(Silenced.lasting(1.2))]
+        )
+        .after(0.3),
     ]
 );

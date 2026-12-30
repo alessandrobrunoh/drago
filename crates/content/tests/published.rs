@@ -88,8 +88,9 @@ const ANIMALS: [&str; 3] = ["horse", "frost_wolf", "vharok_cub"];
 
 /// Materials in the saved games. Each one has a key of its own, whatever the
 /// tier.
-const MATERIALS: [&str; 14] = [
+const MATERIALS: [&str; 15] = [
     "field_banner",
+    "arcane_rune",
     "fire_rune",
     "stone_rune",
     "holy_rune",

@@ -36,5 +36,10 @@ runic_variants!(
     &[
         hit(circle(3.0), &[inflict(Stunned.lasting(0.8))]),
         hit(circle(3.0), &[damage(80.0), heal(190.0)]).after(0.3),
+    ],
+    // No stun. The buffs go first, with whatever would stop the silence.
+    &[
+        hit(circle(3.0), &[purge()]),
+        hit(circle(3.0), &[damage(85.0), inflict(Silenced.lasting(1.7))]).after(0.3),
     ]
 );

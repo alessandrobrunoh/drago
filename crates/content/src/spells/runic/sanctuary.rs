@@ -23,5 +23,6 @@ runic_variants!(
     RunicSanctuary,
     &repeat::<10>(0.5, circle(3.0), &[grant(Steadfast)]),
     &repeat::<10>(0.5, circle(3.0), &[grant(Steadfast)]),
+    &repeat::<10>(0.5, circle(3.0), &[grant(Steadfast)]),
     &repeat::<10>(0.5, circle(3.0), &[grant(Steadfast)])
 );

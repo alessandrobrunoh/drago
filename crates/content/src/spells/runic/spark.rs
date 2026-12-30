@@ -30,8 +30,17 @@ runic_variants!(
     )],
     &[hit(
         circle(0.5),
-        &[damage(50.0), to_caster(Warded.shielding(18.0).lasting(2.0))]
+        &[damage(31.0), to_caster(Warded.shielding(24.0).lasting(2.0))]
     )],
-    &[hit(circle(0.5), &[damage(60.0), heal(24.0)])],
-    holy_mana = 4.0
+    &[hit(circle(0.5), &[damage(24.0), heal(28.0)])],
+    &[hit(
+        circle(0.5),
+        &[
+            damage(28.0),
+            inflict(ArcaneMark.lasting(3.0)),
+            grant(ArcaneSurge.lasting(3.0)),
+        ]
+    )],
+    holy { mana: 4.0 },
+    arcane { mana: 4.0 }
 );

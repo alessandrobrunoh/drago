@@ -23,11 +23,15 @@ runic_variants!(
     &[hit(cone(3.0, 90.0), &[damage(70.0), inflict(RunicBurning)])],
     &[hit(
         cone(3.0, 90.0),
-        &[damage(60.0), shield_per_target(12.0, 2.0)]
+        &[damage(42.0), shield_per_target(16.0, 2.0)]
     )],
     &[hit(
         cone(3.0, 90.0),
-        &[damage(55.0), heal(14.0), heal_caster(10.0)]
+        &[damage(32.0), heal(16.0), heal_caster(12.0)]
     )],
-    holy_mana = 4.0
+    &[hit(
+        cone(3.0, 90.0),
+        &[damage(35.0), inflict(ArcaneMark.lasting(3.0))]
+    )],
+    holy { mana: 4.0 }
 );

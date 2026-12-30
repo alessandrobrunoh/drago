@@ -25,5 +25,9 @@ runic_variants!(
     RunicDragonArrow,
     &[hit(Shape::Unit, &[damage(320.0), inflict(RunicBurning)])],
     &[hit(Shape::Unit, &[damage(130.0), push(3.0)])],
-    &[hit(Shape::Unit, &[damage(80.0), heal(170.0)])]
+    &[hit(Shape::Unit, &[damage(80.0), heal(170.0)])],
+    &[hit(
+        Shape::Unit,
+        &[damage(90.0), purge(), inflict(ArcaneMark.lasting(5.0))]
+    )]
 );

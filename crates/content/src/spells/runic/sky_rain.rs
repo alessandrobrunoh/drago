@@ -29,7 +29,8 @@ use crate::spells::runic_support::runic_variants;
 )]
 pub struct RunicSkyRain {}
 
-// The stone slow lasts just past the next volley: only as long as one stays in.
+// The stone slow and the arcane mark last just past the next volley: only as long
+// as one stays in.
 runic_variants!(
     RunicSkyRain,
     &[
@@ -43,14 +44,14 @@ runic_variants!(
         hit(circle(3.0), &[damage(60.0)]).after(3.5),
     ],
     &[
-        hit(circle(3.0), &[damage(20.0), inflict(Hampered.lasting(0.6))]),
-        hit(circle(3.0), &[damage(20.0), inflict(Hampered.lasting(0.6))]).after(0.5),
-        hit(circle(3.0), &[damage(20.0), inflict(Hampered.lasting(0.6))]).after(1.0),
-        hit(circle(3.0), &[damage(20.0), inflict(Hampered.lasting(0.6))]).after(1.5),
-        hit(circle(3.0), &[damage(20.0), inflict(Hampered.lasting(0.6))]).after(2.0),
-        hit(circle(3.0), &[damage(20.0), inflict(Hampered.lasting(0.6))]).after(2.5),
-        hit(circle(3.0), &[damage(20.0), inflict(Hampered.lasting(0.6))]).after(3.0),
-        hit(circle(3.0), &[damage(20.0), inflict(Hampered.lasting(0.6))]).after(3.5),
+        hit(circle(3.0), &[damage(22.0), inflict(Hampered.lasting(0.6))]),
+        hit(circle(3.0), &[damage(22.0), inflict(Hampered.lasting(0.6))]).after(0.5),
+        hit(circle(3.0), &[damage(22.0), inflict(Hampered.lasting(0.6))]).after(1.0),
+        hit(circle(3.0), &[damage(22.0), inflict(Hampered.lasting(0.6))]).after(1.5),
+        hit(circle(3.0), &[damage(22.0), inflict(Hampered.lasting(0.6))]).after(2.0),
+        hit(circle(3.0), &[damage(22.0), inflict(Hampered.lasting(0.6))]).after(2.5),
+        hit(circle(3.0), &[damage(22.0), inflict(Hampered.lasting(0.6))]).after(3.0),
+        hit(circle(3.0), &[damage(22.0), inflict(Hampered.lasting(0.6))]).after(3.5),
     ],
     &[
         hit(circle(3.0), &[heal(30.0)]),
@@ -61,5 +62,10 @@ runic_variants!(
         hit(circle(3.0), &[heal(30.0)]).after(2.5),
         hit(circle(3.0), &[heal(30.0)]).after(3.0),
         hit(circle(3.0), &[heal(30.0)]).after(3.5),
-    ]
+    ],
+    &repeat::<8>(
+        0.5,
+        circle(3.0),
+        &[damage(16.0), inflict(ArcaneMark.lasting(0.6))]
+    )
 );

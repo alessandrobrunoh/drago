@@ -23,6 +23,10 @@ pub struct RunicFan {}
 runic_variants!(
     RunicFan,
     &[hit(Shape::Unit, &[damage(120.0)])],
-    &[hit(Shape::Unit, &[damage(70.0), push(1.5)])],
-    &[hit(Shape::Unit, &[damage(50.0), heal(60.0)])]
+    &[hit(Shape::Unit, &[damage(55.0), push(2.0)])],
+    &[hit(Shape::Unit, &[damage(40.0), heal(70.0)])],
+    &[hit(
+        Shape::Unit,
+        &[damage(40.0), inflict(RunicWeakened.lasting(3.0))]
+    )]
 );

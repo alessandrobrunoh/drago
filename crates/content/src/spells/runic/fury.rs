@@ -21,5 +21,6 @@ runic_variants!(
     RunicFury,
     &[hit(Shape::Unit, &[grant(RunicFireFury)])],
     &[hit(Shape::Unit, &[grant(RunicStoneFury)])],
-    &[hit(Shape::Unit, &[grant(RunicHolyFury.lasting(6.0))])]
+    &[hit(Shape::Unit, &[grant(RunicHolyFury.lasting(6.0))])],
+    &[hit(Shape::Unit, &[grant(RunicArcaneFury)])]
 );

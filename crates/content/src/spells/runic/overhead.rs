@@ -23,7 +23,8 @@ runic_variants!(
     &[hit(line(3.5, 1.5), &[damage(230.0), inflict(RunicBurning)])],
     &[hit(
         line(3.5, 1.5),
-        &[damage(120.0), inflict(Stunned.lasting(0.8))]
+        &[damage(110.0), inflict(Stunned.lasting(0.9))]
     )],
-    &[hit(line(3.5, 1.5), &[damage(80.0), heal(110.0)])]
+    &[hit(line(3.5, 1.5), &[damage(80.0), heal(110.0)])],
+    &[hit(line(3.5, 1.5), &[damage(70.0), inflict(Silenced)])]
 );

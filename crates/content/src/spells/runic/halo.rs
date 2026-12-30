@@ -23,5 +23,6 @@ runic_variants!(
     RunicHalo,
     &[hit(circle(3.0), &[damage(10.0)])],
     &[hit(circle(3.0), &[grant(RunicHaloStone.lasting(1.5))])],
-    &[hit(circle(3.0), &[heal(6.0)])]
+    &[hit(circle(3.0), &[heal(6.0)])],
+    &[hit(circle(3.0), &[grant(RunicHaloArcane)])]
 );

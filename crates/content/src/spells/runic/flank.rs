@@ -33,9 +33,9 @@ runic_variants!(
             width: 1.0
         },
         &[
-            damage(70.0),
+            damage(50.0),
             inflict(Staggered),
-            to_caster(Warded.shielding(60.0).lasting(3.0))
+            to_caster(Warded.shielding(80.0).lasting(3.0))
         ]
     )],
     &[hit(
@@ -43,6 +43,13 @@ runic_variants!(
             length: 4.0,
             width: 1.0
         },
-        &[heal(60.0), grant(Tailwind.lasting(2.0))]
+        &[heal(60.0), cleanse_one()]
+    )],
+    &[hit(
+        Shape::Path {
+            length: 4.0,
+            width: 1.0
+        },
+        &[damage(40.0), grant(Tailwind.lasting(2.0))]
     )]
 );

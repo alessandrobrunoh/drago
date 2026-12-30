@@ -1,6 +1,13 @@
+pub mod arcane_current;
+pub mod arcane_drag;
+pub mod arcane_explosive;
+pub mod arcane_fury;
+pub mod arcane_mark;
+pub mod arcane_surge;
 pub mod burning;
 pub mod fire_explosive;
 pub mod fire_fury;
+pub mod halo_arcane;
 pub mod halo_stone;
 pub mod holy_explosive;
 pub mod holy_fury;

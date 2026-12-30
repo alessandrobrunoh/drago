@@ -238,6 +238,7 @@ pub enum Look {
     Stone,
     Rage,
     Leaf,
+    Arcane,
 }
 
 /// How a spell scales with the ordered characters it hits.
@@ -386,34 +387,6 @@ pub struct SpellDef {
 }
 
 impl SpellDef {
-    /// Builds a rune-specific static definition without copying its targeting
-    /// and timing metadata.
-    pub const fn with_runic_effects(
-        self,
-        look: Look,
-        steps: &'static [Step],
-        trail_effects: Option<&'static [Effect]>,
-        trigger: Option<Trigger>,
-    ) -> Self {
-        let trail = match (self.trail, trail_effects) {
-            (Some(trail), Some(effects)) => Some(Trail { effects, ..trail }),
-            (trail, _) => trail,
-        };
-        let trigger = match trigger {
-            Some(trigger) => trigger,
-            None => self.trigger,
-        };
-        let variant = Self {
-            look,
-            steps,
-            trail,
-            trigger,
-            ..self
-        };
-        variant.check();
-        variant
-    }
-
     /// Without any of the features that can be left out.
     pub(crate) const PLAIN: Self = Self {
         name: "",

@@ -10,13 +10,14 @@ use drago_rules::{
         definition::{Dose, EffectKind},
         mana::Mana,
         spells::{SpellId, StatusId},
-        stats::Sheet,
-        status::Statuses,
+        stats::{Sheet, Stat},
+        status::{Given, Statuses},
     },
     items::{
         catalog::{ItemId, Rune, Slot},
         inventory::{Inventory, Item, Place},
     },
+    social::Party,
 };
 
 /// Puts a runic weapon in hand, with the spell chosen on its key.
@@ -51,6 +52,19 @@ fn target(game: &mut Game, east: f32, north: f32) -> Entity {
     health.current = 10_000.0;
     game.set(goblin, health);
     goblin
+}
+
+/// Someone in the party of the player, without a will of their own.
+fn ally(game: &mut Game, player: Entity, east: f32, north: f32) -> Entity {
+    let ally = game.dummy(ActorKind::Player, START + Vec2::new(east, north));
+    game.set(player, Party(1));
+    game.set(ally, Party(1));
+    game.steps(1);
+    ally
+}
+
+fn has(game: &Game, who: Entity, status: StatusId) -> bool {
+    game.has_status(who, status.def())
 }
 
 fn lost(game: &Game, who: Entity) -> f32 {
@@ -109,17 +123,133 @@ fn without_a_rune_staffs_only_hurt() {
 }
 
 #[test]
-fn only_a_holy_normal_q_costs_mana() {
-    for spell in [
-        SpellId::RunicSlice,
-        SpellId::RunicArrow,
-        SpellId::RunicOrb,
-        SpellId::RunicSpark,
+fn only_a_normal_q_that_helps_allies_costs_mana() {
+    for (spell, arcane) in [
+        (SpellId::RunicSlice, 0.0),
+        (SpellId::RunicArrow, 0.0),
+        (SpellId::RunicOrb, 4.0),
+        (SpellId::RunicSpark, 4.0),
     ] {
+        assert_eq!(spell.runic_def(Some(Rune::Arcane)).mana, arcane);
         assert_eq!(spell.runic_def(Some(Rune::Holy)).mana, 4.0);
         assert_eq!(spell.runic_def(Some(Rune::Fire)).mana, 0.0);
+        assert_eq!(spell.runic_def(Some(Rune::Stone)).mana, 0.0);
         assert_eq!(spell.runic_def(None).mana, 0.0);
     }
+}
+
+#[test]
+fn an_arcane_wave_takes_the_buffs_away() {
+    for (rune, damage, is_kept) in [(Rune::Arcane, 55.0, false), (Rune::Fire, 170.0, true)] {
+        let spell = SpellId::RunicWave;
+        let (mut game, player) = armed(ItemId::RunicSabre, Some(rune), spell);
+        let goblin = target(&mut game, 3.0, 0.0);
+        game.apply(goblin, StatusId::Hasted.def());
+        game.cast(player, spell, START + Vec2::X * 3.0, None);
+        game.seconds(0.5);
+        assert_eq!(lost(&game, goblin), damage);
+        assert_eq!(has(&game, goblin, StatusId::Hasted), is_kept, "{rune:?}");
+    }
+}
+
+#[test]
+fn an_arcane_grip_silences_and_never_stuns() {
+    let spell = SpellId::RunicGrip;
+    let (mut game, player) = armed(ItemId::RunicCrook, Some(Rune::Arcane), spell);
+    let goblin = target(&mut game, 4.0, 0.0);
+    game.apply(goblin, StatusId::Hasted.def());
+    game.cast(player, spell, START + Vec2::X * 4.0, None);
+    let mut silenced = 0;
+    for step in 0..240 {
+        game.steps(1);
+        let statuses = game.get::<Statuses>(goblin);
+        assert!(!statuses.is_stunned());
+        silenced += usize::from(statuses.is_silenced());
+        // Well before it would end by itself.
+        if step == 90 {
+            assert!(!has(&game, goblin, StatusId::Hasted));
+        }
+    }
+    // 1.7 seconds.
+    assert!((100..=104).contains(&silenced), "{silenced} steps");
+    assert_eq!(lost(&game, goblin), 85.0);
+}
+
+#[test]
+fn an_arcane_corridor_speeds_allies_and_slows_enemies() {
+    let spell = SpellId::RunicCataclysm;
+    let (mut game, player) = armed(ItemId::RunicRod, Some(Rune::Arcane), spell);
+    let goblin = target(&mut game, 5.0, 0.0);
+    let friend = ally(&mut game, player, 7.0, 0.0);
+    let speed = |game: &Game, who| game.get::<Statuses>(who).multiplier(Stat::Speed);
+    game.cast(player, spell, START + Vec2::X * 3.0, None);
+    // The blow comes 1.1 s after the order, the first pulse half a second later.
+    game.seconds(1.4);
+    assert_eq!(lost(&game, goblin), 80.0);
+    assert_eq!(lost(&game, friend), 0.0);
+    // The second look is after the three seconds of the other runes.
+    for wait in [0.6, 4.0] {
+        game.seconds(wait);
+        assert!((speed(&game, friend) - 1.35).abs() < 0.01);
+        assert!((speed(&game, goblin) - 0.7).abs() < 0.01);
+        assert!(!has(&game, friend, StatusId::ArcaneDrag));
+        assert!(!has(&game, goblin, StatusId::ArcaneCurrent));
+    }
+    // It pulses until 7.1 s, and the last pulse lasts for 1.2 more.
+    game.seconds(3.0);
+    assert_eq!(speed(&game, friend), 1.0);
+    assert_eq!(speed(&game, goblin), 1.0);
+}
+
+#[test]
+fn an_arcane_barrier_works_on_both_sides() {
+    let spell = SpellId::RunicBarrier;
+    let (mut game, player) = armed(ItemId::RunicRod, Some(Rune::Arcane), spell);
+    let goblin = target(&mut game, 1.0, -2.0);
+    let friend = ally(&mut game, player, 1.0, 2.0);
+    for who in [goblin, friend] {
+        game.apply(who, StatusId::Hasted.def());
+    }
+    game.cast(player, spell, START + Vec2::X * 3.0, None);
+    game.seconds(0.8);
+    assert!(has(&game, friend, StatusId::ArcaneSurge));
+    assert!(has(&game, friend, StatusId::Hasted));
+    assert_eq!(game.get::<Statuses>(friend).shield(), 60.0);
+    assert!(!has(&game, goblin, StatusId::Hasted));
+    assert!(!has(&game, goblin, StatusId::ArcaneSurge));
+    assert_eq!(lost(&game, goblin), 0.0);
+}
+
+#[test]
+fn an_arcane_spark_marks_an_enemy_and_strengthens_an_ally() {
+    let spell = SpellId::RunicSpark;
+    let (mut game, player) = armed(ItemId::RunicRod, Some(Rune::Arcane), spell);
+    let goblin = target(&mut game, 4.0, 0.0);
+    let friend = ally(&mut game, player, 0.0, 4.0);
+    game.cast(player, spell, START + Vec2::X * 4.0, None);
+    game.seconds(1.7);
+    game.cast(player, spell, START + Vec2::Y * 4.0, None);
+    game.seconds(0.5);
+    assert_eq!(lost(&game, goblin), 28.0);
+    assert_eq!(lost(&game, friend), 0.0);
+    assert!(has(&game, goblin, StatusId::ArcaneMark));
+    assert!(!has(&game, goblin, StatusId::ArcaneSurge));
+    assert!(has(&game, friend, StatusId::ArcaneSurge));
+    assert!(!has(&game, friend, StatusId::ArcaneMark));
+}
+
+#[test]
+fn the_marks_of_two_casters_do_not_add_up() {
+    let mut game = Game::new();
+    let player = game.player();
+    let other = game.guest(7, START + Vec2::X * 5.0);
+    let goblin = target(&mut game, 2.0, 0.0);
+    let mark = Dose::new(StatusId::ArcaneMark.def());
+    assert_eq!(game.give(goblin, player, mark, 1), Given::Added);
+    assert_eq!(game.give(goblin, other, mark, 2), Given::Renewed);
+    let statuses = game.get::<Statuses>(goblin);
+    assert_eq!(statuses.level_of(mark.def), 1);
+    assert!((statuses.taken_multiplier() - 1.08).abs() < 0.001);
 }
 
 fn halo(rune: Rune) -> (Game, Entity) {

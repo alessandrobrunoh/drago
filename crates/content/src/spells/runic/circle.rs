@@ -45,5 +45,11 @@ runic_variants!(
         hit(circle(2.5), &[heal(28.0)]).after(2.0),
         hit(circle(2.5), &[heal(28.0)]).after(3.0),
         hit(circle(2.5), &[heal(28.0)]).after(4.0),
-    ]
+    ],
+    // The buff lasts just past the next pulse: only as long as one stays in.
+    &repeat::<5>(
+        1.0,
+        circle(2.5),
+        &[grant(ArcaneSurge.lasting(1.2)), restore_mana(4.0)]
+    )
 );

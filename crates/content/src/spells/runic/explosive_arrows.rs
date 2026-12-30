@@ -21,5 +21,6 @@ runic_variants!(
     RunicExplosiveArrows,
     &[hit(Shape::Unit, &[grant(RunicFireExplosive)])],
     &[hit(Shape::Unit, &[grant(RunicStoneExplosive)])],
-    &[hit(Shape::Unit, &[grant(RunicHolyExplosive)])]
+    &[hit(Shape::Unit, &[grant(RunicHolyExplosive)])],
+    &[hit(Shape::Unit, &[grant(RunicArcaneExplosive)])]
 );

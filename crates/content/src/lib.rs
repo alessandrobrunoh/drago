@@ -71,10 +71,159 @@ pub fn fingerprint() -> u64 {
 #[cfg(test)]
 mod runic_tests {
     use super::*;
+    use crate::definition::{Dose, EffectKind, SpellDef};
+
+    /// The Q of the weapons, which must be enough to fight alone.
+    const PRIMARY: [SpellId; 6] = [
+        SpellId::RunicSlice,
+        SpellId::RunicThrust,
+        SpellId::RunicArrow,
+        SpellId::RunicRunningShot,
+        SpellId::RunicOrb,
+        SpellId::RunicSpark,
+    ];
+
+    fn runic_spells() -> impl Iterator<Item = SpellId> {
+        SpellId::ALL.into_iter().filter(|spell| spell.is_runic())
+    }
+
+    /// All that a spell does, with what stays on the ground.
+    fn kinds(def: &SpellDef) -> Vec<EffectKind> {
+        let trail = def.trail.into_iter().flat_map(|trail| trail.effects);
+        def.effects()
+            .chain(trail)
+            .map(|effect| effect.kind)
+            .collect()
+    }
+
+    /// The statuses that a spell gives, with those of the arrows it changes.
+    fn doses_of(def: &SpellDef) -> Vec<Dose> {
+        let mut found = Vec::new();
+        for kind in kinds(def) {
+            if let EffectKind::Apply(dose)
+            | EffectKind::ApplyAfterHits { dose, .. }
+            | EffectKind::ApplyOnRecast { dose, .. } = kind
+            {
+                found.push(dose);
+                found.extend(dose.def.arrow_burst.and_then(|burst| burst.status));
+            }
+        }
+        found
+    }
+
+    fn heals(def: &SpellDef) -> bool {
+        let is_heal =
+            |kind: &EffectKind| matches!(kind, EffectKind::Heal(_) | EffectKind::HealCaster(_));
+        kinds(def).iter().any(is_heal)
+            || doses_of(def).iter().any(|dose| {
+                dose.def.tick.iter().any(|effect| is_heal(&effect.kind))
+                    || dose.def.attack_heal > 0.0
+                    || dose.def.primary_heal > 0.0
+                    || dose
+                        .def
+                        .arrow_burst
+                        .is_some_and(|burst| burst.healing > 0.0)
+            })
+    }
+
+    fn shields(def: &SpellDef) -> bool {
+        kinds(def)
+            .iter()
+            .any(|kind| matches!(kind, EffectKind::ShieldPerTarget { .. }))
+            || doses_of(def).iter().any(|dose| dose.shield > 0.0)
+    }
+
+    /// Whether it takes freedom from someone, slows included.
+    fn controls(def: &SpellDef) -> bool {
+        kinds(def).iter().any(|kind| {
+            matches!(
+                kind,
+                EffectKind::Push(_)
+                    | EffectKind::Pull(_)
+                    | EffectKind::PullToPoint(_)
+                    | EffectKind::PullToCenter(_)
+                    | EffectKind::Repel(_)
+                    | EffectKind::DenyPassage
+            )
+        }) || doses_of(def)
+            .iter()
+            .any(|dose| dose.def.controls().next().is_some())
+    }
+
+    /// Damage of the blows on one target. The torch counts, because it is most
+    /// of its trap. The other burning, what is only for who already burns and
+    /// the trail do not.
+    fn blows(def: &SpellDef) -> f32 {
+        let torch = StatusId::RunicTorch.def();
+        def.effects()
+            .map(|effect| match effect.kind {
+                EffectKind::Damage(amount) => amount,
+                EffectKind::Apply(dose) if dose.def == torch => {
+                    let tick: f32 = torch
+                        .tick
+                        .iter()
+                        .map(|effect| match effect.kind {
+                            EffectKind::Damage(amount) => amount,
+                            _ => 0.0,
+                        })
+                        .sum();
+                    tick * dose.duration / torch.every
+                }
+                _ => 0.0,
+            })
+            .sum()
+    }
+
+    #[test]
+    fn each_rune_hurts_as_much_as_its_role() {
+        // Least and most, compared with Fire: for the Q, then for W and E.
+        let shares = [
+            (Rune::Stone, (0.55, 0.65), (0.35, 0.5)),
+            (Rune::Holy, (0.4, 0.5), (0.2, 0.35)),
+            (Rune::Arcane, (0.45, 0.55), (0.25, 0.4)),
+        ];
+        let mut wrong = Vec::new();
+        for spell in runic_spells() {
+            let fire = blows(spell.runic_def(Some(Rune::Fire)));
+            let is_primary = PRIMARY.contains(&spell);
+            for (rune, primary, other) in shares {
+                let damage = blows(spell.runic_def(Some(rune)));
+                // A W or an E may give up all its damage to do something else.
+                if damage == 0.0 && !is_primary {
+                    continue;
+                }
+                let (least, most) = if is_primary { primary } else { other };
+                let share = damage / fire;
+                if !(least..=most).contains(&share) {
+                    wrong.push((spell.key(), rune, share));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:?}");
+    }
+
+    #[test]
+    fn each_rune_leaves_to_the_others_what_is_theirs() {
+        // They stun or pull by their nature.
+        let is_control =
+            |spell: SpellId| matches!(spell, SpellId::RunicGrip | SpellId::RunicTidalPull);
+        for spell in runic_spells() {
+            let [fire, stone, holy, arcane] = [Rune::Fire, Rune::Stone, Rune::Holy, Rune::Arcane]
+                .map(|rune| spell.runic_def(Some(rune)));
+            let key = spell.key();
+            assert!(!heals(fire) && !shields(fire), "{key}");
+            assert!(is_control(spell) || !controls(fire), "{key}");
+            assert!(!heals(stone), "{key}");
+            assert!(is_control(spell) || !controls(holy), "{key}");
+            assert!(!heals(arcane), "{key}");
+            assert!(doses_of(arcane).iter().all(|dose| !dose.def.stun), "{key}");
+        }
+    }
 
     #[test]
     fn rune_items_round_trip_without_marking_weapons_as_runes() {
-        for rune in [Rune::Fire, Rune::Stone, Rune::Holy] {
+        assert_eq!(Rune::ALL.len(), 4);
+        for rune in Rune::ALL {
             assert_eq!(Rune::from_item(rune.item()), Some(rune));
             assert!(!rune.item().is_runic());
         }
@@ -134,14 +283,18 @@ mod runic_tests {
         let fire = spell.runic_def(Some(Rune::Fire));
         let stone = spell.runic_def(Some(Rune::Stone));
         let holy = spell.runic_def(Some(Rune::Holy));
+        let arcane = spell.runic_def(Some(Rune::Arcane));
 
         assert_eq!(spell.runic_cap(), 5);
         assert_eq!(plain.max_targets, fire.max_targets);
         assert_eq!(fire.max_targets, stone.max_targets);
         assert_eq!(stone.max_targets, holy.max_targets);
+        assert_eq!(holy.max_targets, arcane.max_targets);
         assert_ne!(plain.steps[0].effects, fire.steps[0].effects);
         assert_ne!(fire.steps[0].effects, stone.steps[0].effects);
         assert_ne!(stone.steps[0].effects, holy.steps[0].effects);
+        assert_ne!(holy.steps[0].effects, arcane.steps[0].effects);
+        assert_eq!(arcane.look, crate::definition::Look::Arcane);
         assert!(!SpellId::Slash.is_runic());
         assert_eq!(
             SpellId::Slash.runic_def(Some(Rune::Fire)),
@@ -153,7 +306,7 @@ mod runic_tests {
     fn rune_variants_keep_the_same_geometry_and_timing() {
         for spell in SpellId::ALL.into_iter().filter(|spell| spell.is_runic()) {
             let plain = spell.runic_def(None);
-            for rune in [Rune::Fire, Rune::Stone, Rune::Holy] {
+            for rune in Rune::ALL {
                 let variant = spell.runic_def(Some(rune));
                 assert_eq!(variant.range, plain.range, "{}", spell.key());
                 assert_eq!(variant.targeting, plain.targeting, "{}", spell.key());
@@ -171,6 +324,12 @@ mod runic_tests {
                     assert_eq!(step.offset, plain_step.offset, "{}", spell.key());
                     assert_eq!(step.aim_offset, plain_step.aim_offset, "{}", spell.key());
                 }
+                // The arcane corridor stays for twice as long.
+                let longer = if (spell, rune) == (SpellId::RunicCataclysm, Rune::Arcane) {
+                    2.0
+                } else {
+                    1.0
+                };
                 assert_eq!(
                     variant.trail.map(|trail| {
                         (
@@ -188,7 +347,7 @@ mod runic_tests {
                             trail.shape,
                             trail.offset,
                             trail.follows_caster,
-                            trail.duration,
+                            trail.duration * longer,
                             trail.every,
                         )
                     }),
@@ -200,7 +359,7 @@ mod runic_tests {
     }
 
     #[test]
-    fn runic_explosive_payloads_keep_fire_stone_and_holy_distinct() {
+    fn runic_explosive_payloads_are_distinct() {
         let fire = StatusId::RunicFireExplosive
             .def()
             .arrow_burst
@@ -213,14 +372,20 @@ mod runic_tests {
             .def()
             .arrow_burst
             .expect("Holy has an arrow burst");
+        let arcane = StatusId::RunicArcaneExplosive
+            .def()
+            .arrow_burst
+            .expect("Arcane has an arrow burst");
 
         assert_eq!((fire.radius, fire.bonus, fire.share), (2.0, 0.2, 0.5));
         assert_eq!((stone.damage, stone.healing), (15.0, 0.0));
         assert_eq!(
             stone.status,
-            Some(crate::definition::Dose::new(StatusId::Hampered.def()).lasting(1.0))
+            Some(Dose::new(StatusId::Hampered.def()).lasting(1.0))
         );
         assert_eq!((holy.damage, holy.healing), (0.0, 15.0));
+        assert_eq!((arcane.damage, arcane.healing), (10.0, 0.0));
+        assert_eq!(arcane.status, Some(Dose::new(StatusId::ArcaneMark.def())));
     }
 
     #[test]

@@ -35,8 +35,8 @@ runic_variants!(
             width: 1.0
         },
         &[
-            damage(70.0),
-            to_caster(Warded.shielding(60.0)),
+            damage(60.0),
+            to_caster(Warded.shielding(70.0)),
             inflict_on_recast(Stunned.lasting(1.0), 3),
         ]
     )],
@@ -46,5 +46,16 @@ runic_variants!(
             width: 1.0
         },
         &[heal(80.0), cleanse_one()]
+    )],
+    &[hit(
+        Shape::Path {
+            length: 3.0,
+            width: 1.0
+        },
+        &[
+            damage(45.0),
+            grant(ArcaneSurge),
+            inflict_on_recast(Silenced.lasting(1.0), 3),
+        ]
     )]
 );

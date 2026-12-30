@@ -65,6 +65,18 @@ fn replacement_requires_an_existing_rune_and_keeps_weapon_identity() {
 }
 
 #[test]
+fn every_rune_goes_in_a_weapon() {
+    for rune in Rune::ALL {
+        let mut inventory = Inventory::empty();
+        assert!(inventory.add(Item::new(ItemId::RunicCrook)));
+        assert!(inventory.add(Item::new(rune.item())));
+        assert!(inventory.set_rune(Place::Bag(0), Place::Bag(1), false));
+        let weapon = item_at(&inventory, Place::Bag(0)).unwrap();
+        assert_eq!(weapon.rune, Some(rune));
+    }
+}
+
+#[test]
 fn rune_accessor_only_reports_the_weapon_in_hand_on_foot() {
     let mut inventory = Inventory::empty();
     let mut weapon = Item::new(ItemId::RunicLongbow);
@@ -81,7 +93,7 @@ fn oreste_gives_every_runic_weapon_and_rune() {
     let items = ItemId::ALL
         .into_iter()
         .filter(|item| item.is_runic())
-        .chain([Rune::Fire.item(), Rune::Stone.item(), Rune::Holy.item()]);
+        .chain(Rune::ALL.map(Rune::item));
     for item in items {
         let result = craft(
             &Inventory::empty(),

@@ -29,6 +29,19 @@ runic_variants!(
         ]
     )
     .after(0.2)],
-    &[hit(cone(2.5, 90.0), &[damage(90.0), inflict(Staggered)]).after(0.2)],
-    &[hit(cone(2.5, 90.0), &[damage(80.0), heal(40.0)]).after(0.2)]
+    &[hit(
+        cone(2.5, 90.0),
+        &[
+            damage(72.0),
+            inflict(Staggered),
+            to_caster(Warded.shielding(25.0).lasting(2.0)),
+        ]
+    )
+    .after(0.2)],
+    &[hit(cone(2.5, 90.0), &[damage(54.0), heal(48.0)]).after(0.2)],
+    &[hit(
+        cone(2.5, 90.0),
+        &[damage(60.0), inflict(ArcaneMark), restore_mana(6.0)]
+    )
+    .after(0.2)]
 );
