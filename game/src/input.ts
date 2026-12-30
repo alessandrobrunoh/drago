@@ -88,12 +88,20 @@ export function listen({ canvas, simulation, stage, fighters, effects, hud, info
     if (hud.settings.quickCast) return cast(slot, at, null)
     aim({ slot, first: null })
   }
+  /** From the bar the mouse is on the key, not on the field: it is aimed after. */
+  const pressOnBar = (slot: Slot) => {
+    if (info.spells[own.spells[slot]]!.targeting === 'caster') press(slot)
+    else aim({ slot, first: null })
+  }
   /** Ends the aiming, with a click or with the key let go. */
   const confirm = () => {
     const at = pointed()
     if (!aiming || !at) return
-    if (aiming.first) cast(aiming.slot, aiming.first, at)
-    else cast(aiming.slot, at, null)
+    const { slot, first } = aiming
+    if (first) cast(slot, first, at)
+    // Chosen on the bar, it still has to be placed: the next click turns it.
+    else if (info.spells[own.spells[slot]]!.targeting === 'twoPoints') aim({ slot, first: at })
+    else cast(slot, at, null)
   }
 
   const walk = (held: boolean) => {
@@ -162,7 +170,7 @@ export function listen({ canvas, simulation, stage, fighters, effects, hud, info
         second: aiming.first ? at : null,
       })
     },
-    press,
+    press: pressOnBar,
     stop() {
       select(null)
       aim(null)
