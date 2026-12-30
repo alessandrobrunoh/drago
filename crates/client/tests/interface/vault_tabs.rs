@@ -6,7 +6,7 @@ use drago_client::{
         tabs::{LastTab, OpenTab, OwnTabs, Tab, TabId, TabLook, WhichTab},
         vault::AtVault,
     },
-    ui::inventory::{TabRow, VaultWindow},
+    ui::inventory::{Filter, TabRow, VaultWindow},
 };
 
 use super::*;
@@ -79,18 +79,14 @@ fn the_selector_lists_the_tabs_and_shows_the_chosen_one() {
 }
 
 #[test]
-fn a_right_click_in_the_bag_fills_the_tab_on_the_screen() {
+fn shift_and_a_click_in_the_bag_fill_the_tab_on_the_screen() {
     let mut game = at_the_vault();
     choose_materials(&mut game);
-    let bow = game.slot(Place::Bag(0));
-    game.click(bow, MouseButton::Right);
-    game.steps(5);
+    click_holding(&mut game, Place::Bag(0), KeyCode::ShiftLeft);
     assert_eq!(in_tab(&mut game, 0), Some(ItemId::Bow));
     assert_eq!(item(&mut game, Place::Bag(0)), None);
     // And back to the bag.
-    let kept = game.slot(Place::Tab(0));
-    game.click(kept, MouseButton::Right);
-    game.steps(5);
+    click_holding(&mut game, Place::Tab(0), KeyCode::ShiftLeft);
     assert_eq!(in_tab(&mut game, 0), None);
 }
 
@@ -191,9 +187,16 @@ fn a_right_click_on_a_row_changes_how_the_tab_looks() {
     game.steps(3);
     assert!(game.shows("Modifica scheda"));
     // The field takes the keyboard on a click, and Enter leaves it.
+    // A filter of the vault is called the same, on the left of the dialog.
     let name = {
-        let entity = text_entity(&mut game, "Materiali");
-        area(&game, entity).center()
+        let world = game.app.world_mut();
+        world
+            .query::<(&Text, &UiGlobalTransform)>()
+            .iter(world)
+            .filter(|(text, _)| text.0 == "Materiali")
+            .map(|(_, transform)| transform.translation)
+            .max_by(|a, b| a.x.total_cmp(&b.x))
+            .expect("the name in the field")
     };
     game.click(name, MouseButton::Left);
     game.steps(2);
@@ -222,4 +225,114 @@ fn too_much_weight_is_told_in_the_inventory_and_in_the_card() {
     game.click(pile, MouseButton::Left);
     game.steps(3);
     assert!(game.shows("Peso 1 kg l'uno, 99 kg in tutto"));
+}
+
+fn click_holding(game: &mut Game, place: Place, key: KeyCode) {
+    let at = game.slot(place);
+    game.key(key, ButtonState::Pressed);
+    game.click(at, MouseButton::Left);
+    game.key(key, ButtonState::Released);
+    game.steps(5);
+}
+
+fn give_wood(game: &mut Game, slot: usize, count: u8) {
+    let player = game.player();
+    let wood = Item::stack(ItemId::LightWood, count);
+    assert!(game.inventory(player).put(Place::Bag(slot), wood));
+    game.steps(3);
+}
+
+fn pieces(game: &mut Game, place: Place) -> u8 {
+    let player = game.player();
+    let kept = game.get::<Inventory>(player);
+    let kept = kept.get(place, game.resource::<Chest>());
+    kept.map_or(0, |item| item.count)
+}
+
+#[test]
+fn shift_and_a_click_send_an_item_to_the_other_window() {
+    let mut game = at_the_vault();
+    click_holding(&mut game, Place::Bag(0), KeyCode::ShiftLeft);
+    assert_eq!(item(&mut game, Place::Bag(0)), None);
+    assert_eq!(item(&mut game, Place::Vault(0)), Some(ItemId::Bow));
+    click_holding(&mut game, Place::Vault(0), KeyCode::ShiftRight);
+    assert_eq!(item(&mut game, Place::Vault(0)), None);
+    assert_eq!(item(&mut game, Place::Bag(0)), Some(ItemId::Bow));
+}
+
+#[test]
+fn a_right_click_at_the_vault_equips() {
+    let mut game = at_the_vault();
+    let bow = game.slot(Place::Bag(0));
+    game.click(bow, MouseButton::Right);
+    game.steps(5);
+    let hand = Place::Equipped(Slot::Weapon);
+    assert_eq!(item(&mut game, hand), Some(ItemId::Bow));
+    assert_eq!(item(&mut game, Place::Vault(0)), None);
+}
+
+#[test]
+fn one_left_sidebar_at_a_time() {
+    let mut game = at_the_vault();
+    let player = game.player();
+    assert!(game.shows("Deposito"));
+    game.resource_mut::<drago_client::ui::guild::GuildWindow>()
+        .is_open = true;
+    game.steps(10);
+    assert!(!game.has::<AtVault>(player));
+    assert!(game.resource::<drago_client::ui::guild::GuildWindow>().is_open);
+    // Arriving at the vault closes the other one.
+    game.command(PlayerCommand::OpenVault);
+    game.seconds(1.0);
+    assert!(game.has::<AtVault>(player));
+    assert!(!game.resource::<drago_client::ui::guild::GuildWindow>().is_open);
+    game.click_text("X");
+    game.steps(10);
+    assert!(!game.has::<AtVault>(player));
+}
+
+#[test]
+fn a_part_of_a_pile_is_moved_from_the_dialog() {
+    let mut game = at_the_vault();
+    give_wood(&mut game, 5, 40);
+    click_holding(&mut game, Place::Bag(5), KeyCode::ControlLeft);
+    assert!(game.shows("20 / 40"));
+    game.click_text("Sposta");
+    game.steps(5);
+    assert_eq!(pieces(&mut game, Place::Bag(5)), 20);
+    assert_eq!(pieces(&mut game, Place::Vault(0)), 20);
+    click_holding(&mut game, Place::Bag(5), KeyCode::ControlRight);
+    game.write("7");
+    assert!(game.shows("7 / 20"));
+    game.press(KeyCode::Enter);
+    game.steps(5);
+    assert_eq!(pieces(&mut game, Place::Bag(5)), 13);
+    // The other pieces took the first free place.
+    assert_eq!(pieces(&mut game, Place::Bag(2)), 7);
+    click_holding(&mut game, Place::Bag(5), KeyCode::ControlLeft);
+    game.press(KeyCode::Escape);
+    game.steps(3);
+    assert!(!game.shows("6 / 13"));
+    let player = game.player();
+    assert!(game.has::<AtVault>(player));
+}
+
+#[test]
+fn the_search_takes_the_keyboard_and_dims_what_does_not_match() {
+    let mut game = at_the_vault();
+    let player = game.player();
+    click_holding(&mut game, Place::Bag(0), KeyCode::ShiftLeft);
+    game.click_text("Cerca");
+    game.steps(2);
+    game.write("iq");
+    assert_eq!(game.resource::<VaultWindow>().search, "iq");
+    // The letters open and close nothing.
+    assert!(game.has::<AtVault>(player));
+    game.press(KeyCode::Escape);
+    game.steps(3);
+    assert!(!game.resource::<VaultWindow>().is_searching);
+    assert!(game.has::<AtVault>(player));
+    game.click_text("Materiali");
+    game.steps(3);
+    assert_eq!(game.resource::<VaultWindow>().filter, Filter::Materials);
 }

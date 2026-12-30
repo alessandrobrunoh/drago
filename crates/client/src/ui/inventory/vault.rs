@@ -1,22 +1,30 @@
 //! The window of the vault: one selector for all the tabs, the slots of the one
 //! that is chosen and its weight.
 
-use bevy::{input::InputSystems, picking::hover::HoverMap, prelude::*};
+use bevy::{
+    input::{
+        InputSystems,
+        keyboard::{Key, KeyboardInput},
+    },
+    picking::hover::HoverMap,
+    prelude::*,
+};
 
 use super::{
     Ghost, ItemSlot,
-    container::{ROWS, SlotList},
+    container::SlotList,
     hands::{Hands, deposit_materials},
+    split::Splitting,
     tab_dialog::TabDialog,
-    view::{BAG_COLUMNS, GAP, SLOT_SIZE, View, grid},
+    view::{BAG_COLUMNS, SLOT_SIZE, Veil, View, grid},
 };
 use crate::{
     actors::player::PlayerCommand,
     config::{TAB_WEIGHT, VAULT_SLOTS},
     guilds::{GuildTag, OwnGuild, Permission},
     items::{
-        catalog::ItemId,
-        inventory::Place,
+        catalog::{ItemId, Slot},
+        inventory::{Place, is_consumable},
         tabs::{OpenTab, TabInfo, TabList, WhichTab},
         vault::AtVault,
     },
@@ -31,9 +39,15 @@ use crate::{
 };
 
 /// What the player is doing with the tabs. It is forgotten on walking away.
-#[derive(Resource, Default, Debug)]
+#[derive(Resource, Default, Debug, PartialEq)]
 pub struct VaultWindow {
     pub is_list_open: bool,
+    /// The name looked for in the tab on the screen.
+    pub search: String,
+    /// The keyboard writes the search.
+    pub is_searching: bool,
+    /// The kind of items looked for.
+    pub filter: Filter,
     /// The dialog that buys a tab, or changes how one looks.
     pub dialog: Option<TabDialog>,
     /// The tab just chosen, until the server shows it.
@@ -43,9 +57,9 @@ pub struct VaultWindow {
 }
 
 impl VaultWindow {
-    /// Whether the keyboard is for the name of a tab only.
+    /// Whether the keyboard is for the name of a tab or for the search only.
     pub fn is_writing(&self) -> bool {
-        self.dialog.as_ref().is_some_and(|dialog| dialog.is_writing)
+        self.is_searching || self.dialog.as_ref().is_some_and(|dialog| dialog.is_writing)
     }
 
     /// The tab on the screen, whether its content is here or not.
@@ -64,6 +78,77 @@ impl VaultWindow {
         self.is_dragged_open = false;
     }
 }
+
+/// Which items of a tab are looked for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Filter {
+    #[default]
+    All,
+    Weapons,
+    Clothes,
+    Tools,
+    Consumables,
+    Materials,
+}
+
+impl Filter {
+    const ALL: [Self; 6] = [
+        Self::All,
+        Self::Weapons,
+        Self::Clothes,
+        Self::Tools,
+        Self::Consumables,
+        Self::Materials,
+    ];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::All => "Tutto",
+            Self::Weapons => "Armi",
+            Self::Clothes => "Vestiti",
+            Self::Tools => "Attrezzi",
+            Self::Consumables => "Consumabili",
+            Self::Materials => "Materiali",
+        }
+    }
+
+    fn has(self, item: ItemId) -> bool {
+        let slot = item.def().slot;
+        match self {
+            Self::All => true,
+            Self::Weapons => slot == Some(Slot::Weapon),
+            Self::Clothes => {
+                matches!(slot, Some(Slot::Helmet | Slot::Armor | Slot::Shoes))
+            }
+            Self::Tools => slot == Some(Slot::Tool),
+            Self::Consumables => is_consumable(item),
+            Self::Materials => item.def().is_material(),
+        }
+    }
+}
+
+/// A name as it is compared: without capitals and accents.
+fn plain(name: &str) -> String {
+    let letters = name.chars().flat_map(char::to_lowercase);
+    letters
+        .map(|letter| match letter {
+            'à' | 'á' | 'â' | 'ä' => 'a',
+            'è' | 'é' | 'ê' | 'ë' => 'e',
+            'ì' | 'í' | 'î' | 'ï' => 'i',
+            'ò' | 'ó' | 'ô' | 'ö' => 'o',
+            'ù' | 'ú' | 'û' | 'ü' => 'u',
+            letter => letter,
+        })
+        .collect()
+}
+
+/// The field where the search is written.
+#[derive(Component)]
+pub(super) struct SearchField;
+
+/// Letters of the longest search.
+const LONGEST_SEARCH: usize = 24;
+const NO_SEARCH: &str = "Cerca";
 
 /// The content of the tab on the screen.
 #[derive(Clone, Copy)]
@@ -118,13 +203,98 @@ fn forget(mut window: ResMut<VaultWindow>) {
     *window = VaultWindow::default();
 }
 
-fn use_escape(mut keys: ResMut<ButtonInput<KeyCode>>, mut window: ResMut<VaultWindow>) {
-    let is_open = window.dialog.is_some() || window.is_list_open;
+/// Also of the dialog that splits a pile, which is over everything.
+fn use_escape(
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    mut window: ResMut<VaultWindow>,
+    mut splitting: ResMut<Splitting>,
+) {
+    let is_open = splitting.0.is_some()
+        || window.dialog.is_some()
+        || window.is_searching
+        || window.is_list_open;
     if !is_open || !keys.clear_just_pressed(KeyCode::Escape) {
         return;
     }
-    if window.dialog.take().is_none() {
+    if splitting.0.take().is_some() {
+        return;
+    }
+    if window.dialog.take().is_some() {
+        return;
+    }
+    if window.is_searching {
+        window.is_searching = false;
+    } else {
         window.close_list();
+    }
+}
+
+/// Writes the search while the field has the keyboard, until Enter, Tab or a
+/// click. A click on the field takes it again when the button is let go.
+pub(super) fn write_search(
+    mut keys: MessageReader<KeyboardInput>,
+    held: Res<ButtonInput<KeyCode>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    mut window: ResMut<VaultWindow>,
+) {
+    if !window.is_searching {
+        keys.clear();
+        return;
+    }
+    if mouse.any_just_pressed([MouseButton::Left, MouseButton::Right]) {
+        window.is_searching = false;
+        return;
+    }
+    let is_shortcut = held.any_pressed([
+        KeyCode::ControlLeft,
+        KeyCode::ControlRight,
+        KeyCode::SuperLeft,
+        KeyCode::SuperRight,
+    ]);
+    for key in keys.read().filter(|key| key.state.is_pressed()) {
+        match key.logical_key {
+            Key::Enter | Key::Tab => window.is_searching = false,
+            Key::Escape => {}
+            Key::Backspace => {
+                window.search.pop();
+            }
+            _ if is_shortcut => {}
+            _ => {
+                let room = LONGEST_SEARCH.saturating_sub(window.search.chars().count());
+                let typed = key.text.as_deref().unwrap_or_default().chars();
+                let letters = typed.filter(|letter| !letter.is_control());
+                window.search.extend(letters.take(room));
+            }
+        }
+    }
+}
+
+/// Puts the search in its field and darkens what it does not ask for, without
+/// building the window again: something may be under a drag.
+pub(super) fn show_search(
+    window: Res<VaultWindow>,
+    mut fields: Query<(&Children, &mut BorderColor), With<SearchField>>,
+    mut texts: Query<(&mut Text, &mut TextColor)>,
+    mut veils: Query<(&Veil, &mut Visibility)>,
+) {
+    for (children, mut border) in &mut fields {
+        let (shown, color) = look_picker::written(&window.search, NO_SEARCH, window.is_searching);
+        let edge = if window.is_searching { GOLD } else { EDGE };
+        border.set_if_neq(BorderColor::all(edge));
+        if let Some(&child) = children.first()
+            && let Ok((mut text, mut ink)) = texts.get_mut(child)
+        {
+            crate::ui::set_text(&mut text, shown);
+            ink.set_if_neq(TextColor(color));
+        }
+    }
+    let wanted = plain(window.search.trim());
+    let is_looking = window.filter != Filter::All || !wanted.is_empty();
+    for (veil, mut visibility) in &mut veils {
+        let is_found = veil.0.is_some_and(|item| {
+            window.filter.has(item) && plain(item.def().name).contains(&wanted)
+        });
+        visibility.set_if_neq(crate::ui::shown(is_looking && !is_found));
     }
 }
 
@@ -135,7 +305,7 @@ pub(super) fn follow_server(
 ) {
     let (is_at_vault, open, list) = *player;
     if !is_at_vault {
-        if window.is_list_open || window.dialog.is_some() || window.asked.is_some() {
+        if *window != VaultWindow::default() {
             *window = VaultWindow::default();
         }
         return;
@@ -192,25 +362,23 @@ impl View<'_> {
             .cloned()
             .unwrap_or_else(|| main_info(self.inventory.vault_used()));
         let content = Content::of(shown, self.open);
+        let node = Node {
+            width: percent(100),
+            ..default()
+        };
         parent
-            .spawn(framed(Node::default(), Surface::Paper))
+            .spawn(framed(node, Surface::Paper))
             .with_children(|panel| {
-                // The inventory beside it closes both.
-                panel.spawn((
-                    Node {
-                        padding: UiRect::axes(px(10), px(6)),
-                        ..default()
-                    },
-                    Surface::Ribbon,
-                    Pickable::IGNORE,
-                    children![label(self.atlas, "Deposito", 30.0, GOLD)],
-                ));
+                self.vault_header(panel);
                 self.selector(panel, &info);
+                self.filters(panel);
                 panel
                     .spawn((
-                        SlotList,
+                        SlotList::Vault,
                         Node {
-                            max_height: px(ROWS * (SLOT_SIZE + GAP)),
+                            grid_auto_rows: vec![GridTrack::px(SLOT_SIZE)],
+                            align_content: AlignContent::FlexStart,
+                            min_height: px(0),
                             overflow: Overflow::scroll_y(),
                             ..grid(BAG_COLUMNS)
                         },
@@ -230,8 +398,90 @@ impl View<'_> {
                         }
                     });
                 self.vault_footer(panel, &info, content);
-                let hint = "Clic destro: ritira    Rotella: scorri";
-                panel.spawn(paper_text(self.atlas, hint, 18.0));
+                for hint in [
+                    "Clic destro o Maiusc + clic: ritira",
+                    "Ctrl + clic: dividi    Rotella: scorri",
+                ] {
+                    panel.spawn(paper_text(self.atlas, hint, 18.0));
+                }
+            });
+    }
+
+    /// The title, the field of the search and the way out.
+    fn vault_header(&self, parent: &mut ChildSpawnerCommands) {
+        parent
+            .spawn((
+                Node {
+                    align_items: AlignItems::Center,
+                    column_gap: px(10),
+                    padding: UiRect::axes(px(10), px(6)),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Surface::Ribbon,
+                Pickable::IGNORE,
+            ))
+            .with_children(|header| {
+                header.spawn(label(self.atlas, "Deposito", 30.0, GOLD));
+                let holder = Node {
+                    flex_direction: FlexDirection::Column,
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    min_width: px(0),
+                    ..default()
+                };
+                header
+                    .spawn((holder, Pickable::IGNORE))
+                    .with_children(|holder| {
+                        look_picker::field(holder, self.atlas, "", NO_SEARCH, false)
+                            .insert(SearchField)
+                            .observe(
+                                |click: On<PointerClick>, mut window: ResMut<VaultWindow>| {
+                                    if click.button == PointerButton::Primary {
+                                        window.is_searching = true;
+                                    }
+                                },
+                            );
+                    });
+                text_button(header, self.atlas, "X", SLOT).observe(leave);
+            });
+    }
+
+    fn filters(&self, parent: &mut ChildSpawnerCommands) {
+        parent
+            .spawn((
+                Node {
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: px(3),
+                    row_gap: px(3),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|row| {
+                for filter in Filter::ALL {
+                    let mut chip = text_button(row, self.atlas, filter.name(), SLOT);
+                    // Narrower than the others: all of them stay on one line.
+                    chip.insert(Node {
+                        border: px(2).all(),
+                        padding: px(4).horizontal(),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        flex_grow: 1.0,
+                        ..default()
+                    });
+                    if filter == self.filter {
+                        chip.insert(Surface::Ribbon);
+                    }
+                    chip.observe(
+                        move |click: On<PointerClick>, mut window: ResMut<VaultWindow>| {
+                            if click.button == PointerButton::Primary {
+                                window.filter = filter;
+                            }
+                        },
+                    );
+                }
             });
     }
 
@@ -330,6 +580,12 @@ pub(super) fn off_button(parent: &mut ChildSpawnerCommands, atlas: &Atlas, text:
         crate::ui::button_frame(Color::srgb_u8(92, 86, 92)),
         children![label(atlas, text, 20.0, MUTED)],
     ));
+}
+
+fn leave(click: On<PointerClick>, mut orders: MessageWriter<PlayerCommand>) {
+    if click.button == PointerButton::Primary {
+        orders.write(PlayerCommand::CloseVault);
+    }
 }
 
 fn color_of(color: u8) -> Color {

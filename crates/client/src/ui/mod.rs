@@ -88,7 +88,8 @@ pub const TAB_FILLS: [Color; 8] = [
 /// Side of an icon: its 18 pixels at three times their size.
 pub const ICON: f32 = 54.0;
 
-const SIDEBAR_WIDTH: f32 = 560.0;
+/// Just enough for the eight columns of the bag and the frame.
+const SIDEBAR_WIDTH: f32 = 460.0;
 const SIDEBAR_TOP: f32 = 86.0;
 const SIDEBAR_EDGE: f32 = 14.0;
 

@@ -5,7 +5,7 @@ use bevy::prelude::*;
 
 use super::{
     container::{ROWS, SlotList},
-    hands::{Hands, drop_outside, paint_on_out, paint_on_over, spawn_ghost},
+    hands::{Hands, drop_outside, is_modified, paint_on_out, paint_on_over, spawn_ghost},
     view::{GAP, SLOT_SIZE, View, draw_item, grid},
 };
 use crate::{
@@ -76,7 +76,7 @@ impl View<'_> {
             if !sack.items.is_empty() {
                 panel
                     .spawn((
-                        SlotList,
+                        SlotList::Sack,
                         Node {
                             max_height: px(ROWS * (SLOT_SIZE + GAP)),
                             overflow: Overflow::scroll_y(),
@@ -102,7 +102,7 @@ impl View<'_> {
                 .with_children(|buttons| {
                     text_button(buttons, self.atlas, "Prendi tutto", RED).observe(take_all);
                 });
-            let hint = "Clic destro: prendi    Rotella: scorri";
+            let hint = "Clic destro o Maiusc + clic: prendi";
             panel.spawn(label(self.atlas, hint, 18.0, MUTED));
         });
     }
@@ -171,9 +171,21 @@ impl View<'_> {
     }
 }
 
-/// With the right button, like everywhere else to move something at once.
-fn take_one(click: On<PointerClick>, slots: Query<&SackSlot>, mut hands: Hands) {
-    if click.button == PointerButton::Secondary
+/// With the right button, or with Shift like everywhere else to move something
+/// to the other window.
+fn take_one(
+    click: On<PointerClick>,
+    slots: Query<&SackSlot>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut hands: Hands,
+) {
+    let is_shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let is_asked = match click.button {
+        PointerButton::Secondary => true,
+        PointerButton::Primary => is_shift,
+        PointerButton::Middle => false,
+    };
+    if is_asked
         && let Ok(slot) = slots.get(click.event_target())
     {
         hands.take(Taking::Item(slot.0));
@@ -193,8 +205,9 @@ fn start_drag(
     atlas: Res<Atlas>,
     slots: Query<&SackSlot>,
     sack: Single<&AtSack, With<LocalPlayer>>,
+    keys: Res<ButtonInput<KeyCode>>,
 ) {
-    if drag.button != PointerButton::Primary {
+    if drag.button != PointerButton::Primary || is_modified(&keys) {
         return;
     }
     let number = slots.get(drag.event_target()).map(|slot| slot.0);

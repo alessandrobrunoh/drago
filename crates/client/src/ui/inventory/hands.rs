@@ -6,8 +6,9 @@ use super::{
     Ghost, InventoryWindow, ItemSlot, Windows,
     discard::Discarding,
     sack::SackSlot,
+    split::{Split, Splitting},
     vault::{VaultWindow, find},
-    view::icon_node,
+    view::{SLOT_ICON, icon_node},
 };
 use crate::{
     actors::player::PlayerCommand,
@@ -27,7 +28,7 @@ use crate::{
     online::LocalPlayer,
     render::atlas::{Atlas, Sheet, item_icon},
     state::AppState,
-    ui::{ICON, SLOT},
+    ui::SLOT,
 };
 
 const NO_TAKE: &str = "Da questa scheda non puoi prendere";
@@ -68,6 +69,7 @@ pub(super) struct Hands<'w, 's> {
     chests: Chests<'w, 's>,
     window: ResMut<'w, InventoryWindow>,
     discarding: ResMut<'w, Discarding>,
+    pub(super) splitting: ResMut<'w, Splitting>,
     /// A system that takes `Hands` cannot ask for this window on its own too.
     pub(super) vault: ResMut<'w, VaultWindow>,
     orders: MessageWriter<'w, PlayerCommand>,
@@ -77,6 +79,10 @@ pub(super) struct Hands<'w, 's> {
 impl Hands<'_, '_> {
     pub(super) fn inventory(&self) -> &Inventory {
         self.player.0
+    }
+
+    pub(super) fn is_at_vault(&self) -> bool {
+        self.player.2
     }
 
     /// The sack that is open.
@@ -180,17 +186,24 @@ impl Hands<'_, '_> {
         }
     }
 
-    /// Where it is not allowed, the item simply stays in its place.
+    /// Where it is not allowed, the item simply stays in its place. What moved
+    /// is described next.
     fn move_item(&mut self, from: Place, to: Place) {
+        if self.send_move(from, to) {
+            self.window.selected = Some(to);
+        }
+    }
+
+    /// Like [`Self::move_item`], without choosing the item. Returns whether the
+    /// order was given.
+    fn send_move(&mut self, from: Place, to: Place) -> bool {
         let plan = self.player.0.plan_swap(from, to, self.beside(from, to));
         match plan {
             Ok(plan) => {
                 if plan.is_cut {
                     self.notices.write(Notice(TOO_HEAVY));
                 }
-                if self.order(PlayerCommand::MoveItem { from, to }) {
-                    self.window.selected = Some(to);
-                }
+                return self.order(PlayerCommand::MoveItem { from, to });
             }
             Err(MoveRefusal::NotAllowed) => {
                 let may_put = self.open().is_some_and(|open| open.can_put);
@@ -203,6 +216,114 @@ impl Hands<'_, '_> {
             }
             Err(MoveRefusal::Impossible) => {}
         }
+        false
+    }
+
+    /// From the bag to the tab of the vault on the screen.
+    fn deposit_item(&mut self, place: Place, item: Item) {
+        let shown = self.vault.shown(self.open());
+        if shown != WhichTab::Main {
+            self.move_to_tab(place, shown);
+            return;
+        }
+        let is_heavy = is_too_heavy_for(self.inventory().vault(), item);
+        match self.inventory().vault_place_for(item) {
+            Some(target) if !is_heavy => {
+                self.send_move(place, target);
+            }
+            _ => {
+                let full = if is_heavy {
+                    Notice(TOO_HEAVY)
+                } else {
+                    FULL_VAULT
+                };
+                self.notices.write(full);
+            }
+        }
+    }
+
+    /// Where an item of the vault or of the chest goes in the bag.
+    fn place_in_bag(&mut self, place: Place, item: Item) -> Option<Place> {
+        if place.is_in_tab() && !self.open().is_some_and(|open| open.can_take) {
+            self.notices.write(Notice(NO_TAKE));
+            return None;
+        }
+        let target = self.inventory().place_for(item);
+        if target.is_none() {
+            self.notices.write(FULL_BAG);
+        }
+        target
+    }
+
+    /// To the other window that is open, if there is one.
+    fn send_across(&mut self, place: Place, item: Item) {
+        match place {
+            Place::Bag(_) => {
+                let (_, _, is_at_vault, ..) = *self.player;
+                if is_at_vault {
+                    self.deposit_item(place, item);
+                }
+            }
+            Place::Chest(_) | Place::Vault(_) | Place::Tab(_) => {
+                if let Some(target) = self.place_in_bag(place, item) {
+                    self.send_move(place, target);
+                }
+            }
+            Place::Equipped(_) => {}
+        }
+    }
+
+    /// Asks how many pieces of a pile to take, if it can be split.
+    fn ask_to_split(&mut self, place: Place, item: Item) -> bool {
+        let may_take = !place.is_in_tab() || self.open().is_some_and(|open| open.can_take);
+        let is_kept = matches!(place, Place::Bag(_) | Place::Vault(_) | Place::Tab(_));
+        if !is_kept || !item.def().stacks() || item.count < 2 {
+            return false;
+        }
+        if may_take {
+            self.splitting.0 = Some(Split::new(place, item));
+        } else {
+            self.notices.write(Notice(NO_TAKE));
+        }
+        true
+    }
+
+    /// Splits the pile of the dialog, or moves those pieces to the other window.
+    /// Whoever runs the rules says why not.
+    pub(super) fn split(&mut self, across: bool) {
+        let Some(split) = self.splitting.0.take() else {
+            return;
+        };
+        self.window.selected = None;
+        self.order(PlayerCommand::SplitStack {
+            place: split.place,
+            item: split.item,
+            amount: split.amount,
+            across,
+        });
+    }
+}
+
+/// Whether a key that changes what a click does is held: then nothing is dragged.
+pub(super) fn is_modified(keys: &ButtonInput<KeyCode>) -> bool {
+    keys.any_pressed([
+        KeyCode::ShiftLeft,
+        KeyCode::ShiftRight,
+        KeyCode::ControlLeft,
+        KeyCode::ControlRight,
+    ])
+}
+
+/// The bag in order. On a copy first: there may be nothing to do.
+pub(super) fn tidy(click: On<PointerClick>, mut hands: Hands) {
+    if click.button != PointerButton::Primary {
+        return;
+    }
+    let mut after = hands.inventory().clone();
+    after.tidy();
+    if after != *hands.inventory() {
+        hands.window.selected = None;
+        hands.order(PlayerCommand::TidyBag);
     }
 }
 
@@ -224,49 +345,41 @@ pub(super) fn use_item(place: Place, item: ItemId) -> impl Fn(On<PointerClick>, 
     }
 }
 
-/// Left click selects an item, right click moves it where it is most useful.
-pub(super) fn click_slot(click: On<PointerClick>, slots: Query<&ItemSlot>, mut hands: Hands) {
+/// Left click selects an item, right click wears it or takes it back. With Shift
+/// it goes to the other window, and with Ctrl a pile is split.
+pub(super) fn click_slot(
+    click: On<PointerClick>,
+    slots: Query<&ItemSlot>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut hands: Hands,
+) {
     let Ok(&ItemSlot(place)) = slots.get(click.event_target()) else {
         return;
     };
-    let (_, _, is_at_vault, ..) = *hands.player;
     let Some(item) = hands.item(place) else {
         return;
     };
     match click.button {
-        PointerButton::Primary => hands.window.selected = Some(place),
+        PointerButton::Primary => {
+            if keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]) {
+                hands.send_across(place, item);
+            } else if !(keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight])
+                && hands.ask_to_split(place, item))
+            {
+                hands.window.selected = Some(place);
+            }
+        }
         PointerButton::Secondary => {
-            let (target, refusal) = match place {
-                Place::Bag(_) if is_at_vault => {
-                    // Into the tab on the screen.
-                    let shown = hands.vault.shown(hands.open());
-                    if shown != WhichTab::Main {
-                        hands.move_to_tab(place, shown);
-                        return;
-                    }
-                    let is_heavy = is_too_heavy_for(hands.inventory().vault(), item);
-                    let full = if is_heavy {
-                        Notice(TOO_HEAVY)
-                    } else {
-                        FULL_VAULT
-                    };
-                    let target = hands.inventory().vault_place_for(item);
-                    (target.filter(|_| !is_heavy), Some(full))
-                }
-                Place::Bag(_) => (item.def().slot.map(Place::Equipped), None),
+            let target = match place {
+                Place::Bag(_) => item.def().slot.map(Place::Equipped),
                 // It only makes room for another one.
-                Place::Equipped(_) if item.def().bound => (None, None),
-                Place::Tab(_) if !hands.open().is_some_and(|open| open.can_take) => {
-                    (None, Some(Notice(NO_TAKE)))
-                }
+                Place::Equipped(_) if item.def().bound => None,
                 Place::Equipped(_) | Place::Chest(_) | Place::Vault(_) | Place::Tab(_) => {
-                    (hands.inventory().place_for(item), Some(FULL_BAG))
+                    hands.place_in_bag(place, item)
                 }
             };
             if let Some(target) = target {
                 hands.move_item(place, target);
-            } else if let Some(refusal) = refusal {
-                hands.notices.write(refusal);
             }
         }
         PointerButton::Middle => {}
@@ -316,6 +429,7 @@ pub(super) fn start_drag(
     player: Single<(&Inventory, Option<&AtChest>, Option<&OpenTab>), With<LocalPlayer>>,
     chests: Chests,
     mut notices: MessageWriter<Notice>,
+    keys: Res<ButtonInput<KeyCode>>,
 ) {
     let (inventory, at_chest, open) = *player;
     let Ok(slot) = slots.get(drag.event_target()) else {
@@ -328,7 +442,7 @@ pub(super) fn start_drag(
     let Some(item) = item else {
         return;
     };
-    if drag.button != PointerButton::Primary {
+    if drag.button != PointerButton::Primary || is_modified(&keys) {
         return;
     }
     if slot.0.is_in_tab() && !open.is_some_and(|open| open.can_take) {
@@ -358,9 +472,10 @@ pub(super) fn drop_on_slot(
     drop: On<PointerDragDrop>,
     slots: Query<&ItemSlot>,
     sack_slots: Query<&SackSlot>,
+    keys: Res<ButtonInput<KeyCode>>,
     mut hands: Hands,
 ) {
-    if drop.button != PointerButton::Primary {
+    if drop.button != PointerButton::Primary || is_modified(&keys) {
         return;
     }
     let Ok(to) = slots.get(drop.event_target()) else {
@@ -382,6 +497,7 @@ pub(super) fn drop_outside(
     hovered: Res<HoverMap>,
     parents: Query<&ChildOf>,
     windows: Query<(), With<Windows>>,
+    keys: Res<ButtonInput<KeyCode>>,
     mut hands: Hands,
 ) {
     let Ok(&ItemSlot(place)) = slots.get(drag.event_target()) else {
@@ -392,7 +508,7 @@ pub(super) fn drop_outside(
         .flat_map(|entities| entities.keys())
         .flat_map(|entity| parents.iter_ancestors(*entity))
         .any(|ancestor| windows.contains(ancestor));
-    if drag.button == PointerButton::Primary && !is_inside {
+    if drag.button == PointerButton::Primary && !is_inside && !is_modified(&keys) {
         hands.ask_to_discard(place);
     }
 }
@@ -408,7 +524,7 @@ pub(super) fn follow_mouse(
         if !mouse.pressed(MouseButton::Left) {
             commands.entity(entity).despawn();
         } else if let Some(cursor) = window.cursor_position() {
-            let corner = cursor / scale.0 - ICON / 2.0;
+            let corner = cursor / scale.0 - SLOT_ICON / 2.0;
             node.left = px(corner.x);
             node.top = px(corner.y);
             visibility.set_if_neq(Visibility::Inherited);

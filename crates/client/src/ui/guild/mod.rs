@@ -563,14 +563,16 @@ fn use_escape(
     settings: Res<SettingsWindow>,
     map: Res<WorldMap>,
     aiming: Res<Aiming>,
-    vault: Res<VaultWindow>,
+    (vault, splitting): (Res<VaultWindow>, Res<crate::ui::inventory::Splitting>),
 ) {
     // What is above this window, or a spell being aimed, takes the key first.
     let is_covered = settings.is_open
         || map.is_open
         || aiming.0.is_some()
         || vault.dialog.is_some()
-        || vault.is_list_open;
+        || vault.is_list_open
+        || vault.is_searching
+        || splitting.0.is_some();
     if !window.is_open || is_covered || !keys.clear_just_pressed(KeyCode::Escape) {
         return;
     }
