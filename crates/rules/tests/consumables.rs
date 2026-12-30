@@ -7,7 +7,7 @@ use common::{Game, START};
 use drago_rules::{
     actors::player::PlayerCommand,
     combat::{
-        cast::{Casting, Cooldowns},
+        cast::{Aim, Casting, Cooldowns},
         fight::InCombat,
         spells::{SpellId, StatusId},
         status::Statuses,
@@ -61,7 +61,8 @@ fn drink(game: &mut Game, player: Entity, spell: SpellId) {
 
 fn eat(game: &mut Game, item: ItemId) {
     game.command(PlayerCommand::Consume { place: FOOD, item });
-    game.steps(2);
+    // The values follow the status one step later.
+    game.steps(3);
 }
 
 #[test]
@@ -212,7 +213,17 @@ fn a_potion_in_the_bag_cannot_be_thrown() {
     let (mut game, player) = hurt();
     let bag = carry(&mut game, player, ItemId::HealingPotion, 3);
     let before = game.health(player);
-    drink(&mut game, player, SpellId::HealingDraught);
+    // As a person asks for it: the order is checked against what is worn.
+    let aim = Aim {
+        point: START,
+        second_point: None,
+        unit: None,
+    };
+    game.command(PlayerCommand::Cast {
+        spell: SpellId::HealingDraught,
+        aim,
+    });
+    game.steps(3);
     assert!(game.health(player) < before + 100.0);
     assert_eq!(count_at(&game, player, bag), 3);
 }

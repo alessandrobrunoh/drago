@@ -308,6 +308,13 @@ pub(super) fn draw_detail(
                     card.spawn(paper_muted(atlas, PERSISTS, 18.0));
                 }
             }
+            // No key of the spell bar shows the spell of a potion.
+            if def.slot == Some(Slot::Potion)
+                && let Some(spell) = item.spell(0).map(|spell| spell.def())
+            {
+                let text = format!("{}: {}", spell.name, spell.describe());
+                card.spawn(paper_text(atlas, text, 18.0));
+            }
             table(card, atlas, item, worn);
             // The animals that fight take the keys of the weapon.
             let place = spell_place(def);

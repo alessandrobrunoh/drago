@@ -2608,7 +2608,7 @@ fn an_elixir_is_used_from_its_card() {
     let elixir = game.slot(place_of(ItemId::FameElixir));
     game.click(elixir, MouseButton::Left);
     game.steps(3);
-    assert!(is_seen(&mut game, "Consumabile"));
+    assert!(is_seen(&mut game, "Pozione"));
     assert!(game.shows("Fama guadagnata +50%") && game.shows("Dura 60 min"));
     click_word(&mut game, "Usa");
     game.steps(3);
