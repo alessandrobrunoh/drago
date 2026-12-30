@@ -144,7 +144,8 @@ export type SimEvent =
   | { type: 'attack'; who: number; target: number }
   | { type: 'damage'; who: number | null; target: number; amount: number; spell: number | null }
   | { type: 'absorbed'; target: number; amount: number }
-  | { type: 'heal'; target: number; amount: number }
+  /** `who` is missing when nothing was left to heal. */
+  | { type: 'heal'; who: number | null; target: number; amount: number }
   | { type: 'mana'; target: number; amount: number }
   | { type: 'shoved'; target: number }
   | { type: 'status'; target: number; status: number }

@@ -443,7 +443,7 @@ function createBattle(options: BattleOptions) {
     if (target.isDead) return
     target.health = Math.min(target.maxHealth, target.health + amount)
     by.score.healing += amount
-    events.push({ type: 'heal', target: target.info.id, amount })
+    events.push({ type: 'heal', who: by.info.id, target: target.info.id, amount })
   }
 
   /** What a spell does to each one it reaches: it depends on the rune. */

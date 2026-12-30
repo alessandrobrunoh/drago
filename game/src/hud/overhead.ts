@@ -40,7 +40,8 @@ export function overhead(canvas: HTMLCanvasElement, context: HudContext, info: B
 
   function record(event: SimEvent, frame: Frame, numbers: boolean) {
     if (event.type !== 'damage' && event.type !== 'heal' && event.type !== 'absorbed') return
-    const source = event.type === 'damage' ? event.who : null
+    // The rules do not say whose shield stops a blow.
+    const source = event.type === 'absorbed' ? null : event.who
     const heroEvent = info.hero !== null && (event.target === info.hero || source === info.hero)
     if ((!numbers && !heroEvent) || event.amount <= 0) return
     const ink = event.type === 'damage' ? '#ffd0aa' : event.type === 'heal' ? '#bdeaa1' : '#9fe4ff'

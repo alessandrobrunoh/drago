@@ -15,6 +15,7 @@ use drago_rules::{
         damage::{Dead, Died},
         definition::{Delivery, Shape, SpellDef, TrailOrigin, Trigger},
         effects::Cause,
+        fight::Blow,
         projectile::{Missile, flight},
         shapes::Area,
         spells::SpellId,
@@ -101,6 +102,7 @@ pub enum Event {
         amount: f32,
     },
     Heal {
+        who: Option<usize>,
         target: usize,
         amount: f32,
     },
@@ -144,6 +146,7 @@ type Spells = QueryState<(Entity, &'static ActiveSpell, Has<Missile>)>;
 /// What it remembers from one step to the next.
 pub struct Watch {
     combat: MessageCursor<CombatEvent>,
+    blows: MessageCursor<Blow>,
     deaths: MessageCursor<Died>,
     spells: Spells,
     /// What each one was casting, and since when.
@@ -189,6 +192,7 @@ impl Watch {
     pub fn new(world: &mut World, people: usize) -> Self {
         Self {
             combat: default(),
+            blows: default(),
             deaths: default(),
             spells: world.query(),
             casting: vec![None; people],
@@ -198,11 +202,18 @@ impl Watch {
 
     pub fn look(&mut self, world: &World, people: &People, out: &mut Vec<Event>) {
         self.look_at_casts(world, people, out);
+        // The events do not say who heals, the blows of the same step do.
+        let mut cures: Vec<(Entity, Entity)> = self
+            .blows
+            .read(world.resource::<Messages<Blow>>())
+            .filter(|blow| blow.restored > 0.0)
+            .map(|blow| (blow.author, blow.target))
+            .collect();
         let combat = world.resource::<Messages<CombatEvent>>();
         out.extend(
             self.combat
                 .read(combat)
-                .filter_map(|event| translate(event, world, people)),
+                .filter_map(|event| translate(event, world, people, &mut cures)),
         );
         self.look_at_spells(world, people, out);
         let stats = &world.resource::<Tally>().stats;
@@ -366,8 +377,14 @@ fn position(world: &World, who: Entity) -> Option<Vec2> {
     world.get::<Position>(who).map(|position| position.0)
 }
 
-/// Missing for what the page has no name for.
-fn translate(event: &CombatEvent, world: &World, people: &People) -> Option<Event> {
+/// Missing for what the page has no name for. Each heal takes its author from
+/// `cures`, authors and targets in the order of the heals.
+fn translate(
+    event: &CombatEvent,
+    world: &World,
+    people: &People,
+    cures: &mut Vec<(Entity, Entity)>,
+) -> Option<Event> {
     let number = |who: Entity| people.number(who);
     Some(match *event {
         CombatEvent::Released {
@@ -430,10 +447,14 @@ fn translate(event: &CombatEvent, world: &World, people: &People) -> Option<Even
             target: number(target)?,
             amount,
         },
-        CombatEvent::Healed { target, amount } => Event::Heal {
-            target: number(target)?,
-            amount,
-        },
+        CombatEvent::Healed { target, amount } => {
+            let cure = cures.iter().position(|(_, healed)| *healed == target);
+            Event::Heal {
+                who: cure.and_then(|cure| number(cures.remove(cure).0)),
+                target: number(target)?,
+                amount,
+            }
+        }
         CombatEvent::Restored { target, amount } => Event::Mana {
             target: number(target)?,
             amount,
