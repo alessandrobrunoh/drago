@@ -1,9 +1,7 @@
 //! Models of what comes and goes: chests, sacks, Gold, and what the dungeons have
 //! to click on. Whoever draws the flat picture asks for its model with [`Stands`].
 
-use bevy::{
-    color::palettes::css, light::NotShadowCaster, platform::collections::HashMap, prelude::*,
-};
+use bevy::{light::NotShadowCaster, platform::collections::HashMap, prelude::*};
 
 use super::{
     props::{Flat, Look, Statue, facing},
@@ -99,9 +97,9 @@ pub fn model_of(fixture: Fixture) -> (&'static str, f32) {
 
 fn magic_color(dungeon: DungeonId) -> LinearRgba {
     match dungeon {
-        DungeonId::DeadDragon => LinearRgba::rgb(3.2, 0.35, 0.3),
-        DungeonId::Lighthouse => LinearRgba::rgb(0.35, 1.9, 3.0),
-        DungeonId::Masquerade => LinearRgba::rgb(2.6, 0.7, 3.0),
+        DungeonId::DeadDragon => LinearRgba::rgb(1.0, 0.09, 0.08),
+        DungeonId::Lighthouse => LinearRgba::rgb(0.05, 0.62, 1.0),
+        DungeonId::Masquerade => LinearRgba::rgb(0.7, 0.12, 1.0),
     }
 }
 
@@ -179,9 +177,9 @@ fn make(
             }
             Fixture::Brazier { .. } => {
                 let colors = [
-                    LinearRgba::rgb(4.0, 0.9, 0.12),
-                    LinearRgba::rgb(4.2, 1.7, 0.3),
-                    LinearRgba::rgb(3.6, 0.6, 0.08),
+                    LinearRgba::rgb(1.0, 0.25, 0.02),
+                    LinearRgba::rgb(1.0, 0.68, 0.1),
+                    LinearRgba::rgb(1.0, 0.12, 0.02),
                 ];
                 for (index, color) in colors.into_iter().enumerate() {
                     let phase = index as f32 * 2.1 + it.at.x;
@@ -196,17 +194,6 @@ fn make(
                         Transform::from_translation(at),
                     ));
                 }
-                commands.spawn((
-                    ModelOf(owner),
-                    Tongue(it.at.x),
-                    PointLight {
-                        color: css::ORANGE.into(),
-                        intensity: 120_000.0,
-                        range: 9.0,
-                        ..default()
-                    },
-                    Transform::from_translation(stand(&map, it.at) + Vec3::Y * 1.7),
-                ));
             }
             _ => {}
         }

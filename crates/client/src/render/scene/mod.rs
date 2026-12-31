@@ -6,31 +6,31 @@
 //! live in the flat world over this one, need to know nothing about it.
 
 pub mod ground;
+mod mipmaps;
 pub mod objects;
 pub mod paint;
 pub mod people;
 pub mod props;
 pub mod relief;
+pub mod shapes;
 mod sky;
 
 use std::f32::consts::FRAC_1_SQRT_2;
 
 use bevy::{
-    camera::{Exposure, Hdr, RenderTarget},
-    core_pipeline::tonemapping::Tonemapping,
+    camera::{RenderTarget, ScalingMode},
+    core_pipeline::tonemapping::{DebandDither, Tonemapping},
     ecs::system::SystemParam,
-    light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap, GeneratedEnvironmentMapLight},
-    post_process::bloom::Bloom,
+    image::ImageSampler,
+    light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap, ShadowFilteringMethod},
     prelude::*,
+    render::render_resource::TextureFormat,
 };
 
 use super::DrawSet;
-use crate::{
-    models::{self, ModelsPlugin},
-    world::{
-        grid::Map,
-        iso::{STEP_HEIGHT, TILE_HEIGHT, TILE_WIDTH, to_ground},
-    },
+use crate::world::{
+    grid::Map,
+    iso::{STEP_HEIGHT, TILE_HEIGHT, TILE_WIDTH, to_ground},
 };
 
 /// Pixels of the flat world for a metre that lies across the view.
@@ -38,6 +38,11 @@ pub const PIXELS: f32 = TILE_WIDTH * FRAC_1_SQRT_2;
 /// Metres from the camera to the ground in the middle of the screen: enough to
 /// never cut a tree. Nothing looks smaller because of it.
 const DISTANCE: f32 = 40.0;
+/// Pixels of the picture where the scene is drawn. A large screen has four times
+/// as many, but flat colours do not need them, and they cost more than all the rest.
+const MOST_PIXELS: f32 = 1_600_000.0;
+/// Depth of that picture in the flat world: behind everything.
+const BEHIND: f32 = -990.0;
 
 /// Sine of the angle between the view and the ground, and its cosine.
 fn tilt() -> (f32, f32) {
@@ -76,13 +81,25 @@ pub fn view_direction() -> Vec3 {
 #[derive(Component)]
 pub struct SceneCamera;
 
+/// The picture where the scene is drawn, that then fills the screen.
+#[derive(Resource)]
+pub struct Canvas {
+    size: UVec2,
+    /// Its pixels for each one of the screen.
+    pub part: f32,
+}
+
+/// Shows the [`Canvas`] in the flat world.
+#[derive(Component)]
+struct Backdrop;
+
 /// Whether all that was asked for is there, to be seen.
 #[derive(SystemParam)]
 pub struct Curtain<'w> {
     library: Res<'w, props::Library>,
     wardrobe: Option<Res<'w, people::Wardrobe>>,
     painted: Option<Res<'w, ground::Painted>>,
-    pictures: Res<'w, models::Waiting>,
+    pictures: Res<'w, mipmaps::Waiting>,
 }
 
 impl Curtain<'_> {
@@ -102,7 +119,7 @@ pub struct ScenePlugin;
 impl Plugin for ScenePlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
-            ModelsPlugin,
+            mipmaps::MipmapsPlugin,
             paint::PaintPlugin,
             ground::GroundScenePlugin,
             props::PropsPlugin,
@@ -111,6 +128,10 @@ impl Plugin for ScenePlugin {
             sky::SkyPlugin,
         ))
         .insert_resource(DirectionalLightShadowMap { size: 2048 })
+        .insert_resource(Canvas {
+            size: UVec2::ZERO,
+            part: 1.0,
+        })
         .add_systems(Startup, light_up)
         .add_systems(
             Update,
@@ -121,34 +142,33 @@ impl Plugin for ScenePlugin {
     }
 }
 
-fn light_up(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
+fn light_up(mut commands: Commands) {
     commands.spawn((
         SceneCamera,
         Camera3d::default(),
+        // Drawn first, and only once its picture has a size.
         Camera {
             order: -1,
+            is_active: false,
             ..default()
         },
-        Hdr,
-        Msaa::Off,
+        Msaa::Sample4,
         Projection::from(OrthographicProjection {
             near: 0.0,
             far: DISTANCE * 2.0,
-            scale: 1.0 / PIXELS,
             ..OrthographicProjection::default_3d()
         }),
         Transform::default(),
-        Exposure { ev100: 9.7 },
-        Tonemapping::KhronosPbrNeutral,
-        Bloom {
-            intensity: 0.12,
-            ..Bloom::NATURAL
-        },
-        GeneratedEnvironmentMapLight {
-            environment_map: images.add(models::sky()),
-            intensity: 900.0,
-            ..default()
-        },
+        // The colours are those of the files, as they are.
+        Tonemapping::None,
+        DebandDither::Disabled,
+        ShadowFilteringMethod::Hardware2x2,
+    ));
+    commands.spawn((
+        Backdrop,
+        Sprite::default(),
+        Transform::default(),
+        Visibility::Hidden,
     ));
     // From the top left of the screen, a little in front: shadows fall beside
     // people and never hide the ground they are about to step on.
@@ -173,41 +193,83 @@ fn light_up(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     ));
 }
 
-type FlatCamera = (
-    &'static Transform,
-    &'static Projection,
-    &'static RenderTarget,
+/// How large the picture of the scene is on a screen, and its part of it.
+fn canvas_for(screen: UVec2) -> Canvas {
+    let screen = screen.max(UVec2::ONE).as_vec2();
+    let part = (MOST_PIXELS / screen.element_product()).sqrt().min(1.0);
+    Canvas {
+        size: (screen * part).round().as_uvec2().max(UVec2::ONE),
+        part,
+    }
+}
+
+type Flat = (With<Camera2d>, Without<SceneCamera>);
+type SceneParts = (
+    &'static mut Camera,
+    &'static mut Transform,
+    &'static mut Projection,
+    &'static mut RenderTarget,
 );
 
-/// The same middle, the same zoom and the same window of the flat camera.
+/// The same middle and the same zoom of the flat camera, that shows what this one
+/// has drawn behind all the rest.
 fn follow_flat_camera(
-    flat: Single<FlatCamera, (With<Camera2d>, Without<SceneCamera>)>,
-    scene: Single<(&mut Transform, &mut Projection, &mut RenderTarget), With<SceneCamera>>,
+    flat: Single<(&Camera, &Transform, &Projection), Flat>,
+    scene: Single<SceneParts, (With<SceneCamera>, Without<Backdrop>)>,
+    backdrop: Single<
+        (&mut Sprite, &mut Transform, &mut Visibility),
+        (With<Backdrop>, Without<Camera>),
+    >,
+    mut canvas: ResMut<Canvas>,
+    mut images: ResMut<Assets<Image>>,
 ) {
-    let (from, seen, window) = flat.into_inner();
-    let (mut place, mut projection, mut target) = scene.into_inner();
+    let (window, from, seen) = flat.into_inner();
+    let (mut camera, mut place, mut projection, mut target) = scene.into_inner();
+    let (mut sprite, mut sheet, mut visibility) = backdrop.into_inner();
+    // Nothing while the window is minimized.
+    let (Some(screen), Some(points), Projection::Orthographic(seen)) = (
+        window.physical_viewport_size(),
+        window.logical_viewport_size(),
+        seen,
+    ) else {
+        return;
+    };
+    let wanted = canvas_for(screen);
+    if canvas.size != wanted.size {
+        let mut image = Image::new_target_texture(
+            wanted.size.x,
+            wanted.size.y,
+            TextureFormat::Rgba8UnormSrgb,
+            None,
+        );
+        image.data = None;
+        image.sampler = ImageSampler::linear();
+        // A new one: what already shows the old one would not see it grow.
+        let image = images.add(image);
+        sprite.image = image.clone();
+        *target = RenderTarget::Image(image.into());
+        camera.is_active = true;
+        *visibility = Visibility::Visible;
+        *canvas = wanted;
+    }
+
+    let area = points * seen.scale;
+    if sprite.custom_size != Some(area) {
+        sprite.custom_size = Some(area);
+        if let Projection::Orthographic(scene) = &mut *projection {
+            scene.scaling_mode = ScalingMode::Fixed {
+                width: area.x / PIXELS,
+                height: area.y / PIXELS,
+            };
+        }
+    }
+    sheet.set_if_neq(Transform::from_translation(
+        from.translation.truncate().extend(BEHIND),
+    ));
     let ground = to_ground(from.translation.truncate());
     let middle = Vec3::new(ground.x, 0.0, ground.y);
     let way = view_direction();
     place.set_if_neq(Transform::from_translation(middle - way * DISTANCE).looking_to(way, Vec3::Y));
-    if let (Projection::Orthographic(flat), Projection::Orthographic(scene)) = (seen, &*projection)
-    {
-        let scale = flat.scale / PIXELS;
-        if scene.scale != scale
-            && let Projection::Orthographic(scene) = &mut *projection
-        {
-            scene.scale = scale;
-        }
-    }
-    // The examples draw on a picture.
-    let is_same = match (window, &*target) {
-        (RenderTarget::Image(a), RenderTarget::Image(b)) => a.handle == b.handle,
-        (RenderTarget::Image(_), _) | (_, RenderTarget::Image(_)) => false,
-        _ => true,
-    };
-    if !is_same {
-        *target = window.clone();
-    }
 }
 
 #[cfg(test)]
@@ -229,6 +291,15 @@ mod tests {
             let flat = iso::to_screen(ground) + Vec2::Y * height * STEP_HEIGHT;
             assert!(seen.truncate().distance(flat) < 1e-3, "{seen} {flat}");
         }
+    }
+
+    #[test]
+    fn a_large_screen_does_not_cost_more() {
+        let small = canvas_for(UVec2::new(1280, 720));
+        assert_eq!((small.size, small.part), (UVec2::new(1280, 720), 1.0));
+        let large = canvas_for(UVec2::new(3840, 2160));
+        assert!(large.size.as_vec2().element_product() <= MOST_PIXELS * 1.01);
+        assert!((large.size.x as f32 - 3840.0 * large.part).abs() <= 1.0);
     }
 
     #[test]

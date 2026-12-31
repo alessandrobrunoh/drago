@@ -1,44 +1,49 @@
-//! What all the models are painted with: their own material, that can also let
-//! see through and light up. How much is told by the [`MeshTag`] of each one, so
-//! that all the copies of a model are still drawn together.
+//! What all the models are painted with. Their colours are in the files, one for
+//! each vertex; the two paints only add the colour of the side. How a model looks
+//! for now is told by its [`MeshTag`], so that all its copies are still drawn
+//! together.
 
 use bevy::{
-    gltf::{GltfMaterial, GltfMeshName},
-    mesh::{MeshTag, skinning::SkinnedMesh},
-    pbr::{ExtendedMaterial, MaterialExtension, gltf::standard_material_from_gltf_material},
-    platform::collections::HashMap,
+    mesh::{MeshTag, MeshVertexBufferLayoutRef},
+    pbr::{MaterialPipeline, MaterialPipelineKey},
     prelude::*,
-    render::render_resource::AsBindGroup,
+    render::render_resource::{
+        AsBindGroup, Face, RenderPipelineDescriptor, SpecializedMeshPipelineError,
+    },
     shader::ShaderRef,
 };
 
-/// End of the name of the light skin of a model.
-pub const FAR: &str = "-far";
-
-pub type Paint = ExtendedMaterial<StandardMaterial, Tagged>;
+/// Blue, then red.
+const SIDES: [Color; 2] = [Color::srgb_u8(63, 167, 255), Color::srgb_u8(255, 74, 74)];
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
-pub struct Tagged {
-    /// Light along the borders of the model.
-    #[uniform(100)]
-    pub glow: LinearRgba,
+pub struct Paint {
+    #[uniform(0)]
+    team: LinearRgba,
 }
 
-impl Default for Tagged {
-    fn default() -> Self {
-        Self {
-            glow: LinearRgba::BLACK,
-        }
+impl Material for Paint {
+    fn vertex_shader() -> ShaderRef {
+        "shaders/paint.wesl".into()
     }
-}
 
-impl MaterialExtension for Tagged {
     fn fragment_shader() -> ShaderRef {
         "shaders/paint.wesl".into()
     }
+
+    fn specialize(
+        _: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _: &MeshVertexBufferLayoutRef,
+        _: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        // The dark line around a shape is a larger one seen from inside.
+        descriptor.primitive.cull_mode = Some(Face::Back);
+        Ok(())
+    }
 }
 
-/// How a model looks for now. Both go from 0 to 1.
+/// How a model looks for now. All go from 0 to 1.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Mood {
     /// How much is seen through it.
@@ -47,117 +52,62 @@ pub struct Mood {
     pub flash: f32,
     /// How much of its colours is lost: nobody owns it, or it is over.
     pub pale: f32,
+    /// How much the wind bends it: metres for each metre of its height.
+    pub wind: f32,
 }
 
 impl From<Mood> for MeshTag {
     fn from(mood: Mood) -> Self {
         let byte = |part: f32| (part.clamp(0.0, 1.0) * 255.0).round() as u32;
-        Self::new(byte(mood.clear) | byte(mood.flash) << 8 | byte(mood.pale) << 16)
+        let [clear, flash, pale, wind] = [mood.clear, mood.flash, mood.pale, mood.wind].map(byte);
+        Self::new(clear | flash << 8 | pale << 16 | wind << 24)
     }
 }
 
-/// The paints made so far, by the material of the file and by what changes it.
-#[derive(Resource, Default)]
-pub struct Paints {
-    of_files: HashMap<(AssetId<GltfMaterial>, bool), Handle<Paint>>,
-    of_scenes: HashMap<(AssetId<StandardMaterial>, bool), Handle<Paint>>,
+/// For the blue side, that nature and buildings wear too, and for the red one.
+#[derive(Resource)]
+pub struct Paints([Handle<Paint>; 2]);
+
+impl FromWorld for Paints {
+    fn from_world(world: &mut World) -> Self {
+        let mut paints = world.resource_mut::<Assets<Paint>>();
+        Self(SIDES.map(|side| {
+            paints.add(Paint {
+                team: side.to_linear(),
+            })
+        }))
+    }
 }
 
 impl Paints {
-    /// The paint of a material read from a file, with another picture for the red
-    /// side. Nothing until it is there.
-    pub fn of_file(
-        &mut self,
-        id: AssetId<GltfMaterial>,
-        red: Option<&Handle<Image>>,
-        files: &Assets<GltfMaterial>,
-        paints: &mut Assets<Paint>,
-    ) -> Option<Handle<Paint>> {
-        let key = (id, red.is_some());
-        if let Some(known) = self.of_files.get(&key) {
-            return Some(known.clone());
-        }
-        let mut base = standard_material_from_gltf_material(files.get(id)?);
-        if red.is_some() {
-            base.base_color_texture = red.cloned();
-        }
-        let paint = paints.add(ExtendedMaterial {
-            base,
-            extension: Tagged::default(),
-        });
-        self.of_files.insert(key, paint.clone());
-        Some(paint)
+    pub fn of(&self, is_red: bool) -> Handle<Paint> {
+        self.0[usize::from(is_red)].clone()
     }
+}
 
-    /// A copy of a body with its paint already on, and only the light skins: the
-    /// others are for who looks from near. Nothing until all of it is there.
-    ///
-    /// Bevy does not draw what gets another kind of material once it is spawned.
-    pub fn dress(
-        &mut self,
-        source: &WorldAsset,
-        red: Option<&Handle<Image>>,
-        types: &AppTypeRegistry,
-        materials: &Assets<StandardMaterial>,
-        paints: &mut Assets<Paint>,
-    ) -> Option<WorldAsset> {
-        let mut copy = source
-            .clone_with(types)
-            .inspect_err(|problem| error!("a body cannot be copied: {problem}"))
-            .ok()?;
-        let world = &mut copy.world;
-        // Not by the names of the entities: the root has the name of the file, and
-        // all of it would go away.
-        let names: Vec<(Entity, String)> = world
-            .query::<(Entity, &GltfMeshName)>()
-            .iter(world)
-            .map(|(entity, name)| (entity, name.0.clone()))
-            .collect();
-        for (heavy, name) in &names {
-            let light = format!("{name}{FAR}");
-            if names.iter().any(|(_, other)| *other == light) {
-                world.despawn(*heavy);
-            }
-        }
-        let bare: Vec<(Entity, AssetId<StandardMaterial>, bool)> = world
-            .query::<(Entity, &MeshMaterial3d<StandardMaterial>, Has<SkinnedMesh>)>()
-            .iter(world)
-            .map(|(entity, material, is_skin)| (entity, material.id(), is_skin))
-            .collect();
-        for (entity, material, is_skin) in bare {
-            let red = red.filter(|_| is_skin).cloned();
-            let paint = self.of_scene(material, red, materials, paints)?;
-            world
-                .entity_mut(entity)
-                .remove::<MeshMaterial3d<StandardMaterial>>()
-                .insert((MeshMaterial3d(paint), MeshTag::default()));
-        }
-        Some(copy)
+/// A copy of a body with its paint already on: Bevy does not draw what gets
+/// another kind of material once it is spawned.
+pub fn dress(
+    source: &WorldAsset,
+    paint: &Handle<Paint>,
+    types: &AppTypeRegistry,
+) -> Option<WorldAsset> {
+    let mut copy = source
+        .clone_with(types)
+        .inspect_err(|problem| error!("a body cannot be copied: {problem}"))
+        .ok()?;
+    let world = &mut copy.world;
+    let bare: Vec<Entity> = world
+        .query_filtered::<Entity, With<MeshMaterial3d<StandardMaterial>>>()
+        .iter(world)
+        .collect();
+    for entity in bare {
+        world
+            .entity_mut(entity)
+            .remove::<MeshMaterial3d<StandardMaterial>>()
+            .insert((MeshMaterial3d(paint.clone()), MeshTag::default()));
     }
-
-    /// The paint of a body, with another picture for the red side.
-    fn of_scene(
-        &mut self,
-        id: AssetId<StandardMaterial>,
-        red: Option<Handle<Image>>,
-        materials: &Assets<StandardMaterial>,
-        paints: &mut Assets<Paint>,
-    ) -> Option<Handle<Paint>> {
-        let key = (id, red.is_some());
-        if let Some(known) = self.of_scenes.get(&key) {
-            return Some(known.clone());
-        }
-        let mut base = materials.get(id)?.clone();
-        if red.is_some() {
-            base.base_color_texture = red;
-        }
-        let paint = paints.add(ExtendedMaterial {
-            base,
-            extension: Tagged::default(),
-        });
-        self.of_scenes.insert(key, paint.clone());
-        Some(paint)
-    }
+    Some(copy)
 }
 
 pub struct PaintPlugin;

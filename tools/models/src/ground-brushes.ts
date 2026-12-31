@@ -262,16 +262,6 @@ export function tileBricks(
   }
 }
 
-/** Packed RGBA layers for one ground tile. */
-export interface PackedLayer {
-  /** sRGB color + height in alpha. */
-  color: Uint8Array
-  /** Linear normal.x, normal.y (OpenGL), roughness, ambient occlusion. */
-  relief: Uint8Array
-  /** Average sRGB brightness in [0, 1]. */
-  avgLuma: number
-}
-
 /** Floating-point toroidal painting buffer for one ground texture. */
 export class GroundCanvas {
   readonly size: number
@@ -347,78 +337,60 @@ export class GroundCanvas {
     this.ao[at] = this.ao[at]! * (1 - a * 0.45)
   }
 
-  /** Converts canvas to RGBA color (sRGB + height) and relief (OpenGL normal + rough + AO). */
-  pack(reliefMeters = 0.09): PackedLayer {
+  /**
+   * The layer as Bevy reads it: colours, with the height in the alpha. What was
+   * painted becomes `tones` flat colours with clean borders, as in a cartoon, and
+   * the differences between them are only a `contrast` part of what they were:
+   * people have to be seen before the ground.
+   */
+  pack({ tones = 4, contrast = 0.6 } = {}): Uint8Array {
     const s = this.size
     const n = s * s
+    const soft = [this.r, this.g, this.b].map((channel) => blur(blur(channel, s, 3), s, 3))
+    const at = (i: number): Rgb => [soft[0]![i]!, soft[1]![i]!, soft[2]![i]!]
+
+    // The colours that are nearest to most of it.
+    const some = Array.from({ length: 4096 }, (_, i) => at(Math.floor((i / 4096) * n + (i * 97) % 61) % n)).sort((a, b) => luma(a) - luma(b))
+    let centers: Rgb[] = Array.from({ length: tones }, (_, i) => some[Math.floor(((i + 0.5) / tones) * some.length)]!)
+    const nearest = (color: Rgb): number => {
+      const away = centers.map((other) => Math.hypot(color[0] - other[0], color[1] - other[1], color[2] - other[2]))
+      return away.indexOf(Math.min(...away))
+    }
+    for (let round = 0; round < 12; round++) {
+      const sums = centers.map(() => [0, 0, 0, 0])
+      for (const color of some) {
+        const sum = sums[nearest(color)]!
+        color.forEach((part, channel) => { sum[channel]! += part })
+        sum[3]! += 1
+      }
+      centers = centers.map((old, i) => (sums[i]![3]! ? [0, 1, 2].map((channel) => sums[i]![channel]! / sums[i]![3]!) as unknown as Rgb : old))
+    }
+
+    const names = Uint8Array.from({ length: n }, (_, i) => nearest(at(i)))
+    const middle = [0, 1, 2].map((channel) => soft[channel]!.reduce((sum, part) => sum + part, 0) / n) as unknown as Rgb
+    const quiet = centers.map((color) => blend(middle, color, contrast))
+    const flat = [0, 1, 2].map((channel) => blur(Float32Array.from(names, (name) => quiet[name]![channel]!), s, 1))
     const color = new Uint8Array(n * 4)
-    const relief = new Uint8Array(n * 4)
-
-    // Smooth height lightly (1-pixel toroidal box/gaussian blend) for cleaner painterly normals.
-    const hs = new Float32Array(n)
-    for (let y = 0; y < s; y++) {
-      const ym = wrap(y - 1, s) * s
-      const y0 = y * s
-      const yp = wrap(y + 1, s) * s
-      for (let x = 0; x < s; x++) {
-        const xm = wrap(x - 1, s)
-        const xp = wrap(x + 1, s)
-        hs[y0 + x] = (
-          this.h[y0 + x]! * 4 +
-          (this.h[y0 + xm]! + this.h[y0 + xp]! + this.h[ym + x]! + this.h[yp + x]!) * 2 +
-          (this.h[ym + xm]! + this.h[ym + xp]! + this.h[yp + xm]! + this.h[yp + xp]!)
-        ) / 16
-      }
+    for (let i = 0; i < n; i++) {
+      for (let channel = 0; channel < 3; channel++) color[i * 4 + channel] = Math.round(clamp(flat[channel]![i]!) * 255)
+      color[i * 4 + 3] = Math.round(clamp(this.h[i]!) * 255)
     }
-
-    // Physical slope scale: tile is 4m x 4m.
-    const k = (s / 4.0) * reliefMeters
-    let lumaSum = 0
-
-    for (let y = 0; y < s; y++) {
-      const ym = wrap(y - 1, s) * s
-      const y0 = y * s
-      const yp = wrap(y + 1, s) * s
-      for (let x = 0; x < s; x++) {
-        const xm = wrap(x - 1, s)
-        const xp = wrap(x + 1, s)
-        const at = y0 + x
-        const p = at * 4
-
-        const cr = clamp(this.r[at]!)
-        const cg = clamp(this.g[at]!)
-        const cb = clamp(this.b[at]!)
-        lumaSum += 0.2126 * cr + 0.7152 * cg + 0.0722 * cb
-
-        color[p] = Math.round(cr * 255)
-        color[p + 1] = Math.round(cg * 255)
-        color[p + 2] = Math.round(cb * 255)
-        color[p + 3] = Math.round(clamp(this.h[at]!) * 255)
-
-        // Sobel gradient on the torus. +x is right, +y is down in PNG.
-        // OpenGL tangent-space normal: +X right, +Y up (-y in PNG), +Z out.
-        const dhdx = (
-          (hs[ym + xp]! + 2 * hs[y0 + xp]! + hs[yp + xp]!) -
-          (hs[ym + xm]! + 2 * hs[y0 + xm]! + hs[yp + xm]!)
-        ) / 8
-        const dhdy = (
-          (hs[yp + xm]! + 2 * hs[yp + x]! + hs[yp + xp]!) -
-          (hs[ym + xm]! + 2 * hs[ym + x]! + hs[ym + xp]!)
-        ) / 8
-
-        const nx = -dhdx * k
-        const ny = dhdy * k
-        const invLen = 1 / Math.hypot(nx, ny, 1)
-
-        relief[p] = Math.round(clamp(nx * invLen * 0.5 + 0.5) * 255)
-        relief[p + 1] = Math.round(clamp(ny * invLen * 0.5 + 0.5) * 255)
-        relief[p + 2] = Math.round(clamp(this.rough[at]!) * 255)
-        relief[p + 3] = Math.round(clamp(this.ao[at]!) * 255)
-      }
-    }
-
-    return { color, relief, avgLuma: lumaSum / n }
+    return color
   }
+}
+
+/** Each pixel becomes the middle of a square around it. The sides of the picture meet. */
+function blur(from: Float32Array, size: number, reach: number): Float32Array {
+  const across = (source: Float32Array, step: number, line: number): Float32Array => {
+    const out = new Float32Array(source.length)
+    for (let row = 0; row < size; row++) for (let i = 0; i < size; i++) {
+      let sum = 0
+      for (let d = -reach; d <= reach; d++) sum += source[row * line + wrap(i + d, size) * step]!
+      out[row * line + i * step] = sum / (reach * 2 + 1)
+    }
+    return out
+  }
+  return across(across(from, 1, size), size, 1)
 }
 
 /** Rotated soft elliptical brush dab on the torus (coordinates in [0, 1]). */

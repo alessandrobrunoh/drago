@@ -174,13 +174,28 @@ pub enum Act {
 pub enum Gesture {
     Weapon,
     Spell,
+    /// Fire from the mouth. Who has none of these makes a spell or a blow.
+    Breath,
+    Tail,
+    Stomp,
+    Wings,
 }
 
 impl Gesture {
     pub(super) fn of(spell: SpellId) -> Self {
-        match spell.def().look {
-            Look::Slash | Look::Arrow => Self::Weapon,
-            _ => Self::Spell,
+        match spell {
+            SpellId::FireBreath | SpellId::FireTongue | SpellId::Flame => Self::Breath,
+            SpellId::TailSweep => Self::Tail,
+            SpellId::Roar => Self::Stomp,
+            SpellId::MeteorRain
+            | SpellId::WingBeat
+            | SpellId::WingDust
+            | SpellId::Gale
+            | SpellId::SnuffingWings => Self::Wings,
+            _ => match spell.def().look {
+                Look::Slash | Look::Arrow => Self::Weapon,
+                _ => Self::Spell,
+            },
         }
     }
 }

@@ -11,8 +11,10 @@ use crate::{
     mounts::{Calling, Near, Parked},
     online::LocalPlayer,
     render::{
-        atlas::{Atlas, Frame, Sheet, set_frame},
-        frames, snapped, standing,
+        atlas::{Atlas, Frame, Sheet, set_color, set_frame},
+        frames,
+        scene::people::Solid,
+        snapped, standing,
     },
     state::AppState,
     world::{grid::Map, iso::LAYER_LABEL},
@@ -69,9 +71,12 @@ pub(super) fn dress_animals(
 
 pub(super) fn animate_animals(
     time: Res<Time>,
-    mut animals: Query<(&mut Waiting, &mut Sprite, &mut Anchor)>,
+    mut animals: Query<(&mut Waiting, &mut Sprite, &mut Anchor, Has<Solid>)>,
 ) {
-    for (mut waiting, mut sprite, mut anchor) in &mut animals {
+    for (mut waiting, mut sprite, mut anchor, is_solid) in &mut animals {
+        // Its body is in the scene under this one.
+        let alpha = if is_solid { 0.0 } else { 1.0 };
+        set_color(&mut sprite, Color::WHITE.with_alpha(alpha));
         waiting.clock += time.delta_secs();
         let index = (waiting.clock / IDLE_FRAME) as usize % ALONE;
         let (view, flip_x) = view(waiting.sector);

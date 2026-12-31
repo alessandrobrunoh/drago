@@ -8,16 +8,18 @@ use bevy::{
         ImageAddressMode, ImageArrayLayout, ImageLoaderSettings, ImageSampler,
         ImageSamplerDescriptor,
     },
-    pbr::{ExtendedMaterial, MaterialExtension},
+    mesh::MeshVertexBufferLayoutRef,
+    pbr::{MaterialPipeline, MaterialPipelineKey},
     prelude::*,
     render::render_resource::{
-        AsBindGroup, Extent3d, ShaderType, TextureDimension, TextureFormat, TextureViewDescriptor,
+        AsBindGroup, Extent3d, Face, RenderPipelineDescriptor, ShaderType,
+        SpecializedMeshPipelineError, TextureDimension, TextureFormat, TextureViewDescriptor,
         TextureViewDimension,
     },
     shader::ShaderRef,
 };
 
-use super::{pixels_of_height, relief::Relief, view_direction};
+use super::{Canvas, pixels_of_height, relief::Relief, view_direction};
 use crate::{actors::ActorKind, combat::damage::Dead, mounts::Riding, online::LocalPlayer};
 use crate::{
     combat::{definition::Shape, shapes::Area},
@@ -27,7 +29,6 @@ use crate::{
     state::AppState,
     world::{
         grid::{Ground, Map, Tile, tile_center},
-        random::{cell, noise},
     },
 };
 
@@ -45,8 +46,6 @@ const NOWHERE: u8 = 255;
 /// Areas drawn at once, and holes, as in the shader.
 const MOST: usize = 160;
 const HOLES: usize = 16;
-/// Pixels on each side of the pictures made here.
-const PLAIN: u32 = 64;
 
 /// The pictures that only the sides of the ground have.
 #[derive(Clone, Copy, Debug)]
@@ -56,25 +55,31 @@ pub enum Layer {
     Masonry = 19,
 }
 
-pub type GroundPaint = ExtendedMaterial<StandardMaterial, GroundExtension>;
-
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
-pub struct GroundExtension {
-    #[uniform(100)]
+pub struct GroundPaint {
+    #[uniform(0)]
     signals: Signals,
     /// Picture and light of each tile.
-    #[texture(101, sample_type = "u_int")]
+    #[texture(1, sample_type = "u_int")]
     kinds: Handle<Image>,
-    #[texture(102, dimension = "2d_array")]
-    #[sampler(103)]
+    #[texture(2, dimension = "2d_array")]
+    #[sampler(3)]
     colors: Handle<Image>,
-    #[texture(104, dimension = "2d_array")]
-    reliefs: Handle<Image>,
 }
 
-impl MaterialExtension for GroundExtension {
+impl Material for GroundPaint {
     fn fragment_shader() -> ShaderRef {
         "shaders/ground.wesl".into()
+    }
+
+    fn specialize(
+        _: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _: &MeshVertexBufferLayoutRef,
+        _: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        descriptor.primitive.cull_mode = Some(Face::Back);
+        Ok(())
     }
 }
 
@@ -175,10 +180,7 @@ impl Plugin for GroundScenePlugin {
 
 /// The pictures painted by `tools/models`, while they load.
 #[derive(Resource)]
-pub struct Painted {
-    colors: Handle<Image>,
-    reliefs: Handle<Image>,
-}
+pub struct Painted(Handle<Image>);
 
 fn prepare(
     mut commands: Commands,
@@ -186,32 +188,18 @@ fn prepare(
     mut images: ResMut<Assets<Image>>,
     mut paints: ResMut<Assets<GroundPaint>>,
 ) {
-    let load = |name: &'static str, is_srgb: bool| {
-        assets
-            .load_builder()
-            .with_settings(move |settings: &mut ImageLoaderSettings| {
-                settings.is_srgb = is_srgb;
-                settings.array_layout = Some(ImageArrayLayout::RowCount { rows: LAYERS });
-                settings.sampler = ImageSampler::Descriptor(repeated());
-            })
-            .load(name)
-    };
-    commands.insert_resource(Painted {
-        colors: load("ground/color.png", true),
-        reliefs: load("ground/relief.png", false),
-    });
-    let [colors, reliefs] = plain_pictures().map(|image| images.add(image));
-    let paint = paints.add(ExtendedMaterial {
-        base: StandardMaterial {
-            perceptual_roughness: 0.95,
-            ..default()
-        },
-        extension: GroundExtension {
-            signals: Signals::default(),
-            kinds: images.add(map_picture(vec![NOWHERE; 2], 1)),
-            colors,
-            reliefs,
-        },
+    let painted = assets
+        .load_builder()
+        .with_settings(|settings: &mut ImageLoaderSettings| {
+            settings.array_layout = Some(ImageArrayLayout::RowCount { rows: LAYERS });
+            settings.sampler = ImageSampler::Descriptor(repeated());
+        })
+        .load("ground/color.png");
+    commands.insert_resource(Painted(painted));
+    let paint = paints.add(GroundPaint {
+        signals: Signals::default(),
+        kinds: images.add(map_picture(vec![NOWHERE; 2], 1)),
+        colors: images.add(plain_pictures()),
     });
     commands.insert_resource(GroundPaintHandle(paint));
 }
@@ -237,72 +225,44 @@ fn use_pictures(
     let Some(painted) = painted else {
         return;
     };
-    let is_ready = |image: &Handle<Image>| {
-        images
-            .get(image)
-            .is_some_and(|image| image.texture_descriptor.mip_level_count > 1)
-    };
-    if is_ready(&painted.colors)
-        && is_ready(&painted.reliefs)
-        && let Some(mut paint) = paints.get_mut(&handle.0)
-    {
-        paint.extension.colors = painted.colors.clone();
-        paint.extension.reliefs = painted.reliefs.clone();
+    let is_ready = images
+        .get(&painted.0)
+        .is_some_and(|image| image.texture_descriptor.mip_level_count > 1);
+    if is_ready && let Some(mut paint) = paints.get_mut(&handle.0) {
+        paint.colors = painted.0.clone();
         commands.remove_resource::<Painted>();
     }
 }
 
-/// One colour for each layer, with some grain: seen for the instant before the
-/// painted ones are there.
-fn plain_pictures() -> [Image; 2] {
+/// One colour for each layer, for the instant before the painted ones are there.
+fn plain_pictures() -> Image {
     const COLORS: [u32; LAYERS as usize] = [
         0x5d8a3a, 0x7a8f3c, 0x8fa9b0, 0x54573d, 0xa88a5c, 0xb09060, 0x9c9484, 0x6e5c46, 0x9a917f,
         0x6fa04a, 0x8f8574, 0x4a3b3d, 0x6b5048, 0x3b4654, 0x55606b, 0x4b2f4d, 0x7c2f3a, 0x7b7062,
         0x4d4652, 0x857c6d,
     ];
-    let mut color = Vec::new();
-    let mut relief = Vec::new();
-    for (layer, tone) in COLORS.into_iter().enumerate() {
+    let data = COLORS.into_iter().flat_map(|tone| {
         let [_, red, green, blue] = tone.to_be_bytes();
-        for y in 0..PLAIN as i32 {
-            for x in 0..PLAIN as i32 {
-                let grain = cell(layer as u64, x / 2, y / 2);
-                let soft = noise(layer as u64 ^ 9, x as f32 / 8.0, y as f32 / 8.0);
-                let light = 0.82 + 0.14 * grain + 0.2 * soft;
-                #[expect(clippy::cast_possible_truncation, reason = "kept within a byte")]
-                #[expect(clippy::cast_sign_loss, reason = "never below zero")]
-                let byte = |value: f32| value.clamp(0.0, 255.0) as u8;
-                color.extend([red, green, blue].map(|channel| byte(f32::from(channel) * light)));
-                color.push(byte(soft * 255.0));
-                relief.extend([128, 128, 230, 255]);
-            }
-        }
-    }
-    let pile = |data: Vec<u8>, format: TextureFormat| {
-        let size = Extent3d {
-            width: PLAIN,
-            height: PLAIN,
-            depth_or_array_layers: LAYERS,
-        };
-        let mut image = Image::new(
-            size,
-            TextureDimension::D2,
-            data,
-            format,
-            RenderAssetUsages::RENDER_WORLD,
-        );
-        image.texture_view_descriptor = Some(TextureViewDescriptor {
-            dimension: Some(TextureViewDimension::D2Array),
-            ..default()
-        });
-        image.sampler = ImageSampler::Descriptor(repeated());
-        crate::models::add_mipmaps(&mut image);
-        image
+        [red, green, blue, 128]
+    });
+    let size = Extent3d {
+        width: 1,
+        height: 1,
+        depth_or_array_layers: LAYERS,
     };
-    [
-        pile(color, TextureFormat::Rgba8UnormSrgb),
-        pile(relief, TextureFormat::Rgba8Unorm),
-    ]
+    let mut image = Image::new(
+        size,
+        TextureDimension::D2,
+        data.collect(),
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.texture_view_descriptor = Some(TextureViewDescriptor {
+        dimension: Some(TextureViewDimension::D2Array),
+        ..default()
+    });
+    image.sampler = ImageSampler::Descriptor(repeated());
+    image
 }
 
 fn map_picture(data: Vec<u8>, side: u32) -> Image {
@@ -342,7 +302,7 @@ fn draw_map(
         }
     }
     if let Some(mut paint) = paints.get_mut(&handle.0) {
-        paint.extension.kinds = images.add(map_picture(data, MAP_SIZE as u32));
+        paint.kinds = images.add(map_picture(data, MAP_SIZE as u32));
     }
 }
 
@@ -387,6 +347,7 @@ fn send_marks(
     time: Res<Time>,
     map: Res<Map>,
     zoom: Res<Zoom>,
+    canvas: Res<Canvas>,
     mut marks: ResMut<Marks>,
     bodies: Bodies,
     handle: Res<GroundPaintHandle>,
@@ -395,7 +356,7 @@ fn send_marks(
     let Some(mut paint) = paints.get_mut(&handle.0) else {
         return;
     };
-    let signals = &mut paint.extension.signals;
+    let signals = &mut paint.signals;
     let mut count = 0;
     // The last ones lie over the others, and tell the most.
     let extra = marks.0.len().saturating_sub(MOST);
@@ -415,7 +376,7 @@ fn send_marks(
         holes += 1;
     }
     signals.hole_count = holes as f32;
-    signals.pixel = 1.0 / (super::PIXELS * zoom.pixels);
+    signals.pixel = 1.0 / (super::PIXELS * zoom.pixels * canvas.part);
     signals.time = time.elapsed_secs_wrapped();
 }
 

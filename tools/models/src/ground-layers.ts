@@ -25,8 +25,9 @@ import {
 
 export interface GroundLayer {
   name: string
-  /** Physical relief amplitude in metres across the 4 m tile, for normal map strength. */
-  relief?: number
+  /** Flat colours of the layer, and how much they differ: see `GroundCanvas.pack`. */
+  tones?: number
+  contrast?: number
   paint: (canvas: GroundCanvas) => void
 }
 
@@ -100,10 +101,10 @@ const MASONRY_WARM = tones(0x524a5c, 0x8c8286, 0xc6baac)
 /** Few tufts of a few wide blades: the eye rests on the ground between them. */
 const FEW_TUFTS = {
   looseBlades: 0,
-  tufts: 30,
-  bladesPerTuft: [3, 5],
-  lengthMeters: [0.13, 0.23],
-  widthMeters: [0.04, 0.06],
+  tufts: 9,
+  bladesPerTuft: [3, 4],
+  lengthMeters: [0.2, 0.32],
+  widthMeters: [0.07, 0.1],
   hLow: 0.4,
   hHigh: 0.7,
 } as const
@@ -650,24 +651,24 @@ function paintMasonry(canvas: GroundCanvas): void {
 }
 
 export const GROUNDS: readonly GroundLayer[] = [
-  { name: 'meadow', relief: 0.07, paint: paintMeadow },
-  { name: 'forest', relief: 0.08, paint: paintForest },
-  { name: 'rocks', relief: 0.1, paint: paintRocks },
-  { name: 'ash', relief: 0.09, paint: paintAsh },
-  { name: 'meadow-path', relief: 0.06, paint: paintMeadowPath },
-  { name: 'forest-path', relief: 0.06, paint: paintForestPath },
-  { name: 'rocks-path', relief: 0.09, paint: paintRocksPath },
-  { name: 'ash-path', relief: 0.06, paint: paintAshPath },
-  { name: 'arena', relief: 0.1, paint: paintArena },
-  { name: 'sky', relief: 0.07, paint: paintSky },
-  { name: 'city', relief: 0.09, paint: paintCity },
-  { name: 'dead-dragon', relief: 0.1, paint: paintDeadDragon },
-  { name: 'dead-dragon-path', relief: 0.11, paint: paintDeadDragonPath },
-  { name: 'lighthouse', relief: 0.09, paint: paintLighthouse },
-  { name: 'lighthouse-path', relief: 0.09, paint: paintLighthousePath },
-  { name: 'masquerade', relief: 0.05, paint: paintMasquerade },
-  { name: 'masquerade-path', relief: 0.04, paint: paintMasqueradePath },
-  { name: 'cliff', relief: 0.14, paint: paintCliffLight },
-  { name: 'cliff-dark', relief: 0.14, paint: paintCliffDark },
-  { name: 'masonry', relief: 0.11, paint: paintMasonry },
+  { name: 'meadow', contrast: 0.7, paint: paintMeadow },
+  { name: 'forest', tones: 5, contrast: 0.7, paint: paintForest },
+  { name: 'rocks', tones: 5, paint: paintRocks },
+  { name: 'ash', paint: paintAsh },
+  { name: 'meadow-path', paint: paintMeadowPath },
+  { name: 'forest-path', paint: paintForestPath },
+  { name: 'rocks-path', paint: paintRocksPath },
+  { name: 'ash-path', paint: paintAshPath },
+  { name: 'arena', paint: paintArena },
+  { name: 'sky', contrast: 0.7, paint: paintSky },
+  { name: 'city', paint: paintCity },
+  { name: 'dead-dragon', contrast: 0.7, paint: paintDeadDragon },
+  { name: 'dead-dragon-path', contrast: 0.7, paint: paintDeadDragonPath },
+  { name: 'lighthouse', contrast: 0.7, paint: paintLighthouse },
+  { name: 'lighthouse-path', contrast: 0.7, paint: paintLighthousePath },
+  { name: 'masquerade', contrast: 0.8, paint: paintMasquerade },
+  { name: 'masquerade-path', contrast: 0.9, paint: paintMasqueradePath },
+  { name: 'cliff', contrast: 0.8, paint: paintCliffLight },
+  { name: 'cliff-dark', contrast: 0.8, paint: paintCliffDark },
+  { name: 'masonry', contrast: 0.8, paint: paintMasonry },
 ]

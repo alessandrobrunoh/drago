@@ -14,7 +14,6 @@ pub use drago_rules::{
 pub mod audio;
 pub mod input;
 pub mod keys;
-pub mod models;
 pub mod online;
 pub mod render;
 pub mod selection;

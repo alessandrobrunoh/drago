@@ -81,6 +81,8 @@ pub struct Visual {
     /// Shift on the screen after a blow, in art pixels.
     push: Vec2,
     since_death: f32,
+    /// How much of it has gone away after the death.
+    gone: f32,
     /// Blows landed on the piece being gathered.
     blows: usize,
     /// What a body in three dimensions does.
@@ -322,6 +324,14 @@ pub(super) fn animate(
         let is_dimmed = shielded && (*kind != ActorKind::Player || is_in_the_sky(drawn.0));
         let shade = if is_dimmed { 0.78 } else { 1.0 };
         let fade = (visual.since_death - clips(body).death_time - 0.05).max(0.0) * 4.0;
+        // A body falls for longer than its picture, and is gone when the rules take
+        // it away.
+        let fall = if is_big(*kind) { 2.6 } else { 0.65 };
+        visual.gone = if *kind == ActorKind::Player {
+            0.0
+        } else {
+            ((visual.since_death - fall) * 4.0).clamp(0.0, 1.0)
+        };
         let alpha = if is_solid {
             // Its body is in the scene under this one.
             0.0
@@ -356,6 +366,7 @@ impl Visual {
             freeze: 0.0,
             push: Vec2::ZERO,
             since_death: 0.0,
+            gone: 0.0,
             blows: 0,
             act: Act::Idle(0.0),
             is_pointed: false,
@@ -385,7 +396,11 @@ impl Visual {
         } else {
             0.0
         };
-        Mood { flash, ..default() }
+        Mood {
+            flash,
+            clear: self.gone,
+            ..default()
+        }
     }
 
     /// Where fire comes out, from the feet on the screen: the mouth of the

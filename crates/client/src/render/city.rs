@@ -1,36 +1,28 @@
 //! Buildings, palisade, vault and people of the city. They come and go with the rest of
 //! the scenery: see [`super::ground`].
 
-use bevy::{prelude::*, sprite::Anchor};
+use bevy::prelude::*;
 
 use super::{
     DrawSet, Zoom,
-    atlas::{Atlas, Frame, Sheet, set_frame},
+    atlas::{Atlas, Frame, Sheet},
     cover::Cover,
     frames,
     ground::InChunk,
     names,
-    scene::props::{self, Flat, Statue},
+    scene::{
+        people::Townsfolk,
+        props::{self, Flat, Statue},
+    },
     sprites::height,
     standing,
 };
 use crate::{
     actors::ActorKind,
-    items::catalog::NpcId,
     state::AppState,
     ui::{GOLD, TEXT},
-    world::{
-        grid::{Map, Tile, chunk_of, tile_center},
-        iso::LAYER_SHADOW,
-    },
+    world::grid::{Map, Tile, chunk_of, tile_center},
 };
-
-/// Seconds for each frame of a breath.
-const BREATH_FRAME: f32 = 0.24;
-
-/// Somebody who stands in the city, waiting for customers.
-#[derive(Component)]
-struct Crafter(NpcId);
 
 /// What is written over something, from the bottom to the top.
 #[derive(Component)]
@@ -49,7 +41,7 @@ pub struct CityPlugin;
 impl Plugin for CityPlugin {
     fn build(&self, app: &mut App) {
         // The ground has already created them when this set begins.
-        app.add_systems(Update, (breathe, write_signs).in_set(DrawSet::Place));
+        app.add_systems(Update, write_signs.in_set(DrawSet::Place));
     }
 }
 
@@ -103,24 +95,18 @@ pub(super) fn furnish(
         models.push((Statue(model), place));
     }
     for (npc, spot) in city.npcs().filter(|(_, spot)| is_here(*spot)) {
-        let place = standing(map, spot);
         let def = npc.def();
-        commands
-            .spawn((
-                InChunk(chunk),
-                Crafter(npc),
-                Title {
-                    lines: vec![(def.trade, TEXT), (def.name, GOLD)],
-                    rise: height(ActorKind::Player, false) + 8.0,
-                },
-                atlas.sprite(Sheet::Characters, &frames::crafter(npc)[0]),
-                place,
-                DespawnOnExit(AppState::Playing),
-            ))
-            .with_child((
-                atlas.sprite(Sheet::Environment, &frames::SHADOW_SMALL[0][0]),
-                Transform::from_xyz(0.0, 0.0, LAYER_SHADOW - place.translation.z),
-            ));
+        commands.spawn((
+            InChunk(chunk),
+            Townsfolk { npc, spot },
+            Title {
+                lines: vec![(def.trade, TEXT), (def.name, GOLD)],
+                rise: height(ActorKind::Player, false) + 8.0,
+            },
+            standing(map, spot),
+            Visibility::default(),
+            DespawnOnExit(AppState::Playing),
+        ));
     }
     for spot in city.vaults().filter(|spot| is_here(*spot)) {
         let vault: &Frame = &frames::VAULT[0][0];
@@ -140,16 +126,6 @@ pub(super) fn furnish(
     }
     for model in models {
         commands.spawn((InChunk(chunk), model, DespawnOnExit(AppState::Playing)));
-    }
-}
-
-fn breathe(time: Res<Time>, mut crafters: Query<(&Crafter, &mut Sprite, &mut Anchor)>) {
-    for (crafter, mut sprite, mut anchor) in &mut crafters {
-        let frames = frames::crafter(crafter.0);
-        // Not all together.
-        let step = (time.elapsed_secs() / BREATH_FRAME) as usize + crafter.0 as usize * 2;
-        let frame = &frames[step % frames.len()];
-        set_frame(&mut sprite, &mut anchor, frame, false);
     }
 }
 

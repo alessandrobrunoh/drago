@@ -26,8 +26,6 @@ bevy = { workspace = true, features = [
 bevy_replicon = { workspace = true, features = ["client"] }
 bevy_replicon_renet = { workspace = true, features = ["client"] }
 drago-rules.workspace = true
-# Pixels of the sky mirrored by the models, as Bevy wants them.
-half = "2"
 # Only for the login, in HTTPS unless the server is on this computer.
 ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
 

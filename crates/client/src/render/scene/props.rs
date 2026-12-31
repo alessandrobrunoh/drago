@@ -4,7 +4,7 @@
 use bevy::{
     asset::{LoadState, RecursiveDependencyLoadState},
     camera::primitives::Aabb,
-    gltf::{Gltf, GltfMaterial, GltfMesh, GltfNode},
+    gltf::{Gltf, GltfMesh, GltfNode},
     light::NotShadowCaster,
     mesh::MeshTag,
     platform::collections::HashMap,
@@ -54,19 +54,12 @@ struct Built(&'static str);
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Flat(pub &'static str);
 
-/// One mesh of a model.
-#[derive(Clone)]
-struct Part {
-    mesh: Handle<Mesh>,
-    paint: Handle<Paint>,
-    place: Transform,
-}
-
 /// What is known of a file.
 enum Shelf {
-    Loading(Handle<Gltf>, Option<Handle<Image>>),
+    Loading(Handle<Gltf>),
     Ready {
-        parts: Vec<Part>,
+        paint: Handle<Paint>,
+        parts: Vec<(Handle<Mesh>, Transform)>,
         /// Metres from the middle to the farthest side, and to the top.
         half: f32,
         tall: f32,
@@ -89,10 +82,8 @@ impl Library {
 
     fn ask(&mut self, model: &'static str, assets: &AssetServer) {
         self.0.entry(model).or_insert_with(|| {
-            let blue = model.strip_suffix(RED);
-            let red = blue.map(|_| assets.load(format!("models/{model}.png")));
-            let file = assets.load(format!("models/{}.glb", blue.unwrap_or(model)));
-            Shelf::Loading(file, red)
+            let file = model.strip_suffix(RED).unwrap_or(model);
+            Shelf::Loading(assets.load(format!("models/{file}.glb")))
         });
     }
 }
@@ -117,17 +108,15 @@ fn read_files(
     files: Res<Assets<Gltf>>,
     nodes: Res<Assets<GltfNode>>,
     shapes: Res<Assets<GltfMesh>>,
-    surfaces: Res<Assets<GltfMaterial>>,
     meshes: Res<Assets<Mesh>>,
-    mut paints: ResMut<Assets<Paint>>,
-    mut known: ResMut<Paints>,
+    paints: Res<Paints>,
     mut library: ResMut<Library>,
 ) {
     if !library.is_loading() {
         return;
     }
     for (name, shelf) in &mut library.0 {
-        let Shelf::Loading(file, red) = &*shelf else {
+        let Shelf::Loading(file) = &*shelf else {
             continue;
         };
         if matches!(assets.load_state(file), LoadState::Failed(_)) {
@@ -143,41 +132,32 @@ fn read_files(
         let Some(gltf) = files.get(file) else {
             continue;
         };
-        let nodes: Vec<&GltfNode> = gltf.nodes.iter().filter_map(|it| nodes.get(it)).collect();
-        // The light copy of each part is what a game seen from here needs.
-        let has_far = |name: &str| nodes.iter().any(|it| it.name == format!("{name}-far"));
         let mut parts = Vec::new();
         let (mut half, mut tall) = (0.0_f32, 0.0_f32);
-        for node in nodes.iter().filter(|node| !has_far(&node.name)) {
+        for node in gltf.nodes.iter().filter_map(|it| nodes.get(it)) {
             let Some(shape) = node.mesh.as_ref().and_then(|mesh| shapes.get(mesh)) else {
                 continue;
             };
             for piece in &shape.primitives {
-                let paint = piece
-                    .material
-                    .as_ref()
-                    .and_then(|it| known.of_file(it.id(), red.as_ref(), &surfaces, &mut paints));
-                let Some(paint) = paint else {
-                    continue;
-                };
                 let bounds = meshes.get(&piece.mesh).and_then(bounds_of);
                 if let Some(bounds) = bounds {
                     let (low, high) = (bounds.min(), bounds.max());
                     half = half.max(-low.x).max(high.x).max(-low.z).max(high.z);
                     tall = tall.max(high.y);
                 }
-                parts.push(Part {
-                    mesh: piece.mesh.clone(),
-                    paint,
-                    place: node.transform,
-                });
+                parts.push((piece.mesh.clone(), node.transform));
             }
         }
         if parts.is_empty() {
             warn!("the model {name} has nothing to draw");
             *shelf = Shelf::Missing;
         } else {
-            *shelf = Shelf::Ready { parts, half, tall };
+            *shelf = Shelf::Ready {
+                paint: paints.of(name.ends_with(RED)),
+                parts,
+                half,
+                tall,
+            };
         }
     }
 }
@@ -215,12 +195,22 @@ fn build(
                 .remove::<(Built, Cover)>();
         }
         library.ask(statue.0, &assets);
-        let Some(Shelf::Ready { parts, half, tall }) = library.0.get(statue.0) else {
+        let Some(Shelf::Ready {
+            paint,
+            parts,
+            half,
+            tall,
+        }) = library.0.get(statue.0)
+        else {
             continue;
         };
         let (half, tall) = (half * place.scale.x, tall * place.scale.y);
+        let look = Look(Mood {
+            wind: wind(statue.0),
+            ..look.0
+        });
         let mut root = commands.entity(entity);
-        root.insert((Built(statue.0), Visibility::default()));
+        root.insert((Built(statue.0), Visibility::default(), look));
         if tall > TALL {
             let ground = Vec2::new(place.translation.x, place.translation.z);
             let feet = map.to_screen(ground);
@@ -233,18 +223,29 @@ fn build(
             });
         }
         root.with_children(|children| {
-            for part in parts {
+            for (mesh, place) in parts {
                 let mut child = children.spawn((
-                    Mesh3d(part.mesh.clone()),
-                    MeshMaterial3d(part.paint.clone()),
+                    Mesh3d(mesh.clone()),
+                    MeshMaterial3d(paint.clone()),
                     MeshTag::from(look.0),
-                    part.place,
+                    *place,
                 ));
                 if tall < FLAT {
                     child.insert(NotShadowCaster);
                 }
             }
         });
+    }
+}
+
+/// How much the wind moves a model: only what has leaves.
+fn wind(model: &str) -> f32 {
+    match model.trim_end_matches(|it: char| it == '-' || it.is_ascii_digit()) {
+        "oak" | "birch" => 0.03,
+        "pine" => 0.02,
+        "bush" => 0.06,
+        "grass" | "fern" | "flowers" => 0.16,
+        _ => 0.0,
     }
 }
 
