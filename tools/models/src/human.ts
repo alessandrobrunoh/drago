@@ -1,107 +1,122 @@
 import { Bone, Matrix4, Quaternion, Skeleton, Vector3 } from 'three'
 import { along } from './solid.ts'
 
-/** Where each bone starts, standing with the arms half open. It looks along +z, and its left is +x. */
+/** The arms are half open, so that they touch nothing. */
 const HALF = Math.SQRT1_2
-// Heroic, not true: big shoulders, big hands, a big head and short legs.
-const [SHOULDER, UPPER, FORE] = [new Vector3(0.29, 1.27, -0.01), 0.25, 0.26]
-const down = new Vector3(HALF, -HALF, 0)
-const elbow = SHOULDER.clone().addScaledVector(down, UPPER)
-const wrist = elbow.clone().addScaledVector(down, FORE)
-
-type Rest = readonly [name: string, parent: string | null, at: Vector3]
-
-const v = (x: number, y: number, z: number) => new Vector3(x, y, z)
-const LEFT: readonly Rest[] = [
-  ['shoulder', 'chest', v(0.1, 1.27, -0.01)],
-  ['arm', 'shoulder', SHOULDER],
-  ['forearm', 'arm', elbow],
-  ['hand', 'forearm', wrist],
-  ['thigh', 'hips', v(0.145, 0.74, 0)],
-  ['calf', 'thigh', v(0.17, 0.43, 0.012)],
-  ['foot', 'calf', v(0.185, 0.115, -0.02)],
-  ['toes', 'foot', v(0.195, 0.04, 0.15)],
-]
-const RESTS: readonly Rest[] = [
-  ['root', null, v(0, 0, 0)],
-  ['hips', 'root', v(0, 0.78, 0)],
-  ['spine', 'hips', v(0, 0.89, 0)],
-  ['chest', 'spine', v(0, 1.05, 0)],
-  ['neck', 'chest', v(0, 1.31, -0.01)],
-  ['head', 'neck', v(0, 1.38, 0)],
-  ['cape.1', 'chest', v(0, 1.26, -0.23)],
-  ['cape.2', 'cape.1', v(0, 0.92, -0.31)],
-  ['cape.3', 'cape.2', v(0, 0.55, -0.37)],
-  ['tabard.1', 'hips', v(0, 0.82, 0.22)],
-  ['tabard.2', 'tabard.1', v(0, 0.6, 0.26)],
-  ...(['L', 'R'] as const).flatMap((side) =>
-    LEFT.map(([name, parent, at]): Rest => [
-      `${name}.${side}`,
-      parent && (LEFT.some(([other]) => other === parent) ? `${parent}.${side}` : parent),
-      side === 'L' ? at : v(-at.x, at.y, at.z),
-    ]),
-  ),
-]
-
-/** Where a bone ends, if no other bone says it: used to share out the skin. */
-const TIPS: Record<string, Vector3> = {
-  head: v(0, 1.8, 0),
-  'cape.3': v(0, 0.14, -0.43),
-  'tabard.2': v(0, 0.36, 0.29),
-  'hand.L': wrist.clone().addScaledVector(down, 0.17),
-  'hand.R': wrist.clone().addScaledVector(down, 0.17).multiply(v(-1, 1, 1)),
-  'toes.L': v(0.2, 0.04, 0.26),
-  'toes.R': v(-0.2, 0.04, 0.26),
-}
-
+const DOWN = new Vector3(HALF, -HALF, 0)
+const UPPER = 0.25
+const FORE = 0.26
 /** From the wrist to the middle of the fist, along the forearm. */
 export const PALM = 0.115
 
-export const BONES = [...RESTS.map(([name]) => name), 'weapon']
-const restOf = new Map(RESTS.map(([name, , at]) => [name, at]))
-export const rest = (name: string) => restOf.get(name)!.clone()
+const v = (x: number, y: number, z: number) => new Vector3(x, y, z)
+const mirror = ({ x, y, z }: Vector3) => v(-x, y, z)
 
-/** The segment covered by a bone. */
-export function segment(name: string): [Vector3, Vector3] {
-  const from = rest(name)
-  const next = RESTS.find(([, parent]) => parent === name)
-  return [from, TIPS[name]?.clone() ?? next?.[2].clone() ?? from.clone().add(v(0, 0.05, 0))]
+export interface Build {
+  /** Half the distance between the shoulders, and between the thighs. */
+  shoulders: number
+  thighs: number
 }
+export const HEAVY: Build = { shoulders: 0.29, thighs: 0.145 }
+export const LIGHT: Build = { shoulders: 0.215, thighs: 0.105 }
 
-/** The frame of a limb, with y along it. */
-export const limbFrame = (name: string): Matrix4 => along(...segment(name))
+type Rest = readonly [name: string, parent: string | null, at: Vector3]
 
-/** A hand closed on a stick: from its rest, the stick goes along +z. */
-function weaponRest(): Quaternion {
-  const x = v(-HALF, -HALF, 0)
-  const y = v(0, 0, 1)
-  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, x.clone().cross(y)))
-}
+/**
+ * A skeleton at rest. It looks along +z, and its left is +x. Heroic, not true: a
+ * big head, big hands and short legs. All the bodies have the same bones.
+ */
+export class Human {
+  readonly names: readonly string[]
+  private readonly rests: readonly Rest[]
+  private readonly tips: ReadonlyMap<string, Vector3>
 
-export function makeSkeleton(): { root: Bone; skeleton: Skeleton; bones: Map<string, Bone> } {
-  const bones = new Map<string, Bone>()
-  for (const [name, parent, at] of RESTS) {
-    const bone = new Bone()
-    bone.name = name
-    bone.position.copy(at)
-    if (parent) {
-      bone.position.sub(rest(parent))
-      bones.get(parent)!.add(bone)
-    }
-    bones.set(name, bone)
+  constructor({ shoulders, thighs }: Build) {
+    const shoulder = v(shoulders, 1.27, -0.01)
+    const elbow = shoulder.clone().addScaledVector(DOWN, UPPER)
+    const wrist = elbow.clone().addScaledVector(DOWN, FORE)
+    const left: readonly Rest[] = [
+      ['shoulder', 'chest', v(shoulders * 0.35, 1.27, -0.01)],
+      ['arm', 'shoulder', shoulder],
+      ['forearm', 'arm', elbow],
+      ['hand', 'forearm', wrist],
+      ['thigh', 'hips', v(thighs, 0.74, 0)],
+      ['calf', 'thigh', v(thighs + 0.025, 0.43, 0.012)],
+      ['foot', 'calf', v(thighs + 0.04, 0.115, -0.02)],
+      ['toes', 'foot', v(thighs + 0.05, 0.04, 0.15)],
+    ]
+    this.rests = [
+      ['root', null, v(0, 0, 0)],
+      ['hips', 'root', v(0, 0.78, 0)],
+      ['spine', 'hips', v(0, 0.89, 0)],
+      ['chest', 'spine', v(0, 1.05, 0)],
+      ['neck', 'chest', v(0, 1.31, -0.01)],
+      ['head', 'neck', v(0, 1.38, 0)],
+      ['cape.1', 'chest', v(0, 1.26, -0.23)],
+      ['cape.2', 'cape.1', v(0, 0.92, -0.31)],
+      ['cape.3', 'cape.2', v(0, 0.55, -0.37)],
+      ['tabard.1', 'hips', v(0, 0.82, 0.22)],
+      ['tabard.2', 'tabard.1', v(0, 0.6, 0.26)],
+      ...(['L', 'R'] as const).flatMap((side) =>
+        left.map(([name, parent, at]): Rest => [
+          `${name}.${side}`,
+          parent && (left.some(([other]) => other === parent) ? `${parent}.${side}` : parent),
+          side === 'L' ? at : mirror(at),
+        ]),
+      ),
+    ]
+    const hand = wrist.clone().addScaledVector(DOWN, 0.17)
+    const toes = v(thighs + 0.055, 0.04, 0.26)
+    this.tips = new Map([
+      ['head', v(0, 1.8, 0)], ['cape.3', v(0, 0.14, -0.43)], ['tabard.2', v(0, 0.36, 0.29)],
+      ['hand.L', hand], ['hand.R', mirror(hand)], ['toes.L', toes], ['toes.R', mirror(toes)],
+    ])
+    this.names = [...this.rests.map(([name]) => name), 'weapon']
   }
-  const weapon = new Bone()
-  weapon.name = 'weapon'
-  weapon.position.set(-HALF * PALM, -HALF * PALM, 0)
-  weapon.quaternion.copy(weaponRest())
-  bones.get('hand.R')!.add(weapon)
-  bones.set('weapon', weapon)
-  const root = bones.get('root')!
-  root.updateMatrixWorld(true)
-  return { root, bones, skeleton: new Skeleton(BONES.map((name) => bones.get(name)!)) }
+
+  rest(name: string): Vector3 {
+    return this.rests.find(([other]) => other === name)![2].clone()
+  }
+
+  /** The segment covered by a bone: used to share out the skin. */
+  segment(name: string): [Vector3, Vector3] {
+    const from = this.rest(name)
+    const next = this.rests.find(([, parent]) => parent === name)
+    return [from, this.tips.get(name)?.clone() ?? next?.[2].clone() ?? from.clone().add(v(0, 0.05, 0))]
+  }
+
+  /** The frame of a limb, with y along it. The left limbs have x towards the body. */
+  frame(name: string): Matrix4 {
+    return along(...this.segment(name))
+  }
+
+  skeleton(): { root: Bone; skeleton: Skeleton; bones: Map<string, Bone> } {
+    const bones = new Map<string, Bone>()
+    for (const [name, parent, at] of this.rests) {
+      const bone = new Bone()
+      bone.name = name
+      bone.position.copy(at)
+      if (parent) {
+        bone.position.sub(this.rest(parent))
+        bones.get(parent)!.add(bone)
+      }
+      bones.set(name, bone)
+    }
+    // A hand closed on a stick: from its rest, the stick goes along +z.
+    const weapon = new Bone()
+    weapon.name = 'weapon'
+    weapon.position.set(-HALF * PALM, -HALF * PALM, 0)
+    const [x, y] = [v(-HALF, -HALF, 0), v(0, 0, 1)]
+    weapon.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(x, y, x.clone().cross(y)))
+    bones.get('hand.R')!.add(weapon)
+    bones.set('weapon', weapon)
+    const root = bones.get('root')!
+    root.updateMatrixWorld(true)
+    return { root, bones, skeleton: new Skeleton(this.names.map((name) => bones.get(name)!)) }
+  }
 }
 
-type Triple = [number, number, number]
+export type Triple = [number, number, number]
 
 /** A posture. Angles are in degrees, places in metres from the feet. */
 export interface Pose {
@@ -113,18 +128,22 @@ export interface Pose {
   /** Where each ankle is, and how the foot is turned: `[x, y, z, up, out]`. */
   left: [number, number, number, number, number]
   right: [number, number, number, number, number]
-  /** Where the right fist is, where the weapon points, and where the left fist is along it. */
+  /** Where the right fist is, and where the weapon points. */
   grip: Triple
   aim: Triple
+  /** The left fist: along the weapon, or free if `isJoined` is 0. */
+  isJoined: number
   second: number
+  other: Triple
+  otherAim: Triple
   /** How much the cape and the tabard are lifted. */
   cape: number
   tabard: number
 }
 
 const euler = ([x, y, z]: Triple, out: Quaternion) => {
-  const k = Math.PI / 360
-  const turn = (axis: Vector3, angle: number) => new Quaternion().setFromAxisAngle(axis, angle * 2 * k)
+  const k = Math.PI / 180
+  const turn = (axis: Vector3, angle: number) => new Quaternion().setFromAxisAngle(axis, angle * k)
   return out.copy(turn(v(0, 1, 0), y)).multiply(turn(v(1, 0, 0), x)).multiply(turn(v(0, 0, 1), z))
 }
 
@@ -132,11 +151,13 @@ const euler = ([x, y, z]: Triple, out: Quaternion) => {
 export class Poser {
   readonly bones: Map<string, Bone>
   private readonly root: Bone
+  private readonly human: Human
 
-  constructor() {
-    const { root, bones } = makeSkeleton()
+  constructor(human: Human) {
+    const { root, bones } = human.skeleton()
     this.root = root
     this.bones = bones
+    this.human = human
   }
 
   private bone(name: string): Bone {
@@ -153,8 +174,10 @@ export class Poser {
 
   /** Bends two bones to reach a point, with the middle joint towards `pole`. */
   private reach(first: string, second: string, last: string, target: Vector3, pole: Vector3): Vector3 {
+    const { human } = this
     const from = this.bone(first).getWorldPosition(new Vector3())
-    const [one, two] = [rest(second).sub(rest(first)), rest(last).sub(rest(second))]
+    const one = human.rest(second).sub(human.rest(first))
+    const two = human.rest(last).sub(human.rest(second))
     const [a, b] = [one.length(), two.length()]
     const line = target.clone().sub(from)
     const long = Math.min(line.length(), (a + b) * 0.998)
@@ -197,8 +220,9 @@ export class Poser {
     euler(pose.hipsTurn, hips.quaternion)
     euler(pose.spine, this.bone('spine').quaternion)
     euler(pose.chest, this.bone('chest').quaternion)
-    euler([pose.head[0] / 2, pose.head[1] / 2, pose.head[2] / 2], this.bone('neck').quaternion)
-    euler([pose.head[0] / 2, pose.head[1] / 2, pose.head[2] / 2], this.bone('head').quaternion)
+    const half: Triple = [pose.head[0] / 2, pose.head[1] / 2, pose.head[2] / 2]
+    euler(half, this.bone('neck').quaternion)
+    euler(half, this.bone('head').quaternion)
     euler([pose.cape * 0.5, 0, 0], this.bone('cape.1').quaternion)
     euler([pose.cape * 0.8, 0, 0], this.bone('cape.2').quaternion)
     euler([pose.cape * 0.6, 0, 0], this.bone('cape.3').quaternion)
@@ -217,6 +241,7 @@ export class Poser {
     const aim = v(...pose.aim).normalize()
     const fist = v(...pose.grip)
     this.hold('R', fist, aim)
-    this.hold('L', fist.clone().addScaledVector(aim, pose.second), aim)
+    if (pose.isJoined > 0.5) this.hold('L', fist.clone().addScaledVector(aim, pose.second), aim)
+    else this.hold('L', v(...pose.other), v(...pose.otherAim).normalize())
   }
 }

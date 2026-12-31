@@ -1,32 +1,17 @@
-import { Matrix4 } from 'three'
-import { limbFrame, PALM, rest } from './human.ts'
-import { blade, cloth, ember, fur, gold, iron, leather, MOUNTAIN, shadow, steel, stone, type Drawing } from './materials.ts'
+import { HEAVY, Human } from './human.ts'
+import { AMBER, blade, cloth, ember, fur, gold, iron, leather, MOUNTAIN, shadow, steel, stone, type Drawing } from './materials.ts'
 import { noise } from './noise.ts'
+import { endOf, fist, move, nail, sheet, shield, sign as signOf, spin, type Side } from './parts.ts'
 import { Piece } from './sculpture.ts'
-import { ball, box, cone, egg, limb, ring, rock, Solid, trail } from './solid.ts'
+import { box, cone, egg, limb, ring, rock, Solid, trail } from './solid.ts'
 
 /**
  * The tank of the stone rune. Few big shapes that can be read from afar: boulders
  * on the shoulders, horns, a slab that burns on the chest, a sword as tall as him.
  */
 
-/** The sign, `tall` metres high, on the side of a shape that looks along +z. */
-const sign = (tall: number, x = 0, y = 0): Drawing => (a, b, c) => (c > 0 ? MOUNTAIN((a - x) / tall, (b - y) / tall) * tall : 1)
-const move = (x: number, y: number, z: number) => new Matrix4().makeTranslation(x, y, z)
-const spin = (x: number, y: number, z: number) => {
-  const k = Math.PI / 180
-  return new Matrix4().makeRotationY(y * k).multiply(new Matrix4().makeRotationX(x * k)).multiply(new Matrix4().makeRotationZ(z * k))
-}
-/** A big nail with a round head, that looks along +z. */
-const nail = (r: number) => egg(r, r, r * 0.75)
-
-/** A plate that ends with a point, curved around the body. */
-function shield(w: number, h: number, thick: number): Solid {
-  return box(w, h, thick, Math.min(thick * 0.9, 0.012))
-    .cut(box(w * 2, h, 0.2).turn(0, 0, 32).at(w * 1.05, -h * 1.75, 0))
-    .cut(box(w * 2, h, 0.2).turn(0, 0, -32).at(-w * 1.05, -h * 1.75, 0))
-    .bend((x, y, z) => [x, y, z + x * x * 2.2], 0.85, 0.05)
-}
+const human = new Human(HEAVY)
+const sign = (tall: number, x = 0, y = 0): Drawing => signOf(MOUNTAIN, tall, x, y)
 
 function torso(body: Piece): void {
   body.put(
@@ -82,11 +67,11 @@ function torso(body: Piece): void {
   }
 }
 
-function arm(body: Piece, side: 1 | -1): void {
-  const end = side === 1 ? 'L' : 'R'
+function arm(body: Piece, side: Side): void {
+  const end = endOf(side)
   const [shoulder, upper, fore, hand] = [`shoulder.${end}`, `arm.${end}`, `forearm.${end}`, `hand.${end}`] as const
-  const [u, f, h] = [limbFrame(upper), limbFrame(fore), limbFrame(hand)]
-  const at = (name: string) => rest(name).toArray()
+  const [u, f] = [human.frame(upper), human.frame(fore)]
+  const at = (name: string) => human.rest(name).toArray()
   /** Away from the body, along the x of the limbs. */
   const out = -side
 
@@ -117,31 +102,14 @@ function arm(body: Piece, side: 1 | -1): void {
   const slab = f.clone().multiply(spin(0, out * 62, 0)).multiply(move(0, 0.13, 0.108)).multiply(spin(8, 0, 0))
   body.put(rock(0.062, 0.088, 0.038, side === 1 ? 51 : 52, 14, 0.12), stone({ drawing: sign(0.078), wide: 0.0066 }), fore, slab)
 
-  // A big glove, closed on a stick that goes along z.
-  body.put(box(0.042, 0.05, 0.066, 0.026).at(out * 0.03, 0.058, 0).add(limb([0, -0.02, 0], [out * 0.012, 0.04, 0], 0.056, 0.05), 0.03), leather, hand, h)
-  body.put(box(0.017, 0.05, 0.066, 0.015).at(out * 0.072, 0.058, 0).bend((x, y, z) => [x + out * z * z * 4, y, z], 0.85, 0.03), steel, hand, h)
-  for (let i = 0; i < 4; i++) {
-    const z = 0.052 - i * 0.0345
-    const r = 0.0185 - Math.abs(i - 1.3) * 0.0012
-    const around = (angle: number, big: number): [number, number, number] => {
-      const a = (angle * Math.PI) / 180
-      return [out * Math.cos(a) * big, PALM + Math.sin(a) * big, z]
-    }
-    const [a, b, c, d] = [around(8, 0.05), around(80, 0.049), around(160, 0.046), around(228, 0.041)]
-    body.put(trail([[...a, r], [...b, r], [...c, r], [...d, r * 0.9]], 0.006), leather, hand, h)
-    body.put(limb(around(8, 0.061), around(68, 0.06), 0.0178, 0.0168), steel, hand, h)
-    body.put(ball(0.0215).at(...around(6, 0.061)), gold, hand, h)
-  }
-  body.put(
-    trail([[out * 0.014, 0.05, 0.056, 0.025], [-out * 0.034, 0.08, 0.072, 0.0215], [-out * 0.05, 0.125, 0.045, 0.0185]], 0.008), leather, hand, h,
-  )
+  fist(body, human, side, { skin: leather, plate: steel, knuckle: gold })
 }
 
-function leg(body: Piece, side: 1 | -1): void {
-  const end = side === 1 ? 'L' : 'R'
+function leg(body: Piece, side: Side): void {
+  const end = endOf(side)
   const [thigh, calf, foot, toes] = [`thigh.${end}`, `calf.${end}`, `foot.${end}`, `toes.${end}`] as const
-  const [t, c] = [limbFrame(thigh), limbFrame(calf)]
-  const at = (name: string) => rest(name).toArray()
+  const [t, c] = [human.frame(thigh), human.frame(calf)]
+  const at = (name: string) => human.rest(name).toArray()
   body.put(limb(at(thigh), at(calf), 0.125, 0.09), leather, ['hips', thigh, calf])
   body.put(limb(at(calf), at(foot), 0.09, 0.075), leather, [thigh, calf, foot])
   body.put(cone(0.13, 0.25, 0.136, 0.118, 0.14, 0.122).hollow(0.03).grow(0.006), iron, thigh, t)
@@ -183,7 +151,7 @@ function helm(body: Piece): void {
   body.put(face.hollow(0.026).cut(gaps, 0.006), steel, HEAD)
   body.put(egg(0.132, 0.155, 0.145).at(0, 1.55, 0.01), shadow, HEAD)
   for (const side of [1, -1]) {
-    body.put(egg(0.034, 0.0165, 0.018).turn(0, side * 20, side * 24).at(side * 0.056, 1.576, 0.146), ember, HEAD)
+    body.put(egg(0.034, 0.0165, 0.018).turn(0, side * 20, side * 24).at(side * 0.056, 1.576, 0.146), ember(AMBER), HEAD)
   }
   // Gold around the face: the brow comes down between the eyes.
   body.put(
@@ -213,15 +181,6 @@ function helm(body: Piece): void {
   // The collar: two big hoops, no neck to be seen.
   body.put(cone(1.285, 1.36, 0.165, 0.14, 0.16, 0.145).hollow(0.03).grow(0.008).at(0, 0, 0.022), iron, ['chest', 'neck'])
   body.put(ring(0.147, 0.0155).at(0, 1.362, 0.022), gold, ['chest', 'neck'])
-}
-
-/** A sheet that hangs: `at` gives its depth and `half` its half width at each height. */
-function sheet(low: number, high: number, thick: number, at: (x: number, y: number) => number, half: (y: number) => number, hem: (x: number) => number, depth: number): Solid {
-  return new Solid((x, y, z) => {
-    const side = (Math.abs(x) - half(y)) * 0.9
-    const end = Math.max(y - high, low + hem(x) - y) * 0.85
-    return Math.hypot((z - at(x, y)) * 0.68, Math.max(side + thick, end + thick, 0)) - thick
-  }, Math.hypot((high - low) / 2, 0.55, 0.3), 0, (low + high) / 2, depth)
 }
 
 function cape(): Piece {

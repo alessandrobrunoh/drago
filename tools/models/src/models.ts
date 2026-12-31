@@ -1,3 +1,8 @@
+import { arcane, crook } from './arcane.ts'
+import { longbow, recurve } from './bows.ts'
+import { fire, sabre } from './fire.ts'
+import { holy, rod } from './holy.ts'
+import { HEAVY, LIGHT, type Build } from './human.ts'
 import type { Piece } from './sculpture.ts'
 import { flamberge, tank } from './tank.ts'
 
@@ -6,12 +11,24 @@ export interface Model {
   triangles: number
   /** Side of the pictures, in pixels. */
   size: number
-  isHuman: boolean
   /** Two when it wears the colour of its side. */
   teams: 1 | 2
+  /** The bones, for a character. */
+  body?: Build
 }
 
+const weapon = (sculpt: () => Piece[]): Model => ({ sculpt, triangles: 5_000, size: 1024, teams: 1 })
+const character = (sculpt: () => Piece[], body: Build): Model => ({ sculpt, triangles: 26_000, size: 2048, teams: 2, body })
+
 export const MODELS: Record<string, Model> = {
-  tank: { sculpt: tank, triangles: 26_000, size: 2048, isHuman: true, teams: 2 },
-  flamberge: { sculpt: flamberge, triangles: 5_000, size: 1024, isHuman: false, teams: 1 },
+  tank: character(tank, HEAVY),
+  fire: character(fire, LIGHT),
+  holy: character(holy, LIGHT),
+  arcane: character(arcane, LIGHT),
+  flamberge: weapon(flamberge),
+  sabre: weapon(sabre),
+  rod: weapon(rod),
+  crook: weapon(crook),
+  longbow: weapon(longbow),
+  recurve: weapon(recurve),
 }

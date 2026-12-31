@@ -55,13 +55,17 @@
   scene.add(file.scene)
   let mixer
   if (file.animations.length) {
-    const held = await load(ask.get('weapon') ?? 'flamberge')
+    const weapon = ask.get('weapon') ?? { tank: 'flamberge', fire: 'sabre', holy: 'rod', arcane: 'crook' }[model]
+    const style = { flamberge: 'greatsword', sabre: 'sabre', rod: 'staff', crook: 'staff', longbow: 'bow', recurve: 'bow' }[weapon]
+    const held = await load(weapon)
     file.scene.getObjectByName('weapon').add(held.scene)
     mixer = new THREE.AnimationMixer(file.scene)
-    mixer.clipAction(file.animations.find(({ name }) => name === (ask.get('clip') ?? 'idle'))).play()
+    mixer.clipAction(file.animations.find(({ name }) => name === `${style}-${ask.get('clip') ?? 'idle'}`)).play()
     if (ask.has('at')) mixer.setTime(Number(ask.get('at')))
   }
+  // `far` shows the skin with few triangles, the one of the battles.
   scene.traverse((object) => {
+    if (object.isMesh && object !== ground) object.visible = object.name.endsWith('-far') === ask.has('far')
     if (object.isMesh && object !== ground) object.castShadow = object.receiveShadow = true
     if (object.isSkinnedMesh) object.frustumCulled = false
   })
