@@ -1,22 +1,17 @@
-import { cub, cubRig } from './cub.ts'
-import { dragon, dragonRig } from './dragon.ts'
-import { archerBody, goblin, goblinArcher, goblinBody, goblinShaman, shamanBody } from './goblins.ts'
-import { horse, horseRig } from './horse.ts'
-import type { Model } from './models.ts'
-import { wolf, wolfRig } from './wolf.ts'
+import { cub } from './cub.ts'
+import { dragon } from './dragon.ts'
+import { goblin, goblinArcher, goblinShaman } from './goblins.ts'
+import { horse } from './horse.ts'
+import type { ToyModel } from './models.ts'
+import { wolf } from './wolf.ts'
 
-/** Many at once: light files. */
-const small = { triangles: 9_000, far: 2_500, size: 1024, teams: 1, scale: 0.72 } as const
-/** Seen from near, with somebody on it. */
-const mount = { triangles: 14_000, far: 4_000, size: 2048, teams: 1 } as const
-
-/** Everything alive that is not a character. */
-export const CREATURES: Record<string, Model> = {
-  dragon: { sculpt: dragon, rig: dragonRig, triangles: 25_000, far: 8_000, size: 2048, teams: 1, scale: 3 },
-  goblin: { ...small, sculpt: goblin, rig: goblinBody },
-  'goblin-archer': { ...small, sculpt: goblinArcher, rig: archerBody },
-  'goblin-shaman': { ...small, sculpt: goblinShaman, rig: shamanBody },
-  horse: { ...mount, sculpt: horse, rig: horseRig },
-  'frost-wolf': { ...mount, sculpt: wolf, rig: wolfRig },
-  'vharok-cub': { ...mount, sculpt: cub, rig: cubRig },
+/** Everything alive that is not a character. Skeletons and movements of some are written at another size. */
+export const CREATURES: Record<string, ToyModel> = {
+  dragon: { toy: dragon, scale: 3 },
+  goblin: { toy: goblin, scale: 0.72 },
+  'goblin-archer': { toy: goblinArcher, scale: 0.72 },
+  'goblin-shaman': { toy: goblinShaman, scale: 0.72 },
+  horse: { toy: horse },
+  'frost-wolf': { toy: wolf },
+  'vharok-cub': { toy: cub },
 }
