@@ -15,6 +15,12 @@ export interface Model {
   teams: 1 | 2
   /** The bones, for a character. */
   body?: Build
+  /**
+   * How many times larger it is in the game than it was sculpted. Relief, edges
+   * and strokes are made for things as big as a person: a house is sculpted
+   * small and then grows, details included.
+   */
+  scale?: number
 }
 
 const weapon = (sculpt: () => Piece[]): Model => ({ sculpt, triangles: 5_000, size: 1024, teams: 1 })

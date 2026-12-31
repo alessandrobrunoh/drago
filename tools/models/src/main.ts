@@ -36,7 +36,7 @@ for (const name of names.length ? names : Object.keys(MODELS)) {
   console.log(`${name}: ${skin.index.length / 3} triangles, ${skin.position.length / 3} vertices (${spent()})`)
   const sheets = await paintAll({ model: name, skin, tangent, size, teams: model.teams })
   console.log(`  painted (${spent()})`)
-  const bytes = await makeFile(name, pieces, skin, tangent, sheets, model.body)
+  const bytes = await makeFile(name, pieces, skin, tangent, sheets, model.body, model.scale)
   await writeFile(target, bytes)
   // The file wears blue: red is another picture on the same model.
   if (sheets.color[1]) await writeFile(new URL(`${name}-red.png`, FOLDER), sheets.color[1])

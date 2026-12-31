@@ -4,8 +4,8 @@ import { parentPort, Worker, workerData } from 'node:worker_threads'
 import { join, paintShare, type Order, type Painted, type Sheets } from './bake.ts'
 import { MODELS } from './models.ts'
 
-/** Two processors are left to the rest of the computer. */
-const THREADS = Math.max(1, availableParallelism() - 2)
+/** Two processors are left to the rest of the computer, more when `THREADS` says so. */
+const THREADS = Number(process.env.THREADS) || Math.max(1, availableParallelism() - 2)
 
 export async function paintAll(order: Omit<Order, 'share' | 'shares'>): Promise<Sheets> {
   const shares = Array.from({ length: THREADS }, (_, share) =>
