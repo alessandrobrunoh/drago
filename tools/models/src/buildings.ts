@@ -1,430 +1,337 @@
-import { Matrix4 } from 'three'
-import { cloth, crystal, MOUNTAIN, steel, type Drawing } from './materials.ts'
-import type { Model } from './models.ts'
-import { noise } from './noise.ts'
-import { gem, sheet } from './parts.ts'
-import { Piece } from './sculpture.ts'
+import { Matrix4, Vector3 } from 'three'
 import {
-  arch, archStones, at, barrel, beam, between, door, gable, log, pole, rivet, Site, slope, thatch, tiles, window,
-} from './shapes.ts'
-import { ball, box, cone, egg, limb, ring, rock, Solid, trail } from './solid.ts'
-import {
-  BEAM, black, BLUE, BLUE_TILE, boards, brass, coals, DARK_STONE, GLASS, glossy, GREY, HOT, LEAF, lift, LINEN, lit, LOG, made, masonry, OAK, plaster,
-  RED_TILE, rocky, rope, SACK, soft, straw, striped, tiled, timber, WINE, type Rows,
-} from './surfaces.ts'
+  archway, BEAM, box, CREAM, DARK_STONE, disc, door, FLAT, GOLD, IRON, LAMP, LINEN, NIGHT, PALE_STONE, PALE_WOOD, pane, rising, shard, Site, STONE, tint, WOOD,
+} from './joinery.ts'
+import type { ToyModel } from './models.ts'
+import { ball, block, flat, glow, lathe, plate, put, random, ring, rock, sheet, spike, team, trail, type Dye, type Point } from './toy.ts'
 
 /**
- * The buildings of the city, the tower of the island and the core of the
- * territory. Three metres of the game are one here. Who plays sees the sides
- * that look at +x and +z, and the roofs.
+ * The buildings of the city, the tower of the island, the flag of a base and the
+ * core of the territory. Who plays sees them from above: a house is its roof, and
+ * then its door.
  */
 
-const oak = timber(OAK, 3)
-const dark = timber(BEAM, 5)
-const bark = timber(BEAM, 9)
-const cut = made({
-  colors: LOG,
-  over: (color, { x, z }) => {
-    const age = 0.5 + 0.5 * Math.sin(Math.hypot(x, z) * 420)
-    return [color[0] * (0.78 + 0.22 * age), color[1] * (0.74 + 0.26 * age), color[2] * (0.7 + 0.3 * age)]
-  },
-})
-const footing = masonry({ colors: GREY, w: 0.15, h: 0.075, moss: 0.55 })
-const chimneyStone = masonry({ colors: DARK_STONE, w: 0.1, h: 0.058, seed: 23 })
-const stone = rocky(GREY)
-const darkStone = rocky(DARK_STONE)
-const glow = lit(HOT, 0.42)
+const LINE = 0.018
+const FIRE = glow(0xff9a2e)
+const HOT = glow(0xffd84f)
 
-/** Corners, sills and braces of the walls of a house, `half` wide and `deep` long. */
-function timbers(site: Site, half: number, deep: number, low: number, eave: number, braces: boolean): void {
-  let seed = 40
-  for (const x of [1, -1]) {
-    for (const z of [1, -1]) beam(site, [x * half, low, z * deep], [x * (half + 0.006), eave + 0.03, z * deep], 0.082, 0.082, dark, seed++)
-  }
+/** Wider at the top, turned a little and leaning: built by somebody in a hurry. */
+const crooked = (lean: number, twist: number, grow = 0.02) => (p: Vector3): void => {
+  const [x, z] = [p.x, p.z]
+  const [sin, cos] = [Math.sin(twist * p.y), Math.cos(twist * p.y)]
+  const wide = 1 + grow * (p.y - 1.5)
+  p.x = (x * cos + z * sin) * wide + lean * p.y * p.y
+  p.z = (z * cos - x * sin) * wide
+}
+
+interface Roof {
+  /** From the ridge to the eaves, across. */
+  half: number
+  /** Half the length of the ridge, along z. */
+  deep: number
+  eave: number
+  ridge: number
+  rows: number
+  columns: number
+  tiles: Dye
+  seed: number
+}
+
+/** Two slopes of very large shingles, a ridge that sags and thick boards at its ends. */
+function roof(site: Site, { half, deep, eave, ridge, rows, columns, tiles, seed }: Roof): void {
+  const spot = (side: number, t: number, z: number) => new Vector3(
+    side * half * t,
+    // Steep at the ridge and flatter at the eaves, also a little beyond them.
+    eave + (ridge - eave) * (t < 1 ? (1 - t) ** 1.22 : (1 - t) * 0.7) + 0.2 * (z / deep) ** 2 * (1 - 0.6 * t),
+    z,
+  )
   for (const side of [1, -1]) {
-    for (const y of [low + 0.03, eave - 0.01]) {
-      beam(site, [-half, y, side * deep], [half, y + 0.008, side * deep], 0.062, 0.066, dark, seed++)
-      beam(site, [side * half, y, -deep], [side * half, y - 0.006, deep], 0.066, 0.062, dark, seed++)
-    }
-  }
-  if (!braces) return
-  beam(site, [half + 0.004, low + 0.06, -deep + 0.05], [half + 0.004, eave - 0.04, -deep + 0.21], 0.045, 0.045, dark, seed++)
-  beam(site, [half + 0.004, low + 0.06, deep - 0.05], [half + 0.004, eave - 0.04, deep - 0.2], 0.045, 0.045, dark, seed++)
-}
-
-/** The boards along the edges of a gable, that cross over the ridge like horns. */
-function horns(site: Site, x: number, eave: number, ridge: number, z: number): void {
-  const [dx, dy] = [x / Math.hypot(x, ridge - eave), (ridge - eave) / Math.hypot(x, ridge - eave)]
-  for (const end of [1, -1]) {
-    for (const side of [1, -1]) {
-      const out = z * end + side * 0.012
-      beam(site, [side * (x + 0.03 * dx), eave - 0.03 * dy + 0.012, out], [-side * 0.085 * dx, ridge + 0.085 * dy + 0.035, out], 0.066, 0.05, oak, side + end * 3 + 60)
-    }
-    site.put(rivet(0.02), black, at(0, ridge + 0.03, z * end + end * 0.034))
-  }
-}
-
-function chimney(site: Site, x: number, z: number, low: number, high: number, r: number): void {
-  const body = box(r, (high - low) / 2, r, 0.014).at(0, (high + low) / 2, 0)
-    .bend((a, y, c) => [a + 0.02 * noise(y * 4, 0, 0, 5), y, c + 0.02 * noise(y * 4, 1, 0, 5)], 0.9, 0.02)
-  const place = site.from(at(x, 0, z, 4))
-  place.put(body, chimneyStone)
-  place.put(box(r * 1.28, 0.024, r * 1.28, 0.011).cut(box(r * 0.62, 0.1, r * 0.62)), stone, at(0, high, 0, 3))
-  place.put(box(r * 0.7, 0.012, r * 0.7), coals, at(0, high - 0.02, 0))
-}
-
-/** A box with flowers in it, under a window. */
-function flowers(site: Site, w: number): void {
-  site.put(box(w, 0.026, 0.03, 0.008), oak)
-  const green = soft(LEAF)
-  const petals = [soft([[0.45, 0.05, 0.2], [0.9, 0.2, 0.28], [1, 0.62, 0.5]]), soft([[0.5, 0.25, 0.05], [0.98, 0.72, 0.16], [1, 0.95, 0.6]])]
-  const count = Math.round(w / 0.026)
-  for (let i = 0; i < count; i++) {
-    const x = -w + ((i + 0.5) * 2 * w) / count
-    site.put(egg(0.03, 0.026, 0.03).at(x, 0.034, 0.004 * noise(i, 0, 0, 3)), green)
-    site.put(egg(0.0165, 0.014, 0.0165).at(x + 0.004, 0.058 + 0.008 * noise(i, 1, 0, 3), 0.014 + 0.01 * noise(i, 2, 0, 3)), petals[i % 2]!)
-  }
-}
-
-/** Where people live: straw on the roof, light in the windows, wood for the winter. */
-function house(): Piece[] {
-  const site = new Site(new Piece(0.0085))
-  const [half, eave, ridge, x] = [0.415, 0.77, 1.37, 0.545]
-  const steep = (ridge - eave) / x
-  site.put(box(0.462, 0.075, 0.462, 0.016).at(0, 0.06, 0), footing)
-  site.put(gable(half, half, 0.12, ridge - 0.02, steep), plaster)
-  timbers(site, half, half, 0.13, eave - 0.01, true)
-  // The gable: a post, a beam and two braces that hold the ridge.
-  for (const z of [half, -half]) {
-    beam(site, [0, 0.8, z], [0, 1.28, z], 0.06, 0.06, dark, 71)
-    beam(site, [-0.25, 0.82, z], [-0.02, 1.06, z], 0.045, 0.05, dark, 72)
-    beam(site, [0.25, 0.82, z], [0.02, 1.06, z], 0.045, 0.05, dark, 73)
-  }
-  for (const side of [1, -1] as const) {
-    const { frame, long } = slope(side, x, eave, ridge)
-    site.put(thatch(0.585, long + 0.03, 4, 0.05, 0.05, 81 + side), straw, frame)
-  }
-  // The ridge is a roll of straw, tied with ropes.
-  const top = (z: number) => ridge + 0.055 + 0.05 * (z / 0.585) ** 2
-  const ends = [-0.6, -0.3, 0, 0.3, 0.6]
-  for (let i = 0; i + 1 < ends.length; i++) {
-    const [a, b] = [ends[i]!, ends[i + 1]!]
-    const { frame, long } = between([0, top(a), a], [0, top(b), b])
-    site.put(limb([0, 0, 0], [0, long, 0], 0.074, 0.074), straw, frame)
-  }
-  for (const z of [-0.42, -0.14, 0.14, 0.42]) site.put(ring(0.077, 0.011), rope(), at(0, top(z), z, 0, 90))
-  horns(site, x, eave + 0.05, ridge + 0.09, 0.615)
-
-  // The door, under a small roof of boards.
-  const front = site.from(at(-0.14, 0.1, half + 0.012))
-  door(front, 0.108, 0.44, boards(OAK, 0.046, 4))
-  archStones(front, 0.108, 0.44, 0.062, 0.034, stone, 90)
-  site.put(box(0.16, 0.034, 0.05, 0.014), stone, at(-0.14, 0.03, 0.448))
-  window(site.from(at(0.21, 0.42, half + 0.008)), 0.078, 0.094, glow, oak)
-  flowers(site.from(at(0.21, 0.29, half + 0.04)), 0.1)
-  window(site.from(at(0, 0.93, half + 0.012)), 0.05, 0.05, glow, oak)
-  // A larger window on the side, with its shutters.
-  window(site.from(at(half + 0.008, 0.43, 0.02, 90)), 0.092, 0.108, glow, oak, boards([[0.07, 0.17, 0.25], [0.16, 0.44, 0.5], [0.55, 0.85, 0.76]], 0.03, 6))
-  flowers(site.from(at(half + 0.045, 0.285, 0.02, 90)), 0.105)
-  // Wood for the winter.
-  let i = 0
-  for (const [z, y] of [[-0.41, 0.045], [-0.325, 0.045], [-0.24, 0.045], [-0.37, 0.118], [-0.283, 0.118], [-0.327, 0.19]] as const) {
-    log(site, [0.36, y, z], [0.492, y + 0.004 * (i++ % 3), z], 0.043, bark, cut)
-  }
-  chimney(site, 0.27, -0.24, 0.8, 1.42, 0.078)
-  site.from(at(0.41, 0, 0.42)).put(rock(0.07, 0.055, 0.06, 7, 12, 0.14), stone)
-  return [site.piece]
-}
-
-/** The smithy: a forge as large as the house, its chimney, an anvil in the yard. */
-function shop(): Piece[] {
-  const site = new Site(new Piece(0.0085))
-  // The house is on the side that is seen less, and the yard before it.
-  const home = site.from(at(-0.165, 0, 0))
-  const [half, deep, eave, ridge, x] = [0.27, 0.42, 0.66, 1.2, 0.43]
-  const rows: Rows = { wide: 0.128, tall: Math.hypot(x, ridge - eave) / 6, seed: 301 }
-  site.put(box(0.492, 0.032, 0.492, 0.014).at(0, 0.022, 0), masonry({ colors: DARK_STONE, w: 0.17, h: 0.17, seed: 17, moss: 0.3 }))
-  home.put(gable(half, deep, 0.02, ridge - 0.02, (ridge - eave) / x), masonry({ colors: GREY, w: 0.15, h: 0.088, seed: 31, moss: 0.35 }))
-  timbers(home, half, deep, 0.03, eave, false)
-  beam(home, [-half, 0.73, deep], [half, 0.735, deep], 0.07, 0.075, dark, 101)
-  for (const side of [1, -1] as const) {
-    const { frame } = slope(side, x, eave, ridge)
-    home.put(tiles(0.55, 6, { ...rows, seed: rows.seed + side }, 0.026, 0.045), tiled(RED_TILE, { ...rows, seed: rows.seed + side }), frame)
-  }
-  const top = (z: number) => ridge + 0.03 + 0.045 * (z / 0.55) ** 2
-  for (let i = 0; i < 7; i++) {
-    const [a, b] = [-0.56 + i * 0.16, -0.56 + (i + 1) * 0.16]
-    const { frame, long } = between([0, top(a) + 0.008, a], [0, top(b), b + 0.012])
-    home.put(cone(0, long, 0.062, 0.05), tiled(RED_TILE, { wide: 9, tall: 9, seed: 330 + i }), frame)
-  }
-  horns(home, x, eave, ridge, 0.555)
-
-  // Its door and its sign: an anvil in a ring of gold.
-  const front = home.from(at(0, 0.05, deep + 0.012))
-  door(front, 0.11, 0.42, boards(OAK, 0.05, 8))
-  archStones(front, 0.11, 0.42, 0.062, 0.036, darkStone, 110)
-  // It hangs from the horns, where the roof does not hide it.
-  const plate = home.from(at(0, 1.03, 0.6))
-  plate.put(cone(-0.02, 0.02, 0.115, 0.115), dark, at(0, 0, 0, 0, 90)).put(ring(0.112, 0.017), brass, at(0, 0, 0.012, 0, 90))
-  anvil(plate.from(at(0, -0.062, 0.03)).from(new Matrix4()), 0.62, 0.02, brass)
-
-  // The forge: a hearth, its hood and the chimney over it.
-  const forge = site.from(at(0.27, 0, -0.2))
-  const brick = masonry({ colors: DARK_STONE, w: 0.115, h: 0.07, seed: 37 })
-  const mouth = arch(0.108, 0.25, 0.17).at(0, 0.17, 0.2)
-  const side = arch(0.09, 0.22, 0.1).turn(0, 90, 0).at(0.2, 0.17, 0.02)
-  forge.put(box(0.2, 0.26, 0.21, 0.018).at(0, 0.26, 0).cut(mouth, 0.008).cut(side, 0.008), brick)
-  forge.put(new Solid((a, y, c) => {
-    const t = Math.max(0, Math.min(1, (y - 0.5) / 0.24))
-    const wide = 0.205 - 0.095 * t * (2 - t)
-    return Math.max(Math.abs(a) - wide, Math.abs(c) - wide, Math.abs(y - 0.63) - 0.14) * 0.75
-  }, 0.33, 0, 0.63, 0).grow(-0.01).grow(0.01), brick)
-  forge.put(box(0.222, 0.026, 0.232, 0.011).at(0, 0.505, 0), darkStone)
-  forge.put(box(0.108, 0.31, 0.108, 0.014).at(0, 1.05, 0).bend((a, y, c) => [a + 0.012 * Math.sin(y * 9), y, c], 0.9, 0.02), brick)
-  forge.put(box(0.142, 0.03, 0.142, 0.013).cut(box(0.07, 0.1, 0.07)).at(0, 1.35, 0), darkStone, at(0, 0, 0, 3))
-  forge.put(box(0.12, 0.022, 0.12, 0.01).at(0, 1.13, 0), darkStone)
-  forge.put(box(0.078, 0.01, 0.078), coals, at(0, 1.33, 0))
-  archStones(forge.from(at(0, 0.17, 0.2)), 0.108, 0.25, 0.048, 0.034, darkStone, 120, 1, 5)
-  archStones(forge.from(at(0.19, 0.17, 0.02, 90)), 0.09, 0.22, 0.044, 0.034, darkStone, 130, 1, 5)
-  // Coals up to the mouth: the fire has to be seen from above.
-  forge.put(egg(0.155, 0.075, 0.17).at(0.03, 0.18, 0.05), coals)
-  forge.put(box(0.13, 0.12, 0.012), lit(HOT, 0.6), at(0.01, 0.29, -0.0))
-
-  // The yard: the anvil on its stump, the water, what is ready.
-  const stump = site.from(at(0.235, 0.045, 0.235, 32))
-  log(stump, [0, 0, 0], [0, 0.14, 0], 0.084, bark, cut)
-  stump.put(ring(0.085, 0.008), black, at(0, 0.1, 0))
-  anvil(stump.from(at(0, 0.14, 0)), 1.25, 0.06, lift(steel))
-  hammer(stump.from(at(0.0, 0.31, 0.0, 60, 0, 90)))
-  const tub = site.from(at(0.42, 0.045, 0.42))
-  barrel(tub, 0.066, 0.14, boards(OAK, 0.022, 12))
-  tub.put(cone(0.1, 0.135, 0.052, 0.052), glossy(GLASS))
-  for (const [x, z, lean] of [[0.42, 0.13, -9], [0.445, 0.09, 6]] as const) {
-    const blade = site.from(at(x, 0.05, z, 70, lean))
-    blade.put(box(0.02, 0.14, 0.006, 0.004).at(0, 0.14, 0), black).put(box(0.045, 0.009, 0.012, 0.004).at(0, 0.27, 0), brass)
-    blade.put(cone(0.27, 0.34, 0.009, 0.009), oak).put(ball(0.014).at(0, 0.345, 0), brass)
-  }
-  return [site.piece]
-}
-
-/** Along x, with the horn towards +x. `deep` is half its depth. */
-function anvil(site: Site, size: number, deep: number, material: typeof black): void {
-  const s = size
-  site.put(box(0.075 * s, 0.017 * s, deep * 0.95, 0.007 * s).at(0, 0.017 * s, 0), material)
-  site.put(box(0.04 * s, 0.03 * s, deep * 0.6, 0.007 * s).at(0, 0.05 * s, 0), material)
-  site.put(box(0.078 * s, 0.024 * s, deep, 0.007 * s).at(-0.012 * s, 0.092 * s, 0).add(limb([0.05 * s, 0.096 * s, 0], [0.142 * s, 0.108 * s, 0], Math.min(0.026 * s, deep), 0.006 * s), 0.012), material)
-}
-
-function hammer(site: Site): void {
-  site.put(cone(-0.07, 0.09, 0.0085, 0.0085), oak).put(box(0.042, 0.021, 0.021, 0.006).at(0, 0.09, 0), black)
-}
-
-/** The workshop of who asks for nothing: a counter open to all, under an awning. */
-function freeShop(): Piece[] {
-  // Its gable looks at +x: everything is turned.
-  const site = new Site(new Piece(0.0085), at(0, 0, 0, 90))
-  const [half, eave, ridge, x] = [0.41, 0.78, 1.34, 0.6]
-  const rows: Rows = { wide: 0.142, tall: Math.hypot(x, ridge - eave) / 6, seed: 401 }
-  site.put(box(0.47, 0.06, 0.47, 0.016).at(0, 0.05, 0), footing)
-  // The room of the counter is cut out of the front.
-  const room = box(0.31, 0.2, 0.2, 0.01).at(0, 0.51, half - 0.02)
-  site.put(gable(half, half, 0.1, ridge - 0.02, (ridge - eave) / x).cut(room), plaster)
-  site.put(box(0.3, 0.19, 0.008).at(0, 0.5, half - 0.212), boards(OAK, 0.06, 13))
-  timbers(site, half, half, 0.11, eave - 0.01, true)
-  beam(site, [0, 0.83, half], [0, 1.27, half], 0.06, 0.06, dark, 141)
-  for (const side of [1, -1] as const) {
-    const { frame } = slope(side, x, eave, ridge)
-    const mine = { ...rows, seed: rows.seed + side }
-    site.put(tiles(0.575, 6, mine, 0.028, 0.05), tiled(BLUE_TILE, mine), frame)
-  }
-  const top = (z: number) => ridge + 0.035 + 0.05 * (z / 0.575) ** 2
-  for (let i = 0; i < 7; i++) {
-    const [a, b] = [-0.585 + i * 0.167, -0.585 + (i + 1) * 0.167]
-    const { frame, long } = between([0, top(a) + 0.008, a], [0, top(b), b + 0.012])
-    site.put(cone(0, long, 0.066, 0.053), tiled(BLUE_TILE, { wide: 9, tall: 9, seed: 430 + i }), frame)
-  }
-  horns(site, x, eave, ridge, 0.58)
-
-  // The counter, with what was made today.
-  site.put(box(0.335, 0.105, 0.045, 0.01).at(0, 0.2, half + 0.012), boards(OAK, 0.055, 14))
-  beam(site, [-0.37, 0.325, half + 0.012], [0.37, 0.33, half + 0.012], 0.12, 0.042, oak, 142, 0.01)
-  for (const s of [1, -1]) beam(site, [s * 0.335, 0.31, half + 0.004], [s * 0.335, 0.72, half + 0.004], 0.06, 0.07, dark, 143 + s)
-  beam(site, [-0.37, 0.725, half + 0.004], [0.37, 0.72, half + 0.004], 0.06, 0.075, dark, 146)
-  const goods = site.from(at(0, 0.35, half + 0.016))
-  goods.put(egg(0.05, 0.046, 0.045).at(-0.24, 0.03, 0).add(cone(0.06, 0.09, 0.02, 0.03).at(-0.24, 0, 0), 0.02), soft(SACK))
-  goods.put(cone(0, 0.07, 0.028, 0.036), glossy(GLASS), at(-0.13, 0, 0.005)).put(cone(0.07, 0.1, 0.014, 0.014), glossy(GLASS), at(-0.13, 0, 0.005))
-  goods.put(egg(0.05, 0.042, 0.045).between(0, 0.06, 0.006), black, at(0, 0, 0)).put(ring(0.049, 0.008), brass, at(0, 0.006, 0))
-  goods.put(box(0.055, 0.03, 0.036, 0.008).at(0.13, 0.03, 0), soft(WINE)).put(box(0.012, 0.032, 0.038, 0.004).at(0.13, 0.03, 0), brass)
-  goods.put(cone(0, 0.06, 0.032, 0.026), glossy([[0.4, 0.1, 0.05], [0.85, 0.35, 0.12], [1, 0.8, 0.4]]), at(0.25, 0, 0))
-  // The awning: stripes, and scallops along its edge.
-  const [aw, ah] = [0.4, 0.07]
-  const awning = new Solid((a, y, c) => {
-    const fold = 0.006 * Math.cos((a / 0.1) * Math.PI * 2)
-    const t = c / 0.15
-    const roof = Math.max(Math.abs(y + 0.1 * t + 0.03 * t * (1 - t) - fold) - 0.0125, Math.abs(a) - aw, -c, c - 0.15)
-    const low = 0.1 + ah * (0.55 + 0.45 * Math.sqrt(Math.max(0, 1 - ((Math.abs((a / 0.1) % 1) - 0.5) * 2) ** 2)))
-    const hem = Math.max(Math.abs(c - 0.15 - fold) - 0.0125, Math.abs(a) - aw, y + 0.095, -low - y)
-    return Math.min(roof, hem) * 0.7
-  }, 0.45, 0, -0.08, 0.12)
-  site.put(awning, striped(BLUE_TILE, LINEN, (a) => a / 0.2 + 0.25), at(0, 0.89, half + 0.02))
-  for (const s of [1, -1]) pole(site, [s * 0.385, 0.62, half + 0.03], [s * 0.385, 0.78, half + 0.15], 0.013, 0.013, dark)
-  // Its sign: a chest with a ribbon.
-  const plate = site.from(at(0, 1.16, 0.625))
-  plate.put(cone(-0.022, 0.022, 0.12, 0.12), dark, at(0, 0, 0, 0, 90)).put(ring(0.117, 0.018), brass, at(0, 0, 0.014, 0, 90))
-  plate.put(box(0.055, 0.04, 0.026, 0.01).at(0, -0.018, 0.022), soft(WINE)).put(box(0.0135, 0.042, 0.029, 0.005).at(0, -0.018, 0.022), brass)
-  for (const s of [1, -1]) plate.put(ring(0.019, 0.0085).turn(90, 0, 0), brass, at(s * 0.022, 0.04, 0.03, 0, 0, s * 25))
-  // Behind the corner: a barrel and a sack, on the side of +z.
-  const yard = site.from(at(-half - 0.012, 0, -0.03, -90))
-  window(yard.from(at(0, 0.46, 0)), 0.085, 0.1, glow, oak, boards([[0.2, 0.06, 0.1], [0.62, 0.2, 0.18], [0.98, 0.6, 0.4]], 0.03, 15))
-  barrel(site.from(at(-0.43, 0, 0.33)), 0.066, 0.19, boards(OAK, 0.024, 16))
-  site.put(egg(0.062, 0.075, 0.055).at(-0.44, 0.06, -0.33).add(egg(0.022, 0.03, 0.022).at(-0.44, 0.145, -0.33), 0.03), soft(SACK))
-  site.put(ring(0.02, 0.008).at(-0.44, 0.128, -0.33), rope())
-  return [site.piece]
-}
-
-/** A tall sheet that hangs from zero down, with a point at the bottom. */
-function pennon(site: Site, half: number, long: number, wave: number): void {
-  const hem = (x: number) => Math.abs(x) * 0.75
-  const wide = (y: number) => half * (1 + 0.1 * Math.min(1, -y / long))
-  const depth = (x: number, y: number) => {
-    const t = -y / long
-    return wave * t * Math.sin(x * 26 + t * 5) + 0.02 * Math.sin(t * 6)
-  }
-  const border: Drawing = (x, y) => Math.min(wide(y) - Math.abs(x), (y + long - hem(x)) * 0.8)
-  const emblem: Drawing = (x, y) => MOUNTAIN(x / (half * 1.25), (y + long * 0.42) / (half * 1.25)) * half * 1.25
-  site.put(sheet(-long, 0, 0.0075, depth, wide, hem, 0), lift2(cloth({ border, trim: half * 0.14, emblem: { drawing: emblem, wide: half * 0.085 } })))
-}
-/** Cloth as bright below as above. */
-const lift2 = (material: ReturnType<typeof cloth>): ReturnType<typeof cloth> => ({
-  relief: material.relief, paint: (place) => material.paint({ ...place, tall: 1 + place.tall * 0.2 }),
-})
-
-function tower(): Piece[] {
-  const site = new Site(new Piece(0.0085))
-  const wall = masonry({ colors: GREY, w: 0.105, h: 0.076, seed: 51, moss: 0.5, round: 0.19 })
-  const wide = (y: number) => 0.186 - 0.035 * Math.min(1, y / 0.9)
-  site.put(cone(0, 0.055, 0.264, 0.258).grow(-0.006).grow(0.006), masonry({ colors: DARK_STONE, w: 0.12, h: 0.06, seed: 53, moss: 0.5, round: 0.26 }))
-  site.put(cone(0.05, 0.12, 0.228, 0.218), masonry({ colors: GREY, w: 0.12, h: 0.07, seed: 54, moss: 0.4, round: 0.22 }))
-  site.put(cone(0.1, 1.08, wide(0.1), wide(1.1)).bend((x, y, z) => [x + 0.008 * Math.sin(y * 5), y, z], 0.95, 0.01), wall)
-  site.put(ring(wide(0.62) + 0.004, 0.017).at(0, 0.62, 0), stone)
-  // The crown is larger than the shaft, on corbels.
-  for (let i = 0; i < 10; i++) {
-    const turn = i * 36 + 9
-    site.put(box(0.026, 0.055, 0.045, 0.01).cut(ball(0.05).at(0, -0.05, 0.05), 0.006), stone, at(0, 1.075, 0, turn).multiply(at(0, 0, 0.185)))
-  }
-  site.put(cone(1.12, 1.2, 0.238, 0.246), masonry({ colors: GREY, w: 0.12, h: 0.08, seed: 55, round: 0.24 }))
-  site.put(cone(1.18, 1.215, 0.256, 0.256), darkStone)
-  site.put(cone(1.2, 1.27, 0.24, 0.24).cut(cone(1.1, 1.4, 0.178, 0.178)), wall)
-  for (let i = 0; i < 7; i++) {
-    const turn = (i * 360) / 7 + 45
-    site.put(box(0.064, 0.062, 0.036, 0.013), i % 3 ? stone : darkStone, at(0, 1.305 + 0.01 * noise(i, 0, 0, 5), 0, turn).multiply(at(0, 0, 0.21, 0, 0, 3 * noise(i, 1, 0, 5))))
-  }
-  site.put(cone(1.19, 1.235, 0.19, 0.19), boards(OAK, 0.05, 17))
-  // The door, the slits and the light in them.
-  const front = site.from(at(0, 0.1, 0, 0)).from(at(0, 0, 0.178))
-  door(front, 0.068, 0.24, boards(OAK, 0.032, 18))
-  archStones(front, 0.068, 0.24, 0.042, 0.03, darkStone, 160, 2, 5)
-  for (const [turn, y] of [[90, 0.42], [90, 0.85], [0, 0.85], [180, 0.7], [270, 0.6]] as const) {
-    const slit = site.from(at(0, y, 0, turn)).from(at(0, 0, wide(y) + 0.002))
-    slit.put(box(0.034, 0.066, 0.014, 0.008), darkStone).put(box(0.0125, 0.046, 0.017, 0.004), glow)
-  }
-  // The pole with a point of gold.
-  site.put(cone(1.2, 1.6, 0.016, 0.0125), dark).put(gem(0.026, 0.05, 0.026).at(0, 1.625, 0), brass).put(ring(0.018, 0.009).at(0, 1.585, 0), brass)
-  for (let i = 0; i < 3; i++) site.put(rock(0.04, 0.03, 0.035, 170 + i, 12, 0.14), stone, at([-0.2, 0.2, 0.19][i]!, 0.06, [0.14, 0.12, -0.13][i]!))
-
-  // The great cloth of the owner looks at who plays, and a smaller one flies on the top.
-  const cloths = new Piece(0.0075)
-  for (const turn of [45, 225]) {
-    const side = new Site(cloths, at(0, 1.16, 0, turn)).from(at(0, 0, 0.272))
-    pennon(side, 0.112, 0.66, 0.014)
-    const arm = site.from(at(0, 1.16, 0, turn)).from(at(0, 0, 0.272))
-    pole(arm, [-0.142, 0, 0], [0.142, 0, 0], 0.0135, 0.0135, brass)
-    for (const x of [-0.15, 0.15]) arm.put(ball(0.0215).at(x, 0, 0), brass)
-    for (const x of [-0.075, 0.075]) pole(arm, [x, 0.01, -0.06], [x, 0, 0.002], 0.012, 0.012, black)
-  }
-  flag(new Site(cloths, at(0, 1.47, 0, 45)), 0.225, 0.082)
-  return [site.piece, cloths]
-}
-
-/** A flag with two tails that flies along +x from a pole. `tall` is half its height. */
-function flag(site: Site, long: number, tall: number, sign = false): void {
-  const half = (x: number) => tall * (1 - 0.18 * (x / long))
-  const tails = (x: number, y: number) => (long - x - Math.max(0, 0.28 * long * (1 - Math.abs(y) / half(x)))) * 0.75
-  const droop = (x: number) => 0.09 * x * (x / long)
-  const inside = (x: number, y: number) => Math.min(half(x) - Math.abs(y + droop(x)), tails(x, y + droop(x)), x)
-  const solid = new Solid((x, y, z) => {
-    const t = x / long
-    const wave = tall * 0.34 * t * Math.sin(t * 7.5 + y * 2) + tall * 0.12 * Math.sin(t * 14 + 1) * t
-    return Math.hypot((z - wave) * 0.66, Math.max(0, -inside(x, y) * 0.85 + 0.0075)) - 0.0075
-  }, Math.hypot(long / 2, tall * 1.5), long / 2, 0, 0)
-  const border: Drawing = (x, y) => (x < tall * 0.1 ? 1 : inside(x, y))
-  const drawing: Drawing = (x, y) => MOUNTAIN((x - long * 0.36) / (tall * 1.15), (y + droop(x)) / (tall * 1.15)) * tall * 1.15
-  site.put(solid, lift2(cloth({ border, trim: tall * 0.13, ...(sign && { emblem: { drawing, wide: tall * 0.075 } }) })))
-}
-
-/** The flag of a base: 3.5 m, here at half its size. */
-function banner(): Piece[] {
-  const site = new Site(new Piece(0.0075))
-  site.put(cone(0, 0.05, 0.19, 0.175), masonry({ colors: DARK_STONE, w: 0.12, h: 0.06, seed: 61, moss: 0.4, round: 0.18 }))
-  for (let i = 0; i < 6; i++) site.put(rock(0.075, 0.075, 0.07, 180 + i, 13, 0.14), i % 2 ? stone : darkStone, at(Math.sin(i * 1.05) * 0.1, 0.08, Math.cos(i * 1.05) * 0.1, i * 50))
-  site.put(rock(0.085, 0.09, 0.085, 190, 14, 0.12).at(0, 0.13, 0), stone)
-  site.put(cone(0.1, 1.64, 0.031, 0.0235).bend((x, y, z) => [x + 0.008 * Math.sin(y * 4), y, z], 0.95, 0.01), oak)
-  for (const y of [0.24, 0.62, 0.86, 1.6]) site.put(cone(y - 0.018, y + 0.018, 0.0365 - y * 0.004, 0.0365 - y * 0.004), brass)
-  site.put(gem(0.05, 0.085, 0.03).at(0, 1.695, 0), brass).put(ball(0.03).at(0, 1.635, 0), brass)
-  for (const s of [1, -1]) site.put(trail([[0, 1.635, 0, 0.016], [s * 0.05, 1.63, 0, 0.014], [s * 0.075, 1.665, 0, 0.005]], 0.01), brass, at(0, 0, 0, 45))
-  const sail = new Piece(0.0075)
-  flag(new Site(sail, at(0.012, 1.36, -0.012, 45)), 0.62, 0.2, true)
-  for (const y of [1.2, 1.36, 1.52]) site.put(ring(0.034, 0.0095).at(0, y, 0), rope())
-  return [site.piece, sail]
-}
-
-/** The heart of a territory: a crystal held by claws of stone and gold. Here at half its size. */
-function core(): Piece[] {
-  const site = new Site(new Piece(0.0075))
-  const rune: Drawing = (x, y, z) => (z > 0 ? MOUNTAIN(x / 0.1, (y - 0.125) / 0.1) * 0.1 : 1)
-  const carved = rocky(GREY, { drawing: rune, wide: 0.0085, light: BLUE })
-  const eight = (r: number, low: number, high: number) => box(r, (high - low) / 2, r, 0.012).keep(box(r, 1, r).turn(0, 45, 0), 0.01).at(0, (low + high) / 2, 0)
-  site.put(eight(0.246, 0, 0.055), masonry({ colors: DARK_STONE, w: 0.16, h: 0.08, seed: 71, moss: 0.45 }))
-  for (let i = 0; i < 4; i++) site.put(box(0.112, 0.085, 0.05, 0.016).at(0, 0.125, 0), carved, at(0, 0, 0, i * 90).multiply(at(0, 0, 0.155, 0, -7)))
-  site.put(eight(0.18, 0.04, 0.2), darkStone)
-  for (let i = 0; i < 4; i++) {
-    const claw = site.from(at(0, 0, 0, 45 + i * 90))
-    claw.put(rock(0.062, 0.12, 0.055, 200 + i, 14, 0.12), darkStone, at(0, 0.13, 0.19, 0, -10))
-    claw.put(trail([[0, 0.17, 0.2, 0.034], [0, 0.29, 0.215, 0.03], [0, 0.4, 0.185, 0.022], [0, 0.47, 0.13, 0.006]], 0.02), brass)
-  }
-  const light = crystal(BLUE)
-  const shard = (x: number, y: number, z: number, wide: number, tall: number, turn: number, lean: number, seed: number) => {
-    // Six sides and a point, never the same.
-    const solid = new Solid((a, b, c) => {
-      let side = -9
-      for (let i = 0; i < 6; i++) {
-        const angle = (i / 6) * Math.PI * 2 + 0.25 * noise(i, 0, 0, seed)
-        const out = wide * (1 + 0.16 * noise(i, 1, 0, seed))
-        const flat = a * Math.sin(angle) + c * Math.cos(angle)
-        const point = tall * (0.9 + 0.035 * noise(i, 2, 0, seed))
-        side = Math.max(side, flat - out * (0.72 + 0.28 * Math.min(1, b / (tall * 0.45) + 0.2)), (flat * 1.9 + b - point) * 0.466)
+    // What is under the shingles, and closes the gaps.
+    site.put(sheet((u, t) => spot(side, t, u * deep * 0.97).toArray(), 4, 3, side * 0.12), tint(tiles, 0.62))
+    const long = (Math.hypot(half, ridge - eave) / rows) * 1.32
+    for (let row = rows - 1; row >= 0; row--) {
+      const shift = row % 2 ? 0.5 : 0
+      for (let column = 0; column < columns + (shift ? 1 : 0); column++) {
+        const n = seed + side * 50 + row * 11 + column
+        const isEnd = shift > 0 && (column === 0 || column === columns)
+        const middle = shift ? (isEnd ? (column ? columns - 0.25 : 0.25) : column) : column + 0.5
+        const wide = ((deep * 2) / columns) * (isEnd ? 0.5 : 1) / 2
+        const z = -deep + (middle * deep * 2) / columns
+        const [low, high] = [spot(side, (row + 1.06) / rows, z), spot(side, (row + 0.1) / rows, z)]
+        const up = high.clone().sub(low).normalize()
+        const across = new Vector3(0, 0, -side)
+        const out = across.clone().cross(up).normalize()
+        const at = new Matrix4().makeBasis(across, up, out).setPosition(low.addScaledVector(out, 0.1 + 0.03 * random(n + 7)))
+        const w = wide * 0.97
+        const shape = plate([[-w, long], [w, long], [w, long * 0.2], [w * 0.55, 0], [-w * 0.55, 0], [-w, long * 0.2]], 0.12, { cut: 0 })
+        // The lower end lies over the row below it.
+        const dye = tint(tiles, (row % 2 ? 0.84 : 1.0) + 0.1 * random(n))
+        site.put(shape, dye, { at: [at, put([0, 0, 0], [-5 - 2 * random(n + 3), 0, 5 * (random(n + 5) - 0.5)])] })
       }
-      return Math.max(side, -b) - 0.004
-    }, tall * 0.62, 0, tall / 2, 0)
-    site.put(solid, light, at(x, y, z, turn, lean))
+    }
+    for (const end of [1, -1]) {
+      const [a, b, c] = [spot(side, 0, end * (deep + 0.02)), spot(side, 0.5, end * (deep + 0.02)), spot(side, 1.07, end * (deep + 0.02))]
+      // They cross over the ridge, like horns.
+      const top = a.clone().add(a.clone().sub(b).multiplyScalar(0.22))
+      site.beam(b.toArray(), top.toArray(), 0.3, 0.17, BEAM, { thin: 0.75 })
+      site.beam(b.toArray(), c.toArray(), 0.3, 0.16, BEAM)
+    }
   }
-  shard(0, 0.17, 0, 0.122, 1.55, 20, 0, 1)
-  shard(0.075, 0.17, 0.06, 0.064, 0.74, 50, 15, 2)
-  shard(-0.09, 0.17, 0.045, 0.058, 0.62, -60, 17, 3)
-  shard(0.045, 0.17, -0.09, 0.06, 0.84, 155, 12, 4)
-  shard(0.095, 0.17, -0.03, 0.044, 0.42, 100, 15, 5)
-  shard(-0.03, 0.17, 0.105, 0.042, 0.38, -10, 15, 6)
-  for (let i = 0; i < 9; i++) site.put(rock(0.045, 0.04, 0.045, 220 + i, 11, 0.14), darkStone, at(Math.sin(i * 0.7) * 0.13, 0.2, Math.cos(i * 0.7) * 0.13, i * 40))
-  return [site.piece]
+  for (const end of [1, -1]) {
+    const [a, b] = [spot(1, 0, 0), spot(1, 0, end * (deep - 0.06))]
+    site.beam([0, a.y + 0.1, 0], [0, b.y + 0.12, b.z], 0.3, 0.26, tint(tiles, 0.8), { face: [0, 1, 0] })
+  }
 }
 
-const building = (sculpt: () => Piece[], more: Partial<Model> = {}): Model => ({ sculpt, triangles: 9_000, size: 1024, teams: 1, scale: 3, ...more })
+interface Walls {
+  half: number
+  deep: number
+  eave: number
+  ridge: number
+  dye: Dye
+}
+/** A room with its gables, on a foot of stone and between four posts. */
+function walls(site: Site, { half, deep, eave, ridge, dye }: Walls): void {
+  site.put(box(half * 2 + 0.34, 0.34, deep * 2 + 0.34, 0.95), STONE)
+  site.put(plate([[-half, 0.2], [half, 0.2], [half, eave], [0, ridge], [-half, eave]], deep * 2, { cut: 0 }), dye)
+  for (const x of [1, -1]) for (const z of [1, -1]) site.beam([x * half, 0.2, z * deep], [x * half, eave + 0.1, z * deep], 0.3, 0.3, BEAM)
+}
 
-export const BUILDINGS: Record<string, Model> = {
-  house: building(house),
-  shop: building(shop),
-  'free-shop': building(freeShop),
-  tower: building(tower, { teams: 2 }),
-  banner: building(banner, { teams: 2, triangles: 3_000, scale: 2 }),
-  core: building(core, { triangles: 4_000, scale: 2 }),
+function chimney(site: Site, x: number, z: number, low: number, high: number, wide = 0.62): void {
+  site.beam([x, low, z], [x + 0.05, high - 0.16, z], wide, wide, DARK_STONE, { thin: 0.88 })
+  site.put(block(wide * 1.26, 0.26, wide * 1.26, 0.06), STONE, { at: put([x + 0.05, high - 0.13, z], [0, 7, 3]) })
+  site.put(box(wide * 0.66, 0.03, wide * 0.66), NIGHT, { at: put([x + 0.05, high, z], [0, 7, 3]), isBare: true })
+}
+
+function flowers(site: Site, wide: number): void {
+  site.put(box(wide, 0.2, 0.26, 1.1), WOOD)
+  const colors = [flat(0xff7a9c), flat(0xffd65a), flat(0xff7a9c)]
+  colors.forEach((dye, i) => {
+    const x = (i - 1) * wide * 0.32
+    site.put(rock(0.15, 0.12, 0.13, i + 3), flat(0x4f9a4c), { at: put([x, 0.24, 0]), isBare: true })
+    site.put(ball(0.085, 0.07, 0.085, 5), dye, { at: put([x + 0.03, 0.35, 0.05]), isBare: true })
+  })
+}
+
+function house(): Site {
+  const site = new Site({ line: LINE, shade: rising(4.2) }, crooked(0.012, 0.022))
+  const [half, deep, eave, ridge] = [1.36, 1.5, 1.75, 3.6]
+  walls(site, { half, deep, eave, ridge, dye: flat(0xf2c766) })
+  roof(site, { half: 1.72, deep: 1.78, eave: 1.62, ridge: 3.95, rows: 3, columns: 3, tiles: flat(0xb9653f), seed: 3 })
+  site.beam([-half, 1.86, deep], [half, 1.8, deep], 0.24, 0.24, BEAM)
+  site.beam([0, 1.85, deep], [0, 3.3, deep], 0.22, 0.2, BEAM)
+  chimney(site, 0.95, -0.75, 2.2, 4.62)
+  site.from(put([-0.5, 0.18, deep + 0.05]), () => door(site, 0.4, 1.38, flat(0x4d9a94), BEAM))
+  site.put(block(1.1, 0.2, 0.42, 0.05), PALE_STONE, { at: put([-0.5, 0.1, deep + 0.3], [0, -3, 0]) })
+  site.from(put([0.66, 1.08, deep + 0.05], [0, 0, 2]), () => pane(site, 0.46, 0.5, BEAM))
+  site.from(put([0.66, 0.56, deep + 0.2]), () => flowers(site, 0.78))
+  for (const side of [1, -1]) {
+    site.from(put([side * (half + 0.05), 1.0, 0.1], [0, side * 90, side * 2]), () => pane(site, 0.62, 0.56, BEAM, flat(0x4d9a94)))
+  }
+  // Wood for the winter.
+  for (const [z, y] of [[-1.05, 0.2], [-0.67, 0.2], [-0.86, 0.52]] as const) {
+    site.beam([half + 0.1, y, z], [half + 0.5, y, z], 0.3, 0.3, WOOD)
+    site.put(box(0.2, 0.02, 0.2), PALE_WOOD, { at: put([half + 0.5, y, z], [0, 0, -90]), isBare: true })
+  }
+  return site
+}
+
+/** Stripes of cloth, from a wall at zero towards z, with a hem that hangs. */
+function awning(site: Site, wide: number, out: number, drop: number, stripes: number, dyes: readonly [Dye, Dye]): void {
+  const one = wide / stripes
+  for (let i = 0; i < stripes; i++) {
+    const middle = -wide / 2 + one * (i + 0.5)
+    site.put(sheet((u, t) => {
+      const x = middle + (u * one) / 2
+      if (t < 0.7) return [x, -drop * (t / 0.5) * (1 - 0.12 * t), (out * t) / 0.5]
+      return [x, -drop - 0.34 + 0.13 * u * u, out + 0.05]
+    }, 2, 2, 0.07), dyes[i % 2]!)
+  }
+  for (const side of [1, -1]) site.beam([side * wide * 0.47, -drop - 0.12, out - 0.06], [side * wide * 0.45, -2.1, out - 0.18], 0.15, 0.15, BEAM)
+}
+
+/** A very large round sign that looks at who plays. */
+function sign(site: Site, r: number, field: Dye, symbol: () => void): void {
+  site.put(disc(r, 0.2, 16), GOLD, { at: FLAT })
+  site.put(disc(r * 0.83, 0.1, 16), field, { at: [put([0, 0, 0.09]), FLAT], isBare: true })
+  site.from(put([0, 0, 0.17]), symbol)
+}
+
+/** The smithy: the house on the left, and a forge as tall as it. */
+function shop(): Site {
+  const site = new Site({ line: LINE, shade: rising(4) }, crooked(-0.008, -0.018))
+  const violet = flat(0x6d55b5)
+  // The ridge goes along x: the slope with the sign looks at who plays.
+  site.from(put([-0.62, 0, -0.35], [0, -90, 0]), () => {
+    walls(site, { half: 1.02, deep: 1.12, eave: 1.8, ridge: 3.1, dye: CREAM })
+    roof(site, { half: 1.3, deep: 1.2, eave: 1.8, ridge: 3.5, rows: 2, columns: 3, tiles: violet, seed: 20 })
+  })
+  const front = 0.67
+  site.from(put([-1.05, 0.18, front + 0.05]), () => door(site, 0.36, 1.3, WOOD, BEAM))
+  site.from(put([-0.08, 1.02, front + 0.05]), () => pane(site, 0.46, 0.5, BEAM))
+  site.from(put([-0.62, 1.86, front + 0.2]), () => awning(site, 2.5, 0.84, 0.42, 6, [flat(0xffb52e), LINEN]))
+  site.from(put([-0.62, 2.95, 0.62], [-30, 6, -3]), () => sign(site, 0.7, NIGHT, () => {
+    // An anvil.
+    site.put(plate([[-0.46, 0.26], [0.3, 0.26], [0.3, 0.1], [0.14, 0], [0.12, -0.16], [0.3, -0.24], [0.3, -0.36], [-0.3, -0.36], [-0.3, -0.24], [-0.12, -0.16], [-0.14, 0], [-0.3, 0.08]], 0.12, { cut: 0.02 }), HOT)
+  }))
+  // The forge.
+  site.from(put([0.9, 0, -0.5]), () => {
+    site.put(box(1.06, 1.5, 1.24, 0.94), DARK_STONE)
+    site.put(block(1.2, 0.24, 1.36, 0.06), STONE, { at: put([0, 1.52, 0], [0, 2, -1]) })
+    site.put(box(1.0, 1.0, 1.1, 0.58), DARK_STONE, { at: put([0, 1.62, 0]) })
+    site.beam([0, 2.5, 0], [0.02, 3.78, 0], 0.66, 0.72, DARK_STONE, { thin: 0.94 })
+    site.put(block(0.88, 0.28, 0.94, 0.07), STONE, { at: put([0.02, 3.86, 0], [0, -5, 3]) })
+    site.put(box(0.5, 0.05, 0.54), FIRE, { at: put([0.02, 3.98, 0], [0, -5, 3]), isBare: true })
+    for (const [x, z, turn, wide] of [[0, 0.62, 0, 0.33], [0.53, 0, 90, 0.34]] as const) {
+      site.from(put([x, 0.3, z], [0, turn, 0]), () => {
+        site.put(plate(archway(wide + 0.14, 1.06, 5), 0.16, { cut: 0 }), STONE)
+        site.put(plate(archway(wide, 0.9, 5), 0.06, { cut: 0 }), FIRE, { at: put([0, 0.02, 0.08]), isBare: true })
+        site.put(plate([[-wide * 0.7, 0], [wide * 0.7, 0], [wide * 0.55, 0.32], [wide * 0.2, 0.22], [0, 0.6], [-wide * 0.25, 0.24], [-wide * 0.55, 0.42]], 0.05, { cut: 0 }), HOT, { at: put([0, 0.03, 0.12]), isBare: true })
+      })
+    }
+  })
+  // The anvil in the yard.
+  site.from(put([0.92, 0, 0.98], [0, 28, 0]), () => {
+    site.put(lathe([[0.36, 0], [0.31, 0.12], [0.3, 0.44]], { sides: 8 }), WOOD)
+    site.put(box(0.44, 0.12, 0.34), IRON, { at: put([0, 0.44, 0]) })
+    site.put(box(0.26, 0.2, 0.2, 1.3), IRON, { at: put([0, 0.54, 0]) })
+    site.put(box(0.62, 0.2, 0.32), flat(0x7e7ca8), { at: put([-0.04, 0.72, 0]) })
+    site.beam([0.24, 0.84, 0], [0.62, 0.88, 0], 0.18, 0.24, flat(0x7e7ca8), { thin: 0.15 })
+    site.beam([-0.22, 0.95, 0.05], [0.12, 0.95, -0.04], 0.12, 0.05, HOT, { face: [0, 1, 0] })
+  })
+  return site
+}
+
+/** The workshop of who asks for nothing: a counter open to all. */
+function freeShop(): Site {
+  const site = new Site({ line: LINE, shade: rising(4.2) }, crooked(0.01, 0.018))
+  const green = flat(0x3fa66a)
+  site.from(put([0, 0, -0.3], [0, -90, 0]), () => {
+    walls(site, { half: 1.15, deep: 1.55, eave: 1.85, ridge: 3.35, dye: CREAM })
+    roof(site, { half: 1.45, deep: 1.78, eave: 1.88, ridge: 3.8, rows: 3, columns: 3, tiles: green, seed: 40 })
+  })
+  const front = 0.85
+  // The counter goes along all of the front, and the light is on behind it.
+  site.put(box(2.5, 0.92, 0.1), BEAM, { at: put([0, 0.88, front]) })
+  site.put(box(2.3, 0.74, 0.1), LAMP, { at: put([0, 0.98, front + 0.04]), isBare: true })
+  site.put(box(2.5, 0.78, 0.5), WOOD, { at: put([0, 0.1, front + 0.26]) })
+  site.put(box(2.8, 0.16, 0.74), PALE_WOOD, { at: put([0, 0.88, front + 0.32], [0, 0, 1]) })
+  site.from(put([-0.75, 1.03, front + 0.4]), () => {
+    site.put(ball(0.19, 0.18, 0.19, 8), flat(0xff6f91), { at: put([0, 0.17, 0]) })
+    site.put(lathe([[0.07, 0.3], [0.09, 0.46]], { sides: 6 }), LINEN)
+  })
+  site.put(block(0.44, 0.3, 0.32), flat(0x5b7fe0), { at: put([0.05, 1.2, front + 0.4], [0, 12, 0]) })
+  site.put(ball(0.22, 0.2, 0.2, 8), PALE_WOOD, { at: put([0.8, 1.2, front + 0.38]) })
+  site.from(put([0, 1.98, front + 0.12]), () => awning(site, 3.3, 0.88, 0.4, 8, [green, LINEN]))
+  site.from(put([0, 3.1, 0.82], [-30, 0, 3]), () => sign(site, 0.78, flat(0x236b52), () => {
+    // A gift, with its ribbon.
+    const wrap = flat(0xff6f91)
+    site.put(plate([[-0.34, -0.42], [0.34, -0.42], [0.34, 0.08], [-0.34, 0.08]], 0.12, { cut: 0 }), wrap)
+    site.put(plate([[-0.41, 0.03], [0.41, 0.03], [0.41, 0.2], [-0.41, 0.2]], 0.16, { cut: 0 }), wrap)
+    site.put(plate([[-0.08, -0.42], [0.08, -0.42], [0.08, 0.2], [-0.08, 0.2]], 0.2, { cut: 0 }), HOT, { isBare: true })
+    for (const side of [1, -1]) site.put(plate([[0, 0.18], [side * 0.3, 0.26], [side * 0.27, 0.5], [side * 0.1, 0.46]], 0.12, { cut: 0 }), HOT)
+  }))
+  chimney(site, -1.1, -1.15, 2.2, 4.4, 0.54)
+  for (const side of [1, -1]) {
+    site.from(put([side * 1.6, 1.05, -0.45], [0, side * 90, 0]), () => pane(site, 0.6, 0.56, BEAM, green))
+  }
+  // Both corners have something: one of them is always seen.
+  site.put(lathe([[0.25, 0], [0.33, 0.36], [0.26, 0.72]], { sides: 9 }), WOOD, { at: put([1.62, 0, 1.0]) })
+  site.put(ring(0.32, 0.045, 9, 4), IRON, { at: put([1.62, 0.36, 1.0], [90, 0, 0]) })
+  site.put(disc(0.2, 0.04, 9), PALE_WOOD, { at: put([1.62, 0.73, 1.0]), isBare: true })
+  site.put(block(0.62, 0.56, 0.62, 0.05), PALE_WOOD, { at: put([-1.6, 0.28, 0.98], [0, 14, 0]) })
+  site.beam([-1.6, 0.0, 1.3], [-1.6, 0.6, 1.3], 0.14, 0.1, WOOD, { isBare: true })
+  return site
+}
+
+/** The mountain of the game, white on the cloth of a side. */
+function mountain(site: Site, size: number, thick: number): void {
+  site.put(plate([[-0.5, -0.35], [0.5, -0.35], [0.12, 0.4], [-0.04, 0.14], [-0.17, 0.27]].map(([x, y]) => [x! * size, y! * size] as const), thick, { cut: 0 }), LINEN, { isBare: true })
+}
+
+function tower(): Site {
+  const site = new Site({ line: LINE, shade: rising(4.6, 0.74, 1.08) }, crooked(0.006, 0.02, 0))
+  site.put(lathe([[0.93, 0], [0.9, 0.3], [0.78, 0.42]], { sides: 8 }), DARK_STONE)
+  site.put(lathe([[0.72, 0.36], [0.6, 1.4], [0.56, 2.9], [0.8, 3.3], [0.84, 3.62]], { sides: 8, edge: 20 }), STONE)
+  // A few stones that stick out say what it is made of.
+  for (const [turn, y, r] of [[8, 1.0, 0.6], [92, 1.9, 0.54], [100, 0.75, 0.62], [-6, 2.45, 0.52], [80, 2.6, 0.52], [150, 1.5, 0.56], [-60, 1.7, 0.56]] as const) {
+    site.put(block(0.4, 0.24, 0.16, 0.05), PALE_STONE, { at: [put([0, y, 0], [0, turn, 0]), put([0, 0, r])], isBare: true })
+  }
+  site.put(lathe([[0.86, 3.55], [0.92, 3.62], [0.92, 3.8], [0.84, 3.84]], { sides: 8 }), team(0.95))
+  for (let i = 0; i < 8; i++) {
+    site.put(box(0.42, 0.42, 0.26, 0.86), i % 2 ? STONE : PALE_STONE, { at: [put([0, 3.8, 0], [0, i * 45, 0]), put([0, 0, 0.73], [0, 0, 5 * (random(i) - 0.5)])] })
+  }
+  // A hat in the colour of who holds it: it is what is seen from above.
+  site.put(lathe([[0.6, 3.8], [0.56, 4.0]], { sides: 8 }), BEAM)
+  site.put(lathe([[0.72, 3.92], [0.68, 4.0], [0.3, 4.42], [0.001, 4.86]], { sides: 8, edge: 20 }), team(1))
+  site.put(ball(0.12, 0.12, 0.12, 7), GOLD, { at: put([0, 4.86, 0]) })
+  site.from(put([0, 0.26, 0.76], [-7, 0, 0]), () => door(site, 0.27, 0.86, WOOD, BEAM))
+  for (const turn of [90, 270]) {
+    site.from(put([0, 0, 0], [0, turn, 0]), () => {
+      site.put(plate(archway(0.19, 0.6, 4), 0.14, { cut: 0 }), BEAM, { at: put([0, 1.75, 0.53]) })
+      site.put(plate(archway(0.1, 0.44, 4), 0.06, { cut: 0 }), LAMP, { at: put([0, 1.82, 0.6]), isBare: true })
+    })
+  }
+  // A great cloth looks at who plays, and another at who comes from behind.
+  for (const turn of [45, 225]) {
+    site.from(put([0, 3.5, 0], [0, turn, 0]), () => {
+      site.beam([-0.46, 0, 0.93], [0.46, 0, 0.93], 0.11, 0.11, GOLD)
+      const cloth = (half: number, long: number, out: number) => sheet((u, t) => [
+        u * half * (1 + 0.1 * t), -t * (long - 0.34 * Math.abs(u) * t), 0.93 + out - 0.05 * Math.sin(t * 5) - 0.13 * t,
+      ], 4, 4, 0.05)
+      site.put(cloth(0.38, 2.0, 0.03), team(1))
+      site.from(put([0, -0.82, 0.9]), () => mountain(site, 0.56, 0.12))
+    })
+  }
+  return site
+}
+
+/** The flag of a base. */
+function banner(): Site {
+  const site = new Site({ line: 0.014, shade: rising(3.5) })
+  for (const [x, z, s, seed] of [[0.14, 0.12, 0.23, 1], [-0.15, 0.1, 0.21, 2], [0.02, -0.17, 0.22, 3]] as const) site.put(rock(s, s * 0.9, s, seed), seed === 1 ? STONE : DARK_STONE, { at: put([x, 0.1, z]) })
+  site.put(trail([[0.03, 0, 0, 0.085], [-0.02, 1.2, 0, 0.075], [0.02, 2.4, 0, 0.07], [0, 3.3, 0, 0.06]], { sides: 6 }), WOOD)
+  for (const y of [0.55, 1.95]) site.put(ring(0.085, 0.035, 8, 5), GOLD, { at: put([0, y, 0], [90, 0, 0]) })
+  site.put(spike(0.12, 0.3, 4), GOLD, { at: put([0, 3.26, 0]) })
+  site.put(ball(0.11, 0.08, 0.11, 7), GOLD, { at: put([0, 3.26, 0]) })
+  // It flies towards the right of the screen, with two tails.
+  site.from(put([0, 2.62, 0], [0, 45, 0]), () => {
+    const wave = (t: number) => 0.13 * t * Math.sin(t * 6.2)
+    site.put(sheet((u, t) => {
+      const long = 1.24 - 0.36 * (1 - Math.abs(u))
+      return [0.03 + t * long, u * 0.54 * (1 - 0.14 * t) - 0.12 * t * t, wave(t)]
+    }, 4, 5, 0.05), team(1))
+    site.from(put([0.5, -0.02, 0.04], [0, 4, 0]), () => mountain(site, 0.62, 0.22))
+  })
+  return site
+}
+
+/** The heart of a territory: a crystal held by claws of stone and gold. */
+function core(): Site {
+  const site = new Site({ line: 0.016, shade: rising(1.2, 0.8) })
+  site.put(lathe([[0.53, 0], [0.53, 0.16], [0.46, 0.24]], { sides: 8 }), DARK_STONE)
+  site.put(lathe([[0.4, 0.2], [0.34, 0.46]], { sides: 8 }), STONE)
+  site.put(disc(0.31, 0.06, 8), glow(0x9ff4ff), { at: put([0, 0.47, 0]), isBare: true })
+  for (let i = 0; i < 4; i++) {
+    site.from(put([0, 0, 0], [0, i * 90, 0]), () => {
+      const claw: readonly Point[] = [[0, 0.1, 0.36], [0, 0.6, 0.41], [0, 1.08, 0.39], [0, 1.42, 0.24]]
+      site.put(trail(claw.map(([x, y, z], n) => [x, y, z, [0.14, 0.115, 0.08, 0.01][n]!] as const), { sides: 5, edge: 30 }), i % 2 ? STONE : PALE_STONE)
+      site.put(ring(0.12, 0.035, 8, 4), GOLD, { at: put([0, 0.58, 0.41], [96, 0, 0]) })
+    })
+  }
+  const blue = 0x35c8ff
+  shard(site, 0.36, 2.62, blue, put([0, 0.46, 0], [0, 12, 2]))
+  shard(site, 0.17, 1.15, blue, put([0.17, 0.44, 0.17], [16, 45, 0]))
+  shard(site, 0.15, 0.95, blue, put([-0.2, 0.44, 0.1], [0, 10, 17]))
+  shard(site, 0.16, 1.3, blue, put([0.16, 0.44, -0.18], [-13, 0, -10]))
+  return site
+}
+
+export const BUILDINGS: Record<string, ToyModel> = {
+  house: { toy: house },
+  shop: { toy: shop },
+  'free-shop': { toy: freeShop },
+  tower: { toy: tower },
+  banner: { toy: banner },
+  core: { toy: core },
 }
