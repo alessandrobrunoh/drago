@@ -7,11 +7,8 @@ import { euler, record, type Rig } from './rig.ts'
 
 const HIPS = 0.53
 
-/** The turns of the bones that only they have, at a moment of a movement. */
-type Extra = (clip: string, share: number) => Record<string, Triple>
-
 /** The ears go up when it is happy, and down when it is hit. */
-export const ears: Extra = (clip, share) => {
+const ears = (clip: string, share: number): Record<string, Triple> => {
   const wave = (count: number, late = 0) => Math.sin((share * count - late) * Math.PI * 2)
   const bump = Math.sin(Math.PI * Math.min(1, share * 1.3))
   const lift = { idle: wave(2) * 4 + Math.max(0, wave(1) - 0.93) * 220, run: wave(2, 0.2) * 14 - 6, attack: 16 * Math.sin(Math.PI * share), cast: 18 * bump, hit: -38 * bump, death: -34 * Math.min(1, share * 4) }[clip] ?? 0
@@ -19,18 +16,63 @@ export const ears: Extra = (clip, share) => {
   return { 'ear.L': [0, back, lift], 'ear.R': [0, -back, -lift] }
 }
 
-export function goblinRig(build: Build, clips: readonly Clip[], extra: Extra = ears): Rig {
+/** Hands that could hold a head. What they hold grows with them. */
+const LARGER = { 'hand.L': 1.35, 'hand.R': 1.35 }
+
+type Point = readonly [time: number, value: number]
+
+/** A value that goes through some points, slow near each of them. */
+function curve(points: readonly Point[], time: number): number {
+  const next = points.findIndex(([at]) => at > time)
+  if (next < 0) return points.at(-1)![1]
+  if (next === 0) return points[0]![1]
+  const [[from, a], [to, b]] = [points[next - 1]!, points[next]!]
+  const t = (time - from) / (to - from)
+  return a + (b - a) * t * t * (3 - 2 * t)
+}
+
+/**
+ * A blow as the ones of the characters: the body winds up, waits for an instant and
+ * then goes, all of it, with a weapon longer than it is. It lands at `blow`, as before.
+ */
+function strike(clip: Clip, blow: number): Clip {
+  const base = clip.pose(0)
+  const late = (time: number) => {
+    const t = time / blow
+    if (t >= 1) return time
+    return blow * (t < 0.72 ? 0.68 * (1 - (1 - t / 0.72) ** 2.4) : 0.68 + 0.32 * ((t - 0.72) / 0.28) ** 1.5)
+  }
+  return {
+    ...clip,
+    pose(time) {
+      const pose = clip.pose(late(time))
+      const far = <K extends 'hips' | 'hipsTurn' | 'spine' | 'chest' | 'head' | 'left' | 'right'>(name: K, by: number): Pose[K] =>
+        pose[name].map((x, i) => base[name][i]! + (x - base[name][i]!) * by) as Pose[K]
+      return {
+        ...pose,
+        hips: far('hips', 1.4), hipsTurn: far('hipsTurn', 1.3), spine: far('spine', 1.3), chest: far('chest', 1.3), head: far('head', 1.3),
+        left: far('left', 1.25), right: far('right', 1.25),
+        squash: curve([[0, 0], [blow * 0.6, -0.16], [blow * 0.76, -0.14], [blow * 0.95, 0.2], [blow + 0.05, -0.17], [blow + 0.15, 0.05], [blow + 0.26, 0]], time),
+        smear: curve([[blow * 0.76, 0], [blow * 0.96, 0.4], [blow + 0.05, 0.1], [blow + 0.14, 0]], time),
+      }
+    },
+  }
+}
+
+/** `blows` says when the attack and the spell land. */
+export function goblinRig(build: Build, clips: readonly Clip[], blows: { attack: number; cast: number }): Rig {
   const human = new Human(build)
   const quaternion = human.names.filter((bone) => bone !== 'root' && bone !== 'weapon')
   return {
     names: human.names,
+    larger: LARGER,
     segment: (name) => human.segment(name),
     skeleton: () => human.skeleton(),
-    clips: () => clips.map(({ name, time, pose }): AnimationClip => {
+    clips: () => clips.map((clip) => (clip.name === 'attack' || clip.name === 'cast' ? strike(clip, blows[clip.name]) : clip)).map(({ name, time, pose }): AnimationClip => {
       const poser = new Poser(human)
-      return record(name, time, poser.bones, { quaternion, position: ['hips'] }, (at) => {
+      return record(name, time, poser.bones, { quaternion, position: ['hips'], scale: ['root', 'weapon'] }, (at) => {
         poser.apply(pose(at))
-        for (const [bone, turn] of Object.entries(extra(name, at / time))) euler(turn, poser.bones.get(bone)!.quaternion)
+        for (const [bone, turn] of Object.entries(ears(name, at / time))) euler(turn, poser.bones.get(bone)!.quaternion)
       })
     }),
   }
@@ -45,7 +87,7 @@ function scamper(base: Pose, time: number, arms: (sway: number, bounce: number) 
       const pose = run.pose(at)
       const hop = Math.abs(Math.sin((at / time) * Math.PI * 2 + 0.35))
       const lower = ([x, y, z, up, out]: Pose['left']): Pose['left'] => [x, GROUND + (y - GROUND) * 0.8, z, up, out]
-      return { ...pose, hips: [0, HIPS - 0.03 + hop * 0.06, 0], head: [-32, pose.head[1], Math.sin((at / time) * Math.PI * 2) * 6], left: lower(pose.left), right: lower(pose.right) }
+      return { ...pose, squash: hop * 0.16 - 0.08, hips: [0, HIPS - 0.04 + hop * 0.12, 0], head: [-32, pose.head[1], Math.sin((at / time) * Math.PI * 2) * 6], left: lower(pose.left), right: lower(pose.right) }
     },
   }
 }

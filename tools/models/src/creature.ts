@@ -1,6 +1,5 @@
-import { Bone, Matrix4, Quaternion, Skeleton, Vector3, type AnimationClip } from 'three'
+import { Bone, Quaternion, Skeleton, Vector3, type AnimationClip } from 'three'
 import { euler, record, type Rig } from './rig.ts'
-import { along } from './solid.ts'
 
 export type Point = readonly [number, number, number]
 
@@ -91,6 +90,43 @@ export function through(keys: readonly (readonly [time: number, pose: Pose])[]):
   }
 }
 
+/** The whole body shorter and wider, or longer and thinner, as rubber. */
+export const squash = (by: number): Pose => ({ '*root': [-by * 0.6, by, -by * 0.6] })
+
+/**
+ * Blows as in a cartoon: the body winds up quickly, stays there for an instant,
+ * then all of it goes in three frames and lands heavy. `blows` are the moments
+ * when they land: the game counts on them, and they stay where they are.
+ */
+export function strike(clip: Clip, blows: readonly number[], { more = 1.25, soft = 0.12 } = {}): Clip {
+  const start = clip.pose(0)
+  const late = (time: number) => {
+    const next = blows.findIndex((blow) => time < blow)
+    if (next < 0) return time
+    const [from, to] = [blows[next - 1] ?? 0, blows[next]!]
+    const t = (time - from) / (to - from)
+    return from + (to - from) * (t < 0.72 ? 0.68 * (1 - (1 - t / 0.72) ** 2.4) : 0.68 + 0.32 * ((t - 0.72) / 0.28) ** 1.5)
+  }
+  // Low while it waits, long while it goes, flat when it lands.
+  const rubber = through([[0, {}], ...blows.flatMap((blow, i): [number, Pose][] => {
+    const from = blows[i - 1] ?? 0
+    const long = blow - from
+    return [
+      ...(i ? [] : [[blow - long * 0.4, squash(-soft)] as [number, Pose]]),
+      [blow - long * 0.24, squash(-soft * 0.9)], [blow - long * 0.05, squash(soft * 1.2)], [blow + 0.05, squash(-soft)],
+    ]
+  }), [blows.at(-1)! + 0.16, squash(soft * 0.3)], [blows.at(-1)! + 0.27, {}]])
+  return {
+    ...clip,
+    pose(time) {
+      const pose = clip.pose(late(time))
+      const all = Object.fromEntries(Object.entries(pose).map(([name, value]) =>
+        [name, value.map((x, i) => { const was = start[name]?.[i] ?? 0; return was + (x - was) * more })]))
+      return sum(all, rubber(time))
+    },
+  }
+}
+
 export interface Step {
   /** Metres in front and behind its place reached by the foot. */
   far: number
@@ -150,11 +186,6 @@ export class Creature implements Rig {
     return [new Vector3(...at), new Vector3(...(tip ?? next?.[2] ?? [at[0], at[1] + 0.05, at[2]] as const))]
   }
 
-  /** The frame of a bone, with y along it. */
-  frame(name: string): Matrix4 {
-    return along(...this.segment(name))
-  }
-
   skeleton(): { root: Bone; skeleton: Skeleton; bones: Map<string, Bone> } {
     const bones = new Map<string, Bone>()
     for (const [name, parent, at] of this.rests) {
@@ -207,8 +238,12 @@ export class Creature implements Rig {
           const [x, y, z] = value('*', bone)
           one.scale.set(1 + x, 1 + y, 1 + z)
         }
+        // The feet are placed by a body of the right size, that is squashed at the end.
+        const size = root.scale.clone()
+        root.scale.setScalar(1)
         root.updateMatrixWorld(true)
         for (const [leg, names] of Object.entries(legs)) this.stand(bones, names, poseAt(0)[leg] ?? [])
+        root.scale.copy(size)
       })
     })
   }

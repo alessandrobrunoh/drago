@@ -1,4 +1,4 @@
-import { step, sum, through, type Clip, type Pose } from './creature.ts'
+import { squash, step, sum, through, type Clip, type Pose } from './creature.ts'
 
 /**
  * How the mounts move. They all have the same bones: hips, spine, chest, two of
@@ -38,7 +38,7 @@ export function idle({ tails }: Manner, extra: (share: number) => Pose = () => (
       const slow = wave(share, 0.14)
       // Now and then an ear hears something.
       const twitch = Math.max(0, wave(share, 0.35) - 0.9) * 10
-      return sum(tail(tails, slow * 1.5, wave(share, 0.1) * 9), {
+      return sum(tail(tails, slow * 1.5, wave(share, 0.1) * 12), squash(breath * 0.015), {
         '@hips': [slow * 0.008, breath * 0.006, 0], chest: [-breath * 1.2, 0, 0], '*chest': [breath * 0.012, breath * 0.01, 0],
         'neck.1': [breath * 2.2, slow * 2, 0], 'neck.2': [slow * 2, slow * 2.5, 0], head: [-slow * 2 + 1, wave(share, 0.25) * 4, breath * 1.5], jaw: [Math.min(0, breath) * 1.5, 0, 0],
         'ear.L': [-twitch * 12, twitch * 14, 0], 'ear.R': [0, slow * 8, 0],
@@ -59,8 +59,8 @@ export function run({ run: time, far, high, supple, tail: lift, tails }: Manner,
       // Gathered at 0.5, when all the legs are under the belly.
       const gather = wave(share, 0.02)
       const bob = wave(share, 0.3)
-      return sum(tail(tails, lift + bob * 6, wave(share, 0.2) * 5), {
-        '@hips': [0, bob * 0.07 - 0.02, 0], hips: [gather * 6 * (0.6 + supple * 0.4), 0, wave(share, 0.1) * 1.5], spine: [-gather * 7 * supple, 0, 0], chest: [-gather * 4 - gather * 3 * supple, 0, 0],
+      return sum(tail(tails, lift + bob * 10, wave(share, 0.2) * 6), squash(bob * 0.045), {
+        '@hips': [0, bob * 0.11 - 0.01, 0], hips: [gather * 6 * (0.6 + supple * 0.4), 0, wave(share, 0.1) * 1.5], spine: [-gather * 7 * supple, 0, 0], chest: [-gather * 4 - gather * 3 * supple, 0, 0],
         'neck.1': [9 + wave(share, 0.12) * 7, 0, 0], 'neck.2': [3 + wave(share, 0.18) * 5, 0, 0], head: [-9 - wave(share, 0.15) * 8, 0, 0], jaw: [3 + bob * 3, 0, 0],
         'ear.*': [-22 + bob * 8, 0, 0],
         'hind.L': foot(0, far), 'hind.R': foot(0.9, far), 'fore.L': foot(0.52, far * 1.06), 'fore.R': foot(0.4, far * 1.06),
@@ -75,10 +75,10 @@ export function hit({ tails }: Manner, extra: Pose = {}): Clip {
     time: 0.45,
     pose: through([
       [0, {}],
-      [0.1, sum(tail(tails, -14, 12), flat(45), {
+      [0.1, sum(tail(tails, -14, 12), flat(45), squash(-0.12), {
         '@hips': [-0.03, -0.05, -0.1], hips: [-3, 4, 3], chest: [-5, 6, 4], 'neck.1': [-14, 10, 0], 'neck.2': [-12, 12, 6], head: [16, 14, 12], jaw: [16, 0, 0],
       }, extra)],
-      [0.24, sum(tail(tails, -4, -6), flat(28), { '@hips': [0, -0.03, -0.04], 'neck.1': [6, 0, 0], head: [-3, -5, -4], jaw: [5, 0, 0] })],
+      [0.24, sum(tail(tails, -4, -6), flat(28), squash(0.05), { '@hips': [0, -0.03, -0.04], 'neck.1': [6, 0, 0], head: [-3, -5, -4], jaw: [5, 0, 0] })],
       [0.45, {}],
     ]),
   }

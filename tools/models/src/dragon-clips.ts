@@ -1,4 +1,4 @@
-import { step, sum, through, type Clip, type Pose } from './creature.ts'
+import { squash, step, strike, sum, through, type Clip, type Pose } from './creature.ts'
 
 /**
  * How Vharok moves: slow and heavy, with a long preparation that can be read by
@@ -18,7 +18,8 @@ const closed = (by: number): Pose => ({
   'finger.1.*': [0, by * 52, 0], 'finger.2.*': [0, by * 36, 0], 'finger.3.*': [0, by * 18, 0],
 })
 
-const REST = closed(0.12)
+/** Low and open: from above the wings have to be seen, not their edge. */
+const REST = sum(closed(0.05), { 'wing.1.*': [0, 0, -16] })
 
 const idle: Clip = {
   name: 'idle',
@@ -27,7 +28,7 @@ const idle: Clip = {
   pose(time) {
     const breath = wave(time, 3.2)
     const slow = wave(time, 3.2, 0.9)
-    return sum(REST, tail(slow * 0.8, wave(time, 3.2, 0.4) * 6), {
+    return sum(REST, squash(breath * 0.012), tail(slow * 0.8, wave(time, 3.2, 0.4) * 9), {
       '@hips': [0, breath * 0.008, 0], spine: [-breath * 0.8, 0, 0], chest: [-breath * 1.6, 0, 0],
       'neck.1': [breath * 2, slow * 1.5, 0], 'neck.2': [slow * 2, slow * 2, 0], 'neck.3': [-slow * 1.4, slow * 2, 0], head: [-slow * 2.5, wave(time, 3.2, 1.6) * 3, 0],
       jaw: [breath * 3 - 5, 0, 0], 'wing.1.*': [0, 0, breath * 3.5], 'wing.2.*': [0, 0, slow * 2], 'tip.1.*': [0, 0, slow * 2],
@@ -45,8 +46,8 @@ const walk: Clip = {
     const foot = (late: number, far: number) => step(share + late, { far, high: 0.17, ground: 0.62, paw: 55, hock: 22 })
     const sway = wave(time, WALK, 0.6)
     const bob = wave(time, WALK / 2, 0.8)
-    return sum(REST, tail(bob * 0.8, -sway * 8), {
-      '@hips': [sway * 0.022, bob * 0.014 - 0.02, 0], hips: [0, -sway * 4, sway * 2.5], spine: [0, sway * 3, -sway * 2], chest: [bob * 1.2, sway * 4, -sway * 3],
+    return sum(REST, squash(bob * 0.025), tail(bob * 0.8, -sway * 11), {
+      '@hips': [sway * 0.035, bob * 0.026 - 0.025, 0], hips: [0, -sway * 4, sway * 2.5], spine: [0, sway * 3, -sway * 2], chest: [bob * 1.2, sway * 4, -sway * 3],
       'neck.1': [6 + bob * 2, -sway * 3, 0], 'neck.2': [5 + bob * 2, -sway * 3, 0], 'neck.3': [-3 - bob * 2, -sway * 2, 0], head: [-8 - bob * 2.5, -sway * 2, sway * 2],
       jaw: [-5, 0, 0], 'wing.1.*': [0, 0, bob * 3.5], 'tip.1.*': [0, 0, bob * 4], 'tip.2.*': [0, 0, bob * 4],
       'hind.L': foot(0, 0.27), 'fore.L': foot(0.75, 0.27), 'hind.R': foot(0.5, 0.27), 'fore.R': foot(0.25, 0.27),
@@ -127,14 +128,14 @@ const stomp: Clip = {
   pose: through([
     [0, REST],
     [0.2, sum(REST, { '@hips': [0, -0.1, -0.04], hips: [4, 0, 0], chest: [4, 0, 0], 'neck.1': [10, 0, 0], head: [-10, 0, 0] })],
-    // On its hind legs.
-    [0.58, sum(REST, closed(-0.2), tail(-7, 0), {
+    // On its hind legs, with the tail bent on the ground behind them.
+    [0.58, sum(REST, closed(-0.2), tail(13, 0), {
       '@hips': [0, 0.03, -0.12], hips: [-30, 0, 0], spine: [-9, 0, 0], chest: [-7, 0, 0], 'neck.1': [8, 0, 0], 'neck.2': [10, 0, 0], 'neck.3': [14, 0, 0], head: [22, 0, 0], jaw: [14, 0, 0],
-      'wing.1.*': [0, -14, 24], 'fore.L': [0.02, 0.62, 0.0, -50], 'fore.R': [-0.02, 0.55, 0.04, -50],
+      'wing.1.*': [0, -14, 24], 'fore.L': [0.06, 0.85, 0.12, -30], 'fore.R': [-0.06, 0.72, 0.2, -40],
     })],
-    [0.7, sum(REST, closed(-0.2), tail(-7, 0), {
+    [0.7, sum(REST, closed(-0.2), tail(13, 0), {
       '@hips': [0, 0.03, -0.11], hips: [-31, 0, 0], spine: [-10, 0, 0], chest: [-8, 0, 0], 'neck.1': [8, 0, 0], 'neck.2': [10, 0, 0], 'neck.3': [14, 0, 0], head: [22, 0, 0], jaw: [18, 0, 0],
-      'wing.1.*': [0, -16, 26], 'fore.L': [0.02, 0.66, 0.02, -40], 'fore.R': [-0.02, 0.6, 0.06, -40],
+      'wing.1.*': [0, -16, 26], 'fore.L': [0.06, 0.92, 0.16, -20], 'fore.R': [-0.06, 0.8, 0.24, -30],
     })],
     [0.84, sum(REST, tail(7, 0), {
       '@hips': [0, -0.1, 0.05], hips: [7, 0, 0], spine: [5, 0, 0], chest: [5, 0, 0], 'neck.1': [20, 0, 0], 'neck.2': [10, 0, 0], 'neck.3': [-8, 0, 0], head: [-24, 0, 0], jaw: [24, 0, 0],
@@ -213,4 +214,9 @@ const death: Clip = {
   ]),
 }
 
-export const DRAGON_CLIPS: readonly Clip[] = [idle, walk, bite, breath, sweep, stomp, beat, hurt, death]
+/** It weighs as a house: it bends less than the small ones. */
+const HEAVY = { more: 1.15, soft: 0.075 }
+
+export const DRAGON_CLIPS: readonly Clip[] = [
+  idle, walk, strike(bite, [0.44], HEAVY), strike(breath, [0.86], HEAVY), strike(sweep, [0.84], HEAVY), strike(stomp, [0.84], HEAVY), strike(beat, [0.6, 1.1], HEAVY), hurt, death,
+]
