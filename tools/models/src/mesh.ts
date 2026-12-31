@@ -189,10 +189,10 @@ function thin(raw: Raw, normal: Float32Array, triangles: number): { raw: Raw; no
 }
 
 /** How much sky each point sees, among all the pieces. */
-function openness(all: Field, position: Float32Array, normal: Float32Array): Float32Array {
+function openness(all: Field, position: Float32Array, normal: Float32Array, grain: number): Float32Array {
   const RAYS = 48
   const FAR = 0.22
-  const grid = measure(all, 0.009)
+  const grid = measure(all, grain)
   const open = new Float32Array(position.length / 3)
   for (let v = 0; v < open.length; v++) {
     const [x, y, z] = [position[v * 3]!, position[v * 3 + 1]!, position[v * 3 + 2]!]
@@ -218,15 +218,19 @@ function openness(all: Field, position: Float32Array, normal: Float32Array): Flo
   return open
 }
 
-/** Makes the skin of the pieces, sharing out the triangles by their surface. */
-export async function makeSkin(pieces: readonly Piece[], triangles: number, size: number, isGrounded = false): Promise<Skin> {
+/**
+ * Makes the skin of the pieces, sharing out the triangles by their surface. The
+ * first mesh is `coarse` times as large, for who is in a hurry.
+ */
+export async function makeSkin(pieces: readonly Piece[], triangles: number, size: number, isGrounded = false, coarse = 1): Promise<Skin> {
   await Promise.all([MeshoptSimplifier.ready, watlas.Initialize()])
   const all = new Field(pieces.flatMap(({ shapes }) => shapes))
   const raws = pieces.map((piece) => {
     const field = new Field(piece.shapes)
-    const whole = polygons(field, piece.grain)
+    const grain = piece.grain * coarse
+    const whole = polygons(field, grain)
     const raw = isGrounded ? grounded(whole) : whole
-    return { raw, normal: settle(field, raw.position, piece.grain), area: raw.index.length * piece.grain ** 2 }
+    return { raw, normal: settle(field, raw.position, grain), area: raw.index.length * grain ** 2 }
   })
   const whole = raws.reduce((sum, { area }) => sum + area, 0)
   const thinned = raws.map(({ raw, normal, area }) => thin(raw, normal, Math.round((triangles * area) / whole)))
@@ -281,6 +285,6 @@ export async function makeSkin(pieces: readonly Piece[], triangles: number, size
     v += part.position.length / 3
     i += part.index.length
   })
-  skin.open = openness(all, skin.position, skin.normal)
+  skin.open = openness(all, skin.position, skin.normal, 0.009 * coarse)
   return skin
 }

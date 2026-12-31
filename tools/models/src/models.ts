@@ -1,11 +1,14 @@
 import { arcane, crook } from './arcane.ts'
 import { longbow, recurve } from './bows.ts'
+import { BUILDINGS } from './buildings.ts'
+import { DUNGEONS } from './dungeons.ts'
 import { fire, sabre } from './fire.ts'
 import { holy, rod } from './holy.ts'
 import { HEAVY, LIGHT, type Build } from './human.ts'
 import type { Leaves } from './foliage.ts'
 import { NATURE } from './nature.ts'
 import type { Piece } from './sculpture.ts'
+import { OBJECTS } from './objects.ts'
 import { flamberge, tank } from './tank.ts'
 
 export interface Model {
@@ -51,4 +54,7 @@ export const MODELS: Record<string, Model> = {
   longbow: weapon(longbow),
   recurve: weapon(recurve),
   ...NATURE,
+  ...BUILDINGS,
+  ...OBJECTS,
+  ...DUNGEONS,
 }
