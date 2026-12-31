@@ -94,6 +94,7 @@ fn fragment(in: Painted, @builtin(front_facing) is_front: bool) -> @location(0) 
     let kind = kind_of(in.color.a);
     let tooth = strokes(in.rest, kind.grain);
     let tag = mesh_functions::get_tag(in.instance_index);
+@if(LETS_THROUGH)
     if byte(tag, 0u) > threshold(in.position.xy) {
         discard;
     }
@@ -108,6 +109,8 @@ fn fragment(in: Painted, @builtin(front_facing) is_front: bool) -> @location(0) 
         color = painted(color, in.world_position, in.position.xy, normal, kind.matter, tooth);
     }
     color = mix(color, vec3(dot(color, vec3(0.3, 0.6, 0.1))), byte(tag, 2u));
-    color = mix(color, vec3(1.0), byte(tag, 1u) * 0.8);
+    // The light of a blow is warm, and lets see what it falls on.
+    let struck = byte(tag, 1u);
+    color = color * (1.0 + 1.1 * struck) + vec3(0.32, 0.2, 0.11) * struck;
     return vec4(color, 1.0);
 }

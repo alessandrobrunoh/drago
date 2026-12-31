@@ -17,9 +17,26 @@ use bevy::{
 const SIDES: [Color; 2] = [Color::srgb_u8(58, 126, 214), Color::srgb_u8(206, 58, 46)];
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+#[bind_group_data(PaintKey)]
 pub struct Paint {
     #[uniform(0)]
     team: LinearRgba,
+    /// Some of its points may be missing. The video card has to paint also what is
+    /// behind it, so only what is seen through now wears it.
+    lets_through: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PaintKey {
+    lets_through: bool,
+}
+
+impl From<&Paint> for PaintKey {
+    fn from(paint: &Paint) -> Self {
+        Self {
+            lets_through: paint.lets_through,
+        }
+    }
 }
 
 impl Material for Paint {
@@ -35,8 +52,13 @@ impl Material for Paint {
         _: &MaterialPipeline,
         descriptor: &mut RenderPipelineDescriptor,
         _: &MeshVertexBufferLayoutRef,
-        _: MaterialPipelineKey<Self>,
+        key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
+        if key.bind_group_data.lets_through
+            && let Some(fragment) = &mut descriptor.fragment
+        {
+            fragment.shader_defs.push("LETS_THROUGH".into());
+        }
         // Leaves and cloth have one side only, and are seen from both.
         descriptor.primitive.cull_mode = None;
         Ok(())
@@ -66,22 +88,61 @@ impl From<Mood> for MeshTag {
 
 /// For the blue side, that nature and buildings wear too, and for the red one.
 #[derive(Resource)]
-pub struct Paints([Handle<Paint>; 2]);
+pub struct Paints([Side; 2]);
+
+struct Side {
+    solid: Handle<Paint>,
+    clear: Handle<Paint>,
+}
 
 impl FromWorld for Paints {
     fn from_world(world: &mut World) -> Self {
         let mut paints = world.resource_mut::<Assets<Paint>>();
         Self(SIDES.map(|side| {
-            paints.add(Paint {
-                team: side.to_linear(),
-            })
+            let mut paint = |lets_through| {
+                paints.add(Paint {
+                    team: side.to_linear(),
+                    lets_through,
+                })
+            };
+            Side {
+                solid: paint(false),
+                clear: paint(true),
+            }
         }))
     }
 }
 
 impl Paints {
+    /// The one a new model starts with: it lets see through, so that the video
+    /// card gets to know it before a tree needs it. [`choose`] changes it.
     pub fn of(&self, is_red: bool) -> Handle<Paint> {
-        self.0[usize::from(is_red)].clone()
+        self.0[usize::from(is_red)].clear.clone()
+    }
+}
+
+/// Only what is seen through now has the paint for it.
+fn choose(
+    paints: Res<Paints>,
+    mut models: Query<(&MeshTag, &mut MeshMaterial3d<Paint>), Changed<MeshTag>>,
+) {
+    for (tag, mut worn) in &mut models {
+        let side = paints
+            .0
+            .iter()
+            .find(|side| worn.0 == side.solid || worn.0 == side.clear);
+        let Some(side) = side else {
+            continue;
+        };
+        // The first byte is how clear it is.
+        let paint = if tag.value & 255 == 0 {
+            &side.solid
+        } else {
+            &side.clear
+        };
+        if worn.0 != *paint {
+            worn.0 = paint.clone();
+        }
     }
 }
 
@@ -118,6 +179,8 @@ impl Plugin for PaintPlugin {
             // To copy them with the bodies.
             .register_type::<MeshMaterial3d<Paint>>()
             .register_type::<MeshTag>()
-            .init_resource::<Paints>();
+            .init_resource::<Paints>()
+            // One frame after they are spawned, see `Paints::of`.
+            .add_systems(PreUpdate, choose);
     }
 }
