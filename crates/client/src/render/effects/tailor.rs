@@ -1,9 +1,14 @@
 //! Spells of cloth and leather: threads, stitches, smoke and light feet.
+
 use std::f32::consts::{PI, TAU};
 
 use bevy::prelude::*;
 
-use super::{FLIGHT_HEIGHT, Particle, live::Picture, stage::Stage};
+use super::{
+    brush::{AWAY, Brush, CHEST, around, chance, level, scattered, swell},
+    stage::Stage,
+    swarm::Mote,
+};
 use crate::{
     combat::{
         cast::ActiveSpell,
@@ -11,196 +16,215 @@ use crate::{
         shapes::Area,
         spells::SpellId,
     },
-    render::{atlas::Frame, frames},
-    world::{
-        grid::Map,
-        iso::{LAYER_EFFECT, LAYER_GROUND_SIGNAL, to_screen},
-    },
+    render::scene::effects::{Dab, across, forms::Form, strokes::Stroke, upwards},
 };
 
-/// Height of the head of a character, in art pixels.
-const HEAD: f32 = 34.0;
-/// Turn between one thing and the next, so that they never line up.
-const SCATTER: f32 = 2.4;
+/// Height of the head of a character, in metres.
+const HEAD: f32 = 1.8;
 
 /// One step of a spell. False leaves it to the common pictures.
 pub(super) fn show(
     stage: &mut Stage,
     spell: SpellId,
     area: &Area,
-    source: Vec2,
-    target: Vec2,
+    caster: Entity,
+    [source, target]: [Vec2; 2],
 ) -> bool {
-    let chest = target + Vec2::Y * FLIGHT_HEIGHT;
+    let chest = stage.chest(target);
     match (spell, area.shape) {
         (SpellId::KindledMind, _) => {
             // Sparks climb to the head, where a flame takes.
-            let head = target + Vec2::Y * (HEAD + 8.0);
-            for i in 0..12 {
-                let edge = Vec2::from_angle(TAU * i as f32 / 12.0) * Vec2::new(20.0, 10.0);
-                let start = target + edge;
-                stage.emit(Look::Light, start, (head - start) / 0.4, 0.0, 0.4);
-            }
-            stage.play(&frames::FLAMES[0], head, LAYER_EFFECT + 1.0, 0.8, 0.3);
-            stage.hit(Look::Light, head, 0.4);
+            stage.act_on(caster, target, 1.0, |brush, at, part| {
+                let feet = brush.stand(at);
+                let head = feet + Vec3::Y * (HEAD + 0.2);
+                for (index, way) in around(6, part * 7.0) {
+                    let own = (part * 2.6 - 0.04 * index as f32).clamp(0.0, 1.0);
+                    if own < 1.0 {
+                        let point = |own: f32| (feet + level(way) * 0.9).lerp(head, own);
+                        brush.tail(Look::Light, point(own - 0.25), point(own), 0.12, 0.9);
+                    }
+                }
+                let lit = swell(((part - 0.3) / 0.7).max(0.0), 0.2, 0.4);
+                brush.flame(Look::Fire, head, 0.85 * lit, 0.3, 0.1);
+            });
         }
         (SpellId::LifeThread, Shape::Circle { radius }) => {
             // Six waving threads leave the hands of the caster.
-            for thread in 0..6 {
-                let way = Vec2::from_angle(TAU * thread as f32 / 6.0);
-                for i in 1..=12 {
-                    let part = i as f32 / 12.0;
-                    let wave = way.perp() * (part * TAU).sin() * 0.5;
-                    let place = area.origin + way * radius * part + wave;
-                    let at = stage.map.to_screen(place) + Vec2::Y * FLIGHT_HEIGHT;
-                    let bead = &frames::SPARKS[Look::Light as usize][1..];
-                    stage.play(bead, at, LAYER_EFFECT, 0.45, part * 0.3);
+            stage.act(area.origin, 0.75, move |brush, at, part| {
+                let head = (part * 2.2).min(1.0);
+                let tail = ((part - 0.35) / 0.65).max(0.0);
+                for (index, way) in around(6, 0.2) {
+                    let point = |share: f32| {
+                        let wave = way.perp() * (share * TAU + index as f32).sin() * 0.45;
+                        let up = Vec3::Y * CHEST * (1.0 - 0.35 * share);
+                        brush.stand(at + way * radius * share + wave) + up
+                    };
+                    let points: Vec<Vec3> = (0..=12)
+                        .map(|step| point(tail + (head - tail) * step as f32 / 12.0))
+                        .collect();
+                    let dab = Dab::new(Stroke::Wisp, Look::Light).seed(index as f32 * 0.17);
+                    brush.canvas.ribbon(dab, &points, |_| 0.2);
                 }
-            }
-            stage.play(&frames::PILLAR[0], target, LAYER_EFFECT, 0.5, 0.0);
+            });
+            stage.pillar(Look::Light, target, 0.35);
+            stage.shower(Look::Light, target, 1.2, 6);
         }
         (SpellId::Quarry, _) => {
             // Four corners close on the prey.
-            for (x, y) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
-                let corner = Vec2::new(x, y);
-                for arm in [
-                    Vec2::ZERO,
-                    Vec2::new(-x * 5.0, 0.0),
-                    Vec2::new(0.0, -y * 5.0),
-                ] {
-                    let travel = corner * 22.0;
-                    let end = chest + corner * Vec2::new(12.0, 14.0) + arm;
-                    stage.emit(Look::Rage, end + travel, -travel / 0.3, 0.0, 0.3);
+            stage.act(target, 0.6, |brush, at, part| {
+                let middle = brush.stand(at) + Vec3::Y * CHEST;
+                let far = 0.62 + 0.75 * (1.0 - (part * 2.4).min(1.0)).powi(2);
+                let dab = Dab::new(Stroke::Needle, Look::Rage)
+                    .alpha(((1.0 - part) * 3.0).min(1.0))
+                    .pull(1.0);
+                for (x, y) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
+                    let corner = middle + (across() * x + upwards() * y) * far;
+                    for arm in [across() * -x, upwards() * -y] {
+                        let (from, to) = (corner + arm * 0.42, corner - arm * 0.12);
+                        brush.canvas.streak(dab, from, to, 0.09);
+                    }
                 }
-            }
-            stage.hit(Look::Rage, chest, 0.35);
+            });
+            stage.after(0.22, |stage| stage.flash(Look::Rage, chest, 0.55));
         }
         (SpellId::ColdBlood, _) => {
             // The cold runs down from the head to the feet.
-            for i in 0..14 {
-                let x = (i as f32 - 6.5) * 2.0;
-                let start = target + Vec2::new(x, HEAD + (i % 3) as f32 * 5.0);
-                stage.emit(Look::Frost, start, Vec2::NEG_Y * 60.0, 0.0, 0.6);
+            for (index, way) in scattered(stage.room(14)) {
+                let up = HEAD + 0.3 * chance(index, 0.2);
+                let at = stage.stand(target + way * 0.5) + Vec3::Y * up;
+                let mut drop = Mote::new(Stroke::Drop, Look::Frost, at, 0.65);
+                drop.velocity = Vec3::NEG_Y * 2.6;
+                drop.size = [0.14, 0.09];
+                stage.after(chance(index, 0.5) * 0.15, |stage| stage.add_mote(drop));
             }
-            stage.hit(Look::Frost, chest, 0.0);
-            stage.wave(Look::Frost, target, 1.2);
+            stage.wrap(Look::Frost, caster, target);
+            stage.after(0.3, |stage| stage.wave(Look::Frost, target, 1.3));
         }
         (SpellId::Whistle, _) => {
             // Three notes hop from the mouth to the friend.
-            let mouth = source + Vec2::Y * HEAD;
-            let end = target + Vec2::Y * HEAD;
-            for i in 0..12 {
-                let part = i as f32 / 11.0;
-                let hop = Vec2::Y * 10.0 * (part * 3.0 * PI).sin().abs();
-                let note = &frames::SPARKS[Look::Light as usize][..3];
-                let at = mouth.lerp(end, part) + hop;
-                stage.play(note, at, LAYER_EFFECT + 1.0, 0.3, part * 0.25);
-            }
-            stage.wave(Look::Light, target, 1.4);
+            let mouth = stage.stand(source) + Vec3::Y * HEAD;
+            let end = stage.stand(target) + Vec3::Y * HEAD;
+            stage.act(source, 0.65, move |brush, _, part| {
+                for index in 0..3 {
+                    let own = (part * 1.5 - index as f32 * 0.22).clamp(0.0, 1.0);
+                    if (0.01..0.99).contains(&own) {
+                        let hop = Vec3::Y * 0.6 * (own * 3.0 * PI).sin().abs();
+                        let at = mouth.lerp(end, own) + hop;
+                        let dab = Dab::new(Stroke::Note, Look::Light);
+                        brush.face(dab, at, 0.25, (own * 9.0).sin() * 0.3);
+                    }
+                }
+            });
+            stage.after(0.4, |stage| {
+                stage.wave(Look::Light, target, 1.4);
+                stage.rise(Look::Light, target, 5);
+            });
         }
-        (SpellId::Chrysalis, _) => stage.rise(Look::Light, target, 3),
+        (SpellId::Chrysalis, _) => stage.rise(Look::Leaf, target, 3),
         (SpellId::RuneLining, _) => stage.rise(Look::Frost, target, 5),
         (SpellId::PatchUp, _) => {
             // Two rows of stitches cross over the wound.
-            for side in [-1.0, 1.0] {
-                for i in 0..6 {
-                    let along = i as f32 * 4.0 - 10.0;
-                    let at = chest + Vec2::new(along * side, along);
-                    let wait = i as f32 * 0.05 + if side > 0.0 { 0.3 } else { 0.0 };
-                    let stitch = &frames::SPARKS[Look::Leaf as usize][..2];
-                    stage.play(stitch, at, LAYER_EFFECT + 1.0, 0.45, wait);
+            stage.act_on(caster, target, 0.8, |brush, at, part| {
+                let middle = brush.stand(at) + Vec3::Y * CHEST;
+                let alpha = ((1.0 - part) * 3.0).min(1.0);
+                for (index, side) in [-1.0, 1.0].into_iter().enumerate() {
+                    let along = (across() * side + upwards()).normalize();
+                    let cross = (across() - upwards() * side).normalize();
+                    let shown = (part * 9.0 - index as f32 * 2.2).clamp(0.0, 5.0);
+                    for stitch in 0..shown as usize {
+                        let at = middle + along * (stitch as f32 - 2.0) * 0.24;
+                        let dab = Dab::new(Stroke::Needle, Look::Leaf).alpha(alpha).pull(1.0);
+                        let ray = cross * 0.17;
+                        brush.canvas.streak(dab, at - ray, at + ray, 0.055);
+                    }
                 }
-            }
-            stage.rise(Look::Light, target, 6);
+            });
+            stage.rise(Look::Leaf, target, 6);
         }
         (SpellId::Caltrops, _) => {
             // A glint on some of the nails.
-            for _ in 0..4 {
-                let point = stage.point_in(area);
-                let at = stage.map.to_screen(point) + Vec2::Y * 3.0;
-                stage.emit(Look::Slash, at, Vec2::Y * 12.0, 0.0, 0.25);
+            for _ in 0..3 {
+                let at = stage.point_in(area);
+                let at = stage.stand(at) + Vec3::Y * 0.25;
+                let mut glint = Mote::new(Stroke::Star, Look::Slash, at, 0.25);
+                glint.size = [0.3, 0.05];
+                stage.add_mote(glint);
             }
         }
         (SpellId::Gust, Shape::Circle { radius }) => {
             stage.wave(Look::Frost, target, radius);
-            // The dust turns while it runs away.
-            for i in 0..36 {
-                let way = Vec2::from_angle(TAU * i as f32 / 36.0);
-                let life = stage.between(0.3, 0.45);
-                let start = stage.map.to_screen(area.origin + way * 0.5) + Vec2::Y * 5.0;
-                let end = area.origin + (way + way.perp() * 0.35) * radius;
-                let end = stage.map.to_screen(end) + Vec2::Y * 5.0;
-                let frames: &[Frame] = if i % 3 == 0 {
-                    &frames::SPARKS[Look::Frost as usize]
-                } else {
-                    &frames::DUST[0]
-                };
-                stage.spawn(Particle {
-                    at: start,
-                    velocity: (end - start) / life,
-                    pull: 0.0,
-                    age: 0.0,
-                    life,
-                    frames,
-                });
-            }
+            // The air turns while it runs away.
+            stage.act(area.origin, 0.5, move |brush, at, part| {
+                for (index, way) in around(9, 0.0) {
+                    let own = 0.85 + 0.15 * chance(index, 0.2);
+                    let up = Vec3::Y * (0.3 + 0.6 * chance(index, 0.7));
+                    let point = |part: f32| {
+                        let turned = Vec2::from_angle(part * 1.1).rotate(way);
+                        brush.stand(at + turned * radius * own * (0.2 + 0.8 * part)) + up
+                    };
+                    let head = 1.0 - (1.0 - part).powi(2);
+                    let points: Vec<Vec3> = (0..=6)
+                        .map(|step| point((head - 0.4 * (1.0 - step as f32 / 6.0)).max(0.0)))
+                        .collect();
+                    let dab = Dab::new(Stroke::Wisp, Look::Frost)
+                        .seed(own)
+                        .alpha(0.8 * (1.0 - part * part));
+                    brush.canvas.ribbon(dab, &points, |_| 0.22);
+                }
+            });
+            stage.dust(Look::Stone, area.origin, radius * 0.7, 12);
         }
         (SpellId::DewTrail, _) => {
             // The drops wet the ground.
-            for _ in 0..5 {
+            for _ in 0..3 {
                 let point = stage.point_in(area);
-                let at = stage.map.to_screen(point);
-                stage.emit(Look::Frost, at, Vec2::Y * 14.0, -40.0, 0.35);
+                stage.wave(Look::Frost, point, 0.4);
             }
         }
-        (SpellId::StaticSteps, _) => stage.burst(Look::Light, target, 6, 75.0),
+        (SpellId::StaticSteps, _) => {
+            stage.spray(Look::Light, stage.stand(target) + Vec3::Y * 0.2, 5, 4.0);
+        }
         (SpellId::Trip, _) => {
             // A low sweep, and the dust of who stumbles.
-            let across = (target - source).normalize_or(Vec2::X).perp();
-            for i in -4..=4 {
-                let at = target + across * i as f32 * 4.0 + Vec2::Y * 3.0;
-                let sweep = &frames::SPARKS[Look::Slash as usize];
-                let wait = (i + 4) as f32 * 0.02;
-                stage.play(sweep, at, LAYER_EFFECT + 1.0, 0.25, wait);
-            }
-            stage.hit(Look::Slash, target + Vec2::Y * 4.0, 0.1);
-            for side in [-1.0, 1.0] {
-                stage.spawn(Particle {
-                    at: target,
-                    velocity: Vec2::new(side * 35.0, 8.0),
-                    pull: 0.0,
-                    age: -0.1,
-                    life: 0.4,
-                    frames: &frames::DUST[0],
-                });
-            }
+            let way = (target - source).normalize_or(Vec2::X);
+            let reach = source.distance(target).clamp(1.2, 2.6) + 0.3;
+            stage.act(source, 0.28, move |brush, at, part| {
+                let blade = super::brush::Blade::new(way, reach, 1.5);
+                brush.cut(Look::Slash, brush.stand(at) + Vec3::Y * 0.25, blade, part);
+            });
+            stage.after(0.1, |stage| {
+                stage.flash(Look::Slash, stage.stand(target) + Vec3::Y * 0.3, 0.5);
+                stage.dust(Look::Stone, target, 0.8, 7);
+            });
         }
         (SpellId::OnTheTrail, _) => {
             // Prints run ahead, left and right.
-            for i in 0..8 {
-                let side = if i % 2 == 0 { 0.22 } else { -0.22 };
-                let place = area.origin
-                    + area.direction * (0.6 + i as f32 * 0.5)
-                    + area.direction.perp() * side;
-                let at = stage.map.to_screen(place);
-                let wait = i as f32 * 0.06;
-                let print = &frames::SPARKS[Look::Rage as usize][..3];
-                stage.play(print, at, LAYER_GROUND_SIGNAL + 2.0, 0.6, wait);
-                stage.play(&frames::DUST[0], at, LAYER_GROUND_SIGNAL + 1.0, 0.45, wait);
-            }
+            let way = area.direction;
+            stage.act(area.origin, 1.0, move |brush, at, part| {
+                for index in 0..8 {
+                    let own = part * 1.5 - index as f32 * 0.06;
+                    if (0.0..1.0).contains(&own) {
+                        let side = if index % 2 == 0 { 0.24 } else { -0.24 };
+                        let place = at + way * (0.6 + index as f32 * 0.55) + way.perp() * side;
+                        let dab =
+                            Dab::new(Stroke::Footprint, Look::Rage).alpha(swell(own, 0.1, 0.5));
+                        brush.lay(dab, place, 0.27, way.to_angle() - AWAY.to_angle());
+                    }
+                }
+            });
             stage.wave(Look::Rage, target, 1.2);
         }
-        // The smoke is always there: see `lasting`.
-        (SpellId::SmokeScreen, _) => {}
+        (SpellId::SmokeScreen, _) => stage.dust(Look::Stone, target, 0.7, 4),
         _ => return false,
     }
     true
 }
 
 /// What stays on the screen as long as the spell.
-pub(super) fn lasting(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpell, caster: Vec2) {
+pub(super) fn lasting(brush: &mut Brush, active: &ActiveSpell, caster: Vec2) {
     let time = active.elapsed;
-    let feet = map.to_screen(caster);
+    let feet = brush.stand(caster);
+    let grown = (time * 5.0).min(1.0);
     let radius = match active
         .spell
         .runic_def(active.rune)
@@ -214,76 +238,81 @@ pub(super) fn lasting(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpe
     match active.spell {
         SpellId::Chrysalis => {
             // A green thread winds up around the body, thick in the middle.
-            let thread = &frames::SPARKS[Look::Leaf as usize];
-            let closed = (time * 5.0).clamp(0.3, 1.0);
-            for i in 0..44 {
-                let part = i as f32 / 43.0;
-                if part > closed {
-                    break;
-                }
-                let turn = i as f32 * 0.8 + time * 1.5;
-                let width = 3.0 + 11.0 * (part * PI).sin();
-                let offset = Vec2::new(turn.cos() * width, part * 40.0 + turn.sin() * 2.0);
-                let frame = &thread[usize::from(turn.sin() > 0.0)];
-                pictures.push(Picture::new(frame, feet + offset, LAYER_EFFECT, 1.0));
+            const POINTS: usize = 40;
+            let closed = (time * 2.0).clamp(0.1, 1.0);
+            let points: Vec<Vec3> = (0..=POINTS)
+                .map(|step| {
+                    let part = step as f32 / POINTS as f32 * closed;
+                    let turn = part * TAU * 5.0 + time * 1.5;
+                    let wide = 0.2 + 0.55 * (part * PI).sin();
+                    let way = level(Vec2::from_angle(turn)) * wide;
+                    feet + way + Vec3::Y * (0.05 + part * 2.0)
+                })
+                .collect();
+            let dab = Dab::new(Stroke::Wisp, Look::Leaf);
+            // A tail has a thin end: this thread is as thick everywhere.
+            for part in points.windows(9).step_by(8) {
+                brush.canvas.ribbon(dab, part, |_| 0.16);
             }
         }
         SpellId::RuneLining => {
-            // Six runes, of two strokes each, go around the chest.
-            let strokes = &frames::SPARKS[Look::Dark as usize];
-            for i in 0..6 {
-                let turn = TAU * i as f32 / 6.0 + time * 2.0;
-                let at = feet + Vec2::new(turn.cos() * 17.0, FLIGHT_HEIGHT + turn.sin() * 6.0);
-                let top = &frames::SPARKS[Look::Frost as usize][1];
-                pictures.push(Picture::new(&strokes[0], at, LAYER_EFFECT, 1.0));
-                pictures.push(Picture::new(
-                    top,
-                    at + Vec2::Y * 6.0,
-                    LAYER_EFFECT + 1.0,
-                    1.0,
-                ));
+            // Six letters go around the chest.
+            for (index, way) in around(6, time * 2.0) {
+                let up = CHEST + 0.12 * (time * 3.0 + index as f32).sin();
+                let at = feet + level(way) * 0.85 + Vec3::Y * up;
+                let dab = Dab::new(Stroke::Glyph, Look::Frost)
+                    .seed(chance(index, 0.7))
+                    .alpha(grown);
+                brush.canvas.face(dab, at, Vec2::splat(0.24), 0.0);
             }
         }
         SpellId::Caltrops => {
-            let iron = &frames::SPARKS[Look::Stone as usize][0];
-            let edge = &frames::SPARKS[Look::Slash as usize][2];
-            let layer = LAYER_GROUND_SIGNAL + 1.0;
-            for (_, place) in scattered(active.aim.point, radius, 26) {
-                let at = map.to_screen(place);
-                pictures.push(Picture::new(iron, at, layer, 0.8));
-                pictures.push(Picture::new(edge, at + Vec2::Y * 2.0, layer + 1.0, 1.0));
+            for (index, off) in scattered(20) {
+                let up = (time * 5.0 - chance(index, 0.1)).clamp(0.0, 1.0);
+                let at = brush.stand(active.aim.point + off * radius * 0.95);
+                let at = at + Vec3::Y * (0.08 + 1.2 * (1.0 - up));
+                let place = Transform::from_translation(at)
+                    .with_rotation(Quat::from_rotation_y(chance(index, 0.6) * TAU))
+                    .with_scale(Vec3::splat(0.42));
+                brush.solid(Form::Nail, Look::Slash, place, 0.0);
             }
         }
         SpellId::SmokeScreen => {
-            // Each puff grows, thins out and starts again somewhere else.
-            for (i, place) in scattered(caster, radius, 34) {
-                let part = (time * 0.7 + i as f32 * 0.37).fract();
-                let at = map.to_screen(place) + Vec2::Y * (4.0 + 16.0 * part);
-                let frame = &frames::DUST[0][1 + (part * 4.0) as usize];
-                pictures.push(Picture::new(frame, at, LAYER_EFFECT, 1.5 + part));
+            // Each puff grows, thins out and starts again. Thin enough to see who
+            // is on our side inside it.
+            for (index, off) in scattered(22) {
+                let part = (time * 0.45 + chance(index, 0.37)).fract();
+                let at = brush.stand(caster + off * radius * 0.92);
+                let at = at + Vec3::Y * (0.25 + 0.9 * part);
+                let dab = Dab::new(Stroke::Smoke, Look::Stone)
+                    .seed(chance(index, 0.8))
+                    .age(part * 0.6)
+                    .alpha(0.5 * swell(part, 0.25, 0.5) * grown);
+                brush.face(dab, at, 0.6 + 0.55 * part, time * 0.2 + index as f32);
             }
         }
         SpellId::DewTrail => {
             // Drops fall all around, each one on its own spot.
-            for (i, place) in scattered(caster, radius, 16) {
-                let part = (time * 1.5 + i as f32 * 0.29).fract();
-                let at = map.to_screen(place) + Vec2::Y * 30.0 * (1.0 - part * part);
-                let frame = &frames::SPARKS[Look::Frost as usize][1 + i % 2];
-                pictures.push(Picture::new(frame, at, LAYER_EFFECT, 1.0));
+            for (index, off) in scattered(12) {
+                let part = (time * 1.4 + chance(index, 0.29)).fract();
+                let at = brush.stand(caster + off * radius);
+                let at = at + Vec3::Y * (0.1 + 2.0 * (1.0 - part * part));
+                let dab = Dab::new(Stroke::Drop, Look::Frost);
+                brush.face(dab, at, 0.13, 0.0);
             }
         }
         SpellId::StaticSteps => {
             // Short bolts jump out of the feet and change many times a second.
             let beat = (time * 12.0) as usize;
-            for bolt in 0..5 {
-                let way = Vec2::from_angle((beat * 5 + bolt * 3) as f32 * SCATTER);
-                for i in 1..=5 {
-                    let bend = if (i + bolt) % 2 == 0 { 0.16 } else { -0.16 };
-                    let along = way * radius * i as f32 / 5.0;
-                    let at = feet + to_screen(along + way.perp() * bend) + Vec2::Y * 3.0;
-                    let frame = &frames::SPARKS[Look::Light as usize][usize::from(i > 2)];
-                    pictures.push(Picture::new(frame, at, LAYER_EFFECT, 1.0));
-                }
+            for bolt in 0..4 {
+                let way = Vec2::from_angle((beat * 5 + bolt * 3) as f32 * 2.4);
+                let far = radius * (0.6 + 0.4 * chance(beat + bolt, 0.3));
+                let from = feet + Vec3::Y * 0.2;
+                let to = brush.stand(caster + way * far) + Vec3::Y * 0.1;
+                let dab = Dab::new(Stroke::Bolt, Look::Light)
+                    .seed(chance(beat, bolt as f32))
+                    .pull(0.3);
+                brush.canvas.ribbon(dab, &[from, to], |_| 0.3);
             }
         }
         SpellId::WindWall => {
@@ -293,29 +322,30 @@ pub(super) fn lasting(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpe
             };
             let way = active.aim.direction;
             let middle = active.aim.origin + way * step.aim_offset;
-            // Gusts climb along the wall, each one in its own time.
-            for i in 0..40 {
-                let along = (i as f32 * 0.618).fract();
-                let part = (time * 1.6 + i as f32 * 0.37).fract();
-                let bend = (part * TAU + i as f32).sin() * 0.15;
-                let place = middle + way.perp() * length * (along - 0.5) + way * bend;
-                let at = map.to_screen(place) + Vec2::Y * (2.0 + 32.0 * part);
-                let frame = if i % 3 == 0 {
-                    &frames::DUST[0][1 + (part * 4.0) as usize]
-                } else {
-                    &frames::SPARKS[Look::Frost as usize][i % 3]
-                };
-                pictures.push(Picture::new(frame, at, LAYER_EFFECT, 1.0 + part * 0.4));
-            }
+            wind(brush, middle, way, length, time);
         }
         _ => {}
     }
 }
 
-/// Points that fill a circle evenly, always the same, with their number.
-fn scattered(center: Vec2, radius: f32, count: usize) -> impl Iterator<Item = (usize, Vec2)> {
-    (0..count).map(move |i| {
-        let away = radius * ((i as f32 + 0.5) / count as f32).sqrt();
-        (i, center + Vec2::from_angle(i as f32 * SCATTER) * away)
-    })
+/// Air that runs up along a wall, seen by what it carries.
+fn wind(brush: &mut Brush, middle: Vec2, way: Vec2, length: f32, time: f32) {
+    let place = |along: f32, off: f32| middle + way.perp() * length * along + way * off;
+    for index in 0..13 {
+        let own = chance(index, 0.4);
+        let along = (index as f32 + 0.5) / 13.0 - 0.5;
+        let part = (time * (0.9 + 0.4 * own) + own).fract();
+        let point = |part: f32| {
+            let off = (part * 5.0 + own * TAU).sin() * 0.2;
+            let slide = (part - 0.5) * 0.16;
+            brush.stand(place(along + slide, off)) + Vec3::Y * (0.1 + 2.1 * part)
+        };
+        let points: Vec<Vec3> = (0..=6)
+            .map(|step| point((part - 0.5 * (1.0 - step as f32 / 6.0)).max(0.0)))
+            .collect();
+        let dab = Dab::new(Stroke::Wisp, Look::Frost)
+            .seed(own)
+            .alpha(swell(part, 0.2, 0.3));
+        brush.canvas.ribbon(dab, &points, |_| 0.3);
+    }
 }

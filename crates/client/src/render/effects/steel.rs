@@ -1,9 +1,11 @@
 //! The cuts and the guard of the wooden sword.
+
 use bevy::prelude::*;
 
 use super::{
-    FLIGHT_HEIGHT, Particle,
-    stage::{Stage, swing},
+    brush::{Blade, CHEST, level},
+    stage::Stage,
+    swarm::{Mote, Way},
 };
 use crate::{
     combat::{
@@ -11,63 +13,80 @@ use crate::{
         shapes::Area,
         spells::SpellId,
     },
-    render::frames,
-    world::iso::LAYER_EFFECT,
+    render::scene::effects::{Dab, across, strokes::Stroke, upwards},
 };
 
-pub(super) fn show(stage: &mut Stage, spell: SpellId, area: &Area) -> bool {
+pub(super) fn show(stage: &mut Stage, spell: SpellId, area: &Area, caster: Entity) -> bool {
     let way = area.direction;
     match (spell, area.shape) {
         (SpellId::Riposte, Shape::Cone { length, angle }) => {
             // The cut goes out, and its light comes back to who gave it.
-            let center = stage.map.to_screen(area.origin);
-            stage.play(swing(spell, way), center, LAYER_EFFECT, 0.2, 0.0);
-            let chest = center + Vec2::Y * FLIGHT_HEIGHT;
-            for i in 0..=10 {
-                let turn = (i as f32 / 10.0 - 0.5) * angle.to_radians();
+            let blade = Blade::new(way, length, angle.to_radians());
+            stage.cut(Look::Slash, caster, area.origin, blade);
+            let chest = stage.chest(area.origin);
+            for index in 0..stage.room(9) {
+                let turn = (index as f32 / 8.0 - 0.5) * angle.to_radians();
                 let ray = Vec2::from_angle(turn).rotate(way) * length;
-                let edge = stage.map.to_screen(area.origin + ray);
-                stage.spawn(Particle {
-                    at: edge,
-                    velocity: (chest - edge) / 0.25,
-                    pull: 0.0,
-                    age: -0.12,
-                    life: 0.25,
-                    frames: &frames::SPARKS[Look::Light as usize],
-                });
+                let edge = stage.chest(area.origin + ray);
+                let mut spark = Mote::new(Stroke::Needle, Look::Light, edge, 0.25);
+                spark.velocity = (chest - edge) / 0.25;
+                spark.way = Way::Along;
+                spark.size = [0.3, 0.12];
+                spark.slim = 0.25;
+                stage.after(0.14, |stage| stage.add_mote(spark));
             }
         }
         (SpellId::Onslaught, Shape::Contact) => {
             // The track of the run, then a red gash across who stopped it.
-            for i in 0..=10 {
-                let t = i as f32 / 10.0;
-                let at = stage.map.to_screen(area.origin - way * (3.0 * t));
-                let at = at + Vec2::Y * (FLIGHT_HEIGHT * 0.7);
-                stage.play(&frames::SPARKS[0], at, LAYER_EFFECT, 0.3 - 0.15 * t, 0.0);
-            }
-            let chest = stage.map.to_screen(area.origin) + Vec2::Y * FLIGHT_HEIGHT;
-            stage.hit(Look::Slash, chest, 0.0);
-            for i in -4..=4 {
-                let at = chest + Vec2::new(i as f32 * 3.0, i as f32 * 3.5);
-                let delay = 0.08 + (i + 4) as f32 * 0.012;
-                let gash = &frames::SPARKS[Look::Rage as usize];
-                stage.play(gash, at, LAYER_EFFECT + 1.0, 0.35, delay);
-            }
+            let start = area.origin - way * 3.0;
+            stage.act(start, 0.35, move |brush, at, part| {
+                for (up, half) in [(0.9, 0.35), (0.45, 0.22)] {
+                    let from = brush.stand(at + way * 3.0 * part) + Vec3::Y * up;
+                    let to = brush.stand(at + way * 3.0) + Vec3::Y * up;
+                    brush.tail(Look::Slash, from, to, half, 1.0 - part);
+                }
+            });
+            let chest = stage.chest(area.origin);
+            stage.hit(Look::Slash, chest);
+            stage.after(0.06, |stage| {
+                gash(stage, area.origin);
+                stage.spray(Look::Rage, chest, 9, 5.5);
+            });
         }
         (SpellId::CrossedGuard, Shape::Unit) => {
             // Two blades cross in front of the chest. Then the aura stays.
-            let feet = stage.map.to_screen(area.origin);
-            for side in [-1.0, 1.0] {
-                for i in 0..=8 {
-                    let t = i as f32 / 8.0;
-                    let at = feet + Vec2::new(side * (14.0 - 28.0 * t), 4.0 + 28.0 * t);
-                    stage.play(&frames::SPARKS[0], at, LAYER_EFFECT, 0.6, t * 0.12);
+            stage.act_on(caster, area.origin, 0.6, |brush, at, part| {
+                let middle = brush.stand(at) + Vec3::Y * CHEST;
+                let out = (part * 5.0).min(1.0);
+                for side in [-1.0, 1.0] {
+                    let ray = (across() * side + upwards() * 0.9) * 0.85;
+                    let dab = Dab::new(Stroke::Needle, Look::Slash)
+                        .alpha((1.0 - part) * 1.6)
+                        .pull(1.0);
+                    let from = middle - ray;
+                    brush.canvas.streak(dab, from, from + ray * 2.0 * out, 0.15);
                 }
-            }
-            stage.hit(Look::Light, feet + Vec2::Y * 18.0, 0.12);
-            stage.wave(Look::Stone, feet, 1.2);
+            });
+            let front = stage.chest(area.origin) + level(way) * 0.4;
+            stage.after(0.12, |stage| stage.flash(Look::Light, front, 0.7));
+            stage.wave(Look::Stone, area.origin, 1.2);
         }
         _ => return false,
     }
     true
+}
+
+/// A wound across somebody, seen for a moment.
+pub(super) fn gash(stage: &mut Stage, ground: Vec2) {
+    stage.act(ground, 0.32, |brush, at, part| {
+        let middle = brush.stand(at) + Vec3::Y * CHEST;
+        let ray = (across() + upwards() * 1.1) * 0.75;
+        let dab = Dab::new(Stroke::Needle, Look::Rage)
+            .alpha((1.0 - part) * 1.5)
+            .pull(1.0);
+        let out = (part * 6.0).min(1.0);
+        brush
+            .canvas
+            .streak(dab, middle - ray, middle - ray + ray * 2.0 * out, 0.2);
+    });
 }

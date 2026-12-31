@@ -5,6 +5,7 @@
 //! a point of the ground appears for both. So names, bars and the mouse, which
 //! live in the flat world over this one, need to know nothing about it.
 
+pub mod effects;
 pub mod ground;
 pub mod objects;
 pub mod paint;
@@ -109,6 +110,7 @@ impl Plugin for ScenePlugin {
             objects::ObjectsPlugin,
             people::PeoplePlugin,
             sky::SkyPlugin,
+            effects::SceneEffectsPlugin,
         ))
         .insert_resource(DirectionalLightShadowMap { size: 2048 })
         .add_systems(Startup, light_up)

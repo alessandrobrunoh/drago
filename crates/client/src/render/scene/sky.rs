@@ -150,7 +150,7 @@ fn picture() -> Image {
 }
 
 /// Noise from 0 to 1 whose opposite sides meet.
-fn repeated(seed: u64, at: Vec2, blobs: i32) -> f32 {
+pub(super) fn repeated(seed: u64, at: Vec2, blobs: i32) -> f32 {
     let at = at * blobs as f32;
     let corner = at.floor();
     let inside = at - corner;

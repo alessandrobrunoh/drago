@@ -1,9 +1,14 @@
 //! Spells of the plates: steel that locks, flies off and is thrust into the ground.
+
 use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 
-use super::{FLIGHT_HEIGHT, Particle, live::Picture, stage::Stage};
+use super::{
+    brush::{Brush, CHEST, around, chance, level, scattered, swell},
+    stage::Stage,
+    swarm::Chunk,
+};
 use crate::{
     combat::{
         cast::ActiveSpell,
@@ -11,198 +16,186 @@ use crate::{
         shapes::Area,
         spells::SpellId,
     },
-    render::frames,
-    world::{
-        grid::Map,
-        iso::{LAYER_EFFECT, LAYER_GROUND_SIGNAL},
+    render::scene::{
+        effects::{Dab, forms::Form, strokes::Stroke, upwards},
+        turned,
     },
 };
 
-/// Height of the face, in art pixels.
-const FACE: f32 = 26.0;
+/// Height of the face, in metres.
+const FACE: f32 = 1.55;
 
 /// One step of a spell. False leaves it to the common pictures.
 pub(super) fn show(
     stage: &mut Stage,
     spell: SpellId,
     area: &Area,
-    source: Vec2,
-    target: Vec2,
+    caster: Entity,
+    [source, target]: [Vec2; 2],
 ) -> bool {
-    let chest = Vec2::Y * FLIGHT_HEIGHT;
-    let face = Vec2::Y * FACE;
+    let chest = stage.chest(target);
     match (spell, area.shape) {
         (SpellId::Headbutt, _) => {
             // From helmet to helmet, then the sparks of the steel fall down.
-            let way = target - source;
-            for i in 0..6 {
-                let start = source + face + way * (i as f32 / 12.0);
-                stage.emit(Look::Slash, start, way * 4.0, 0.0, 0.14);
-            }
-            stage.hit(Look::Stone, target + face, 0.08);
-            stage.burst(Look::Light, target + face, 9, 80.0);
+            let face = Vec3::Y * FACE;
+            let (from, to) = (stage.stand(source) + face, stage.stand(target) + face);
+            stage.act(source, 0.2, move |brush, _, part| {
+                let at = from.lerp(to, (part * 2.0).min(1.0));
+                brush.tail(Look::Slash, from.lerp(to, part), at, 0.35, 1.0 - part);
+            });
+            stage.after(0.08, |stage| {
+                stage.flash(Look::Stone, to, 0.95);
+                stage.spray(Look::Light, to, 7, 4.5);
+                stage.spray(Look::Slash, to, 7, 6.0);
+            });
         }
         (SpellId::LoweredVisor, _) => {
-            // A bar of steel slides down to the eyes and locks.
-            for i in -3..=3 {
-                stage.spawn(Particle {
-                    at: target + face + Vec2::new(i as f32 * 3.0, 20.0),
-                    velocity: Vec2::NEG_Y * 100.0,
-                    pull: 0.0,
-                    age: 0.0,
-                    life: 0.2,
-                    frames: &frames::SPARKS[Look::Slash as usize][..1],
-                });
-            }
-            for side in [-1.0, 1.0] {
-                stage.hit(Look::Slash, target + face + Vec2::X * side * 7.0, 0.2);
-            }
+            // A plate of steel slides down to the eyes and locks.
+            stage.act_on(caster, target, 0.6, |brush, at, part| {
+                let down = (part * 3.2).min(1.0);
+                let at = brush.stand(at) + Vec3::Y * (FACE + 0.75 * (1.0 - down * down));
+                let gone = ((part - 0.6) / 0.4).max(0.0);
+                let place = Transform::from_translation(at + level(Vec2::ONE) * 0.3)
+                    .with_rotation(turned(TAU / 8.0))
+                    .with_scale(Vec3::new(0.75, 0.55, 0.9));
+                brush.solid(Form::Plate, Look::Slash, place, gone);
+            });
+            stage.after(0.19, |stage| {
+                let face = stage.stand(target) + Vec3::Y * FACE;
+                stage.flash(Look::Slash, face, 0.6);
+                stage.spray(Look::Slash, face, 6, 4.5);
+            });
         }
         (SpellId::Rally, Shape::Circle { radius }) => {
             // The call opens, and lances rise in ranks as it passes.
             stage.wave(Look::Rage, target, radius);
-            for rank in 1..=2 {
-                let count = rank * 6;
-                for i in 0..count {
-                    let way = Vec2::from_angle(TAU * i as f32 / count as f32);
-                    let foot = area.origin + way * radius * rank as f32 * 0.4;
-                    let foot = stage.map.to_screen(foot);
-                    for part in 0..4 {
-                        stage.spawn(Particle {
-                            at: foot + Vec2::Y * (part * 5) as f32,
-                            velocity: Vec2::Y * 28.0,
-                            pull: 0.0,
-                            age: -0.12 * rank as f32,
-                            life: 0.5,
-                            frames: &frames::SPARKS[Look::Light as usize],
-                        });
+            stage.shout(Look::Rage, caster, target, 2.0);
+            stage.act(area.origin, 1.0, move |brush, at, part| {
+                for rank in 1..=2 {
+                    for (_, way) in around(rank * 6, rank as f32 * 0.3) {
+                        let own = (part - 0.1 * rank as f32) / 0.8;
+                        let place = at + way * radius * rank as f32 * 0.4;
+                        let size = Vec3::new(1.0, 1.8, 1.0);
+                        let up = swell(own.clamp(0.0, 1.0), 0.2, 0.3);
+                        brush.sprout((Form::Lance, Look::Rage), place, way * 0.12, size, up);
                     }
                 }
-            }
+            });
         }
         (SpellId::Lodestone, Shape::Circle { radius }) => {
             // Filings come in along the lines of a magnet, above and below.
-            const TIME: f32 = 0.38;
-            const BEND: f32 = 420.0;
-            let end = target + chest;
-            for i in 0..36 {
-                let way = Vec2::from_angle(TAU * i as f32 / 36.0);
-                let reach = radius * if i % 3 == 0 { 0.6 } else { 1.0 };
-                let start = stage.map.to_screen(area.origin + way * reach);
-                let pull = if i % 2 == 0 { BEND } else { -BEND };
-                stage.spawn(Particle {
-                    at: start,
-                    velocity: (end - start) / TIME - Vec2::Y * pull * TIME / 2.0,
-                    pull,
-                    age: 0.0,
-                    life: TIME,
-                    frames: &frames::SPARKS[Look::Slash as usize][..2],
-                });
-            }
-            stage.hit(Look::Rage, end, TIME);
+            stage.act(area.origin, 0.4, move |brush, at, part| {
+                let end = brush.stand(at) + Vec3::Y * CHEST;
+                for (index, way) in around(18, 0.2) {
+                    let reach = radius * if index % 3 == 0 { 0.6 } else { 1.0 };
+                    let start = brush.stand(at + way * reach) + Vec3::Y * 0.2;
+                    let bend = if index % 2 == 0 { 1.5 } else { -0.15 };
+                    let point = |part: f32| {
+                        start.lerp(end, part) + Vec3::Y * bend * (part * TAU / 2.0).sin()
+                    };
+                    let back = (part - 0.3).max(0.0);
+                    let points = [0.0, 0.33, 0.66, 1.0].map(|it| point(back + (part - back) * it));
+                    let dab = Dab::new(Stroke::Wisp, Look::Slash).seed(chance(index, 0.1));
+                    brush.canvas.ribbon(dab, &points, |_| 0.13);
+                    if index % 2 == 0 {
+                        let nail = Transform::from_translation(points[3])
+                            .with_rotation(Quat::from_rotation_y(part * 14.0 + index as f32))
+                            .with_scale(Vec3::splat(0.3));
+                        brush.solid(Form::Nail, Look::Slash, nail, 0.0);
+                    }
+                }
+            });
+            stage.after(0.38, |stage| stage.hit(Look::Rage, chest));
         }
         (SpellId::PlateBurst, Shape::Circle { radius }) => {
-            stage.wave(Look::Stone, target, radius);
-            stage.hit(Look::Fire, target + chest, 0.0);
+            stage.wave(Look::Slash, target, radius);
+            stage.flash(Look::Fire, chest, 1.3);
             // The plates fly off in an arc and ring on the ground at the rim.
-            const TIME: f32 = 0.36;
-            const FALL: f32 = -620.0;
-            let start = target + chest;
-            for i in 0..12 {
-                let way = Vec2::from_angle(TAU * i as f32 / 12.0);
-                let rim = stage.map.to_screen(area.origin + way * radius);
-                stage.spawn(Particle {
-                    at: start,
-                    velocity: (rim - start) / TIME - Vec2::Y * FALL * TIME / 2.0,
+            const TIME: f32 = 0.38;
+            const FALL: f32 = -20.0;
+            for (index, way) in around(12, 0.0) {
+                let rim = stage.stand(area.origin + way * radius * 0.95);
+                let axis = level(way.perp());
+                stage.add_chunk(Chunk {
+                    form: Form::Plate,
+                    look: Look::Slash,
+                    at: chest,
+                    velocity: (rim - chest) / TIME - Vec3::Y * FALL * TIME / 2.0,
                     pull: FALL,
                     age: 0.0,
-                    life: TIME,
-                    frames: &frames::LINK[0],
+                    life: 0.8,
+                    size: 0.5,
+                    shine: 0.15,
+                    turn: Quat::from_rotation_y(index as f32),
+                    spin: axis * 2.5,
                 });
-                stage.hit(Look::Slash, rim, TIME);
+                stage.after(TIME, |stage| stage.spray(Look::Slash, rim, 2, 3.5));
             }
         }
         (SpellId::Bulwark, _) => {
-            // A thread to the ally, then the outline of a large shield before it.
-            let way = target - source;
-            for i in 0..8 {
-                let start = source + chest + way * (i as f32 / 8.0);
-                stage.emit(Look::Slash, start, way * 0.4, 0.0, 0.25);
-            }
-            const HALF: [(f32, f32); 7] = [
-                (0.0, 32.0),
-                (5.0, 30.0),
-                (10.0, 30.0),
-                (11.0, 23.0),
-                (10.0, 16.0),
-                (6.0, 9.0),
-                (0.0, 4.0),
-            ];
-            for (index, (x, y)) in HALF.into_iter().enumerate() {
-                for side in [-1.0, 1.0] {
-                    stage.spawn(Particle {
-                        at: target + Vec2::new(x * side, y),
-                        velocity: Vec2::ZERO,
-                        pull: 0.0,
-                        age: -0.03 * index as f32,
-                        life: 0.6,
-                        frames: &frames::SPARKS[Look::Slash as usize][..2],
-                    });
-                }
-            }
-            stage.hit(Look::Light, target + Vec2::Y * 20.0, 0.2);
+            // A thread to the ally, then a large shield before them.
+            let from = stage.chest(source);
+            stage.act(source, 0.3, move |brush, _, part| {
+                let at = from.lerp(chest, (part * 1.8).min(1.0));
+                brush.tail(Look::Light, from.lerp(chest, part), at, 0.2, 1.0 - part);
+            });
+            stage.after(0.12, |stage| shield(stage, Look::Slash, target, 1.7));
         }
+        (SpellId::ShieldWall, _) => shield(stage, Look::Slash, target, 1.9),
         (SpellId::QuakeLeap, Shape::Circle { radius }) => {
-            stage.wave(Look::Stone, target, radius);
-            stage.hit(Look::Stone, target, 0.0);
-            // Rubble jumps straight up where the cracks pass.
-            for i in 0..10 {
-                let way = Vec2::from_angle(TAU * i as f32 / 10.0);
-                for ring in 1..=2 {
-                    let spot = area.origin + way * radius * ring as f32 * 0.5;
-                    let at = stage.map.to_screen(spot);
-                    stage.spawn(Particle {
-                        at,
-                        velocity: Vec2::Y * (150.0 - 35.0 * ring as f32),
-                        pull: -520.0,
-                        age: -0.05 * ring as f32,
-                        life: 0.42,
-                        frames: &frames::SPARKS[Look::Stone as usize][..2],
-                    });
-                    stage.play(&frames::DUST[0], at, LAYER_EFFECT, 0.4, 0.05 * ring as f32);
-                }
-            }
+            // Where the feet land the ground jumps, one ring after the other.
+            stage.blast(Look::Stone, area.origin, radius);
+            stage.crack(Look::Stone, area.origin, radius * 1.1, 1.8);
         }
         (SpellId::Furrow, _) => {
             // The groove itself is a live picture: here only loose earth.
-            for _ in 0..5 {
+            for _ in 0..4 {
                 let point = stage.point_in(area);
-                let at = stage.map.to_screen(point);
-                stage.play(&frames::DUST[0], at, LAYER_EFFECT, 0.45, 0.0);
+                stage.dust(Look::Stone, point, 0.5, 1);
             }
         }
         (SpellId::Planted, _) => {
             stage.wave(Look::Stone, target, 1.2);
-            stage.burst(Look::Stone, target, 6, 55.0);
+            stage.dust(Look::Stone, target, 0.8, 6);
         }
         _ => return false,
     }
     true
 }
 
+/// A shield that appears before somebody, low enough to leave the face free.
+fn shield(stage: &mut Stage, look: Look, target: Vec2, size: f32) {
+    // Always towards the camera: seen from the side it would say nothing.
+    let way = Vec2::splat(std::f32::consts::FRAC_1_SQRT_2);
+    stage.act(target, 0.75, move |brush, at, part| {
+        let up = swell(part, 0.2, 0.01);
+        let gone = ((part - 0.6) / 0.4).max(0.0);
+        let at = brush.stand(at + way * 0.8) + Vec3::Y * 0.05;
+        let place = Transform::from_translation(at)
+            .with_rotation(turned(way.to_angle()) * Quat::from_rotation_x(-0.25))
+            .with_scale(Vec3::splat(size * (0.35 + 0.25 * up)));
+        brush.canvas.solid(Form::Shield, look, place, 0.1, gone);
+    });
+    let front = stage.stand(target + way * 0.8) + Vec3::Y;
+    stage.after(0.12, |stage| {
+        stage.flash(Look::Light, front, 0.75);
+        stage.wave(look, target, 1.3);
+    });
+}
+
 /// What stays on the screen as long as the spell.
-pub(super) fn lasting(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpell, caster: Vec2) {
+pub(super) fn lasting(brush: &mut Brush, active: &ActiveSpell, caster: Vec2) {
     match active.spell {
-        SpellId::Furrow => furrow(map, pictures, active),
-        SpellId::Planted => rampart(map, pictures, active.elapsed, caster),
+        SpellId::Furrow => furrow(brush, active),
+        SpellId::Planted => rampart(brush, active.elapsed, caster),
         _ => {}
     }
 }
 
 /// Clods along both sides of a groove, which opens from the feet of the caster
 /// and closes at the end.
-fn furrow(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpell) {
-    const CLODS: usize = 18;
+fn furrow(brush: &mut Brush, active: &ActiveSpell) {
+    const CLODS: usize = 14;
     /// Seconds to dig it all, and to close it.
     const DIG: f32 = 0.3;
     const CLOSE: f32 = 0.4;
@@ -212,35 +205,46 @@ fn furrow(map: &Map, pictures: &mut Vec<Picture>, active: &ActiveSpell) {
     };
     let time = active.elapsed;
     let dug = (time / DIG).min(1.0);
-    let size = ((def.duration() - time) / CLOSE).clamp(0.0, 1.0);
+    let left = ((def.duration() - time) / CLOSE).clamp(0.0, 1.0);
     let way = active.aim.direction;
-    let layer = LAYER_GROUND_SIGNAL + 1.0;
-    let clods = &frames::SPARKS[Look::Stone as usize];
-    for i in 0..CLODS {
-        let part = i as f32 / (CLODS - 1) as f32;
+    let along = |part: f32| active.aim.origin + way * length * part;
+    // The dark earth in the middle.
+    let count = (length / width).ceil() as usize;
+    for part in 0..count {
+        let share = (part as f32 + 0.5) / count as f32;
+        if share <= dug {
+            let dab = Dab::new(Stroke::Crack, Look::Stone)
+                .seed(0.21 * part as f32)
+                .age(0.3)
+                .alpha(left);
+            brush.lay(dab, along(share), width * 0.62, part as f32 * 1.9);
+        }
+    }
+    for index in 0..CLODS {
+        let part = index as f32 / (CLODS - 1) as f32;
         if part > dug {
             break;
         }
-        let middle = active.aim.origin + way * length * part;
-        for side in [-1.0, 1.0] {
+        for side in [-1.0_f32, 1.0] {
             // Uneven, but always in the same place.
-            let shake = (i as f32 * 2.4 + side).sin() * 0.12;
-            let across = way.perp() * side * (width / 2.0 + shake);
-            let clod = &clods[i % 2];
-            let scale = (1.3 + shake * 2.0) * size;
-            let edge = map.to_screen(middle + across);
-            pictures.push(Picture::new(clod, edge, layer + 1.0, scale));
-            // Crumbs roll down the inner side.
-            let slope = map.to_screen(middle + across * 0.6);
-            pictures.push(Picture::new(&clods[2], slope, layer, size));
+            let own = chance(index, 0.4 + side * 0.2);
+            let at = along(part) + way.perp() * side * width * (0.44 + 0.12 * own);
+            let up = ((dug - part) * 6.0).clamp(0.0, 1.0) * left;
+            let size = Vec3::new(0.5, 0.3 + 0.35 * own, 0.5);
+            let form = if index % 3 == 0 {
+                Form::Spike
+            } else {
+                Form::Slab
+            };
+            let lean = way.perp() * side * 0.6;
+            brush.sprout((form, Look::Stone), at, lean, size, up);
         }
     }
 }
 
 /// Stones around the feet, one row higher at each beat.
-fn rampart(map: &Map, pictures: &mut Vec<Picture>, time: f32, caster: Vec2) {
-    const POSTS: usize = 10;
-    const RADIUS: f32 = 0.75;
+fn rampart(brush: &mut Brush, time: f32, caster: Vec2) {
+    const POSTS: usize = 9;
     let steps = SpellId::Planted.def().steps;
     for (row, step) in steps.iter().enumerate() {
         let age = time - step.at;
@@ -249,15 +253,32 @@ fn rampart(map: &Map, pictures: &mut Vec<Picture>, time: f32, caster: Vec2) {
         }
         // Each row comes out of the ground and settles on the one below.
         let rise = (age / 0.15).min(1.0);
-        for i in 0..POSTS {
-            let turn = (i as f32 + row as f32 * 0.5) / POSTS as f32 * TAU;
-            let place = caster + Vec2::from_angle(turn) * RADIUS;
-            let height = row as f32 * 5.0 * rise + 2.0;
-            let at = map.to_screen(place) + Vec2::Y * height;
-            let stone = &frames::SPARKS[Look::Stone as usize][0];
-            // The stones behind the caster stay behind.
-            let layer = map.depth(place) + row as f32 * 0.001;
-            pictures.push(Picture::new(stone, at, layer, 0.6 + 0.4 * rise));
+        for (index, way) in around(POSTS, row as f32 * 0.35) {
+            let place = caster + way * (0.85 - 0.05 * row as f32);
+            let up = 0.14 + row as f32 * 0.26 * rise;
+            let at = brush.stand(place) + Vec3::Y * up;
+            let stone = Transform::from_translation(at)
+                .with_rotation(
+                    turned(way.to_angle()) * Quat::from_rotation_y(chance(index, 0.3) * 0.5),
+                )
+                .with_scale(Vec3::new(0.55, 0.38, 0.42) * (0.5 + 0.5 * rise));
+            brush.solid(Form::Rock, Look::Stone, stone, 0.0);
         }
     }
+}
+
+/// Things that point outwards from somebody, for what gives the blows back.
+pub(super) fn bristle(stage: &mut Stage, look: Look, caster: Entity, ground: Vec2) {
+    stage.act_on(caster, ground, 0.6, move |brush, at, part| {
+        let out = swell(part, 0.2, 0.4);
+        let middle = brush.stand(at) + Vec3::Y * CHEST * 0.8;
+        for (index, way) in scattered(11) {
+            let up = 0.9 - 1.5 * chance(index, 0.6);
+            let way = (level(way.normalize_or(Vec2::X)) + upwards() * up).normalize();
+            let place = Transform::from_translation(middle + way * 0.35)
+                .with_rotation(Quat::from_rotation_arc(Vec3::Y, way))
+                .with_scale(Vec3::new(0.4, 0.75 * out, 0.4));
+            brush.solid(Form::Spike, look, place, 0.0);
+        }
+    });
 }
