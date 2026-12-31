@@ -1,8 +1,9 @@
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { adventurer } from './adventurer.js'
 import { drake } from './drake.js'
 import { ember } from './ember.js'
+import { hero } from './hero.js'
+import { maple } from './maple.js'
 import { yard } from './yard.js'
 import { outskirts } from './outskirts.js'
 import { BACK, Painting, SUN, look, paintAll } from './painted.js'
@@ -101,7 +102,8 @@ environment.add(outskirts())
 scene.add(environment)
 
 const spider = ember()
-const models = [adventurer(), drake(), spider, spider.clone()]
+// One for each button after the scene; the last is only in the scene.
+const models = [hero(), drake(), spider, maple(37), spider.clone()]
 for (const model of models) {
   model.traverse(part => {
     if (part.isMesh && !part.material.transparent) part.castShadow = part.receiveShadow = true
@@ -112,7 +114,7 @@ paintAll(scene)
 const painting = new Painting(renderer)
 const sketch = new Painting(renderer)
 let rest
-const poses = [[-1, .25, .75], [2.4, -.65, -1], [-3.25, -2, .95], [1, 2.4, -2]]
+const poses = [[-1, .25, .75], [2.4, -.65, -1], [-3.25, -2, .95], [-5.7, -3.3, 0], [1, 2.4, -2]]
 const buttons = [...document.querySelectorAll('nav button')]
 const looks = document.querySelector('#looks')
 const variants = [...looks.querySelectorAll('button')]
@@ -121,23 +123,22 @@ const file = looks.querySelector('input')
 const portrait = new T.Sprite(new T.SpriteMaterial({ toneMapped:false, depthWrite:false }))
 portrait.center.set(.58, .03)
 scene.add(portrait)
-// `?look=0` to `?look=3` opens the page on that variant.
+// `?look=0` to `?look=4` opens the page on that variant.
 let mode = variants[new URLSearchParams(location.search).get('look') ?? 3] ?? variants[3]
 function applyLook() {
   for (const button of [...variants, reference]) button.setAttribute('aria-pressed', button === mode)
   // The picture of reference stands in a scene that keeps the look it had.
   if (mode !== reference) look.value = variants.indexOf(mode)
   reference.hidden = selected > 1
-  const hero = models[0]
   portrait.visible = selected < 2 && mode === reference
-  portrait.position.copy(hero.position)
+  portrait.position.copy(models[0].position)
   // Hide the surface but keep the depth-only shadow pass.
-  hero.traverse(part => {
+  models[0].traverse(part => {
     if (!part.isMesh) return
     part.material.colorWrite = !portrait.visible
     part.material.depthWrite = !portrait.visible && !part.material.transparent
   })
-  hero.visible = selected < 2
+  models[0].visible = selected < 2
   renderer.shadowMap.needsUpdate = true
 }
 function choose(button) {
@@ -171,7 +172,7 @@ let selected
 function render() {
   // The strokes would smear the picture of reference.
   const brush = rest ? sketch : painting
-  if (look.value === 3 && !portrait.visible) brush.render(scene, camera)
+  if (look.value >= 3 && !portrait.visible) brush.render(scene, camera)
   else renderer.render(scene, camera)
 }
 function resize() {
@@ -179,7 +180,7 @@ function resize() {
   painting.setSize(innerWidth, innerHeight, renderer.getPixelRatio())
   sketch.setSize(innerWidth, innerHeight, 1)
   const aspect = innerWidth / innerHeight
-  const [height, width] = [[12, 17], [3, 3.4], [4.5, 6], [2, 2.6]][selected]
+  const [height, width] = [[12, 17], [3, 3.4], [4.5, 6], [2, 2.6], [6.4, 6.6]][selected]
   const half = Math.max(height, width/aspect) / 2
   Object.assign(camera, { left: -half*aspect, right: half*aspect, top: half, bottom: -half })
   camera.updateProjectionMatrix()
@@ -194,14 +195,14 @@ function show(index) {
     model.visible = !index || index === i+1
     const [x, z, angle] = poses[i]
     model.position.set(index ? 0 : x, 0, index ? 0 : z)
-    model.rotation.y = index ? [0, .45, -.94, -.48][index] : angle
+    model.rotation.y = index ? [0, .12, -.94, -.48, 0][index] : angle
   })
-  const range = index === 0 ? 12 : index === 2 ? 3.5 : 2
+  const range = [12, 2, 3.5, 2, 4.5][index]
   applyLook()
   Object.assign(sun.shadow.camera, { left:-range, right:range, top:range, bottom:-range })
   sun.shadow.camera.updateProjectionMatrix()
   renderer.shadowMap.needsUpdate = true
-  controls.target.set(0, [.4, .82, .7, .35][index], 0)
+  controls.target.set(0, [.4, .95, .7, .35, 2][index], 0)
   camera.position.set(0, index ? 3 : 7, index ? 7 : 8)
   camera.zoom = 1
   scene.fog.density = index ? .026 : .018
@@ -214,7 +215,7 @@ show(buttons[location.hash.slice(1)] ? Number(location.hash.slice(1)) : 0)
 document.querySelector('[role=status]').remove()
 // The strokes cost too much on a dense screen to follow the hand: coarser while it moves, whole when it stops.
 controls.addEventListener('change', () => {
-  if (look.value === 3 && renderer.getPixelRatio() > 1) {
+  if (look.value >= 3 && renderer.getPixelRatio() > 1) {
     clearTimeout(rest)
     rest = setTimeout(() => {
       rest = undefined

@@ -1,21 +1,29 @@
 import * as T from 'three'
 import { maple } from './maple.js'
+import { Statue, dice, shape } from './sculpt.js'
+import { stone } from './stone.js'
 
 // Keep vegetation in broken banks rather than scattering it across the fight.
 export function outskirts() {
   const group = new T.Group()
   const random = T.MathUtils.seededRandom
-  for (const [seed, x, z, scale] of [[37,-5.7,-3.3,.91], [98,7,1.8,1.14]]) {
-    const tree = maple(seed)
-    tree.position.set(x, 0, z)
-    tree.scale.setScalar(scale)
-    group.add(tree)
-  }
+  const tree = maple(98)
+  tree.position.set(7, 0, 1.8)
+  tree.rotation.y = 2.2
+  tree.scale.setScalar(1.14)
+  group.add(tree)
   random(91)
   const banks = [[-5.7,-3.3],[-4.7,-4.2],[-7,1.2],[-6,1.7],[-8,4],
     [7,1.8],[5.8,1.6],[7.6,3],[4,5.9],[-3.4,6],[-1.3,-6]]
-  const stone = new T.DodecahedronGeometry(1)
-  const rocks = new T.InstancedMesh(stone, new T.MeshStandardMaterial({flatShading:true}), banks.length*16)
+  const chip = dice(5)
+  const rocks = Array.from({length: 4}, () => {
+    const statue = new Statue()
+    stone(statue, chip, 0, 0, 1)
+    const some = new T.InstancedMesh(shape(statue.bags.rocks), new T.MeshStandardMaterial({vertexColors:true, roughness:.88}), banks.length*4)
+    some.name = 'rocks'
+    some.castShadow = some.receiveShadow = true
+    return some
+  })
   const pose = new T.Object3D()
   const blades = [], colors = []
   let count = 0
@@ -24,12 +32,13 @@ export function outskirts() {
       const r = (.44 + random()*.24)/(1+i*.7)
       const x = cx + (random()-.5)*2.5
       const z = cz + (random()-.5)*1.6
-      pose.position.set(x, r*.12, z)
+      pose.position.set(x, 0, z)
       pose.rotation.set(random()*.45, random()*6, random()*.35)
-      pose.scale.set(r, r*(.5+random()*.4), r*.84)
+      pose.scale.set(r, r*(.6+random()*.4), r*.84)
       pose.updateMatrix()
-      rocks.setMatrixAt(count, pose.matrix)
-      rocks.setColorAt(count++, new T.Color(0xbf9375).multiplyScalar(.4+random()*.6))
+      const [some, place] = [rocks[count%4], Math.floor(count++/4)]
+      some.setMatrixAt(place, pose.matrix)
+      some.setColorAt(place, new T.Color(0xfff0e4).multiplyScalar(.7+random()*.5))
 
       // Fold each leaf down its spine, with a warmer dry tip.
       for (let j = 0; j < 11; j++) {
@@ -54,9 +63,8 @@ export function outskirts() {
   grass.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   grass.computeVertexNormals()
   const tufts = new T.Mesh(grass, new T.MeshLambertMaterial({vertexColors:true, side:T.DoubleSide}))
-  rocks.name = 'rocks'
   tufts.name = 'tufts'
-  rocks.castShadow = rocks.receiveShadow = tufts.receiveShadow = true
-  group.add(rocks, tufts)
+  tufts.receiveShadow = true
+  group.add(...rocks, tufts)
   return group
 }

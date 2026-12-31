@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="it">
+<meta charset="utf-8">
+<title>Drago · Argilla</title>
+<!--
+  One model in grey clay, to judge its shape alone, next to a picture of reference.
+    clay.html?file=hero.js&make=hero&views=0:8:0,0.95,0:2.1|90:8:0,0.95,0:2.1
+  Each view is yaw:pitch:x,y,z:height, in degrees and metres. `look=3` paints it.
+-->
+<style>body { margin:0; background:#1d2024 } canvas { display:block }</style>
+<script type="importmap">
+{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}
+</script>
+<canvas></canvas>
+<script type="module">
+import * as T from 'three'
+import { BACK, Painting, SUN, look, paintAll } from './painted.js'
+
+const query = new URLSearchParams(location.search)
+const views = (query.get('views') ?? '0:8:0,0.95,0:2.1').split('|')
+look.value = Number(query.get('look') ?? 4)
+const renderer = new T.WebGLRenderer({ canvas: document.querySelector('canvas'), antialias: true, preserveDrawingBuffer: true })
+renderer.shadowMap.enabled = true
+const scene = new T.Scene()
+scene.background = new T.Color(0x1d2024)
+scene.add(new T.HemisphereLight(0xffefff, 0xcb96be, 1.45))
+const sun = new T.DirectionalLight(0xffdfae, 2.35)
+sun.position.copy(SUN)
+sun.castShadow = true
+sun.shadow.mapSize.set(2048, 2048)
+sun.shadow.normalBias = 0.008
+scene.add(sun)
+const rim = new T.DirectionalLight(0xff9951, 2)
+rim.position.copy(BACK)
+scene.add(rim)
+
+const started = performance.now()
+const model = (await import('./' + query.get('file')))[query.get('make')](...(query.has('seed') ? [Number(query.get('seed'))] : []))
+const took = performance.now() - started
+scene.add(model)
+paintAll(model)
+let faces = 0
+model.traverse((part) => {
+  if (!part.isMesh) return
+  part.castShadow = part.receiveShadow = true
+  faces += (part.geometry.index ?? part.geometry.attributes.position).count / 3
+})
+const box = new T.Box3().setFromObject(model)
+const reach = box.getSize(new T.Vector3()).length() / 1.6
+Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach })
+sun.target.position.copy(box.getCenter(new T.Vector3()))
+sun.position.add(sun.target.position)
+scene.add(sun.target)
+console.log(`${Math.round(took)} ms, ${Math.round(faces)} triangles, from ${box.min.toArray().map((v) => v.toFixed(2))} to ${box.max.toArray().map((v) => v.toFixed(2))}`)
+
+const [wide, tall] = [innerWidth / views.length, innerHeight]
+renderer.setSize(innerWidth, innerHeight)
+const sheet = document.createElement('canvas')
+Object.assign(sheet, { width: innerWidth, height: innerHeight })
+const painting = new Painting(renderer)
+renderer.setSize(wide, tall)
+painting.setSize(wide, tall, 1)
+views.forEach((view, i) => {
+  const [yaw, pitch, at, height] = view.split(':')
+  const [half, target] = [height / 2, new T.Vector3(...at.split(',').map(Number))]
+  const camera = new T.OrthographicCamera((-half * wide) / tall, (half * wide) / tall, half, -half, 0.1, 40)
+  const [a, b] = [(yaw * Math.PI) / 180, (pitch * Math.PI) / 180]
+  camera.position.set(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)).multiplyScalar(12).add(target)
+  camera.lookAt(target)
+  if (look.value >= 3) painting.render(scene, camera)
+  else renderer.render(scene, camera)
+  sheet.getContext('2d').drawImage(renderer.domElement, i * wide, 0)
+})
+renderer.domElement.replaceWith(sheet)
+document.title = 'done'
+</script>
+</html>

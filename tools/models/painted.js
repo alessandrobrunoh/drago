@@ -8,7 +8,7 @@
 import * as T from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 
-/** 0: as the models were made. 1 and 2: the first tries. 3: bold, like Hearthstone. */
+/** 0: as the models were made. 1 and 2: the first tries. 3: bold, like Hearthstone. 4: grey clay, only the shape. */
 export const look = { value: 0 }
 
 /** Where the sun and the light from behind come from. The lights of the scene use them too. */
@@ -76,7 +76,14 @@ const LIGHT = `
     float tooth = dry * 0.8 + fine * 0.2;
     float plane = dot(normal, sun) + tooth * stroke;
 
-    if (paintLook < 3) {
+    if (paintLook == 4) {
+      float wrap = saturate(dot(normal, sun) * 0.6 + 0.4);
+      float from = saturate(dot(normal, mat3(viewMatrix) * paintBack));
+      vec3 clay = vec3(0.09, 0.1, 0.115) + vec3(0.5, 0.49, 0.47) * wrap * wrap * mix(0.45, 1.0, sunlit);
+      clay += 0.2 * saturate(dot(normal, seen)) + 0.12 * from + graze * vec3(0.1, 0.11, 0.13);
+      clay += 0.1 * pow(saturate(dot(normal, normalize(sun + seen))), 24.0) * sunlit;
+      outgoingLight = clay * clay * 1.25 + clay * 0.12;
+    } else if (paintLook < 3) {
       float lit = (smoothstep(-0.25, 0.16, plane) * 0.55 + smoothstep(0.44, 0.72, plane) * 0.45) * (0.25 + 0.75 * sunlit);
       vec3 shade = mix(vec3(0.64, 0.62, 0.86), vec3(0.87, 0.64, 0.65), skin);
       vec3 base = mix(outgoingLight, diffuseColor.rgb, 0.24) * mix(shade, vec3(1.13, 1.02, 0.92), lit);
@@ -207,6 +214,7 @@ const STROKES = `
   uniform float radius;
   uniform float scale;
   uniform float span;
+  uniform bool clay;
   #include <common>
 
   vec3 way(vec2 at) { return texture2D(shape, at).xyz * 2.0 - 1.0; }
@@ -269,7 +277,8 @@ const STROKES = `
   }
 
   void main() {
-    vec3 color = mix(texture2D(picture, vUv).rgb, strokes(), 0.85);
+    vec3 color = texture2D(picture, vUv).rgb;
+    if (!clay) color = mix(color, strokes(), 0.85);
 
     // Light on what sticks out, shade in what goes in: the bevels of a painted sculpture.
     vec2 w = dot_ * 1.1 * scale;
@@ -279,8 +288,8 @@ const STROKES = `
     float bend = way(vUv + x).x - way(vUv - x).x + way(vUv + y).y - way(vUv - y).y;
     bend *= 1.0 - smoothstep(0.08, 0.25, jump);
     float ridge = smoothstep(0.12, 0.9, bend), crack = smoothstep(0.12, 1.0, -bend);
-    color += ridge * (color * vec3(0.75, 0.62, 0.45) + vec3(0.035, 0.024, 0.012));
-    color *= mix(vec3(1.0), vec3(0.45, 0.36, 0.5), crack);
+    color += ridge * (clay ? color * 0.35 : color * vec3(0.75, 0.62, 0.45) + vec3(0.035, 0.024, 0.012));
+    color *= mix(vec3(1.0), clay ? vec3(0.28) : vec3(0.45, 0.36, 0.5), crack);
 
     // Whoever stands in front of something leaves a soft dark border on it.
     float cover = 0.0;
@@ -289,7 +298,11 @@ const STROKES = `
       float reach = k % 2 == 0 ? 3.2 : 1.7;
       cover += smoothstep(0.12, 0.5, here - deep(vUv + vec2(cos(a), sin(a)) * reach * scale * dot_)) / 12.0;
     }
-    color *= mix(vec3(1.0), vec3(0.34, 0.26, 0.44), min(cover * 1.5, 1.0));
+    color *= mix(vec3(1.0), clay ? vec3(0.4) : vec3(0.34, 0.26, 0.44), min(cover * 1.5, 1.0));
+    if (clay) {
+      gl_FragColor = vec4(color, 1.0);
+      return;
+    }
 
     // The eye goes to the middle: warm there, violet and darker at the borders.
     vec2 off = (vUv - 0.5) * vec2(1.05, 1.15);
@@ -335,6 +348,7 @@ export class Painting {
         radius: { value: 3 },
         scale: { value: 1 },
         span: { value: 1 },
+        clay: { value: false },
       },
     }))
     this.copy = new FullScreenQuad(new T.ShaderMaterial({
@@ -356,6 +370,7 @@ export class Painting {
   render(scene, camera) {
     const { renderer } = this
     this.last.material.uniforms.span.value = camera.far - camera.near
+    this.last.material.uniforms.clay.value = look.value === 4
 
     // What glows is light, not a shape with bevels.
     const lights = []
