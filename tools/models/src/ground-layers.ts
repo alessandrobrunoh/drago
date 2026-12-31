@@ -71,8 +71,10 @@ const SKY_GRASS = tones(0x3e6a5e, 0x699a69, 0xa8c678)
 const SKY_ALT = tones(0x487664, 0x78a66e, 0xb8d284)
 const SKY_SOIL = tones(0x3a645a, 0x5c8964, 0x88b070)
 
-const CITY_COBBLE = tones(0x484146, 0x766d6a, 0xa1978c)
-const CITY_WARM = tones(0x524646, 0x82746c, 0xab9d8e)
+const CITY_COBBLE = tones(0x6a6264, 0x958b84, 0xbdb2a2)
+const CITY_WARM = tones(0x7a6859, 0xa8937c, 0xcdb99b)
+const CITY_JOINT = tones(0x57493c, 0x74634e, 0x8f7d62)
+const CITY_MOSS = tones(0x3f5234, 0x5d7541, 0x82994f)
 const CITY_STRAW = tones(0x6b522c, 0xa88a48, 0xd4ba6e)
 
 const FLESH = tones(0x280f20, 0x541e32, 0x843b4c)
@@ -424,24 +426,26 @@ function paintSky(canvas: GroundCanvas): void {
 /** 10: Neat cobblestones, warm grey, some straw. */
 function paintCity(canvas: GroundCanvas): void {
   paintCoursedStones(canvas, {
-    rows: 14,
-    cols: 12,
+    rows: 9,
+    cols: 7,
     seed: 1101,
     stone: CITY_COBBLE,
     altStone: CITY_WARM,
-    mortar: tones(0x2a242a, 0x443c3c, 0x5f5550),
+    mortar: CITY_JOINT,
     stagger: 0.5,
-    widthVar: 0.24,
-    cornerRound: 0.22,
-    warp: 0.005,
-    gap: 0.068,
-    bevel: 0.15,
-    mortarH: 0.14,
-    stoneH: 0.8,
-    rough: 0.72,
-    cracks: 0.1,
+    widthVar: 0.4,
+    cornerRound: 0.26,
+    warp: 0.014,
+    gap: 0.05,
+    bevel: 0.13,
+    mortarH: 0.42,
+    stoneH: 0.74,
+    rough: 0.78,
+    cracks: 0.14,
+    moss: CITY_MOSS,
+    mossAmount: 0.4,
   })
-  strawWisps(canvas, CITY_STRAW, 42, 1129)
+  strawWisps(canvas, CITY_STRAW, 16, 1129)
 }
 
 /** 11: Floor of flesh and bone inside a dead dragon, dark red. */
