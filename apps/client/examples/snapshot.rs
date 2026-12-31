@@ -58,7 +58,7 @@ use drago_client::{
     },
     mounts::{Parked, Riding},
     net::{Controller, Online},
-    render::{Closeness, DrawSet},
+    render::{Closeness, DrawSet, scene::Curtain},
     selection::Selection,
     settings::{Settings, Theme},
     social::{ChatLine, Companion, Companions, Invitation, Party, Roster, Voice},
@@ -1372,8 +1372,9 @@ fn main() -> AppExit {
                 .after(DrawSet::Input)
                 .before(DrawSet::Effects),
         )
+        .init_resource::<Rest>()
         .add_systems(PostStartup, draw_on_canvas)
-        .add_systems(Last, play)
+        .add_systems(Last, (wait_for_models, play).chain())
         .run()
 }
 
@@ -1413,7 +1414,36 @@ fn use_fake_mouse(mouse: Res<Mouse>, mut pointer: ResMut<Pointer>) {
     pointer.ground = mouse.0;
 }
 
+/// Nobody moves until the models around the player are there: loading them takes
+/// longer than any scene lasts.
+fn wait_for_models(
+    curtain: Curtain,
+    state: Res<State<AppState>>,
+    mut time: ResMut<Time<Virtual>>,
+    mut rest: ResMut<Rest>,
+) {
+    if *state.get() == AppState::Playing && !curtain.is_open() {
+        rest.0 = REST;
+    } else {
+        rest.0 = rest.0.saturating_sub(1);
+    }
+    let speed = if rest.0 > 0 { 0.0 } else { 1.0 };
+    if time.relative_speed() != speed {
+        time.set_relative_speed(speed);
+    }
+}
+
+/// Frames that the video card needs for what has just been loaded.
+const REST: u32 = 90;
+
+/// Frames still to wait.
+#[derive(Resource, Default)]
+struct Rest(u32);
+
 fn play(world: &mut World) {
+    if world.resource::<Rest>().0 > 0 {
+        return;
+    }
     let seconds = world.resource::<Time<Real>>().delta_secs();
     let mut script = world.resource_mut::<Script>();
     script.clock += seconds;
