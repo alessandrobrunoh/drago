@@ -73,8 +73,8 @@ use crate::{
 /// such, but where their copies are is a rule: see `dungeons/slots.rs`.
 pub const PROTOCOL: u64 = 0x0D2A_7015;
 
-/// Chunks around a player whose content is sent to them. One more than those
-/// that are drawn, so that things exist before they enter the screen.
+/// Chunks around a player whose content is sent to them: more than the farthest
+/// view shows, so that things exist before they enter the screen.
 const VIEW_RADIUS: i32 = 2;
 
 /// Present on a client while the world it shows belongs to a server.

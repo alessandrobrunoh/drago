@@ -4,7 +4,7 @@ use bevy::{platform::collections::HashSet, prelude::*};
 use drago_rules::gathering::Deposit;
 
 use super::{
-    Closeness, DrawSet, city, dungeons,
+    DrawSet, city, dungeons,
     scene::{
         ground::{GroundPaintHandle, mesh},
         props::{self, Statue},
@@ -22,6 +22,9 @@ use crate::{
         random::cell,
     },
 };
+
+/// Chunks around the player that are drawn: enough for the farthest view.
+const DRAWN_RADIUS: i32 = ACTIVE_CHUNK_RADIUS + 1;
 
 /// Everything drawn for one chunk.
 #[derive(Component)]
@@ -60,23 +63,14 @@ fn update_chunks(
     paint: Res<GroundPaintHandle>,
     mut meshes: ResMut<Assets<Mesh>>,
     drawn: Query<(Entity, &InChunk)>,
-    closeness: Res<Closeness>,
-    mut last: Local<Option<(IVec2, i32)>>,
+    mut last: Local<Option<IVec2>>,
 ) {
     let center = chunk_of(player.0);
-    let mut radius = ACTIVE_CHUNK_RADIUS + i32::from(closeness.is_far());
-    // What is drawn stays until the player walks away: the wheel often turns back.
-    if let Some((before, reach)) = *last
-        && before == center
-        && !drawn.is_empty()
-    {
-        radius = radius.max(reach);
-    }
-    if *last == Some((center, radius)) && !drawn.is_empty() {
+    if *last == Some(center) && !drawn.is_empty() {
         return;
     }
-    *last = Some((center, radius));
-    let wanted: HashSet<IVec2> = chunks_around(center, radius).collect();
+    *last = Some(center);
+    let wanted: HashSet<IVec2> = chunks_around(center, DRAWN_RADIUS).collect();
     let mut present = HashSet::new();
     for (entity, chunk) in &drawn {
         if wanted.contains(&chunk.0) {

@@ -585,10 +585,10 @@ fn the_wheel_moves_the_camera_and_clicks_still_land_where_they_should() {
 
     game.wheel(20);
     let near = game.on_screen(goal).distance(game.on_screen(START));
-    assert!((near / usual - 3.0).abs() < 0.02, "{near} and {usual}");
+    assert!((near / usual - 4.0).abs() < 0.02, "{near} and {usual}");
     game.wheel(-20);
     let far = game.on_screen(goal).distance(game.on_screen(START));
-    assert!((far / usual - 3.0 / 4.0).abs() < 0.02, "{far} and {usual}");
+    assert!((far / usual - 2.0 / 3.0).abs() < 0.02, "{far} and {usual}");
     assert_eq!(game.resource::<UiScale>().0, interface);
 
     let spot = game.on_screen(goal);

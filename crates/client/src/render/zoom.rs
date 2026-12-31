@@ -4,12 +4,15 @@ use bevy::{prelude::*, window::PrimaryWindow};
 
 use crate::settings::Settings;
 
-/// Rows of art pixels that must fit in the window, at most, before the wheel is used.
-const VIEW_HEIGHT: f32 = 360.0;
-/// Art pixels that the wheel can show at most: enemies do not exist much farther.
-const FARTHEST: Vec2 = Vec2::new(860.0, 480.0);
+/// Rows of art pixels in the window before the wheel is used.
+const VIEW_HEIGHT: f32 = 480.0;
+/// Art pixels that the wheel can show at most: 24 tiles from the player to a
+/// corner, and the server tells what is within 32.
+const FARTHEST: Vec2 = Vec2::new(1280.0, 720.0);
 /// Rows of art pixels left when the camera is as close as it can be.
 const CLOSEST: f32 = 120.0;
+/// How much larger everything becomes with a notch of the wheel.
+const NOTCH: f32 = 1.15;
 /// How fast the camera reaches the new distance: higher is stiffer.
 const PULL: f32 = 18.0;
 /// Keep text at native size from 720p through 1080p. Larger screens follow
@@ -29,8 +32,7 @@ pub struct Reach(pub Vec2);
 /// Relation between art pixels and window.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct Zoom {
-    /// Screen pixels for each art pixel, always a whole number so that they
-    /// all have the same size.
+    /// Screen pixels for each art pixel.
     pub pixels: f32,
     /// World units for each logical pixel of the window.
     pub scale: f32,
@@ -53,8 +55,8 @@ impl Zoom {
     }
 }
 
-/// How much the player brought the camera closer, in screen pixels for each art
-/// pixel. Below zero it is farther than usual.
+/// How much the player brought the camera closer, in notches of the wheel. Below
+/// zero it is farther than usual.
 #[derive(Resource, Default, Debug)]
 pub struct Closeness(f32);
 
@@ -98,11 +100,6 @@ impl Closeness {
         self.0 += steps;
     }
 
-    /// Whether more world than usual is on the screen.
-    pub fn is_far(&self) -> bool {
-        self.0.round() < 0.0
-    }
-
     /// [`Self::pixels_within`] the usual limit.
     #[cfg(test)]
     fn pixels(&mut self, window: Vec2, usual: f32) -> f32 {
@@ -113,16 +110,21 @@ impl Closeness {
     /// over the limits, `reach` for the farthest, is forgotten, so that turning
     /// back answers at once.
     fn pixels_within(&mut self, reach: Vec2, window: Vec2, usual: f32) -> f32 {
-        let farthest = (window / reach).max_element().ceil().min(usual);
-        let closest = (window.y / CLOSEST).ceil().max(usual);
-        self.0 = self.0.clamp(farthest - usual, closest - usual);
-        usual + self.0.round()
+        let farthest = (window / reach).max_element();
+        let closest = (window.y / CLOSEST).max(farthest);
+        let notches = |pixels: f32| (pixels / usual).log(NOTCH);
+        // The last notch on each side may be a shorter one.
+        self.0 = self
+            .0
+            .clamp(notches(farthest).floor(), notches(closest).ceil());
+        // Whole notches: names are drawn again at each new size.
+        (usual * NOTCH.powf(self.0.round())).clamp(farthest, closest)
     }
 }
 
-/// The largest whole zoom that shows no more than [`VIEW_HEIGHT`] rows.
+/// The zoom that shows [`VIEW_HEIGHT`] rows.
 fn usual_pixels(window: Vec2) -> f32 {
-    (window.y / VIEW_HEIGHT).ceil().max(1.0)
+    window.y / VIEW_HEIGHT
 }
 
 pub(super) fn fit_window(
@@ -199,18 +201,16 @@ mod tests {
         let window = Vec2::new(2560.0, 1440.0);
         let usual = usual_pixels(window);
         let mut closeness = Closeness::default();
-        assert_eq!(closeness.pixels(window, usual), 4.0);
-        assert!(!closeness.is_far());
+        assert_eq!(closeness.pixels(window, usual), 3.0);
 
         closeness.add(-100.0);
-        assert_eq!(closeness.pixels(window, usual), 3.0);
-        assert!(closeness.is_far());
+        assert_eq!(closeness.pixels(window, usual), 2.0);
         closeness.add(1.0);
-        assert_eq!(closeness.pixels(window, usual), 4.0);
+        assert!(closeness.pixels(window, usual) > 2.0);
         closeness.add(100.0);
         assert_eq!(closeness.pixels(window, usual), 12.0);
         closeness.add(-1.0);
-        assert_eq!(closeness.pixels(window, usual), 11.0);
+        assert!(closeness.pixels(window, usual) < 12.0);
     }
 
     #[test]
@@ -227,8 +227,7 @@ mod tests {
             let usual = usual_pixels(window);
             let mut closeness = Closeness(-100.0);
             let farthest = closeness.pixels(window, usual);
-            assert!(farthest >= 1.0);
-            assert!(farthest == usual || (window / farthest).cmple(FARTHEST).all());
+            assert!((window / farthest).cmple(FARTHEST + 0.01).all());
             closeness.add(100.0);
             assert!(closeness.pixels(window, usual) > usual);
         }

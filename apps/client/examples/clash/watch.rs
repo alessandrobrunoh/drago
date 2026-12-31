@@ -11,7 +11,6 @@ use bevy::{
         mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
     },
     prelude::*,
-    window::PrimaryWindow,
 };
 use bevy_replicon::prelude::ClientId;
 use drago_clash::{
@@ -54,11 +53,6 @@ const TURN: f32 = 1.8;
 const PAN: f32 = 16.0;
 /// Seconds that the director stays on one engage at least.
 const STAY: f32 = 4.0;
-
-/// Screen pixels for each art pixel before the wheel, as the game counts them.
-fn usual_pixels(window: Vec2) -> f32 {
-    (window.y / 360.0).ceil().max(1.0)
-}
 
 /// Asks for another battle, in place of this one.
 #[derive(Resource, Clone, Copy, Debug)]
@@ -311,8 +305,6 @@ fn frame(
     tally: Res<Tally>,
     mut watching: ResMut<Watching>,
     mut closeness: ResMut<Closeness>,
-    window: Single<&Window, With<PrimaryWindow>>,
-    zoom: Res<Zoom>,
     mut was_watching: Local<bool>,
 ) {
     let Some(clash) = clash else {
@@ -323,8 +315,7 @@ fn frame(
             *was_watching = false;
             commands.remove_resource::<Reach>();
             // Back to the usual distance, from where the view had taken it.
-            let size = window.physical_size().as_vec2();
-            closeness.add(usual_pixels(size) - zoom.pixels);
+            *closeness = default();
         }
         return;
     }
