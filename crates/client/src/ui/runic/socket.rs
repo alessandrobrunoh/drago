@@ -183,7 +183,7 @@ pub(super) fn rebuild_dialog(
                 ..default()
             }))
             .with_children(|card| {
-                let rune_name = rune_name(rune);
+                let new_name = rune_name(rune);
                 let title = match plan.mode {
                     SocketMode::FirstSocket => "Conferma incastonatura",
                     SocketMode::Replace => "Conferma sostituzione",
@@ -207,7 +207,7 @@ pub(super) fn rebuild_dialog(
                         ),
                         label(
                             atlas.as_ref(),
-                            format!("{rune_name} → {}", weapon.def().name),
+                            format!("{new_name} → {}", weapon.def().name),
                             22.0,
                             TEXT
                         )

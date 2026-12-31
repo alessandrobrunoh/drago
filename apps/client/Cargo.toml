@@ -12,6 +12,8 @@ drago-client.workspace = true
 [dev-dependencies]
 bevy_replicon.workspace = true
 drago-clash.workspace = true
+# Pixels of the sky mirrored by the models, as Bevy wants them.
+half = "2"
 
 [features]
 # Faster rebuilds during development. Never enable it for a release build.

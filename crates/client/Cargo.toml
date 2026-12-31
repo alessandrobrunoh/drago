@@ -6,7 +6,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-# Only 2D, UI, windowing, UI picking and WAV sounds: no 3D, gamepad or web support.
+# 3D models, UI, windowing, UI picking and WAV sounds: no gamepad or web support.
 bevy = { workspace = true, features = [
     "std",
     "default_app",
@@ -14,6 +14,8 @@ bevy = { workspace = true, features = [
     "bevy_winit",
     "default_font",
     "2d_bevy_render",
+    "3d_bevy_render",
+    "bevy_world_serialization",
     "ui_bevy_render",
     "bevy_picking",
     "ui_picking",
