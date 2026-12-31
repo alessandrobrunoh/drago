@@ -12,11 +12,11 @@ import { box, cone } from './solid.ts'
 const SCALE = 3
 
 // Darker than they look: the sun makes them pale.
-const OAK_LEAF = tint(0x0a2a33, 0x2c682c, 0x8db238)
-const OAK_WARM = tint(0x142f2c, 0x4a7526, 0xb0bb3e)
-const BIRCH_LEAF = tint(0x1b4433, 0x5f9433, 0xc3d455)
-const BIRCH_WARM = tint(0x2b4a2c, 0x869f33, 0xdacb5a)
-const PINE_LEAF = tint(0x08212f, 0x175a4c, 0x74ad54)
+const OAK_LEAF = tint(0x1a5250, 0x3c8638, 0x9cc440)
+const OAK_WARM = tint(0x285a46, 0x609432, 0xbccc48)
+const BIRCH_LEAF = tint(0x2c6850, 0x76a83c, 0xcede5c)
+const BIRCH_WARM = tint(0x4a7048, 0xa0b43c, 0xe4d862)
+const PINE_LEAF = tint(0x144458, 0x22786a, 0x7cc068)
 
 /** Roots that leave the foot of a trunk, inside the tile. */
 function roots(count: number, r: number, reach: number, high: number, seed: number): Joint[][] {
@@ -49,7 +49,7 @@ function oak({ trunk, limbs, clumps, seed }: Broad): Model {
     leaves(isFar) {
       const to = new Leaves()
       const inside = clumps.map(([x, y, z, r, tall]): Clump => [x * 0.94, y, z * 0.94, r * 0.94, tall])
-      crown(to, { clumps: inside, tint: OAK_LEAF, other: OAK_WARM, seed }, isFar ? 1_120 : 5_000, isFar)
+      crown(to, { clumps: inside, tint: OAK_LEAF, other: OAK_WARM, seed }, isFar ? 800 : 5_000, isFar)
       return to
     },
     triangles: 1_900, far: 380, size: 1024, teams: 1, scale: SCALE, isGrounded: true,
@@ -64,7 +64,7 @@ function birch({ trunk, limbs, clumps, seed }: Broad): Model {
     },
     leaves(isFar) {
       const to = new Leaves()
-      crown(to, { clumps, tint: BIRCH_LEAF, other: BIRCH_WARM, slim: 0.6, lift: 0.42, seed }, isFar ? 1_050 : 4_300, isFar)
+      crown(to, { clumps, tint: BIRCH_LEAF, other: BIRCH_WARM, slim: 0.6, lift: 0.42, seed }, isFar ? 760 : 4_300, isFar)
       return to
     },
     triangles: 1_500, far: 350, size: 512, teams: 1, scale: SCALE, isGrounded: true,

@@ -157,7 +157,7 @@ export function paintShare(pieces: readonly Piece[], { skin, tangent, size, team
         if (q[0]! * nx + q[1]! * ny + q[2]! * nz < 0.05) q.set([nx, ny, nz])
 
         // How the surface bends around the point: on a plane it is zero.
-        const e = 0.0055
+        const e = 0.0085
         const [hx, hy, hz] = [sx, sy, sz]
         const bends = (carved(hx + e, hy - e, hz - e) + carved(hx - e, hy - e, hz + e) +
           carved(hx - e, hy + e, hz - e) + carved(hx + e, hy + e, hz + e)) / (4 * e)
@@ -183,7 +183,7 @@ export function paintShare(pieces: readonly Piece[], { skin, tangent, size, team
           place.team = team
           look = shape.material.paint(place)
           // A little of the shade is painted too: from afar it draws the shapes.
-          const shade = 0.55 + 0.45 * sky
+          const shade = 0.78 + 0.22 * sky
           write(sheet, at, look.color[0] * shade, look.color[1] * shade, look.color[2] * shade)
         })
         const { rough, metal, glow: light } = look!

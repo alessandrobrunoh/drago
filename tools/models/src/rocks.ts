@@ -7,11 +7,11 @@ import { along, box, cone, ring, rock, Solid, trail } from './solid.ts'
 
 /** Rocks, ores, crystals and what the ancients left. */
 
-const GREY = tones(0x34325a, 0x8a889a, 0xe2dccf)
-const DARK = tones(0x25223f, 0x65637c, 0xb9b6c2)
-const SAND = tones(0x352e4c, 0x7f7672, 0xcdbd9c)
-const MARBLE = tones(0x443e62, 0xa09a9c, 0xe9dec8)
-const MOSS: readonly [Rgb, Rgb] = [rgb(0x254b34), rgb(0x86a53a)]
+const GREY = tones(0x4c4a7c, 0x9694ac, 0xe6e0d4)
+const DARK = tones(0x3a3662, 0x76748e, 0xc2c0cc)
+const SAND = tones(0x524a70, 0x948a86, 0xdccca8)
+const MARBLE = tones(0x5e5884, 0xaea8ac, 0xeee4d0)
+const MOSS: readonly [Rgb, Rgb] = [rgb(0x4a8450), rgb(0x94bc48)]
 
 interface Surface {
   /** How large the cracks are: more means smaller stones. */
@@ -23,29 +23,23 @@ interface Surface {
 /** Rock with large cracks, and moss where the water stays. */
 export function rocky(colors: Tones, { cracks: many = 3.4, moss = 0, seed = 0 }: Surface = {}): Material {
   const split = (x: number, y: number, z: number) => {
-    const shift = noise(x * 8, y * 8, z * 8, seed + 5) * 0.25
-    // Only some of the borders are cracks: the others would make it a wall.
-    const isOpen = step(-0.15, 0.25, noise(x * 4.5, y * 4.5, z * 4.5, seed + 8))
-    return cracks(x * many + shift, y * many * 0.8 + shift, z * many, seed + 41) + (1 - isOpen) * 0.3
+    // Only a few of the borders are cracks: the others would make it a wall.
+    const isOpen = step(0.1, 0.3, noise(x * 4.5, y * 4.5, z * 4.5, seed + 8))
+    return cracks(x * many * 0.7, y * many * 0.6, z * many * 0.7, seed + 41) + (1 - isOpen) * 0.3
   }
-  const damp = (x: number, y: number, z: number, up: number) => layers(x * 8, y * 8, z * 8, 2, seed + 71) * 0.8 + up * 0.75 + moss - 1
+  const damp = (x: number, y: number, z: number, up: number) => noise(x * 7, y * 7, z * 7, seed + 71) * 0.6 + up * 0.75 + moss - 1
   return {
-    relief: (x, y, z) => 0.0032 * layers(x * 11, y * 11, z * 11, 2, seed + 30) - 0.006 * (1 - step(0.012, 0.06, split(x, y, z))),
+    relief: (x, y, z) => -0.006 * (1 - step(0.012, 0.06, split(x, y, z))),
     paint(place) {
       const { x, y, z, up, edge } = place
       let color = paint(colors, place, 1.25)
-      // Wide patches, some warmer and some colder.
-      const patch = layers(x * 5, y * 5, z * 5, 2, seed + 90)
-      color = blend(color, [color[0] * 1.07, color[1] * 0.99, color[2] * 0.88], step(0.05, 0.4, patch) * 0.7)
-      color = blend(color, [color[0] * 0.84, color[1] * 0.96, color[2] * 1.12], step(0.05, 0.4, -patch) * 0.8)
-      color = blend(color, scale(colors[0], 0.65), (1 - step(0.012, 0.055, split(x, y, z))) * 0.85)
+      color = blend(color, colors[0], (1 - step(0.02, 0.04, split(x, y, z))) * 0.8)
       if (moss) {
+        // A carpet of two greens, with a dark line where it ends.
         const wet = damp(x, y, z, up)
-        const tufts = noise(x * 34, y * 34, z * 34, 3) * 0.35 + noise(x * 70, y * 70, z * 70, 4) * 0.2
-        // Dark on the border, as if it had a thickness.
-        const green = blend(MOSS[0], MOSS[1], clamp(0.05 + up * 0.3 + step(0.02, 0.28, wet) * 0.45 + tufts + edge * 0.5))
-        color = blend(color, scale(colors[0], 0.8), step(-0.05, 0.01, wet) * 0.6)
-        color = blend(color, green, step(0, 0.03, wet + tufts * 0.08) * 0.95)
+        const green = blend(MOSS[0], MOSS[1], step(0.1, 0.14, wet) * 0.8 + edge * 0.2)
+        color = blend(color, colors[0], step(-0.05, -0.02, wet) * 0.6)
+        color = blend(color, green, step(0, 0.02, wet))
       }
       return { color, rough: 0.88, metal: 0 }
     },

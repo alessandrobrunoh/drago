@@ -483,39 +483,30 @@ export function paintUndercoat(
   const contrast = opts?.contrast ?? 0.16
   const warmTint = opts?.warmTint
 
+  // Three flat tones, one for each patch, as in a drawing: never a grain.
   canvas.fill((u, v) => {
-    const broad = tileFbm(u, v, 3, 3, 3, seed)
-    const medium = tileFbm(u, v, 8, 8, 2, seed + 51)
-    const t = clamp(0.46 + broad * contrast + medium * (contrast * 0.45))
-    let color = ramp(palette, t)
+    const broad = tileFbm(u, v, 3, 3, 2, seed)
+    const tier = step(-0.22, -0.14, broad) * 0.5 + step(0.16, 0.24, broad) * 0.5
+    let color = ramp(palette, clamp(0.46 + (tier - 0.5) * contrast))
     if (warmTint) {
-      const patch = step(0.1, 0.65, tileFbm(u, v, 4, 4, 2, seed + 93) * 0.5 + 0.5)
+      const patch = step(0.5, 0.6, tileFbm(u, v, 4, 4, 2, seed + 93) * 0.5 + 0.5)
       color = blend(color, warmTint, patch * 0.16)
     }
-    return {
-      color,
-      h: clamp(baseH + broad * 0.05 + medium * 0.03),
-      rough: clamp(rough - broad * 0.04),
-      ao: clamp(0.86 + broad * 0.07),
-    }
+    return { color, h: clamp(baseH + (tier - 0.5) * 0.06), rough, ao: 1 }
   })
 
-  // Big painterly brush strokes to break up mathematical noise smoothness.
+  // A few long strokes, that can be counted.
   const rand = rng(seed + 211)
-  const count = opts?.dabs ?? 420
+  const count = opts?.dabs ?? 46
   const sc = opts?.dabScale ?? 1
   for (let i = 0; i < count; i++) {
     const u = rand()
     const v = rand()
-    const rx = (0.018 + rand() * 0.032) * sc
-    const ry = rx * (0.35 + rand() * 0.35)
-    const angle = rand() * TAU
-    const tone = clamp(0.32 + rand() * 0.38)
-    const color = ramp(palette, tone)
-    dab(canvas, u, v, rx, ry, angle, color, 0.14 + rand() * 0.1, {
-      h: baseH + (tone - 0.5) * 0.06,
-      softness: 0.72,
-    })
+    const rx = (0.03 + rand() * 0.045) * sc
+    const ry = rx * (0.2 + rand() * 0.2)
+    const angle = -0.5 + (rand() - 0.5) * 0.9
+    const tone = clamp(0.46 + (rand() < 0.5 ? -0.5 : 0.62) * contrast)
+    dab(canvas, u, v, rx, ry, angle, ramp(palette, tone), 0.5, { softness: 0.25 })
   }
 }
 
@@ -943,8 +934,7 @@ export function paintVoronoiStones(canvas: GroundCanvas, opts: VoronoiStoneOptio
       const keep = opts.mask ? opts.mask(u, v, hit) : 1
       if (keep <= 0.001) continue
 
-      const tex = tileFbm(u, v, opts.cols * 2, opts.rows * 2, 3, opts.seed + 191)
-      const fine = tileNoise(u, v, opts.cols * 5, opts.rows * 5, opts.seed + 223)
+      const tex = tileFbm(u, v, opts.cols, opts.rows, 2, opts.seed + 191)
 
       // Stone profile: 0 in crack, rises steeply across bevel to flat-domed face.
       const inside = step(gap, gap + bevel, hit.edge)
@@ -955,7 +945,9 @@ export function paintVoronoiStones(canvas: GroundCanvas, opts: VoronoiStoneOptio
       const pal = opts.altStone && hit.id2 > 0.62 ? opts.altStone : opts.stone
       const cellTone = (hit.id - 0.5) * 0.24
       const faceLight = (hit.dx * LIGHT_X + hit.dy * LIGHT_Y) * 0.14
-      const stoneTone = clamp(0.5 + cellTone + faceLight + tex * 0.14 + fine * 0.05 + dirLight * rimZone * 0.48)
+      // A flat face, cut in two by a single blow of the chisel.
+      const cut = step(-0.02, 0.02, hit.dx * (hit.id - 0.5) + hit.dy * (hit.id2 - 0.5) + 0.04) * 0.1 - 0.05
+      const stoneTone = clamp(0.5 + cellTone + faceLight + cut + dirLight * rimZone * 0.6)
       let col = ramp(pal, stoneTone)
 
       // Crisp upper-left highlight & dark lower-right bevel edge.
@@ -1044,12 +1036,11 @@ export function paintCoursedStones(canvas: GroundCanvas, opts: CoursedOptions): 
         opts.cornerRound ?? 0.12,
       )
 
-      const tex = tileFbm(u, v, Math.max(4, opts.cols * 2), Math.max(4, opts.rows * 2), 3, opts.seed + 131)
-      const fine = tileNoise(u, v, Math.max(8, opts.cols * 4), Math.max(8, opts.rows * 4), opts.seed + 157)
+      const tex = tileFbm(u, v, Math.max(4, opts.cols), Math.max(4, opts.rows), 2, opts.seed + 131)
 
-      // Edge chipping via small high-frequency noise on the border threshold.
-      const chip = tileNoise(u, v, 18, 18, opts.seed + 179) * 0.014
-      const edge = Math.max(0, hit.edge + chip)
+      // A few large chips along the borders.
+      const chip = step(0.35, 0.6, tileNoise(u, v, opts.cols * 3, opts.rows * 3, opts.seed + 179)) * 0.05
+      const edge = Math.max(0, hit.edge - chip)
 
       const inside = step(gap, gap + bevel, edge)
       const rimZone = step(gap, gap + bevel * 0.7, edge) * (1 - step(gap + bevel * 0.5, gap + bevel * 1.5, edge))
@@ -1058,7 +1049,9 @@ export function paintCoursedStones(canvas: GroundCanvas, opts: CoursedOptions): 
       const pal = opts.altStone && hit.id2 > 0.65 ? opts.altStone : opts.stone
       const cellShift = (hit.id - 0.5) * 0.24
       const domeLight = (hit.lx * LIGHT_X + hit.ly * LIGHT_Y) * 0.11
-      let toneT = clamp(0.5 + cellShift + domeLight + tex * 0.15 + fine * 0.05 + dirLight * rimZone * 0.48)
+      // A flat face, with one wide stroke across it.
+      const stroke = step(-0.03, 0.03, hit.lx * (hit.id - 0.5) + hit.ly * (hit.id2 - 0.5)) * 0.09 - 0.045
+      const toneT = clamp(0.5 + cellShift + domeLight + stroke + dirLight * rimZone * 0.6)
       let col = ramp(pal, toneT)
 
       if (dirLight > 0.12) col = blend(col, pal[2], rimZone * (dirLight - 0.12) * 0.55)
@@ -1078,7 +1071,7 @@ export function paintCoursedStones(canvas: GroundCanvas, opts: CoursedOptions): 
       if (opts.moss && opts.mossAmount) {
         const mossPatch = tileFbm(u, v, 7, 7, 3, opts.seed + 313) * 0.5 + 0.5
         mossWeight = step(1 - opts.mossAmount, 1.05 - opts.mossAmount * 0.4, mossPatch) * (1 - step(gap, gap + bevel * 1.6, edge))
-        const mossTone = clamp(0.3 + fine * 0.25 + mossPatch * 0.35)
+        const mossTone = 0.35 + 0.3 * step(0.55, 0.62, mossPatch)
         mortarCol = blend(mortarCol, ramp(opts.moss, mossTone), mossWeight)
         curMortarH = mix(mortarH, mortarH + 0.18, mossWeight)
       }

@@ -8,7 +8,7 @@ import {
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import type { Sheets } from './bake.ts'
 import { makeClips } from './clips.ts'
-import { Human, type Build } from './human.ts'
+import { Human, LARGER, type Build } from './human.ts'
 import type { Skin } from './mesh.ts'
 import type { Model } from './models.ts'
 import { Field, type Piece } from './sculpture.ts'
@@ -177,6 +177,7 @@ async function write(document: Document, name: string, body?: Build, model?: Mod
   for (const old of root.listAnimations()) old.dispose()
   const buffer = root.listBuffers()[0]!
   const nodes = new Map(root.listNodes().map((node) => [node.getName(), node]))
+  if (body) for (const [bone, by] of Object.entries(LARGER)) nodes.get(bone)!.setScale([by, by, by])
   for (const { name, tracks } of body ? makeClips(new Human(body)) : []) {
     const animation = document.createAnimation(name)
     for (const { name: target, times, values } of tracks) {

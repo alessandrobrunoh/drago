@@ -5,7 +5,6 @@ import {
   clamp,
   dab,
   fallenLeaves,
-  flowerClusters,
   grassField,
   mix,
   paintCoursedStones,
@@ -35,44 +34,42 @@ const TAU = Math.PI * 2
 const LIGHT_X = -0.7071
 const LIGHT_Y = -0.7071
 
-// Calm, hand-painted palettes derived from the legacy zones, tuned to ~0.30-0.45 sRGB.
-const MEADOW_GRASS = tones(0x28493b, 0x4b7447, 0x82a656)
-const MEADOW_ALT = tones(0x2c4e43, 0x547d50, 0x8eb05e)
-const MEADOW_SOIL = tones(0x263e34, 0x416342, 0x62824b)
+// Clean, strong colours: green shadows lean to blue, those of the stone to violet.
+const MEADOW_GRASS = tones(0x2f5f50, 0x4f7a4a, 0x84a052)
+const MEADOW_TUFT = tones(0x3f7050, 0x6b944e, 0xa6bf60)
 
-const FOREST_GRASS = tones(0x1b3430, 0x31533f, 0x587a4a)
-const FOREST_MOSS = tones(0x223b32, 0x3d5d3f, 0x69844c)
-const LEAF_RUSSET = tones(0x4a2224, 0x854634, 0xb56d45)
-const LEAF_OCHRE = tones(0x523420, 0x926836, 0xc2934e)
-const LEAF_OLIVE = tones(0x303624, 0x585c38, 0x82824e)
+const FOREST_GRASS = tones(0x1c4a44, 0x2f6546, 0x5d8c48)
+const FOREST_TUFT = tones(0x265a48, 0x468048, 0x7fa850)
+const LEAF_RUSSET = tones(0x6a2a28, 0xb4553a, 0xe08850)
+const LEAF_OCHRE = tones(0x7a4a22, 0xc48a3a, 0xeab95a)
 
-const HIGHLAND_ROCK = tones(0x3a364a, 0x625c6c, 0x8f8792)
-const HIGHLAND_ALT = tones(0x423b4a, 0x6e646c, 0x998e90)
-const DRY_GRASS = tones(0x3f4230, 0x686a48, 0x928f5e)
+const HIGHLAND_ROCK = tones(0x4a4668, 0x7c7688, 0xb4aca8)
+const HIGHLAND_ALT = tones(0x564c66, 0x8a7f86, 0xc0b4aa)
+const DRY_GRASS = tones(0x5a6640, 0x86894c, 0xb6ae62)
+const DRY_TUFT = tones(0x747440, 0xa8a052, 0xd6c876)
 
-const ASH_GROUND = tones(0x211b28, 0x3e3242, 0x604f5c)
-const ASH_ALT = tones(0x281f2c, 0x483846, 0x6b5660)
-const ASH_CRACK = tones(0x140e1a, 0x261c28, 0x3c2c38)
-const ASH_EMBER = rgb(0xb84626)
+const ASH_GROUND = tones(0x322846, 0x54445e, 0x7e687a)
+const ASH_ALT = tones(0x3c2e4a, 0x624e62, 0x8d7480)
+const ASH_CRACK = tones(0x1c1228, 0x342238, 0x503648)
+const ASH_EMBER = rgb(0xe2582a)
 
-const MEADOW_DIRT = tones(0x523a2f, 0x856448, 0xab8963)
-const PEBBLE_WARM = tones(0x484044, 0x776e6a, 0xa2988e)
-const FOREST_DIRT = tones(0x2b1e22, 0x4f362e, 0x735240)
-const ROCKS_GRAVEL = tones(0x463b40, 0x6f605c, 0x96857b)
-const ROCKS_SLAB = tones(0x4c4450, 0x786e72, 0xa19694)
-const ASH_PATH = tones(0x382a38, 0x604b54, 0x886b6e)
+const MEADOW_DIRT = tones(0x76543e, 0xa07c52, 0xcaa670)
+const PEBBLE_WARM = tones(0x5c5468, 0x928882, 0xc8bcaa)
+const FOREST_DIRT = tones(0x46303a, 0x6c4c40, 0x957054)
+const ROCKS_GRAVEL = tones(0x5c4f5e, 0x857672, 0xaf9f90)
+const ROCKS_SLAB = tones(0x5c5468, 0x938890, 0xc4b8b0)
+const ASH_PATH = tones(0x4c3a52, 0x78606c, 0xa2868a)
 
-const ARENA_SLAB = tones(0x474556, 0x73717f, 0xa19fa4)
-const ARENA_WARM = tones(0x524d52, 0x817a7a, 0xafa69c)
-const ARENA_MOSS = tones(0x243e33, 0x436640, 0x6c8d4f)
-const DARK_MORTAR = tones(0x1e1824, 0x332a36, 0x4c404b)
+const ARENA_SLAB = tones(0x54546e, 0x838294, 0xb8b6ba)
+const ARENA_WARM = tones(0x625c6a, 0x948d8e, 0xc8beb0)
+const ARENA_MOSS = tones(0x2a5a44, 0x4f8046, 0x86ac50)
+const DARK_MORTAR = tones(0x2c2640, 0x443a52, 0x5e5268)
 
-const SKY_GRASS = tones(0x3e6a5e, 0x699a69, 0xa8c678)
-const SKY_ALT = tones(0x487664, 0x78a66e, 0xb8d284)
-const SKY_SOIL = tones(0x3a645a, 0x5c8964, 0x88b070)
+const SKY_GRASS = tones(0x46806e, 0x6c9c6a, 0xa8c47a)
+const SKY_TUFT = tones(0x589274, 0x86b072, 0xc4d88a)
 
 const CITY_COBBLE = tones(0x6a6264, 0x958b84, 0xbdb2a2)
-const CITY_WARM = tones(0x7a6859, 0xa8937c, 0xcdb99b)
+const CITY_WARM = tones(0x74667a, 0x9f9086, 0xc8baa4)
 const CITY_JOINT = tones(0x57493c, 0x74634e, 0x8f7d62)
 const CITY_MOSS = tones(0x3f5234, 0x5d7541, 0x82994f)
 const CITY_STRAW = tones(0x6b522c, 0xa88a48, 0xd4ba6e)
@@ -93,73 +90,35 @@ const MARBLE_IVORY = tones(0x7c7584, 0xa79fa0, 0xc8c0b6)
 const CARPET_RED = tones(0x3c1224, 0x691d36, 0x8d2d46)
 const CARPET_GOLD = tones(0x6e4a20, 0xb28436, 0xdeb65c)
 
-const CLIFF_ROCK = tones(0x2a273a, 0x575466, 0x8b8892)
-const CLIFF_WARM = tones(0x332c3b, 0x645b64, 0x948b8c)
-const CLIFF_DARK = tones(0x191224, 0x392a42, 0x665068)
-const CLIFF_DARK_ALT = tones(0x221626, 0x463042, 0x735664)
-const MASONRY_STONE = tones(0x302e40, 0x5c5966, 0x8f8a8e)
-const MASONRY_WARM = tones(0x3a3442, 0x6b6368, 0x9b928e)
+const CLIFF_ROCK = tones(0x45426a, 0x7e7a90, 0xc4beb8)
+const CLIFF_WARM = tones(0x524866, 0x8e8488, 0xd0c4b2)
+const CLIFF_DARK = tones(0x2a1e42, 0x54405e, 0x8c7086)
+const CLIFF_DARK_ALT = tones(0x362444, 0x624660, 0x9c7a86)
+const MASONRY_STONE = tones(0x45425e, 0x7c7888, 0xb8b2b0)
+const MASONRY_WARM = tones(0x524a5c, 0x8c8286, 0xc6baac)
+
+/** Few tufts of a few wide blades: the eye rests on the ground between them. */
+const FEW_TUFTS = {
+  looseBlades: 0,
+  tufts: 30,
+  bladesPerTuft: [3, 5],
+  lengthMeters: [0.13, 0.23],
+  widthMeters: [0.04, 0.06],
+  hLow: 0.4,
+  hHigh: 0.7,
+} as const
 
 /** 0: Fresh green grass of a cold spring, small tufts, few tiny flowers. */
 function paintMeadow(canvas: GroundCanvas): void {
-  paintUndercoat(canvas, MEADOW_SOIL, 101, { baseH: 0.28, rough: 0.9, contrast: 0.14 })
-  grassField(canvas, {
-    palette: MEADOW_GRASS,
-    altPalette: MEADOW_ALT,
-    seed: 109,
-    looseBlades: 4200,
-    tufts: 240,
-    bladesPerTuft: [7, 12],
-    lengthMeters: [0.065, 0.135],
-    widthMeters: [0.015, 0.026],
-    hLow: 0.32,
-    hHigh: 0.88,
-  })
-  flowerClusters(
-    canvas,
-    [rgb(0xd8c96c), rgb(0xdad8c8), rgb(0x94abd0)],
-    rgb(0xc89a38),
-    15,
-    131,
-    0.022,
-  )
+  paintUndercoat(canvas, MEADOW_GRASS, 101, { baseH: 0.28, contrast: 0.2 })
+  grassField(canvas, { palette: MEADOW_TUFT, seed: 109, ...FEW_TUFTS })
 }
 
 /** 1: Darker mossy grass, fallen leaves, roots. */
 function paintForest(canvas: GroundCanvas): void {
-  paintUndercoat(canvas, FOREST_MOSS, 201, {
-    baseH: 0.26,
-    rough: 0.9,
-    contrast: 0.16,
-    warmTint: rgb(0x3a2b28),
-  })
-  // Velvety dark moss dabs before grass tufts.
-  const rand = rng(211)
-  for (let i = 0; i < 180; i++) {
-    dab(canvas, rand(), rand(), 0.014 + rand() * 0.022, 0.012 + rand() * 0.018, rand() * TAU, ramp(FOREST_MOSS, 0.28 + rand() * 0.45), 0.26, {
-      h: 0.38 + rand() * 0.12,
-      rough: 0.92,
-      ao: 0.72,
-      softness: 0.65,
-    })
-  }
-  grassField(canvas, {
-    palette: FOREST_GRASS,
-    altPalette: FOREST_MOSS,
-    seed: 223,
-    looseBlades: 3200,
-    tufts: 190,
-    bladesPerTuft: [6, 10],
-    lengthMeters: [0.055, 0.115],
-    widthMeters: [0.016, 0.028],
-    hLow: 0.3,
-    hHigh: 0.8,
-  })
-  fallenLeaves(canvas, [LEAF_RUSSET, LEAF_OCHRE, LEAF_OLIVE], 130, 263, {
-    sizeMeters: [0.065, 0.12],
-    baseH: 0.68,
-    rough: 0.76,
-  })
+  paintUndercoat(canvas, FOREST_GRASS, 201, { baseH: 0.26, contrast: 0.22 })
+  grassField(canvas, { palette: FOREST_TUFT, seed: 223, ...FEW_TUFTS })
+  fallenLeaves(canvas, [LEAF_RUSSET, LEAF_OCHRE], 14, 263, { sizeMeters: [0.14, 0.2], baseH: 0.68 })
 }
 
 /** 2: Dry grass and stone of the highlands. */
@@ -167,8 +126,8 @@ function paintRocks(canvas: GroundCanvas): void {
   paintUndercoat(canvas, DRY_GRASS, 301, { baseH: 0.26, rough: 0.9, contrast: 0.15, warmTint: HIGHLAND_ROCK[1] })
   // Exposed angular highland bedrock plates poking through the turf.
   paintVoronoiStones(canvas, {
-    cols: 6,
-    rows: 6,
+    cols: 4,
+    rows: 4,
     seed: 313,
     stone: HIGHLAND_ROCK,
     altStone: HIGHLAND_ALT,
@@ -188,28 +147,22 @@ function paintRocks(canvas: GroundCanvas): void {
   })
   // Dry highland grass tufts growing around and between rock outcrops.
   grassField(canvas, {
-    palette: DRY_GRASS,
+    palette: DRY_TUFT,
     seed: 349,
-    looseBlades: 2600,
-    tufts: 170,
-    bladesPerTuft: [5, 10],
-    lengthMeters: [0.055, 0.115],
-    widthMeters: [0.015, 0.026],
-    hLow: 0.3,
-    hHigh: 0.72,
+    ...FEW_TUFTS,
     mask: (u, v) => {
       const rockPatch = tileFbm(u, v, 3, 3, 3, 331) * 0.5 + 0.5
-      return 1 - step(0.54, 0.72, rockPatch)
+      return 1 - step(0.5, 0.62, rockPatch)
     },
   })
-  scatteredPebbles(canvas, HIGHLAND_ROCK, 65, 367, { sizeMeters: [0.035, 0.085], baseH: 0.66 })
+  scatteredPebbles(canvas, HIGHLAND_ROCK, 9, 367, { sizeMeters: [0.12, 0.22], baseH: 0.66 })
 }
 
 /** 3: Burnt ground, dark grey-purple, cracks with a very faint ember colour. */
 function paintAsh(canvas: GroundCanvas): void {
   paintVoronoiStones(canvas, {
-    cols: 7,
-    rows: 7,
+    cols: 4,
+    rows: 4,
     seed: 401,
     stone: ASH_GROUND,
     altStone: ASH_ALT,
@@ -226,101 +179,29 @@ function paintAsh(canvas: GroundCanvas): void {
     ember: ASH_EMBER,
     emberStrength: 0.42,
   })
-  // Soft ash drifts softening parts of the cracked crust.
-  const rand = rng(421)
-  for (let i = 0; i < 160; i++) {
-    const u = rand()
-    const v = rand()
-    const tone = 0.38 + rand() * 0.42
-    dab(canvas, u, v, 0.02 + rand() * 0.035, 0.012 + rand() * 0.02, rand() * TAU, ramp(ASH_GROUND, tone), 0.16, {
-      h: 0.58,
-      rough: 0.94,
-      softness: 0.78,
-    })
-  }
-  scatteredPebbles(canvas, ASH_ALT, 45, 439, { sizeMeters: [0.03, 0.07], baseH: 0.64, rough: 0.9 })
+  scatteredPebbles(canvas, ASH_ALT, 8, 439, { sizeMeters: [0.1, 0.2], baseH: 0.64 })
 }
 
 /** 4: Beaten earth, light brown, few pebbles, wheel marks not directional. */
 function paintMeadowPath(canvas: GroundCanvas): void {
-  paintUndercoat(canvas, MEADOW_DIRT, 501, { baseH: 0.48, rough: 0.86, contrast: 0.16, dabs: 520 })
-  // Gentle winding non-directional wheel/cart depressions (swirling arcs across the torus).
-  const s = canvas.size
-  const inv = 1 / s
-  for (let py = 0; py < s; py++) {
-    const v = (py + 0.5) * inv
-    for (let px = 0; px < s; px++) {
-      const u = (px + 0.5) * inv
-      const swirl = tileFbm(u, v, 2, 2, 3, 521)
-      const rutWave = Math.sin((swirl * 3.4 + tileNoise(u, v, 3, 3, 533) * 0.7) * Math.PI)
-      const rut = step(0.68, 0.96, Math.abs(rutWave))
-      const shoulder = step(0.45, 0.72, Math.abs(rutWave)) * (1 - rut)
-      // Fading in and out: closed rings would look like a map.
-      const seen = step(0.42, 0.7, tileNoise(u, v, 5, 5, 541))
-      if (rut > 0.01) {
-        canvas.blendAt(px, py, MEADOW_DIRT[0], rut * seen * 0.13, 0.36, 0.82, 0.84)
-      } else if (shoulder > 0.01) {
-        canvas.blendAt(px, py, MEADOW_DIRT[2], shoulder * seen * 0.07, 0.54, 0.88, 0.96)
-      }
-    }
-  }
-  // Dusty compacted soil dabs and a few rounded pebbles.
-  const rand = rng(547)
-  for (let i = 0; i < 180; i++) {
-    dab(canvas, rand(), rand(), 0.012 + rand() * 0.025, 0.008 + rand() * 0.016, rand() * TAU, ramp(MEADOW_DIRT, 0.28 + rand() * 0.5), 0.18, {
-      softness: 0.68,
-    })
-  }
-  scatteredPebbles(canvas, PEBBLE_WARM, 42, 563, { sizeMeters: [0.032, 0.075], baseH: 0.62, rough: 0.76 })
+  paintUndercoat(canvas, MEADOW_DIRT, 501, { baseH: 0.48, contrast: 0.22 })
+  scatteredPebbles(canvas, PEBBLE_WARM, 12, 563, { sizeMeters: [0.1, 0.24], baseH: 0.62 })
 }
 
 /** 5: Damp dark earth with leaves. */
 function paintForestPath(canvas: GroundCanvas): void {
-  paintUndercoat(canvas, FOREST_DIRT, 601, { baseH: 0.44, rough: 0.82, contrast: 0.18, dabs: 460 })
-  // Damp muddy depressions with glossy wet sheen (lower roughness).
-  const s = canvas.size
-  const inv = 1 / s
-  for (let py = 0; py < s; py++) {
-    const v = (py + 0.5) * inv
-    for (let px = 0; px < s; px++) {
-      const u = (px + 0.5) * inv
-      const damp = step(0.16, 0.55, tileFbm(u, v, 4, 4, 3, 619))
-      if (damp > 0.01) {
-        canvas.blendAt(px, py, FOREST_DIRT[0], damp * 0.34, 0.24, 0.36, 0.68)
-      }
-    }
-  }
-  scatteredPebbles(canvas, tones(0x30262a, 0x564848, 0x7a6c68), 38, 631, { sizeMeters: [0.03, 0.068], baseH: 0.56, rough: 0.65 })
-  fallenLeaves(canvas, [LEAF_RUSSET, LEAF_OCHRE, LEAF_OLIVE], 185, 647, {
-    sizeMeters: [0.06, 0.115],
-    baseH: 0.62,
-    rough: 0.62,
-  })
+  paintUndercoat(canvas, FOREST_DIRT, 601, { baseH: 0.44, contrast: 0.24 })
+  scatteredPebbles(canvas, PEBBLE_WARM, 9, 631, { sizeMeters: [0.1, 0.2], baseH: 0.56 })
+  fallenLeaves(canvas, [LEAF_RUSSET, LEAF_OCHRE], 16, 647, { sizeMeters: [0.14, 0.2], baseH: 0.62 })
 }
 
 /** 6: Gravel and flat stones. */
 function paintRocksPath(canvas: GroundCanvas): void {
-  paintUndercoat(canvas, ROCKS_GRAVEL, 701, { baseH: 0.32, rough: 0.9, contrast: 0.14, dabs: 360 })
-  // Fine gravel bed made of small angular Voronoi grit.
+  paintUndercoat(canvas, ROCKS_GRAVEL, 701, { baseH: 0.32, contrast: 0.2 })
+  // Large flat worn stepping stones.
   paintVoronoiStones(canvas, {
-    cols: 20,
-    rows: 20,
-    seed: 719,
-    stone: ROCKS_GRAVEL,
-    altStone: PEBBLE_WARM,
-    mortar: tones(0x2d262b, 0x433a3d, 0x5a4f50),
-    warp: 0.008,
-    warpFreq: 12,
-    gap: 0.05,
-    bevel: 0.18,
-    mortarH: 0.22,
-    stoneH: 0.48,
-    rough: 0.88,
-  })
-  // Larger flat worn stepping stones embedded into the gravel.
-  paintVoronoiStones(canvas, {
-    cols: 8,
-    rows: 8,
+    cols: 6,
+    rows: 6,
     seed: 733,
     stone: ROCKS_SLAB,
     altStone: PEBBLE_WARM,
@@ -335,16 +216,16 @@ function paintRocksPath(canvas: GroundCanvas): void {
     rough: 0.74,
     mask: (_u, _v, hit) => (hit.id > 0.42 ? step(0.08, 0.16, hit.edge) : 0),
   })
-  scatteredPebbles(canvas, PEBBLE_WARM, 75, 751, { sizeMeters: [0.03, 0.07], baseH: 0.54, rough: 0.8, flatness: 0.38 })
+  scatteredPebbles(canvas, PEBBLE_WARM, 14, 751, { sizeMeters: [0.09, 0.18], baseH: 0.54 })
 }
 
 /** 7: Trodden ash, lighter. */
 function paintAshPath(canvas: GroundCanvas): void {
-  paintUndercoat(canvas, ASH_PATH, 801, { baseH: 0.44, rough: 0.88, contrast: 0.15, dabs: 500 })
+  paintUndercoat(canvas, ASH_PATH, 801, { baseH: 0.44, contrast: 0.2 })
   // Faint compacted flat cinder crust islands with shallow dusty grooves.
   paintVoronoiStones(canvas, {
-    cols: 9,
-    rows: 9,
+    cols: 5,
+    rows: 5,
     seed: 821,
     stone: ASH_PATH,
     altStone: tones(0x423240, 0x6b565c, 0x917678),
@@ -358,7 +239,7 @@ function paintAshPath(canvas: GroundCanvas): void {
     rough: 0.86,
     mask: (u, v) => step(0.28, 0.72, tileFbm(u, v, 4, 4, 2, 839) * 0.5 + 0.5) * 0.72,
   })
-  scatteredPebbles(canvas, ASH_PATH, 55, 853, { sizeMeters: [0.028, 0.065], baseH: 0.6, rough: 0.86 })
+  scatteredPebbles(canvas, ASH_PATH, 8, 853, { sizeMeters: [0.09, 0.17], baseH: 0.6 })
 }
 
 /** 8: Big old slabs of stone, worn, cracks, moss between them. */
@@ -379,55 +260,23 @@ function paintArena(canvas: GroundCanvas): void {
     mortarH: 0.12,
     stoneH: 0.8,
     rough: 0.76,
-    cracks: 0.55,
+    cracks: 0.2,
     moss: ARENA_MOSS,
-    mossAmount: 0.68,
+    mossAmount: 0.5,
   })
-  // Worn smooth pale centers and subtle battle-scuff brush strokes.
-  const rand = rng(929)
-  for (let i = 0; i < 140; i++) {
-    dab(canvas, rand(), rand(), 0.015 + rand() * 0.03, 0.009 + rand() * 0.016, rand() * TAU, ramp(ARENA_SLAB, 0.55 + rand() * 0.3), 0.12, {
-      rough: 0.64,
-      softness: 0.75,
-    })
-  }
 }
 
 /** 9: Light, warm grass of the floating island. */
 function paintSky(canvas: GroundCanvas): void {
-  paintUndercoat(canvas, SKY_SOIL, 1001, {
-    baseH: 0.3,
-    rough: 0.88,
-    contrast: 0.13,
-    warmTint: rgb(0xa8c274),
-  })
-  grassField(canvas, {
-    palette: SKY_GRASS,
-    altPalette: SKY_ALT,
-    seed: 1013,
-    looseBlades: 4200,
-    tufts: 230,
-    bladesPerTuft: [7, 12],
-    lengthMeters: [0.07, 0.14],
-    widthMeters: [0.016, 0.027],
-    hLow: 0.34,
-    hHigh: 0.88,
-  })
-  flowerClusters(
-    canvas,
-    [rgb(0xe8dea0), rgb(0xf0eedc), rgb(0xbad8cc)],
-    rgb(0xdeb44a),
-    14,
-    1031,
-    0.022,
-  )
+  paintUndercoat(canvas, SKY_GRASS, 1001, { baseH: 0.3, contrast: 0.2 })
+  grassField(canvas, { palette: SKY_TUFT, seed: 1013, ...FEW_TUFTS })
 }
 
 /** 10: Neat cobblestones, warm grey, some straw. */
 function paintCity(canvas: GroundCanvas): void {
   paintCoursedStones(canvas, {
-    rows: 9,
-    cols: 7,
+    rows: 6,
+    cols: 5,
     seed: 1101,
     stone: CITY_COBBLE,
     altStone: CITY_WARM,
@@ -436,16 +285,15 @@ function paintCity(canvas: GroundCanvas): void {
     widthVar: 0.4,
     cornerRound: 0.26,
     warp: 0.014,
-    gap: 0.05,
-    bevel: 0.13,
+    gap: 0.02,
+    bevel: 0.1,
     mortarH: 0.42,
     stoneH: 0.74,
     rough: 0.78,
-    cracks: 0.14,
     moss: CITY_MOSS,
     mossAmount: 0.4,
   })
-  strawWisps(canvas, CITY_STRAW, 16, 1129)
+  strawWisps(canvas, CITY_STRAW, 6, 1129)
 }
 
 /** 11: Floor of flesh and bone inside a dead dragon, dark red. */
@@ -745,58 +593,31 @@ function paintMasqueradePath(canvas: GroundCanvas): void {
 /** Shared painter for cliff faces: horizontal rock strata with chunky chiseled faces (u along wall, v upwards). */
 function paintCliff(canvas: GroundCanvas, rock: Tones, altRock: Tones, crevice: Tones, seed: number): void {
   canvas.fill((u, v) => {
-    // Undulating horizontal sedimentary strata layers (v runs vertically on the wall).
-    const strataWave = tileFbm(u, v, 3, 2, 2, seed) * 0.065
-    const sv = v + strataWave
+    const warp = tileFbm(u, v, 3, 3, 2, seed + 19) * 0.03
+    const blocks = tileVoronoi(u + warp, v - warp, 4, 5, seed + 53, 0.8)
+    // Each block is a few flat faces, and each face has one tone.
+    const face = tileVoronoi(u + warp * 0.5, v - warp * 0.5, 7, 8, seed + 89, 0.9)
+    const lit = blocks.ex * LIGHT_X + blocks.ey * LIGHT_Y
+    const rim = step(0.05, 0.08, blocks.edge) * (1 - step(0.13, 0.17, blocks.edge))
+    // Only some of the borders are open: with all of them it would be a net.
+    const open = 0.25 + 0.75 * step(-0.1, 0.1, tileNoise(u, v, 5, 5, seed + 131))
+    const inside = 1 - open * (1 - step(0.02, 0.05, blocks.edge))
 
-    // Primary chunky rock blocks stretched horizontally along the strata.
-    const warpU = tileFbm(u, v, 5, 5, 2, seed + 19) * 0.024
-    const warpV = tileFbm(u, v, 5, 5, 2, seed + 37) * 0.018
-    const blocks = tileVoronoi(u + warpU, sv + warpV, 5, 8, seed + 53, 0.72)
-
-    // Secondary horizontal bedding cuts carving stepped ledges.
-    const strataPhase = (sv * 7) % 1
-    const strataBand = Math.floor(sv * 7)
-    const strataCut = Math.min(strataPhase, 1 - strataPhase)
-    const ledgeDark = 1 - step(0.02, 0.13, strataPhase) // dark shadow tucked under each ledge
-    const ledgeBright = (1 - step(0.03, 0.14, 1 - strataPhase)) * step(0.02, 0.08, blocks.edge) // sunlit top rim
-
-    // Sharp chiseled sub-facets inside each rock block for painterly planes.
-    const facet = tileVoronoi(u + warpU * 0.6, sv + warpV * 0.6, 10, 14, seed + 89, 0.85)
-    const facetLight = (facet.id - 0.5) * 0.34 + (facet.dx * LIGHT_X + facet.dy * LIGHT_Y) * 0.22
-
-    const inside = step(0.038, 0.105, blocks.edge) * step(0.018, 0.065, strataCut)
-    const rimZone = step(0.038, 0.11, blocks.edge) * (1 - step(0.09, 0.22, blocks.edge))
-    const dirLight = blocks.ex * LIGHT_X + blocks.ey * LIGHT_Y
-
-    const tex = tileFbm(u, v, 10, 12, 3, seed + 127)
-    const pal = (strataBand & 1) === 0 || blocks.id2 > 0.6 ? rock : altRock
-    const blockTone = (blocks.id - 0.5) * 0.26
-
-    let tone = clamp(0.48 + blockTone + facetLight + tex * 0.12 + dirLight * rimZone * 0.45 + ledgeBright * 0.32 - ledgeDark * 0.38)
-    let color = ramp(pal, tone)
-    if (dirLight > 0.15) color = blend(color, pal[2], rimZone * (dirLight - 0.15) * 0.5)
-    else if (dirLight < -0.15) color = blend(color, pal[0], rimZone * (-dirLight - 0.15) * 0.55)
-    color = blend(color, pal[2], ledgeBright * 0.32)
-    color = blend(color, crevice[0], ledgeDark * 0.48)
-
-    const crackCol = ramp(crevice, clamp(0.3 + tex * 0.2))
-    const finalCol = blend(crackCol, color, inside)
-
-    // Stepped blocky heightfield: deep fissures, chunky protruding rock shelves.
-    const rockH = clamp(0.56 + (blocks.id - 0.5) * 0.2 + (facet.id - 0.5) * 0.14 + tex * 0.06 - ledgeDark * 0.24 + ledgeBright * 0.1)
+    const pal = blocks.id2 > 0.6 ? altRock : rock
+    let color = ramp(pal, clamp(0.46 + (blocks.id - 0.5) * 0.24 + (face.id - 0.5) * 0.42))
+    color = lit > 0 ? blend(color, pal[2], rim * step(0.1, 0.4, lit) * 0.8) : blend(color, pal[0], rim * step(0.1, 0.4, -lit) * 0.6)
     return {
-      color: finalCol,
-      h: mix(0.08, rockH, inside),
-      rough: mix(0.95, clamp(0.8 + (blocks.id2 - 0.5) * 0.12 - ledgeBright * 0.06), inside),
-      ao: mix(0.28, clamp(0.88 - ledgeDark * 0.36 + ledgeBright * 0.08), inside),
+      color: blend(crevice[1], color, inside),
+      h: mix(0.2, 0.6 + (blocks.id - 0.5) * 0.2 + (face.id - 0.5) * 0.16, inside),
+      rough: 0.9,
+      ao: mix(0.5, 1, inside),
     }
   })
 }
 
 /** 17: Side of a cliff, seen from the front: layers of rock with chunky cut faces. */
 function paintCliffLight(canvas: GroundCanvas): void {
-  paintCliff(canvas, CLIFF_ROCK, CLIFF_WARM, tones(0x181524, 0x2b2738, 0x423d4f), 1801)
+  paintCliff(canvas, CLIFF_ROCK, CLIFF_WARM, tones(0x2c2848, 0x3c375a, 0x524c6c), 1801)
 }
 
 /** 18: Side of a cliff, burnt purple rock. */

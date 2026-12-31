@@ -20,6 +20,13 @@ export interface Build {
 export const HEAVY: Build = { shoulders: 0.29, thighs: 0.145 }
 export const LIGHT: Build = { shoulders: 0.215, thighs: 0.105 }
 
+/**
+ * Bones larger than they were sculpted, as in a cartoon: a face and a weapon that
+ * can be read when the whole body is as tall as a finger. The weapon grows with
+ * the hand that holds it.
+ */
+export const LARGER: Readonly<Record<string, number>> = { head: 1.24, 'hand.L': 1.22, 'hand.R': 1.22, 'foot.L': 1.12, 'foot.R': 1.12 }
+
 type Rest = readonly [name: string, parent: string | null, at: Vector3]
 
 /**

@@ -4,16 +4,16 @@ import type { Material, Place } from './sculpture.ts'
 
 /** What buildings and furniture are made of, with the same brush as the characters. */
 
-export const OAK = tones(0x3a1b1a, 0x8f5a30, 0xe6ac66)
-export const BEAM = tones(0x1f1016, 0x5b3627, 0xb57e4c)
-export const LOG = tones(0x38201c, 0x9a6b41, 0xf0c281)
-export const SEA_WOOD = tones(0x211c26, 0x625347, 0xb4a088)
-export const PLASTER = tones(0x8b6766, 0xdcbd8c, 0xfff1cd)
-export const STRAW = tones(0x6f3a14, 0xcf9331, 0xffe487)
-export const RED_TILE = tones(0x4f1020, 0xb83a2a, 0xff9058)
-export const BLUE_TILE = tones(0x17225c, 0x2f63ae, 0x86c8f2)
-export const GREY = tones(0x35324a, 0x85808a, 0xe0d7c6)
-export const DARK_STONE = tones(0x221f33, 0x575568, 0xa8a6b4)
+export const OAK = tones(0x5e302c, 0xa66a3a, 0xe8b070)
+export const BEAM = tones(0x40243a, 0x7a4a36, 0xbe8656)
+export const LOG = tones(0x5c3830, 0xae7a4a, 0xf0c686)
+export const SEA_WOOD = tones(0x3c364e, 0x786a62, 0xc0ac94)
+export const PLASTER = tones(0xa07c86, 0xe2c698, 0xfff1cd)
+export const STRAW = tones(0x9a5a24, 0xdca23c, 0xffe68c)
+export const RED_TILE = tones(0x7a1c38, 0xcc4a34, 0xff9a64)
+export const BLUE_TILE = tones(0x263a8c, 0x3a74c4, 0x90d0f6)
+export const GREY = tones(0x4c4870, 0x938e9c, 0xe4dccc)
+export const DARK_STONE = tones(0x38345a, 0x6c698a, 0xb6b4c4)
 export const WET = tones(0x171b30, 0x445066, 0x9fb3bf)
 export const BRONZE = tones(0x33191a, 0x84502f, 0xe3ab68)
 export const FLESH = tones(0x3d0d24, 0x96343c, 0xf0876c)
@@ -65,16 +65,13 @@ export const made = ({ colors, rough = 0.8, metal = 0, contrast = 1.1, relief, o
 export const timber = (colors: Tones, seed = 1): Material => {
   const vein = (x: number, y: number, z: number) => {
     const bent = noise(x * 5, y * 3, z * 5, seed) * 0.6
-    return noise(x * 34 + bent, y * 3.2, z * 34 + bent, seed + 1) * 0.75 + noise(x * 80, y * 6, z * 80, seed + 2) * 0.3
+    return noise(x * 18 + bent, y * 2, z * 18 + bent, seed + 1)
   }
   return made({
     colors,
     rough: 0.78,
-    relief: (x, y, z) => 0.0042 * vein(x, y, z),
-    over(color, { x, y, z }) {
-      const v = vein(x, y, z)
-      return blend(blend(color, colors[0], step(-0.12, -0.55, v) * 0.6), colors[2], step(0.25, 0.7, v) * 0.35)
-    },
+    // A few veins that can be counted, each with a clear border.
+    over: (color, { x, y, z }) => blend(color, colors[0], step(-0.36, -0.42, vein(x, y, z)) * 0.45),
   })
 }
 
@@ -83,7 +80,7 @@ export function boards(colors: Tones, wide: number, seed = 1): Material {
   const base = timber(colors, seed)
   const gap = (x: number) => (0.5 - Math.abs(x / wide - Math.floor(x / wide) - 0.5)) * wide
   return {
-    relief: (x, y, z) => base.relief!(x, y, z) - 0.0055 * (1 - step(0.002, 0.008, gap(x))) + 0.002 * noise(Math.floor(x / wide), seed, 0, 7),
+    relief: (x) => -0.0055 * (1 - step(0.002, 0.008, gap(x))) + 0.002 * noise(Math.floor(x / wide), seed, 0, 7),
     paint(place) {
       const look = base.paint({ ...place, y: place.y + 3 * noise(Math.floor(place.x / wide), 4, seed, 9) })
       const shade = 1 + 0.2 * noise(Math.floor(place.x / wide), seed, 0, 8)
@@ -97,11 +94,10 @@ export const plaster = made({
   colors: PLASTER,
   rough: 0.92,
   contrast: 0.7,
-  relief: (x, y, z) => 0.0035 * layers(x * 9, y * 9, z * 9, 2, 201),
   over(color, { x, y, z }) {
-    const old = step(0.12, 0.42, layers(x * 4.2, y * 5, z * 4.2, 2, 205))
-    const damp = step(0.34, 0.12, y + 0.08 * noise(x * 11, 0, z * 11, 207))
-    return blend(blend(color, rgb(0xc08a5c), old * 0.42), rgb(0x8a5a4a), damp * 0.5)
+    const old = step(0.24, 0.27, noise(x * 4.2, y * 5, z * 4.2, 205))
+    const damp = step(0.2, 0.16, y + 0.06 * noise(x * 7, 0, z * 7, 207))
+    return blend(blend(color, rgb(0xd0a070), old * 0.4), rgb(0xa8705c), damp * 0.45)
   },
 })
 
@@ -142,16 +138,16 @@ export function masonry({ colors, w, h, seed = 11, moss = 0, rough = 0.85, round
     contrast: 0.95,
     relief(x, y, z) {
       const { far, id } = at(x, y, z)
-      return 0.0065 * step(0.001, 0.013, far) - 0.0045 + 0.0022 * id + 0.0022 * layers(x * 18, y * 18, z * 18, 2, seed + 1)
+      return 0.0065 * step(0.001, 0.013, far) - 0.0045 + 0.0022 * id
     },
     over(color, { x, y, z, up, edge }) {
       const { far, id } = at(x, y, z)
-      let seen = scale(color, 1 + 0.2 * id)
-      seen = blend(seen, colors[2], step(0.022, 0.01, far) * step(0.002, 0.008, far) * 0.3)
-      seen = blend(seen, scale(colors[0], 0.7), step(0.008, 0.002, far) * 0.85)
+      let seen = scale(color, 1 + 0.16 * id)
+      seen = blend(seen, colors[2], step(0.024, 0.018, far) * step(0.006, 0.01, far) * 0.4)
+      seen = blend(seen, colors[0], step(0.009, 0.005, far) * 0.8)
       if (!moss) return seen
-      const grows = step(0.05, 0.3, layers(x * 8, y * 8, z * 8, 2, seed + 3) + 0.3 * up - y * 0.5) * (1 - edge * 0.6)
-      return blend(seen, blend(rgb(0x2c5a44), rgb(0x8fae48), clamp(0.5 + up * 0.5)), grows * moss)
+      const grows = step(0.14, 0.18, noise(x * 7, y * 7, z * 7, seed + 3) + 0.3 * up - y * 0.5) * (1 - edge * 0.6)
+      return blend(seen, blend(rgb(0x4a8450), rgb(0x9cc04c), step(0, 0.3, up)), grows * moss)
     },
   })
 }
@@ -159,17 +155,14 @@ export function masonry({ colors, w, h, seed = 11, moss = 0, rough = 0.85, round
 /** A single cut stone, with a few cracks and maybe signs full of light. */
 export function rocky(colors: Tones, carving?: Carving, rough = 0.86): Material {
   const split = (x: number, y: number, z: number) => {
-    const shift = noise(x * 9, y * 9, z * 9, 5) * 0.25
-    return cracks(x * 4.2 + shift, y * 4.2 + shift, z * 4.2, 43)
+    return cracks(x * 2.8, y * 2.8, z * 2.8, 43)
   }
   const plain = made({
     colors,
     rough,
     contrast: 1.15,
-    relief: (x, y, z) => 0.0035 * layers(x * 13, y * 13, z * 13, 2, 33) - 0.005 * step(0.05, 0.012, split(x, y, z)),
-    over: (color, { x, y, z }) => blend(
-      scale(color, 1 + 0.12 * layers(x * 5, y * 5, z * 5, 2, 35)), scale(colors[0], 0.75), step(0.05, 0.012, split(x, y, z)) * 0.7,
-    ),
+    relief: (x, y, z) => -0.005 * step(0.05, 0.012, split(x, y, z)),
+    over: (color, { x, y, z }) => blend(color, colors[0], step(0.04, 0.02, split(x, y, z)) * 0.7),
   })
   if (!carving) return plain
   return {
@@ -194,14 +187,13 @@ export const tiled = (colors: Tones, rows: Rows): Material => made({
   colors,
   rough: 0.66,
   contrast: 0.8,
-  relief: (x, y, z) => 0.003 * noise(x * 26, y * 7, z * 7, rows.seed),
   over(color, { x, y }) {
     const row = Math.floor(y / rows.tall + 0.1)
     const id = noise(tileAt(x, row, rows), row, 1, rows.seed)
     const part = y / rows.tall + 0.1 - row
     const seen = blend(scale(color, 1 + 0.22 * id), colors[2], step(0.45, 1, id) * 0.3)
     // Dark where the next row hides it, bright on the edge that sticks out.
-    return blend(blend(seen, colors[0], step(0.45, 1, part) * 0.5), colors[2], step(0.2, 0.04, part) * 0.35)
+    return blend(blend(seen, colors[0], step(0.7, 0.78, part) * 0.55), colors[2], step(0.2, 0.15, part) * 0.4)
   },
 })
 
@@ -210,10 +202,10 @@ export const straw = made({
   colors: STRAW,
   rough: 0.95,
   contrast: 0.95,
-  relief: (x, y, z) => 0.006 * noise(x * 42, y * 4, z * 6, 221) + 0.0035 * noise(x * 95, y * 7, z * 9, 222),
+  relief: (x, y, z) => 0.006 * noise(x * 24, y * 3, z * 5, 221),
   over(color, { x, y, z }) {
-    const stem = noise(x * 42, y * 4, z * 6, 221) + 0.5 * noise(x * 95, y * 7, z * 9, 222)
-    return blend(blend(color, STRAW[0], step(-0.15, -0.85, stem) * 0.75), STRAW[2], step(0.25, 0.9, stem) * 0.55)
+    const stem = noise(x * 24, y * 3, z * 5, 221)
+    return blend(blend(color, STRAW[0], step(-0.34, -0.42, stem) * 0.5), STRAW[2], step(0.34, 0.42, stem) * 0.5)
   },
 })
 
@@ -232,8 +224,6 @@ export const rope = (colors: Tones = ROPE): Material => {
 export const soft = (colors: Tones, rough = 0.9): Material => made({
   colors,
   rough,
-  relief: (x, y, z) => 0.0028 * layers(x * 14, y * 14, z * 14, 2, 61),
-  over: (color, { x, y, z }) => scale(color, 1 + 0.14 * layers(x * 9, y * 9, z * 9, 2, 63)),
 })
 
 export interface Veins {

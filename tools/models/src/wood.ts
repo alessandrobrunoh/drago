@@ -1,6 +1,6 @@
 import { CatmullRomCurve3, Vector3 } from 'three'
-import { AMBER, blend, clamp, paint, rgb, scale, step, tones, type Rgb, type Tones } from './materials.ts'
-import { cracks, layers, noise } from './noise.ts'
+import { AMBER, blend, paint, rgb, scale, step, tones, type Rgb, type Tones } from './materials.ts'
+import { cracks, noise } from './noise.ts'
 import type { Material } from './sculpture.ts'
 import { Solid } from './solid.ts'
 
@@ -123,10 +123,10 @@ export class Wood {
   }
 }
 
-export const OAK_BARK = tones(0x2a1524, 0x7a4630, 0xd8985a)
-export const PINE_BARK = tones(0x27121f, 0x6e382b, 0xc27a4c)
-export const WHITE_BARK = tones(0x5e5474, 0xcfc6c4, 0xfffbe6)
-export const BURNT_BARK = tones(0x140e1c, 0x3c303a, 0x927a74)
+export const OAK_BARK = tones(0x54303c, 0x966040, 0xdca468)
+export const PINE_BARK = tones(0x4e2a38, 0x8a4e3c, 0xcc8a5a)
+export const WHITE_BARK = tones(0x7a70a0, 0xdad2d2, 0xfffbe6)
+export const BURNT_BARK = tones(0x2a2036, 0x544656, 0x9c868a)
 
 export interface Bark {
   /** Turns of the plates around the limb, for each metre. */
@@ -141,7 +141,7 @@ export interface Bark {
   seed?: number
 }
 
-const MOSS: readonly [Rgb, Rgb] = [rgb(0x254b34), rgb(0x7a9838)]
+const MOSS: readonly [Rgb, Rgb] = [rgb(0x4a8450), rgb(0x94bc48)]
 
 /** Long plates of bark, one beside the other. */
 export function bark(wood: Wood, colors: Tones, { twist = 0, plates = 17, under, moss = 0, isLit = false, seed = 0 }: Bark = {}): Material {
@@ -152,24 +152,24 @@ export function bark(wood: Wood, colors: Tones, { twist = 0, plates = 17, under,
     const turn = g.along * twist
     const [a, c] = [g.x * Math.cos(turn) - g.z * Math.sin(turn), g.x * Math.sin(turn) + g.z * Math.cos(turn)]
     const wave = noise(a * 2, g.along * 9, c * 2, seed + 3) * 0.35
-    return cracks(a * k + wave, g.along * 5.5 + g.y * k * 0.5, c * k, seed + 20)
+    return cracks((a * k + wave) * 0.75, g.along * 2.8 + g.y * k * 0.5, c * k * 0.75, seed + 20)
   }
   /** In few places, and hardly ever on the thin branches. */
   const alive = (x: number, y: number, z: number) => step(0.2, 0.55, noise(x * 5, y * 4, z * 5, seed + 60) - Math.max(0, y - 0.6) * 0.5)
   return {
-    relief: (x, y, z) => 0.0015 - 0.0062 * (1 - step(0.03, 0.2, split(x, y, z))) + 0.0014 * noise(x * 60, y * 18, z * 60, seed),
+    relief: (x, y, z) => 0.0015 - 0.0062 * (1 - step(0.03, 0.2, split(x, y, z))),
     paint(place) {
       const { x, y, z, up, edge, tall } = place
       const crack = split(x, y, z)
       let color = paint(colors, place, 1.1)
-      color = blend(color, colors[2], step(0.3, 0.62, crack) * 0.24)
-      color = blend(color, scale(colors[0], 0.7), (1 - step(0.02, 0.15, crack)) * 0.8)
+      color = blend(color, colors[2], step(0.42, 0.46, crack) * 0.2)
+      color = blend(color, colors[0], (1 - step(0.07, 0.11, crack)) * 0.75)
       if (moss) {
-        const patch = step(0.02, 0.2, layers(x * 9, y * 7, z * 9, 2, seed + 71) + up * 0.45 - tall * 0.6 + moss - 0.5)
-        color = blend(color, blend(MOSS[0], MOSS[1], clamp(0.3 + up * 0.6 + edge)), patch * 0.8)
+        const patch = step(0.08, 0.11, noise(x * 7, y * 6, z * 7, seed + 71) * 0.8 + up * 0.45 - tall * 0.6 + moss - 0.5)
+        color = blend(color, blend(MOSS[0], MOSS[1], step(0, 0.1, up) * 0.8 + edge * 0.2), patch * 0.9)
       }
       // The crown takes the light away, and what is left is colder.
-      if (under) color = blend(color, scale(colors[0], 0.55), step(under[0], under[1], tall) * 0.75)
+      if (under) color = blend(color, colors[0], step(under[0], under[1], tall) * 0.75)
       if (!isLit) return { color, rough: 0.88, metal: 0 }
       const fire = alive(x, y, z)
       const core = (1 - step(0.035, 0.09, crack)) * fire
@@ -193,7 +193,7 @@ export function paper(wood: Wood, under: readonly [low: number, high: number], s
     return around - Math.abs(across) * 0.95
   }
   return {
-    relief: (x, y, z) => 0.0012 * noise(x * 30, y * 30, z * 30, seed) - 0.004 * step(-0.02, 0.12, mark(x, y, z)),
+    relief: (x, y, z) => -0.004 * step(-0.02, 0.12, mark(x, y, z)),
     paint(place) {
       const { x, y, z, tall } = place
       let color = paint(WHITE_BARK, place, 0.95)
@@ -211,11 +211,10 @@ export function paper(wood: Wood, under: readonly [low: number, high: number], s
 
 /** The rings of a trunk that was cut, around y. */
 export const rings: Material = {
-  relief: (x, _, z) => 0.0016 * Math.sin((Math.hypot(x, z) + noise(x * 6, 1, z * 6, 7) * 0.02) * 260),
   paint(place) {
     const { x, z, edge } = place
     const far = Math.hypot(x, z) + noise(x * 6, 1, z * 6, 7) * 0.02
-    const line = 0.5 + 0.5 * Math.sin(far * 260)
+    const line = step(-0.1, 0.2, Math.sin(far * 110))
     const split = Math.abs(noise(Math.atan2(x, z) * 2.4, 3, 0, 9))
     let color = blend(rgb(0xa86a35), rgb(0xf0c27a), 0.35 + line * 0.4 + edge * 0.4)
     color = blend(color, rgb(0x6b3520), (1 - step(0.02, 0.07, split)) * step(0.03, 0.08, far) * 0.8)

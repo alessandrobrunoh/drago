@@ -8,11 +8,11 @@ import { egg, trail, type Solid } from './solid.ts'
 
 /** Small plants, in metres. All but the mushrooms are only leaves. */
 
-const BUSH = tint(0x0a2c33, 0x2b6b34, 0x93b93c)
-const BUSH_WARM = tint(0x173330, 0x4d7c2b, 0xb9c447)
-const DEEP = tint(0x0b2438, 0x1f5a48, 0x6fae58)
-const FERN = tint(0x0e3a30, 0x3a8536, 0xb0d04a)
-const GRASS = tint(0x1a4a30, 0x4a8a34, 0xb8d050)
+const BUSH = tint(0x1c5450, 0x3c8a40, 0x9cc844)
+const BUSH_WARM = tint(0x2c5e44, 0x64963a, 0xc4d24e)
+const DEEP = tint(0x1a4660, 0x2c7a60, 0x7cc068)
+const FERN = tint(0x1e5e48, 0x4a9a42, 0xb8da52)
+const GRASS = tint(0x2c6e42, 0x5c9c3e, 0xb8d656)
 const DRY = tint(0x3a4a2a, 0x8a9438, 0xe6d868)
 const BERRY = tint(0x5c0a2a, 0xd42a2e, 0xff9a70)
 const RED = tint(0x7a1236, 0xe03848, 0xffa08a)
