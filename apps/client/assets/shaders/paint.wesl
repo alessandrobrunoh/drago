@@ -1,28 +1,34 @@
-// The models: flat colours in the light of a cartoon, let through or lit up as
-// their tag says. See `render/scene/paint.rs`.
+// The models: the colours of their points in the painted light, let through or lit
+// up as their tag says. See `render/scene/paint.rs`.
 
 import bevy_pbr::render::{
-    forward_io::{Vertex, VertexOutput, decompress_vertex},
+    forward_io::{Vertex, decompress_vertex},
     mesh_functions,
     mesh_view_bindings::globals,
     skinning,
     view_transformations::position_world_to_clip,
 };
-import package::shaders::toon::{threshold, toon};
+import package::shaders::painted::{Matter, painted, strokes, threshold};
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> team: vec4<f32>;
 
-// What a part is, by the alpha of its colour: `KIND` in `tools/models/src/toy.ts`.
-const TEAM: f32 = 0.75;
-const GLOW: f32 = 0.5;
+struct Painted {
+    @builtin(position) position: vec4<f32>,
+    @location(0) world_position: vec4<f32>,
+    @location(1) world_normal: vec3<f32>,
+    // The point before bones, wind and place: the strokes lie there.
+    @location(2) rest: vec3<f32>,
+    @location(3) color: vec4<f32>,
+    @location(4) @interpolate(flat) instance_index: u32,
+}
 
 fn byte(tag: u32, place: u32) -> f32 {
     return f32((tag >> (place * 8u)) & 255u) / 255.0;
 }
 
 @vertex
-fn vertex(packed: Vertex) -> VertexOutput {
-    var out: VertexOutput;
+fn vertex(packed: Vertex) -> Painted {
+    var out: Painted;
     let index = packed.instance_index;
     let point = decompress_vertex(packed, index);
 @if(SKINNED)
@@ -47,31 +53,59 @@ fn vertex(packed: Vertex) -> VertexOutput {
     }
     out.world_position = at;
     out.position = position_world_to_clip(at.xyz);
+    out.rest = point.position;
 @if(VERTEX_COLORS)
     out.color = point.color;
-@if(VERTEX_OUTPUT_INSTANCE_INDEX)
+@else
+    out.color = vec4(0.6, 0.6, 0.7, 1.0);
     out.instance_index = index;
     return out;
 }
 
+// What a part is made of, by the alpha of its colour: `KIND` in
+// `tools/models/src/toy.ts`. The last number is how fine its strokes are.
+struct Kind {
+    matter: Matter,
+    grain: f32,
+}
+
+fn kind_of(alpha: f32) -> Kind {
+    if alpha > 0.975 {
+        // Cloth, leather, leaves, scales.
+        return Kind(Matter(0.0, 0.0, 0.2, 0.34), 0.4);
+    }
+    if alpha > 0.925 {
+        return Kind(Matter(0.0, 1.0, 0.0, 0.1), 0.6);
+    }
+    if alpha > 0.85 {
+        return Kind(Matter(0.0, 0.0, 0.0, 0.55), 0.3);
+    }
+    if alpha > 0.75 {
+        return Kind(Matter(1.0, 0.0, 0.0, 0.3), 0.5);
+    }
+    if alpha > 0.65 {
+        return Kind(Matter(0.0, 0.0, 0.6, 0.5), 0.35);
+    }
+    return Kind(Matter(0.0, 0.0, 0.0, 0.34), 0.4);
+}
+
 @fragment
-fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
+fn fragment(in: Painted, @builtin(front_facing) is_front: bool) -> @location(0) vec4<f32> {
+    let kind = kind_of(in.color.a);
+    let tooth = strokes(in.rest, kind.grain);
     let tag = mesh_functions::get_tag(in.instance_index);
-    let clear = byte(tag, 0u);
-    if clear > threshold(in.position.xy) {
+    if byte(tag, 0u) > threshold(in.position.xy) {
         discard;
     }
-@if(VERTEX_COLORS)
-    let paint = in.color;
-@else
-    let paint = vec4(0.6, 0.6, 0.7, 1.0);
-    var color = paint.rgb;
-    if abs(paint.a - TEAM) < 0.1 {
-        color *= team.rgb;
-    }
-    // Neither what has its own light nor the dark lines.
-    if paint.a > (TEAM + GLOW) * 0.5 {
-        color = toon(color, in.world_position, in.position.xy, normalize(in.world_normal));
+    var color = in.color.rgb;
+    // What has its own light is 0.5, what has the colour of the side is 0.6.
+    if in.color.a > 0.55 {
+        if in.color.a < 0.65 {
+            color *= team.rgb;
+        }
+        // A leaf seen from below.
+        let normal = normalize(in.world_normal) * select(-1.0, 1.0, is_front);
+        color = painted(color, in.world_position, in.position.xy, normal, kind.matter, tooth);
     }
     color = mix(color, vec3(dot(color, vec3(0.3, 0.6, 0.1))), byte(tag, 2u));
     color = mix(color, vec3(1.0), byte(tag, 1u) * 0.8);

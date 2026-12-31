@@ -4,6 +4,8 @@
      large as the picture, one pixel for each point and no background:
      /tools/models/portraits.html         2048 x 1536, `atlas/portraits.png`
      /tools/models/portraits.html?title   1920 x 1080, `title.png`
+     The heroes and their weapons are the heavy ones of `full`, that come first:
+     `npm run models -- --full tank fire holy arcane sabre rod longbow`
      The page is called `pronto` when it is over. -->
 <meta charset="utf-8" />
 <title>…</title>
@@ -17,6 +19,7 @@
 <script type="module">
   import * as THREE from 'three'
   import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+  import { dress } from './look.js'
 
   const isTitle = new URLSearchParams(location.search).has('title')
   const [WIDE, TALL] = isTitle ? [1920, 1080] : [2048, 1536]
@@ -27,56 +30,17 @@
   document.body.append(renderer.domElement)
 
   const SUN = new THREE.Vector3(0.5, 0.75, 0.62).normalize()
-  const TOY = {
-    vertexShader: `
-      attribute vec4 paint;
-      varying vec4 vPaint;
-      varying vec3 vNormalW;
-      varying vec3 vPlace;
-      #include <common>
-      #include <skinning_pars_vertex>
-      void main() {
-        #include <beginnormal_vertex>
-        #include <skinbase_vertex>
-        #include <skinnormal_vertex>
-        #include <begin_vertex>
-        #include <skinning_vertex>
-        vPaint = paint;
-        vNormalW = mat3(modelMatrix) * objectNormal;
-        vec4 place = modelMatrix * vec4(transformed, 1.0);
-        vPlace = place.xyz;
-        gl_Position = projectionMatrix * viewMatrix * place;
-      }`,
-    fragmentShader: `
-      uniform vec3 team;
-      uniform vec3 sun;
-      uniform vec4 mist;
-      uniform vec2 far;
-      varying vec4 vPaint;
-      varying vec3 vNormalW;
-      varying vec3 vPlace;
-      void main() {
-        vec3 color = vPaint.rgb;
-        if (vPaint.a > 0.62 && vPaint.a < 0.87) color *= team;
-        if (vPaint.a > 0.62) {
-          float light = smoothstep(0.06, 0.16, dot(normalize(vNormalW), sun));
-          color *= mix(vec3(0.57, 0.55, 0.8), vec3(1.03, 1.0, 0.95), light);
-        }
-        color = mix(color, mist.rgb, mist.a * smoothstep(far.x, far.y, -vPlace.z));
-        gl_FragColor = vec4(color, 1.0);
-        #include <colorspace_fragment>
-      }`,
-  }
-  const mist = { value: new THREE.Vector4(0.1, 0.06, 0.2, isTitle ? 0.92 : 0) }
+  const mist = { value: new THREE.Vector4(0.36, 0.13, 0.07, isTitle ? 0.9 : 0) }
 
+  const FULL = ['tank', 'fire', 'holy', 'arcane', 'sabre', 'rod', 'longbow']
   const files = new Map()
   const load = (name) => {
-    if (!files.has(name)) files.set(name, new GLTFLoader().loadAsync(`../../apps/client/assets/models/${name}.glb`))
+    if (!files.has(name)) files.set(name, new GLTFLoader().loadAsync(`${FULL.includes(name) ? 'full' : '../../apps/client/assets/models'}/${name}.glb`))
     return files.get(name)
   }
   const { clone } = await import('three/addons/utils/SkeletonUtils.js')
 
-  const STYLES = { flamberge: 'greatsword-', sabre: 'sabre-', rod: 'staff-', crook: 'staff-', longbow: 'bow-' }
+  const STYLES = { sabre: 'sabre-', rod: 'staff-', longbow: 'bow-' }
   /** Somebody at a moment of a movement. */
   async function figure({ model, weapon, clip = 'idle', at = 0.2, side = 'blue' }) {
     const file = await load(model)
@@ -89,16 +53,7 @@
       mixer.clipAction(found).play()
       mixer.setTime(at)
     }
-    const team = new THREE.Color(side === 'red' ? 0xff4a4a : 0x3fa7ff)
-    body.traverse((object) => {
-      const color = object.geometry?.getAttribute('color')
-      if (!color) return
-      object.frustumCulled = false
-      if (object.name.endsWith('-far')) object.visible = false
-      object.geometry.setAttribute('paint', color)
-      const uniforms = { team: { value: team }, sun: { value: SUN }, mist, far: { value: new THREE.Vector2(6, 26) } }
-      object.material = new THREE.ShaderMaterial({ vertexShader: TOY.vertexShader, fragmentShader: TOY.fragmentShader, uniforms })
-    })
+    dress(body, { side, sun: SUN, mist: mist.value })
     return body
   }
 
@@ -121,19 +76,19 @@
   // In the order of `render/portraits.rs`: the turn, and what part of the body from
   // the top is in the square.
   const HEROES = [
-    { model: 'tank', weapon: 'flamberge' }, { model: 'fire', weapon: 'sabre' },
-    { model: 'holy', weapon: 'rod' }, { model: 'arcane', weapon: 'crook' },
+    { model: 'tank', weapon: 'sabre' }, { model: 'fire', weapon: 'longbow' },
+    { model: 'holy', weapon: 'rod' }, { model: 'arcane', weapon: 'rod' },
   ]
   const FACES = [
-    ...HEROES.map(({ model }) => ({ model, bone: 'head', side: 0.72, up: 0.1, turn: 18 })),
-    ...['goblin', 'goblin-archer', 'goblin-shaman'].map((model) => ({ model, bone: 'head', side: 0.75, up: 0.05, turn: 18 })),
-    { model: 'dragon', bone: 'head', side: 2.6, up: 0.1, turn: 35 },
+    ...HEROES.map(({ model }) => ({ model, bone: 'head', wide: 0.5, up: 0.05, turn: 18 })),
+    ...['goblin', 'goblin-archer', 'goblin-shaman'].map((model) => ({ model, bone: 'head', wide: 0.62, up: 0, turn: 18 })),
+    { model: 'dragon', bone: 'head', wide: 2.6, up: 0.1, turn: 35 },
     { model: 'bloat', turn: 25 }, { model: 'grub', turn: 35 }, { model: 'leech', turn: 30 },
     { model: 'moth', turn: 20 }, { model: 'great-moth', turn: 20 }, { model: 'heart', turn: 20 },
-    { model: 'keeper', bone: 'head', side: 0.8, up: 0.05, turn: 18 }, { model: 'snuffer', bone: 'head', side: 0.8, up: 0.15, turn: 20 },
-    { model: 'faceless', bone: 'head', side: 1.1, up: 0.12, turn: 18 },
-    { model: 'horse', bone: 'head', side: 1.1, up: -0.1, turn: 50 }, { model: 'frost-wolf', bone: 'head', side: 1, up: 0, turn: 45 },
-    { model: 'vharok-cub', bone: 'head', side: 1.2, up: 0, turn: 40 },
+    { model: 'keeper', bone: 'head', wide: 0.8, up: 0.05, turn: 18 }, { model: 'snuffer', bone: 'head', wide: 0.8, up: 0.15, turn: 20 },
+    { model: 'faceless', bone: 'head', wide: 1.1, up: 0.12, turn: 18 },
+    { model: 'horse', bone: 'head', wide: 1.1, up: -0.1, turn: 50 }, { model: 'frost-wolf', bone: 'head', wide: 1, up: 0, turn: 45 },
+    { model: 'vharok-cub', bone: 'head', wide: 1.2, up: 0, turn: 40 },
   ]
 
   async function portrait(x, y, w, h, ask) {
@@ -148,8 +103,8 @@
     let half = Math.max(size.x / w * h, size.y) * 0.54
     if (bone) {
       bone.getWorldPosition(middle)
-      middle.y += (ask.up ?? 0) + ask.side * 0.18
-      half = ask.side * 0.72
+      middle.y += (ask.up ?? 0) + ask.wide * 0.18
+      half = ask.wide * 0.72
     }
     const camera = new THREE.OrthographicCamera((-half * w) / h, (half * w) / h, half, -half, 0.1, 80)
     // A little from above, as in the game.
@@ -170,46 +125,78 @@
       scene.add(body)
       return body
     }
+    // The ground of the game: autumn grass, and the earth of a clearing.
+    const picture = await new THREE.ImageLoader().loadAsync('../../apps/client/assets/ground/color.png')
+    const layer = (index) => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 512, height: 512 })
+      canvas.getContext('2d').drawImage(picture, 0, -index * 512)
+      const map = new THREE.CanvasTexture(canvas)
+      Object.assign(map, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, colorSpace: THREE.SRGBColorSpace, anisotropy: 16, flipY: false, needsUpdate: true })
+      return { value: map }
+    }
+    const sun = new THREE.DirectionalLight(0xffffff, 1)
+    sun.position.copy(SUN).multiplyScalar(60)
+    sun.castShadow = true
+    sun.shadow.mapSize.set(4096, 4096)
+    Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 120 })
+    sun.shadow.normalBias = 0.03
+    scene.add(sun)
+    renderer.shadowMap.enabled = true
     const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-      vertexShader: 'varying vec3 vPlace; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vPlace = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
+      lights: true,
+      vertexShader: `
+        varying vec3 vPlace;
+        #include <common>
+        #include <shadowmap_pars_vertex>
+        void main() {
+          vec3 transformedNormal = normalMatrix * normal;
+          vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+          #include <shadowmap_vertex>
+          vPlace = worldPosition.xyz;
+          gl_Position = projectionMatrix * viewMatrix * worldPosition;
+        }`,
       fragmentShader: `
         varying vec3 vPlace;
         uniform vec4 mist;
-        float blob(vec2 p, vec2 at, vec2 size, float wave) {
-          vec2 d = (p - at) / size;
-          return length(d) + 0.12 * sin(atan(d.y, d.x) * 5.0 + wave) + 0.05 * sin(atan(d.y, d.x) * 11.0 + wave * 3.0);
-        }
+        uniform sampler2D grass;
+        uniform sampler2D earth;
+        #include <common>
+        #include <packing>
+        #include <lights_pars_begin>
+        #include <shadowmap_pars_fragment>
+        #include <shadowmask_pars_fragment>
         void main() {
-          vec3 grass = vec3(0.10, 0.26, 0.12);
-          vec3 path = vec3(0.36, 0.22, 0.13);
-          vec3 color = grass;
-          if (blob(vPlace.xz, vec2(-7.0, 2.0), vec2(5.0, 3.4), 1.0) < 1.0) color = vec3(0.15, 0.34, 0.12);
-          if (blob(vPlace.xz, vec2(8.0, -1.0), vec2(5.0, 3.0), 2.0) < 1.0) color = vec3(0.15, 0.34, 0.12);
-          if (blob(vPlace.xz, vec2(0.0, 1.0), vec2(6.6, 5.2), 0.4) < 1.0) color = path;
-          if (blob(vPlace.xz, vec2(-1.0, 2.2), vec2(3.6, 1.6), 2.4) < 1.0) color = vec3(0.45, 0.29, 0.17);
-          // The shade of the dragon.
-          if (blob(vPlace.xz, vec2(-2.2, -8.0), vec2(5.6, 3.0), 3.0) < 1.0) color *= vec3(0.42, 0.42, 0.72);
+          vec2 at = vPlace.xz;
+          vec4 green = texture2D(grass, at / 4.0);
+          vec4 sand = texture2D(earth, at / 4.0 + 0.3);
+          vec2 d = (at - vec2(0.0, 0.6)) / vec2(6.6, 5.4);
+          float turn = atan(d.y, d.x);
+          float edge = 1.0 - length(d) + 0.1 * sin(turn * 5.0 + 0.4) + 0.05 * sin(turn * 11.0 + 1.2);
+          // Where they meet, the higher one covers the other.
+          vec3 color = mix(green.rgb, sand.rgb, smoothstep(-0.06, 0.06, edge + (sand.a - green.a) * 0.3));
+          color *= mix(vec3(0.42, 0.36, 0.56), vec3(1.12, 1.0, 0.88), getShadowMask());
           color = mix(color, mist.rgb, mist.a * smoothstep(6.0, 26.0, -vPlace.z));
           gl_FragColor = vec4(color, 1.0);
           #include <colorspace_fragment>
         }`,
-      uniforms: { mist },
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), mist, grass: layer(1), earth: layer(4) },
     }))
+    ground.receiveShadow = true
     scene.add(ground)
     const row = [
       [{ model: 'dragon', clip: 'idle', at: 0.3 }, 0.6, -9.5, 14, 1.15],
-      [{ model: 'tank', weapon: 'flamberge' }, -1.5, 3.4, 24, 1.1], [{ model: 'fire', weapon: 'sabre' }, 1.35, 3.6, -20, 1.1],
-      [{ model: 'holy', weapon: 'rod' }, -4, 2.6, 34, 1.1], [{ model: 'arcane', weapon: 'crook' }, 3.9, 2.8, -34, 1.1],
+      [{ model: 'tank', weapon: 'sabre' }, -1.5, 3.4, 24, 1.1], [{ model: 'fire', weapon: 'longbow' }, 1.35, 3.6, -20, 1.1],
+      [{ model: 'holy', weapon: 'rod' }, -4, 2.6, 34, 1.1], [{ model: 'arcane', weapon: 'rod' }, 3.9, 2.8, -34, 1.1],
       [{ model: 'crystal' }, -6.6, 0.4, 20, 1.3], [{ model: 'crystal' }, 7.1, 0.2, 80, 1.5], [{ model: 'bones' }, 5.6, 4.2, 40, 1.4],
       [{ model: 'mushrooms' }, -6.4, 4.6, 0, 1.4], [{ model: 'boulder-1' }, 9, 2, 0, 1.4], [{ model: 'boulder-2' }, -9.4, 1.4, 60, 1.5],
       [{ model: 'pillar-1' }, -8.2, -4, 10, 1.7], [{ model: 'pillar-2' }, 9, -4.4, 60, 1.7],
     ]
-    const trees = ['pine-1', 'pine-2', 'oak-1', 'pine-1', 'oak-2']
+    const trees = ['oak-1', 'pine-1', 'oak-2', 'birch-1', 'oak-1']
     for (let i = 0; i < 34; i++) {
       const [side, far] = [i % 2 ? 1 : -1, Math.floor(i / 2)]
       row.push([{ model: trees[i % 5] }, side * (10.5 + (far % 4) * 3.1 + Math.sin(i * 7) * 0.8), 1 - far * 1.7, i * 77, 1.25 + 0.25 * Math.sin(i * 3)])
     }
-    for (let i = 0; i < 9; i++) row.push([{ model: trees[i % 2] }, (i - 4) * 3.6, -19 - (i % 3) * 2, i * 50, 1.5])
+    for (let i = 0; i < 9; i++) row.push([{ model: ['oak-1', 'pine-1'][i % 2] }, (i - 4) * 3.6, -19 - (i % 3) * 2, i * 50, 1.5])
     for (let i = 0; i < 26; i++) {
       const x = Math.sin(i * 12.9) * 12
       const z = 5.6 - ((i * 1.37) % 9)
@@ -219,7 +206,7 @@
     const camera = new THREE.PerspectiveCamera(30, WIDE / TALL, 0.1, 200)
     camera.position.set(0, 4.6, 17.5)
     camera.lookAt(0, 2.5, 0)
-    renderer.setClearColor(0x5a4a8c, 1)
+    renderer.setClearColor(0xa1664a, 1)
     renderer.setViewport(0, 0, WIDE, TALL)
     renderer.setScissor(0, 0, WIDE, TALL)
     renderer.clear()

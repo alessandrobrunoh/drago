@@ -162,7 +162,7 @@ flowchart LR
 
 ### Aspetto
 
-Proporzioni eroiche e colori piatti. Il ruolo si legge dalla sagoma, la
+Proporzioni normali, un po' eroiche. Il ruolo si legge dalla sagoma, la
 runa dal colore di arma ed effetti, la squadra dai vestiti, dall'anello a terra e
 dalla barra della vita.
 
@@ -173,28 +173,29 @@ dalla barra della vita.
 | Holy | Alto, veste chiara e aureola | `#FFDA38` |
 | Arcana | Cappello a punta, veste e cristalli | `#A56BFF` |
 
-Azzurri `#3FA7FF`, Rossi `#FF4A4A`.
+Azzurri `#3A7ED6`, Rossi `#CE3A2E`.
 
-Mappa e personaggi sono un cartone animato: i riferimenti sono BAPBAP per
-personaggi, colori ed effetti, Albion Online per alberi, case e città.
+Mappa e personaggi sono miniature scolpite e dipinte a mano. Il riferimento per
+colori e atmosfera è [`reference.png`](reference.png); per le forme lo sono
+[`reference-hero.png`](reference-hero.png) e [`reference-tree.png`](reference-tree.png).
 
-*   **Giocattoli, non sculture:** ogni modello è fatto con `tools/models/src/toy.ts`,
-    mettendo insieme forme pulite. Un colore pieno per forma, senza immagini: niente
-    grana, niente venature, niente crepe piccole.
-*   **Poche forme grandi:** da lontano si deve riconoscere solo la sagoma. Teste,
-    mani, armi, foglie e tetti sono più grandi del vero, e un po' storti.
-*   **Bordo scuro:** una linea attorno a ogni forma dei personaggi, più sottile sugli
-    oggetti e assente sulle piante basse.
-*   **Ombre colorate:** due toni soli, con un confine netto e l'ombra viola. La luce
-    sta in `assets/shaders/toon.wesl` e vale per tutta la scena.
+*   **Sculture, non giocattoli:** ogni modello è scolpito con `tools/models/sculpt.js`.
+    Pieghe, cinghie, corteccia e bordi rovinati sono nella forma, non disegnati sopra.
+*   **Prima la sagoma:** poche forme grandi, poi quelle medie, poi pochi dettagli. Dalla
+    camera del gioco si deve riconoscere subito chi è e da che parte sta.
+*   **Alleggeriti alla fine:** una scultura ha centomila triangoli; `src/sculpted.ts` toglie
+    quelli che dal gioco non si vedono e la lega allo scheletro.
+*   **Luce dipinta:** calda dove batte il sole, viola in ombra, arancione da dietro, con un
+    bordo irregolare come lo lascia il pennello. Sta in `assets/shaders/painted.wesl` e
+    vale per tutta la scena. `tools/models/look.js` la ripete per le pagine di prova.
 *   **Colori:** personaggi, armi e punti di interesse sono accesi. Il terreno e ciò
     che sta fermo sono più calmi, perché si vedano prima i personaggi e le spell.
 *   **Movimenti esagerati:** carica lenta, colpo velocissimo, corpo che si schiaccia
     e arma che si allunga nel colpo.
 
-Il colore di un vertice dice anche che cosa è, con il suo alfa: pieno, della
-squadra, luminoso o bordo (`KIND` in `toy.ts`). Così il modello di una squadra e
-dell'altra è lo stesso file.
+Il colore di un vertice dice anche che cosa è, con il suo alfa: stoffa, pelle, pietra,
+metallo, legno, colore della squadra o luce propria (`KIND` in `toy.ts`). Così il
+modello di una squadra e dell'altra è lo stesso file.
 
 ### Interfaccia
 
@@ -214,11 +215,16 @@ nero, senza pixel.
 | Voce | Limite |
 |---|---|
 | Un fotogramma, con 40 personaggi e tutti gli effetti | 16 ms |
-| Triangoli di un personaggio, bordo compreso | 8.000 |
-| Triangoli di un albero o di una casa | 1.500 e 4.000 |
+| Triangoli di un eroe, con la sua arma | 6.000 |
+| Triangoli di chi abita la città | 10.000 |
+| Triangoli di un albero o di una casa | 6.000 e 9.000 |
 | Immagini di un modello | Nessuna |
 | Pixel della scena 3D | 1,6 milioni, poi ingrandita |
 | Ombre | Una sola luce, mappa 2048 |
+
+In uno scontro gli eroi sono 40, alti un dito: nel gioco ce n'è una copia leggera, che da
+lì non si distingue da quella intera di 12.000 triangoli. Quella intera serve ai ritratti
+e all'immagine iniziale.
 
 ## Comandi
 

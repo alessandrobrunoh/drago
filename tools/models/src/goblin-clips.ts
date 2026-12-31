@@ -16,9 +16,6 @@ const ears = (clip: string, share: number): Record<string, Triple> => {
   return { 'ear.L': [0, back, lift], 'ear.R': [0, -back, -lift] }
 }
 
-/** Hands that could hold a head. What they hold grows with them. */
-const LARGER = { 'hand.L': 1.35, 'hand.R': 1.35 }
-
 type Point = readonly [time: number, value: number]
 
 /** A value that goes through some points, slow near each of them. */
@@ -64,20 +61,18 @@ export interface Folk {
   clips: readonly Clip[]
   /** When the attack and the spell land. */
   blows: { attack: number; cast: number }
-  larger?: Readonly<Record<string, number>>
   /** Turns of the bones that only this body has, for a share of a movement. */
   more?: (clip: string, share: number) => Record<string, Triple>
 }
 
-export const goblinRig = (build: Build, clips: readonly Clip[], blows: Folk['blows']): Rig => folkRig({ build, clips, blows, more: ears })
+export const goblinFolk = (build: Build, clips: readonly Clip[], blows: Folk['blows']): Folk => ({ build, clips, blows, more: ears })
 
 /** Who is made like a character, and has six movements of its own. */
-export function folkRig({ build, clips, blows, larger = LARGER, more = () => ({}) }: Folk): Rig {
+export function folkRig({ build, clips, blows, more = () => ({}) }: Folk): Rig {
   const human = new Human(build)
   const quaternion = human.names.filter((bone) => bone !== 'root' && bone !== 'weapon')
   return {
     names: human.names,
-    larger,
     segment: (name) => human.segment(name),
     skeleton: () => human.skeleton(),
     clips: () => clips.map((clip) => (clip.name === 'attack' || clip.name === 'cast' ? strike(clip, blows[clip.name]) : clip)).map(({ name, time, pose }): AnimationClip => {

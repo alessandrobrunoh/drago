@@ -3,7 +3,7 @@
 // screen: what is written here costs more than anything else in the scene.
 
 import bevy_pbr::render::forward_io::VertexOutput;
-import package::shaders::toon::{threshold, toon};
+import package::shaders::painted::{Matter, painted, threshold};
 
 struct Signal {
     // Origin, then direction.
@@ -74,11 +74,18 @@ fn look(layer: u32, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
 // would see where it starts again. Not for what somebody has built.
 fn wild_look(layer: u32, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
     let is_wild = layer < 8u || layer == 9u;
-    if is_wild && noise(uv * 1.7 + 31.0) > 0.5 {
-        let scale = 0.83;
-        return look(layer, vec2(-uv.y, uv.x) * scale + 0.37, vec2(-dx.y, dx.x) * scale, vec2(-dy.y, dy.x) * scale);
+    let n = select(0.0, noise(uv * 1.7 + 31.0), is_wild);
+    if n < 0.38 {
+        return look(layer, uv, dx, dy);
     }
-    return look(layer, uv, dx, dy);
+    let scale = 0.83;
+    let turned = look(layer, vec2(-uv.y, uv.x) * scale + 0.37, vec2(-dx.y, dx.x) * scale, vec2(-dy.y, dy.x) * scale);
+    if n > 0.62 {
+        return turned;
+    }
+    // Between the two the higher one comes out, so that no stone is cut.
+    let straight = look(layer, uv, dx, dy);
+    return mix(straight, turned, smoothstep(-0.05, 0.05, (n - 0.5) * 2.0 + (turned.a - straight.a) * 0.6));
 }
 
 // How much a tile and its neighbours count along one side.
@@ -123,10 +130,11 @@ fn around(at: vec2<f32>) -> Around {
     return out;
 }
 
-// What lies on the land at a point: the two grounds that count most there.
-fn land(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec3<f32> {
+// What lies on the land at a point: the two grounds that count most there. `slide`
+// moves only their picture, in metres.
+fn land(at: vec2<f32>, slide: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec3<f32> {
     var near = around(at);
-    let uv = at / SIZE;
+    let uv = (at + slide) / SIZE;
     var seen: vec4<f32>;
     let light = near.light;
     if near.names.y == NOWHERE {
@@ -154,16 +162,15 @@ fn land(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec3<f32> {
         }
         seen = wild_look(select(near.names[first], 0u, near.names[first] == NOWHERE), uv, dx, dy);
         if near.weights[second] > 0.1 {
-            // The higher one comes out first: grass between the stones. The line
-            // between them is clear, as if it was cut out of paper.
+            // The higher one comes out first: grass between the stones.
             let other = wild_look(near.names[second], uv, dx, dy);
-            let ahead = near.weights[first] - near.weights[second] + (seen.a - other.a) * 0.25;
+            let ahead = near.weights[first] - near.weights[second] + (seen.a - other.a) * 0.4;
             seen = mix(other, seen, smoothstep(-0.03, 0.03, ahead));
         }
     }
     // Two tones as large as a clearing.
     let patches = noise(at * 0.13 + 7.0) * 0.6 + noise(at * 0.41) * 0.4;
-    var tone = mix(vec3(0.88, 0.95, 1.0), vec3(1.06, 1.03, 0.93), smoothstep(0.47, 0.51, patches));
+    var tone = mix(vec3(0.88, 0.95, 1.0), vec3(1.06, 1.03, 0.93), smoothstep(0.36, 0.62, patches));
     // Not on what somebody has laid: there it would look like dirt.
     let own = textureLoad(kinds, vec2<i32>(floor(at)), 0).r;
     if own == 8u || own >= 10u {
@@ -282,12 +289,16 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     var color: vec3<f32>;
     if layer < -0.5 {
         // The foot of a cliff never sees much of the sky.
-        color = land(at.xz, dx.xz / SIZE, dy.xz / SIZE) * (1.0 - 0.3 * step(0.7, along));
+        color = land(at.xz, vec2(0.0), dx.xz / SIZE, dy.xz / SIZE) * (1.0 - 0.3 * step(0.7, along));
     } else {
         // Grass hangs over the edge, in large teeth.
         let teeth = 0.12 + 0.2 * noise(vec2(at.x + at.z, at.x - at.z) * 3.0);
         if along < teeth && layer < 18.5 {
-            color = land(at.xz - normal.xz * 0.2, dx.xz / SIZE, dy.xz / SIZE) * 0.96;
+            // It goes on down the wall as if this were flat, or it would be only stripes.
+            let down = normalize(normal.xz + vec2(1e-5, 0.0));
+            let dx_flat = (dx.xz - down * dx.y) / SIZE;
+            let dy_flat = (dy.xz - down * dy.y) / SIZE;
+            color = land(at.xz - down * 0.2, -down * at.y, dx_flat, dy_flat) * 0.96;
         } else {
             color = rock(u32(layer + 0.5), at, normal, dx, dy);
             if normal.y > 0.9 {
@@ -299,6 +310,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
             }
         }
     }
-    color = toon(color, in.world_position, in.position.xy, normal);
+    // The pictures have their own strokes: here only the border of the shadows and
+    // of the light has to be ragged.
+    let tooth = noise(vec2(at.x + at.y * 0.4, at.z * 0.45 - at.y) * 4.0) - 0.5;
+    color = painted(color, in.world_position, in.position.xy, normal, Matter(0.0, 0.0, 0.0, 0.22), tooth);
     return vec4(draw_signals(color, at.xz), 1.0);
 }

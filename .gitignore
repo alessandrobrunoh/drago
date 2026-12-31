@@ -2,6 +2,7 @@
 /tools/atlas/target/
 /tools/sounds/target/
 /tools/models/node_modules/
+/tools/models/full/
 /.postgres/
 /dist/
 /site/node_modules/

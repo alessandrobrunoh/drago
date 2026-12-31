@@ -390,13 +390,15 @@ export const crease = (x, y, z, t) => {
 
 // ---------------------------------------------------------------- the light of the painting
 
-const EDGE = { metal: [0.75, C.white], leather: [0.4, C.tan], cloth: [0.16, C.steel], skin: [0, C.white], hair: [0.1, C.hairLight], eye: [0, C.white] }
+const EDGE = { metal: [0.75, C.white], leather: [0.4, C.tan], cloth: [0.16, C.steel], skin: [0, C.white], stone: [0.3, C.tan], wood: [0.3, C.tan], team: [0.2, C.white], hair: [0.1, C.hairLight], eye: [0, C.white] }
 
 /** Drops what nobody can see, then paints cavities, worn edges, sun and shade. */
 export function finish(statue) {
   const sun = unit([-0.45, 0.8, 0.5])
   const [cold, warm] = [[0.6, 0.55, 0.82], [1.16, 1.06, 0.93]]
   for (const [name, bag] of Object.entries(statue.bags)) {
+    // It has its own light.
+    if (name === 'glow') continue
     const [worn, light] = EDGE[name] ?? [0.1, C.white]
     const count = bag.p.length / 3
     const at = (list, i) => [list[i * 3], list[i * 3 + 1], list[i * 3 + 2]]
@@ -492,6 +494,9 @@ const MATERIALS = {
   cloth: () => painted('cloth', { roughness: 0.92 }, 0x4a4468, 0.34),
   leather: () => painted('leather', { roughness: 0.7 }, 0x57402f, 0.38),
   metal: () => painted('metal', { roughness: 0.4, metalness: 0.28 }, 0x8088a8, 0.3),
+  // In the game it takes the colour of the side.
+  team: () => painted('team', { roughness: 0.92, color: 0x3a7ed6 }, 0x4a4468, 0.34),
+  glow: () => new THREE.MeshBasicMaterial({ name: 'glow', vertexColors: true }),
 }
 
 /** The lists of a bag (points, normals, colours, corners) as a geometry. */
@@ -517,7 +522,7 @@ export function cast(statue, name, height) {
   group.name = name
   for (const [matter, bag] of lists) {
     const geometry = shape(bag).translate(0, -low, 0).scale(scale, scale, scale)
-    const mesh = new THREE.Mesh(geometry, MATERIALS[matter]())
+    const mesh = new THREE.Mesh(geometry, (MATERIALS[matter] ?? MATERIALS.cloth)())
     mesh.name = matter
     mesh.castShadow = mesh.receiveShadow = true
     group.add(mesh)

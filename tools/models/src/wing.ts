@@ -62,6 +62,16 @@ export class Wings {
     ]
   }
 
+  /** Where a sculpture of the left wing has its joints. */
+  drawn(): { arm: Point[]; fingers: [middle: Point, tip: Point][]; root: Point } {
+    const { elbow, wrist, tips, root } = this.plan
+    return {
+      arm: [[0, 0] as const, elbow, wrist].map((at) => this.point(at)),
+      fingers: tips.map((tip) => [this.point(between(wrist, tip, 0.52)), this.point(tip)]),
+      root: this.point(root),
+    }
+  }
+
   /** The border of the skin, with a deep arc between each finger and the next. */
   private border(): Flat[] {
     const { elbow, wrist, tips, root } = this.plan

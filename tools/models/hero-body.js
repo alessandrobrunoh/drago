@@ -12,42 +12,42 @@ import {
 } from './sculpt.js'
 
 /** The paint of the workshop with its stains held back: here the folds must speak, not the brush. */
-const calm = (base, paint) => (p) => mix(base, paint(p), 0.35)
+export const calm = (base, paint) => (p) => mix(base, paint(p), 0.35)
 const BROWN = hex(0x6b4a35)
 const BOOT = mix(C.leather, C.leatherDark, 0.45)
-const navy = calm(C.navy, paints.cloth)
-const trousers = calm(BROWN, worked(BROWN, hex(0x412b22), hex(0x8d6547)))
-const boots = calm(BOOT, worked(BOOT, C.leatherDark, C.leather))
+export const navy = calm(C.navy, paints.cloth)
+export const trousers = calm(BROWN, worked(BROWN, hex(0x412b22), hex(0x8d6547)))
+export const boots = calm(BOOT, worked(BOOT, C.leatherDark, C.leather))
 const skin = (p, n) => mix(C.skin, C.skinRed, 0.25 * smooth(0.2, -0.8, n[1]))
 
 // ---------------------------------------------------------------- shapes
 
 /** `Math.hypot` is ten times slower, and the fields ask it all the time. */
-const hypot = (a, b) => Math.sqrt(a * a + b * b)
+export const hypot = (a, b) => Math.sqrt(a * a + b * b)
 /** The same thing on his other side. */
-const flip = (side, field) => (side > 0 ? field : (x, y, z) => field(-x, y, z))
-const twin = (field) => (x, y, z) => field(Math.abs(x), y, z)
+export const flip = (side, field) => (side > 0 ? field : (x, y, z) => field(-x, y, z))
+export const twin = (field) => (x, y, z) => field(Math.abs(x), y, z)
 /** Where all the fields are: the opposite of `blend`, with edges `k` round. */
-const meet = (k, ...fields) => (x, y, z) => {
+export const meet = (k, ...fields) => (x, y, z) => {
   let d = fields[0](x, y, z)
   for (let i = 1; i < fields.length; i++) d = -melt(-d, -fields[i](x, y, z), k)
   return d
 }
 /** Under a plane through `o` that looks along `n`. */
-const under = (o, n) => {
+export const under = (o, n) => {
   const [a, b, c] = unit(n)
   const k = o[0] * a + o[1] * b + o[2] * c
   return (x, y, z) => x * a + y * b + z * c - k
 }
 /** An upright oval column whose half axes at height `y` are `wide(y)` and `deep(y)`. */
-const column = (wide, deep) => (x, y, z) => {
+export const column = (wide, deep) => (x, y, z) => {
   const [a, b] = [wide(y), deep(y)]
   const k = hypot(x / a, z / b)
   if (k < 0.05) return -Math.min(a, b)
   return (k * (k - 1)) / hypot(x / a / a, z / b / b)
 }
 /** Distance from a polygon drawn on a plane, negative inside. */
-const polygon = (points) => (x, y) => {
+export const polygon = (points) => (x, y) => {
   let [best, sign] = [Infinity, 1]
   for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
     const [[ax, ay], [bx, by]] = [points[i], points[j]]
@@ -59,7 +59,7 @@ const polygon = (points) => (x, y) => {
   return best * sign
 }
 /** A sheet that lies `off` above `body`, `thick`, only where `region` is negative; its hem is `round`. */
-const sheet = (body, region, off, thick = 0.02, round = 0.006) => (x, y, z) => {
+export const sheet = (body, region, off, thick = 0.02, round = 0.006) => (x, y, z) => {
   const r = region(x, y, z)
   if (r > 0.06) return r
   const b = Math.abs(body(x, y, z) - off + thick / 2) - thick / 2
@@ -72,7 +72,7 @@ const sheet = (body, region, off, thick = 0.02, round = 0.006) => (x, y, z) => {
  * A field remembered at the corners of a grid, and guessed between them. A mesh asks its
  * field forty times for each point; with this the true one, slow, answers about six times.
  */
-function remembered(field, grid) {
+export function remembered(field, grid) {
   const [low, high] = [grid.map((g) => g[0]), grid.map((g) => g[2])]
   const count = grid.map(([a, step, b]) => Math.max(1, Math.ceil((b - a) / step - 1e-6)))
   const [sx, sy, sz] = count.map((n, i) => (high[i] - low[i]) / n)
@@ -119,9 +119,11 @@ function remembered(field, grid) {
 /**
  * Sculpts with small cells, then takes away the points that say nothing: broad smooth masses
  * need few triangles, folds and hems keep theirs. `error` is how far the surface may move.
- * The points that stay go on the true surface.
+ * The points that stay go on the true surface. A `rough` statue
+ * (`sculptures/sketch.js`) has its own way to do all this, faster.
  */
-function model(statue, error, name, field, grid, paint, at = WORLD) {
+export function model(statue, error, name, field, grid, paint, at = WORLD) {
+  if (statue.rough) return statue.sculpt(name, field, grid, paint, at)
   const quick = remembered(field, grid)
   const raw = new Statue()
   // Only the skin keeps its cells as small as they are written, so here everything is skin.
@@ -149,7 +151,7 @@ function model(statue, error, name, field, grid, paint, at = WORLD) {
 }
 
 /** A millimetre, for a man 1.9 metres tall. */
-const FINE = 0.0011
+export const FINE = 0.0011
 
 /** Closes the edges that change the surface least, a few rounds, each less severe. */
 function slim(p, n, index, error) {
@@ -267,7 +269,7 @@ const trace = (field, points, middle, yaw = 0) => {
  * makes the slope at the right of the path steeper, with a `valley` at its foot. It grows and
  * dies in the first and last part of its way, `from` and `to`.
  */
-function fold(field, path, wide, high, { lean = 0, valley = 0, from = 0.25, to = 0.35, crisp = 0.12 } = {}) {
+export function fold(field, path, wide, high, { lean = 0, valley = 0, from = 0.25, to = 0.35, crisp = 0.12 } = {}) {
   const line = way(path, path.length * 2 + 1).map(({ u, p, t }) => {
     const n = slope(field, p, 0.012)
     return { u, p, n, side: unit(cross(t, n)) }
@@ -325,19 +327,19 @@ function fold(field, path, wide, high, { lean = 0, valley = 0, from = 0.25, to =
   }
 }
 /** The body with all its folds. */
-const folded = (field, folds) => (x, y, z) => {
+export const folded = (field, folds) => (x, y, z) => {
   let d = field(x, y, z)
   if (Math.abs(d) > 0.055) return d
   for (const lift of folds) d -= lift(x, y, z)
   return d
 }
 /** Folds traced on one field: `[points, wide, high, options, yaw]`. */
-const traced = (field, middle, list) => folded(field, list.map(([points, wide, high, options, yaw]) =>
+export const traced = (field, middle, list) => folded(field, list.map(([points, wide, high, options, yaw]) =>
   fold(field, trace(field, points, middle, yaw), wide, high, options)))
 
 // ---------------------------------------------------------------- tunic
 
-const chest = blend(0.055,
+export const chest = blend(0.055,
   egg([0, 1.3, -0.015], [0.198, 0.2, 0.13]),
   egg([0, 1.36, 0.045], [0.18, 0.09, 0.068]),
   egg([-0.095, 1.37, -0.08], [0.1, 0.11, 0.055]), egg([0.095, 1.37, -0.08], [0.1, 0.11, 0.055]),
@@ -348,9 +350,9 @@ const chest = blend(0.055,
   egg([0, 1.17, 0.002], [0.172, 0.13, 0.124]))
 /** The cloth hangs a little over the belt and goes back under it; the sleeves are sewn on a clean edge. */
 const armhole = twin(meet(0.02, under([0.232, 1.415, 0], [-0.19, 0.058, 0]), under([0, 1.315, 0], [0, -1, 0])))
-const tunic = carve(0.008, blend(0.03, chest, egg([0, 1.122, 0.004], [0.2, 0.052, 0.152])), armhole)
+export const tunic = carve(0.008, blend(0.03, chest, egg([0, 1.122, 0.004], [0.2, 0.052, 0.152])), armhole)
 
-function trunk(statue) {
+export function trunk(statue, paint = navy) {
   const cloth = traced(tunic, CHEST, [
     // The hammock: from one side of the waist to the other, under the breast.
     [[[246, 226], [251, 246], [263, 260], [284, 269], [306, 264], [320, 250], [331, 234]], 0.04, 0.016, { lean: 0.3, valley: 0.4, crisp: 0.35 }],
@@ -374,12 +376,12 @@ function trunk(statue) {
     [[[274, 206], [288, 234], [306, 262]], 0.028, 0.011, { lean: -0.4 }, -90],
   ])
   const field = meet(0.01, cloth, under([0, 1.055, 0], [0, -1, 0]))
-  model(statue, FINE, 'cloth', field, uniform([-0.29, 1.045, -0.2], [0.29, 1.53, 0.2], 0.0074), navy)
+  model(statue, FINE, 'cloth', field, uniform([-0.29, 1.045, -0.2], [0.29, 1.53, 0.2], 0.0074), paint)
 }
 
 // ---------------------------------------------------------------- arms
 
-function sleeve(statue, { side, shoulder, sleeve: end, elbow }) {
+export function sleeve(statue, { side, shoulder, sleeve: end, elbow }, paint = navy, rolled = (p) => mix(navy(p), C.navyLight, 0.25)) {
   const s = (x, y, z) => [x * side, y, z]
   const down = unit(sub(elbow, shoulder))
   const out = across([side, 0, 0], down)
@@ -401,7 +403,7 @@ function sleeve(statue, { side, shoulder, sleeve: end, elbow }) {
       [[[354, 224], [368, 225], [384, 214]], 0.026, -0.01, { from: 0, to: 0.7, crisp: 0.4 }],
       [[[392, 194], [382, 212], [368, 227]], 0.04, 0.006, { from: 0.4, crisp: 0.5 }],
     ]
-  model(statue, FINE, 'cloth', traced(arm, CHEST, folds), around([shoulder, on(1)], 0.115, 0.0068), navy)
+  model(statue, FINE, 'cloth', traced(arm, CHEST, folds), around([shoulder, on(1)], 0.115, 0.0068), paint)
 
   // Rolled up: thick turns of cloth, one leaning on the other, over the lining.
   const turn = (t, lean, radius, thick, by = 0.012) => {
@@ -420,10 +422,10 @@ function sleeve(statue, { side, shoulder, sleeve: end, elbow }) {
     turn(0.89, 0.56, 0.077, 0.022, 0.012),
     turn(1.05, 0.44, 0.071, 0.021, 0.01))
   const inner = meet(0.004, seg(on(0.6, 0.01), on(1.35, 0.006), 0.07, 0.06), under(on(1.22), down))
-  model(statue, FINE, 'cloth', blend(0.004, roll, inner), around([on(0.7), on(1.15)], 0.12, 0.0062), (p) => mix(navy(p),C.navyLight, 0.25))
+  model(statue, FINE, 'cloth', blend(0.004, roll, inner), around([on(0.7), on(1.15)], 0.12, 0.0062), rolled)
 }
 
-function forearm(statue, { side, elbow, wrist, fist: middle }) {
+export function forearm(statue, { side, elbow, wrist, fist: middle }, paint = skin) {
   const along = unit(sub(wrist, elbow))
   const out = across([side, 0.6, 0.25], along)
   const front = across([0, 0.3, 1], along)
@@ -448,18 +450,18 @@ function forearm(statue, { side, elbow, wrist, fist: middle }) {
     const past = beyond(x, y, z) * way
     return past > 0.06 ? past : Math.max(limb(x, y, z) + 0.006 * smooth(0.003, 0.014, past), past - 0.014)
   }
-  model(statue, FINE * 0.8, 'skin', half(1), around([elbow, wrist], 0.09, 0.006), skin)
+  model(statue, FINE * 0.8, 'skin', half(1), around([elbow, wrist], 0.09, 0.006), paint)
   model(statue, FINE * 0.6, 'skin', within(from(hand.at), half(-1)),
-    uniform([-0.065, -0.09, -0.085], [0.136, 0.18, 0.114], 0.0052), skin, hand.at)
+    uniform([-0.065, -0.09, -0.085], [0.136, 0.18, 0.114], 0.0052), paint, hand.at)
 }
 /** The way back: gives to a field of the world the points of the place `at`. */
-const from = (at) => ({
+export const from = (at) => ({
   o: [-dot(at.o, at.x), -dot(at.o, at.y), -dot(at.o, at.z)],
   x: [at.x[0], at.y[0], at.z[0]], y: [at.x[1], at.y[1], at.z[1]], z: [at.x[2], at.y[2], at.z[2]],
 })
 
 /** A closed hand. Its x is where the palm looks, y goes to the knuckles, z is where the thumb is. */
-function fist({ side, fist: middle }) {
+export function fist({ side, fist: middle }) {
   const mirror = ([x, y, z]) => [x * side, y, z]
   const y = unit([0.52, -0.66, 0.54])
   const z = across([-0.05, 0.62, 0.78], y)
@@ -494,18 +496,18 @@ function fist({ side, fist: middle }) {
 
 // ---------------------------------------------------------------- trousers
 
-const pelvis = blend(0.05, egg([0, 0.95, -0.005], [0.18, 0.12, 0.13]),
+export const pelvis = blend(0.05, egg([0, 0.95, -0.005], [0.18, 0.12, 0.13]),
   egg([-0.075, 0.905, -0.055], [0.1, 0.09, 0.085]), egg([0.075, 0.905, -0.055], [0.1, 0.09, 0.085]))
 /** The wide cloth of the thigh, that falls over the knee and sags inside. */
-const thigh = blend(0.04,
+export const thigh = blend(0.04,
   seg([0.112, 0.885, -0.006], [0.272, 0.7, 0.03], 0.114, 0.108),
   seg([0.15, 0.74, -0.02], [0.2, 0.642, -0.005], 0.085, 0.064))
-const thighs = blend(0.028, pelvis, twin(thigh))
+export const thighs = blend(0.028, pelvis, twin(thigh))
 /** What comes out under it. */
-const shin = blend(0.03, seg([0.3, 0.64, 0.035], [0.325, 0.5, 0.01], 0.09, 0.084), egg([0.318, 0.615, 0.06], [0.07, 0.085, 0.078]))
+export const shin = blend(0.03, seg([0.3, 0.64, 0.035], [0.325, 0.5, 0.01], 0.09, 0.084), egg([0.318, 0.615, 0.06], [0.07, 0.085, 0.078]))
 
 /** The cloth bunched on the boot: a collar that leans out and comes to a point, `dip` lower, at the angle `turn`. */
-const collar = (o, radius, turn, dip) => (x, y, z) => {
+export const collar = (o, radius, turn, dip) => (x, y, z) => {
   x -= o[0]; y -= o[1]; z -= o[2]
   const apart = Math.max(Math.abs(y) - 0.115, Math.abs(x) - 0.13)
   if (apart > 0.03) return apart
@@ -518,7 +520,7 @@ const collar = (o, radius, turn, dip) => (x, y, z) => {
   return (hypot(r + 0.014 - 0.024 * t, h - 0.034 + 0.056 * t) - 0.015 - 0.004 * t) * 0.8
 }
 
-function legs(statue) {
+export function legs(statue, paint = trousers, turned) {
   const right = blend(0.012, blend(0.03, thighs, egg([-0.322, 0.735, 0.045], [0.066, 0.05, 0.065])), flip(-1, shin))
   const ear = within(place([0.362, 0.708, 0.035], [0.5, 0, 1], [-0.45, 1, 0]), egg([0, 0, 0], [0.042, 0.024, 0.06]))
   const left = blend(0.018, blend(0.045, thighs, shin), ear)
@@ -552,12 +554,12 @@ function legs(statue) {
     [[[354, 366], [370, 384], [392, 392]], 0.03, 0.01, {}, 180],
     [[[296, 320], [296, 345], [296, 364]], 0.012, -0.007, { from: 0, to: 0 }, 180],
   ])
-  model(statue, FINE, 'cloth', meet(0.006, cloth, under([0, 1.0, 0], [0, 1, 0])), uniform([-0.47, 0.42, -0.2], [0.47, 1.01, 0.21], 0.0072), trousers)
-  for (const side of [RIGHT, LEFT]) cuff(statue, side)
+  model(statue, FINE, 'cloth', meet(0.006, cloth, under([0, 1.0, 0], [0, 1, 0])), uniform([-0.47, 0.42, -0.2], [0.47, 1.01, 0.21], 0.0072), paint)
+  for (const side of [RIGHT, LEFT]) cuff(statue, side, turned)
 }
 
 /** The end of the trousers folded back, open in front, with sharp corners. */
-function cuff(statue, { side, cuff: o, ankle }) {
+export function cuff(statue, { side, cuff: o, ankle }, paint = (p) => mix(trousers(p), hex(0x8d6547), 0.3)) {
   const at = place([o[0] - side * 0.014, 0.443, o[2]], sub([o[0], 0.6, o[2] + 0.02], [ankle[0], ankle[1], ankle[2]]), [0, 0, 1])
   const gap = side < 0 ? -0.62 : 0.4
   const field = (x, y, h) => {
@@ -570,15 +572,15 @@ function cuff(statue, { side, cuff: o, ankle }) {
     const body = Math.abs(r) - 0.0065
     return -melt(-body, -Math.max(Math.abs(h) - 0.052 - 0.006 * smooth(0.05, 0, away) * (h < 0 ? 1 : 0), open), 0.005) * 0.9
   }
-  model(statue, FINE, 'cloth', field, uniform([-0.125, -0.125, -0.066], [0.125, 0.125, 0.06], 0.0052), (p) => mix(trousers(p), hex(0x8d6547), 0.3), at)
+  model(statue, FINE, 'cloth', field, uniform([-0.125, -0.125, -0.066], [0.125, 0.125, 0.06], 0.0052), paint, at)
 }
 
 // ---------------------------------------------------------------- belt and what hangs from it
 
-const hips = column((y) => 0.172 + 0.11 * smooth(1.03, 0.8, y), (y) => 0.122 + 0.03 * smooth(1.03, 0.8, y))
-const waist = column(() => 0.182, () => 0.135)
+export const hips = column((y) => 0.172 + 0.11 * smooth(1.03, 0.8, y), (y) => 0.122 + 0.03 * smooth(1.03, 0.8, y))
+export const waist = column(() => 0.182, () => 0.135)
 
-function skirt(statue) {
+export function skirt(statue, paint = navy) {
   const lying = blend(0.03, (x, y, z) => thighs(x, y, z) - 0.014, hips)
   const drape = traced(lying, CHEST, [
     [[[277, 312], [262, 324], [246, 332]], 0.026, -0.009, { from: 0.1, crisp: 0.2 }],
@@ -596,16 +598,16 @@ function skirt(statue) {
     const thick = (x, y, z) => drape(x, y, z) - 0.024 * smooth(0.97, 0.85, y)
     const xs = pixels.map((p) => metres(p)[0])
     model(statue, FINE, 'cloth', sheet(thick, region, off, 0.02, 0.013),
-      [[Math.min(...xs) - 0.02, 0.006, Math.max(...xs) + 0.02], [0.82, 0.006, 1.01], front > 0 ? [-0.04, 0.006, 0.23] : [-0.24, 0.006, 0.04]], navy)
+      [[Math.min(...xs) - 0.02, 0.006, Math.max(...xs) + 0.02], [0.82, 0.006, 1.01], front > 0 ? [-0.04, 0.006, 0.23] : [-0.24, 0.006, 0.04]], paint)
   }
 }
 
-function belt(statue) {
+export function belt(statue, { sash = (p) => mix(navy(p), C.navyDark, 0.5), strap = paints.leather, cases = paints.tan } = {}) {
   // A sash of cloth shows above the leather.
   const band = (low, high) => (_, y) => Math.abs(y - (low + high) / 2) - (high - low) / 2
   const whole = (step) => uniform([-0.225, 0.95, -0.18], [0.225, 1.1, 0.18], step)
-  model(statue, FINE, 'cloth', sheet(waist, band(1.05, 1.092), 0.008), whole(0.0068), (p) => mix(navy(p),C.navyDark, 0.5))
-  model(statue, FINE * 0.8, 'leather', sheet(waist, band(0.985, 1.066), 0.016), whole(0.0065), paints.leather)
+  model(statue, FINE, 'cloth', sheet(waist, band(1.05, 1.092), 0.008), whole(0.0068), sash)
+  model(statue, FINE * 0.8, 'leather', sheet(waist, band(0.985, 1.066), 0.016), whole(0.0065), strap)
 
   // At his sides two cases, with a thick frame on the inner side and below, and a flat pocket in it.
   for (const [start, end] of [[-33, -100], [43, 100]]) {
@@ -622,12 +624,12 @@ function belt(statue) {
       return -melt(high - waist(x, y, z), -frame, 0.011)
     }
     const [a, b] = start < 0 ? [-0.222, -0.06] : [0.09, 0.222]
-    model(statue, FINE * 0.8, 'leather', plate, uniform([a, 0.955, -0.05], [b, 1.09, 0.17], 0.005), paints.tan)
+    model(statue, FINE * 0.8, 'leather', plate, uniform([a, 0.955, -0.05], [b, 1.09, 0.17], 0.005), cases)
   }
   buckle(statue, place([0.002, 1.017, 0.164], [0.02, -0.03, 1], [-0.09, 1, 0]))
 }
 
-function buckle(statue, at) {
+export function buckle(statue, at) {
   const frame = carve(0.002, box([0, 0, 0], [0.063, 0.057, 0.011], 0.006), box([0, 0, 0], [0.04, 0.035, 0.05], 0.005))
   const field = blend(0.003, frame, seg([-0.056, -0.002, 0.007], [-0.022, -0.002, 0.007], 0.0065, 0.005))
   model(statue, FINE * 0.5, 'metal', field,uniform([-0.07, -0.064, -0.017], [0.07, 0.064, 0.02], 0.0038), paints.brass, at)
@@ -636,7 +638,7 @@ function buckle(statue, at) {
 }
 
 /** The large bag on his right hip, leaning outwards, with a thick flap over its top. */
-function pouch(statue) {
+export function pouch(statue) {
   const at = place([-0.262, 0.998, 0.078], [-0.3, 0.04, 1], [0.62, 1, 0])
   const [wide, tall, deep] = [0.048, 0.094, 0.036]
   const bag = box([0, 0, 0], [wide, tall, deep], 0.022)
@@ -653,7 +655,7 @@ function pouch(statue) {
 
 // ---------------------------------------------------------------- boots
 
-function boot(statue, { side, cuff: top, ankle }) {
+export function boot(statue, { side, cuff: top, ankle }, paint = boots) {
   const foot = place([ankle[0], 0, ankle[2]], [side * 0.5, 0, 1])
   const upper = blend(0.024,
     egg([0, 0.105, -0.028], [0.053, 0.075, 0.06]),
@@ -679,7 +681,7 @@ function boot(statue, { side, cuff: top, ankle }) {
     return 0.005 * smooth(0.006, -0.006, cap) + 0.004 * hem + 0.007 * smooth(0.005, -0.005, counter)
   })
   const cut = meet(0.004, (x, y, z) => leather(x, y, z) - (y < 0.17 ? pieces(x, y, z) : 0), under([0, 0.035, 0], [0, -1, 0]))
-  model(statue, FINE * 0.8, 'leather', cut, around([add(top, [0, 0.02, 0]), outside(foot, [0, 0.12, -0.05]), outside(foot, [0, 0.1, 0.185])], 0.095, 0.0062), boots)
+  model(statue, FINE * 0.8, 'leather', cut, around([add(top, [0, 0.02, 0]), outside(foot, [0, 0.12, -0.05]), outside(foot, [0, 0.1, 0.185])], 0.095, 0.0062), paint)
 
   const plan = (x, z, wide, long, round) => {
     const [a, b] = [Math.abs(x) - wide + round, Math.abs(z) - long + round]

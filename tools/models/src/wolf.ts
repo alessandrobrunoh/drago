@@ -1,9 +1,7 @@
-import { Beast } from './beast.ts'
+import { wolf as sculpture } from '../sculptures/wolf.js'
 import { Creature, strike, type Rest } from './creature.ts'
-import { IVORY, NIGHT } from './heroes.ts'
+import { mounted } from './mount.ts'
 import { hit, idle, lunge, run, type Manner } from './mount-clips.ts'
-import { saddle } from './tack.ts'
-import { ball, flat, gem, glow, put, spike, trail, type Toy } from './toy.ts'
 
 /** The wolf of the frozen peaks: winter has grown on its back, and it never melts. */
 
@@ -44,39 +42,10 @@ const wolfRig = () => new Creature({
   clips: [idle(MANNER), run(MANNER), strike(lunge(MANNER), [0.4]), hit(MANNER)],
 })
 
-export function wolf(): Toy {
-  // Neither blue nor red: those are the sides.
-  const [fur, snow, ice] = [flat(0x5f5aa6), flat(0xeaf2ff), glow(0x7fe6ff)]
-  const body = new Beast(wolfRig(), 0.016, 1.4)
-  body.put(trail([
-    [0, 0.98, -0.84, 0.12], [0, 0.96, -0.64, 0.28], [0, 0.95, -0.2, 0.275], [0, 0.95, 0.25, 0.36], [0, 1.04, 0.55, 0.26],
-  ], { sides: 10 }), fur, { on: ['hips', 'spine', 'chest'] })
-  // Snow around the neck: the widest thing of it.
-  body.put(trail([[0, 1.04, 0.36, 0.3], [0, 1.2, 0.55, 0.36], [0, 1.42, 0.74, 0.24]], { sides: 10, wide: 1.05 }), snow, { on: ['chest', 'neck.1', 'neck.2'] })
-  for (const [turn, long] of [[-116, 0.3], [-70, 0.36], [-26, 0.32], [26, 0.32], [70, 0.36], [116, 0.3]] as const) {
-    body.put(spike(0.14, long, 5), snow, { at: [put([0, 1.2, 0.52], [-40, 0, 0]), put([0, 0, 0], [0, 0, turn]), put([0, 0.27, 0.06], [-52, 0, 0])], on: ['chest', 'neck.1'] })
-  }
-  body.larger(1.24, [0, 1.42, 0.86], () => {
-    body.put(ball(0.25, 0.215, 0.23, 10), fur, { at: put([0, 1.58, 0.9]), on: 'head' })
-    body.put(trail([[0, 1.53, 1.0, 0.155], [0, 1.49, 1.22, 0.115], [0, 1.48, 1.33, 0.08]], { sides: 8, wide: 1.1 }), snow, { on: 'head' })
-    body.put(ball(0.062, 0.046, 0.045, 6), NIGHT, { at: put([0, 1.535, 1.4]), on: 'head', isBare: true })
-    body.put(trail([[0, 1.41, 0.94, 0.12], [0, 1.37, 1.24, 0.075]], { sides: 7, wide: 1.1 }), snow, { on: 'jaw' })
-    body.pair(spike(0.024, 0.1, 4), IVORY, { at: put([0.085, 1.45, 1.26], [180, 0, 0]), on: 'head', isBare: true })
-    // Cheeks, ears and eyes: all of them pointed.
-    body.pair(spike(0.1, 0.27, 5), snow, { at: put([0.18, 1.5, 0.9], [-50, 0, -112]), on: 'head' })
-    body.pair(spike(0.13, 0.27, 5), fur, { at: put([0.145, 1.69, 0.84], [-10, 0, -20], [1, 1, 0.6]), on: 'ear.L' })
-    body.pair(spike(0.075, 0.16, 3), snow, { at: put([0.15, 1.72, 0.89], [-10, 0, -20], [1, 1, 0.5]), on: 'ear.L', isBare: true })
-    body.pair(ball(0.066, 0.04, 0.022, 7), ice, { at: put([0.135, 1.63, 1.088], [-14, 30, 22]), on: 'head', isBare: true })
-  })
-  // The winter that it carries, behind who rides.
-  for (const [x, y, z, tall, lean] of [[0, 1.27, -0.6, 0.36, 0], [0.15, 1.19, -0.56, 0.26, -28], [-0.15, 1.19, -0.6, 0.24, 28]] as const) {
-    body.put(gem(tall * 0.32, tall), ice, { at: put([x, y, z], [-32, 0, lean]), on: 'hips' })
-  }
-  body.put(trail([[0, 1.06, -0.72, 0.1], [0, 1.12, -0.98, 0.2], [0, 1.0, -1.28, 0.25], [0, 0.88, -1.5, 0.16]], { sides: 8 }), fur, { on: ['tail.1', 'tail.2', 'tail.3'] })
-  body.put(trail([[0, 0.96, -1.36, 0.235], [0, 0.84, -1.58, 0.15], [0, 0.84, -1.8, 0.004]], { sides: 7 }), snow, { on: 'tail.3' })
-
-  body.leg('fore', [0.2, 0.15, 0.13], fur).paw('fore.3.L', 0.19, snow, NIGHT)
-  body.leg('hind', [0.24, 0.2, 0.115, 0.115], fur).paw('hind.4.L', 0.18, snow, NIGHT)
-  saddle(body, { at: SADDLE, body: [0.95, 0.3, 0.29], front: 0.24, back: 0.42, bones: ['hips', 'spine', 'chest'] })
-  return body
-}
+export const wolf = mounted(sculpture, {
+  rig: wolfRig(),
+  thick: {
+    hips: 0.24, spine: 0.26, chest: 0.3, 'neck.1': 0.27, 'neck.2': 0.22, head: 0.17, 'ear.L': 0.045, 'tail.1': 0.1, 'tail.2': 0.14, 'tail.3': 0.14,
+    'fore.1.L': 0.13, 'fore.2.L': 0.08, 'fore.3.L': 0.07, 'hind.1.L': 0.16, 'hind.2.L': 0.11, 'hind.3.L': 0.065, 'hind.4.L': 0.07,
+  },
+})

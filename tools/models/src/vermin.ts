@@ -1,12 +1,13 @@
-import { Beast } from './beast.ts'
+import { MathUtils } from 'three'
+import { bloat as bloatShape } from '../sculptures/bloat.js'
+import { grub as grubShape } from '../sculptures/grub.js'
+import { leech as leechShape } from '../sculptures/leech.js'
 import { Creature, squash, strike, sum, through, type Clip, type Pose, type Rest } from './creature.ts'
-import { IVORY, NIGHT } from './heroes.ts'
-import { ball, flat, glow, lathe, put, ring, spike, trail, type Knot, type Toy } from './toy.ts'
+import { held, nearest, shared, sideOf } from './tissue.ts'
+
+const { smoothstep } = MathUtils
 
 /** What lives inside the dead dragon: a bag of bile, a larva of embers, a leech. */
-
-const EMBER = glow(0xff9a2e)
-const HOT = glow(0xffd860)
 
 const wave = (share: number, late = 0) => Math.sin((share - late) * Math.PI * 2)
 
@@ -92,44 +93,27 @@ const BLOAT_CLIPS: readonly Clip[] = [
   },
 ]
 
-export function bloat(): Toy {
-  const [hide, dark] = [flat(0x9a4fc0), flat(0x5e2f86)]
-  const bones = new Creature({
-    rests: BLOAT, clips: BLOAT_CLIPS, late: { top: 0.05 },
-    legs: Object.fromEntries(['fore', 'hind'].flatMap((leg) => ['L', 'R'].map((side) => [`${leg}.${side}`, [1, 2, 3].map((n) => `${leg}.${n}.${side}`)]))),
-  })
-  const toy = new Beast(bones, 0.014, 1)
-  const bag = ['bag', 'top']
-  for (const leg of ['fore', 'hind']) {
-    const at = (n: number, r: number): Knot => [...bones.rest(`${leg}.${n}.L`).toArray(), r]
-    toy.pair(trail([[0.14, 0.42, leg === 'fore' ? 0.12 : -0.12, 0.1], at(1, 0.1), at(2, 0.085), at(3, 0.085)], { sides: 6 }), dark, { on: ['hips', `${leg}.1.L`, `${leg}.2.L`] })
-    toy.pair(ball(0.12, 0.075, 0.14, 7), dark, { at: put([0.45, 0.07, leg === 'fore' ? 0.41 : -0.36]), on: `${leg}.3.L` })
-  }
-  toy.put(lathe([[0.2, 0.26], [0.42, 0.38], [0.535, 0.62], [0.5, 0.82], [0.4, 0.92]], { sides: 12, edge: 60 }), hide, { on: bag })
-  // The bile, seen through a skin that is too thin for it.
-  toy.put(ball(0.43, 0.36, 0.43, 11), EMBER, { at: put([0, 0.88, 0]), on: bag })
-  toy.put(ball(0.24, 0.1, 0.24, 9), HOT, { at: put([0.04, 1.18, 0.05]), on: 'top', isBare: true })
-  for (const turn of [25, 97, 169, 241, 313]) {
-    toy.put(trail([[0, 0.8, 0.48, 0.075], [0, 1.02, 0.4, 0.05], [0.02, 1.19, 0.22, 0.012]], { sides: 5 }), hide, { at: put([0, 0, 0], [0, turn, 0]), on: bag })
-  }
-  // Blisters, and a mouth that is only good to spit.
-  for (const [x, y, z, r] of [[-0.45, 0.58, 0.22, 0.1], [0.5, 0.52, -0.12, 0.085], [-0.3, 0.56, -0.42, 0.11]] as const) {
-    toy.put(ball(r, r, r, 6), EMBER, { at: put([x, y, z]), on: 'bag' })
-  }
-  toy.put(ring(0.125, 0.062, 9, 5), dark, { at: put([0, 0.6, 0.54], [-6, 0, 0]), on: 'mouth' })
-  toy.put(ball(0.1, 0.1, 0.03, 7), HOT, { at: put([0, 0.6, 0.55], [-6, 0, 0]), on: 'mouth', isBare: true })
-  toy.pair(ball(0.06, 0.075, 0.04, 7), IVORY, { at: put([0.23, 0.76, 0.47], [-18, 26, 0]), on: 'bag' })
-  toy.pair(ball(0.026, 0.04, 0.02, 5), NIGHT, { at: put([0.22, 0.755, 0.51], [-18, 26, 0]), on: 'bag', isBare: true })
-  return toy
-}
+const bloatRig = new Creature({
+  rests: BLOAT, clips: BLOAT_CLIPS, late: { top: 0.05 },
+  legs: Object.fromEntries(['fore', 'hind'].flatMap((leg) => ['L', 'R'].map((side) => [`${leg}.${side}`, [1, 2, 3].map((n) => `${leg}.${n}.${side}`)]))),
+})
+const bloatLegs = Object.fromEntries(['fore', 'hind'].flatMap((leg) => ['L', 'R'].map((side) =>
+  [`${leg}.${side}`, nearest(bloatRig, ['hips', ...[1, 2, 3].map((n) => `${leg}.${n}.${side}`)])])))
+
+export const bloat = held(bloatShape, {
+  rig: bloatRig, triangles: 6000, kinds: { hide: 'skin', legs: 'skin', cords: 'skin', glowEyes: 'glow' },
+  hold(part, at) {
+    const leg = `${at.z > 0 ? 'fore' : 'hind'}.${sideOf(at)}`
+    if (part === 'claws') return { [leg.replace('.', '.3.')]: 1 }
+    if (part === 'legs') return bloatLegs[leg]!(at)
+    // The trunk goes out by itself, all the rest is the bag.
+    const spout = smoothstep(at.z, 0.4, 0.52) * smoothstep(0.27 - Math.hypot(at.x, at.y - 0.6), 0, 0.09)
+    const { bag, top } = shared('bag', 'top', (at.y - 0.7) / 0.4)
+    return { mouth: spout, bag: bag! * (1 - spout), top: top! * (1 - spout) }
+  },
+})
 
 // ---- The larva ----------------------------------------------------------------
-
-/** Where each ring of the body is along z, how high and how thick. */
-const RINGS = [
-  ['back.3', -0.62, 0.17, 0.15], ['back.2', -0.42, 0.22, 0.21], ['back.1', -0.2, 0.26, 0.255],
-  ['mid', 0.02, 0.275, 0.27], ['front.1', 0.24, 0.275, 0.26], ['front.2', 0.45, 0.28, 0.235],
-] as const
 
 const GRUB: readonly Rest[] = [
   ['root', null, [0, 0, 0]],
@@ -211,24 +195,16 @@ const GRUB_CLIPS: readonly Clip[] = [
   },
 ]
 
-export function grub(): Toy {
-  const [shell, crust, dark] = [flat(0xf7dfae), flat(0xc2402f), flat(0x7c2438)]
-  const bones = new Creature({ rests: GRUB, clips: GRUB_CLIPS, late: { 'back.2': 0.03, 'back.3': 0.06 } })
-  const toy = new Beast(bones, 0.014, 0.5)
-  // Fire inside, seen between a ring and the next.
-  toy.put(trail([[0, 0.17, -0.7, 0.07], [0, 0.22, -0.42, 0.165], [0, 0.265, -0.1, 0.215], [0, 0.27, 0.24, 0.215], [0, 0.28, 0.56, 0.17]], { sides: 8, steps: 2 }), EMBER, { on: ['back.3', 'back.2', 'back.1', 'mid', 'front.1', 'front.2'], isBare: true })
-  for (const [bone, z, y, r] of RINGS) toy.put(ball(r, r * 0.98, 0.115, 9), shell, { at: put([0, y, z]), on: bone })
-  toy.put(spike(0.085, 0.26, 5), crust, { at: put([0, 0.19, -0.66], [-72, 0, 0]), on: 'back.3' })
-  for (const [bone, z] of [['front.2', 0.44], ['front.1', 0.24], ['mid', 0.03], ['back.1', -0.19]] as const) {
-    toy.pair(spike(0.05, 0.17, 4), dark, { at: put([0.17, 0.14, z], [0, 0, -148]), on: bone, isBare: true })
-  }
-  // A helmet, and two jaws as long as the head.
-  toy.put(ball(0.235, 0.215, 0.22, 10), crust, { at: put([0, 0.31, 0.65]), on: 'head' })
-  toy.put(trail([[0, 0.5, 0.52, 0.04], [0, 0.56, 0.66, 0.06], [0, 0.44, 0.86, 0.02]], { sides: 5 }), dark, { on: 'head' })
-  toy.pair(ball(0.062, 0.05, 0.04, 7), HOT, { at: put([0.125, 0.375, 0.815], [-24, 32, -14]), on: 'head', isBare: true })
-  toy.pair(trail([[0.11, 0.23, 0.76, 0.06], [0.21, 0.2, 0.9, 0.055], [0.19, 0.19, 1.04, 0.038], [0.05, 0.19, 1.12, 0.003]], { sides: 6 }), dark, { on: 'jaw.L' })
-  return toy
-}
+const grubRig = new Creature({ rests: GRUB, clips: GRUB_CLIPS, late: { 'back.2': 0.03, 'back.3': 0.06 } })
+const grubBack = nearest(grubRig, ['back.3', 'back.2', 'back.1', 'mid', 'front.1', 'front.2', 'head'], 4)
+
+export const grub = held(grubShape, {
+  rig: grubRig, triangles: 3200, kinds: { body: 'skin', shell: 'stone', head: 'stone', jaws: 'metal' },
+  hold(part, at) {
+    if (part === 'jaws') return { [`jaw.${sideOf(at)}`]: 1 }
+    return part === 'head' || at.z > 0.7 ? { head: 1 } : grubBack(at)
+  },
+})
 
 // ---- The leech ----------------------------------------------------------------
 
@@ -317,28 +293,19 @@ const LEECH_CLIPS: readonly Clip[] = [
   },
 ]
 
-export function leech(): Toy {
-  const [hide, belly, gums, tongue] = [flat(0x27a39a), flat(0xc9efc4), flat(0xe0506a), flat(0xff5f6e)]
-  const bones = new Creature({ rests: LEECH, clips: LEECH_CLIPS, late: { 'neck.2': 0.02, 'neck.3': 0.04, 'tail.1': 0.03, 'tail.2': 0.07 } })
-  const toy = new Beast(bones, 0.014, 1.2)
-  const neck = ['base', 'neck.1', 'neck.2', 'neck.3', 'head']
-  toy.put(trail([
-    [0, 0.05, -0.95, 0.02], [0, 0.1, -0.6, 0.1], [0, 0.17, -0.3, 0.17], [0, 0.3, -0.1, 0.235], [0, 0.6, -0.12, 0.2], [0, 0.9, -0.04, 0.185], [0, 1.1, 0.1, 0.22], [0, 1.22, 0.3, 0.27],
-  ], { sides: 9, steps: 2 }), hide, { on: ['tail.2', 'tail.1', ...neck] })
-  // The pale side, in front from the foot to the lip.
-  toy.put(trail([[0, 0.13, 0.1, 0.1], [0, 0.34, 0.045, 0.145], [0, 0.62, -0.02, 0.13], [0, 0.88, 0.07, 0.12], [0, 1.02, 0.22, 0.13]], { sides: 7, steps: 2, wide: 1.15 }), belly, { on: neck, isBare: true })
-  for (const [y, z, r, bone] of [[0.42, -0.32, 0.075, 'neck.1'], [0.72, -0.305, 0.07, 'neck.2'], [0.98, -0.18, 0.065, 'neck.3']] as const) {
-    toy.put(ball(r, r * 1.3, 0.035, 6), belly, { at: put([0, y, z], [y > 0.9 ? 40 : 4, 0, 0]), on: bone, isBare: true })
-  }
-  // All its face is a mouth.
-  const lip = put([0, 1.245, 0.36], [-24, 0, 0])
-  toy.put(ring(0.225, 0.085, 12, 6), gums, { at: lip, on: 'head' })
-  toy.put(ball(0.19, 0.19, 0.03, 9), NIGHT, { at: [lip, put([0, 0, 0.0])], on: 'head', isBare: true })
-  for (let i = 0; i < 9; i++) {
-    toy.put(spike(0.042, 0.15, 4), IVORY, { at: [lip, put([0, 0, 0], [0, 0, i * 40]), put([0, 0.225, 0.05], [142, 0, 0])], on: 'head', isBare: true })
-  }
-  // Its end is well inside the tip, or it would be left behind.
-  toy.put(trail([[0, 1.14, 0.12, 0.06], [0, 1.215, 0.37, 0.05]], { sides: 6 }), tongue, { on: ['tongue.1', 'tongue.2'], isBare: true })
-  toy.put(ball(0.085, 0.065, 0.1, 7), tongue, { at: put([0, 1.215, 0.33], [-20, 0, 0]), on: 'tongue.2' })
-  return toy
-}
+const leechRig = new Creature({ rests: LEECH, clips: LEECH_CLIPS, late: { 'neck.2': 0.02, 'neck.3': 0.04, 'tail.1': 0.03, 'tail.2': 0.07 } })
+const leechBody = nearest(leechRig, ['tail.2', 'tail.1', 'base', 'neck.1', 'neck.2', 'neck.3', 'head'], 4)
+
+export const leech = held(leechShape, {
+  rig: leechRig, triangles: 6000, kinds: { body: 'skin', eyes: 'metal', gills: 'skin', tongue: 'skin' },
+  hold(part, at) {
+    if (part === 'teeth' || part === 'eyes') return { head: 1 }
+    if (part === 'tongue') return shared('tongue.1', 'tongue.2', (at.z - 0.13) / 0.16)
+    // The mouth is one piece: how far a point is along the way where it looks.
+    const front = part === 'body' ? smoothstep((at.y - 1.14) * 0.42 + (at.z - 0.14) * 0.91, -0.06, 0.1) : 0
+    const all = leechBody(at)
+    const sum = Object.values(all).reduce((a, b) => a + b, 0)
+    return { ...Object.fromEntries(Object.entries(all).map(([bone, pull]) => [bone, (pull / sum) * (1 - front)])), head: (all.head! / sum) * (1 - front) + front }
+  },
+})
+

@@ -8,13 +8,13 @@ use bevy::{
     pbr::{MaterialPipeline, MaterialPipelineKey},
     prelude::*,
     render::render_resource::{
-        AsBindGroup, Face, RenderPipelineDescriptor, SpecializedMeshPipelineError,
+        AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError,
     },
     shader::ShaderRef,
 };
 
 /// Blue, then red.
-const SIDES: [Color; 2] = [Color::srgb_u8(63, 167, 255), Color::srgb_u8(255, 74, 74)];
+const SIDES: [Color; 2] = [Color::srgb_u8(58, 126, 214), Color::srgb_u8(206, 58, 46)];
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 pub struct Paint {
@@ -37,8 +37,8 @@ impl Material for Paint {
         _: &MeshVertexBufferLayoutRef,
         _: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
-        // The dark line around a shape is a larger one seen from inside.
-        descriptor.primitive.cull_mode = Some(Face::Back);
+        // Leaves and cloth have one side only, and are seen from both.
+        descriptor.primitive.cull_mode = None;
         Ok(())
     }
 }

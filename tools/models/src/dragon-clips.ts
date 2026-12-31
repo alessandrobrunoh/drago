@@ -36,6 +36,12 @@ const idle: Clip = {
   },
 }
 
+/** A step, with the foot high enough for its claws when they point down. */
+function pace(share: number): readonly number[] {
+  const [x = 0, y = 0, z = 0, paw = 0, hock = 0] = step(share, { far: 0.27, high: 0.17, ground: 0.62, paw: 32, hock: 22 })
+  return [x, Math.max(y, 0.46 * Math.sin((Math.max(0, -paw) * Math.PI) / 180)), z, paw, hock]
+}
+
 const WALK = 1.2
 const walk: Clip = {
   name: 'walk',
@@ -43,14 +49,13 @@ const walk: Clip = {
   isLoop: true,
   pose(time) {
     const share = time / WALK
-    const foot = (late: number, far: number) => step(share + late, { far, high: 0.17, ground: 0.62, paw: 55, hock: 22 })
     const sway = wave(time, WALK, 0.6)
     const bob = wave(time, WALK / 2, 0.8)
     return sum(REST, squash(bob * 0.025), tail(bob * 0.8, -sway * 11), {
       '@hips': [sway * 0.035, bob * 0.026 - 0.025, 0], hips: [0, -sway * 4, sway * 2.5], spine: [0, sway * 3, -sway * 2], chest: [bob * 1.2, sway * 4, -sway * 3],
       'neck.1': [6 + bob * 2, -sway * 3, 0], 'neck.2': [5 + bob * 2, -sway * 3, 0], 'neck.3': [-3 - bob * 2, -sway * 2, 0], head: [-8 - bob * 2.5, -sway * 2, sway * 2],
       jaw: [-5, 0, 0], 'wing.1.*': [0, 0, bob * 3.5], 'tip.1.*': [0, 0, bob * 4], 'tip.2.*': [0, 0, bob * 4],
-      'hind.L': foot(0, 0.27), 'fore.L': foot(0.75, 0.27), 'hind.R': foot(0.5, 0.27), 'fore.R': foot(0.25, 0.27),
+      'hind.L': pace(share), 'fore.L': pace(share + 0.75), 'hind.R': pace(share + 0.5), 'fore.R': pace(share + 0.25),
     })
   },
 }
@@ -60,7 +65,7 @@ const LOADED: Pose = {
   '@hips': [0, -0.04, -0.1], chest: [-9, 0, 0], 'neck.1': [-20, 0, 0], 'neck.2': [-14, 0, 0], 'neck.3': [22, 0, 0], head: [20, 0, 0], jaw: [16, 0, 0],
 }
 const STRIKE: Pose = {
-  '@hips': [0, -0.1, 0.14], hips: [5, 0, 0], spine: [6, 0, 0], chest: [12, 0, 0], 'neck.1': [40, 0, 0], 'neck.2': [22, 0, 0], 'neck.3': [-14, 0, 0], head: [-57, 0, 0], jaw: [26, 0, 0],
+  '@hips': [0, -0.07, 0.14], hips: [5, 0, 0], spine: [6, 0, 0], chest: [9, 0, 0], 'neck.1': [30, 0, 0], 'neck.2': [16, 0, 0], 'neck.3': [-14, 0, 0], head: [-46, 0, 0], jaw: [14, 0, 0],
 }
 const bite: Clip = {
   name: 'bite',
@@ -69,9 +74,9 @@ const bite: Clip = {
     [0, REST],
     [0.28, sum(REST, LOADED, { 'wing.1.*': [0, -8, 14], head: [0, 0, 8] }, tail(3, 5))],
     [0.38, sum(REST, STRIKE, { 'wing.1.*': [0, 14, 4], head: [0, 0, 10] }, tail(6, 0))],
-    [0.44, sum(REST, STRIKE, { jaw: [-36, 0, 0], head: [4, 0, 12], 'wing.1.*': [0, 16, -4], '@hips': [0, -0.01, 0.02] }, tail(5, -3))],
+    [0.44, sum(REST, STRIKE, { jaw: [-24, 0, 0], head: [4, 0, 12], 'wing.1.*': [0, 16, -4], '@hips': [0, -0.01, 0.02] }, tail(5, -3))],
     // It tears.
-    [0.58, sum(REST, STRIKE, { jaw: [-36, 0, 0], head: [-10, 10, -14], 'neck.2': [-8, 6, 0], 'wing.1.*': [0, 8, 0] }, tail(2, -5))],
+    [0.58, sum(REST, STRIKE, { jaw: [-24, 0, 0], head: [-10, 10, -14], 'neck.2': [-8, 6, 0], 'wing.1.*': [0, 8, 0] }, tail(2, -5))],
     [1.05, REST],
   ]),
 }
@@ -155,7 +160,7 @@ const UP: Pose = {
 }
 const DOWN: Pose = {
   '@hips': [0, 0.03, 0], hips: [-6, 0, 0], chest: [-8, 0, 0], 'neck.1': [12, 0, 0], 'neck.2': [6, 0, 0], head: [-10, 0, 0], jaw: [22, 0, 0],
-  'wing.1.*': [0, -20, -52], 'wing.2.*': [0, 0, -14], 'finger.1.*': [0, 0, -10], 'finger.2.*': [0, 0, -10], 'finger.3.*': [0, 0, -8],
+  'wing.1.*': [0, -20, -42], 'wing.2.*': [0, 0, -9], 'finger.1.*': [0, 0, -5], 'finger.2.*': [0, 0, -5], 'finger.3.*': [0, 0, -4],
 }
 const beat: Clip = {
   name: 'wings',
@@ -183,12 +188,17 @@ const hurt: Clip = {
   ]),
 }
 
+/** The tail flat on the ground, when the belly is there. */
+const FLAT: Pose = Object.fromEntries([12, 18, -11, -13, -17, -14].map((x, i) => [`tail.${i + 1}`, [x, 0, 0]]))
+
 /** On its belly, with the neck along the ground. The last posture is the one that stays. */
-const FALLEN: Pose = sum(tail(-1.5, 7), {
+const FALLEN: Pose = sum(FLAT, tail(0, 7), {
   '@hips': [0.02, -0.545, -0.02], hips: [2, 0, 5], spine: [2, 0, 0], chest: [3, 2, 3],
   'neck.1': [50, 10, 0], 'neck.2': [6, 16, 0], 'neck.3': [-22, 14, 6], head: [-42, 12, 16], jaw: [-12, 0, 0],
   'fore.L': [0.2, 0, 0.2, 0], 'fore.R': [-0.24, 0, 0.06, 0], 'hind.L': [0.2, 0, 0.06, 0, 0], 'hind.R': [-0.18, 0, -0.1, 0, 0],
-  'wing.1.L': [0, 26, -34], 'wing.2.L': [0, -10, -8], 'wing.1.R': [0, -14, 38], 'wing.2.R': [0, 8, 10],
+  'wing.1.L': [0, 26, -31], 'wing.2.L': [0, -10, -6], 'wing.1.R': [0, -14, 29], 'wing.2.R': [0, 8, 6],
+  // The ends of the wings lie on the ground too.
+  'tip.1.*': [0, 0, 14], 'tip.2.*': [0, 0, 16], 'tip.3.*': [0, 0, 12],
 })
 const death: Clip = {
   name: 'death',

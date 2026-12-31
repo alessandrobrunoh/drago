@@ -488,15 +488,17 @@ ricomincia.
 ## Modelli 3D
 
 Personaggi, creature, armi, natura, edifici e terreno sono fatti dal codice di
-`tools/models`, con Three.js: forme semplici a colori piatti, senza immagini. Il gioco legge i file che ne escono, in
+`tools/models`, con Three.js: sculture dipinte sui punti, senza immagini, alleggerite
+prima di scriverle. Il gioco legge i file che ne escono, in
 `apps/client/assets/models` e `apps/client/assets/ground`. Serve Node 22.22 o
 successivo.
 
 ```sh
 cd tools/models
 npm install
-npm run models                         # tutti: pochi secondi
+npm run models                         # tutti: qualche minuto
 npm run models -- tank sabre           # solo questi
+npm run models -- --full tank sabre    # gli eroi interi, per i ritratti, in `full`
 npm run ground                         # l'immagine del terreno: un minuto
 ```
 

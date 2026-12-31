@@ -197,7 +197,7 @@ export const SNUFFER_CLIPS: readonly Clip[] = [
 const FACELESS: Pose = {
   hips: [0, 0.85, 0], hipsTurn: [0, 26, 0], spine: [-2, -6, 0], chest: [-3, -8, 0], head: [4, -12, 0],
   left: [0.13, GROUND, -0.16, 0, 60], right: [-0.1, GROUND, 0.16, 0, 0],
-  grip: [-0.44, 0.98, 0.34], aim: [-0.34, -0.42, 0.84], isJoined: 0, second: 0, other: [0.3, 1.0, -0.16], otherAim: [-0.4, 0.8, 0.3], cape: 4, tabard: 4,
+  grip: [-0.44, 0.98, 0.34], aim: [-0.34, -0.42, 0.84], isJoined: 0, second: 0, other: [0.4, 1.06, 0.2], otherAim: [-0.4, 0.8, 0.3], cape: 4, tabard: 4,
 }
 const LUNGE: Partial<Pose> = {
   hips: [0.0, 0.7, 0.26], hipsTurn: [12, 40, 0], spine: [6, 10, 0], chest: [4, 14, 0], head: [-12, -60, 0],

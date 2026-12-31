@@ -1,19 +1,11 @@
-import { Beast } from './beast.ts'
+import { heart as heartShape, RIBS, way } from '../sculptures/heart.js'
 import { Creature, sum, through, type Clip, type Pose, type Rest } from './creature.ts'
-import { IVORY, NIGHT } from './heroes.ts'
-import { ball, flat, glow, lathe, put, ring, trail, type Knot, type Toy } from './toy.ts'
+import { held, shared, sideOf } from './tissue.ts'
 
 /**
  * What is left alive of the mother of Vharok: a heart as large as a cart, in a cage
  * of ribs, with a fire inside. It never goes away from its place.
  */
-
-/** Where the ribs come out of the floor, in degrees from the front. The front is open. */
-const RIBS = [52, 98, 144] as const
-const way = (degrees: number, far: number, y: number): [number, number, number] => {
-  const angle = (degrees * Math.PI) / 180
-  return [Math.sin(angle) * far, y, Math.cos(angle) * far]
-}
 
 const RESTS: readonly Rest[] = [
   ['root', null, [0, 0, 0]],
@@ -105,65 +97,19 @@ const CLIPS: readonly Clip[] = [
   },
 ]
 
-/** Its outline, from the point to the top. */
-const SIDE = [[0.24, 0.2], [0.62, 0.42], [0.98, 0.95], [1.1, 1.45], [0.98, 1.9], [0.62, 2.18], [0.25, 2.28]] as const
-
-/** A point of the skin, `out` metres over it. */
-function skin(degrees: number, y: number, out: number): [number, number, number] {
-  const next = Math.max(1, SIDE.findIndex(([, high]) => high >= y))
-  const [[r0, y0], [r1, y1]] = [SIDE[next - 1]!, SIDE[next]!]
-  const [x, , z] = way(degrees, r0 + ((r1 - r0) * (y - y0)) / (y1 - y0) + out, 0)
-  return [x, y, z * 0.92]
-}
-
-export function heart(): Toy {
-  const [muscle, pale, vessel] = [flat(0xe0383f), flat(0xf4706a), flat(0x86264f)]
-  const [fire, hot] = [glow(0xff8a24), glow(0xffe070)]
-  const toy = new Beast(new Creature({ rests: RESTS, clips: CLIPS, late: { top: 0.03, aorta: 0.06, 'lobe.L': 0.05 } }), 0.022, 1.9)
-  const flesh = ['heart', 'top']
-  toy.put(lathe(SIDE, { sides: 14, deep: 0.92, edge: 60 }), muscle, { on: flesh })
-  toy.pair(ball(0.52, 0.42, 0.5, 11), pale, { at: put([0.62, 1.98, 0.12], [0, 0, -24]), on: 'lobe.L' })
-
-  // The fire is seen where the muscle opens, one large window in front and a small one on each side.
-  const window = (degrees: number, y: number, wide: number, tall: number) => {
-    const at = put(skin(degrees, y, -0.09), [-4, degrees, 0])
-    toy.put(ball(wide, tall, 0.2, 10), fire, { at, on: flesh })
-    toy.put(ball(wide * 0.58, tall * 0.62, 0.05, 8), hot, { at: [at, put([0, -tall * 0.05, 0.18])], on: flesh, isBare: true })
-  }
-  window(4, 1.28, 0.46, 0.56)
-  window(118, 1.35, 0.24, 0.36)
-  window(-112, 1.2, 0.26, 0.34)
-  // The large one has a lip, as the mouth of an oven.
-  toy.put(ring(0.44, 0.1, 12, 6), vessel, { at: put(skin(4, 1.28, 0.02), [-4, 4, 8], [1, 1.22, 1]), on: flesh })
-
-  // Vessels that hold it like fingers.
-  for (const [start, turn, r] of [[48, 26, 0.1], [-46, -34, 0.095], [82, 40, 0.085], [160, -30, 0.1], [-150, 34, 0.09], [-88, -20, 0.08]] as const) {
-    const at = (t: number, y: number, k: number): Knot => [...skin(start + turn * t, y, r * 0.15), r * k]
-    toy.put(trail([at(0, 2.12, 1.1), at(0.25, 1.75, 1), at(0.7, 1.35, 0.8), at(0.75, 0.95, 0.6), at(1.1, 0.55, 0.08)], { sides: 6, steps: 2 }), vessel, { on: flesh })
-  }
-
-  // The large vessel goes up and turns, cut and still open.
-  toy.put(trail([[0.05, 2.05, -0.12, 0.36], [0.08, 2.45, -0.14, 0.31], [-0.06, 2.86, -0.12, 0.29], [-0.44, 3.02, -0.04, 0.27], [-0.8, 2.82, 0.06, 0.27]], { sides: 10, steps: 2 }), vessel, { on: ['top', 'aorta'] })
-  const mouth = put([-0.84, 2.78, 0.07], [36, -84, 0])
-  toy.put(ring(0.24, 0.075, 12, 6), pale, { at: mouth, on: 'aorta' })
-  toy.put(ball(0.21, 0.21, 0.05, 9), fire, { at: mouth, on: 'aorta', isBare: true })
-  for (const [x, z, lean] of [[0.42, -0.24, -28], [-0.36, -0.4, 22]] as const) {
-    const stub = put([x, 2.1, z], [-14, 0, lean])
-    toy.put(lathe([[0.2, 0], [0.17, 0.42], [0.21, 0.5], [0.2, 0.56]], { sides: 9 }), pale, { at: stub, on: 'top' })
-    toy.put(lathe([[0.13, 0.555], [0.13, 0.575]], { sides: 9 }), NIGHT, { at: stub, on: 'top', isBare: true })
-  }
-
-  // The ribs of the mother, that close over it like a hand.
-  RIBS.forEach((angle, i) => {
-    const tall = [0.86, 1, 0.94][i]!
-    const at = (far: number, y: number, r: number): Knot => [...way(angle, far, y * tall), r]
-    toy.pair(trail([at(1.42, -0.1, 0.17), at(1.74, 0.6, 0.15), at(1.78, 1.35, 0.13), at(1.5, 2.1, 0.105), at(0.98, 2.62, 0.02)], { sides: 6, steps: 2 }), IVORY, { on: `rib.${i + 1}.L` })
-  })
-  // Its roots, on the floor where the ribs are not.
-  for (const [angle, far] of [[0, 1.75], [28, 1.35], [-26, 1.9], [75, 1.95], [-75, 1.6], [122, 1.7], [-120, 1.95], [170, 1.8]] as const) {
-    toy.put(trail([
-      [...way(angle, 0.1, 0.5), 0.2], [...way(angle, 0.55, 0.2), 0.17], [...way(angle + 7, far * 0.65, 0.07), 0.11], [...way(angle - 5, far, 0.02), 0.012],
-    ], { sides: 6, steps: 2 }), vessel, { on: 'root' })
-  }
-  return toy
-}
+export const heart = held(heartShape, {
+  rig: new Creature({ rests: RESTS, clips: CLIPS, late: { top: 0.03, aorta: 0.06, 'lobe.L': 0.05 } }),
+  triangles: 12_000,
+  kinds: { muscle: 'skin', lobes: 'skin', vessels: 'skin', stumps: 'skin', roots: 'skin', ribs: 'stone' },
+  hold(part, at) {
+    if (part === 'roots') return { root: 1 }
+    if (part === 'lobes') return { [`lobe.${sideOf(at)}`]: 1 }
+    if (part === 'ribs') {
+      const angle = (Math.atan2(Math.abs(at.x), at.z) * 180) / Math.PI
+      const [near] = RIBS.map((rib, i) => [Math.abs(rib - angle), i + 1] as const).sort(([a], [b]) => a - b)
+      return { [`rib.${near![1]}.${sideOf(at)}`]: 1 }
+    }
+    if (part === 'vessels' || at.y > 2.45) return shared('top', 'aorta', (at.y - 2.05) / 0.5)
+    return part === 'stumps' ? { top: 1 } : shared('heart', 'top', (at.y - 1.5) / 0.55)
+  },
+})

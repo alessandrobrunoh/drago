@@ -374,7 +374,7 @@ const STAFF: Pose = {
   left: [0.15, GROUND, 0.08, 0, 18], right: [-0.15, GROUND, -0.06, 0, -22],
   grip: [-0.42, 0.98, 0.24], aim: [-0.08, 0.99, 0.06],
   isJoined: 0, second: 0, other: [0.3, 0.98, 0.34], otherAim: [-0.75, 0.55, 0.35],
-  cape: 3, tabard: 2,
+  cape: 3, tabard: 7,
 }
 
 const staff: Clip[] = [
@@ -520,24 +520,35 @@ const RIDE: Pose = {
   left: [0.37, 0.2, 0.17, 12, 16], right: [-0.37, 0.2, 0.17, 12, -16],
   grip: [-0.13, 0.94, 0.42], aim: [0.45, 0.85, 0.25],
   isJoined: 0, second: 0, other: [0.13, 0.94, 0.42], otherAim: [-0.45, 0.85, 0.25],
-  cape: 14, tabard: 30,
+  cape: 14, tabard: 30, isSeated: true,
+}
+/** True legs go down to the belly of the animal. */
+const LONG: Pose = {
+  ...RIDE,
+  left: [0.42, -0.03, 0.1, 10, 30], right: [-0.42, -0.03, 0.1, 10, -30],
+  grip: [-0.12, 0.88, 0.4], other: [0.12, 0.88, 0.4],
+  // A long cape lies on the rump. What hangs in front lies on the withers, and its tip folds
+  // into the body of the mount: straight on, it would come out of the neck.
+  drape: [2, 44, 16], lap: [48, -72],
 }
 const RIDING = 1
 
-function ride(at: number): Pose {
+function ride(base: Pose, at: number): Pose {
   const wave = Math.sin((at / RIDING) * ROUND)
   const late = Math.sin((at / RIDING) * ROUND - 0.9)
   return {
-    ...RIDE,
+    ...base,
     hips: [0, SEAT + wave * 0.022, 0],
     hipsTurn: [-4 + wave * 4, 0, 0],
     spine: [8 - wave * 3, 0, 0],
     chest: [6 - late * 3, 0, 0],
     head: [-8 + late * 3, 0, 0],
-    grip: plus(RIDE.grip, 0, late * 0.025, wave * 0.015),
-    other: plus(RIDE.other, 0, late * 0.025, wave * 0.015),
-    cape: 14 + late * 9,
-    tabard: 30 + late * 4,
+    grip: plus(base.grip, 0, late * 0.025, wave * 0.015),
+    other: plus(base.other, 0, late * 0.025, wave * 0.015),
+    cape: base.cape + late * 9,
+    tabard: base.tabard + late * 4,
+    ...(base.drape && { drape: plus(base.drape, late * 3, late * 2, late * 4) }),
+    ...(base.lap && { lap: [base.lap[0] + late * 3, base.lap[1]] as const }),
   }
 }
 
@@ -545,7 +556,8 @@ function ride(at: number): Pose {
 export function makeClips(human: Human): AnimationClip[] {
   const all = Object.entries(STYLES).flatMap(([style, clips]) => clips.map((clip) => ({ ...clip, name: `${style}-${clip.name}` })))
   // The new ones go at the end: the others keep their number.
-  return [...all, { name: 'ride', time: RIDING, pose: ride }].map(({ name, time, pose }) => recordPoses(human, name, time, pose))
+  const sitting = human.stance ? LONG : RIDE
+  return [...all, { name: 'ride', time: RIDING, pose: (at: number) => ride(sitting, at) }].map(({ name, time, pose }) => recordPoses(human, name, time, pose))
 }
 
 export function recordPoses(human: Human, name: string, time: number, pose: (time: number) => Pose): AnimationClip {
@@ -559,7 +571,8 @@ export function characterRig(build: Build): Rig {
   const human = new Human(build)
   return {
     names: human.names,
-    larger: LARGER,
+    // The hands of a sculpture are large enough already.
+    ...(build.stance ? {} : { larger: LARGER }),
     segment: (name) => human.segment(name),
     skeleton: () => human.skeleton(),
     clips: () => makeClips(human),

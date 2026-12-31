@@ -6,20 +6,31 @@ import { mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeomet
 import type { Rig } from './rig.ts'
 
 /**
- * Models made as toys: clean shapes put together, one flat colour for each, a dark
- * line around them, and no pictures. The colour of a vertex also says, with its
- * alpha, what it is: the shader `paint.wesl` reads it.
+ * Models made of shapes put together, one colour for each, and painted here as a
+ * miniature is: worn edges are lighter, corners where shapes meet are darker. The
+ * colour of a vertex also says, with its alpha, what it is made of: the shader
+ * `paint.wesl` reads it, and gives it the light and the strokes that go with it.
  */
-export const KIND = { plain: 1, team: 0.75, glow: 0.5, ink: 0.25 } as const
+export const KIND = { plain: 1, skin: 0.95, stone: 0.9, metal: 0.8, wood: 0.7, team: 0.6, glow: 0.5 } as const
 
 export interface Dye {
   color: Color
   kind: keyof typeof KIND
 }
 
-/** A colour, as it is written: 0xrrggbb. */
-export const flat = (hex: number): Dye => ({ color: new Color(hex), kind: 'plain' })
-/** The colour of the side, lighter or darker. */
+const dye = (kind: keyof typeof KIND) => (hex: number): Dye => ({ color: new Color(hex), kind })
+
+/** A colour, as it is written: 0xrrggbb. Cloth, leather, leaves, scales. */
+export const flat = dye('plain')
+/** Skin of people: it has blood under it. */
+export const skin = dye('skin')
+/** Stone, bone, dry earth: grain and cracks. */
+export const stone = dye('stone')
+/** Iron, bronze, steel: scratches, and it shines. */
+export const metal = dye('metal')
+/** Planks, bark, handles: long fibres, along the y of the model. */
+export const wood = dye('wood')
+/** Cloth of the colour of the side, lighter or darker. */
 export const team = (light = 1): Dye => ({ color: new Color().setRGB(light, light, light), kind: 'team' })
 /** It has its own light, also in the shade. */
 export const glow = (hex: number): Dye => ({ color: new Color(hex), kind: 'glow' })
@@ -81,7 +92,13 @@ export function block(x: number, y: number, z: number, cut = Math.min(x, y, z) *
     const [a, b, c] = [x / 2, y / 2, z / 2]
     points.push(v(sx * a, sy * (b - cut), sz * (c - cut)), v(sx * (a - cut), sy * b, sz * (c - cut)), v(sx * (a - cut), sy * (b - cut), sz * c))
   }
-  return hull(points)
+  return worn(hull(points), cut * 1.5)
+}
+
+/** Says which faces are edges cut away, by how narrow they are: they will be lighter. */
+export function worn(geometry: BufferGeometry, narrow: number): BufferGeometry {
+  geometry.userData.narrow = narrow
+  return geometry
 }
 
 /** The smallest convex shape around some points. For few points: it tries all the planes. */
@@ -193,7 +210,9 @@ export function plate(points: readonly (readonly [x: number, y: number])[], thic
   })
   geometry.translate(0, 0, cut - thick / 2)
   geometry.deleteAttribute('uv')
-  return crease(geometry, edge)
+  const made = crease(geometry, edge)
+  made.userData.isPlate = true
+  return worn(made, cut * 1.5)
 }
 
 /** Cloth, leaves, wings: `at(u, v)` gives its points, with `u` from -1 to 1 and `v` from 0 to 1. */
@@ -243,11 +262,12 @@ export function rock(x: number, y: number, z: number, seed = 1, rough = 0.22, de
 
 /**
  * All the shapes are closed: if the volume inside is less than nothing, their faces
- * look inwards, and only the dark line around them would be seen.
+ * look inwards, and they are turned. Points of a worn edge get an `edge` of one.
  */
 function outwards(shape: BufferGeometry): BufferGeometry {
   const geometry = shape.getIndex() ? shape.toNonIndexed() : shape.clone()
   const [points, normals] = [geometry.getAttribute('position'), geometry.getAttribute('normal')]
+  geometry.setAttribute('edge', new BufferAttribute(edges(points, shape.userData), 1))
   const [a, b, c] = [v(0, 0, 0), v(0, 0, 0), v(0, 0, 0)]
   let volume = 0
   for (let i = 0; i < points.count; i += 3) {
@@ -269,6 +289,27 @@ function outwards(shape: BufferGeometry): BufferGeometry {
   return mergeVertices(geometry, 1e-4)
 }
 
+type Points = ReturnType<BufferGeometry['getAttribute']>
+
+/** One for the points of the triangles that are narrower than an edge: see `worn`. */
+function edges(points: Points, { narrow = 0, isPlate = false }: { narrow?: number; isPlate?: boolean }): Float32Array {
+  const found = new Float32Array(points.count)
+  if (narrow <= 0) return found
+  const [a, b, c] = [v(0, 0, 0), v(0, 0, 0), v(0, 0, 0)]
+  for (let i = 0; i < points.count; i += 3) {
+    a.fromBufferAttribute(points, i)
+    b.fromBufferAttribute(points, i + 1)
+    c.fromBufferAttribute(points, i + 2)
+    const long = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a))
+    const normal = b.sub(a).cross(c.sub(a))
+    const twice = normal.length()
+    const tilt = Math.abs(normal.z / twice)
+    // The front of a plate can have thin triangles too, and they are no edges.
+    if (twice / long <= narrow && (!isPlate || (tilt > 0.3 && tilt < 0.95))) found.fill(1, i, i + 3)
+  }
+  return found
+}
+
 /** Always the same number from 0 to 1 for a seed. */
 export function random(seed: number): number {
   const x = Math.sin(seed * 12.9898 + 4.1) * 43758.5453
@@ -282,8 +323,8 @@ export interface Place {
   at?: Matrix4 | readonly Matrix4[]
   /** The bones it follows. With many, each point follows the nearest ones. */
   on?: string | readonly string[]
-  /** No dark line around it: small things over others. */
-  isBare?: boolean
+  /** How much lighter its worn edges are, from 0 to 1. It depends on what it is made of. */
+  wear?: number
   /** Light of each point, over the one of the whole toy. */
   shade?: (at: Vector3) => number
 }
@@ -298,24 +339,88 @@ export interface Built {
 }
 
 export interface Look {
-  /** Metres of the dark line around it. None for what is far from the action. */
-  line?: number
   /** Light of a point: a body is usually darker at its feet. */
   shade?: (at: Vector3) => number
   rig?: Rig
+  /** How dark the corners where shapes meet are, from 0 to 1. */
+  dirt?: number
 }
 
-/** Dark, and never black: the colour of the shape in the deepest shade. */
-function inkOf({ color, kind }: Dye): Color {
-  if (kind === 'team') return new Color(0x1c1838)
-  return color.clone().lerp(new Color(0x2a1d4a), 0.55).multiplyScalar(kind === 'glow' ? 0.5 : 0.26)
+/** How much lighter the worn edges are, and the warm light they go towards. */
+const WEAR = { plain: 0.14, skin: 0, stone: 0.3, metal: 0.42, wood: 0.32, team: 0.14, glow: 0 } as const
+const WORN = new Color(0xffe2b8)
+/** What is left of the light in the darkest corner. */
+const CORNER = new Color(0.3, 0.22, 0.34)
+
+/**
+ * The shadow in the corners: each point asks how much of what it could see is
+ * covered by the surfaces near it. It is written in the colours, and costs nothing
+ * in the game.
+ */
+function darken({ position, normal, color, index }: Pick<Toy, 'position' | 'normal' | 'color' | 'index'>, dirt: number): void {
+  const [low, high] = [v(Infinity, Infinity, Infinity), v(-Infinity, -Infinity, -Infinity)]
+  const at = v(0, 0, 0)
+  for (let i = 0; i < position.length; i += 3) {
+    at.fromArray(position, i)
+    low.min(at)
+    high.max(at)
+  }
+  const reach = Math.max(0.1, Math.min(0.9, high.distanceTo(low) * 0.11))
+  const cells = new Map<string, number[]>()
+  const cell = (x: number, y: number, z: number) => `${Math.floor(x / reach)},${Math.floor(y / reach)},${Math.floor(z / reach)}`
+  // Points spread on the surfaces: place, normal, and the area of each.
+  const [a, b, c] = [v(0, 0, 0), v(0, 0, 0), v(0, 0, 0)]
+  const piece = reach * reach * 0.05
+  for (let i = 0; i < index.length; i += 3) {
+    a.fromArray(position, index[i]! * 3)
+    b.fromArray(position, index[i + 1]! * 3).sub(a)
+    c.fromArray(position, index[i + 2]! * 3).sub(a)
+    const face = b.clone().cross(c)
+    const area = face.length() / 2
+    if (area < 1e-9) continue
+    face.normalize()
+    const count = Math.min(400, Math.ceil(area / piece))
+    for (let n = 0; n < count; n++) {
+      let [s, t] = [(0.5 + n * 0.7549) % 1, (0.5 + n * 0.5698) % 1]
+      if (count === 1) [s, t] = [1 / 3, 1 / 3]
+      else if (s + t > 1) [s, t] = [1 - s, 1 - t]
+      const [x, y, z] = [a.x + b.x * s + c.x * t, a.y + b.y * s + c.y * t, a.z + b.z * s + c.z * t]
+      const key = cell(x, y, z)
+      const list = cells.get(key)
+      if (list) list.push(x, y, z, face.x, face.y, face.z, area / count)
+      else cells.set(key, [x, y, z, face.x, face.y, face.z, area / count])
+    }
+  }
+  for (let i = 0; i < position.length; i += 3) {
+    if (color[(i / 3) * 4 + 3] === KIND.glow) continue
+    const [nx, ny, nz] = [normal[i]!, normal[i + 1]!, normal[i + 2]!]
+    // A little out of its own surface.
+    const [x, y, z] = [position[i]! + nx * reach * 0.03, position[i + 1]! + ny * reach * 0.03, position[i + 2]! + nz * reach * 0.03]
+    let covered = 0
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      const list = cells.get(cell(x + dx * reach, y + dy * reach, z + dz * reach))
+      for (let n = 0; list && n < list.length; n += 7) {
+        const [px, py, pz] = [list[n]! - x, list[n + 1]! - y, list[n + 2]! - z]
+        const far = Math.sqrt(px * px + py * py + pz * pz)
+        const up = (px * nx + py * ny + pz * nz) / far
+        if (far > reach || up < 0.08) continue
+        const facing = Math.abs(px * list[n + 3]! + py * list[n + 4]! + pz * list[n + 5]!) / far
+        covered += (list[n + 6]! * up * facing * (1 - far / reach)) / (Math.PI * far * far + list[n + 6]!)
+      }
+    }
+    const dark = Math.min(1, covered * 1.5) * dirt
+    const k = (i / 3) * 4
+    color[k] = color[k]! * (1 - dark * (1 - CORNER.r))
+    color[k + 1] = color[k + 1]! * (1 - dark * (1 - CORNER.g))
+    color[k + 2] = color[k + 2]! * (1 - dark * (1 - CORNER.b))
+  }
 }
 
 export class Toy {
-  private readonly position: number[] = []
-  private readonly normal: number[] = []
-  private readonly color: number[] = []
-  private readonly index: number[] = []
+  readonly position: number[] = []
+  readonly normal: number[] = []
+  readonly color: number[] = []
+  readonly index: number[] = []
   private readonly joints: number[] = []
   private readonly weights: number[] = []
   private readonly look: Look
@@ -324,27 +429,18 @@ export class Toy {
     this.look = look
   }
 
-  put(shape: BufferGeometry, dye: Dye, { at = [], on, isBare = false, shade }: Place = {}): this {
+  put(shape: BufferGeometry, dye: Dye, { at = [], on, wear = WEAR[dye.kind], shade }: Place = {}): this {
     const geometry = outwards(shape)
     const matrix = (Array.isArray(at) ? at as readonly Matrix4[] : [at as Matrix4]).reduce((all, one) => all.multiply(one), new Matrix4())
     geometry.applyMatrix4(matrix)
     // A mirror turns the triangles inside out.
     const isFlipped = matrix.determinant() < 0
-    const { rig, line = 0 } = this.look
+    const { rig } = this.look
     const bones = typeof on === 'string' ? [on] : on ?? (rig ? [rig.names[0]!] : [])
-    const light = (p: Vector3) => (dye.kind === 'glow' ? 1 : (this.look.shade?.(p) ?? 1) * (shade?.(p) ?? 1))
-    this.add(geometry, isFlipped, bones, (p) => dye.color.clone().multiplyScalar(light(p)), KIND[dye.kind])
-    if (!isBare && line > 0) {
-      const around = smooth(geometry)
-      const [points, normals] = [around.getAttribute('position'), around.getAttribute('normal')]
-      for (let i = 0; i < points.count; i++) {
-        const k = isFlipped ? -line : line
-        points.setXYZ(i, points.getX(i) + normals.getX(i) * k, points.getY(i) + normals.getY(i) * k, points.getZ(i) + normals.getZ(i) * k)
-      }
-      const ink = inkOf(dye)
-      // Inside out: only its far side is seen, around the shape.
-      this.add(around, !isFlipped, bones, () => ink, KIND.ink)
-    }
+    // What has its own light keeps it, unless it says something of itself.
+    const light = (p: Vector3) => (dye.kind === 'glow' ? 1 : this.look.shade?.(p) ?? 1) * (shade?.(p) ?? 1)
+    const paint = (p: Vector3, edge: number) => dye.color.clone().lerp(WORN, edge * wear).multiplyScalar(light(p))
+    this.add(geometry, isFlipped, bones, paint, KIND[dye.kind])
     return this
   }
 
@@ -356,15 +452,15 @@ export class Toy {
     return this.put(shape, dye, place).put(shape, dye, { ...place, at: [MIRROR, ...list], on: typeof on === 'string' ? flip(on) : on?.map(flip) })
   }
 
-  private add(geometry: BufferGeometry, isFlipped: boolean, bones: readonly string[], paint: (at: Vector3) => Color, kind: number): void {
+  private add(geometry: BufferGeometry, isFlipped: boolean, bones: readonly string[], paint: (at: Vector3, edge: number) => Color, kind: number): void {
     const first = this.position.length / 3
-    const [points, normals] = [geometry.getAttribute('position'), geometry.getAttribute('normal')]
+    const [points, normals, edge] = [geometry.getAttribute('position'), geometry.getAttribute('normal'), geometry.getAttribute('edge')]
     const at = v(0, 0, 0)
     for (let i = 0; i < points.count; i++) {
       at.fromBufferAttribute(points, i)
       this.position.push(at.x, at.y, at.z)
       this.normal.push(normals.getX(i), normals.getY(i), normals.getZ(i))
-      const { r, g, b } = paint(at)
+      const { r, g, b } = paint(at, edge.getX(i))
       this.color.push(r, g, b, kind)
       this.follow(at, bones)
     }
@@ -399,7 +495,8 @@ export class Toy {
   }
 
   build(): Built {
-    const { rig } = this.look
+    const { rig, dirt = 1 } = this.look
+    if (dirt > 0) darken(this, dirt)
     return {
       position: Float32Array.from(this.position), normal: Float32Array.from(this.normal), color: Float32Array.from(this.color), index: this.index,
       ...(rig ? { joints: Uint16Array.from(this.joints), weights: Float32Array.from(this.weights) } : {}),

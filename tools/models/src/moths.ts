@@ -1,7 +1,8 @@
-import { Beast } from './beast.ts'
+import type { Group, Vector3 } from 'three'
+import { FORE, GREAT, HIND, SMALL, greatMoth as greatShape, smallMoth as smallShape } from '../sculptures/moth.js'
 import { Creature, squash, strike, sum, through, type Clip, type Point, type Pose, type Rest } from './creature.ts'
-import { GOLD, IVORY, NIGHT } from './heroes.ts'
-import { ball, flat, glow, lathe, plate, put, sheet, spike, trail, type Dye, type Toy } from './toy.ts'
+import type { Model } from './sculpted.ts'
+import { held, shared, sideOf, type Hold } from './tissue.ts'
 
 /**
  * The moths of the lighthouse. From above they are two pairs of wings that beat:
@@ -9,19 +10,12 @@ import { ball, flat, glow, lathe, plate, put, sheet, spike, trail, type Dye, typ
  * one, and the small one is made smaller by its file.
  */
 
-type Flat = readonly [x: number, z: number]
-
-/** A wing lying flat, from its root: x goes out and z to the front. */
-interface Wing {
-  lead: readonly Flat[]
-  trail: readonly Flat[]
-}
+/** `[x, z]` */
+type Flat = readonly number[]
 
 interface Plan {
   /** How high the body is. */
   high: number
-  fore: Wing
-  hind: Wing
   /** Seconds of a beat of the wings while it stays in its place, and while it goes. */
   calm: number
   quick: number
@@ -38,7 +32,7 @@ const along = (line: readonly Flat[], t: number): Flat => {
   const at = Math.max(0, Math.min(1, t)) * (line.length - 1)
   const i = Math.min(line.length - 2, Math.floor(at))
   const [a, b] = [line[i]!, line[i + 1]!]
-  return [a[0] + (b[0] - a[0]) * (at - i), a[1] + (b[1] - a[1]) * (at - i)]
+  return [0, 1].map((e) => a[e]! + (b[e]! - a[e]!) * (at - i))
 }
 
 const wave = (share: number, late = 0) => Math.sin((share - late) * Math.PI * 2)
@@ -122,133 +116,55 @@ function clips({ high, calm, quick, beats, light, death }: Plan): Clip[] {
   ]
 }
 
-const FORE: Point = [0.24, 0.2, 0.2]
-const HIND: Point = [0.2, 0.1, -0.12]
-
-class Moth extends Beast {
-  private readonly plan: Plan
-
-  constructor(plan: Plan, line: number) {
-    const { high, fore, hind } = plan
-    const at = ([x, y, z]: Point, [dx, dz]: Flat = [0, 0]): Point => [x + dx, high + y, z + dz]
-    const middle = ({ lead, trail }: Wing, t: number): Flat => {
-      const [a, b] = [along(lead, t), along(trail, t)]
-      return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
-    }
-    const rests: Rest[] = [
-      ['root', null, [0, 0, 0]],
-      ['body', 'root', [0, high, 0], [0, high, 0.3]],
-      ['head', 'body', [0, high + 0.08, 0.42], [0, high + 0.1, 0.8]],
-      ['antenna.L', 'head', [0.12, high + 0.28, 0.68], [0.6, high + 0.6, 1.2]],
-      ['abdomen', 'body', [0, high, -0.3], [0, high - 0.2, -1.3]],
-      ['legs', 'body', [0, high - 0.25, 0.1], [0, high - 0.8, 0.1]],
-      ['fore.1.L', 'body', at(FORE), at(FORE, middle(fore, 0.5))],
-      ['fore.2.L', 'fore.1.L', at(FORE, middle(fore, 0.5)), at(FORE, middle(fore, 1))],
-      ['hind.1.L', 'body', at(HIND), at(HIND, middle(hind, 0.5))],
-      ['hind.2.L', 'hind.1.L', at(HIND, middle(hind, 0.5)), at(HIND, middle(hind, 1))],
-    ]
-    super(new Creature({ rests, clips: clips(plan).map((clip) => hurry(clip, plan.haste)), late: { 'fore.2.L': 0.02, 'hind.1.L': 0.03, 'hind.2.L': 0.06, abdomen: 0.04, legs: 0.06, 'antenna.L': 0.05 } }), line, high)
-    this.plan = plan
+function winged(make: () => Group, { fore, hind }: typeof GREAT, plan: Plan, triangles: number): () => Model {
+  const { high } = plan
+  const at = ([x, y, z]: Flat, [dx, dz]: Flat = [0, 0]): Point => [x! + dx!, high + y!, z! + dz!]
+  const middle = ({ lead, trail }: typeof GREAT.fore, t: number): Flat => {
+    const [a, b] = [along(lead, t), along(trail, t)]
+    return [(a[0]! + b[0]!) / 2, (a[1]! + b[1]!) / 2]
   }
-
-  /** A layer of a wing. The ones over the first are smaller, and stick out of both its sides. */
-  wing(name: 'fore' | 'hind', dye: Dye, [from, to]: readonly [number, number], [back, front]: readonly [number, number], thick: number, isBare = false): this {
-    const { lead, trail } = this.plan[name]
-    const [x, y, z] = name === 'fore' ? FORE : HIND
-    return this.pair(sheet((u, v) => {
-      const t = from + (to - from) * v
-      const [a, b] = [along(trail, t), along(lead, t)]
-      const s = back + (front - back) * ((u + 1) / 2)
-      return [x + a[0] + (b[0] - a[0]) * s, this.plan.high + y + thick / 2, z + a[1] + (b[1] - a[1]) * s]
-    }, 2, 2 * (Math.max(lead.length, trail.length) - 1), thick), dye, { on: ['body', `${name}.1.L`, `${name}.2.L`], isBare })
+  const rests: Rest[] = [
+    ['root', null, [0, 0, 0]],
+    ['body', 'root', [0, high, 0], [0, high, 0.3]],
+    ['head', 'body', [0, high + 0.08, 0.42], [0, high + 0.1, 0.8]],
+    ['antenna.L', 'head', [0.12, high + 0.28, 0.68], [0.6, high + 0.6, 1.2]],
+    ['abdomen', 'body', [0, high, -0.3], [0, high - 0.2, -1.3]],
+    ['legs', 'body', [0, high - 0.25, 0.1], [0, high - 0.8, 0.1]],
+    ['fore.1.L', 'body', at(FORE), at(FORE, middle(fore, 0.5))],
+    ['fore.2.L', 'fore.1.L', at(FORE, middle(fore, 0.5)), at(FORE, middle(fore, 1))],
+    ['hind.1.L', 'body', at(HIND), at(HIND, middle(hind, 0.5))],
+    ['hind.2.L', 'hind.1.L', at(HIND, middle(hind, 0.5)), at(HIND, middle(hind, 1))],
+  ]
+  const rig = new Creature({
+    rests, clips: clips(plan).map((clip) => hurry(clip, plan.haste)),
+    late: { 'fore.2.L': 0.02, 'hind.1.L': 0.03, 'hind.2.L': 0.06, abdomen: 0.04, legs: 0.06, 'antenna.L': 0.05 },
+  })
+  /** A wing bends across its bones: what counts is how far a point is from its root, not which bone is nearer. */
+  const wing = (name: string, side: string, point: Vector3): Hold => {
+    const [from, to] = rig.segment(`${name}.1.${side}`)
+    const along = to.sub(from)
+    const t = point.clone().sub(from).dot(along) / along.lengthSq()
+    const [out, root] = [shared('one', 'two', (t - 0.7) / 0.6), shared('body', 'wing', (t + 0.12) / 0.25)]
+    return { body: root.body!, [`${name}.1.${side}`]: root.wing! * out.one!, [`${name}.2.${side}`]: root.wing! * out.two! }
   }
-
-  /** A false eye on a wing, seen from above and from below. It bends as the wing does. */
-  eye(name: 'fore' | 'hind', [x, z]: Flat, r: number, dyes: readonly Dye[]): this {
-    const root = name === 'fore' ? FORE : HIND
-    dyes.forEach((dye, i) => {
-      const size = r * [1, 0.76, 0.42][i]!
-      this.pair(lathe([[size, -0.05 - i * 0.014], [size, 0.05 + i * 0.014]], { sides: 12 }), dye, { at: put([root[0] + x, this.plan.high + root[1], root[2] + z]), on: ['body', `${name}.1.L`, `${name}.2.L`], isBare: true })
-    })
-    return this
-  }
-
-  /** Two feathers on the forehead. */
-  antennae(dye: Dye, long: number, wide: number): this {
-    const at = put([0.12, this.plan.high + 0.26, 0.66], [70, 0, -36])
-    return this.pair(plate([[-0.03, 0], [0.03, 0], [wide, long * 0.45], [wide * 0.5, long * 0.85], [0, long], [-wide * 0.5, long * 0.85], [-wide, long * 0.45]], 0.05), dye, { at, on: 'antenna.L' })
-  }
+  return held(make, {
+    rig, triangles,
+    kinds: { eyes: 'metal', glowEyes: 'glow', glowFore: 'glow', glowHind: 'glow' },
+    whole: ['spotFore', 'spotHind', 'glowFore', 'glowHind'],
+    hold(part, point) {
+      const side = sideOf(point)
+      if (part.endsWith('ore')) return wing('fore', side, point)
+      if (part.endsWith('ind')) return wing('hind', side, point)
+      if (part === 'abdomen') return shared('body', 'abdomen', (-0.16 - point.z) / 0.3)
+      if (part === 'antennae') return { [`antenna.${side}`]: 1 }
+      if (part === 'legs') return shared('body', 'legs', (high - 0.15 - point.y) / 0.18)
+      return part === 'thorax' || part === 'fur' ? { body: 1 } : { head: 1 }
+    },
+  })
 }
 
 /** The boss: a carpet with four eyes that hangs in the air. */
-export function greatMoth(): Toy {
-  const [night, wing, fur, plum] = [flat(0x4a3170), flat(0xc9b4e8), flat(0xfff0dc), flat(0x7d5bb0)]
-  const plan: Plan = {
-    high: 1.55, calm: 0.8, quick: 0.44, beats: 3, light: 0.09, death: 2.2, haste: 1,
-    fore: {
-      lead: [[0, 0.16], [0.6, 0.62], [1.2, 0.98], [1.8, 1.12], [2.3, 0.86]],
-      trail: [[0, -0.24], [0.62, -0.46], [1.24, -0.5], [1.84, -0.42], [2.24, 0.14]],
-    },
-    hind: {
-      lead: [[0, 0.1], [0.6, 0.02], [1.15, -0.28], [1.4, -0.85]],
-      trail: [[0, -0.34], [0.16, -0.95], [0.36, -1.62], [0.88, -1.6]],
-    },
-  }
-  const toy = new Moth(plan, 0.02)
-  const y = plan.high
-  toy.wing('hind', night, [0, 1], [0, 1], 0.05)
-  toy.wing('hind', plum, [0.05, 0.86], [0.14, 0.86], 0.08, true)
-  toy.wing('fore', night, [0, 1], [0, 1], 0.05)
-  toy.wing('fore', wing, [0.05, 0.9], [0.16, 0.88], 0.085, true)
-  toy.eye('fore', [1.3, 0.32], 0.4, [fur, glow(0xff7a22), NIGHT])
-  toy.eye('hind', [0.8, -0.66], 0.24, [fur, glow(0xff7a22), NIGHT])
-  // Gold along the border.
-  for (const [x, z] of [[2.28, 0.62], [2.12, 0.0], [1.76, -0.32], [1.24, -0.4], [0.74, -0.37]] as const) {
-    toy.pair(ball(0.075, 0.05, 0.075, 6), GOLD, { at: put([FORE[0] + x, y + FORE[1], FORE[2] + z]), on: ['body', 'fore.1.L', 'fore.2.L'], isBare: true })
-  }
-  // Rings of gold and night, down to a point.
-  for (const [z, r, dye] of [[-0.42, 0.29, plum], [-0.62, 0.275, GOLD], [-0.82, 0.25, night], [-1.0, 0.215, GOLD], [-1.17, 0.17, night], [-1.31, 0.11, GOLD]] as const) {
-    toy.put(ball(r, r * 0.95, 0.15, 9), dye, { at: put([0, y - 0.02 + (z + 0.4) * 0.2, z], [-10, 0, 0]), on: 'abdomen' })
-  }
-  toy.put(ball(0.36, 0.34, 0.46, 11), fur, { at: put([0, y + 0.06, 0.02]), on: 'body' })
-  // A collar of fur, as wide as the shoulders of a king.
-  for (let i = 0; i < 11; i++) {
-    toy.put(spike(0.13, 0.4, 5), fur, { at: [put([0, y + 0.08, 0.3], [0, 0, i * (360 / 11)]), put([0, 0.2, 0], [-38, 0, 0], [1, 1, 0.7])], on: 'body' })
-  }
-  toy.put(ball(0.27, 0.24, 0.25, 10), night, { at: put([0, y + 0.1, 0.6]), on: 'head' })
-  toy.pair(ball(0.15, 0.17, 0.13, 9), glow(0xff7a22), { at: put([0.19, y + 0.17, 0.7], [0, 30, 0]), on: 'head' })
-  toy.pair(ball(0.045, 0.05, 0.03, 5), glow(0xffe9a0), { at: put([0.2, y + 0.27, 0.8]), on: 'head', isBare: true })
-  toy.antennae(GOLD, 0.95, 0.15)
-  for (const [z, out] of [[0.26, 0.34], [0, 0.4]] as const) {
-    toy.pair(trail([[0.14, y - 0.2, z, 0.06], [out, y - 0.38, z + 0.12, 0.05], [out * 0.8, y - 0.72, z + 0.2, 0.012]], { sides: 5 }), night, { on: 'legs' })
-  }
-  return toy
-}
+export const greatMoth = winged(greatShape, GREAT, { high: GREAT.high, calm: 0.8, quick: 0.44, beats: 3, light: 0.09, death: 2.2, haste: 1 }, 12_000)
 
-/** The small ones: a ball of fur, two large eyes, wings too short for it. */
-export function moth(): Toy {
-  const [brown, sand, fur] = [flat(0x8a4f3c), flat(0xf0bb78), flat(0xfff0d6)]
-  const plan: Plan = {
-    high: 2.75, calm: 0.2, quick: 0.18, beats: 8, light: 0.16, death: 0.9, haste: 2 / 3,
-    fore: { lead: [[0, 0.2], [0.6, 0.72], [1.2, 0.95], [1.62, 0.66]], trail: [[0, -0.24], [0.6, -0.5], [1.2, -0.5], [1.58, 0.04]] },
-    hind: { lead: [[0, 0.06], [0.55, -0.04], [1.0, -0.42]], trail: [[0, -0.3], [0.3, -0.85], [0.78, -0.98]] },
-  }
-  const toy = new Moth(plan, 0.038)
-  const y = plan.high
-  toy.wing('hind', brown, [0, 1], [0, 1], 0.07)
-  toy.wing('hind', sand, [0.1, 0.8], [0.2, 0.8], 0.11, true)
-  toy.wing('fore', brown, [0, 1], [0, 1], 0.07)
-  toy.wing('fore', sand, [0.06, 0.86], [0.18, 0.84], 0.11, true)
-  toy.eye('fore', [0.98, 0.26], 0.27, [brown, fur])
-  toy.put(ball(0.34, 0.32, 0.46, 8), sand, { at: put([0, y - 0.1, -0.55], [-16, 0, 0]), on: 'abdomen' })
-  toy.put(ball(0.45, 0.42, 0.42, 9), fur, { at: put([0, y, 0.02]), on: 'body' })
-  for (let i = 0; i < 7; i++) {
-    toy.put(spike(0.16, 0.36, 4), fur, { at: [put([0, y + 0.02, 0.24], [0, 0, i * (360 / 7)]), put([0, 0.26, 0], [-32, 0, 0])], on: 'body' })
-  }
-  toy.put(ball(0.36, 0.32, 0.3, 9), brown, { at: put([0, y + 0.1, 0.55]), on: 'head' })
-  toy.pair(ball(0.17, 0.2, 0.12, 8), NIGHT, { at: put([0.2, y + 0.16, 0.76], [-8, 24, 0]), on: 'head' })
-  toy.pair(ball(0.055, 0.065, 0.04, 5), IVORY, { at: put([0.19, y + 0.26, 0.87]), on: 'head', isBare: true })
-  toy.antennae(sand, 0.8, 0.15)
-  toy.pair(trail([[0.16, y - 0.3, 0.2, 0.07], [0.24, y - 0.68, 0.3, 0.02]], { sides: 4 }), brown, { on: 'legs' })
-  return toy
-}
+/** The small ones, that come many together. */
+export const moth = winged(smallShape, SMALL, { high: SMALL.high, calm: 0.2, quick: 0.18, beats: 8, light: 0.16, death: 0.9, haste: 2 / 3 }, 4500)

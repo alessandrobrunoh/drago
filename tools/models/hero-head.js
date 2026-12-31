@@ -11,16 +11,16 @@ import {
   place, seg, size, smooth, sub, turned, uniform, unit, way, WORLD,
 } from './sculpt.js'
 
-const both = (make) => [make(-1), make(1)]
+export const both = (make) => [make(-1), make(1)]
 /** Like `Math.max`, with a rounded edge `k` wide. */
-const meet = (a, b, k) => -melt(-a, -b, k)
-const bump = (v, wide) => Math.exp(-((v / wide) ** 2))
+export const meet = (a, b, k) => -melt(-a, -b, k)
+export const bump = (v, wide) => Math.exp(-((v / wide) ** 2))
 
 /**
  * A smooth line through `[where, value]` pairs that never swings past them.
  * With `sharp` it reaches its ends still sloping, so that its mirror makes a V.
  */
-function line(keys, sharp = false) {
+export function line(keys, sharp = false) {
   const last = keys.length - 1
   const rise = (i) => (keys[i + 1][1] - keys[i][1]) / (keys[i + 1][0] - keys[i][0])
   const slant = keys.map((_, i) => {
@@ -44,7 +44,7 @@ function line(keys, sharp = false) {
 
 /** The features sit a little higher than the middle of the head. */
 const HIGHER = 0.005
-const FACE = { ...HEAD, o: add(HEAD.o, HEAD.y, HIGHER) }
+export const FACE = { ...HEAD, o: add(HEAD.o, HEAD.y, HIGHER) }
 
 /** Half as wide as the face is, and how far forward, at each height. */
 const WIDE = line([[-0.106, 0.026], [-0.098, 0.038], [-0.086, 0.051], [-0.07, 0.062], [-0.045, 0.0705], [-0.01, 0.0765],
@@ -52,12 +52,12 @@ const WIDE = line([[-0.106, 0.026], [-0.098, 0.038], [-0.086, 0.051], [-0.07, 0.
 const FRONT = line([[-0.106, 0.077], [-0.094, 0.088], [-0.078, 0.0925], [-0.058, 0.0885], [-0.036, 0.093], [-0.01, 0.09],
   [0.03, 0.084], [0.05, 0.088], [0.07, 0.087], [0.1, 0.078], [0.14, 0.045]])
 const MIDDLE = 0.008
-const SKULL = egg([0, 0.045, -0.022], [0.081, 0.098, 0.102])
-const EYE = [0.0385, 0.0345, 0.0545]
-const BALL = 0.0205
+export const SKULL = egg([0, 0.045, -0.022], [0.081, 0.098, 0.102])
+export const EYE = [0.0385, 0.0345, 0.0545]
+export const BALL = 0.0205
 
 /** Boxy sections, so that the cheek turns to the side in one clear edge. */
-const mask = (x, y, z) => {
+export const mask = (x, y, z) => {
   const [w, d] = [WIDE(y), z > MIDDLE ? FRONT(y) - MIDDLE : 0.05]
   const [a, b] = [Math.abs(x) / w, Math.abs(z - MIDDLE) / d]
   const k = (a ** 2.5 + b ** 2.5) ** 0.4
@@ -94,7 +94,7 @@ const lips = (x, y) => {
     + 0.0026 * bump(v + 0.0175, 0.007) * smooth(0.032, 0.006, side)
 }
 
-function face(statue) {
+export function face(statue, paint = skin) {
   const mass = blend(0.022, blend(0.03, SKULL, mask), egg([0, -0.083, 0.071], [0.029, 0.018, 0.0205]))
   const hollow = carve(0.014, mass, ...both((s) => egg([s * 0.04, 0.033, 0.094], [0.027, 0.0135, 0.02])))
   const browed = blend(0.009, hollow, nose,
@@ -122,11 +122,11 @@ function face(statue) {
     [-0.165, 0.0125, -0.09, 0.003, 0.09, 0.0125, 0.165],
     [-0.25, 0.013, -0.114, 0.005, -0.058, 0.0023, -0.028, 0.0032, 0.016, 0.0023, 0.06, 0.008, 0.13],
     [-0.13, 0.0125, -0.03, 0.0065, 0.03, 0.0035, 0.118],
-  ], skin, FACE)
+  ], paint, FACE)
   return field
 }
 
-function skin([x, y, z], n) {
+export function skin([x, y, z], n) {
   const side = Math.abs(x)
   const spot = (cx, cy, cz, r) => 1 - smooth(r * 0.25, r, Math.hypot(side - cx, y - cy, z - cz))
   let c = mix(C.skin, C.skinLight, 0.55 * smooth(0.1, 0.9, n[1] * 0.5 + n[2] * 0.55))
@@ -144,15 +144,15 @@ function skin([x, y, z], n) {
 }
 
 /** The ball in rings: white, a dark border sunk in it, the iris, the hole of the pupil. */
-function eye(statue, s) {
+export function eye(statue, s, [inner, outer] = [hex(0x5a2c12), hex(0xb0702e)]) {
   const at = place(outside(FACE, [s * EYE[0], EYE[1], EYE[2]]), turned(HEAD, [s * -0.03, -0.05, 1]), HEAD.y)
   const iris = 0.4
   const rings = [
-    [0.001, -0.0024, C.black], [0.15, -0.0022, C.black], [0.17, -0.0002, C.black], [0.2, 0.0002, hex(0x5a2c12)],
-    [0.34, 0.0001, hex(0xb0702e)], [iris - 0.03, -0.0004, hex(0x2a140d)], [iris, -0.0013, hex(0x1a0c0a)],
+    [0.001, -0.0024, C.black], [0.15, -0.0022, C.black], [0.17, -0.0002, C.black], [0.2, 0.0002, inner],
+    [0.34, 0.0001, outer], [iris - 0.03, -0.0004, hex(0x2a140d)], [iris, -0.0013, hex(0x1a0c0a)],
     [iris + 0.05, 0, C.white], [0.6, 0, C.white], [0.85, 0, C.white], [1.15, 0, C.skinDark], [1.35, 0, C.skinDark],
   ]
-  const sides = 26
+  const sides = statue.rough ? 12 : 26
   const [points, normals, colors, faces] = [[], [], [], []]
   rings.forEach(([r, lift, color], i) => {
     const [before, after] = [rings[Math.max(i - 1, 0)], rings[Math.min(i + 1, rings.length - 1)]]
@@ -177,10 +177,10 @@ function eye(statue, s) {
 }
 
 /** Brow and lashes: hair that lies on the skin. */
-function brow(statue, field, s) {
+export function brow(statue, field, s, tones = HAIR) {
   const lay = (points, off) => points.map(([x, y, z]) => onto(field, [s * x, y, z], [0, 1, 0], off).o)
   tress(statue, lay([[0.0095, 0.0445, 0.1], [0.025, 0.0478, 0.1], [0.044, 0.0545, 0.092], [0.066, 0.063, 0.066]], 0.0003),
-    0.0078, { out: [s * 0.3, 0.2, 1], thick: 0.26, root: 0.62, peak: 0.3, ridge: 0.2 * s, groove: 0, rows: 9, dark: 0.5, solid: false, at: FACE })
+    0.0078, { out: [s * 0.3, 0.2, 1], thick: 0.26, root: 0.62, peak: 0.3, ridge: 0.2 * s, groove: 0, rows: 9, dark: 0.5, solid: false, at: FACE, tones })
   const lash = Array.from({ length: 6 }, (_, i) => {
     const t = i / 5
     const [x, y] = [0.0175 + 0.0445 * t, 0.0328 + 0.0055 * t + 0.0128 * t * (1 - t)]
@@ -190,7 +190,7 @@ function brow(statue, field, s) {
   tress(statue, lash, 0.0018, { out: [0, 0, 1], thick: 0.8, root: 0.7, groove: 0, rows: 8, dark: 1, solid: false, at: FACE })
 }
 
-function ear(statue, s) {
+export function ear(statue, s, tint = (color) => color) {
   const at = place(outside(HEAD, [s * 0.0875, -0.003, -0.014]), turned(HEAD, [s * 0.72, -0.05, 0.7]), turned(HEAD, [s * 0.45, 1, -0.16]))
   // Its inner border is on the side of the face.
   const f = -s
@@ -205,17 +205,19 @@ function ear(statue, s) {
     seg([-f * 0.006, 0.013, 0.001], [-f * 0.0055, -0.012, 0.001], 0.0036), egg([f * 0.0125, -0.007, 0.002], [0.004, 0.0062, 0.0055]))
   statue.sculpt('skin', field, uniform([-0.028, -0.047, -0.016], [0.028, 0.044, 0.012], 0.0034), ([x, y, z], n) => {
     const c = mix(C.skin, C.skinRed, 0.5 + 0.2 * smooth(0.01, 0.04, Math.abs(y)))
-    return mix(c, C.skinDark, 0.6 * smooth(0.002, -0.004, z) * smooth(0.2, 0.8, n[2]))
+    return tint(mix(c, C.skinDark, 0.6 * smooth(0.002, -0.004, z) * smooth(0.2, 0.8, n[2])))
   }, at)
 }
 
 // ---------------------------------------------------------------- the hair
 
+/** The colour of hair at the root, of most of it, and on the ridge of a lock. */
+export const HAIR = [C.hairDark, C.hair, C.hairLight]
 /** The volume of the hair, on which the locks lie. */
-const TUFT = [0, 0.075, -0.033]
-const TUFTED = [0.101, 0.124, 0.112]
+export const TUFT = [0, 0.075, -0.033]
+export const TUFTED = [0.101, 0.124, 0.112]
 /** A point over that volume, in millimetres: `turn` from the front, `rise` from the side. */
-function over(turn, rise, lift) {
+export function over(turn, rise, lift) {
   const [a, e] = [(turn * Math.PI) / 180, (rise * Math.PI) / 180]
   const n = [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)]
   return n.map((v, i) => TUFT[i] * 1000 + v * (TUFTED[i] * 1000 + lift))
@@ -226,9 +228,10 @@ function over(turn, rise, lift) {
  * the head. `wide` is half its width where it is widest, at `peak`; `thick` its height
  * for each metre of width.
  */
-function tress(statue, points, wide, { out, thick = 0.58, root = 0.7, peak = 0.4, ridge = 0.2, groove = 0.2, rows = 13, dark = 0, solid = true, at = HEAD } = {}) {
-  const [top, under] = [groove ? 13 : 7, 4]
-  const spine = way(points, rows).map(({ u, p, t }) => {
+export function tress(statue, points, wide, { out, thick = 0.58, root = 0.7, peak = 0.4, ridge = 0.2, groove = 0.2, rows = 13, dark = 0, solid = true, at = HEAD, tones = HAIR } = {}) {
+  const { rough } = statue
+  const [top, under] = rough ? [5, 1] : [groove ? 13 : 7, 4]
+  const spine = way(points, rough ? Math.max(4, Math.round(rows / rough / 1.2)) : rows).map(({ u, p, t }) => {
     const up = across(out ?? sub(p, TUFT), t)
     const w = wide * (u < peak ? root + (1 - root) * smooth(root < 0.3 ? 0 : -0.3 * peak, peak, u) : Math.max(1 - ((u - peak) / (1 - peak)) ** 1.8, 0.02))
     return { u, p, up, side: cross(t, up), w, h: w * thick }
@@ -251,8 +254,8 @@ function tress(statue, points, wide, { out, thick = 0.58, root = 0.7, peak = 0.4
   statue.loft('hair', rings, (u, v) => {
     const a = (v * (top + under)) / (top - 1)
     const high = a < 1 ? Math.sin(Math.PI * a) : 0
-    const c = mix(C.hairDark, C.hair, clamp(0.35 + 0.5 * high + 0.35 * u))
-    return mix(mix(c, C.hairLight, 0.4 * high * smooth(0.15, 0.8, u)), C.hairDark, dark)
+    const c = mix(tones[0], tones[1], clamp(0.35 + 0.5 * high + 0.35 * u))
+    return mix(mix(c, tones[2], 0.4 * high * smooth(0.15, 0.8, u)), tones[0], dark)
   })
   if (solid) statue.solids.push(leaf(spine))
 }
@@ -278,7 +281,7 @@ function leaf(spine) {
 }
 
 /** The locks one can count in the picture, in millimetres, from the root to the tip. */
-const FRONT_LOCKS = [
+export const FRONT_LOCKS = [
   // Behind the others: the crown, up and back.
   [{ wide: 27, root: 0.8, peak: 0.5, ridge: 0.35 }, [-46, 138, 50], [-50, 174, 28], [-46, 193, -4], [-30, 184, -62]],
   [{ wide: 28, root: 0.8, peak: 0.5, ridge: 0.35 }, [32, 146, 52], [40, 186, 28], [46, 199, -6], [46, 184, -66]],
@@ -302,10 +305,10 @@ const FRONT_LOCKS = [
   [{ wide: 18 }, [-88, 72, -10], [-106, 58, -14], [-116, 44, -17], [-125, 29, -18]],
 ]
 /** Over the volume of the hair: width, then turn and rise at the root and at the tip, and how far the tip stands out. */
-const SIDE_LOCKS = [
+export const SIDE_LOCKS = [
   [14, 112, -36, 142, -68, 5], [16, 116, -14, 150, -58, 9], [13, 60, 4, 82, -17, 3], [15, 104, -8, 140, -44, 8], [16, 74, 2, 122, -18, 9], [17, 60, 20, 116, 2, 10], [20, 58, 44, 116, 20, 14],
 ]
-const BACK_LOCKS = [
+export const BACK_LOCKS = [
   // From the nape up, so that each row covers the roots of the one below.
   [16, 146, -20, 160, -62, 9], [18, 174, -16, 182, -68, 8], [15, 208, -20, 204, -60, 10],
   [22, 132, 10, 150, -30, 18], [25, 158, 8, 172, -48, 14], [21, 190, 4, 200, -34, 19], [23, 222, 10, 224, -42, 13],
@@ -313,23 +316,27 @@ const BACK_LOCKS = [
   [31, 122, 74, 146, 26, 26], [34, 176, 78, 184, 4, 22], [30, 236, 70, 228, 22, 26],
 ]
 
-function hair(statue) {
+/** The hair that lies on the skull, without its locks. */
+export function cap(statue, tones = HAIR) {
   // Where the forehead, the temples and the nape begin.
   const edge = (y) => (y > 0.07 ? 0.05 + (y - 0.07) * 0.6 : y > -0.004 ? 0.03 + (y + 0.004) * 0.27 : -0.045 + (y + 0.07) * 0.9)
   const region = (x, y, z) => Math.max((z - edge(y)) * 0.8, -0.07 - y,
     0.024 - Math.hypot((y + 0.004) * 0.8, z + 0.014) - Math.max(0, 0.06 - Math.abs(x)))
   const scalp = blend(0.03, SKULL, egg([0, -0.02, -0.048], [0.066, 0.06, 0.056]), mask)
   const tuft = egg(TUFT, TUFTED)
-  const cap = (x, y, z) => {
+  const lying = (x, y, z) => {
     const r = region(x, y, z)
     if (r > 0.05) return r
     const d = scalp(x, y - HIGHER, z)
     return Math.max(meet(melt(d - 0.006, tuft(x, y, z) + 0.004, 0.02), r, 0.012), -d - 0.012)
   }
-  statue.sculpt('hair', cap, uniform([-0.106, -0.08, -0.15], [0.106, 0.2, 0.1], 0.0062), ([x, y, z]) =>
-    mix(C.hairDark, C.hair, 0.35 + 0.3 * noise(x * 90, y * 25, z * 40) + 0.2 * smooth(0, 0.12, y)), HEAD)
+  statue.sculpt('hair', lying, uniform([-0.106, -0.08, -0.15], [0.106, 0.2, 0.1], 0.0062), ([x, y, z]) =>
+    mix(tones[0], tones[1], 0.35 + 0.3 * noise(x * 90, y * 25, z * 40) + 0.2 * smooth(0, 0.12, y)), HEAD)
+}
 
-  const lay = ({ wide, ...options }, points) => tress(statue, points.map((p) => mul(p, 0.001)), wide * 0.001, options)
+export function hair(statue, tones = HAIR) {
+  cap(statue, tones)
+  const lay = ({ wide, ...options }, points) => tress(statue, points.map((p) => mul(p, 0.001)), wide * 0.001, { tones, ...options })
   const lie = ([wide, turn, rise, toTurn, toRise, lift], s, options) => lay({ wide, ...options }, [0, 0.35, 0.7, 1].map((t) =>
     over(s * (turn + (toTurn - turn) * t), rise + (toRise - rise) * t, [-7, 6, 10, lift][Math.round(t * 3)])))
   BACK_LOCKS.forEach((lock, i) => lie(lock, 1, { rows: 9, thick: 0.5, root: 0.85, ridge: i % 2 ? 0.2 : -0.2 }))
@@ -339,7 +346,7 @@ function hair(statue) {
 
 // ---------------------------------------------------------------- the scarf
 
-const DEGREE = Math.PI / 180
+export const DEGREE = Math.PI / 180
 
 /**
  * Cloth around the neck: a closed section `[far from the neck, height]` for some angles
@@ -348,7 +355,7 @@ const DEGREE = Math.PI / 180
  * is (0 to 0.5), `shift` how many degrees aside its lowest point is, to break the
  * symmetry, `vee` if it comes to the front in a V. `sway` lifts one side of the back.
  */
-function wrap(statue, keys, { soft, shift = [], vee = [], tears = [], torn = [], sway = 0, color }) {
+export function wrap(statue, keys, { soft, shift = [], vee = [], tears = [], torn = [], sway = 0, color }) {
   const count = keys[0][1].length
   const lines = Array.from({ length: count }, (_, i) => [0, 1].map((e) => line(keys.map(([a, s]) => [a, s[i][e]]), e === 1 && vee.includes(i))))
   const corners = (angle) => {
@@ -358,7 +365,8 @@ function wrap(statue, keys, { soft, shift = [], vee = [], tears = [], torn = [],
       return [r(from), y(from) + sway * Math.sin((angle + i * 9) * DEGREE) * smooth(40, 110, from) + (torn.includes(i) ? tear : 0)]
     })
   }
-  const angles = Array.from({ length: 90 }, (_, i) => i * 4 - 180)
+  const step = statue.rough ? 9 : 4
+  const angles = Array.from({ length: 360 / step }, (_, i) => i * step - 180)
   for (const [at, wide] of tears) angles.push(at - wide, at, at + wide)
   angles.sort((a, b) => a - b)
   const turns = angles.filter((a, i) => i === 0 || a - angles[i - 1] > 0.6)
@@ -413,7 +421,7 @@ function wrap(statue, keys, { soft, shift = [], vee = [], tears = [], torn = [],
 }
 
 /** The loose collar: a rolled rim, two folds that cross in front, a heavy roll below. */
-const COWL = [
+export const COWL = [
   [0, [[0.078, 1.44], [0.082, 1.488], [0.1, 1.505], [0.13, 1.492], [0.132, 1.474], [0.161, 1.466], [0.156, 1.444], [0.18, 1.436], [0.174, 1.419], [0.194, 1.41], [0.184, 1.378], [0.12, 1.385]]],
   [22, [[0.082, 1.45], [0.088, 1.498], [0.107, 1.513], [0.138, 1.503], [0.145, 1.488], [0.168, 1.485], [0.166, 1.465], [0.183, 1.459], [0.179, 1.441], [0.194, 1.43], [0.185, 1.397], [0.125, 1.4]]],
   // Here the folds have run into the rim, and the cloth is smooth.
@@ -424,7 +432,7 @@ const COWL = [
   [180, [[0.11, 1.53], [0.116, 1.59], [0.134, 1.611], [0.154, 1.598], [0.147, 1.579], [0.163, 1.568], [0.153, 1.552], [0.166, 1.542], [0.156, 1.528], [0.164, 1.515], [0.148, 1.492], [0.12, 1.5]]],
 ]
 /** The second turn, seen at the sides under the collar. */
-const ROLL = [
+export const ROLL = [
   [0, [[0.12, 1.41], [0.15, 1.43], [0.17, 1.415], [0.165, 1.385], [0.12, 1.385]]],
   [45, [[0.14, 1.47], [0.176, 1.49], [0.2, 1.462], [0.19, 1.415], [0.14, 1.415]]],
   [75, [[0.14, 1.53], [0.178, 1.565], [0.206, 1.54], [0.194, 1.48], [0.14, 1.47]]],
@@ -432,7 +440,7 @@ const ROLL = [
   [180, [[0.12, 1.52], [0.15, 1.54], [0.172, 1.512], [0.16, 1.465], [0.12, 1.46]]],
 ]
 /** The bandana whose tip lies on the chest, folded once along its hem. */
-const BANDANA = [
+export const BANDANA = [
   [0, [[0.12, 1.41], [0.156, 1.4], [0.178, 1.322], [0.158, 1.286], [0.146, 1.286], [0.12, 1.35]]],
   [20, [[0.12, 1.42], [0.162, 1.41], [0.184, 1.346], [0.168, 1.314], [0.154, 1.314], [0.12, 1.36]]],
   [40, [[0.13, 1.45], [0.176, 1.44], [0.198, 1.382], [0.185, 1.35], [0.17, 1.35], [0.13, 1.39]]],
@@ -442,10 +450,10 @@ const BANDANA = [
   [180, [[0.11, 1.49], [0.152, 1.49], [0.163, 1.46], [0.159, 1.43], [0.146, 1.43], [0.11, 1.44]]],
 ]
 /** Its torn hem: where, how wide, how deep. */
-const TEARS = [[-50, 3, -0.012], [-45, 2, 0.014], [15, 3, 0.012], [19, 2, -0.004], [66, 4, 0.01], [-100, 5, 0.012], [150, 6, 0.014], [-155, 6, 0.012]]
+export const TEARS = [[-50, 3, -0.012], [-45, 2, 0.014], [15, 3, 0.012], [19, 2, -0.004], [66, 4, 0.01], [-100, 5, 0.012], [150, 6, 0.014], [-155, 6, 0.012]]
 
-function scarf(statue) {
-  const red = (light) => ([x, y, z], n) => mix(mix(C.redDark, C.red, light), C.redLight, 0.22 * smooth(0.2, 0.9, n[1]) + 0.1 * noise(x * 40, y * 30, z * 40))
+export function scarf(statue, tones = [C.redDark, C.red, C.redLight]) {
+  const red = (light) => ([x, y, z], n) => mix(mix(tones[0], tones[1], light), tones[2], 0.22 * smooth(0.2, 0.9, n[1]) + 0.1 * noise(x * 40, y * 30, z * 40))
   wrap(statue, COWL, { soft: [0.5, 0.5, 0.5, 0.5, 0.3, 0.2, 0.3, 0.2, 0.3, 0.45, 0.5, 0.5], shift: [0, 0, 0, 0, 8, 9, 0, -9, -6], vee: [4, 5, 6, 7, 8], sway: 0.005, color: red(1) })
   wrap(statue, ROLL, { soft: [0.5, 0.5, 0.5, 0.5, 0.5], sway: -0.008, color: red(0.85) })
   wrap(statue, BANDANA, { soft: [0.4, 0.4, 0.1, 0.12, 0.12, 0.4], vee: [2, 3, 4], tears: TEARS, torn: [3, 4], color: red(0.7) })
