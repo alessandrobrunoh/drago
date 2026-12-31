@@ -59,20 +59,32 @@ function strike(clip: Clip, blow: number): Clip {
   }
 }
 
-/** `blows` says when the attack and the spell land. */
-export function goblinRig(build: Build, clips: readonly Clip[], blows: { attack: number; cast: number }): Rig {
+export interface Folk {
+  build: Build
+  clips: readonly Clip[]
+  /** When the attack and the spell land. */
+  blows: { attack: number; cast: number }
+  larger?: Readonly<Record<string, number>>
+  /** Turns of the bones that only this body has, for a share of a movement. */
+  more?: (clip: string, share: number) => Record<string, Triple>
+}
+
+export const goblinRig = (build: Build, clips: readonly Clip[], blows: Folk['blows']): Rig => folkRig({ build, clips, blows, more: ears })
+
+/** Who is made like a character, and has six movements of its own. */
+export function folkRig({ build, clips, blows, larger = LARGER, more = () => ({}) }: Folk): Rig {
   const human = new Human(build)
   const quaternion = human.names.filter((bone) => bone !== 'root' && bone !== 'weapon')
   return {
     names: human.names,
-    larger: LARGER,
+    larger,
     segment: (name) => human.segment(name),
     skeleton: () => human.skeleton(),
     clips: () => clips.map((clip) => (clip.name === 'attack' || clip.name === 'cast' ? strike(clip, blows[clip.name]) : clip)).map(({ name, time, pose }): AnimationClip => {
       const poser = new Poser(human)
       return record(name, time, poser.bones, { quaternion, position: ['hips'], scale: ['root', 'weapon'] }, (at) => {
         poser.apply(pose(at))
-        for (const [bone, turn] of Object.entries(ears(name, at / time))) euler(turn, poser.bones.get(bone)!.quaternion)
+        for (const [bone, turn] of Object.entries(more(name, at / time))) euler(turn, poser.bones.get(bone)!.quaternion)
       })
     }),
   }
