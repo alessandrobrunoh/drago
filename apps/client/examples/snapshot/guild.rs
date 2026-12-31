@@ -5,10 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use bevy::prelude::*;
 use drago_client::{
-    actors::{
-        Player,
-        player::NewPlayer,
-    },
+    actors::{Player, player::NewPlayer},
     fame::Fame,
     gold::Gold,
     guilds::{

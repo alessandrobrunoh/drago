@@ -8,9 +8,7 @@ use super::{
     GuildId,
     guild::Guild,
     log::LogLine,
-    roles::{
-        Access, Deed, Permission, Permissions, Role, RoleId, outranks, permit, rank, role_of,
-    },
+    roles::{Access, Deed, Permission, Permissions, Role, RoleId, outranks, permit, rank, role_of},
 };
 use crate::{
     config::{GUILD_ROLES, INVITATION_TIME},
@@ -298,11 +296,7 @@ impl OwnGuild {
 }
 
 /// On a client: keeps the last news, and lets an invitation run out.
-pub fn hear_guild(
-    time: Res<Time>,
-    mut news: MessageReader<GuildNews>,
-    mut own: ResMut<OwnGuild>,
-) {
+pub fn hear_guild(time: Res<Time>, mut news: MessageReader<GuildNews>, mut own: ResMut<OwnGuild>) {
     if let Some(invitation) = &mut own.bypass_change_detection().invitation {
         invitation.left -= time.delta_secs();
         if invitation.left <= 0.0 {

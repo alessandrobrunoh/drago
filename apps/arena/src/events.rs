@@ -239,9 +239,9 @@ impl Watch {
                 continue;
             };
             // The same spell again starts from less than where it was.
-            if before.is_some_and(|(spell, elapsed)| {
-                spell == casting.spell && casting.elapsed > elapsed
-            }) {
+            if before
+                .is_some_and(|(spell, elapsed)| spell == casting.spell && casting.elapsed > elapsed)
+            {
                 continue;
             }
             let def = casting.spell.runic_def(casting.rune);

@@ -1,6 +1,12 @@
 //! Online requests and the persistent list of friends.
 
-use bevy::{input::{InputSystems, keyboard::{Key, KeyboardInput}}, prelude::*};
+use bevy::{
+    input::{
+        InputSystems,
+        keyboard::{Key, KeyboardInput},
+    },
+    prelude::*,
+};
 
 use crate::{
     net::Online,
@@ -43,7 +49,12 @@ impl Plugin for FriendsPlugin {
                     .run_if(in_state(AppState::Playing))
                     .run_if(resource_exists::<Online>),
             )
-            .add_systems(Update, (write_name.after(super::chat::write), draw).chain().run_if(in_state(AppState::Playing)))
+            .add_systems(
+                Update,
+                (write_name.after(super::chat::write), draw)
+                    .chain()
+                    .run_if(in_state(AppState::Playing)),
+            )
             .add_systems(
                 OnExit(AppState::Playing),
                 |mut open: ResMut<Open>, mut friends: ResMut<FriendList>| {
@@ -81,21 +92,43 @@ fn write_name(
     }
     for key in keys.read().filter(|key| key.state.is_pressed()) {
         match key.logical_key {
-            Key::Escape => { open.2 = None; break; }
-            Key::Enter => { send_request(&mut open, &mut orders); break; }
-            Key::Backspace => { open.2.as_mut().unwrap().pop(); }
+            Key::Escape => {
+                open.2 = None;
+                break;
+            }
+            Key::Enter => {
+                send_request(&mut open, &mut orders);
+                break;
+            }
+            Key::Backspace => {
+                open.2.as_mut().unwrap().pop();
+            }
             _ => {
                 let name = open.2.as_mut().unwrap();
                 let left = 24usize.saturating_sub(name.chars().count());
-                name.extend(key.text.as_deref().unwrap_or("").chars().filter(|c| !c.is_control()).take(left));
+                name.extend(
+                    key.text
+                        .as_deref()
+                        .unwrap_or("")
+                        .chars()
+                        .filter(|c| !c.is_control())
+                        .take(left),
+                );
             }
         }
     }
 }
 
 fn send_request(open: &mut Open, orders: &mut MessageWriter<SocialCommand>) {
-    if let Some(name) = open.2.as_deref().map(str::trim).filter(|name| !name.is_empty()) {
-        orders.write(SocialCommand::FriendRequest { name: name.to_owned() });
+    if let Some(name) = open
+        .2
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+    {
+        orders.write(SocialCommand::FriendRequest {
+            name: name.to_owned(),
+        });
         open.2 = None;
         open.1 = true;
     }
@@ -145,12 +178,18 @@ fn draw(
                     text_button(head, &atlas, "X", SLOT)
                         .observe(|_: On<PointerClick>, mut open: ResMut<Open>| open.close());
                 });
-            window.spawn(Node { column_gap: px(8), ..default() }).with_children(|tabs| {
-                for (requests, title) in [(false, "Amici"), (true, "Richieste")] {
-                    text_button(tabs, &atlas, title, SLOT)
-                        .observe(move |_: On<PointerClick>, mut open: ResMut<Open>| open.1 = requests);
-                }
-            });
+            window
+                .spawn(Node {
+                    column_gap: px(8),
+                    ..default()
+                })
+                .with_children(|tabs| {
+                    for (requests, title) in [(false, "Amici"), (true, "Richieste")] {
+                        text_button(tabs, &atlas, title, SLOT).observe(
+                            move |_: On<PointerClick>, mut open: ResMut<Open>| open.1 = requests,
+                        );
+                    }
+                });
             window
                 .spawn((
                     Node {
@@ -165,7 +204,11 @@ fn draw(
                 ))
                 .observe(scroll)
                 .with_children(|list| {
-                    for entry in friends.0.iter().filter(|entry| (entry.state != FriendState::Accepted) == open.1) {
+                    for entry in friends
+                        .0
+                        .iter()
+                        .filter(|entry| (entry.state != FriendState::Accepted) == open.1)
+                    {
                         list.spawn(Node {
                             align_items: AlignItems::Center,
                             column_gap: px(6),
@@ -203,17 +246,27 @@ fn draw(
                     }
                 });
             window.spawn(Node::default()).with_children(|buttons| {
-                text_button(buttons, &atlas, "Aggiungi amico", SLOT)
-                    .observe(|_: On<PointerClick>, mut open: ResMut<Open>| open.2 = Some(String::new()));
+                text_button(buttons, &atlas, "Aggiungi amico", SLOT).observe(
+                    |_: On<PointerClick>, mut open: ResMut<Open>| open.2 = Some(String::new()),
+                );
             });
         });
     if let Some(name) = &open.2 {
         super::dialog(&mut commands, FriendsPanel, |window| {
-                window.spawn(super::style::heading(&atlas, "Aggiungi amico"));
-                super::look_picker::field(window, &atlas, name, "Nome del personaggio", true);
-                window.spawn(Node { column_gap: px(8), ..default() }).with_children(|buttons| {
+            window.spawn(super::style::heading(&atlas, "Aggiungi amico"));
+            super::look_picker::field(window, &atlas, name, "Nome del personaggio", true);
+            window
+                .spawn(Node {
+                    column_gap: px(8),
+                    ..default()
+                })
+                .with_children(|buttons| {
                     text_button(buttons, &atlas, "Invia richiesta", SLOT).observe(
-                        |_: On<PointerClick>, mut open: ResMut<Open>, mut out: MessageWriter<SocialCommand>| send_request(&mut open, &mut out),
+                        |_: On<PointerClick>,
+                         mut open: ResMut<Open>,
+                         mut out: MessageWriter<SocialCommand>| {
+                            send_request(&mut open, &mut out)
+                        },
                     );
                     text_button(buttons, &atlas, "Annulla", SLOT)
                         .observe(|_: On<PointerClick>, mut open: ResMut<Open>| open.2 = None);

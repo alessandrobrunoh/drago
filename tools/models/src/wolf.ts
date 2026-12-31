@@ -52,24 +52,24 @@ export const wolfRig = () => new Creature({
   clips: [idle(MANNER), run(MANNER), lunge(MANNER), hit(MANNER)],
 })
 
-const NIGHT = tones(0x10122e, 0x2c4078, 0x86b4e8)
-const STORM = tones(0x222e60, 0x6484bc, 0xd0e8ff)
-const SNOW = tones(0x6474ac, 0xd4e2f4, 0xffffff)
+const NIGHT = tones(0x28307c, 0x3a5cb4, 0x90c4f8)
+const STORM = tones(0x4456a8, 0x74a0e0, 0xd4eeff)
+const SNOW = tones(0x8c9cd8, 0xe0ecfa, 0xffffff)
 const ICE = tones(0x1c62d0, 0x66ccff, 0xf0ffff)
-const PELT = tones(0x201a38, 0x4a4478, 0xa8a4d8)
+const PELT = tones(0x3e3470, 0x6458ac, 0xb8b0ec)
 
 /** Night on the back, snow under the belly and on the paws. */
 const coat = ({ y, up }: Place): Tones => {
-  const back = step(0.0, 0.75, up) * step(0.85, 1.15, y)
-  const low = Math.max((1 - step(-0.7, -0.1, up)) * step(0.5, 0.7, y), 1 - step(0.34, 0.4, y))
+  const back = step(0.35, 0.45, up) * step(0.98, 1.02, y)
+  const low = Math.max((1 - step(-0.45, -0.35, up)) * step(0.58, 0.62, y), 1 - step(0.36, 0.38, y))
   return mixed(mixed(STORM, NIGHT, back), SNOW, low)
 }
 const COAT = hide(coat, 0.85)
 /** A lock is darker where it grows, and white at the point. */
-const tuft = (from: Tones, to: Tones, long: number) => hide(({ y }) => mixed(from, to, step(-0.5 * long, -0.75 * long, y)), 0.85)
+const tuft = (from: Tones, to: Tones, long: number) => hide(({ y }) => mixed(from, to, step(-0.56 * long, -0.62 * long, y)), 0.85)
 
 const shard = crystal(ICE)
-const NAIL = horn(tones(0x140e20, 0x3a3450, 0x9c96b8))
+const NAIL = horn(tones(0x342c54, 0x544c78, 0xb0a8d0))
 
 function torso(body: Piece): void {
   const parts = [
@@ -116,7 +116,7 @@ function locks(body: Piece, skin: Solid): void {
   for (const [x, y, z] of [[0.13, 1.12, -0.98], [-0.13, 1.06, -1.06], [0, 0.98, -0.98]] as const) {
     tail.push(trail([[x * 0.7, y, z, 0.11], [x * 1.5, y - 0.05, z - 0.2, 0.09], [x * 1.9, y - 0.14, z - 0.38, 0.016]], 0.03))
   }
-  body.put(flesh(tail, 0.03), hide(({ z, up }) => mixed(mixed(STORM, NIGHT, step(0, 0.8, up)), SNOW, step(-1.34, -1.42, z)), 0.85), ['hips', 'tail.1', 'tail.2', 'tail.3'])
+  body.put(flesh(tail, 0.03), hide(({ z, up }) => mixed(mixed(STORM, NIGHT, step(0.35, 0.45, up)), SNOW, step(-1.34, -1.42, z)), 0.85), ['hips', 'tail.1', 'tail.2', 'tail.3'])
 }
 
 /** Few large crystals that lean to the back: on the shoulders, and behind the saddle. */
@@ -157,7 +157,7 @@ function head(whole: Piece): void {
   for (const side of [1, -1] as const) {
     const M = mirrored(side, HEAD)
     const J = mirrored(side, jaw)
-    body.put(egg(0.031, 0.025, 0.032).at(0.076, 0.042, 0.126), ember(tones(0x1878e0, 0x7ce4ff, 0xf4ffff)), 'head', M)
+    body.put(egg(0.031, 0.025, 0.032).at(0.076, 0.042, 0.126), ember(tones(0x0848c8, 0x1090f0, 0x40d0ff)), 'head', M)
     for (const [x, z, long] of [[0.04, 0.315, 0.075], [0.06, 0.235, 0.045]] as const) {
       body.put(limb([x, -0.06, z], [x * 1.04, -0.066 - long, z + 0.004], 0.021, 0.006), tooth, 'head', M)
     }

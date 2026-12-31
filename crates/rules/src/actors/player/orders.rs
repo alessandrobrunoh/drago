@@ -18,6 +18,7 @@ use crate::{
     config::REACH,
     dungeons::{Fixture, Using},
     gathering::{Deposit, Gathering, is_enough, pieces_left},
+    guilds::GuildTag,
     items::{
         chest::{AtChest, Chest},
         crafting::AtCrafter,
@@ -27,7 +28,6 @@ use crate::{
     },
     mounts::{Riding, Wounds, get_off},
     siege::Side as SiegeSide,
-    guilds::GuildTag,
     social::{Party, tell},
     world::grid::{Map, tile_center},
 };
@@ -65,7 +65,12 @@ pub(crate) fn follow_orders(
     fixtures: Query<(&Position, &Fixture)>,
     deposits: Query<&Deposit>,
     down: Query<&Position, With<KnockedOut>>,
-    people: Query<(Option<&Party>, Has<Team>, Option<&SiegeSide>, Option<&GuildTag>)>,
+    people: Query<(
+        Option<&Party>,
+        Has<Team>,
+        Option<&SiegeSide>,
+        Option<&GuildTag>,
+    )>,
     finishers: Query<&Executing>,
     mut requests: MessageWriter<CastRequest>,
 ) {

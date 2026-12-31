@@ -18,9 +18,7 @@ use crate::{
     items::{
         catalog::ItemId,
         chest::{AtChest, Chests},
-        inventory::{
-            Beside, Inventory, Item, MoveRefusal, Place, TOO_HEAVY, is_too_heavy_for,
-        },
+        inventory::{Beside, Inventory, Item, MoveRefusal, Place, TOO_HEAVY, is_too_heavy_for},
         sack::{AtSack, Taking},
         tabs::{OpenTab, TabList, WhichTab},
         vault::AtVault,

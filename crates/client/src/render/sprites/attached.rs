@@ -22,6 +22,7 @@ use crate::{
     render::{
         atlas::{Atlas, Sheet, rune_color, set_color, set_frame},
         frames,
+        scene::people::Solid,
     },
     siege::{Striking, StructureRef},
     world::{grid::Map, iso::LAYER_SHADOW},
@@ -32,6 +33,7 @@ type ShadowOwner = (
     Option<&'static Position>,
     Option<&'static ActorKind>,
     Has<Riding>,
+    Has<Solid>,
 );
 
 /// Shadows lie under everything, whatever the depth of their owner. On high
@@ -43,7 +45,10 @@ pub(super) fn place_shadows(
     mut shadows: Query<(&ChildOf, &mut Transform, &mut Sprite, &mut Anchor), With<Shadow>>,
 ) {
     for (owner, mut transform, mut sprite, mut anchor) in &mut shadows {
-        if let Ok((parent, position, kind, is_riding)) = owners.get(owner.parent()) {
+        if let Ok((parent, position, kind, is_riding, is_solid)) = owners.get(owner.parent()) {
+            // A body in the scene has a true one.
+            let alpha = if is_solid { 0.0 } else { 1.0 };
+            set_color(&mut sprite, Color::WHITE.with_alpha(alpha));
             let is_high = position.is_some_and(|at| map.height(at.0) > 0.0);
             transform.translation.z = if is_high {
                 -0.03
@@ -306,6 +311,18 @@ pub(super) fn update_stars(
     }
 }
 
+/// Colour on the ground around who is going through something.
+pub(crate) fn aura_color(statuses: &Statuses) -> Option<LinearRgba> {
+    let colors = [
+        LinearRgba::new(0.9, 0.9, 0.9, 1.0),
+        LinearRgba::new(0.85, 0.62, 0.32, 1.0),
+        LinearRgba::new(1.0, 0.3, 0.08, 1.0),
+        LinearRgba::new(0.2, 0.65, 1.0, 1.0),
+        LinearRgba::new(0.5, 0.1, 0.85, 1.0),
+    ];
+    aura(statuses).and_then(|row| colors.get(row).copied())
+}
+
 /// Row of [`frames::AURAS`] for what a character is going through.
 fn aura(statuses: &Statuses) -> Option<usize> {
     const STONE: usize = 1;
@@ -337,7 +354,8 @@ fn aura(statuses: &Statuses) -> Option<usize> {
 
 pub(super) fn update_auras(
     time: Res<Time>,
-    owners: Query<(&Statuses, Has<Dead>)>,
+    // Those with a body have a ring on the ground: see `signals`.
+    owners: Query<(&Statuses, Has<Dead>), Without<Solid>>,
     mut auras: Query<(&ChildOf, &mut Visibility, &mut Sprite, &mut Anchor), With<Aura>>,
 ) {
     let index = (time.elapsed_secs() * 10.0) as usize % 6;

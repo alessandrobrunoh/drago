@@ -109,12 +109,17 @@ fn ready(world: &World, who: Entity, slot: usize) -> Result<(SpellId, Targeting)
         .get(slot)
         .and_then(|key| inventory.spell(*key, false))
         .ok_or(NOTHING)?;
-    let rune = inventory
-        .weapon_rune(false)
-        .filter(|_| spell.is_runic());
+    let rune = inventory.weapon_rune(false).filter(|_| spell.is_runic());
     let def = spell.runic_def(rune);
     let mana = world.get::<Mana>(who);
-    match check(spell, rune, cooldowns, mana, statuses, world.get::<Shove>(who)) {
+    match check(
+        spell,
+        rune,
+        cooldowns,
+        mana,
+        statuses,
+        world.get::<Shove>(who),
+    ) {
         // The rules keep it for the little that is left, but not without mana.
         Err(Refusal::Cooldown) if cooldowns.remaining(spell) <= CAST_BUFFER => {
             if mana.is_some_and(|mana| !mana.affords(def)) {

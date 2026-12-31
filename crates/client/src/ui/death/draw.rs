@@ -167,7 +167,12 @@ fn fill(panel: &mut ChildSpawnerCommands, atlas: &Atlas, shown: &Shown) {
         panel.spawn(label(atlas, loss, 18.0, TEXT));
     }
     if shown.confirming_death {
-        panel.spawn(label(atlas, "Morendo lasci gli oggetti a terra. Confermi?", 20.0, GOLD));
+        panel.spawn(label(
+            atlas,
+            "Morendo lasci gli oggetti a terra. Confermi?",
+            20.0,
+            GOLD,
+        ));
     }
     panel
         .spawn(Node {
@@ -178,7 +183,9 @@ fn fill(panel: &mut ChildSpawnerCommands, atlas: &Atlas, shown: &Shown) {
         .with_children(|buttons| {
             if shown.confirming_death {
                 text_button(buttons, atlas, "Annulla", SLOT).observe(
-                    |_: On<PointerClick>, mut window: ResMut<DeathWindow>| window.confirming_death = false,
+                    |_: On<PointerClick>, mut window: ResMut<DeathWindow>| {
+                        window.confirming_death = false
+                    },
                 );
                 text_button(buttons, atlas, "Conferma morte", RED).observe(
                     |click: On<PointerClick>, mut orders: MessageWriter<PlayerCommand>| {

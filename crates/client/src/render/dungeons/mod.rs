@@ -16,7 +16,9 @@ use bevy::{prelude::*, sprite::Anchor};
 use super::{
     DrawSet, Zoom,
     atlas::{Atlas, Frame, Sheet, set_color, set_frame},
-    frames, names, standing,
+    frames, names,
+    scene::objects::{Lid, Stands, model_of},
+    standing,
 };
 use crate::{
     actors::Position,
@@ -51,10 +53,6 @@ const PROPS: [Prop; 9] = [
 const PORTAL_FRAME: f32 = 0.11;
 const LID_TIME: f32 = 0.4;
 
-/// How open the lid of a chest is, from 0 to 1.
-#[derive(Component, Default)]
-struct Lid(f32);
-
 /// Name over what is under the mouse.
 #[derive(Component)]
 struct Sign;
@@ -87,16 +85,39 @@ pub(super) fn ground(at: IVec2, is_path: bool) -> Option<usize> {
     Some(GROUNDS + dungeon_at(at)? as usize * 2 + usize::from(is_path))
 }
 
-/// Whether the two floors of a dungeon meet along a clean line, as marble and
-/// carpets do. From the row that [`ground`] gives.
-pub(super) fn is_smooth(row: usize) -> bool {
-    row.checked_sub(GROUNDS)
-        .is_some_and(|row| row / 2 == DungeonId::Masquerade as usize)
-}
-
 /// Piece of wall on a tile of a dungeon, from the ways in which it goes on.
 pub(super) fn wall(at: IVec2, joins: usize, variant: usize) -> Option<&'static Frame> {
     Some(&frames::DUNGEON_WALLS[dungeon_at(at)? as usize * JOINS + joins][variant])
+}
+
+/// Models of the walls of a dungeon: a post, and an arm for each way in which
+/// they go on.
+pub(super) fn wall_models(at: IVec2) -> Option<[&'static str; 2]> {
+    Some(match dungeon_at(at)? {
+        DungeonId::DeadDragon => ["dragon-post", "dragon-arm"],
+        DungeonId::Lighthouse => ["tower-post", "tower-arm"],
+        DungeonId::Masquerade => ["ball-post", "ball-arm"],
+    })
+}
+
+/// Model of a piece of furniture.
+pub(super) fn furniture_model(at: IVec2, prop: Prop) -> Option<&'static str> {
+    const MODELS: [[&str; 9]; 3] = [
+        [
+            "dragon-1", "dragon-2", "dragon-3", "dragon-4", "dragon-5", "dragon-6", "dragon-7",
+            "dragon-8", "dragon-9",
+        ],
+        [
+            "light-1", "light-2", "light-3", "light-4", "light-5", "light-6", "light-7", "light-8",
+            "light-9",
+        ],
+        [
+            "ball-1", "ball-2", "ball-3", "ball-4", "ball-5", "ball-6", "ball-7", "ball-8",
+            "ball-9",
+        ],
+    ];
+    let index = PROPS.iter().position(|other| *other == prop)?;
+    Some(MODELS[dungeon_at(at)? as usize][index])
 }
 
 /// Piece of furniture on a tile of a dungeon.
@@ -192,7 +213,21 @@ fn dress(
     for (entity, &fixture, position) in &fixtures {
         let (sheet, frame) = picture(fixture);
         let mut entity = commands.entity(entity);
-        if matches!(fixture, Fixture::Brazier { .. }) {
+        let is_brazier = matches!(fixture, Fixture::Brazier { .. });
+        if matches!(fixture, Fixture::Chest | Fixture::SmallChest) {
+            entity.insert(Lid::default());
+        }
+        let (model, size) = model_of(fixture);
+        entity.insert(Stands {
+            model,
+            at: if is_brazier {
+                lighthouse::plinth_spot(position.0)
+            } else {
+                position.0
+            },
+            size,
+        });
+        if is_brazier {
             // Its plinth is furniture, and has the shadow.
             entity.insert((
                 atlas.sprite(sheet, frame),
@@ -210,9 +245,6 @@ fn dress(
             atlas.sprite(Sheet::Environment, &frames::SHADOW_MEDIUM[0][0]),
             Transform::from_xyz(0.0, 0.0, LAYER_SHADOW - place.translation.z),
         ));
-        if matches!(fixture, Fixture::Chest | Fixture::SmallChest) {
-            entity.insert(Lid::default());
-        }
     }
 }
 
@@ -299,6 +331,11 @@ fn write_signs(
     for (text, color, rise) in [(name, GOLD, top + 16.0), (hint, TEXT, top + 6.0)] {
         commands
             .entity(entity)
-            .with_child((Sign, names::line(&atlas, &zoom, text, color, rise)));
+            // The picture under it can be hidden: see `scene/props.rs`.
+            .with_child((
+                Sign,
+                Visibility::Visible,
+                names::line(&atlas, &zoom, text, color, rise),
+            ));
     }
 }

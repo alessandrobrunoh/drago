@@ -15,13 +15,17 @@ struct Window {
 pub(super) fn entry(row: &mut ChildSpawnerCommands, atlas: &Atlas) {
     let mut button = row.spawn(super::button_frame(SLOT));
     super::button(&mut button, SLOT);
-    button.with_child(label(atlas, "Posta", 26.0, TEXT)).observe(
-        |_: On<PointerClick>, mut win: ResMut<Window>, mut out: MessageWriter<MailRequest>| {
-            win.open = !win.open;
-            win.letter = None;
-            if win.open { out.write(MailRequest::List); }
-        },
-    );
+    button
+        .with_child(label(atlas, "Posta", 26.0, TEXT))
+        .observe(
+            |_: On<PointerClick>, mut win: ResMut<Window>, mut out: MessageWriter<MailRequest>| {
+                win.open = !win.open;
+                win.letter = None;
+                if win.open {
+                    out.write(MailRequest::List);
+                }
+            },
+        );
 }
 
 #[derive(Component)]
@@ -31,11 +35,17 @@ impl Plugin for MailPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Window>()
             .init_resource::<Mailbox>()
-            .add_systems(Update, (receive, draw).chain().run_if(in_state(AppState::Playing)))
-            .add_systems(OnExit(AppState::Playing), |mut win: ResMut<Window>, mut mail: ResMut<Mailbox>| {
-                *win = Window::default();
-                mail.0.clear();
-            });
+            .add_systems(
+                Update,
+                (receive, draw).chain().run_if(in_state(AppState::Playing)),
+            )
+            .add_systems(
+                OnExit(AppState::Playing),
+                |mut win: ResMut<Window>, mut mail: ResMut<Mailbox>| {
+                    *win = Window::default();
+                    mail.0.clear();
+                },
+            );
     }
 }
 

@@ -34,14 +34,16 @@ pub fn draw(
         format!("Cassa: {}", gold_text(view.treasury)),
         22.0,
     ));
-    parent.spawn((row(6.0), Pickable::IGNORE)).with_children(|line| {
-        text_button(line, painter.atlas, "Deposita", SLOT)
-            .observe(on_click(Act::OpenGoldTransfer { withdraw: false }));
-        if view.has(Permission::WithdrawGold) {
-            text_button(line, painter.atlas, "Preleva", SLOT)
-                .observe(on_click(Act::OpenGoldTransfer { withdraw: true }));
-        }
-    });
+    parent
+        .spawn((row(6.0), Pickable::IGNORE))
+        .with_children(|line| {
+            text_button(line, painter.atlas, "Deposita", SLOT)
+                .observe(on_click(Act::OpenGoldTransfer { withdraw: false }));
+            if view.has(Permission::WithdrawGold) {
+                text_button(line, painter.atlas, "Preleva", SLOT)
+                    .observe(on_click(Act::OpenGoldTransfer { withdraw: true }));
+            }
+        });
     let at = place_of(List::Chest);
     parts::list(parent, List::Chest, at, 3.0, Node::default(), |list| {
         if view.tabs.is_empty() {
@@ -74,7 +76,9 @@ fn select_amount(
     window: &mut super::GuildWindow,
 ) {
     let width = node.size().x * node.inverse_scale_factor();
-    if width <= 0.0 { return; }
+    if width <= 0.0 {
+        return;
+    }
     let center = transform.translation.x * node.inverse_scale_factor();
     let part = ((x / scale - center) / width + 0.5).clamp(0.0, 1.0);
     let amount = (track.0 as f64 * f64::from(part)).round() as u64;
@@ -99,45 +103,113 @@ pub(super) fn update_slider(
     } else if amount == 0 {
         "Seleziona un importo".to_owned()
     } else {
-        format!("{:.0}%   ·   Saldo residuo: {}", ratio * 100.0, gold_text(available - amount))
+        format!(
+            "{:.0}%   ·   Saldo residuo: {}",
+            ratio * 100.0,
+            gold_text(available - amount)
+        )
     };
     crate::ui::set_text(&mut text, caption);
 }
 
-pub(super) fn transfer(painter: &Painter, parent: &mut ChildSpawnerCommands, view: &GuildView, withdraw: bool) {
-    let available = if withdraw { view.treasury } else { painter.shown.gold };
-    parent.spawn(crate::ui::style::heading(painter.atlas, if withdraw { "Preleva dalla cassa" } else { "Deposita nella cassa" }));
-    let source = if withdraw { "Cassa della gilda" } else { "Portafoglio" };
-    parent.spawn(crate::ui::label(painter.atlas, format!("{source}: {}", gold_text(available)), 22.0, crate::ui::GOLD));
+pub(super) fn transfer(
+    painter: &Painter,
+    parent: &mut ChildSpawnerCommands,
+    view: &GuildView,
+    withdraw: bool,
+) {
+    let available = if withdraw {
+        view.treasury
+    } else {
+        painter.shown.gold
+    };
+    parent.spawn(crate::ui::style::heading(
+        painter.atlas,
+        if withdraw {
+            "Preleva dalla cassa"
+        } else {
+            "Deposita nella cassa"
+        },
+    ));
+    let source = if withdraw {
+        "Cassa della gilda"
+    } else {
+        "Portafoglio"
+    };
+    parent.spawn(crate::ui::label(
+        painter.atlas,
+        format!("{source}: {}", gold_text(available)),
+        22.0,
+        crate::ui::GOLD,
+    ));
     painter.field(parent, Field::GoldAmount, column(0.0));
+    parent
+        .spawn((
+            Track(available),
+            Node {
+                height: px(26),
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(INK),
+        ))
+        .with_children(|track| {
+            track
+                .spawn((
+                    Fill,
+                    Node {
+                        height: px(10),
+                        width: px(0),
+                        ..default()
+                    },
+                    BackgroundColor(WEIGHT),
+                    Pickable::IGNORE,
+                ))
+                .with_child((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        right: px(-6),
+                        top: px(-8),
+                        width: px(12),
+                        height: px(26),
+                        ..default()
+                    },
+                    BackgroundColor(crate::ui::GOLD),
+                    Pickable::IGNORE,
+                ));
+        })
+        .observe(
+            |press: On<PointerPress>,
+             scale: Res<UiScale>,
+             track: Single<(&Track, &ComputedNode, &UiGlobalTransform)>,
+             mut window: ResMut<super::GuildWindow>| {
+                if press.button == PointerButton::Primary {
+                    select_amount(press.pointer.position.x, scale.0, *track, &mut window);
+                }
+            },
+        )
+        .observe(
+            |drag: On<PointerDrag>,
+             scale: Res<UiScale>,
+             track: Single<(&Track, &ComputedNode, &UiGlobalTransform)>,
+             mut window: ResMut<super::GuildWindow>| {
+                if drag.button == PointerButton::Primary {
+                    select_amount(drag.pointer.position.x, scale.0, *track, &mut window);
+                }
+            },
+        );
     parent.spawn((
-        Track(available),
-        Node { height: px(26), align_items: AlignItems::Center, ..default() },
-        BackgroundColor(INK),
-    )).with_children(|track| {
-        track.spawn((
-            Fill,
-            Node { height: px(10), width: px(0), ..default() },
-            BackgroundColor(WEIGHT),
-            Pickable::IGNORE,
-        )).with_child((
-            Node { position_type: PositionType::Absolute, right: px(-6), top: px(-8), width: px(12), height: px(26), ..default() },
-            BackgroundColor(crate::ui::GOLD),
-            Pickable::IGNORE,
-        ));
-    }).observe(|press: On<PointerPress>, scale: Res<UiScale>, track: Single<(&Track, &ComputedNode, &UiGlobalTransform)>, mut window: ResMut<super::GuildWindow>| {
-        if press.button == PointerButton::Primary {
-            select_amount(press.pointer.position.x, scale.0, *track, &mut window);
-        }
-    }).observe(|drag: On<PointerDrag>, scale: Res<UiScale>, track: Single<(&Track, &ComputedNode, &UiGlobalTransform)>, mut window: ResMut<super::GuildWindow>| {
-        if drag.button == PointerButton::Primary {
-            select_amount(drag.pointer.position.x, scale.0, *track, &mut window);
-        }
-    });
-    parent.spawn((Amount, crate::ui::label(painter.atlas, "", 20.0, crate::ui::TEXT)));
+        Amount,
+        crate::ui::label(painter.atlas, "", 20.0, crate::ui::TEXT),
+    ));
     parent.spawn(row(8.0)).with_children(|line| {
         text_button(line, painter.atlas, "Annulla", SLOT).observe(on_click(Act::Step(Step::None)));
-        text_button(line, painter.atlas, "Conferma", parts::go_color()).observe(on_click(Act::TransferGold { withdraw, available }));
+        text_button(line, painter.atlas, "Conferma", parts::go_color()).observe(on_click(
+            Act::TransferGold {
+                withdraw,
+                available,
+            },
+        ));
     });
 }
 
@@ -427,8 +499,7 @@ fn foot(painter: &Painter, parent: &mut ChildSpawnerCommands, view: &GuildView) 
                 && painter.shown.at_vault
             {
                 let text = format!("+ Aggiungi tab ({})", gold_text(price));
-                text_button(line, painter.atlas, &text, SLOT)
-                    .observe(on_click(Act::BuyTab(price)));
+                text_button(line, painter.atlas, &text, SLOT).observe(on_click(Act::BuyTab(price)));
             }
         });
 }

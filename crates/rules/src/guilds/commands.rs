@@ -199,7 +199,10 @@ fn transfer_gold(
         return Err(GuildRefusal::BadAmount);
     }
     let id = guild_of(world, who.id)?;
-    let guild = world.resource::<Guilds>().get(id).ok_or(GuildRefusal::NoGuild)?;
+    let guild = world
+        .resource::<Guilds>()
+        .get(id)
+        .ok_or(GuildRefusal::NoGuild)?;
     let gold = world.get::<Gold>(player).ok_or(GuildRefusal::NoGold)?.0;
     let (wallet, treasury) = if withdraw {
         if !guild.has(who.id, Permission::WithdrawGold) {
@@ -207,12 +210,18 @@ fn transfer_gold(
         }
         (
             gold.checked_add(amount).ok_or(GuildRefusal::BadAmount)?,
-            guild.treasury.checked_sub(amount).ok_or(GuildRefusal::NoTreasuryGold)?,
+            guild
+                .treasury
+                .checked_sub(amount)
+                .ok_or(GuildRefusal::NoTreasuryGold)?,
         )
     } else {
         (
             gold.checked_sub(amount).ok_or(GuildRefusal::NoGold)?,
-            guild.treasury.checked_add(amount).ok_or(GuildRefusal::BadAmount)?,
+            guild
+                .treasury
+                .checked_add(amount)
+                .ok_or(GuildRefusal::BadAmount)?,
         )
     };
     if wallet > i64::MAX as u64 || treasury > i64::MAX as u64 {
@@ -220,11 +229,19 @@ fn transfer_gold(
     }
     world.resource_mut::<Guilds>().get_mut(id).unwrap().treasury = treasury;
     world.get_mut::<Gold>(player).unwrap().0 = wallet;
-    world.resource_mut::<Guilds>().log(id, &who.name, LogEvent::GoldTransferred {
-        gold: amount,
-        withdrew: withdraw,
-    });
-    Ok(if withdraw { format!("Hai prelevato {amount} Gold") } else { format!("Hai depositato {amount} Gold") })
+    world.resource_mut::<Guilds>().log(
+        id,
+        &who.name,
+        LogEvent::GoldTransferred {
+            gold: amount,
+            withdrew: withdraw,
+        },
+    );
+    Ok(if withdraw {
+        format!("Hai prelevato {amount} Gold")
+    } else {
+        format!("Hai depositato {amount} Gold")
+    })
 }
 
 fn guild_of(world: &World, person: u64) -> Result<GuildId, GuildRefusal> {
@@ -455,9 +472,7 @@ fn change(world: &mut World, who: &Player, command: GuildCommand) -> Result<Stri
         GuildCommand::RemoveRole { role } => guild.remove_role(actor, role),
         GuildCommand::SetMessage { text } => guild.set_message(actor, &text),
         GuildCommand::SetLook { color, emblem } => guild.set_look(actor, color, emblem),
-        GuildCommand::SetAccess { tab, role, access } => {
-            guild.set_access(actor, tab, role, access)
-        }
+        GuildCommand::SetAccess { tab, role, access } => guild.set_access(actor, tab, role, access),
         // Answered before coming here.
         GuildCommand::Create { .. }
         | GuildCommand::Invite { .. }

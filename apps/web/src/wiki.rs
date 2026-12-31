@@ -481,8 +481,10 @@ struct Actor {
 fn actor(id: ActorKind) -> Actor {
     let def = id.def();
     // The dragon of the world, and those that guard the dungeons.
-    let is_boss =
-        id == ActorKind::Dragon || DungeonId::ALL.iter().any(|dungeon| dungeon.def().boss == id);
+    let is_boss = id == ActorKind::Dragon
+        || DungeonId::ALL
+            .iter()
+            .any(|dungeon| dungeon.def().boss == id);
     Actor {
         key: id.key(),
         name: def.name,

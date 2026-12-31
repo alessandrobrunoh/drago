@@ -1,4 +1,4 @@
-//! Towers and bases of the island in the sky, and the clouds around it.
+//! Towers and bases of the island in the sky, and the colour around it.
 
 use bevy::{prelude::*, sprite::Anchor};
 
@@ -6,35 +6,37 @@ use super::{
     DrawSet,
     atlas::{Atlas, Frame, Sheet, set_frame},
     cover::Cover,
-    dungeons, frames, snapped, standing,
+    dungeons, frames,
+    scene::{
+        paint::Mood,
+        props::{self, Flat, Look, Statue},
+    },
+    standing,
 };
 use crate::{
     battle::{Battle, Team},
-    config::{MAP_SEED, TOWER_RADIUS},
+    config::TOWER_RADIUS,
     online::LocalPlayer,
     state::AppState,
     world::{
         grid::Map,
         island::{ISLAND, is_in_the_sky},
-        iso::LAYER_GROUND,
-        random::cell,
     },
 };
 
 /// Behind everything else.
 const NIGHT: Color = Color::srgb_u8(24, 20, 37);
 const DAY: Color = Color::srgb_u8(112, 164, 206);
-const CLOUDS: i32 = 34;
-/// Pixels per second.
-const WIND: f32 = 4.0;
+
+/// Models of the two teams.
+const TOWER: [&str; 2] = ["tower", "tower-red"];
+const BANNER: [&str; 2] = ["banner", "banner-red"];
 
 #[derive(Component)]
 struct TowerSprite(usize);
 
 #[derive(Component)]
-struct Cloud {
-    speed: f32,
-}
+struct TowerModel(usize);
 
 pub struct BattleRenderPlugin;
 
@@ -44,7 +46,7 @@ impl Plugin for BattleRenderPlugin {
             .add_systems(OnExit(AppState::Playing), darken)
             .add_systems(
                 Update,
-                (paint_sky, paint_towers, move_clouds).in_set(DrawSet::Effects),
+                (paint_sky, paint_towers, dress_towers).in_set(DrawSet::Effects),
             );
     }
 }
@@ -63,41 +65,40 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>, map: Res<Map>) {
         (
             atlas.sprite(Sheet::Environment, frame),
             place,
-            Cover { bounds },
+            Cover {
+                bounds,
+                depth: place.translation.z,
+            },
             DespawnOnExit(AppState::Playing),
         )
     };
     for (index, spot) in ISLAND.towers.into_iter().enumerate() {
         let tower = building(&frames::TOWER[0][0], spot);
-        commands.spawn((TowerSprite(index), tower));
+        commands.spawn((TowerSprite(index), Flat(TOWER[0]), tower));
+        commands.spawn((
+            TowerModel(index),
+            Statue(TOWER[0]),
+            Look(Mood {
+                pale: 1.0,
+                ..default()
+            }),
+            props::facing(&map, spot, false),
+            DespawnOnExit(AppState::Playing),
+        ));
     }
     for team in Team::ALL {
         // The flag is behind the middle, where people appear.
         let spot = team.base() - Vec2::splat(TOWER_RADIUS / 2.0);
-        commands.spawn(building(&frames::FLAGS[0][team as usize], spot));
-    }
-    let middle = snapped(&map, ISLAND.center);
-    for index in 0..CLOUDS {
-        let random = |salt: u64| cell(MAP_SEED ^ 0x90 ^ salt, index, salt as i32);
-        let place = Vec2::new(random(1) - 0.5, random(2) - 0.5) * CLOUD_AREA;
-        let frame = &frames::CLOUDS[0][index as usize % frames::CLOUDS[0].len()];
-        let (mut sprite, anchor) = atlas.sprite(Sheet::Environment, frame);
-        sprite.color = Color::WHITE.with_alpha(0.55 + 0.4 * random(3));
+        let model = BANNER[team as usize];
+        let flag = building(&frames::FLAGS[0][team as usize], spot);
+        commands.spawn((Flat(model), flag));
         commands.spawn((
-            Cloud {
-                speed: WIND * (0.5 + random(4)),
-            },
-            sprite,
-            anchor,
-            // Under the ground: they are seen only beyond its edge.
-            Transform::from_translation((middle + place).extend(LAYER_GROUND - 3.0)),
+            Statue(model),
+            props::facing(&map, spot, false),
             DespawnOnExit(AppState::Playing),
         ));
     }
 }
-
-/// Pixels covered by the clouds, around the island.
-const CLOUD_AREA: Vec2 = Vec2::new(5200.0, 2800.0);
 
 fn paint_sky(player: Single<&super::Drawn, With<LocalPlayer>>, mut color: ResMut<ClearColor>) {
     let wanted = if is_in_the_sky(player.0) {
@@ -122,20 +123,23 @@ fn paint_towers(battle: Res<Battle>, mut towers: Query<(&TowerSprite, &mut Sprit
     }
 }
 
-fn move_clouds(
-    time: Res<Time>,
-    map: Res<Map>,
-    player: Single<&super::Drawn, With<LocalPlayer>>,
-    mut clouds: Query<(&Cloud, &mut Transform)>,
+/// A tower wears the colours of who holds it, and none when nobody does.
+fn dress_towers(
+    mut commands: Commands,
+    battle: Res<Battle>,
+    mut towers: Query<(Entity, &TowerModel, &Statue, &mut Look)>,
 ) {
-    if !is_in_the_sky(player.0) {
-        return;
-    }
-    let end = snapped(&map, ISLAND.center).x + CLOUD_AREA.x / 2.0;
-    for (cloud, mut transform) in &mut clouds {
-        transform.translation.x += cloud.speed * time.delta_secs();
-        if transform.translation.x > end {
-            transform.translation.x -= CLOUD_AREA.x;
+    for (entity, tower, statue, mut look) in &mut towers {
+        let owner = battle.towers[tower.0].owner;
+        let pale = if owner.is_none() { 1.0 } else { 0.0 };
+        if look.0.pale != pale {
+            look.0.pale = pale;
+        }
+        // Without its colours one is like the other.
+        if let Some(team) = owner
+            && statue.0 != TOWER[team as usize]
+        {
+            commands.entity(entity).insert(Statue(TOWER[team as usize]));
         }
     }
 }

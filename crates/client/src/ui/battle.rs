@@ -114,7 +114,14 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>) {
             DespawnOnExit(AppState::Playing),
         ))
         .with_children(|corner| {
-            corner.spawn((Node { column_gap: px(8), ..default() }, Pickable::IGNORE))
+            corner
+                .spawn((
+                    Node {
+                        column_gap: px(8),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
                 .with_children(|row| {
                     super::mail::entry(row, &atlas);
                     let mut entry = row.spawn((EntryButton, button_frame(RED)));

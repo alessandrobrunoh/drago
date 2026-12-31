@@ -329,25 +329,27 @@ fn rebuild(
         is_narrow,
     };
     if loot {
-        commands.spawn((
-            Windows,
-            Node {
-                position_type: PositionType::Absolute,
-                width: percent(100),
-                height: percent(100),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            Pickable::IGNORE,
-            DespawnOnExit(AppState::Playing),
-        )).with_children(|center| {
-            if is_at_chest {
-                view.chest(center);
-            } else if let Some(sack) = &sack {
-                view.sack(center, sack, list_at(SlotList::Sack));
-            }
-        });
+        commands
+            .spawn((
+                Windows,
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: percent(100),
+                    height: percent(100),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                Pickable::IGNORE,
+                DespawnOnExit(AppState::Playing),
+            ))
+            .with_children(|center| {
+                if is_at_chest {
+                    view.chest(center);
+                } else if let Some(sack) = &sack {
+                    view.sack(center, sack, list_at(SlotList::Sack));
+                }
+            });
     }
     commands
         .spawn((
@@ -377,16 +379,18 @@ fn rebuild(
             .with_children(|side| view.vault(side, list_at(SlotList::Vault)));
     }
     if window.selected.is_some() {
-        commands.spawn((
-            Windows,
-            Node {
-                position_type: PositionType::Absolute,
-                width: percent(100),
-                height: percent(100),
-                ..default()
-            },
-            Pickable::IGNORE,
-            DespawnOnExit(AppState::Playing),
-        )).with_children(|screen| view.details(screen, is_at_chest, loot, window.detail_offset));
+        commands
+            .spawn((
+                Windows,
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: percent(100),
+                    height: percent(100),
+                    ..default()
+                },
+                Pickable::IGNORE,
+                DespawnOnExit(AppState::Playing),
+            ))
+            .with_children(|screen| view.details(screen, is_at_chest, loot, window.detail_offset));
     }
 }

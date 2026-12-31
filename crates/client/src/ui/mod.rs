@@ -12,8 +12,8 @@ pub mod crafting;
 pub mod death;
 pub mod dungeon;
 pub mod durability_bar;
-mod gains;
 pub(crate) mod friends;
+mod gains;
 pub mod guild;
 pub mod hud;
 pub mod inspect;
@@ -22,8 +22,8 @@ pub mod item_card;
 pub mod lobby;
 pub mod login;
 pub mod look_picker;
-pub mod market;
 mod mail;
+pub mod market;
 pub mod menu;
 pub mod minimap;
 pub mod party;
@@ -100,27 +100,31 @@ fn dialog(
     marker: impl Component,
     draw: impl FnOnce(&mut ChildSpawnerCommands),
 ) {
-    commands.spawn((
-        marker,
-        Node {
-            position_type: PositionType::Absolute,
-            width: percent(100),
-            height: percent(100),
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::Center,
-            ..default()
-        },
-        BackgroundColor(INK.with_alpha(0.65)),
-        GlobalZIndex(15),
-        DespawnOnExit(crate::state::AppState::Playing),
-    )).with_children(|screen| {
-        screen.spawn(panel(Node {
-            width: px(460),
-            max_width: percent(92),
-            row_gap: px(12),
-            ..default()
-        })).with_children(draw);
-    });
+    commands
+        .spawn((
+            marker,
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            BackgroundColor(INK.with_alpha(0.65)),
+            GlobalZIndex(15),
+            DespawnOnExit(crate::state::AppState::Playing),
+        ))
+        .with_children(|screen| {
+            screen
+                .spawn(panel(Node {
+                    width: px(460),
+                    max_width: percent(92),
+                    row_gap: px(12),
+                    ..default()
+                }))
+                .with_children(draw);
+        });
 }
 
 fn left_sidebar() -> Node {

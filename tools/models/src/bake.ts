@@ -10,7 +10,8 @@ export interface Sheets {
   normal: Buffer
   /** Shade, roughness and metal in red, green and blue. */
   surface: Buffer
-  glow: Buffer
+  /** Not there when nothing glows. */
+  glow?: Buffer
 }
 
 /** Metres around the skin in which the carved surface is searched. */
@@ -69,6 +70,8 @@ export interface Order {
   tangent: Float32Array
   size: number
   teams: number
+  /** In place of [`SHELL`]. */
+  shell?: number
   share: number
   shares: number
 }
@@ -81,7 +84,7 @@ export interface Painted {
 }
 
 /** Paints a share of the skin, looking at the carved surface under each pixel. */
-export function paintShare(pieces: readonly Piece[], { skin, tangent, size, teams, share, shares }: Order): Painted {
+export function paintShare(pieces: readonly Piece[], { skin, tangent, size, teams, share, shares, shell = SHELL }: Order): Painted {
   const paper = () => new Uint8Array(size * size * 4)
   const colors = Array.from({ length: teams }, paper)
   const [normals, surface, glow] = [paper(), paper(), paper()]
@@ -138,14 +141,14 @@ export function paintShare(pieces: readonly Piece[], { skin, tangent, size, team
         const start = [0, 1, 2].map((a) => p[0]![a]! * u + p[1]![a]! * w + p[2]![a]! * s) as [number, number, number]
 
         // From outside towards the skin, down to the carved surface.
-        let down = -SHELL
+        let down = -shell
         for (let turns = 0; turns < 7; turns++) {
           const d = carved(start[0] - nx * down, start[1] - ny * down, start[2] - nz * down)
-          if (Math.abs(d) < 0.0001 || down > SHELL) break
+          if (Math.abs(d) < 0.0001 || down > shell) break
           down += d * 0.85
         }
         // The middle of a large triangle can be deeper than the shell: still inside, it would be painted as hidden.
-        down = Math.max(-Math.max(SHELL, wide * 0.4), Math.min(SHELL, down))
+        down = Math.max(-Math.max(shell, wide * 0.4), Math.min(shell, down))
         const [sx, sy, sz] = [start[0] - nx * down, start[1] - ny * down, start[2] - nz * down]
         carved(sx, sy, sz)
         const shape = field.nearest
@@ -153,7 +156,7 @@ export function paintShare(pieces: readonly Piece[], { skin, tangent, size, team
         if (q[0]! * nx + q[1]! * ny + q[2]! * nz < 0.05) q.set([nx, ny, nz])
 
         // How the surface bends around the point: on a plane it is zero.
-        const e = 0.0055
+        const e = 0.0085
         const [hx, hy, hz] = [sx, sy, sz]
         const bends = (carved(hx + e, hy - e, hz - e) + carved(hx - e, hy - e, hz + e) +
           carved(hx - e, hy + e, hz - e) + carved(hx + e, hy + e, hz + e)) / (4 * e)
@@ -179,7 +182,7 @@ export function paintShare(pieces: readonly Piece[], { skin, tangent, size, team
           place.team = team
           look = shape.material.paint(place)
           // A little of the shade is painted too: from afar it draws the shapes.
-          const shade = 0.55 + 0.45 * sky
+          const shade = 0.78 + 0.22 * sky
           write(sheet, at, look.color[0] * shade, look.color[1] * shade, look.color[2] * shade)
         })
         const { rough, metal, glow: light } = look!
@@ -222,8 +225,11 @@ export function join(shares: readonly Painted[], size: number): Sheets {
     png.data = Buffer.from(sheet.buffer)
     return PNG.sync.write(png, { colorType: 2, deflateLevel: 9 })
   }
-  const [glow, surface, normal] = [first.sheets.pop()!, first.sheets.pop()!, first.sheets.pop()!].map(pack) as [Buffer, Buffer, Buffer]
-  return { color: first.sheets.map(pack), normal, surface, glow }
+  const light = first.sheets.pop()!
+  const [surface, normal] = [first.sheets.pop()!, first.sheets.pop()!].map(pack) as [Buffer, Buffer]
+  // The fourth channel is always full: it is no light.
+  const isLit = light.some((value, i) => i % 4 !== 3 && value > 0)
+  return { color: first.sheets.map(pack), normal, surface, ...(isLit && { glow: pack(light) }) }
 }
 
 function write(sheet: Uint8Array, at: number, r: number, g: number, b: number): void {

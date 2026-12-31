@@ -12,6 +12,12 @@ use bevy::{camera::visibility::NoFrustumCulling, prelude::*, sprite_render::Alph
 use super::{
     DrawSet, Drawn,
     atlas::{rune_color, takes_rune},
+    dungeons::Unseen,
+    scene::{
+        ground::{Mark, Marks},
+        people::Solid,
+    },
+    sprites::aura_color,
 };
 use crate::{
     actors::{
@@ -27,6 +33,7 @@ use crate::{
         definition::{Look, Shape, Side, Trigger},
         shapes::Area,
         spells::SpellId,
+        status::Statuses,
     },
     config::{DRAGON_RESPAWN, DRAGON_WARNING, MOUNT_RANGE},
     input::{Aiming, Anchor, Pointer},
@@ -36,11 +43,7 @@ use crate::{
     online::LocalPlayer,
     selection::Selection,
     state::AppState,
-    world::{
-        grid::Map,
-        island::is_in_the_sky,
-        iso::{LAYER_GROUND_SIGNAL, LAYER_LABEL},
-    },
+    world::{grid::Map, island::is_in_the_sky, iso::LAYER_LABEL},
 };
 use rows::Rows;
 use warnings::{
@@ -90,15 +93,24 @@ struct Signal {
     progress: f32,
 }
 
+impl Signal {
+    fn mark(&self) -> Mark {
+        Mark {
+            area: self.area,
+            border: self.color.with_alpha(self.border),
+            inside: self.inside.unwrap_or(self.color).with_alpha(self.fill),
+            progress: self.progress,
+        }
+    }
+}
+
 /// Areas just hit, which shine for an instant.
 #[derive(Resource, Default)]
 struct Flashes(Vec<(Area, LinearRgba, f32)>);
 
+/// The bars of the spells being cast.
 #[derive(Component)]
-enum SignalMesh {
-    Ground,
-    Bars,
-}
+struct BarMesh;
 
 struct Bar {
     fraction: f32,
@@ -144,7 +156,7 @@ impl Plugin for SignalsPlugin {
             .add_systems(OnEnter(AppState::Playing), spawn_mesh)
             .add_systems(
                 Update,
-                (collect_flashes, draw_signals)
+                (collect_flashes, draw_auras, draw_signals)
                     .chain()
                     .in_set(DrawSet::Effects),
             );
@@ -161,20 +173,15 @@ fn spawn_mesh(
         alpha_mode: AlphaMode2d::Blend,
         ..default()
     });
-    for (kind, layer) in [
-        (SignalMesh::Ground, LAYER_GROUND_SIGNAL),
-        (SignalMesh::Bars, LAYER_LABEL),
-    ] {
-        commands.spawn((
-            kind,
-            Mesh2d(meshes.add(Rows::new(&map).into_mesh())),
-            MeshMaterial2d(material.clone()),
-            Transform::from_xyz(0.0, 0.0, layer),
-            // The mesh changes in every frame, its old bounds would hide it.
-            NoFrustumCulling,
-            DespawnOnExit(AppState::Playing),
-        ));
-    }
+    commands.spawn((
+        BarMesh,
+        Mesh2d(meshes.add(Rows::new(&map).into_mesh())),
+        MeshMaterial2d(material),
+        Transform::from_xyz(0.0, 0.0, LAYER_LABEL),
+        // The mesh changes in every frame, its old bounds would hide it.
+        NoFrustumCulling,
+        DespawnOnExit(AppState::Playing),
+    ));
 }
 
 fn collect_flashes(
@@ -224,8 +231,8 @@ fn draw_signals(
     characters: Query<&Drawn>,
     bodies: Query<(&Drawn, &ActorKind)>,
     stances: Query<Allegiance>,
-    layers: Query<(&SignalMesh, &Mesh2d)>,
-    mut meshes: ResMut<Assets<Mesh>>,
+    layer: Single<&Mesh2d, With<BarMesh>>,
+    (mut meshes, mut marks): (ResMut<Assets<Mesh>>, ResMut<Marks>),
     siege: siege::Siege,
 ) {
     let (me, my_place, order, near, facing, inventory, is_riding) = *player;
@@ -352,18 +359,26 @@ fn draw_signals(
         add_preview(&mut signals, def, my_place.0, point, unit, anchor.0, jumper);
     }
 
-    let mut rows = Rows::new(&map);
-    for signal in &signals {
-        rows.push(signal);
-    }
-    let (mut rows, mut bars) = (Some(rows), Some(bars));
-    for (layer, mesh) in &layers {
-        let data = match layer {
-            SignalMesh::Ground => rows.take(),
-            SignalMesh::Bars => bars.take(),
-        };
-        if let Some(data) = data {
-            let _ = meshes.insert(&mesh.0, data.into_mesh());
+    marks.0.extend(signals.iter().map(Signal::mark));
+    let _ = meshes.insert(&layer.0, bars.into_mesh());
+}
+
+/// What a character is under the effect of, around the feet of a body of the
+/// scene. The flat ones have a picture for it.
+fn draw_auras(
+    bodies: Query<(&Drawn, &Statuses), (With<Solid>, Without<Dead>, Without<Unseen>)>,
+    mut marks: ResMut<Marks>,
+) {
+    const AURA: f32 = 0.55;
+    for (drawn, statuses) in &bodies {
+        if let Some(color) = aura_color(statuses) {
+            marks.0.push(Mark {
+                area: circle(drawn.0, AURA),
+                // Only a light under the feet: a ring says who somebody is.
+                border: color.with_alpha(0.0),
+                inside: color.with_alpha(0.4),
+                progress: 0.0,
+            });
         }
     }
 }

@@ -4,11 +4,11 @@ import type { Material, Place } from './sculpture.ts'
 
 /** What covers the creatures: scales, horns, wings, hair. Painted like the clothes of the characters. */
 
-export const RED = tones(0x420626, 0xba2614, 0xff8c3a)
-export const CRIMSON = tones(0x2c0826, 0x86142a, 0xe2482a)
-export const BELLY = tones(0x8c3410, 0xeea032, 0xffeeac)
-export const HORN = tones(0x4c2c36, 0xcbb08a, 0xfff4d2)
-const MEMBRANE = tones(0x260a36, 0x7c1840, 0xe0503a)
+export const RED = tones(0x801440, 0xdc3020, 0xff9c4c)
+export const CRIMSON = tones(0x5c1248, 0xa81e3c, 0xf45c3c)
+export const BELLY = tones(0xc06428, 0xf8b43c, 0xfff0b0)
+export const HORN = tones(0x8c6070, 0xe0caa0, 0xfff8dc)
+const MEMBRANE = tones(0x50185c, 0xa02c60, 0xf47050)
 
 export const mixed = (a: Tones, b: Tones, t: number): Tones => [blend(a[0], b[0], t), blend(a[1], b[1], t), blend(a[2], b[2], t)]
 
@@ -51,9 +51,9 @@ export function membrane(far: (x: number, z: number) => number, ray: (x: number,
       const { x, z } = place
       const out = clamp(far(x, z))
       let color = paint(colors, place, 0.8)
-      color = blend(color, colors[0], (1 - step(0.05, 0.6, out)) * 0.7)
+      color = blend(color, colors[0], (1 - step(0.3, 0.36, out)) * 0.55)
       // Light passes where the skin is thin.
-      color = blend(color, colors[2], step(0.62, 0.9, out + Math.sin(ray(x, z) * 14) * 0.05) * 0.62)
+      color = blend(color, colors[2], step(0.76, 0.8, out + Math.sin(ray(x, z) * 14) * 0.05) * 0.55)
       return { color, rough: 0.68, metal: 0 }
     },
   }

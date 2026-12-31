@@ -71,23 +71,23 @@ const FRONT = [[0.6, -0.42], [0.565, -0.12], [0.545, 0.18], [0.555, 0.4], [0.66,
 
 /** Dark on the back, bright on the sides, and golden below. */
 const coat = ({ x, y, z, up }: Place): Tones => {
-  const back = step(0.2, 0.95, up) * (1 - step(0.03, 0.17, Math.abs(x))) * 0.9
-  const end = 1 - step(-2.2, -1.1, z)
-  // Dark flames that come down from the back, and dark hands.
-  const flame = step(0.25, 0.6, Math.sin(z * 11)) * step(0.72, 0.95, y + z * 0.12) * 0.7
-  const hand = z > -0.75 ? 1 - step(0.3, 0.44, y) : 0
+  const back = step(0.5, 0.62, up) * (1 - step(0.09, 0.12, Math.abs(x))) * 0.9
+  const end = 1 - step(-1.72, -1.68, z)
+  // Dark flames that come down from the back, and dark hands. Every border is clear.
+  const flame = step(0.4, 0.46, Math.sin(z * 11)) * step(0.82, 0.85, y + z * 0.12) * 0.7
+  const hand = z > -0.75 ? 1 - step(0.35, 0.38, y) : 0
   const dark = Math.max(back, end * 0.75, flame, hand * 0.9)
-  return mixed(mixed(RED, CRIMSON, dark), BELLY, (1 - step(-0.95, -0.45, up)) * step(0.45, 0.62, y) * 0.55)
+  return mixed(mixed(RED, CRIMSON, dark), BELLY, (1 - step(-0.75, -0.65, up)) * step(0.52, 0.55, y) * 0.55)
 }
 const BIG = scales(coat, 0.13)
 const FINE = hide(({ y }) => mixed(RED, CRIMSON, step(0.04, 0.08, y) * 0.6))
 const LIMB = hide(CRIMSON)
 /** Dark at the root, and as if it burned at the point. */
 const SCUTE = hide(({ y }) => mixed(CRIMSON, EMBERS, step(-0.1, -0.2, y)))
-const EMBERS = tones(0x8c1c1c, 0xe85a20, 0xffc060)
+const EMBERS = tones(0xa82c28, 0xf06a24, 0xffc868)
 const PLATE = hide(BELLY)
 const CLAW = horn()
-const DARK_HORN = tones(0x2a1424, 0x6e4a48, 0xdcb890)
+const DARK_HORN = tones(0x54304c, 0x8c6460, 0xe8c8a0)
 /** Dark at the root, white at the point. */
 const HORNS = horn(({ z }) => mixed(DARK_HORN, HORN, step(-0.16, -0.32, z)))
 const SPINE = horn(({ y }) => mixed(CRIMSON, HORN, step(0.05, 0.11, y)))

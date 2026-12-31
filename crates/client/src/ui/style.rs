@@ -102,9 +102,15 @@ pub(super) fn apply(
     atlas: Res<Atlas>,
     mut last: Local<Option<Theme>>,
     mut surfaces: Query<(Ref<Surface>, &mut ImageNode, &mut BackgroundColor)>,
-    mut labels: Query<(Ref<PaperText>, &mut TextColor), (Without<PaperMuted>, Without<PaperChange>)>,
+    mut labels: Query<
+        (Ref<PaperText>, &mut TextColor),
+        (Without<PaperMuted>, Without<PaperChange>),
+    >,
     mut muted: Query<(Ref<PaperMuted>, &mut TextColor), (Without<PaperText>, Without<PaperChange>)>,
-    mut changes: Query<(Ref<PaperChange>, &mut TextColor), (Without<PaperText>, Without<PaperMuted>)>,
+    mut changes: Query<
+        (Ref<PaperChange>, &mut TextColor),
+        (Without<PaperText>, Without<PaperMuted>),
+    >,
 ) {
     let theme = settings.theme;
     let changed = *last != Some(theme);

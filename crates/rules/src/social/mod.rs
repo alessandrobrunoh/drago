@@ -60,8 +60,13 @@ pub enum SocialCommand {
     GetReady {
         is_ready: bool,
     },
-    FriendRequest { name: String },
-    FriendReply { other: u64, accept: bool },
+    FriendRequest {
+        name: String,
+    },
+    FriendReply {
+        other: u64,
+        accept: bool,
+    },
 }
 
 /// Who wrote a line.

@@ -164,6 +164,17 @@ function settle(field: Field, position: Float32Array, grain: number): Float32Arr
   return normal
 }
 
+/** Without the triangles under the ground. */
+function grounded({ position, index }: Raw): Raw {
+  const isSeen = (v: number) => position[v * 3 + 1]! > -0.012
+  const kept: number[] = []
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [index[i]!, index[i + 1]!, index[i + 2]!]
+    if (isSeen(a) || isSeen(b) || isSeen(c)) kept.push(a, b, c)
+  }
+  return { position, index: Uint32Array.from(kept) }
+}
+
 /** Few triangles where it is flat, many where it bends. */
 function thin(raw: Raw, normal: Float32Array, triangles: number): { raw: Raw; normal: Float32Array } {
   const [index] = MeshoptSimplifier.simplifyWithAttributes(
@@ -183,10 +194,10 @@ function thin(raw: Raw, normal: Float32Array, triangles: number): { raw: Raw; no
 }
 
 /** How much sky each point sees, among all the pieces. */
-function openness(all: Field, position: Float32Array, normal: Float32Array, coarse: number): Float32Array {
+function openness(all: Field, position: Float32Array, normal: Float32Array, grain: number): Float32Array {
   const RAYS = 48
   const FAR = 0.22
-  const grid = measure(all, 0.009 * coarse)
+  const grid = measure(all, grain)
   const open = new Float32Array(position.length / 3)
   for (let v = 0; v < open.length; v++) {
     const [x, y, z] = [position[v * 3]!, position[v * 3 + 1]!, position[v * 3 + 2]!]
@@ -269,16 +280,17 @@ function cutByShape(field: Field, { position, index }: Raw, normal: Float32Array
 }
 
 /**
- * Makes the skin of the pieces, sharing out the triangles by their surface. With
- * `coarse` the first cubes are larger: quicker, to look at a shape.
+ * Makes the skin of the pieces, sharing out the triangles by their surface. The
+ * first mesh is `coarse` times as large, for who is in a hurry.
  */
-export async function makeSkin(pieces: readonly Piece[], triangles: number, size: number, coarse = 1): Promise<Skin> {
+export async function makeSkin(pieces: readonly Piece[], triangles: number, size: number, isGrounded = false, coarse = 1): Promise<Skin> {
   await Promise.all([MeshoptSimplifier.ready, watlas.Initialize()])
   const all = new Field(pieces.flatMap(({ shapes }) => shapes))
   const raws = pieces.map((piece) => {
     const field = new Field(piece.shapes)
     const grain = piece.grain * coarse
-    const raw = polygons(field, grain)
+    const whole = polygons(field, grain)
+    const raw = isGrounded ? grounded(whole) : whole
     return { raw, normal: settle(field, raw.position, grain), area: raw.index.length * grain ** 2 }
   })
   const whole = raws.reduce((sum, { area }) => sum + area, 0)
@@ -338,6 +350,6 @@ export async function makeSkin(pieces: readonly Piece[], triangles: number, size
     v += part.position.length / 3
     i += part.index.length
   })
-  skin.open = openness(all, skin.position, skin.normal, coarse)
+  skin.open = openness(all, skin.position, skin.normal, 0.009 * coarse)
   return skin
 }

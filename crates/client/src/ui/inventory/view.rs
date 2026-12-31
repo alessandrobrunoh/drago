@@ -5,11 +5,11 @@ use bevy::prelude::*;
 use super::{
     InventoryWindow, ItemSlot, close,
     container::SlotList,
-    vault::Filter,
     hands::{
         Rest, choose_spell, click_slot, drop_on_slot, drop_outside, paint_on_out, paint_on_over,
         start_drag, tidy, use_item,
     },
+    vault::Filter,
 };
 use crate::{
     actors::{ActorKind, player::PlayerCommand},
@@ -127,12 +127,18 @@ impl View<'_> {
         name: &str,
     ) {
         parent
-            .spawn((InventoryPanel, framed(Node {
-                width: px(crate::ui::SIDEBAR_WIDTH),
-                align_self: AlignSelf::Stretch,
-                flex_shrink: 0.0,
-                ..default()
-            }, Surface::Paper)))
+            .spawn((
+                InventoryPanel,
+                framed(
+                    Node {
+                        width: px(crate::ui::SIDEBAR_WIDTH),
+                        align_self: AlignSelf::Stretch,
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                    Surface::Paper,
+                ),
+            ))
             .with_children(|panel| {
                 self.header(panel, "Inventario", Some(gold_text(self.gold.0)), false);
                 let mut toggle = text_button(panel, self.atlas, "<", SLOT);
@@ -323,7 +329,12 @@ impl View<'_> {
             let name = if name.is_empty() { "Personaggio" } else { name };
             panel.spawn((label(self.atlas, name, 22., GOLD), TextLayout::no_wrap()));
             panel.spawn((
-                label(self.atlas, format!("Borsa  {used} / {BAG_SLOTS}"), 20., TEXT),
+                label(
+                    self.atlas,
+                    format!("Borsa  {used} / {BAG_SLOTS}"),
+                    20.,
+                    TEXT,
+                ),
                 TextLayout::no_wrap(),
             ));
         });
@@ -476,8 +487,12 @@ impl View<'_> {
             return;
         };
         let item = match place {
-            Place::Tab(index) => self.open.filter(|tab| tab.id == self.shown)
-                .and_then(|tab| tab.items.get(index)).copied().flatten(),
+            Place::Tab(index) => self
+                .open
+                .filter(|tab| tab.id == self.shown)
+                .and_then(|tab| tab.items.get(index))
+                .copied()
+                .flatten(),
             _ if place.needs_vault() && !self.is_at_vault => None,
             _ => self.inventory.get(place, self.chest),
         };
@@ -505,7 +520,11 @@ impl View<'_> {
                     } else {
                         auto()
                     },
-                    align_items: if middle { AlignItems::Center } else { default() },
+                    align_items: if middle {
+                        AlignItems::Center
+                    } else {
+                        default()
+                    },
                     top: px(14),
                     flex_direction: FlexDirection::Column,
                     row_gap: px(6),
@@ -517,39 +536,42 @@ impl View<'_> {
             ))
             .with_children(|column| {
                 let card = column.target_entity();
-                column.spawn((
-                    Node {
-                        padding: px(6).all(),
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::SpaceBetween,
-                        min_width: px(if narrow { 352 } else { 410 }),
-                        ..default()
-                    },
-                    BackgroundColor(INK),
-                ))
-                .with_children(|bar| {
-                    bar.spawn(label(self.atlas, "Dettaglio oggetto", 21.0, TEXT));
-                    text_button(bar, self.atlas, "Chiudi", SLOT).observe(
-                        |click: On<PointerClick>, mut window: ResMut<InventoryWindow>| {
-                            if click.button == PointerButton::Primary {
-                                window.selected = None;
+                column
+                    .spawn((
+                        Node {
+                            padding: px(6).all(),
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::SpaceBetween,
+                            min_width: px(if narrow { 352 } else { 410 }),
+                            ..default()
+                        },
+                        BackgroundColor(INK),
+                    ))
+                    .with_children(|bar| {
+                        bar.spawn(label(self.atlas, "Dettaglio oggetto", 21.0, TEXT));
+                        text_button(bar, self.atlas, "Chiudi", SLOT).observe(
+                            |click: On<PointerClick>, mut window: ResMut<InventoryWindow>| {
+                                if click.button == PointerButton::Primary {
+                                    window.selected = None;
+                                }
+                            },
+                        );
+                    })
+                    .observe(
+                        move |event: On<PointerDrag>,
+                              mut window: ResMut<InventoryWindow>,
+                              mut nodes: Query<&mut UiTransform>,
+                              scale: Res<UiScale>| {
+                            if event.button != PointerButton::Primary {
+                                return;
+                            }
+                            if let Ok(mut transform) = nodes.get_mut(card) {
+                                let offset = &mut window.bypass_change_detection().detail_offset;
+                                *offset += event.delta / scale.0;
+                                *transform = detail_translation(*offset);
                             }
                         },
                     );
-                })
-                .observe(move |event: On<PointerDrag>,
-                               mut window: ResMut<InventoryWindow>,
-                               mut nodes: Query<&mut UiTransform>,
-                               scale: Res<UiScale>| {
-                    if event.button != PointerButton::Primary {
-                        return;
-                    }
-                    if let Ok(mut transform) = nodes.get_mut(card) {
-                        let offset = &mut window.bypass_change_detection().detail_offset;
-                        *offset += event.delta / scale.0;
-                        *transform = detail_translation(*offset);
-                    }
-                });
                 let choose = choose_spell(place);
                 let is_own = !place.is_in_chest() && !place.needs_vault();
                 let choose: Option<item_card::OnSpell> = is_own.then_some(&choose);
@@ -561,8 +583,7 @@ impl View<'_> {
                     item_card::draw_detail(column, self.atlas, item, worn, choose);
                 }
                 if matches!(place, Place::Bag(_)) && item.def().gives.is_some() {
-                    text_button(column, self.atlas, "Usa", SLOT)
-                        .observe(use_item(place, item.id));
+                    text_button(column, self.atlas, "Usa", SLOT).observe(use_item(place, item.id));
                 }
             });
     }

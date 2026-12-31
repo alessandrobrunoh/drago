@@ -446,8 +446,8 @@ pub(in crate::combat) fn progress_casts(
         }
         field.commands().entity(caster).remove::<Casting>();
         // A potion taken off while it was being thrown casts nothing.
-        let is_gone = is_potion(spell)
-            && inventory.is_some_and(|inventory| !inventory.knows(spell, riding));
+        let is_gone =
+            is_potion(spell) && inventory.is_some_and(|inventory| !inventory.knows(spell, riding));
         if dead || is_gone {
             continue;
         }

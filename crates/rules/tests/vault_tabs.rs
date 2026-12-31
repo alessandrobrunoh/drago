@@ -375,7 +375,10 @@ fn each_tab_costs_more_and_an_old_price_buys_nothing() {
     ask(&mut game, leader, buy(false, 4000));
     ask(&mut game, leader, buy(true, 4000));
     assert_eq!(game.get::<TabList>(leader).guild.len(), 1);
-    game.resource_mut::<Guilds>().get_mut(GUILD).unwrap().treasury = 4000;
+    game.resource_mut::<Guilds>()
+        .get_mut(GUILD)
+        .unwrap()
+        .treasury = 4000;
     ask(&mut game, leader, buy(true, 4000));
     ask(&mut game, leader, buy(true, 4000));
     assert_eq!(game.get::<Gold>(leader), Gold(14_000));
@@ -471,9 +474,17 @@ fn part_of_a_pile_moves_with_the_rights_and_the_log_of_the_guild() {
     assert_eq!(tab_items(&game)[0], Some(wood(12)));
 
     // The leader divides inside the tab, and takes a part.
-    order(&mut game, leader, split(Place::Tab(0), ItemId::Limestone, 2, false));
+    order(
+        &mut game,
+        leader,
+        split(Place::Tab(0), ItemId::Limestone, 2, false),
+    );
     assert_eq!(tab_items(&game)[..2], [Some(wood(10)), Some(wood(2))]);
-    order(&mut game, leader, split(Place::Tab(0), ItemId::Limestone, 4, true));
+    order(
+        &mut game,
+        leader,
+        split(Place::Tab(0), ItemId::Limestone, 4, true),
+    );
     assert_eq!(tab_items(&game)[0], Some(wood(6)));
     assert_eq!(bag(&mut game, leader, 0), Some(wood(4)));
     let tab = "Per tutti".to_owned();
@@ -494,8 +505,16 @@ fn part_of_a_pile_moves_with_the_rights_and_the_log_of_the_guild() {
 
     // Away from the vault only the bag is divided.
     game.app.world_mut().entity_mut(leader).remove::<AtVault>();
-    order(&mut game, leader, split(Place::Bag(0), ItemId::Limestone, 1, true));
-    order(&mut game, leader, split(Place::Bag(0), ItemId::Limestone, 1, false));
+    order(
+        &mut game,
+        leader,
+        split(Place::Bag(0), ItemId::Limestone, 1, true),
+    );
+    order(
+        &mut game,
+        leader,
+        split(Place::Bag(0), ItemId::Limestone, 1, false),
+    );
     assert_eq!(bag(&mut game, leader, 0), Some(wood(3)));
     assert_eq!(bag(&mut game, leader, 1), Some(wood(1)));
     assert_eq!(tab_items(&game)[0], Some(wood(6)));

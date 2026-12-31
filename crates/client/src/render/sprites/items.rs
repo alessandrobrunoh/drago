@@ -12,7 +12,9 @@ use crate::{
     },
     render::{
         atlas::{Atlas, Frame, Sheet, set_frame},
-        frames, standing,
+        frames,
+        scene::objects::{Lid, Stands},
+        standing,
     },
     state::AppState,
     world::grid::Map,
@@ -20,14 +22,20 @@ use crate::{
 
 const CHEST_TIME: f32 = 0.4;
 
-/// How open the lid is, from 0 to 1.
+/// The chest of the dragon.
 #[derive(Component)]
-pub(super) struct ChestSprite(f32);
+pub(super) struct ChestSprite;
 
 pub(super) fn spawn_chest(mut commands: Commands, atlas: Res<Atlas>, map: Res<Map>) {
     commands
         .spawn((
-            ChestSprite(0.0),
+            ChestSprite,
+            Lid::default(),
+            Stands {
+                model: "chest",
+                at: map.arena.chest,
+                size: 1.3,
+            },
             atlas.sprite(Sheet::Environment, &frames::CHEST[0][0]),
             standing(&map, map.arena.chest),
             DespawnOnExit(AppState::Playing),
@@ -43,7 +51,7 @@ pub(super) fn update_chest(
     map: Res<Map>,
     chest: Res<Chest>,
     looters: Query<&AtChest>,
-    sprite: Single<(&mut ChestSprite, &mut Sprite, &mut Anchor)>,
+    sprite: Single<(&mut Lid, &mut Sprite, &mut Anchor), With<ChestSprite>>,
 ) {
     let (mut lid, mut sprite, mut anchor) = sprite.into_inner();
     let is_used = looters.iter().any(|at| at.0 == map.arena.chest);
@@ -65,6 +73,11 @@ pub(super) fn dress_sacks(
         commands
             .entity(entity)
             .insert((
+                Stands {
+                    model: "sack",
+                    at: position.0,
+                    size: 1.0,
+                },
                 atlas.sprite(Sheet::Environment, &frames::SACK[0][0]),
                 standing(&map, position.0),
             ))
@@ -92,7 +105,13 @@ pub(super) fn dress_piles(
     piles: Query<(Entity, &GoldPile, &Position), Without<Sprite>>,
 ) {
     for (entity, pile, position) in &piles {
+        let size = PILE_SIZES.iter().filter(|&&least| pile.amount >= least);
         commands.entity(entity).insert((
+            Stands {
+                model: "pile",
+                at: position.0,
+                size: 0.7 + 0.25 * size.count() as f32,
+            },
             atlas.sprite(Sheet::Environment, pile_picture(pile.amount)),
             standing(&map, position.0),
         ));

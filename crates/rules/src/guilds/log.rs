@@ -69,7 +69,10 @@ pub enum LogEvent {
         item: ItemId,
         count: u32,
     },
-    GoldTransferred { gold: u64, withdrew: bool },
+    GoldTransferred {
+        gold: u64,
+        withdrew: bool,
+    },
 }
 
 impl LogEvent {
@@ -98,8 +101,14 @@ impl LogEvent {
             Self::Took { tab, item, count } => {
                 format!("prende {count} × {} da {tab}", item.def().full_name())
             }
-            Self::GoldTransferred { gold, withdrew: true } => format!("preleva {gold} Gold"),
-            Self::GoldTransferred { gold, withdrew: false } => format!("deposita {gold} Gold"),
+            Self::GoldTransferred {
+                gold,
+                withdrew: true,
+            } => format!("preleva {gold} Gold"),
+            Self::GoldTransferred {
+                gold,
+                withdrew: false,
+            } => format!("deposita {gold} Gold"),
         }
     }
 

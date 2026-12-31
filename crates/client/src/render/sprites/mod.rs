@@ -10,6 +10,8 @@ mod mounts;
 mod tests;
 
 pub use animate::{OWN_TURN, TURN, Visual, turn_towards};
+pub(crate) use attached::aura_color;
+pub use clips::{Act, Gesture};
 pub use mounts::OwnAnimal;
 
 use std::f32::consts::FRAC_PI_4;
@@ -147,6 +149,8 @@ pub fn height(kind: ActorKind, is_riding: bool) -> f32 {
         ActorKind::Grub => 20.0,
         ActorKind::Leech => 38.0,
         ActorKind::Faceless => 50.0,
+        ActorKind::Player => 44.0,
+        _ if is_masked(kind) => 44.0,
         _ => 34.0,
     }
 }

@@ -5,13 +5,13 @@ use bevy::prelude::*;
 
 use super::{Act, List, Page, Painter, Step, on_click};
 use crate::{
-    settings::Theme,
     config::GUILD_MEMBERS,
     guilds::{GuildView, Permission},
     items::catalog::ItemId,
+    settings::Theme,
     ui::{
-        EDGE, GOLD, GREEN, INK, Pressed, RED, SLOT, TEXT, button, button_frame, label,
-        look_picker, scroll,
+        EDGE, GOLD, GREEN, INK, Pressed, RED, SLOT, TEXT, button, button_frame, label, look_picker,
+        scroll,
         style::{Surface, paper_muted, paper_text},
         text_button,
     },
@@ -307,7 +307,11 @@ pub fn sure(
 
 /// Emblem, name, how many, and the way out.
 pub fn header(painter: &Painter, parent: &mut ChildSpawnerCommands, view: &GuildView) {
-    let online = view.members.iter().filter(|member| member.is_online).count();
+    let online = view
+        .members
+        .iter()
+        .filter(|member| member.is_online)
+        .count();
     let count = view.members.len();
     let people = format!("{online} in linea     {count} di {GUILD_MEMBERS} membri");
     parent
@@ -487,10 +491,7 @@ pub fn pages(painter: &Painter, parent: &mut ChildSpawnerCommands, view: &GuildV
                 });
                 tab.with_children(|tab| {
                     tab.spawn(look_picker::picture(painter.atlas, icon, 18.0));
-                    tab.spawn((
-                        label(painter.atlas, name, 20.0, ink),
-                        TextLayout::no_wrap(),
-                    ));
+                    tab.spawn((label(painter.atlas, name, 20.0, ink), TextLayout::no_wrap()));
                 });
                 button(&mut tab, SLOT);
                 tab.observe(on_click(Act::Turn(page)));

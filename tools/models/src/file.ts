@@ -1,4 +1,4 @@
-import { NodeIO, type Document, type Texture } from '@gltf-transform/core'
+import { Document, NodeIO, type Texture } from '@gltf-transform/core'
 import { KHRMaterialsEmissiveStrength } from '@gltf-transform/extensions'
 import { prune, resample } from '@gltf-transform/functions'
 import { MeshoptSimplifier } from 'meshoptimizer'
@@ -7,7 +7,10 @@ import {
 } from 'three'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import type { Sheets } from './bake.ts'
+import { characterRig } from './clips.ts'
+import { LARGER } from './human.ts'
 import type { Skin } from './mesh.ts'
+import type { Model } from './models.ts'
 import type { Rig } from './rig.ts'
 import { Field, type Piece } from './sculpture.ts'
 
@@ -54,18 +57,44 @@ function weigh(rig: Rig, pieces: readonly Piece[], skin: Skin): { joints: Uint16
   return { joints, weights }
 }
 
-/** What a file needs to move, and to be seen from far. */
-export interface Making {
-  rig?: Rig
-  /** How many times larger than it was sculpted: the bones and the movements too. */
-  scale?: number
-  /** Share of the triangles kept for who is far. */
-  far?: number
+/** The bones and the movements, if it has them. */
+const rigOf = ({ rig, body }: Model): Rig | undefined => rig?.() ?? (body && characterRig(body))
+
+/** Adds `name-leaves`, and `name-leaves-far` if it has a skin for who is far. */
+function addLeaves(document: Document, name: string, { leaves, far }: Model): void {
+  const root = document.getRoot()
+  const isLeaf = (other: string) => /-leaves(-far)?$/.test(other)
+  for (const old of [...root.listNodes(), ...root.listMeshes(), ...root.listMaterials()]) if (isLeaf(old.getName())) old.dispose()
+  if (!leaves) return
+  const buffer = root.listBuffers()[0]!
+  const material = document.createMaterial(`${name}-leaves`).setMetallicFactor(0).setRoughnessFactor(0.85)
+  for (const isFar of far === 0 ? [false] : [false, true]) {
+    const { position, normal, color, index } = leaves(isFar)
+    const corners = (values: readonly number[]) =>
+      document.createAccessor().setType('VEC3').setArray(Float32Array.from(values)).setBuffer(buffer)
+    const sheets = document.createPrimitive()
+      .setAttribute('POSITION', corners(position)).setAttribute('NORMAL', corners(normal)).setAttribute('COLOR_0', corners(color))
+      .setIndices(document.createAccessor().setType('SCALAR').setArray(Uint16Array.from(index)).setBuffer(buffer))
+      .setMaterial(material)
+    const own = `${name}-leaves${isFar ? '-far' : ''}`
+    root.listScenes()[0]!.addChild(document.createNode(own).setMesh(document.createMesh(own).addPrimitive(sheets)))
+    console.log(`  ${index.length / 3} triangles in ${own}`)
+  }
+}
+
+/** A plant without wood: colours on the vertices, and no pictures. */
+export async function makeLeaves(name: string, model: Model): Promise<Uint8Array> {
+  const document = new Document()
+  document.createBuffer()
+  document.createScene(name)
+  addLeaves(document, name, model)
+  return io.writeBinary(document)
 }
 
 /** Builds the model with Three.js and gives back the bytes of a GLB. */
-export async function makeFile(name: string, pieces: readonly Piece[], skin: Skin, tangent: Float32Array, sheets: Sheets, making: Making): Promise<Uint8Array> {
-  const { rig, scale = 1 } = making
+export async function makeFile(name: string, pieces: readonly Piece[], skin: Skin, tangent: Float32Array, sheets: Sheets, model: Model): Promise<Uint8Array> {
+  const { scale = 1 } = model
+  const rig = rigOf(model)
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(skin.position.map((x) => x * scale), 3))
   geometry.setAttribute('normal', new BufferAttribute(skin.normal, 3))
@@ -100,33 +129,40 @@ export async function makeFile(name: string, pieces: readonly Piece[], skin: Ski
   const picture = (kind: string, png: Buffer): Texture =>
     document.createTexture(`${name}-${kind}`).setImage(new Uint8Array(png)).setMimeType('image/png')
   const surface = picture('surface', sheets.surface)
-  const strength = document.createExtension(KHRMaterialsEmissiveStrength).createEmissiveStrength().setEmissiveStrength(1.8)
-  document.getRoot().listMaterials()[0]!
+  const painted = document.getRoot().listMaterials().find((one) => one.getName() === name)!
+  painted
     .setBaseColorTexture(picture('color', sheets.color[0]!))
     .setNormalTexture(picture('normal', sheets.normal))
     .setMetallicRoughnessTexture(surface)
     .setOcclusionTexture(surface)
-    .setEmissiveTexture(picture('glow', sheets.glow))
-    .setEmissiveFactor([1, 1, 1])
-    .setExtension('KHR_materials_emissive_strength', strength)
-  return write(document, making)
+  if (sheets.glow) {
+    const strength = document.createExtension(KHRMaterialsEmissiveStrength).createEmissiveStrength().setEmissiveStrength(1.8)
+    painted
+      .setEmissiveTexture(picture('glow', sheets.glow))
+      .setEmissiveFactor([1, 1, 1])
+      .setExtension('KHR_materials_emissive_strength', strength)
+  }
+  return write(document, name, model)
 }
 
 /**
  * Adds `name-far`: the same skin with few triangles, for the battles. It has the
  * same points and pictures, so that the change from one to the other is not seen.
  */
-async function addFar(document: Document, share: number): Promise<void> {
+async function addFar(document: Document, triangles?: number): Promise<void> {
   await MeshoptSimplifier.ready
   const root = document.getRoot()
-  const isFar = (name: string) => name.endsWith('-far')
+  const isFar = (name: string) => name.endsWith('-far') && !name.endsWith('-leaves-far')
   for (const old of [...root.listNodes(), ...root.listMeshes()]) if (isFar(old.getName())) old.dispose()
-  const mesh = root.listMeshes()[0]!
+  if (triangles === 0) return
+  const mesh = root.listMeshes().find((one) => !one.getName().includes('-leaves'))!
   const near = root.listNodes().find((node) => node.getMesh() === mesh)!
+  // The exporter of Three.js gives the name to the node only.
+  mesh.setName(near.getName())
   const [skin] = mesh.listPrimitives()
   const array = (name: string) => Float32Array.from(skin!.getAttribute(name)!.getArray()!)
   const index = Uint32Array.from(skin!.getIndices()!.getArray()!)
-  const wanted = Math.floor((index.length * share) / 3) * 3
+  const wanted = triangles ? triangles * 3 : Math.floor(index.length / 15) * 3
   const points = array('POSITION')
   const normals = array('NORMAL')
   let [few] = MeshoptSimplifier.simplifyWithAttributes(index, points, 3, normals, 3, [0.4, 0.4, 0.4], null, wanted, 1)
@@ -145,18 +181,21 @@ async function addFar(document: Document, share: number): Promise<void> {
   console.log(`  ${few.length / 3} triangles from far`)
 }
 
-/** The same file with its movements and its far skin made again: seconds, not minutes. */
-export async function remakeMoves(file: Uint8Array, making: Making): Promise<Uint8Array> {
-  return write(await io.readBinary(file), making)
+/** The same file with its movements, leaves and far skin made again: seconds, not minutes. */
+export async function remakeMoves(file: Uint8Array, name: string, model: Model): Promise<Uint8Array> {
+  return write(await io.readBinary(file), name, model)
 }
 
-async function write(document: Document, { rig, scale = 1, far = 0.2 }: Making): Promise<Uint8Array> {
+async function write(document: Document, name: string, model: Model): Promise<Uint8Array> {
+  const { body, scale = 1, far } = model
   const root = document.getRoot()
   for (const old of root.listAnimations()) old.dispose()
   const buffer = root.listBuffers()[0]!
   const nodes = new Map(root.listNodes().map((node) => [node.getName(), node]))
   const paths = { quaternion: 'rotation', position: 'translation', scale: 'scale' } as const
-  for (const { name, tracks } of rig?.clips() ?? []) {
+  // Only the characters: a creature is sculpted with its own measures.
+  if (body) for (const [bone, by] of Object.entries(LARGER)) nodes.get(bone)!.setScale([by, by, by])
+  for (const { name, tracks } of rigOf(model)?.clips() ?? []) {
     const animation = document.createAnimation(name)
     for (const { name: target, times, values: made } of tracks) {
       const [bone, kind] = target.split('/') as [string, keyof typeof paths]
@@ -171,6 +210,7 @@ async function write(document: Document, { rig, scale = 1, far = 0.2 }: Making):
     }
   }
   await addFar(document, far)
+  addLeaves(document, name, model)
   await document.transform(resample(), prune({ keepLeaves: true, keepAttributes: true }))
   return io.writeBinary(document)
 }

@@ -75,10 +75,10 @@ export const cubRig = () => new Creature({
   ],
 })
 
-const FLAME = tones(0x5e0a20, 0xe2461a, 0xffb850)
-const EMBERS = tones(0x9c2418, 0xf47a22, 0xffd878)
-const SAND = tones(0xa8542a, 0xf8c25a, 0xfff8cc)
-const COAL_CLOTH = tones(0x141030, 0x34306c, 0x8c88d8)
+const FLAME = tones(0xa02038, 0xf4581e, 0xffc05c)
+const EMBERS = tones(0xb83a20, 0xfa8a28, 0xffde84)
+const SAND = tones(0xc87838, 0xfccc64, 0xfff8cc)
+const COAL_CLOTH = tones(0x2a2468, 0x4a48a8, 0xa09cf0)
 
 /** The line of the back, and the one from the belly to the chin. */
 const BACK = [[1.72, 0.5], [1.52, 0.42], [1.37, 0.34]] as const
@@ -86,18 +86,18 @@ const RUMP = [[1.25, -0.42], [1.19, -0.62], [1.06, -0.86], [0.86, -1.12], [0.65,
 const FRONT = [[0.7, -0.24], [0.64, 0.02], [0.63, 0.26], [0.7, 0.48], [0.86, 0.62], [1.04, 0.665], [1.2, 0.735], [1.34, 0.835]] as const
 
 const coat = ({ x, y, z, up }: Place): Tones => {
-  const back = step(0.2, 0.95, up) * (1 - step(0.06, 0.24, Math.abs(x))) * 0.8
-  const stripe = step(0.3, 0.6, Math.sin(z * 10)) * step(0.95, 1.1, y + z * 0.1) * 0.6
-  const hand = z > -0.8 ? 1 - step(0.3, 0.4, y) : 0
-  const own = mixed(FLAME, CRIMSON, Math.max(back, stripe, hand * 0.7, (1 - step(-2.0, -1.2, z)) * 0.7))
-  return mixed(own, BELLY, (1 - step(-0.95, -0.4, up)) * step(0.5, 0.68, y) * 0.6)
+  const back = step(0.5, 0.65, up) * (1 - step(0.13, 0.17, Math.abs(x))) * 0.8
+  const stripe = step(0.42, 0.5, Math.sin(z * 10)) * step(1.0, 1.04, y + z * 0.1) * 0.6
+  const hand = z > -0.8 ? 1 - step(0.33, 0.37, y) : 0
+  const own = mixed(FLAME, CRIMSON, Math.max(back, stripe, hand * 0.8, (1 - step(-1.72, -1.66, z)) * 0.7))
+  return mixed(own, BELLY, (1 - step(-0.75, -0.6, up)) * step(0.57, 0.61, y) * 0.6)
 }
 const SKIN = scales(coat, 0.15)
 const FACE = hide(({ y, z }) => mixed(FLAME, CRIMSON, step(0.1, 0.14, y) * 0.75 * (1 - step(0.2, 0.34, z) * 0.6)))
 const PLATE = hide(SAND)
 const SCALE = hide(({ y }) => mixed(CRIMSON, EMBERS, step(-0.1, -0.2, y)))
 const CLAW = horn()
-const DARK_HORN = tones(0x2a1424, 0x6e4a48, 0xdcb890)
+const DARK_HORN = tones(0x54304c, 0x8c6460, 0xe8c8a0)
 const SPINE = horn(({ y }) => mixed(CRIMSON, HORN, step(0.05, 0.1, y)))
 
 function torso(body: Piece): void {
@@ -199,7 +199,7 @@ export function cub(): Piece[] {
     const hand = hide(CRIMSON)
     paw(body, `fore.3.${end}`, mirrored(side, move(0.268, 0, 0.35).multiply(spin(0, 8, 0))), { hide: hand, claw: CLAW, size: 0.165, toes: 3, sharp: 0.5 })
     paw(body, `hind.4.${end}`, mirrored(side, move(0.274, 0, -0.49).multiply(spin(0, 10, 0))), { hide: hand, claw: CLAW, size: 0.155, toes: 3, sharp: 0.5 })
-    wings.put(body, side, ['spine', 'hips'], { hide: hide(FLAME), claw: CLAW, skin: tones(0x4a0c34, 0xb03028, 0xffa040) })
+    wings.put(body, side, ['spine', 'hips'], { hide: hide(FLAME), claw: CLAW, skin: tones(0x7c1c54, 0xcc3c38, 0xffb050) })
   }
   head(body)
   return [body]

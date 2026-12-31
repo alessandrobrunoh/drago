@@ -48,19 +48,19 @@ export const horseRig = () => new Creature({
   clips: [idle(MANNER), run(MANNER), rear(MANNER), hit(MANNER)],
 })
 
-const BAY = tones(0x2c0f1e, 0x8a4022, 0xf0a058)
-const SOOT = tones(0x1a0d1c, 0x452226, 0xa8604a)
-const CREAM = tones(0x8a5a52, 0xe8cd9c, 0xfffbe0)
-const HOOF = tones(0x1a1218, 0x54424a, 0xa89a98)
-const WINE = tones(0x2a0a2c, 0x7c1c3c, 0xd8504c)
+const BAY = tones(0x6a2a3c, 0xb45c2c, 0xf8b46c)
+const SOOT = tones(0x4a2844, 0x743e3e, 0xc88058)
+const CREAM = tones(0xb08078, 0xf0d8a8, 0xfffbe0)
+const HOOF = tones(0x443448, 0x6e5a66, 0xbcaeb0)
+const WINE = tones(0x5c1a50, 0xa82c54, 0xf06c64)
 
 /** Red brown, darker on the back and on the knees, with four white socks. */
 const coat = ({ x, y, up }: Place): Tones => {
   const isLeg = y < 0.72
-  const knee = Math.exp(-(((y - 0.6) / 0.14) ** 2)) * 0.75
-  const back = step(0.4, 1, up) * step(1.2, 1.4, y) * 0.5
+  const knee = (1 - step(0.09, 0.12, Math.abs(y - 0.6))) * 0.75
+  const back = step(0.68, 0.76, up) * step(1.28, 1.32, y) * 0.5
   const own = mixed(BAY, SOOT, Math.max(isLeg || Math.abs(x) > 0.12 ? knee : 0, back))
-  return mixed(own, CREAM, 1 - step(0.4, 0.44, y))
+  return mixed(own, CREAM, 1 - step(0.41, 0.43, y))
 }
 const COAT = hide(coat)
 /** The locks are shapes: here there is only their colour. */

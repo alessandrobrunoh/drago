@@ -549,7 +549,10 @@ impl Inventory {
             (kind_rank(item.id), Reverse(def.tier), def.name)
         });
         let kept = kept.into_iter().map(Some);
-        self.bag = kept.chain(std::iter::repeat(None)).take(BAG_SLOTS).collect();
+        self.bag = kept
+            .chain(std::iter::repeat(None))
+            .take(BAG_SLOTS)
+            .collect();
     }
 
     /// Splits a pile of the bag or of the vault: see [`divide`].

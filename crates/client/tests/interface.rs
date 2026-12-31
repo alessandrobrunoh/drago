@@ -1460,7 +1460,10 @@ fn area(game: &Game, entity: Entity) -> Rect {
 fn inventory_and_map_fit_together() {
     let mut game = start_playing();
     let world = game.app.world_mut();
-    let map = world.query_filtered::<Entity, With<Minimap>>().single(world).unwrap();
+    let map = world
+        .query_filtered::<Entity, With<Minimap>>()
+        .single(world)
+        .unwrap();
     let anchored = area(&game, map);
     game.press(KeyCode::KeyI);
     let slot = game.slot(Place::Equipped(Slot::Helmet));
@@ -1483,7 +1486,10 @@ fn inventory_and_map_fit_together() {
         if is_cut {
             continue;
         }
-        assert!(screen.contains(bounds.min) && screen.contains(bounds.max), "{bounds:?}");
+        assert!(
+            screen.contains(bounds.min) && screen.contains(bounds.max),
+            "{bounds:?}"
+        );
     }
     assert_eq!(area(&game, map), anchored);
 }
@@ -2225,7 +2231,10 @@ fn a_sack_is_opened_and_emptied_with_the_mouse() {
     assert!(game.shows("Sacchetta di Luca"));
     let title = text_entity(&mut game, "Sacchetta di Luca");
     let loot = comfort::window_around(&game, title);
-    assert!((loot.center() - Vec2::new(640., 360.)).length() < 2., "{loot:?}");
+    assert!(
+        (loot.center() - Vec2::new(640., 360.)).length() < 2.,
+        "{loot:?}"
+    );
     // The bag is beside it, and the time goes down by itself.
     assert!(game.shows("Inventario") && game.shows("Sparisce tra 1:0"));
     game.seconds(5.0);
@@ -2387,7 +2396,10 @@ fn bow_choices_follow_the_item_and_are_locked_in_combat() {
     game.steps(4);
     let title = text_entity(&mut game, "Cassa del drago");
     let chest = comfort::window_around(&game, title);
-    assert!((chest.center() - Vec2::new(640., 360.)).length() < 2., "{chest:?}");
+    assert!(
+        (chest.center() - Vec2::new(640., 360.)).length() < 2.,
+        "{chest:?}"
+    );
     let (from, to) = (game.slot(bag), game.slot(Place::Chest(0)));
     game.drag(from, to);
     assert_eq!(game.resource::<Chest>().items[0], Some(chosen));
@@ -2490,12 +2502,19 @@ fn every_item_has_a_card_and_a_tier_mark() {
                 "{spell:?} of {id:?}"
             );
         }
-        let rows: Vec<_> = def.spells.iter().filter_map(|group| {
-            let first = group.first()?;
-            let (_, entity) = buttons.iter().find(|(spell, _)| spell == first)?;
-            Some(area(&game, *entity).center().y)
-        }).collect();
-        assert!(rows.windows(2).all(|pair| pair[0] < pair[1]), "{id:?}: {rows:?}");
+        let rows: Vec<_> = def
+            .spells
+            .iter()
+            .filter_map(|group| {
+                let first = group.first()?;
+                let (_, entity) = buttons.iter().find(|(spell, _)| spell == first)?;
+                Some(area(&game, *entity).center().y)
+            })
+            .collect();
+        assert!(
+            rows.windows(2).all(|pair| pair[0] < pair[1]),
+            "{id:?}: {rows:?}"
+        );
     }
 }
 
@@ -2535,7 +2554,10 @@ fn every_spell_with_every_rune_fits_on_the_card() {
                     .collect();
                 for button in buttons {
                     let button = area(&game, button);
-                    assert!(tip.intersect(button).is_empty(), "{tip:?} covers {button:?}");
+                    assert!(
+                        tip.intersect(button).is_empty(),
+                        "{tip:?} covers {button:?}"
+                    );
                 }
             }
         }
@@ -2840,8 +2862,14 @@ mod combat_hud {
         let own = image(&mut game, status_icon(StatusId::Hasted), 40.0);
         let harm = image(&mut game, status_icon(StatusId::Weakened), 40.0);
         assert!(area(&game, harm).min.y > area(&game, own).max.y);
-        assert_eq!(game.get::<BorderColor>(own), BorderColor::all(GREEN.lighter(0.12)));
-        assert_eq!(game.get::<BorderColor>(harm), BorderColor::all(RED.lighter(0.12)));
+        assert_eq!(
+            game.get::<BorderColor>(own),
+            BorderColor::all(GREEN.lighter(0.12))
+        );
+        assert_eq!(
+            game.get::<BorderColor>(harm),
+            BorderColor::all(RED.lighter(0.12))
+        );
         let burn = icon(&mut game, StatusId::Burning);
         let buff = icon(&mut game, StatusId::Furious);
         let ninth = icon(&mut game, StatusId::RunicFireExplosive);

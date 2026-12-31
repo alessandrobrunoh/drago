@@ -355,8 +355,12 @@ pub fn command(
                 .filter(|&&it| army.seen[it].is_alive)
                 .map(|&it| army.seen[it].at)
                 .collect();
-            (!inside.is_empty())
-                .then(|| (squad.side, inside.iter().sum::<Vec2>() / inside.len() as f32))
+            (!inside.is_empty()).then(|| {
+                (
+                    squad.side,
+                    inside.iter().sum::<Vec2>() / inside.len() as f32,
+                )
+            })
         })
         .collect();
     for index in order {

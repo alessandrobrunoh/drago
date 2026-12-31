@@ -280,12 +280,19 @@ fn one_left_sidebar_at_a_time() {
         .is_open = true;
     game.steps(10);
     assert!(!game.has::<AtVault>(player));
-    assert!(game.resource::<drago_client::ui::guild::GuildWindow>().is_open);
+    assert!(
+        game.resource::<drago_client::ui::guild::GuildWindow>()
+            .is_open
+    );
     // Arriving at the vault closes the other one.
     game.command(PlayerCommand::OpenVault);
     game.seconds(1.0);
     assert!(game.has::<AtVault>(player));
-    assert!(!game.resource::<drago_client::ui::guild::GuildWindow>().is_open);
+    assert!(
+        !game
+            .resource::<drago_client::ui::guild::GuildWindow>()
+            .is_open
+    );
     game.click_text("X");
     game.steps(10);
     assert!(!game.has::<AtVault>(player));

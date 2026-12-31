@@ -4,7 +4,9 @@
 use bevy::prelude::*;
 
 use super::{
-    Act, Field, Painter, invitation::InvitationLeft, on_click,
+    Act, Field, Painter,
+    invitation::InvitationLeft,
+    on_click,
     parts::{self, column, grow, row, separator},
 };
 use crate::{
@@ -28,9 +30,12 @@ fn title(painter: &Painter, parent: &mut ChildSpawnerCommands) {
             Pickable::IGNORE,
         ))
         .with_children(|header| {
-            header
-                .spawn((grow(), Pickable::IGNORE))
-                .with_child(label(painter.atlas, "Gilda", 30.0, GOLD));
+            header.spawn((grow(), Pickable::IGNORE)).with_child(label(
+                painter.atlas,
+                "Gilda",
+                30.0,
+                GOLD,
+            ));
             text_button(header, painter.atlas, "X", SLOT).observe(on_click(Act::Close));
         });
 }

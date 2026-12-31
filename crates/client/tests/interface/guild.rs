@@ -105,7 +105,13 @@ fn only_what_is_allowed_is_offered() {
     let mut game = open_as(DARIO);
     game.click_text("Bruno");
     game.steps(3);
-    for word in ["Espelli", "Cambia ruolo", "Dai il comando", "Registro", "Sciogli"] {
+    for word in [
+        "Espelli",
+        "Cambia ruolo",
+        "Dai il comando",
+        "Registro",
+        "Sciogli",
+    ] {
         assert!(!game.shows(word), "{word}");
     }
     assert!(game.shows("Esci"));
@@ -166,7 +172,13 @@ fn friends_invitation_is_centered_and_sends_the_typed_name() {
     game.write("Gino");
     game.click_text("Invia richiesta");
     game.steps(3);
-    assert!(game.resource::<Asked>().0.contains(&SocialCommand::FriendRequest { name: "Gino".to_owned() }));
+    assert!(
+        game.resource::<Asked>()
+            .0
+            .contains(&SocialCommand::FriendRequest {
+                name: "Gino".to_owned()
+            })
+    );
 }
 
 #[test]
@@ -181,7 +193,10 @@ fn gold_dialog_accepts_exact_input_and_dragging() {
     game.write("17");
     game.click_text("Conferma");
     game.steps(3);
-    assert_eq!(game.resource::<GuildAsked>().0, [GuildCommand::DepositGold { amount: 17 }]);
+    assert_eq!(
+        game.resource::<GuildAsked>().0,
+        [GuildCommand::DepositGold { amount: 17 }]
+    );
     game.click_text("Preleva");
     game.steps(3);
     let caption = text_entity(&mut game, "Seleziona un importo");
@@ -189,12 +204,18 @@ fn gold_dialog_accepts_exact_input_and_dragging() {
     assert!((dialog.center() - Vec2::new(640., 360.)).length() < 2.);
     let parent = game.get::<ChildOf>(caption).parent();
     let children = game.app.world().get::<Children>(parent).unwrap();
-    let index = children.into_iter().position(|&child| child == caption).unwrap();
+    let index = children
+        .into_iter()
+        .position(|&child| child == caption)
+        .unwrap();
     let track = area(&game, children[index - 1]);
     game.drag(track.center() - Vec2::X * 100., track.center());
     game.click_text("Conferma");
     game.steps(3);
-    assert_eq!(game.resource::<GuildAsked>().0.last(), Some(&GuildCommand::WithdrawGold { amount: 200 }));
+    assert_eq!(
+        game.resource::<GuildAsked>().0.last(),
+        Some(&GuildCommand::WithdrawGold { amount: 200 })
+    );
 }
 
 #[test]

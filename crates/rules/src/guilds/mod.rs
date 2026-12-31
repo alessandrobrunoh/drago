@@ -115,8 +115,12 @@ pub enum GuildCommand {
     ReadLog {
         before: Option<u64>,
     },
-    DepositGold { amount: u64 },
-    WithdrawGold { amount: u64 },
+    DepositGold {
+        amount: u64,
+    },
+    WithdrawGold {
+        amount: u64,
+    },
 }
 
 /// What changed in the guilds since the last save.

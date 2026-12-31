@@ -253,7 +253,11 @@ fn told(what: &LogEvent) -> Told<'_> {
         LogEvent::LookChanged => of("look_changed"),
         LogEvent::GoldTransferred { gold, withdrew } => Told {
             gold: Some(*gold as i64),
-            ..of(if *withdrew { "gold_withdrawn" } else { "gold_deposited" })
+            ..of(if *withdrew {
+                "gold_withdrawn"
+            } else {
+                "gold_deposited"
+            })
         },
         LogEvent::TabBought { tab, gold } => Told {
             tab: Some(tab),
@@ -297,7 +301,9 @@ fn read_event(row: &PgRow) -> Result<Option<LogEvent>, sqlx::Error> {
     };
     Ok(Some(match kind.as_str() {
         "created" => LogEvent::Created,
-        "joined" => LogEvent::Joined { by: text("person")? },
+        "joined" => LogEvent::Joined {
+            by: text("person")?,
+        },
         "left" => LogEvent::Left,
         "expelled" => LogEvent::Expelled {
             who: text("person")?,
@@ -413,9 +419,10 @@ pub(super) async fn load(pool: &PgPool) -> Result<Guilds, sqlx::Error> {
         .execute(pool)
         .await?;
 
-    let rows = sqlx::query("SELECT id, name, color, emblem, message, created, treasury FROM guilds")
-        .fetch_all(pool)
-        .await?;
+    let rows =
+        sqlx::query("SELECT id, name, color, emblem, message, created, treasury FROM guilds")
+            .fetch_all(pool)
+            .await?;
     let mut guilds = HashMap::new();
     for row in &rows {
         let id = row.try_get::<i64, _>("id")? as u64;
@@ -471,9 +478,10 @@ pub(super) async fn load(pool: &PgPool) -> Result<Guilds, sqlx::Error> {
         });
     }
 
-    let rows = sqlx::query("SELECT tab, role, see, put, take FROM tab_access ORDER BY tab, position")
-        .fetch_all(pool)
-        .await?;
+    let rows =
+        sqlx::query("SELECT tab, role, see, put, take FROM tab_access ORDER BY tab, position")
+            .fetch_all(pool)
+            .await?;
     let mut access: HashMap<u64, Vec<(RoleId, Access)>> = HashMap::new();
     for row in &rows {
         let tab = row.try_get::<i64, _>("tab")? as u64;

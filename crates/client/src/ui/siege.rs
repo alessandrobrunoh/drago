@@ -21,7 +21,7 @@ use crate::{
     mounts::Riding,
     online::LocalPlayer,
     render::{atlas::Atlas, territory::side_color},
-    siege::{Banner, Claiming, Side, Phase, Territory},
+    siege::{Banner, Claiming, Phase, Side, Territory},
     state::AppState,
     world::{grid::Map, territory::CORE_HEALTH},
 };
@@ -333,9 +333,7 @@ fn update(
         let shows = match part {
             Part::Panel => is_shown,
             Part::CoreBar | Part::CoreFill => matches!(territory.phase, Phase::Decisive { .. }),
-            Part::Declare => {
-                is_near && !is_dead && has_item && territory.may_declare(side).is_ok()
-            }
+            Part::Declare => is_near && !is_dead && has_item && territory.may_declare(side).is_ok(),
             Part::Raise => side.is_some() && has_item && !has_banner && !is_dead && !is_riding,
             Part::Lower => has_banner,
             Part::TakeOver => {

@@ -13,8 +13,8 @@ use super::{
 use crate::{
     actors::Player,
     battle,
-    guilds::{GuildRefusal, Guilds},
     config::{LONGEST_MESSAGE, MESSAGES, MESSAGES_TIME},
+    guilds::{GuildRefusal, Guilds},
     net::Controller,
 };
 
@@ -77,7 +77,9 @@ pub(super) fn answer_requests(
             SocialCommand::ChooseTeam(team) => battle::choose_team(world, player, team),
             SocialCommand::GetReady { is_ready } => battle::get_ready(world, player, is_ready),
             SocialCommand::FriendRequest { name } => super::friends::request(world, player, name),
-            SocialCommand::FriendReply { other, accept } => super::friends::respond(world, player, other, accept),
+            SocialCommand::FriendReply { other, accept } => {
+                super::friends::respond(world, player, other, accept)
+            }
         }
     }
 }

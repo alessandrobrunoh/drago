@@ -24,8 +24,8 @@ use drago_rules::{
         sack::SackContent,
     },
     siege::{
-        BLOW_EVERY, Banner, CLAIM_TIME, Claiming, Side as SiegeSide, SideId, SideRank, Sides, Phase, Plot,
-        Striking, StructureRef, Territory, TerritoryChanges,
+        BLOW_EVERY, Banner, CLAIM_TIME, Claiming, Phase, Plot, Side as SiegeSide, SideId, SideRank,
+        Sides, Striking, StructureRef, Territory, TerritoryChanges,
     },
     social::SocialCommand,
     world::{

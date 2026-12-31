@@ -6,6 +6,8 @@
 
 use std::{path::PathBuf, time::Duration};
 
+#[path = "snapshot/dungeon.rs"]
+mod dungeon_scenes;
 #[path = "snapshot/guild.rs"]
 mod guild_scenes;
 #[path = "snapshot/vault.rs"]
@@ -58,7 +60,7 @@ use drago_client::{
     },
     mounts::{Parked, Riding},
     net::{Controller, Online},
-    render::{Closeness, DrawSet},
+    render::{Closeness, DrawSet, scene::Curtain},
     selection::Selection,
     settings::{Settings, Theme},
     social::{ChatLine, Companion, Companions, Invitation, Party, Roster, Voice},
@@ -1115,6 +1117,51 @@ const SCENES: &[Scene] = &[
         prepare: vault_scenes::overweight,
         wait: 0.8,
     },
+    Scene {
+        name: "dungeon-dragon",
+        prepare: dungeon_scenes::dragon,
+        wait: 1.0,
+    },
+    Scene {
+        name: "dungeon-dragon-inside",
+        prepare: dungeon_scenes::dragon_inside,
+        wait: 1.0,
+    },
+    Scene {
+        name: "dungeon-dragon-lair",
+        prepare: dungeon_scenes::dragon_lair,
+        wait: 1.0,
+    },
+    Scene {
+        name: "dungeon-ball",
+        prepare: dungeon_scenes::ball,
+        wait: 1.0,
+    },
+    Scene {
+        name: "dungeon-ball-inside",
+        prepare: dungeon_scenes::ball_inside,
+        wait: 1.0,
+    },
+    Scene {
+        name: "dungeon-ball-lair",
+        prepare: dungeon_scenes::ball_lair,
+        wait: 1.0,
+    },
+    Scene {
+        name: "dungeon-light",
+        prepare: dungeon_scenes::light,
+        wait: 1.0,
+    },
+    Scene {
+        name: "dungeon-light-inside",
+        prepare: dungeon_scenes::light_inside,
+        wait: 1.0,
+    },
+    Scene {
+        name: "dungeon-light-lair",
+        prepare: dungeon_scenes::light_lair,
+        wait: 1.0,
+    },
 ];
 
 /// Seen from the eight sides, with a rider and, farther away, alone.
@@ -1312,12 +1359,12 @@ fn main() -> AppExit {
     let wanted = Wanted(wanted);
     // Scenes are played in order, because each one starts from the previous.
     let last = SCENES.iter().rposition(|scene| wanted.has(scene));
-    // Those of the runes, of the guild and of the vault need nothing from the
+    // Those of the runes, the guild, the vault and the dungeons need nothing from the
     // others but the start.
     let group = |name: &str| match name {
         // It carries what the scenes of the vault put in the bag.
         "overweight" => Some("vault-"),
-        _ => ["runic_", "guild-", "vault-"]
+        _ => ["runic_", "guild-", "vault-", "dungeon-"]
             .into_iter()
             .find(|group| name.starts_with(group)),
     };
@@ -1372,8 +1419,9 @@ fn main() -> AppExit {
                 .after(DrawSet::Input)
                 .before(DrawSet::Effects),
         )
+        .init_resource::<Rest>()
         .add_systems(PostStartup, draw_on_canvas)
-        .add_systems(Last, play)
+        .add_systems(Last, (wait_for_models, play).chain())
         .run()
 }
 
@@ -1413,7 +1461,40 @@ fn use_fake_mouse(mouse: Res<Mouse>, mut pointer: ResMut<Pointer>) {
     pointer.ground = mouse.0;
 }
 
+/// Nobody moves until the models around the player are there: loading them takes
+/// longer than any scene lasts.
+fn wait_for_models(
+    curtain: Curtain,
+    state: Res<State<AppState>>,
+    camera: Single<&Camera, With<Camera2d>>,
+    mut time: ResMut<Time<Virtual>>,
+    mut rest: ResMut<Rest>,
+) {
+    // Nobody looks at the scenes that are not drawn.
+    if !camera.is_active {
+        rest.0 = 0;
+    } else if *state.get() == AppState::Playing && !curtain.is_open() {
+        rest.0 = REST;
+    } else {
+        rest.0 = rest.0.saturating_sub(1);
+    }
+    let speed = if rest.0 > 0 { 0.0 } else { 1.0 };
+    if time.relative_speed() != speed {
+        time.set_relative_speed(speed);
+    }
+}
+
+/// Frames that the video card needs for what has just been loaded.
+const REST: u32 = 30;
+
+/// Frames still to wait.
+#[derive(Resource, Default)]
+struct Rest(u32);
+
 fn play(world: &mut World) {
+    if world.resource::<Rest>().0 > 0 {
+        return;
+    }
     let seconds = world.resource::<Time<Real>>().delta_secs();
     let mut script = world.resource_mut::<Script>();
     script.clock += seconds;
@@ -1455,11 +1536,9 @@ fn play(world: &mut World) {
     if let Some(scene) = script.scenes.get(next - 1).copied() {
         // Drawing is what takes time: nobody looks at the other scenes.
         let is_drawn = next <= WARM_UP || world.resource::<Wanted>().has(scene);
-        let mut camera = world.query_filtered::<&mut Camera, With<Camera2d>>();
-        camera
-            .single_mut(world)
-            .expect("there is one camera")
-            .is_active = is_drawn;
+        for mut camera in world.query::<&mut Camera>().iter_mut(world) {
+            camera.is_active = is_drawn;
+        }
         (scene.prepare)(world);
     } else if script.pictures.iter().all(|picture| picture.exists()) {
         // Pictures are written in the background.

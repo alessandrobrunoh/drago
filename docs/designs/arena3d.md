@@ -8,24 +8,23 @@
 
 ## Overview
 
-Il gioco passa al 3D con Three.js, nel browser. Le regole restano in Rust: sono
-le stesse del server, compilate in WebAssembly. Cambia solo chi le disegna.
+Il gioco passa al 3D. Three.js fa i modelli, che diventano file GLB; il client
+Bevy li disegna. Le regole non cambiano: cambia solo come si vedono.
 
-La prima parte è una battaglia 20 contro 20 giocabile, con quattro ruoli legati
-alle rune. Il client Bevy continua a funzionare finché il 3D non fa tutto ciò che
-fa lui.
+Conta prima di tutto la battaglia 20 contro 20, con quattro ruoli legati alle
+rune. Poi tutto il resto del mondo: isola, città, territorio e dungeon.
 
 ## Goals
 
 *   Una battaglia 20 contro 20 a 60 fotogrammi al secondo a 1920x1080 sul Mac M1.
-*   Si entra scegliendo ruolo e arma. Gli altri 39 li muove il computer.
+*   Modelli molto dettagliati, nello stile di League of Legends e Albion Online.
 *   Da lontano si capisce chi è tank, DPS, healer o support, e di che squadra è.
 *   Ogni runa fa una cosa diversa, non la stessa con numeri diversi.
 
 ## Non-Goals
 
-Vengono dopo, in quest'ordine: gioco online dal browser, mondo aperto e città,
-drago e dungeon, inventario, mercato e gilde.
+*   Rifare l'interfaccia: finestre, barre e icone restano come sono.
+*   Un gioco nel browser: provato e scartato.
 
 ## Le quattro rune
 
@@ -135,44 +134,42 @@ Che cosa se ne ricava:
 
 ```mermaid
 flowchart LR
-    R["crates/rules + crates/content"] --> C["crates/clash: battaglia e bot"]
-    C --> W["apps/arena: WebAssembly"]
-    C --> E["examples/clash: vecchia finestra e numeri"]
-    W --> S["game/src/sim"]
-    S --> M["game/src/main.ts"]
-    M --> V["scene: personaggi, terreno, camera"]
-    M --> X["vfx: spell"]
-    M --> H["hud: interfaccia"]
+    T["tools/models: Three.js"] --> A["assets/models e assets/ground"]
+    A --> S["crates/client/src/render/scene"]
+    R["crates/rules + crates/content"] --> S
+    R --> C["crates/clash: battaglia e bot"]
+    C --> E["examples/clash: scontri da guardare"]
+    S --> E
 ```
 
 | Cartella | Contenuto |
 |---|---|
-| `crates/clash` | Campo, armate, capitani e bot, tolti dall'esempio `clash`. Dipende solo da `drago-rules` |
-| `apps/arena` | Libreria WebAssembly: avvia la battaglia, avanza, riceve comandi, dà lo stato |
-| `game/src/protocol.ts` | Che cosa passa tra regole e grafica. Il lato Rust deve corrispondere |
-| `game/src/contracts.ts` | Che cosa offre ogni parte della grafica alle altre |
+| `tools/models` | Forme, colori, scheletro e movimenti, scritti nel codice. Ne escono i GLB |
+| `render/scene/ground.rs` | Terreno, e le aree delle spell dipinte sopra |
+| `render/scene/people.rs` | Personaggi: la runa sceglie il corpo, l'arma i movimenti |
+| `render/scene/props.rs` | Tutto ciò che sta fermo: alberi, muri, edifici |
+| `crates/clash` | Campo, armate, capitani e bot. Dipende solo da `drago-rules` |
 
-*   **Passi:** la simulazione fa 60 passi al secondo. Il disegno interpola tra gli
-    ultimi due.
-*   **Dati:** i personaggi viaggiano in un `Float32Array`, il resto in eventi JSON.
-*   **Assi:** una casella `(x, y)` delle regole sta in `(x, 0, y)` in Three.js. La
-    camera guarda da `(+x, su, +y)`, quindi gli Azzurri stanno a sinistra e i Rossi
-    a destra.
-*   **Online:** lo stesso protocollo potrà arrivare dal server con un WebSocket. Per
-    questo la grafica conosce solo `Simulation`, non il WebAssembly.
+*   **Due camere:** quella 3D vede esattamente ciò che vede quella piatta, che le
+    disegna sopra nomi, barre e numeri. Così il mouse e l'interfaccia non cambiano.
+*   **Assi:** una casella è un metro. Il punto `(x, y)` delle regole sta in
+    `(x, altezza, y)`.
+*   **Da vicino e da lontano:** ogni file ha due pelli, una con tutti i triangoli e
+    una con un quinto. In gioco si usa la seconda.
+*   **Squadre:** la parte rossa è lo stesso modello con un'altra immagine.
 
 ### Aspetto
 
-Modelli low poly [KayKit](https://github.com/KayKit-Game-Assets), licenza CC0, con
-scheletro e animazioni. Il ruolo si legge dalla sagoma, la runa dal colore di arma
-ed effetti, la squadra dall'anello a terra e dalla barra della vita.
+Proporzioni eroiche e colori dipinti a mano. Il ruolo si legge dalla sagoma, la
+runa dal colore di arma ed effetti, la squadra dai vestiti, dall'anello a terra e
+dalla barra della vita.
 
 | Runa | Sagoma | Colore |
 |---|---|---|
-| Pietra | Cavaliere con scudo | `#D19C60` |
-| Fire | Barbaro da vicino, incappucciato con l'arco, mago con la verga | `#FF7926` |
-| Holy | Mago chiaro, con aureola | `#FFDA38` |
-| Arcana | Mago scuro, con glifi che gli girano attorno | `#A56BFF` |
+| Pietra | Largo, armatura pesante, elmo con le corna e mantello | `#D19C60` |
+| Fire | Snello, cappuccio e sciarpa | `#FF7926` |
+| Holy | Alto, veste chiara e aureola | `#FFDA38` |
+| Arcana | Cappello a punta, veste e cristalli | `#A56BFF` |
 
 Azzurri `#3FA7FF`, Rossi `#FF4A4A`.
 
@@ -180,13 +177,10 @@ Azzurri `#3FA7FF`, Rossi `#FF4A4A`.
 
 | Voce | Limite |
 |---|---|
-| Un passo della simulazione in WebAssembly | 4 ms in media |
-| Chiamate di disegno | 300 |
-| Ombre | Una sola luce, mappa 2048, solo sul campo |
-| Effetti | Riusati da una riserva: niente oggetti nuovi durante la battaglia |
-
-La vibrazione della camera è leggera, solo per i colpi grossi vicini al proprio
-personaggio, e si può spegnere.
+| Un fotogramma, con 40 personaggi e tutti gli effetti | 16 ms |
+| Triangoli di un personaggio in gioco | 5.000 circa |
+| Immagini di un modello in gioco | 1024 pixel per lato |
+| Ombre | Una sola luce, mappa 2048 |
 
 ## Comandi
 

@@ -135,7 +135,9 @@ fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject) {
     if owner == Subject::Player {
         button(&mut badge, paper);
         badge.insert(Pickable::default()).observe(
-            |click: On<PointerClick>, player: Single<Entity, With<crate::online::LocalPlayer>>, mut window: ResMut<InspectWindow>| {
+            |click: On<PointerClick>,
+             player: Single<Entity, With<crate::online::LocalPlayer>>,
+             mut window: ResMut<InspectWindow>| {
                 if click.button == PointerButton::Primary {
                     window.0 = (window.0 != Some(*player)).then_some(*player);
                 }

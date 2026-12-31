@@ -132,9 +132,13 @@ pub(super) fn build(app: &mut App) {
 /// Place of the bowl over its plinth, which stands slightly off the middle of
 /// the tile like all the furniture.
 pub(super) fn on_plinth(map: &Map, at: Vec2) -> Transform {
-    let mut place = standing(map, prop_spot(tile_of(at), PLINTH));
+    let mut place = standing(map, plinth_spot(at));
     place.translation.z += 0.01;
     place
+}
+
+pub(super) fn plinth_spot(at: Vec2) -> Vec2 {
+    prop_spot(tile_of(at), PLINTH)
 }
 
 fn hide_unseen(

@@ -111,8 +111,12 @@ pub(crate) fn is_not_writing(
     friends: Res<super::friends::Open>,
     splitting: Res<Splitting>,
 ) -> bool {
-    !chat.is_open && !market.is_writing() && !vault.is_writing() && !guild.is_writing()
-        && !friends.is_writing() && splitting.0.is_none()
+    !chat.is_open
+        && !market.is_writing()
+        && !vault.is_writing()
+        && !guild.is_writing()
+        && !friends.is_writing()
+        && splitting.0.is_none()
 }
 
 #[derive(Component)]

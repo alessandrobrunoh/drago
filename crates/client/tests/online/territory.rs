@@ -9,7 +9,7 @@ use drago_client::{
         inventory::{Inventory, Item, Place},
     },
     siege::{
-        Banner, Claiming, Side, SideId, SideRank, Sides, Phase, Plot, StructureRef, Territory,
+        Banner, Claiming, Phase, Plot, Side, SideId, SideRank, Sides, StructureRef, Territory,
     },
     world::{
         grid::Map,

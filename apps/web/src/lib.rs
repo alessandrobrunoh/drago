@@ -100,8 +100,7 @@ fn api(pool: PgPool, writer: PgPool, limit: &Arc<Limit>) -> Router {
             get(market::history).with_state(markets),
         );
     // What is of one person is never open, nor kept by anybody on the way.
-    let account = guarded(account::router(writer), limit)
-        .layer(middleware::map_response(not_kept));
+    let account = guarded(account::router(writer), limit).layer(middleware::map_response(not_kept));
     let rest = Router::new().fallback(not_found);
     guarded(open, limit)
         .layer(cors)

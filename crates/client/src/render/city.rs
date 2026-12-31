@@ -9,7 +9,8 @@ use super::{
     cover::Cover,
     frames,
     ground::InChunk,
-    names, snapped,
+    names,
+    scene::props::{self, Flat, Statue},
     sprites::height,
     standing,
 };
@@ -64,24 +65,42 @@ pub(super) fn furnish(
         return;
     };
     let is_here = |spot: Vec2| chunk_of(spot) == chunk;
-    let mut build = |frame: &Frame, spot: Vec2| {
-        let bounds = frame.bounds(snapped(map, spot));
+    let mut build = |frame: &Frame, spot: Vec2, model: &'static str| {
+        let place = standing(map, spot);
+        let cover = Cover {
+            bounds: frame.bounds(place.translation.truncate()),
+            depth: place.translation.z,
+        };
         commands.spawn((
             InChunk(chunk),
             atlas.sprite(Sheet::Environment, frame),
-            standing(map, spot),
-            Cover { bounds },
+            place,
+            cover,
+            Flat(model),
             DespawnOnExit(AppState::Playing),
         ));
     };
+    let mut models = Vec::new();
     for &(at, tile) in tiles.iter().filter(|(at, _)| city.has_palisade(*at)) {
-        build(&frames::PALISADE[0][tile.variant()], tile_center(at));
+        let pieces = ["palisade-post", "palisade-arm"];
+        build(
+            &frames::PALISADE[0][tile.variant()],
+            tile_center(at),
+            pieces[0],
+        );
+        models.extend(props::wall(map, at, pieces, |next| city.has_palisade(next)));
     }
     for building in city.buildings().filter(|it| is_here(it.center)) {
+        let model = ["free-shop", "shop", "house"][building.kind as usize];
         build(
             &frames::BUILDINGS[building.kind as usize][0],
             building.center,
+            model,
         );
+        // The door looks at the middle of the city, if it can be seen from here.
+        let way = city.center - building.center;
+        let place = props::facing(map, building.center, way.x > way.y);
+        models.push((Statue(model), place));
     }
     for (npc, spot) in city.npcs().filter(|(_, spot)| is_here(*spot)) {
         let place = standing(map, spot);
@@ -113,8 +132,14 @@ pub(super) fn furnish(
             },
             atlas.sprite(Sheet::Environment, vault),
             standing(map, spot),
+            Flat("vault"),
             DespawnOnExit(AppState::Playing),
         ));
+        let way = city.center - spot;
+        models.push((Statue("vault"), props::facing(map, spot, way.x > way.y)));
+    }
+    for model in models {
+        commands.spawn((InChunk(chunk), model, DespawnOnExit(AppState::Playing)));
     }
 }
 
@@ -147,7 +172,12 @@ fn write_signs(
             let rise = title.rise + line as f32 * 10.0;
             commands
                 .entity(entity)
-                .with_child((Sign, names::line(&atlas, &zoom, text, *color, rise)));
+                // The picture under it can be hidden: see `scene/props.rs`.
+                .with_child((
+                    Sign,
+                    Visibility::Visible,
+                    names::line(&atlas, &zoom, text, *color, rise),
+                ));
         }
     }
 }

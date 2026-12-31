@@ -3,35 +3,35 @@ import type { Look, Material, Place } from './sculpture.ts'
 
 /** Colours laid as if with a brush: light from above, coloured shadows, bright edges. */
 
-type Rgb = readonly [number, number, number]
+export type Rgb = readonly [number, number, number]
 
-const rgb = (hex: number): Rgb => [(hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]
-const clamp = (x: number) => Math.max(0, Math.min(1, x))
-const step = (a: number, b: number, x: number) => {
+export const rgb = (hex: number): Rgb => [(hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]
+export const clamp = (x: number) => Math.max(0, Math.min(1, x))
+export const step = (a: number, b: number, x: number) => {
   const t = clamp((x - a) / (b - a))
   return t * t * (3 - 2 * t)
 }
-const blend = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-const scale = (a: Rgb, by: number): Rgb => [a[0] * by, a[1] * by, a[2] * by]
+export const blend = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+export const scale = (a: Rgb, by: number): Rgb => [a[0] * by, a[1] * by, a[2] * by]
 
 /** Shadow, body and light of a colour. */
-type Tones = readonly [shadow: Rgb, body: Rgb, light: Rgb]
-const tones = (shadow: number, body: number, light: number): Tones => [rgb(shadow), rgb(body), rgb(light)]
+export type Tones = readonly [shadow: Rgb, body: Rgb, light: Rgb]
+export const tones = (shadow: number, body: number, light: number): Tones => [rgb(shadow), rgb(body), rgb(light)]
 
-const STEEL = tones(0x262334, 0x666874, 0xdfe3e6)
-const IRON = tones(0x17131f, 0x3b3843, 0x94929c)
-const GOLD = tones(0x6e2408, 0xd97f12, 0xffd75e)
-const STONE = tones(0x34304a, 0x80777c, 0xdacdb4)
-const LEATHER = tones(0x2b1420, 0x784229, 0xcb8a52)
-const FUR = tones(0x36222c, 0x91694a, 0xf0d6a2)
+const STEEL = tones(0x3f4470, 0x8791b0, 0xe6eef8)
+const IRON = tones(0x2a2644, 0x544f70, 0xa6a4c0)
+const GOLD = tones(0x9a4410, 0xe89a1c, 0xffe27a)
+const STONE = tones(0x48446a, 0x928a96, 0xe2d8c4)
+const LEATHER = tones(0x4a2432, 0x985838, 0xdc9c60)
+const FUR = tones(0x5c3a40, 0xb48660, 0xf6deae)
 /** Blue and red: the two sides of a battle. */
-const TEAMS = [tones(0x141f6e, 0x2463d6, 0x74c0ff), tones(0x5c0b2a, 0xcf2a26, 0xff8a55)]
+const TEAMS = [tones(0x1c2f9c, 0x2b74ec, 0x86ceff), tones(0x7c1038, 0xe0342e, 0xff9a66)]
 
-export const SKIN = tones(0x6b2c30, 0xc67f58, 0xffd0a0)
-export const WOOD = tones(0x25120f, 0x6b4227, 0xc08b52)
-export const IVORY = tones(0x6f6488, 0xd6c7ab, 0xfffbe8)
-export const COAL = tones(0x120d1b, 0x352d3e, 0x807488)
-export const PLUM = tones(0x170d28, 0x3a2658, 0x8a68b8)
+export const SKIN = tones(0x9c4c44, 0xdc9870, 0xffd8ac)
+export const WOOD = tones(0x4a2828, 0x8c5a36, 0xd09c60)
+export const IVORY = tones(0x8a80b0, 0xe2d6c0, 0xfffbe8)
+export const COAL = tones(0x241c3a, 0x4c4260, 0x8e84a4)
+export const PLUM = tones(0x2a1850, 0x553a88, 0xa080d8)
 
 /** The light of each rune. */
 export const AMBER = tones(0xb82a02, 0xff6a08, 0xffb52e)
@@ -40,17 +40,16 @@ export const FIRE = tones(0x9c0800, 0xd82200, 0xffa01e)
 export const HOLY = tones(0xc07a10, 0xffd25a, 0xfffbd8)
 export const ARCANE = tones(0x5a10c8, 0xb04cff, 0xf0c8ff)
 
-/** The strokes: wide, along the shape, never like dust. */
-function paint([shadow, body, light]: Tones, { x, y, z, up, tall, edge, hidden }: Place, contrast = 1): Rgb {
-  const stroke = layers(x * 13 + y * 5, y * 6, z * 13, 2, 11) * 0.2 + noise(x * 40, y * 15, z * 40, 14) * 0.07
-  // Three steps with soft borders: more a drawing than a photograph.
-  const lit = 0.47 + up * 0.36 * contrast + stroke
-  let color = blend(shadow, body, step(0.08, 0.46, lit))
-  color = blend(color, light, step(0.62, 1.02, lit) * 0.62)
-  color = blend(color, light, edge * 0.92)
-  color = blend(color, scale(shadow, 0.62), hidden * 0.85)
-  // Darker at the feet, so that the eye goes to the head.
-  return scale(color, 0.66 + 0.4 * step(0, 1.25, tall))
+/** Three flat tones with a clear line between them, and bright edges: a drawing, without grain. */
+export function paint([shadow, body, light]: Tones, { x, y, z, up, tall, edge, hidden }: Place, contrast = 1): Rgb {
+  // The line between two tones waves a little, as if done by hand.
+  const lit = 0.5 + up * 0.4 * contrast + noise(x * 7 + y * 3, y * 4, z * 7, 11) * 0.09
+  let color = blend(blend(body, shadow, 0.72), body, step(0.24, 0.32, lit))
+  color = blend(color, light, step(0.72, 0.8, lit) * 0.42)
+  color = blend(color, light, step(0.3, 0.6, edge) * 0.85)
+  color = blend(color, shadow, step(0.35, 0.7, hidden) * 0.8)
+  // A little darker at the feet, so that the eye goes to the head.
+  return scale(color, 0.84 + 0.2 * step(0, 1.1, tall))
 }
 
 /** Distance from a drawing made of lines, on the plane of a shape. */
@@ -106,7 +105,7 @@ export interface Carving {
 }
 
 /** A carved line full of light. */
-function shine(color: Rgb, distance: number, wide: number, tones: Tones = AMBER): Pick<Look, 'color' | 'glow'> {
+export function shine(color: Rgb, distance: number, wide: number, tones: Tones = AMBER): Pick<Look, 'color' | 'glow'> {
   const core = 1 - step(wide * 0.7, wide, distance)
   const heart = 1 - step(0, wide * 0.7, distance)
   const halo = (1 - step(wide, wide * 5, distance)) ** 2
@@ -120,10 +119,7 @@ const groove = (distance: number, wide: number, deep: number) => -deep * (1 - st
 
 function metal(colors: Tones, shiny: number, rough: number, carving?: Carving): Material {
   return {
-    relief(x, y, z) {
-      const high = 0.0016 * noise(x * 17, y * 17, z * 17, 3)
-      return carving ? high + groove(carving.drawing(x, y, z), carving.wide, 0.004) : high
-    },
+    relief: carving && ((x, y, z) => groove(carving.drawing(x, y, z), carving.wide, 0.004)),
     paint(place) {
       const color = paint(colors, place, 1.15)
       const look: Look = { color, rough: rough - place.edge * 0.12 + place.hidden * 0.2, metal: shiny * (1 - place.hidden) }
@@ -139,21 +135,20 @@ export const carvedIron = (carving: Carving) => metal(IRON, 0.28, 0.52, carving)
 
 export function stone(carving?: Carving): Material {
   const split = (x: number, y: number, z: number) => {
-    const shift = noise(x * 11, y * 11, z * 11, 5) * 0.22
-    return cracks(x * 5.2 + shift, y * 5.2 + shift, z * 5.2, 41)
+    return cracks(x * 3.4, y * 3.4, z * 3.4, 41)
   }
   return {
     relief(x, y, z) {
-      const high = 0.0035 * layers(x * 15, y * 15, z * 15, 2, 30) - 0.0055 * (1 - step(0.012, 0.055, split(x, y, z)))
+      const high = -0.0055 * (1 - step(0.012, 0.055, split(x, y, z)))
       return carving ? high + groove(carving.drawing(x, y, z), carving.wide, 0.006) : high
     },
     paint(place) {
       const { x, y, z, up, edge } = place
       let color = paint(STONE, place, 1.2)
       // Moss in patches, where the water stays.
-      const moss = step(0.16, 0.24, layers(x * 12, y * 12, z * 12, 2, 71)) * step(0.1, 0.5, up) * (1 - edge)
-      color = blend(color, blend(rgb(0x2f5340), rgb(0x86a24a), clamp(up)), moss * 0.6)
-      color = blend(color, scale(STONE[0], 0.7), (1 - step(0.012, 0.05, split(x, y, z))) * 0.75)
+      const moss = step(0.2, 0.23, noise(x * 9, y * 9, z * 9, 71)) * step(0.1, 0.3, up) * (1 - edge)
+      color = blend(color, rgb(0x7aa84a), moss * 0.8)
+      color = blend(color, STONE[0], (1 - step(0.02, 0.04, split(x, y, z))) * 0.75)
       const look: Look = { color, rough: 0.86, metal: 0 }
       return carving ? { ...look, ...shine(color, carving.drawing(x, y, z), carving.wide, carving.light) } : look
     },
@@ -162,7 +157,6 @@ export function stone(carving?: Carving): Material {
 
 /** Something soft of one colour. */
 const plain = (colors: Tones, rough: number): Material => ({
-  relief: (x, y, z) => 0.0014 * layers(x * 22, y * 22, z * 22, 2, 61),
   paint: (place) => ({ color: paint(colors, place), rough, metal: 0 }),
 })
 export const leather = plain(LEATHER, 0.7)
@@ -171,10 +165,9 @@ export const skin: Material = { paint: (place) => ({ color: paint(SKIN, place, 0
 
 /** Wood, with veins along y. */
 export const wood: Material = {
-  relief: (x, y, z) => 0.0028 * noise(x * 60, y * 7, z * 60, 131),
   paint(place) {
-    const vein = step(0.1, 0.5, noise(place.x * 60, place.y * 7, place.z * 60, 131))
-    return { color: blend(paint(WOOD, place, 1.1), WOOD[2], vein * 0.3), rough: 0.75, metal: 0 }
+    const vein = step(0.25, 0.35, noise(place.x * 26, place.y * 3, place.z * 26, 131))
+    return { color: blend(paint(WOOD, place, 1.1), WOOD[0], vein * 0.35), rough: 0.75, metal: 0 }
   },
 }
 
@@ -210,16 +203,16 @@ const hairy = (colors: Tones, deep: number): Material => ({
   paint(place) {
     const { x, y, z } = place
     const high = lock(x, y, z)
-    const color = blend(paint(colors, place, 0.9), colors[2], step(0.25, 0.7, high) * 0.7)
-    return { color: blend(color, colors[0], step(-0.05, -0.55, high) * 0.8), rough: 0.95, metal: 0 }
+    const color = blend(paint(colors, place, 0.9), colors[2], step(0.28, 0.36, high) * 0.55)
+    return { color: blend(color, colors[0], step(-0.3, -0.38, high) * 0.55), rough: 0.95, metal: 0 }
   },
 })
 export const fur = hairy(FUR, 0.015)
 export const beard = hairy(IVORY, 0.009)
-/** Locks as big as a finger. */
+/** Locks as big as a hand. */
 function lock(x: number, y: number, z: number): number {
-  const wave = noise(x * 14, y * 14, z * 14, 100) * 0.03
-  return noise((x + wave) * 46, y * 15, (z + wave) * 46, 101) * 0.8 + noise((x + wave) * 110, y * 30, (z + wave) * 110, 104) * 0.25
+  const wave = noise(x * 9, y * 9, z * 9, 100) * 0.04
+  return noise((x + wave) * 24, y * 8, (z + wave) * 24, 101)
 }
 
 /** Black, for what is behind a visor. */
@@ -253,5 +246,5 @@ export function blade(carving: Carving, half: Drawing): Material {
   }
 }
 
-/** The brushes, for who paints other things: `hides.ts`. */
-export { blend, clamp, GOLD, IRON, LEATHER, lock, paint, plain, scale, step, tones, type Rgb, type Tones }
+/** For who paints other things with the same brushes. */
+export { GOLD, IRON, LEATHER, lock, plain, STONE }

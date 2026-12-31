@@ -2,7 +2,6 @@ use bevy::prelude::*;
 
 use super::{
     Bar,
-    rows::spans,
     warnings::{Coming, DANGER, RING, add_preview, circle, zone_color},
 };
 use crate::{
@@ -14,58 +13,7 @@ use crate::{
         shapes::Area,
         spells::SpellId,
     },
-    world::iso::to_screen,
 };
-
-#[test]
-fn a_circle_on_the_ground_is_twice_as_wide_as_tall() {
-    let (_, rows) = spans(&circle(Vec2::splat(20.0), 3.0));
-    let width = rows.iter().map(|(from, to)| to - from).fold(0.0, f32::max);
-    let ratio = width / rows.len() as f32;
-    assert!((ratio - 2.0).abs() < 0.05, "{ratio}");
-}
-
-#[test]
-fn rows_match_the_area_that_hits() {
-    let area = Area {
-        shape: Shape::Cone {
-            length: 6.0,
-            angle: 60.0,
-        },
-        origin: Vec2::splat(20.0),
-        direction: Vec2::X,
-    };
-    let (top, rows) = spans(&area);
-    for (index, (from, to)) in rows.into_iter().enumerate() {
-        if to - from < 4.0 {
-            continue;
-        }
-        let y = top - index as f32 - 0.5;
-        let middle = crate::world::iso::to_ground(Vec2::new((from + to) / 2.0, y));
-        assert!(area.touches(middle, 0.05));
-    }
-}
-
-#[test]
-fn wall_rows_cover_the_rules_outline() {
-    let area = Area {
-        shape: Shape::Wall {
-            length: 5.0,
-            width: 1.0,
-        },
-        origin: Vec2::splat(20.0),
-        direction: Vec2::ONE.normalize(),
-    };
-    let corners = area.outline();
-    assert_eq!(corners.len(), 4);
-    let points: Vec<_> = corners.into_iter().map(to_screen).collect();
-    let min = points.iter().copied().reduce(Vec2::min).unwrap().round();
-    let max = points.iter().copied().reduce(Vec2::max).unwrap().round();
-    let (top, rows) = spans(&area);
-    assert_eq!(top, max.y);
-    assert_eq!(rows.len(), (max.y - min.y) as usize);
-    assert!(rows.iter().all(|&span| span == (min.x, max.x)));
-}
 
 #[test]
 fn warnings_match_every_spell() {

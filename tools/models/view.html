@@ -2,10 +2,10 @@
 <!-- A quick look at a model, without the game. From the root of the project:
      `python3 -m http.server 8123 --bind 127.0.0.1`, then
      http://127.0.0.1:8123/tools/models/view.html?clip=run&at=0.2&eye=2,1.6,4&to=0,1,0
+     `row=oak-1,stump:2:3:90` shows many, each with its x, z and turn if they are said,
+     and `game=8` looks from the angle of the game, 8 metres from top to bottom.
      `shots=run@0,run@0.2,hit@0.1` shows more moments side by side, `turns=0,90,180`
-     more sides, `game=4` the camera of the game (4 metres high), `rider=tank`
-     somebody on the bone `saddle`. -->
-
+     more sides, `rider=tank` somebody on the bone `saddle`, `toon` the light of the game. -->
 <meta charset="utf-8" />
 <title>Modelli</title>
 <style>
@@ -47,15 +47,38 @@
   ground.receiveShadow = true
   scene.add(sun, back, ground)
 
-  const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.05, 50)
-  camera.position.set(...three('eye', '1,1.6,4.8'))
+  const tall = Number(ask.get('game'))
+  const wide = (tall * innerWidth) / innerHeight
+  const camera = tall
+    ? new THREE.OrthographicCamera(-wide / 2, wide / 2, tall / 2, -tall / 2, 0.1, 200)
+    : new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.05, 50)
+  const to = three('to', tall ? '0,0,0' : '0,1,0')
+  // 49 degrees above the ground, turned by 45.
+  if (tall) camera.position.set(to[0] + 27.8, to[1] + 45.3, to[2] + 27.8)
+  else camera.position.set(...three('eye', '1,1.6,4.8'))
   const controls = new OrbitControls(camera, renderer.domElement)
-  controls.target.set(...three('to', '0,1,0'))
+  controls.target.set(...to)
   controls.update()
 
   const load = (name) => new GLTFLoader().loadAsync(`../../apps/client/assets/models/${name}.glb`)
   const model = ask.get('model') ?? 'tank'
-  const file = await load(model)
+  let file
+  if (ask.has('row')) {
+    file = { scene: new THREE.Group(), animations: [] }
+    ground.scale.setScalar(6)
+    ground.material.color.set(0x5f7a3c)
+    Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, far: 80 })
+    sun.position.multiplyScalar(5)
+    sun.shadow.mapSize.set(4096, 4096)
+    const models = ask.get('row').split(',')
+    await Promise.all(models.map(async (words, i) => {
+      const [name, x = (i - (models.length - 1) / 2) * 1.5, z = 0, turn = 0] = words.split(':')
+      const { scene: one } = await load(name)
+      one.position.set(Number(x), 0, Number(z))
+      one.rotation.y = (Number(turn) * Math.PI) / 180
+      file.scene.add(one)
+    }))
+  } else file = await load(model)
   scene.add(file.scene)
   let mixer, play
   if (file.animations.length) {
@@ -85,24 +108,35 @@
   }
   // `far` shows the skin with few triangles, the one of the battles.
   scene.traverse((object) => {
-    if (object.isMesh && object !== ground) object.visible = object.name.endsWith('-far') === ask.has('far')
+    const hasFar = object.parent?.children.some(({ name }) => name === `${object.name}-far`)
+    if (object.isMesh && object !== ground) object.visible = object.name.endsWith('-far') ? ask.has('far') : !(hasFar && ask.has('far'))
     if (object.isMesh && object !== ground) object.castShadow = object.receiveShadow = true
     if (object.isSkinnedMesh) object.frustumCulled = false
   })
-  const wide = Number(ask.get('wide') ?? 2.5)
-  Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide })
-  sun.position.multiplyScalar(Math.max(1, wide / 3))
-
-  const eye = () => {
-    if (!ask.has('game')) return camera
-    // Orthographic, 49 degrees above the ground and turned by 45.
-    const half = Number(ask.get('game')) / 2
-    const flat = new THREE.OrthographicCamera(-half, half, half, -half, 0.1, 100)
-    const [up, out] = [Math.sin(0.855) * 30, Math.cos(0.855) * 30 * Math.SQRT1_2]
-    flat.position.copy(controls.target).add(new THREE.Vector3(out, up, out))
-    flat.lookAt(controls.target)
-    return flat
+  if (ask.has('toon')) {
+    // Close to `toon.wesl`: a side in the sun and one in the shade, and nothing shines.
+    const steps = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0, 0, 255, 255, 255, 255]), 9, 1, THREE.RedFormat)
+    steps.minFilter = steps.magFilter = THREE.NearestFilter
+    steps.needsUpdate = true
+    renderer.toneMapping = THREE.NoToneMapping
+    scene.environment = null
+    back.visible = false
+    sun.color.setRGB(1.04, 0.94, 0.46)
+    sun.intensity = Math.PI
+    scene.add(new THREE.AmbientLight(new THREE.Color(0.62, 0.62, 0.96), Math.PI))
+    scene.traverse((object) => {
+      if (!object.isMesh) return
+      const { color, map, normalMap, emissive, emissiveMap, emissiveIntensity, vertexColors } = object.material
+      object.material = new THREE.MeshToonMaterial({ color, map, normalMap, emissive, emissiveMap, emissiveIntensity, vertexColors, gradientMap: steps })
+    })
   }
+  if (!ask.has('row')) {
+    // `wide` is the space that has shadows, for the large ones.
+    const lit = Number(ask.get('wide') ?? 2.5)
+    Object.assign(sun.shadow.camera, { left: -lit, right: lit, top: lit, bottom: -lit })
+    sun.position.multiplyScalar(Math.max(1, lit / 3))
+  }
+
   const shots = ask.get('shots')?.split(',').map((shot) => shot.split('@')) ?? [mixer && !ask.has('clip') ? ['idle', '0'] : []]
   const turns = three('turns', '0')
   const all = shots.flatMap((shot) => turns.map((turn) => [...shot, turn]))
@@ -111,12 +145,13 @@
     if (all.length === 1) {
       if (!ask.has('at')) mixer?.update(clock.getDelta())
       file.scene.rotation.y = (turns[0] * Math.PI) / 180
-      renderer.render(scene, eye())
+      renderer.render(scene, camera)
       return
     }
     const columns = Number(ask.get('columns') ?? Math.ceil(Math.sqrt(all.length)))
     const [w, h] = [innerWidth / columns, innerHeight / Math.ceil(all.length / columns)]
-    camera.aspect = w / h
+    if (tall) [camera.left, camera.right] = [(-tall * w) / h / 2, (tall * w) / h / 2]
+    else camera.aspect = w / h
     camera.updateProjectionMatrix()
     renderer.setScissorTest(true)
     all.forEach((shot, i) => {
@@ -126,7 +161,7 @@
       const [x, y] = [(i % columns) * w, innerHeight - (Math.floor(i / columns) + 1) * h]
       renderer.setViewport(x, y, w, h)
       renderer.setScissor(x, y, w, h)
-      renderer.render(scene, eye())
+      renderer.render(scene, camera)
     })
   }
   paint()
