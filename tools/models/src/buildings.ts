@@ -401,7 +401,7 @@ function core(): Piece[] {
         const angle = (i / 6) * Math.PI * 2 + 0.25 * noise(i, 0, 0, seed)
         const out = wide * (1 + 0.16 * noise(i, 1, 0, seed))
         const flat = a * Math.sin(angle) + c * Math.cos(angle)
-        const point = tall * (0.9 + 0.1 * noise(i, 2, 0, seed))
+        const point = tall * (0.9 + 0.035 * noise(i, 2, 0, seed))
         side = Math.max(side, flat - out * (0.72 + 0.28 * Math.min(1, b / (tall * 0.45) + 0.2)), (flat * 1.9 + b - point) * 0.466)
       }
       return Math.max(side, -b) - 0.004
@@ -412,8 +412,8 @@ function core(): Piece[] {
   shard(0.075, 0.17, 0.06, 0.064, 0.74, 50, 15, 2)
   shard(-0.09, 0.17, 0.045, 0.058, 0.62, -60, 17, 3)
   shard(0.045, 0.17, -0.09, 0.06, 0.84, 155, 12, 4)
-  shard(0.115, 0.17, -0.03, 0.044, 0.42, 100, 15, 5)
-  shard(-0.03, 0.17, 0.12, 0.042, 0.38, -10, 15, 6)
+  shard(0.095, 0.17, -0.03, 0.044, 0.42, 100, 15, 5)
+  shard(-0.03, 0.17, 0.105, 0.042, 0.38, -10, 15, 6)
   for (let i = 0; i < 9; i++) site.put(rock(0.045, 0.04, 0.045, 220 + i, 11, 0.14), darkStone, at(Math.sin(i * 0.7) * 0.13, 0.2, Math.cos(i * 0.7) * 0.13, i * 40))
   return [site.piece]
 }
