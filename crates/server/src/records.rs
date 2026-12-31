@@ -5,7 +5,6 @@ use std::{net::SocketAddr, sync::mpsc, time::Duration};
 
 use bevy::{platform::collections::HashMap, prelude::*, time::common_conditions::on_real_timer};
 use bevy_replicon::prelude::*;
-use drago_rules::{mail::{MailRequest, Mailbox}, net::Controller};
 use drago_rules::combat::history::{History, HistoryRequest};
 use drago_rules::{
     actors::{Player, Position},
@@ -13,7 +12,6 @@ use drago_rules::{
     fame::Fame,
     gold::{Gold, Ledger},
     guilds::Guilds,
-    social::Friends,
     items::{
         inventory::Inventory,
         pile::{GoldPile, PileClock},
@@ -22,7 +20,12 @@ use drago_rules::{
     },
     market::{now, trade::Exchange},
     siege::{Sides, Territory, TerritoryChanges},
+    social::Friends,
     state::AppState,
+};
+use drago_rules::{
+    mail::{MailRequest, Mailbox},
+    net::Controller,
 };
 use tokio::{
     net::TcpListener,
@@ -37,7 +40,7 @@ use crate::{
     Ticket, accounts, market,
     people::{self, Away, Belongings, Character, Expected, Left, admit, is_present},
     sacks::{self, Numbers},
-    storage::{self, Changes, SavedTab, Saved, Work},
+    storage::{self, Changes, Saved, SavedTab, Work},
 };
 
 /// Time between two saves of position, health and Fame, and of the time that the
@@ -60,8 +63,14 @@ pub enum News {
     },
     /// The database refused a save, and writes nothing more.
     Refused,
-    Mail { id: u64, mail: Mailbox },
-    History { id: u64, history: History },
+    Mail {
+        id: u64,
+        mail: Mailbox,
+    },
+    History {
+        id: u64,
+        history: History,
+    },
 }
 
 /// Login service and database, on their own threads.
@@ -177,7 +186,9 @@ impl Plugin for RecordsPlugin {
                     )
                         .chain()
                         .before(people::welcome),
-                    (save_left, ask_mail, read_news).chain().after(people::leave),
+                    (save_left, ask_mail, read_news)
+                        .chain()
+                        .after(people::leave),
                 ),
             )
             .add_systems(
@@ -204,7 +215,10 @@ fn ask_mail(
     last_history.retain(|_, seen| now - *seen < 60.0);
     for request in histories.read() {
         if let Some((player, _)) = players.iter().find(|(_, c)| c.0 == Some(request.client_id)) {
-            if last_history.get(&player.id).is_none_or(|seen| now - *seen >= 1.0) {
+            if last_history
+                .get(&player.id)
+                .is_none_or(|seen| now - *seen >= 1.0)
+            {
                 last_history.insert(player.id, now);
                 records.ask(Work::History(player.id));
             }
@@ -284,10 +298,8 @@ fn save_changes(
 ) {
     let is_siege_changed = siege_changes.take();
     // The look of Principale goes with its character, whose tabs changed.
-    let changed: Vec<(TabOwner, TabId)> = std::mem::take(&mut *tab_changes)
-        .tabs
-        .into_iter()
-        .collect();
+    let changed: Vec<(TabOwner, TabId)> =
+        std::mem::take(&mut *tab_changes).tabs.into_iter().collect();
     let mut tabs = Vec::new();
     // Numbers concern only the database: they are not a change to send.
     let characters = players
@@ -437,18 +449,28 @@ fn read_news(world: &mut World) {
                 }
             }
             News::History { id, history } => {
-                let client = world.query::<(&Player, &Controller)>().iter(world)
+                let client = world
+                    .query::<(&Player, &Controller)>()
+                    .iter(world)
                     .find_map(|(p, c)| (p.id == id).then_some(c.0).flatten());
                 if let Some(client) = client {
-                    world.write_message(ToClients { targets: SendTargets::Single(client), message: history });
+                    world.write_message(ToClients {
+                        targets: SendTargets::Single(client),
+                        message: history,
+                    });
                 }
             }
             // Going on would mean playing with something that cannot be saved.
             News::Mail { id, mail } => {
-                let client = world.query::<(&Player, &Controller)>().iter(world)
+                let client = world
+                    .query::<(&Player, &Controller)>()
+                    .iter(world)
                     .find_map(|(p, c)| (p.id == id).then_some(c.0).flatten());
                 if let Some(client) = client {
-                    world.write_message(ToClients { targets: SendTargets::Single(client), message: mail });
+                    world.write_message(ToClients {
+                        targets: SendTargets::Single(client),
+                        message: mail,
+                    });
                 }
             }
             News::Refused => {

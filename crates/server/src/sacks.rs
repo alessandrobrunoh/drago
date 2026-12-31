@@ -9,7 +9,6 @@ use drago_rules::{
     dungeons::Slot,
     gold::Ledger,
     guilds::Guilds,
-    social::Friends,
     items::{
         pile::{GoldPile, PileClock},
         sack::{self, Fallen, Sack, SackContent},
@@ -17,6 +16,7 @@ use drago_rules::{
     },
     market::{now, trade::Exchange},
     siege::{Sides, Territory},
+    social::Friends,
     world::grid::Map,
 };
 use uuid::Uuid;

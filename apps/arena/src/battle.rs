@@ -73,7 +73,11 @@ impl Battle {
     pub fn info(&self) -> BattleInfo {
         let world = self.app.world();
         let center = world.resource::<Field>().center;
-        info::describe(center, &world.resource::<Army>().minds, &self.people.catalog)
+        info::describe(
+            center,
+            &world.resource::<Army>().minds,
+            &self.people.catalog,
+        )
     }
 
     pub fn step(&mut self) {

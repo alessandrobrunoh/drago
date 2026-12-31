@@ -23,9 +23,7 @@ use crate::{
     },
     fame::Fame,
     gold::Gold,
-    items::{
-        catalog::Slot, inventory::Inventory,
-    },
+    items::{catalog::Slot, inventory::Inventory},
     mounts::Riding,
     online::LocalPlayer,
     render::{
@@ -123,7 +121,11 @@ fn display(
     drawn: Query<Entity, With<Place>>,
 ) {
     for mut tab in &mut tabs {
-        let mode = if window.is_open { Display::None } else { Display::Flex };
+        let mode = if window.is_open {
+            Display::None
+        } else {
+            Display::Flex
+        };
         if tab.display != mode {
             tab.display = mode;
         }
@@ -248,7 +250,13 @@ fn spawn_earned(
             atlas.picture(Picture::Effects, icon),
             Pickable::IGNORE,
         ));
-        earned.spawn((line, Text::new(""), atlas.interface_font(20.0), TextColor(color), TextLayout::no_wrap()));
+        earned.spawn((
+            line,
+            Text::new(""),
+            atlas.interface_font(20.0),
+            TextColor(color),
+            TextLayout::no_wrap(),
+        ));
     });
 }
 

@@ -8,7 +8,9 @@ use super::{
     DrawSet, Drawn, Zoom,
     atlas::{Atlas, Sheet, set_color, set_frame},
     cover::Cover,
-    frames, names, snapped,
+    frames, names,
+    scene::props::{self, Flat, Look, Statue},
+    snapped,
     sprites::height,
     standing,
 };
@@ -17,7 +19,7 @@ use crate::{
     combat::damage::Dead,
     input::{Building, Deed, Pointer, SiegeSpot},
     online::LocalPlayer,
-    siege::{Claiming, SideId, Phase, Plot, SlotKind, StructureRef, Territory},
+    siege::{Claiming, Phase, Plot, SideId, SlotKind, StructureRef, Territory},
     state::AppState,
     ui::{GOLD, GREEN, INK, RED, TEXT},
     world::{
@@ -55,6 +57,9 @@ fn middle(plot: Plot, target: StructureRef) -> Vec2 {
 
 #[derive(Component)]
 struct CoreCrystal;
+
+#[derive(Component)]
+struct CoreModel;
 
 /// What a bar tells.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Hash)]
@@ -95,6 +100,7 @@ fn show_core(
     atlas: Res<Atlas>,
     territory: Res<Territory>,
     mut cores: Query<(&mut Sprite, &mut Anchor, &mut Transform, &mut Cover), With<CoreCrystal>>,
+    mut model: Query<&mut Look, With<CoreModel>>,
 ) {
     let Some(plot) = map.plot else {
         return;
@@ -114,15 +120,40 @@ fn show_core(
     let bounds = frame.bounds(Vec2::ZERO);
     let bounds = Rect::from_corners(at + bounds.min * scale, at + bounds.max * scale);
 
+    // It fades while nobody can strike it, and loses all its colour once broken.
+    let pale = if is_broken {
+        1.0
+    } else if color == Color::WHITE {
+        0.0
+    } else {
+        0.45
+    };
+    if let Ok(mut look) = model.single_mut() {
+        if look.0.pale != pale {
+            look.0.pale = pale;
+        }
+    } else {
+        commands.spawn((
+            CoreModel,
+            Statue("core"),
+            props::facing(&map, plot.center, false),
+            DespawnOnExit(AppState::Playing),
+        ));
+    }
+
     let Ok((mut sprite, mut anchor, mut transform, mut cover)) = cores.single_mut() else {
         let (mut sprite, anchor) = atlas.sprite(Sheet::Environment, frame);
         sprite.color = color;
         commands.spawn((
             CoreCrystal,
+            Flat("core"),
             sprite,
             anchor,
             place,
-            Cover { bounds },
+            Cover {
+                bounds,
+                depth: place.translation.z,
+            },
             DespawnOnExit(AppState::Playing),
         ));
         return;

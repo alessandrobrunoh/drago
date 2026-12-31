@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-
 use super::*;
 use crate::{
     combat::{definition::Dose, spells::StatusId, status::Giver},

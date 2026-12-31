@@ -33,14 +33,7 @@ fn me(world: &mut World) -> Entity {
         .0
 }
 
-fn info(
-    id: WhichTab,
-    name: &str,
-    icon: ItemId,
-    color: u8,
-    used: u8,
-    weight: f32,
-) -> TabInfo {
+fn info(id: WhichTab, name: &str, icon: ItemId, color: u8, used: u8, weight: f32) -> TabInfo {
     TabInfo {
         id,
         look: TabLook::new(name, icon, color),

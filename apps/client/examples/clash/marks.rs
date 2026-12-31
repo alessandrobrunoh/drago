@@ -2,8 +2,6 @@
 //! health in the same color, a mark over who opens an engage and a circle on the
 //! ground where it goes.
 
-use std::f32::consts::TAU;
-
 use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::NoFrustumCulling,
@@ -14,14 +12,19 @@ use drago_clash::{Clash, army::Army, tally::Tally};
 use drago_client::{
     actors::ActorKind,
     battle::Team,
-    combat::damage::{Dead, Health},
-    render::{DrawSet, Drawn, sprites::height},
+    combat::{
+        damage::{Dead, Health},
+        definition::Shape,
+        shapes::Area,
+    },
+    render::{
+        DrawSet, Drawn,
+        scene::ground::{Mark, Marks},
+        sprites::height,
+    },
     state::AppState,
     ui::{GOLD, INK},
-    world::{
-        grid::Map,
-        iso::{LAYER_LABEL, LAYER_SHADOW},
-    },
+    world::{grid::Map, iso::LAYER_LABEL},
 };
 
 use crate::watch::Watching;
@@ -70,26 +73,6 @@ impl Shapes {
         );
     }
 
-    /// A flat ellipse, twice as wide as tall like the ground.
-    fn ring(&mut self, middle: Vec2, radius: f32, thickness: f32, color: Color) {
-        const SIDES: usize = 20;
-        let point = |side: usize, radius: f32| {
-            let angle = side as f32 / SIDES as f32 * TAU;
-            middle + Vec2::new(angle.cos(), angle.sin() * 0.5) * radius
-        };
-        for side in 0..SIDES {
-            self.quad(
-                [
-                    point(side, radius),
-                    point(side + 1, radius),
-                    point(side + 1, radius - thickness),
-                    point(side, radius - thickness),
-                ],
-                color,
-            );
-        }
-    }
-
     fn diamond(&mut self, middle: Vec2, half: f32, color: Color) {
         self.quad(
             [
@@ -119,11 +102,22 @@ impl Shapes {
     }
 }
 
-/// The marks under the feet, and those over the heads.
+/// The marks over the heads. Those under the feet are painted on the ground.
 #[derive(Component)]
-enum Layer {
-    Ground,
-    Over,
+struct Over;
+
+/// A circle on the ground.
+fn ring(middle: Vec2, radius: f32, color: Color, border: f32, inside: f32) -> Mark {
+    Mark {
+        area: Area {
+            shape: Shape::Circle { radius },
+            origin: middle,
+            direction: Vec2::X,
+        },
+        border: color.with_alpha(border).into(),
+        inside: color.with_alpha(inside).into(),
+        progress: 0.0,
+    }
 }
 
 pub struct MarksPlugin;
@@ -140,21 +134,14 @@ fn prepare(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
-    let material = materials.add(ColorMaterial::default());
-    for (layer, depth) in [
-        // Over the shadows and the rings of the game's effects.
-        (Layer::Ground, LAYER_SHADOW + 0.5),
-        (Layer::Over, LAYER_LABEL + 2.0),
-    ] {
-        commands.spawn((
-            layer,
-            Mesh2d(meshes.add(Shapes::default().into_mesh())),
-            MeshMaterial2d(material.clone()),
-            Transform::from_xyz(0.0, 0.0, depth),
-            NoFrustumCulling,
-            DespawnOnExit(AppState::Playing),
-        ));
-    }
+    commands.spawn((
+        Over,
+        Mesh2d(meshes.add(Shapes::default().into_mesh())),
+        MeshMaterial2d(materials.add(ColorMaterial::default())),
+        Transform::from_xyz(0.0, 0.0, LAYER_LABEL + 2.0),
+        NoFrustumCulling,
+        DespawnOnExit(AppState::Playing),
+    ));
 }
 
 fn draw(
@@ -164,13 +151,14 @@ fn draw(
     watching: Res<Watching>,
     map: Res<Map>,
     fighters: Query<(&Drawn, &Health), Without<Dead>>,
-    layers: Query<(&Layer, &Mesh2d)>,
+    layer: Single<&Mesh2d, With<Over>>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut marks: ResMut<Marks>,
 ) {
     let Some(clash) = clash else {
         return;
     };
-    let mut ground = Shapes::default();
+    let ground = &mut marks.0;
     let mut over = Shapes::default();
     let rise = height(ActorKind::Player, false) + 5.0;
 
@@ -180,10 +168,9 @@ fn draw(
         };
         let feet = map.to_screen(drawn.0).round();
         let side = color(mind.side);
-        ground.ring(feet, 15.0, 3.0, side);
-        ground.ring(feet, 12.0, 12.0, side.with_alpha(0.25));
+        ground.push(ring(drawn.0, 0.5, side, 0.9, 0.3));
         if mind.is_played {
-            ground.ring(feet, 18.0, 2.0, GOLD);
+            ground.push(ring(drawn.0, 0.66, GOLD, 0.9, 0.0));
         }
 
         // Who plays sees the bars of the game, with their shields.
@@ -210,26 +197,14 @@ fn draw(
         if !(0.0..CIRCLE).contains(&age) {
             continue;
         }
-        let middle = map.to_screen(engage.at).round();
         let fade = 1.0 - (age / CIRCLE).powi(2);
         // Wide at first and closing on the point, to draw the eye there.
-        let closing = 70.0 + 90.0 * (1.0 - age * 2.0).max(0.0);
-        ground.ring(middle, closing + 2.0, 6.0, INK.with_alpha(0.7 * fade));
-        ground.ring(middle, closing, 3.0, color(engage.side).with_alpha(fade));
-        ground.ring(middle, closing - 5.0, 1.5, GOLD.with_alpha(fade));
+        let closing = 2.2 + 2.8 * (1.0 - age * 2.0).max(0.0);
+        ground.push(ring(engage.at, closing, color(engage.side), fade, 0.0));
+        ground.push(ring(engage.at, closing - 0.16, GOLD, fade, 0.0));
     }
 
-    let mut ground = Some(ground);
-    let mut over = Some(over);
-    for (layer, mesh) in &layers {
-        let shapes = match layer {
-            Layer::Ground => ground.take(),
-            Layer::Over => over.take(),
-        };
-        if let Some(shapes) = shapes
-            && let Some(mut current) = meshes.get_mut(&mesh.0)
-        {
-            *current = shapes.into_mesh();
-        }
+    if let Some(mut current) = meshes.get_mut(&layer.0) {
+        *current = over.into_mesh();
     }
 }

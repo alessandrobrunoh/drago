@@ -234,7 +234,9 @@ fn spell_info(spell: SpellId, rune: Option<Rune>) -> SpellInfo {
 /// on have their own.
 pub fn cooldown(def: &SpellDef) -> f32 {
     let toggle = def.toggle.map(|toggle| toggle.cooldown);
-    let recast = def.recast.and_then(|recast| recast.cooldowns.last().copied());
+    let recast = def
+        .recast
+        .and_then(|recast| recast.cooldowns.last().copied());
     toggle.or(recast).unwrap_or(def.cooldown)
 }
 

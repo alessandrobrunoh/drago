@@ -17,6 +17,9 @@ pub(super) const STRIKE_FRAME: f32 = 0.06;
 /// Shortest time a character holds the final pose of a spell.
 pub(super) const STRIKE_HOLD: f32 = 0.26;
 
+/// The same for who does not walk away.
+pub(super) const FULL_HOLD: f32 = 0.42;
+
 const BREATH_FRAME: f32 = 0.09;
 
 /// Frames of each animation inside the strip of a character, for one direction.
@@ -147,17 +150,90 @@ pub(super) fn attack(body: Body, look: Look) -> Strike {
     }
 }
 
-/// Frame of who gathers, and blows landed on this piece so far. They are repeated
-/// for as long as the piece takes, always a whole number of times.
-pub(super) fn gather(gathering: &Gathering) -> (usize, usize) {
+/// What a body in three dimensions does, at its own pace.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Act {
+    /// Seconds spent like this.
+    Idle(f32),
+    /// Part of two steps.
+    Run(f32),
+    /// Part of the time before a blow.
+    Ready { kind: Gesture, part: f32 },
+    /// Seconds from the blow.
+    Released { kind: Gesture, since: f32 },
+    /// A spell that goes on for as long as it is held.
+    Held { kind: Gesture, since: f32 },
+    /// Part of the time to feel a blow.
+    Hurt(f32),
+    /// Seconds from the death.
+    Dead(f32),
+}
+
+/// What gives a blow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gesture {
+    Weapon,
+    Spell,
+}
+
+impl Gesture {
+    pub(super) fn of(spell: SpellId) -> Self {
+        match spell.def().look {
+            Look::Slash | Look::Arrow => Self::Weapon,
+            _ => Self::Spell,
+        }
+    }
+}
+
+/// Part of the time of a blow on a tree or a rock in which the arms go up.
+const LIFT: f32 = 0.6;
+
+/// Blows landed on a piece, the part of the next one and the seconds it takes.
+fn blows(gathering: &Gathering) -> (f32, f32, f32) {
     /// Seconds from a blow to the next one, more or less.
     const PACE: f32 = 0.7;
-    /// Part of that time in which the arms go up.
-    const LIFT: f32 = 0.6;
     let blows = (gathering.time / PACE).round().max(1.0);
     let pace = gathering.time / blows;
     let turns = gathering.elapsed / pace;
-    let (landed, part) = (turns.floor(), turns.fract());
+    (turns.floor(), turns.fract(), pace)
+}
+
+/// The same as [`gather`], for a body in three dimensions.
+pub(super) fn gather_act(gathering: &Gathering) -> Act {
+    let (_, part, pace) = blows(gathering);
+    let kind = Gesture::Weapon;
+    if part < LIFT {
+        Act::Ready {
+            kind,
+            part: part / LIFT,
+        }
+    } else {
+        let since = (part - LIFT) * pace;
+        Act::Released { kind, since }
+    }
+}
+
+/// The same as [`strike_structure`], for a body in three dimensions.
+pub(super) fn strike_act(striking: &Striking) -> Act {
+    let kind = Gesture::Weapon;
+    let since = BLOW_EVERY - striking.wait;
+    if since < AFTER {
+        Act::Released {
+            kind,
+            since: since.max(0.0),
+        }
+    } else {
+        Act::Ready {
+            kind,
+            part: 1.0 - (striking.wait / RISE).min(1.0),
+        }
+    }
+}
+
+/// Frame of who gathers, and blows landed on this piece so far. They are repeated
+/// for as long as the piece takes, always a whole number of times.
+pub(super) fn gather(gathering: &Gathering) -> (usize, usize) {
+    let (landed, part, pace) = blows(gathering);
     let strike = attack(Body::OnFoot, Look::Slash);
     if part < LIFT {
         let index = (part / LIFT * strike.windup as f32) as usize;
@@ -168,16 +244,17 @@ pub(super) fn gather(gathering: &Gathering) -> (usize, usize) {
     (frame, landed as usize + 1)
 }
 
+/// Seconds with the arms going up against a wall, and of the blow that follows.
+const RISE: f32 = 0.5;
+const AFTER: f32 = 0.4;
+
 /// Frame of who strikes a wall or the core with a tool. The blow is seen when
 /// the wait for it begins again, and the arms go up just before the next one.
 pub(super) fn strike_structure(striking: &Striking) -> usize {
-    /// Seconds with the arms going up, and of the blow that follows.
-    const LIFT: f32 = 0.5;
-    const AFTER: f32 = 0.4;
     let strike = attack(Body::OnFoot, Look::Slash);
     let since = BLOW_EVERY - striking.wait;
-    if striking.wait <= LIFT {
-        let part = 1.0 - striking.wait / LIFT;
+    if striking.wait <= RISE {
+        let part = 1.0 - striking.wait / RISE;
         let index = (part * strike.windup as f32) as usize;
         strike.frames.start + index.min(strike.windup - 1)
     } else if since < AFTER {

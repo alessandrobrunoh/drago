@@ -23,7 +23,7 @@ use drago_rules::{
         now,
         trade::{Customer, Exchange, Goods, Receipt, Refusal},
     },
-    siege::{Side, SideId, SideRank, Sides, SavedTerritory, Territory},
+    siege::{SavedTerritory, Side, SideId, SideRank, Sides, Territory},
     world::territory::SLOTS,
 };
 use drago_server::{
@@ -1007,7 +1007,10 @@ fn every_rune_stays_on_its_weapon_and_in_the_bag_across_saves() {
             assert_eq!(stored, [rune.item().key()], "{rune:?}");
             let loose = load(&pool, id).await.unwrap().inventory;
             assert_eq!(loose.count(rune.item()), 1, "{rune:?}");
-            let worn: Vec<_> = loose.items().filter(|(_, item)| item.id.is_runic()).collect();
+            let worn: Vec<_> = loose
+                .items()
+                .filter(|(_, item)| item.id.is_runic())
+                .collect();
             assert_eq!(worn[0].1.rune, Some(rune), "{rune:?}");
             assert_eq!(worn[0].1.rune_broken, index % 2 == 1, "{rune:?}");
         }

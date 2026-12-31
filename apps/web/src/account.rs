@@ -133,9 +133,7 @@ async fn checked(request: Request, next: Next) -> Result<Response, Denied> {
     let body = to_bytes(body, MOST_BODY)
         .await
         .map_err(|_| Denied::TooLarge)?;
-    Ok(next
-        .run(Request::from_parts(parts, Body::from(body)))
-        .await)
+    Ok(next.run(Request::from_parts(parts, Body::from(body))).await)
 }
 
 /// Whether `Origin` has the host and port of `Host`. Without one of them it
@@ -289,10 +287,7 @@ async fn login(
 }
 
 /// Answers the same when the session is already over.
-async fn logout(
-    State(office): State<Arc<Office>>,
-    headers: HeaderMap,
-) -> Result<Response, Denied> {
+async fn logout(State(office): State<Arc<Office>>, headers: HeaderMap) -> Result<Response, Denied> {
     if let Some(token) = session(&headers) {
         sqlx::query("DELETE FROM web_sessions WHERE token = $1")
             .bind(token)

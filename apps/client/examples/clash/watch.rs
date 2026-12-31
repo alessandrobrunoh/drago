@@ -57,7 +57,7 @@ const STAY: f32 = 4.0;
 
 /// Screen pixels for each art pixel before the wheel, as the game counts them.
 fn usual_pixels(window: Vec2) -> f32 {
-    (window.y / 270.0).ceil().max(1.0)
+    (window.y / 360.0).ceil().max(1.0)
 }
 
 /// Asks for another battle, in place of this one.

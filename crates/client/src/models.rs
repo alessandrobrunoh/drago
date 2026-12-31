@@ -10,7 +10,9 @@ use bevy::{
     asset::RenderAssetUsages,
     light::{EnvironmentMapLight, GeneratedEnvironmentMapLight},
     prelude::*,
-    render::render_resource::TextureFormat,
+    render::render_resource::{
+        Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
+    },
 };
 
 /// Pictures made smaller in one frame: more would stop the game while it loads.
@@ -82,9 +84,9 @@ fn find_pictures(
         let AssetEvent::Added { id } = event else {
             continue;
         };
-        let is_model = assets
-            .get_path(*id)
-            .is_some_and(|path| path.path().starts_with("models"));
+        let is_model = assets.get_path(*id).is_some_and(|path| {
+            path.path().starts_with("models") || path.path().starts_with("ground")
+        });
         if is_model {
             waiting.0.push_back(*id);
         }
@@ -102,9 +104,9 @@ fn shrink_pictures(mut waiting: ResMut<Waiting>, mut images: ResMut<Assets<Image
     }
 }
 
-/// Adds every smaller copy of the picture, down to one pixel. Only for pictures
-/// with four bytes in a pixel.
-fn add_mipmaps(image: &mut Image) {
+/// Adds every smaller copy of the picture, down to one pixel, or of each picture
+/// of a pile. Only for pictures with four bytes in a pixel.
+pub(crate) fn add_mipmaps(image: &mut Image) {
     let is_plain = matches!(
         image.texture_descriptor.format,
         TextureFormat::Rgba8Unorm | TextureFormat::Rgba8UnormSrgb
@@ -112,20 +114,25 @@ fn add_mipmaps(image: &mut Image) {
     if !is_plain || image.texture_descriptor.mip_level_count > 1 {
         return;
     }
-    let (mut width, mut height) = (image.width() as usize, image.height() as usize);
+    let (width, height) = (image.width() as usize, image.height() as usize);
     let Some(data) = &mut image.data else {
         return;
     };
-    let mut start = 0;
-    let mut levels = 1;
-    while width > 1 || height > 1 {
-        let next = halved(&data[start..], width, height);
-        start = data.len();
-        data.extend_from_slice(&next);
-        (width, height) = ((width / 2).max(1), (height / 2).max(1));
-        levels += 1;
+    // Each picture of a pile is followed by its own copies.
+    let mut all = Vec::with_capacity(data.len() * 4 / 3 + 64);
+    for layer in data.chunks_exact(width * height * 4) {
+        let mut start = all.len();
+        all.extend_from_slice(layer);
+        let (mut width, mut height) = (width, height);
+        while width > 1 || height > 1 {
+            let next = halved(&all[start..], width, height);
+            start = all.len();
+            all.extend_from_slice(&next);
+            (width, height) = ((width / 2).max(1), (height / 2).max(1));
+        }
     }
-    image.texture_descriptor.mip_level_count = levels;
+    *data = all;
+    image.texture_descriptor.mip_level_count = width.max(height).ilog2() + 1;
     // The video card has it: no need for a second one.
     image.asset_usage = RenderAssetUsages::RENDER_WORLD;
 }
@@ -154,6 +161,62 @@ fn halved(pixels: &[u8], width: usize, height: usize) -> Vec<u8> {
     small
 }
 
+/// A sky to be mirrored by the metal: a sun on one side, a cold light behind,
+/// brown ground below.
+pub fn sky() -> Image {
+    const SIDE: u32 = 64;
+    let mut bytes = Vec::with_capacity((SIDE * SIDE * 6 * 8) as usize);
+    let sun = Vec3::new(0.55, 0.62, 0.56).normalize();
+    let back = Vec3::new(-0.7, 0.35, -0.62).normalize();
+    for face in 0..6 {
+        for y in 0..SIDE {
+            for x in 0..SIDE {
+                let u = (x as f32 + 0.5) / SIDE as f32 * 2.0 - 1.0;
+                let v = (y as f32 + 0.5) / SIDE as f32 * 2.0 - 1.0;
+                let way = match face {
+                    0 => Vec3::new(1.0, -v, -u),
+                    1 => Vec3::new(-1.0, -v, u),
+                    2 => Vec3::new(u, 1.0, v),
+                    3 => Vec3::new(u, -1.0, -v),
+                    4 => Vec3::new(u, -v, 1.0),
+                    _ => Vec3::new(-u, -v, -1.0),
+                }
+                .normalize();
+                let ground = Vec3::new(0.16, 0.12, 0.085);
+                let horizon = Vec3::new(0.95, 0.78, 0.62);
+                let top = Vec3::new(0.3, 0.42, 0.66);
+                let mut light = if way.y < 0.0 {
+                    horizon.lerp(ground, (-way.y * 5.0).min(1.0))
+                } else {
+                    horizon.lerp(top, way.y.powf(0.55))
+                };
+                light += Vec3::new(1.0, 0.82, 0.6) * 9.0 * way.dot(sun).max(0.0).powi(60);
+                light += Vec3::new(0.5, 0.7, 1.0) * 2.4 * way.dot(back).max(0.0).powi(14);
+                for channel in [light.x, light.y, light.z, 1.0] {
+                    bytes.extend_from_slice(&half::f16::from_f32(channel).to_le_bytes());
+                }
+            }
+        }
+    }
+    let size = Extent3d {
+        width: SIDE,
+        height: SIDE,
+        depth_or_array_layers: 6,
+    };
+    let mut image = Image::new(
+        size,
+        TextureDimension::D2,
+        bytes,
+        TextureFormat::Rgba16Float,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.texture_view_descriptor = Some(TextureViewDescriptor {
+        dimension: Some(TextureViewDimension::Cube),
+        ..default()
+    });
+    image
+}
+
 /// Bevy filters the sky again at every frame, for scenes that change: it can
 /// cost more than all the rest. Once is enough, and the light that was made stays.
 fn keep_sky(
@@ -180,8 +243,6 @@ fn keep_sky(
 
 #[cfg(test)]
 mod tests {
-    use bevy::render::render_resource::{Extent3d, TextureDimension};
-
     use super::*;
 
     #[test]

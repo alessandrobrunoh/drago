@@ -435,13 +435,11 @@ impl View<'_> {
                     .with_children(|holder| {
                         look_picker::field(holder, self.atlas, "", NO_SEARCH, false)
                             .insert(SearchField)
-                            .observe(
-                                |click: On<PointerClick>, mut window: ResMut<VaultWindow>| {
-                                    if click.button == PointerButton::Primary {
-                                        window.is_searching = true;
-                                    }
-                                },
-                            );
+                            .observe(|click: On<PointerClick>, mut window: ResMut<VaultWindow>| {
+                                if click.button == PointerButton::Primary {
+                                    window.is_searching = true;
+                                }
+                            });
                     });
                 text_button(header, self.atlas, "X", SLOT).observe(leave);
             });
@@ -532,10 +530,7 @@ impl View<'_> {
                         ));
                     }
                     if let Some(limit) = limit_text(info) {
-                        row.spawn((
-                            label(self.atlas, limit, 18.0, MUTED),
-                            TextLayout::no_wrap(),
-                        ));
+                        row.spawn((label(self.atlas, limit, 18.0, MUTED), TextLayout::no_wrap()));
                     }
                     count_text(row, self.atlas, info);
                     arrow(row);

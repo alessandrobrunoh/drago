@@ -236,7 +236,10 @@ fn name_sacks(
             commands.entity(*tag).despawn();
         }
         let text = line(&atlas, &zoom, &sack.name, NEUTRAL, SACK_RISE);
-        let tag = commands.spawn((text, ChildOf(entity))).id();
+        // The picture of the sack can be hidden: see `scene/props.rs`.
+        let tag = commands
+            .spawn((text, Visibility::Visible, ChildOf(entity)))
+            .id();
         commands.entity(entity).insert(Named(tag));
     }
 }

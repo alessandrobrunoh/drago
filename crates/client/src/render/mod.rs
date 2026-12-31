@@ -20,11 +20,11 @@ pub mod ground;
 mod harvest_label;
 pub mod names;
 pub mod predict;
+pub mod scene;
 pub mod signals;
 mod skull;
 pub mod sprites;
 pub mod territory;
-mod tiles;
 mod zoom;
 
 pub use skull::skull_area;
@@ -42,7 +42,7 @@ use crate::{
 };
 
 /// The camera looks slightly above the player's feet.
-const CAMERA_LIFT: f32 = 11.0;
+const CAMERA_LIFT: f32 = 16.0;
 /// How fast the camera reaches the player: higher is stiffer.
 const CAMERA_PULL: f32 = 11.0;
 /// The camera jumps when the player is farther than this, in art pixels.
@@ -172,6 +172,7 @@ impl Plugin for RenderPlugin {
                     .before(check_entities_needing_specialization::<SpriteMeshMaterial>),
             )
             .add_plugins((
+                scene::ScenePlugin,
                 sprites::SpritesPlugin,
                 ground::GroundPlugin,
                 city::CityPlugin,
@@ -192,8 +193,18 @@ impl Plugin for RenderPlugin {
     }
 }
 
+/// The flat camera, for what lies over the scene: names, bars, numbers and what
+/// has no model yet. The scene has its own under it: see [`scene`].
 fn spawn_camera(mut commands: Commands) {
-    commands.spawn((Camera2d, Msaa::Off));
+    commands.spawn((
+        Camera2d,
+        Camera {
+            clear_color: ClearColorConfig::Custom(Color::NONE),
+            ..default()
+        },
+        Msaa::Off,
+        IsDefaultUiCamera,
+    ));
 }
 
 /// Bevy 0.20 keeps the old drawing order of a sprite that only moved, so who

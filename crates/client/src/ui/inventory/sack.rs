@@ -136,9 +136,7 @@ fn take_one(
         PointerButton::Primary => is_shift,
         PointerButton::Middle => false,
     };
-    if is_asked
-        && let Ok(slot) = slots.get(click.event_target())
-    {
+    if is_asked && let Ok(slot) = slots.get(click.event_target()) {
         hands.take(Taking::Item(slot.0));
     }
 }

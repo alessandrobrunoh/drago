@@ -212,8 +212,7 @@ fn whatever_appears_goes_away_and_in_time() {
             let id = event["id"].as_u64();
             match event["type"].as_str().unwrap() {
                 "missile" => {
-                    let time =
-                        event["range"].as_f64().unwrap() / event["speed"].as_f64().unwrap();
+                    let time = event["range"].as_f64().unwrap() / event["speed"].as_f64().unwrap();
                     let end = step + (time * SECOND as f64).ceil() as usize + 2;
                     assert!(flying.insert(id.unwrap(), end).is_none());
                     missiles += 1;

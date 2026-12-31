@@ -146,7 +146,12 @@ pub(super) fn fill(
     let Ok((entity, mut built, position, computed)) = list.single_mut() else {
         return;
     };
-    let entries = entries(&own.log, window.chosen.filter, own.log_is_whole, when::now());
+    let entries = entries(
+        &own.log,
+        window.chosen.filter,
+        own.log_is_whole,
+        when::now(),
+    );
     let height = computed.size().y * computed.inverse_scale_factor();
     // Before the first layout, more than any window is tall.
     let height = if height > 0.0 { height } else { 600.0 };
@@ -217,10 +222,7 @@ fn draw_entry(atlas: &Atlas, list: &mut ChildSpawnerCommands, own: &OwnGuild, en
     match entry {
         Entry::Day(day) => {
             let painter = |list: &mut ChildSpawnerCommands| {
-                list.spawn((
-                    paper_muted(atlas, day.clone(), 18.0),
-                    TextLayout::no_wrap(),
-                ));
+                list.spawn((paper_muted(atlas, day.clone(), 18.0), TextLayout::no_wrap()));
                 list.spawn((
                     Node {
                         height: px(2),

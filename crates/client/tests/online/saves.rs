@@ -24,7 +24,7 @@ use drago_client::{
     },
     net::Controller,
     online::{ConnectionProblem, Entrance, ServerAddress, log_in},
-    siege::{Banner, Side, Phase, Territory},
+    siege::{Banner, Phase, Side, Territory},
     state::AppState,
     world::{grid::Map, island::ISLAND, territory::CORE_HEALTH},
 };

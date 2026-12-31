@@ -393,9 +393,7 @@ fn splitting_and_moving_at_random_keeps_every_piece() {
     let before = all_pieces(&inventory);
     let mut seed: u64 = 0x5EED;
     let mut random = move |below: usize| {
-        seed = seed
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1);
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
         (seed >> 33) as usize % below
     };
     for step in 0..4000 {

@@ -100,7 +100,9 @@ pub enum Step {
     Sure(Sure),
     Message,
     InviteMember,
-    GoldTransfer { withdraw: bool },
+    GoldTransfer {
+        withdraw: bool,
+    },
     Emblem {
         color: u8,
         emblem: ItemId,
@@ -278,8 +280,13 @@ enum Act {
     SaveTab,
     MoveTab(TabId, bool),
     BuyTab(u64),
-    TransferGold { withdraw: bool, available: u64 },
-    OpenGoldTransfer { withdraw: bool },
+    TransferGold {
+        withdraw: bool,
+        available: u64,
+    },
+    OpenGoldTransfer {
+        withdraw: bool,
+    },
     Accept(bool),
 }
 
@@ -378,8 +385,9 @@ impl Doing<'_> {
                 {
                     let name = name.trim().to_owned();
                     if !is_name(&name, 1..=ROLE_NAME) {
-                        window.chosen.answer =
-                            Some(Err("Nome non valido: solo lettere, cifre e spazi".to_owned()));
+                        window.chosen.answer = Some(Err(
+                            "Nome non valido: solo lettere, cifre e spazi".to_owned(),
+                        ));
                         window.answer_left = ANSWER_TIME;
                         return;
                     }
@@ -436,11 +444,16 @@ impl Doing<'_> {
                 });
             }
             Act::BuyTab(price) => self.vault.dialog = Some(TabDialog::buy(true, price)),
-            Act::TransferGold { withdraw, available } => {
+            Act::TransferGold {
+                withdraw,
+                available,
+            } => {
                 if window.chosen.step != (Step::GoldTransfer { withdraw }) {
                     return;
                 }
-                if let Ok(amount @ 1..) = window.gold_amount.parse::<u64>() && amount <= available {
+                if let Ok(amount @ 1..) = window.gold_amount.parse::<u64>()
+                    && amount <= available
+                {
                     self.guild.write(if withdraw {
                         GuildCommand::WithdrawGold { amount }
                     } else {
@@ -481,7 +494,10 @@ pub(super) fn invite_in_guild<'a>(
     let mut entity = parent.spawn((
         button_frame(SLOT),
         Surface::Button,
-        children![(label(atlas, "Invita in gilda", 18.0, TEXT), TextLayout::no_wrap())],
+        children![(
+            label(atlas, "Invita in gilda", 18.0, TEXT),
+            TextLayout::no_wrap()
+        )],
     ));
     entity.insert(Node {
         border: px(2).all(),
@@ -577,7 +593,10 @@ fn use_escape(
         return;
     }
     if window.field.take().is_some() {
-        if matches!(window.chosen.step, Step::Message | Step::InviteMember | Step::GoldTransfer { .. }) {
+        if matches!(
+            window.chosen.step,
+            Step::Message | Step::InviteMember | Step::GoldTransfer { .. }
+        ) {
             window.chosen.step = Step::None;
         }
         window.role_name = None;
@@ -631,9 +650,15 @@ fn write(
                 let typed = key.text.as_deref().unwrap_or_default();
                 if let Some(text) = doing.window.text_mut(field, doing.own.view.as_ref()) {
                     let room = field.longest().saturating_sub(text.chars().count());
-                    text.extend(typed.chars().filter(|it| {
-                        !it.is_control() && (field != Field::GoldAmount || it.is_ascii_digit())
-                    }).take(room));
+                    text.extend(
+                        typed
+                            .chars()
+                            .filter(|it| {
+                                !it.is_control()
+                                    && (field != Field::GoldAmount || it.is_ascii_digit())
+                            })
+                            .take(room),
+                    );
                 }
             }
         }
@@ -803,17 +828,17 @@ fn rebuild(
         let is_chest = view.is_some() && page == Page::Chest;
         Shown {
             chosen: window.chosen.clone(),
-            invitation: own.invitation.as_ref().filter(|_| is_founding).map(|it| {
-                (it.by.clone(), it.guild.clone(), it.color, it.emblem)
-            }),
+            invitation: own
+                .invitation
+                .as_ref()
+                .filter(|_| is_founding)
+                .map(|it| (it.by.clone(), it.guild.clone(), it.color, it.emblem)),
             gold: if is_founding || is_chest { gold.0 } else { 0 },
             is_online: online.is_some(),
             theme: settings.theme,
             is_ready,
             at_vault: is_chest && at_vault,
-            tab_price: tabs
-                .filter(|_| is_chest)
-                .and_then(|tabs| tabs.guild_price),
+            tab_price: tabs.filter(|_| is_chest).and_then(|tabs| tabs.guild_price),
             companions: if view.is_some() && page == Page::Members {
                 companions.0.iter().map(|it| it.name.clone()).collect()
             } else {
@@ -844,7 +869,9 @@ fn rebuild(
     };
     let place_of = move |list: List| {
         let place = places.iter().find(|(other, _)| *other == list);
-        place.map(|(_, position)| position.clone()).unwrap_or_default()
+        place
+            .map(|(_, position)| position.clone())
+            .unwrap_or_default()
     };
     let painter = Painter {
         atlas: &atlas,
@@ -882,7 +909,14 @@ fn rebuild(
     match shown.chosen.step {
         Step::InviteMember => super::dialog(&mut commands, Root, |panel| {
             panel.spawn(super::style::heading(&atlas, "Invita un membro"));
-            painter.field(panel, Field::Invite, Node { flex_direction: FlexDirection::Column, ..default() });
+            painter.field(
+                panel,
+                Field::Invite,
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                },
+            );
             panel.spawn(parts::row(8.0)).with_children(|buttons| {
                 super::text_button(buttons, &atlas, "Annulla", SLOT)
                     .observe(on_click(Act::Step(Step::None)));
@@ -892,7 +926,9 @@ fn rebuild(
         }),
         Step::GoldTransfer { withdraw } => {
             if let Some(view) = &shown.view {
-                super::dialog(&mut commands, Root, |panel| chest::transfer(&painter, panel, view, withdraw));
+                super::dialog(&mut commands, Root, |panel| {
+                    chest::transfer(&painter, panel, view, withdraw)
+                });
             }
         }
         _ => {}

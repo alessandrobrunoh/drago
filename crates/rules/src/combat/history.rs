@@ -21,7 +21,10 @@ pub struct Report {
     pub victim_equipment: Vec<String>,
     pub fame_awarded: i64,
 }
-use crate::{actors::Player, items::{catalog::Slot, inventory::Inventory}};
+use crate::{
+    actors::Player,
+    items::{catalog::Slot, inventory::Inventory},
+};
 
 #[derive(Clone, Debug)]
 pub struct Fighter {
@@ -32,13 +35,29 @@ pub struct Fighter {
 
 impl Fighter {
     fn snapshot(player: &Player, inventory: &Inventory) -> Self {
-        let equipment = Slot::ALL.into_iter().filter_map(|slot| inventory.equipped(slot)).map(|item| {
-            let spells = item.spells().map(|spell| spell.def().name).collect::<Vec<_>>().join(", ");
-            let name = item.def().full_name();
-            // The foods have no spells.
-            if spells.is_empty() { name } else { format!("{name}: {spells}") }
-        }).collect();
-        Self { id: player.id, name: player.name.clone(), equipment }
+        let equipment = Slot::ALL
+            .into_iter()
+            .filter_map(|slot| inventory.equipped(slot))
+            .map(|item| {
+                let spells = item
+                    .spells()
+                    .map(|spell| spell.def().name)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let name = item.def().full_name();
+                // The foods have no spells.
+                if spells.is_empty() {
+                    name
+                } else {
+                    format!("{name}: {spells}")
+                }
+            })
+            .collect();
+        Self {
+            id: player.id,
+            name: player.name.clone(),
+            equipment,
+        }
     }
 }
 
@@ -55,9 +74,14 @@ pub(crate) fn record(
     victim: Entity,
     killer: Option<Entity>,
 ) {
-    let Ok((player, inventory)) = people.get(victim) else { return };
-    if player.id == 0 { return; }
-    let killer = killer.filter(|&killer| killer != victim)
+    let Ok((player, inventory)) = people.get(victim) else {
+        return;
+    };
+    if player.id == 0 {
+        return;
+    }
+    let killer = killer
+        .filter(|&killer| killer != victim)
         .and_then(|killer| people.get(killer).ok())
         .filter(|(who, _)| who.id != 0)
         .map(|(who, bag)| Fighter::snapshot(who, bag));

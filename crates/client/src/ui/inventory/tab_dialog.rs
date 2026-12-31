@@ -7,6 +7,7 @@ use bevy::{
 };
 
 use super::vault::{VaultWindow, find, off_button};
+use crate::settings::{Settings, Theme};
 use crate::{
     actors::player::PlayerCommand,
     config::TAB_NAME,
@@ -27,7 +28,6 @@ use crate::{
         weight::red_text,
     },
 };
-use crate::settings::{Settings, Theme};
 
 /// Seconds after which a purchase with no answer can be asked again.
 const ANSWER_TIME: f32 = 2.0;
@@ -255,7 +255,11 @@ pub(super) fn draw(
             (Target::Edit(tab), Some(list)) => moves(list, tab),
             _ => (false, false),
         };
-        let balance = funds(gold, &guild, matches!(dialog.target, Target::Buy { is_guild: true }));
+        let balance = funds(
+            gold,
+            &guild,
+            matches!(dialog.target, Target::Buy { is_guild: true }),
+        );
         Page {
             // Before the list arrives, the price is the one of the row.
             price: matches!(dialog.target, Target::Buy { .. })
@@ -367,7 +371,10 @@ fn footer(parent: &mut ChildSpawnerCommands, atlas: &Atlas, page: &Page) {
         ))
         .with_children(|row| {
             if let Some(price) = page.price {
-                row.spawn((paper_text(atlas, gold_text(price), 22.0), TextLayout::no_wrap()));
+                row.spawn((
+                    paper_text(atlas, gold_text(price), 22.0),
+                    TextLayout::no_wrap(),
+                ));
                 let had = format!("(ne hai {})", crate::ui::number_text(page.gold));
                 row.spawn((paper_muted(atlas, had, 18.0), TextLayout::no_wrap()));
             }

@@ -45,7 +45,8 @@ use crate::{
     selection::{Selection, Tracked},
     settings::{CastMode, Settings},
     siege::{
-        Banner, Side as SiegeSide, Plot, Refusal as SiegeRefusal, SlotKind, StructureRef, Territory, has_tool,
+        Banner, Plot, Refusal as SiegeRefusal, Side as SiegeSide, SlotKind, StructureRef,
+        Territory, has_tool,
     },
     social::Party,
     state::AppState,

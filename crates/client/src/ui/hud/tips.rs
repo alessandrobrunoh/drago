@@ -1,7 +1,7 @@
 //! What a spell of the bar does, with the mouse over it.
 
-use bevy::{picking::hover::HoverMap, prelude::*, ui::UiGlobalTransform, window::PrimaryWindow};
 use crate::ui::item_card::{DetailSpell, SpellButton};
+use bevy::{picking::hover::HoverMap, prelude::*, ui::UiGlobalTransform, window::PrimaryWindow};
 
 use super::SpellIcon;
 use crate::{

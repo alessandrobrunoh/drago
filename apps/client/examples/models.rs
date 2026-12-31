@@ -15,7 +15,6 @@ use std::{
 
 use bevy::{
     app::ScheduleRunnerPlugin,
-    asset::RenderAssetUsages,
     audio::AudioPlugin,
     camera::{Exposure, RenderTarget},
     core_pipeline::tonemapping::Tonemapping,
@@ -25,10 +24,7 @@ use bevy::{
     prelude::*,
     render::{
         Render, RenderApp, RenderSystems,
-        render_resource::{
-            Extent3d, PollType, TextureDimension, TextureFormat, TextureViewDescriptor,
-            TextureViewDimension,
-        },
+        render_resource::{PollType, TextureFormat},
         renderer::RenderDevice,
         view::screenshot::{Screenshot, save_to_disk},
     },
@@ -37,7 +33,7 @@ use bevy::{
     winit::WinitPlugin,
     world_serialization::WorldInstanceReady,
 };
-use drago_client::models::{Closeup, ModelsPlugin, Waiting};
+use drago_client::models::{Closeup, ModelsPlugin, Waiting, sky};
 
 /// A character, what it holds, and the first clip of that weapon: every file
 /// has the clips of the great sword, the sabre, the staff and the bow.
@@ -245,62 +241,6 @@ fn load_moves(
 
 fn file(model: &str) -> String {
     format!("models/{model}.glb")
-}
-
-/// A sky to be mirrored by the metal: a sun on one side, a cold light behind,
-/// brown ground below.
-fn sky() -> Image {
-    const SIDE: u32 = 64;
-    let mut bytes = Vec::with_capacity((SIDE * SIDE * 6 * 8) as usize);
-    let sun = Vec3::new(0.55, 0.62, 0.56).normalize();
-    let back = Vec3::new(-0.7, 0.35, -0.62).normalize();
-    for face in 0..6 {
-        for y in 0..SIDE {
-            for x in 0..SIDE {
-                let u = (x as f32 + 0.5) / SIDE as f32 * 2.0 - 1.0;
-                let v = (y as f32 + 0.5) / SIDE as f32 * 2.0 - 1.0;
-                let way = match face {
-                    0 => Vec3::new(1.0, -v, -u),
-                    1 => Vec3::new(-1.0, -v, u),
-                    2 => Vec3::new(u, 1.0, v),
-                    3 => Vec3::new(u, -1.0, -v),
-                    4 => Vec3::new(u, -v, 1.0),
-                    _ => Vec3::new(-u, -v, -1.0),
-                }
-                .normalize();
-                let ground = Vec3::new(0.16, 0.12, 0.085);
-                let horizon = Vec3::new(0.95, 0.78, 0.62);
-                let top = Vec3::new(0.3, 0.42, 0.66);
-                let mut light = if way.y < 0.0 {
-                    horizon.lerp(ground, (-way.y * 5.0).min(1.0))
-                } else {
-                    horizon.lerp(top, way.y.powf(0.55))
-                };
-                light += Vec3::new(1.0, 0.82, 0.6) * 9.0 * way.dot(sun).max(0.0).powi(60);
-                light += Vec3::new(0.5, 0.7, 1.0) * 2.4 * way.dot(back).max(0.0).powi(14);
-                for channel in [light.x, light.y, light.z, 1.0] {
-                    bytes.extend_from_slice(&half::f16::from_f32(channel).to_le_bytes());
-                }
-            }
-        }
-    }
-    let size = Extent3d {
-        width: SIDE,
-        height: SIDE,
-        depth_or_array_layers: 6,
-    };
-    let mut image = Image::new(
-        size,
-        TextureDimension::D2,
-        bytes,
-        TextureFormat::Rgba16Float,
-        RenderAssetUsages::RENDER_WORLD,
-    );
-    image.texture_view_descriptor = Some(TextureViewDescriptor {
-        dimension: Some(TextureViewDimension::Cube),
-        ..default()
-    });
-    image
 }
 
 #[derive(Resource)]

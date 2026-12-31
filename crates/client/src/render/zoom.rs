@@ -5,9 +5,9 @@ use bevy::{prelude::*, window::PrimaryWindow};
 use crate::settings::Settings;
 
 /// Rows of art pixels that must fit in the window, at most, before the wheel is used.
-const VIEW_HEIGHT: f32 = 270.0;
+const VIEW_HEIGHT: f32 = 360.0;
 /// Art pixels that the wheel can show at most: enemies do not exist much farther.
-const FARTHEST: Vec2 = Vec2::new(640.0, 360.0);
+const FARTHEST: Vec2 = Vec2::new(820.0, 460.0);
 /// Rows of art pixels left when the camera is as close as it can be.
 const CLOSEST: f32 = 120.0;
 /// How fast the camera reaches the new distance: higher is stiffer.

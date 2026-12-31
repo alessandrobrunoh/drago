@@ -199,10 +199,17 @@ async fn history(
     Form(person): Form<Credentials>,
 ) -> Result<Json<drago_rules::combat::history::History>, Refusal> {
     let character = authenticate(&office, &headers, person).await?;
-    storage::combat_history(&office.pool, character).await.map(Json).map_err(broken)
+    storage::combat_history(&office.pool, character)
+        .await
+        .map(Json)
+        .map_err(broken)
 }
 
-async fn authenticate(office: &Office, headers: &HeaderMap, person: Credentials) -> Result<u64, Refusal> {
+async fn authenticate(
+    office: &Office,
+    headers: &HeaderMap,
+    person: Credentials,
+) -> Result<u64, Refusal> {
     if !office.logins.allows(origin(headers)) {
         return Err(Refusal::TooMany);
     }

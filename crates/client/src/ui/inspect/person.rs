@@ -189,7 +189,11 @@ fn spawn(commands: &mut Commands, atlas: &Atlas, page: PersonPage) {
                 }))
                 .with_children(|window| {
                     window.spawn(label(atlas, "Gilda", 24.0, TEXT));
-                    window.spawn(super::super::look_picker::picture(atlas, guild.emblem, 60.0));
+                    window.spawn(super::super::look_picker::picture(
+                        atlas,
+                        guild.emblem,
+                        60.0,
+                    ));
                     window.spawn(label(atlas, &guild.name, 28.0, GOLD));
                     text_button(window, atlas, "Torna al profilo", SLOT).observe(
                         |_: On<PointerClick>, mut shown: ResMut<ShownPiece>| shown.1 = false,
@@ -198,10 +202,28 @@ fn spawn(commands: &mut Commands, atlas: &Atlas, page: PersonPage) {
                 return;
             }
             if let Some(fame) = page.own_fame {
-                row.spawn(panel(Node { width: px(WIDTH), ..default() })).with_children(|window| {
-                    window.spawn(label(atlas, if page.name.is_empty() { "Personaggio" } else { page.name.as_str() }, 28.0, GOLD));
+                row.spawn(panel(Node {
+                    width: px(WIDTH),
+                    ..default()
+                }))
+                .with_children(|window| {
+                    window.spawn(label(
+                        atlas,
+                        if page.name.is_empty() {
+                            "Personaggio"
+                        } else {
+                            page.name.as_str()
+                        },
+                        28.0,
+                        GOLD,
+                    ));
                     guild_button(window, atlas, &page);
-                    window.spawn(label(atlas, format!("Fama totale: {}", super::super::number_text(fame)), 24.0, TEXT));
+                    window.spawn(label(
+                        atlas,
+                        format!("Fama totale: {}", super::super::number_text(fame)),
+                        24.0,
+                        TEXT,
+                    ));
                     if let Some(history) = &page.history {
                         draw_history(window, atlas, &page, history);
                     }
@@ -221,7 +243,11 @@ fn spawn(commands: &mut Commands, atlas: &Atlas, page: PersonPage) {
             spawn_body(row, atlas, &page, socket, color);
             if !is_open {
                 row.spawn((
-                    Node { width: px(44), flex_shrink: 0.0, ..default() },
+                    Node {
+                        width: px(44),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
                     Pickable::IGNORE,
                 ));
             }
@@ -229,49 +255,108 @@ fn spawn(commands: &mut Commands, atlas: &Atlas, page: PersonPage) {
         .insert(page);
 }
 
-fn draw_history(window: &mut ChildSpawnerCommands, atlas: &Atlas, page: &PersonPage, history: &History) {
-    window.spawn(label(atlas, format!("Kill: {}   Morti: {}", history.kills, history.deaths), 22.0, TEXT));
-    text_button(window, atlas, if page.history_open { "Riepilogo" } else { "Scontri recenti" }, SLOT)
-        .observe(|_: On<PointerClick>, mut shown: ResMut<ShownPiece>, mut out: MessageWriter<HistoryRequest>| {
+fn draw_history(
+    window: &mut ChildSpawnerCommands,
+    atlas: &Atlas,
+    page: &PersonPage,
+    history: &History,
+) {
+    window.spawn(label(
+        atlas,
+        format!("Kill: {}   Morti: {}", history.kills, history.deaths),
+        22.0,
+        TEXT,
+    ));
+    text_button(
+        window,
+        atlas,
+        if page.history_open {
+            "Riepilogo"
+        } else {
+            "Scontri recenti"
+        },
+        SLOT,
+    )
+    .observe(
+        |_: On<PointerClick>,
+         mut shown: ResMut<ShownPiece>,
+         mut out: MessageWriter<HistoryRequest>| {
             shown.2 = !shown.2;
             shown.3 = None;
             shown.4 = None;
-            if shown.2 { out.write(HistoryRequest); }
+            if shown.2 {
+                out.write(HistoryRequest);
+            }
+        },
+    );
+    if !page.history_open {
+        return;
+    }
+    window
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: px(6),
+                max_height: px(310),
+                overflow: Overflow::scroll_y(),
+                ..default()
+            },
+            ScrollPosition::default(),
+        ))
+        .observe(super::super::scroll)
+        .with_children(|list| {
+            if let Some(report) = history.recent.iter().find(|it| Some(it.id) == page.report) {
+                draw_report(list, atlas, page, report);
+                text_button(list, atlas, "Torna agli scontri", SLOT).observe(
+                    |_: On<PointerClick>, mut shown: ResMut<ShownPiece>| {
+                        shown.3 = None;
+                        shown.4 = None;
+                    },
+                );
+            } else {
+                if history.recent.is_empty() {
+                    list.spawn(label(atlas, "Nessuno scontro registrato", 20.0, MUTED));
+                }
+                for report in &history.recent {
+                    let id = report.id;
+                    let title = format!(
+                        "{} → {}",
+                        report.killer.as_deref().unwrap_or("Mondo"),
+                        report.victim
+                    );
+                    text_button(list, atlas, &title, SLOT).observe(
+                        move |_: On<PointerClick>, mut shown: ResMut<ShownPiece>| {
+                            shown.3 = Some(id)
+                        },
+                    );
+                }
+            }
         });
-    if !page.history_open { return; }
-    window.spawn((
-        Node { flex_direction: FlexDirection::Column, row_gap: px(6), max_height: px(310), overflow: Overflow::scroll_y(), ..default() },
-        ScrollPosition::default(),
-    )).observe(super::super::scroll).with_children(|list| {
-        if let Some(report) = history.recent.iter().find(|it| Some(it.id) == page.report) {
-            draw_report(list, atlas, page, report);
-            text_button(list, atlas, "Torna agli scontri", SLOT)
-                .observe(|_: On<PointerClick>, mut shown: ResMut<ShownPiece>| { shown.3 = None; shown.4 = None; });
-        } else {
-            if history.recent.is_empty() {
-                list.spawn(label(atlas, "Nessuno scontro registrato", 20.0, MUTED));
-            }
-            for report in &history.recent {
-                let id = report.id;
-                let title = format!("{} → {}", report.killer.as_deref().unwrap_or("Mondo"), report.victim);
-                text_button(list, atlas, &title, SLOT)
-                    .observe(move |_: On<PointerClick>, mut shown: ResMut<ShownPiece>| shown.3 = Some(id));
-            }
-        }
-    });
 }
 
 fn draw_report(list: &mut ChildSpawnerCommands, atlas: &Atlas, page: &PersonPage, report: &Report) {
-    list.spawn(label(atlas, format!("Fama guadagnata: {}", report.fame_awarded), 22.0, GOLD));
+    list.spawn(label(
+        atlas,
+        format!("Fama guadagnata: {}", report.fame_awarded),
+        22.0,
+        GOLD,
+    ));
     for (killer, name, items) in [
         (false, report.victim.as_str(), &report.victim_equipment),
-        (true, report.killer.as_deref().unwrap_or("Mondo"), &report.killer_equipment),
+        (
+            true,
+            report.killer.as_deref().unwrap_or("Mondo"),
+            &report.killer_equipment,
+        ),
     ] {
         list.spawn(label(atlas, name, 22.0, TEXT));
         for (index, item) in items.iter().enumerate() {
             let (title, spells) = item.split_once(": ").unwrap_or((item.as_str(), ""));
-            text_button(list, atlas, title, SLOT)
-                .observe(move |_: On<PointerClick>, mut shown: ResMut<ShownPiece>| shown.4 = Some((killer, index)));
+            text_button(list, atlas, title, SLOT).observe(
+                move |_: On<PointerClick>, mut shown: ResMut<ShownPiece>| {
+                    shown.4 = Some((killer, index))
+                },
+            );
             if page.equipment == Some((killer, index)) && !spells.is_empty() {
                 list.spawn(label(atlas, spells, 20.0, TEXT));
             }
@@ -430,7 +515,11 @@ fn guild_button(window: &mut ChildSpawnerCommands, atlas: &Atlas, page: &PersonP
     if let Some(guild) = &page.guild {
         text_button(window, atlas, &guild.name, SLOT)
             .with_children(|button| {
-                button.spawn(super::super::look_picker::picture(atlas, guild.emblem, 20.0));
+                button.spawn(super::super::look_picker::picture(
+                    atlas,
+                    guild.emblem,
+                    20.0,
+                ));
             })
             .observe(|_: On<PointerClick>, mut shown: ResMut<ShownPiece>| shown.1 = true);
     }

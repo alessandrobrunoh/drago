@@ -1,17 +1,19 @@
 //! Ground and scenery around the player, created and removed one chunk at a time.
 
-use bevy::{
-    platform::collections::HashSet, prelude::*, sprite::Anchor, sprite_render::AlphaMode2d,
-};
+use bevy::{platform::collections::HashSet, prelude::*, sprite::Anchor};
 use drago_rules::gathering::Deposit;
 
 use super::{
     Closeness, DrawSet,
     atlas::{Atlas, Frame, Sheet},
     city,
-    cover::{Cover, Rim},
-    dungeons, frames, snapped, standing,
-    tiles::{Layers, Quads, draw_tile, light},
+    cover::Cover,
+    dungeons, frames,
+    scene::{
+        ground::{GroundPaintHandle, light, mesh},
+        props::{self, Flat, Statue},
+    },
+    standing,
 };
 use crate::{
     actors::Position,
@@ -23,8 +25,6 @@ use crate::{
     world::{
         chunks::chunks_around,
         grid::{Map, Prop, Tile, chunk_of, tile_center},
-        heights::FLOOR,
-        iso::LAYER_GROUND,
         random::cell,
     },
 };
@@ -33,9 +33,9 @@ use crate::{
 #[derive(Component)]
 pub(super) struct InChunk(pub(super) IVec2);
 
-/// One of the meshes of a chunk, by its place in [`Scenery::draw_ground`].
+/// The ground of a chunk.
 #[derive(Component)]
-struct Layer(usize);
+struct Land;
 
 /// What is drawn for one tile alone.
 #[derive(Component)]
@@ -45,33 +45,16 @@ struct OnTile(IVec2);
 #[derive(Resource, Default)]
 struct Exhausted(HashSet<IVec2>);
 
-#[derive(Resource)]
-struct GroundMaterial(Handle<ColorMaterial>);
-
-impl FromWorld for GroundMaterial {
-    fn from_world(world: &mut World) -> Self {
-        let texture = world.resource::<Atlas>().image(Sheet::Environment);
-        let mut materials = world.resource_mut::<Assets<ColorMaterial>>();
-        Self(materials.add(ColorMaterial {
-            texture: Some(texture),
-            alpha_mode: AlphaMode2d::Blend,
-            ..default()
-        }))
-    }
-}
-
 pub struct GroundPlugin;
 
 impl Plugin for GroundPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<GroundMaterial>()
-            .init_resource::<Exhausted>()
-            .add_systems(
-                Update,
-                (redraw_walls, redraw_deposits, update_chunks)
-                    .chain()
-                    .in_set(DrawSet::Dress),
-            );
+        app.init_resource::<Exhausted>().add_systems(
+            Update,
+            (redraw_walls, redraw_deposits, update_chunks)
+                .chain()
+                .in_set(DrawSet::Dress),
+        );
     }
 }
 
@@ -81,8 +64,7 @@ fn update_chunks(
     atlas: Res<Atlas>,
     exhausted: Res<Exhausted>,
     player: Single<&Position, With<LocalPlayer>>,
-    material: Res<GroundMaterial>,
-    mut materials: ResMut<Assets<ColorMaterial>>,
+    paint: Res<GroundPaintHandle>,
     mut meshes: ResMut<Assets<Mesh>>,
     drawn: Query<(Entity, &InChunk)>,
     closeness: Res<Closeness>,
@@ -116,42 +98,14 @@ fn update_chunks(
     };
     for &chunk in wanted.difference(&present) {
         let tiles = tiles_of(&map, chunk);
-        spawn_props(&mut commands, &scenery, &atlas, chunk, &tiles);
+        scenery.furnish(&mut commands, &atlas, chunk, &tiles);
         city::furnish(&mut commands, &map, &atlas, chunk, &tiles);
-        // Stairs and faces reach a little into the nearer chunks, which cover
-        // them. All the chunks together stay within one layer.
-        let nearer = chunk.element_sum() as f32 * 0.0005;
-        for (index, (quads, layer)) in scenery.draw_ground(&tiles).into_iter().enumerate() {
-            if quads.is_empty() {
-                continue;
-            }
+        if let Some(mesh) = mesh(&map, &tiles) {
             commands.spawn((
                 InChunk(chunk),
-                Layer(index),
-                Mesh2d(meshes.add(quads.into_mesh())),
-                MeshMaterial2d(material.0.clone()),
-                Transform::from_xyz(0.0, 0.0, layer + nearer),
-                DespawnOnExit(AppState::Playing),
-            ));
-        }
-        for &(at, tile) in tiles.iter().filter(|(at, _)| map.is_rim(*at)) {
-            let quads = scenery.draw_rim(at, tile);
-            // Each one becomes transparent on its own.
-            let Some(own) = materials.get(&material.0).filter(|_| !quads.is_empty()) else {
-                continue;
-            };
-            let own = own.clone();
-            commands.spawn((
-                InChunk(chunk),
-                OnTile(at),
-                Rim,
-                Cover {
-                    bounds: quads.bounds(),
-                },
-                Mesh2d(meshes.add(quads.into_mesh())),
-                MeshMaterial2d(materials.add(own)),
-                Transform::from_xyz(0.0, 0.0, map.depth_of_tile(at)),
-                Visibility::Hidden,
+                Land,
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(paint.0.clone()),
                 DespawnOnExit(AppState::Playing),
             ));
         }
@@ -166,8 +120,8 @@ fn redraw_walls(
     map: Res<Map>,
     atlas: Res<Atlas>,
     exhausted: Res<Exhausted>,
-    grounds: Query<&InChunk, With<Layer>>,
-    pictures: Query<(Entity, &OnTile), With<Sprite>>,
+    grounds: Query<&InChunk, With<Land>>,
+    drawn: Query<(Entity, &OnTile)>,
     mut walls: Local<HashSet<IVec2>>,
 ) {
     let Some(plot) = map.plot else {
@@ -188,38 +142,27 @@ fn redraw_walls(
         })
         .collect();
     *walls = now;
-    for (entity, _) in pictures.iter().filter(|(_, on)| changed.contains(&on.0)) {
-        commands.entity(entity).despawn();
-    }
-    // The chunks that are not drawn will be drawn from the map as it is.
-    let drawn: HashSet<IVec2> = grounds.iter().map(|chunk| chunk.0).collect();
-    let scenery = Scenery {
-        map: &map,
-        exhausted: &exhausted.0,
-    };
-    for at in changed {
-        let chunk = chunk_of(tile_center(at));
-        if drawn.contains(&chunk)
-            && let Some(tile) = map.tile(at)
-        {
-            spawn_props(&mut commands, &scenery, &atlas, chunk, &[(at, tile)]);
-        }
-    }
+    redraw(
+        &mut commands,
+        &map,
+        &atlas,
+        &exhausted,
+        &grounds,
+        &drawn,
+        &changed,
+    );
 }
 
 /// Draws again the trees and the rocks whose last piece was taken, and those that
-/// are full again. Their shadows belong to the ground of the whole chunk. Every
-/// entity stays, or what is transparent nearby would blink.
+/// are full again.
 fn redraw_deposits(
     mut commands: Commands,
     map: Res<Map>,
     atlas: Res<Atlas>,
     deposits: Query<&Deposit>,
     mut exhausted: ResMut<Exhausted>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    props: Query<(Entity, &OnTile), With<Sprite>>,
-    grounds: Query<(&InChunk, &Layer, &Mesh2d)>,
-    rims: Query<(&OnTile, &Mesh2d), With<Rim>>,
+    grounds: Query<&InChunk, With<Land>>,
+    drawn: Query<(Entity, &OnTile)>,
 ) {
     let now: HashSet<IVec2> = deposits
         .iter()
@@ -231,48 +174,42 @@ fn redraw_deposits(
     }
     let changed: HashSet<IVec2> = now.symmetric_difference(&exhausted.0).copied().collect();
     exhausted.0 = now;
+    redraw(
+        &mut commands,
+        &map,
+        &atlas,
+        &exhausted,
+        &grounds,
+        &drawn,
+        &changed,
+    );
+}
+
+/// Makes again what stands on some tiles. The chunks that are not drawn will be
+/// drawn from the map as it is.
+fn redraw(
+    commands: &mut Commands,
+    map: &Map,
+    atlas: &Atlas,
+    exhausted: &Exhausted,
+    grounds: &Query<&InChunk, With<Land>>,
+    drawn: &Query<(Entity, &OnTile)>,
+    changed: &HashSet<IVec2>,
+) {
+    for (entity, _) in drawn.iter().filter(|(_, on)| changed.contains(&on.0)) {
+        commands.entity(entity).despawn();
+    }
+    let chunks: HashSet<IVec2> = grounds.iter().map(|chunk| chunk.0).collect();
     let scenery = Scenery {
-        map: &map,
+        map,
         exhausted: &exhausted.0,
     };
-    for (entity, on) in props.iter().filter(|(_, on)| changed.contains(&on.0)) {
-        let picture = map
-            .tile(on.0)
-            .and_then(|tile| scenery.picture(&atlas, on.0, tile));
-        let Some((picture, cover)) = picture else {
-            continue;
-        };
-        let mut entity = commands.entity(entity);
-        entity.insert(picture);
-        match cover {
-            Some(cover) => entity.insert(cover),
-            None => entity.remove::<Cover>(),
-        };
-    }
-    for (on, mesh) in rims.iter().filter(|(on, _)| changed.contains(&on.0)) {
-        if let Some(tile) = map.tile(on.0) {
-            let quads = scenery.draw_rim(on.0, tile);
-            let _ = meshes.insert(&mesh.0, quads.into_mesh());
-        }
-    }
-    let chunks: HashSet<IVec2> = changed
-        .iter()
-        .map(|at| chunk_of(tile_center(*at)))
-        .collect();
-    for chunk in chunks {
-        let drawn: Vec<_> = grounds
-            .iter()
-            .filter(|(other, ..)| other.0 == chunk)
-            .collect();
-        if drawn.is_empty() {
-            continue;
-        }
-        let layers = scenery.draw_ground(&tiles_of(&map, chunk));
-        for (index, (quads, _)) in layers.into_iter().enumerate() {
-            let layer = drawn.iter().find(|(_, layer, _)| layer.0 == index);
-            if let Some((.., mesh)) = layer {
-                let _ = meshes.insert(&mesh.0, quads.into_mesh());
-            }
+    for &at in changed {
+        let chunk = chunk_of(tile_center(at));
+        if chunks.contains(&chunk)
+            && let Some(tile) = map.tile(at)
+        {
+            scenery.furnish(commands, atlas, chunk, &[(at, tile)]);
         }
     }
 }
@@ -291,14 +228,6 @@ fn tiles_of(map: &Map, chunk: IVec2) -> Vec<(IVec2, Tile)> {
         .collect()
 }
 
-/// How something on a tile is drawn.
-struct Look {
-    frame: &'static Frame,
-    shadow: Option<&'static Frame>,
-    /// Whether it can hide a character standing behind it.
-    is_tall: bool,
-}
-
 /// The map as it is now, with what was gathered to the last piece.
 struct Scenery<'a> {
     map: &'a Map,
@@ -306,27 +235,90 @@ struct Scenery<'a> {
 }
 
 impl Scenery<'_> {
-    /// Trees and rocks show what they give. Those that give nothing, as around
-    /// the arena, look as if they were of the first tier.
-    fn look(&self, at: IVec2, tile: Tile, prop: Prop) -> Look {
+    /// Creates what stands and lies on some tiles.
+    fn furnish(
+        &self,
+        commands: &mut Commands,
+        atlas: &Atlas,
+        chunk: IVec2,
+        tiles: &[(IVec2, Tile)],
+    ) {
+        for &(at, tile) in tiles {
+            let statues = self.statues(at, tile);
+            if let Some((picture, cover)) = self.picture(atlas, at, tile) {
+                let mut entity = commands.spawn((
+                    InChunk(chunk),
+                    OnTile(at),
+                    picture,
+                    cover,
+                    DespawnOnExit(AppState::Playing),
+                ));
+                if let Some((statue, _)) = statues.first() {
+                    entity.insert(Flat(statue.0));
+                }
+            }
+            for statue in statues {
+                commands.spawn((
+                    InChunk(chunk),
+                    OnTile(at),
+                    statue,
+                    DespawnOnExit(AppState::Playing),
+                ));
+            }
+        }
+    }
+
+    /// The models on a tile.
+    fn statues(&self, at: IVec2, tile: Tile) -> Vec<(Statue, Transform)> {
+        let map = self.map;
+        if tile.is_wall() {
+            let model = dungeons::wall_models(at).unwrap_or(if self.is_gate(at) {
+                ["gate-post", "gate-arm"]
+            } else {
+                ["ruin-post", "ruin-arm"]
+            });
+            let goes_on = |next: IVec2| map.tile(next).is_some_and(Tile::is_wall);
+            return props::wall(map, at, model, goes_on);
+        }
+        let Some(prop) = tile.prop() else {
+            return Vec::new();
+        };
+        let spot = prop_spot(at, prop);
+        // Nothing grows across an edge.
+        if lies_flat(prop) && !map.is_whole(spot, 0.3) {
+            return Vec::new();
+        }
+        if let Some(model) = dungeons::furniture_model(at, prop) {
+            // Rooms are set along their walls.
+            let is_turned = cell(MAP_SEED ^ 34, at.x, at.y) > 0.5;
+            return vec![(Statue(model), props::facing(map, spot, is_turned))];
+        }
+        let is_exhausted = self.exhausted.contains(&at);
+        props::on_tile(map, at, tile, spot, map.vein(at), is_exhausted)
+            .into_iter()
+            .collect()
+    }
+
+    /// A gate of the territory is of wood, unlike the walls.
+    fn is_gate(&self, at: IVec2) -> bool {
+        self.map
+            .plot
+            .and_then(|plot| plot.slot_at(at))
+            .is_some_and(|slot| Plot::slots()[slot].kind == SlotKind::Gate)
+    }
+
+    /// The picture of a tree or a rock. They show what they give. Those that give
+    /// nothing, as around the arena, look as if they were of the first tier.
+    fn frame(&self, at: IVec2, tile: Tile, prop: Prop) -> &'static Frame {
         /// Row of [`frames::RAW`] with what is left of a rock.
         const RUBBLE: usize = 7;
-        let usual = |prop: Prop| Look {
-            frame: dungeons::furniture(at, prop, tile.variant())
-                .unwrap_or(&frames::PROPS[prop as usize][tile.variant()]),
-            shadow: shadow(prop),
-            is_tall: prop.is_tall(),
+        let usual = |prop: Prop| {
+            dungeons::furniture(at, prop, tile.variant())
+                .unwrap_or(&frames::PROPS[prop as usize][tile.variant()])
         };
-        let raw = |row: usize| Look {
-            frame: &frames::RAW[row][tile.variant()],
-            ..usual(prop)
-        };
+        let raw = |row: usize| &frames::RAW[row][tile.variant()];
         if self.map.is_giant(at) {
-            return Look {
-                frame: &frames::GIANTS[prop as usize][tile.variant()],
-                shadow: Some(&frames::SHADOW_DRAGON[0][0]),
-                is_tall: true,
-            };
+            return &frames::GIANTS[prop as usize][tile.variant()];
         }
         let Some(vein) = self.map.vein(at) else {
             return usual(prop);
@@ -335,11 +327,7 @@ impl Scenery<'_> {
         let tier = usize::from(vein.tier);
         match vein.source {
             Source::Wood if is_exhausted => usual(Prop::Stump),
-            Source::Stone | Source::Ore if is_exhausted => Look {
-                shadow: Some(&frames::SHADOW_SMALL[0][0]),
-                is_tall: false,
-                ..raw(RUBBLE)
-            },
+            Source::Stone | Source::Ore if is_exhausted => raw(RUBBLE),
             Source::Wood if tier > 1 && prop == Prop::Oak => raw(0),
             Source::Wood if tier > 1 && prop == Prop::Birch => raw(1),
             Source::Stone if tier > 1 => raw(tier),
@@ -348,118 +336,35 @@ impl Scenery<'_> {
         }
     }
 
-    /// Meshes of a chunk, each one with its layer.
-    fn draw_ground(&self, tiles: &[(IVec2, Tile)]) -> Vec<(Quads, f32)> {
-        let mut layers = Layers::default();
-        for &(at, tile) in tiles {
-            draw_tile(&mut layers, self.map, at, tile);
-        }
-        // Shadows and plants go over the ground of every nearby tile.
-        for &(at, tile) in tiles {
-            self.draw_flat_prop(&mut layers, at, tile);
-        }
-        // The ground of the nearer tiles covers what hangs behind it.
-        let mut meshes = vec![(layers.hangs, LAYER_GROUND - 1.0)];
-        for (floor, (ground, over)) in layers.floors.into_iter().enumerate() {
-            let layer = LAYER_GROUND + floor as f32 * 0.2;
-            meshes.extend([(ground, layer), (over, layer + 0.1)]);
-        }
-        meshes
-    }
-
-    /// The part of a tile that can cover who walks behind it.
-    fn draw_rim(&self, at: IVec2, tile: Tile) -> Quads {
-        let mut layers = Layers::default();
-        draw_tile(&mut layers, self.map, at, tile);
-        self.draw_flat_prop(&mut layers, at, tile);
-        let mut quads = Quads::default();
-        for (ground, over) in layers.floors.into_iter().skip(1) {
-            quads.append(ground);
-            quads.append(over);
-        }
-        quads
-    }
-
-    /// The shadow of what stands on a tile, and the plants that lie on it.
-    fn draw_flat_prop(&self, layers: &mut Layers, at: IVec2, tile: Tile) {
-        let Some(prop) = tile.prop() else {
-            return;
-        };
-        let map = self.map;
-        let look = self.look(at, tile, prop);
-        let place = prop_spot(at, prop);
-        let (_, over) = &mut layers.floors[usize::from(tile.height() / FLOOR)];
-        if let Some(shadow) = look.shadow {
-            over.push(shadow, snapped(map, place), 1.0);
-        }
-        // Nothing grows across an edge.
-        if lies_flat(prop) && map.is_whole(place, 0.3) {
-            let light = light(at, tile.height().into());
-            over.push(look.frame, snapped(map, place), light);
-        }
-    }
-
-    /// What characters can walk behind on a tile, if there is something.
+    /// The flat picture of what characters can walk behind on a tile, for as long
+    /// as there is no model of it.
     fn picture(
         &self,
         atlas: &Atlas,
         at: IVec2,
         tile: Tile,
-    ) -> Option<((Sprite, Anchor, Transform), Option<Cover>)> {
-        let (look, spot) = match tile.prop() {
+    ) -> Option<((Sprite, Anchor, Transform), Cover)> {
+        let (frame, spot) = match tile.prop() {
             _ if tile.is_wall() => {
-                // A gate of the territory is of wood, unlike the walls.
-                let is_gate = self
-                    .map
-                    .plot
-                    .and_then(|plot| plot.slot_at(at))
-                    .is_some_and(|slot| Plot::slots()[slot].kind == SlotKind::Gate);
-                let look = Look {
-                    frame: if is_gate {
-                        &frames::PALISADE[0][tile.variant()]
-                    } else {
-                        ruin(self.map, at, tile)
-                    },
-                    shadow: None,
-                    is_tall: true,
+                let frame = if self.is_gate(at) {
+                    &frames::PALISADE[0][tile.variant()]
+                } else {
+                    ruin(self.map, at, tile)
                 };
-                (look, tile_center(at))
+                (frame, tile_center(at))
             }
-            Some(prop) if !lies_flat(prop) => (self.look(at, tile, prop), prop_spot(at, prop)),
+            Some(prop) if !lies_flat(prop) => (self.frame(at, tile, prop), prop_spot(at, prop)),
             _ => return None,
         };
-        let (mut sprite, anchor) = atlas.sprite(Sheet::Environment, look.frame);
+        let (mut sprite, anchor) = atlas.sprite(Sheet::Environment, frame);
         let light = light(at, tile.height().into());
         sprite.color = Color::srgb(light, light, light);
         let place = standing(self.map, spot);
-        let cover = look.is_tall.then(|| Cover {
-            bounds: look.frame.bounds(place.translation.truncate()),
-        });
-        Some(((sprite, anchor, place), cover))
-    }
-}
-
-/// Creates the scenery that characters can walk behind.
-fn spawn_props(
-    commands: &mut Commands,
-    scenery: &Scenery,
-    atlas: &Atlas,
-    chunk: IVec2,
-    tiles: &[(IVec2, Tile)],
-) {
-    for &(at, tile) in tiles {
-        let Some((picture, cover)) = scenery.picture(atlas, at, tile) else {
-            continue;
+        let cover = Cover {
+            bounds: frame.bounds(place.translation.truncate()),
+            depth: place.translation.z,
         };
-        let mut entity = commands.spawn((
-            InChunk(chunk),
-            OnTile(at),
-            picture,
-            DespawnOnExit(AppState::Playing),
-        ));
-        if let Some(cover) = cover {
-            entity.insert(cover);
-        }
+        Some(((sprite, anchor, place), cover))
     }
 }
 
@@ -490,15 +395,4 @@ fn lies_flat(prop: Prop) -> bool {
         prop,
         Prop::Flowers | Prop::Grass | Prop::Mushrooms | Prop::Pebbles | Prop::Bones
     )
-}
-
-fn shadow(prop: Prop) -> Option<&'static Frame> {
-    match prop {
-        Prop::Oak | Prop::Birch | Prop::Pine => Some(&frames::SHADOW_LARGE[0][0]),
-        Prop::DeadTree | Prop::Boulder | Prop::Crystal | Prop::Pillar => {
-            Some(&frames::SHADOW_MEDIUM[0][0])
-        }
-        Prop::Stump | Prop::Bush | Prop::Fern => Some(&frames::SHADOW_SMALL[0][0]),
-        _ => None,
-    }
 }

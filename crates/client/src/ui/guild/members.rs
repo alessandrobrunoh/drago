@@ -92,10 +92,7 @@ fn person(
             });
             if !member.is_online {
                 let age = when::ago(painter.now.saturating_sub(member.last_seen));
-                line.spawn((
-                    paper_muted(painter.atlas, age, 18.0),
-                    TextLayout::no_wrap(),
-                ));
+                line.spawn((paper_muted(painter.atlas, age, 18.0), TextLayout::no_wrap()));
             }
             if let Some(role) = view.role(member.role) {
                 chip(painter, line, &role.name, role.color);
@@ -157,8 +154,13 @@ fn actions(
                     member: id,
                     role: role.id,
                 };
-                small(painter, line, &role.name, crate::ui::look_picker::fill(role.color))
-                    .observe(on_click(Act::Ask(command)));
+                small(
+                    painter,
+                    line,
+                    &role.name,
+                    crate::ui::look_picker::fill(role.color),
+                )
+                .observe(on_click(Act::Ask(command)));
             }
             small(painter, line, "Annulla", SLOT).observe(on_click(Act::Step(Step::None)));
         });
@@ -170,8 +172,7 @@ fn actions(
                 .observe(on_click(Act::AskParty(name.clone())));
         }
         if !roles.is_empty() {
-            small(painter, line, "Cambia ruolo", SLOT)
-                .observe(on_click(Act::Step(Step::PickRole)));
+            small(painter, line, "Cambia ruolo", SLOT).observe(on_click(Act::Step(Step::PickRole)));
         }
         if may_lead {
             small(painter, line, "Dai il comando", SLOT)

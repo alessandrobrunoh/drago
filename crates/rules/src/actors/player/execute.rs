@@ -122,7 +122,9 @@ pub(crate) fn execute(
     // A finisher who completed this tick has priority. Each victim dies only once.
     for request in requests.read() {
         if matches!(request.message, super::PlayerCommand::GiveUp)
-            && let Some((target, _)) = down.iter().find(|(_, controller)| controller.0 == Some(request.client_id))
+            && let Some((target, _)) = down
+                .iter()
+                .find(|(_, controller)| controller.0 == Some(request.client_id))
             && finished.insert(target)
         {
             commands.entity(target).remove::<KnockedOut>();

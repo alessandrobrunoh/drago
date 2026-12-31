@@ -72,13 +72,7 @@ pub type Away<'a> = (
 );
 
 /// What a player has, wherever it is.
-pub type Belongings<'a> = (
-    &'a Inventory,
-    &'a OwnTabs,
-    &'a Gold,
-    &'a Fame,
-    &'a Statuses,
-);
+pub type Belongings<'a> = (&'a Inventory, &'a OwnTabs, &'a Gold, &'a Fame, &'a Statuses);
 
 impl Character {
     /// What to keep of a player in the world.

@@ -70,7 +70,8 @@ fn ask(game: &mut Game, player: Entity, message: GuildCommand) {
 
 fn heard_by(game: &Game, player: Entity) -> (Vec<GuildNews>, Vec<String>) {
     let client = game.get::<Controller>(player).0.expect("someone plays");
-    let is_theirs = |targets: &SendTargets| matches!(targets, SendTargets::Single(to) if *to == client);
+    let is_theirs =
+        |targets: &SendTargets| matches!(targets, SendTargets::Single(to) if *to == client);
     let heard = game.resource::<Heard>();
     let news = heard.news.iter().filter(|it| is_theirs(&it.targets));
     let lines = heard.lines.iter().filter(|it| is_theirs(&it.targets));
@@ -166,7 +167,13 @@ fn pack() -> Pack {
 
 #[test]
 fn members_can_fund_the_treasury_but_cannot_all_withdraw() {
-    let Pack { mut game, guild, anna, carla, .. } = pack();
+    let Pack {
+        mut game,
+        guild,
+        anna,
+        carla,
+        ..
+    } = pack();
     game.set(anna, Gold(100));
     game.set(carla, Gold(100));
     ask(&mut game, carla, GuildCommand::DepositGold { amount: 40 });
@@ -302,7 +309,10 @@ fn a_new_guild_costs_gold_and_has_three_roles_and_a_tab() {
     assert_eq!(guild.tabs[0].access_of(RoleId::OFFICER), Access::ALL);
     assert_eq!(guild.tabs[0].access_of(RoleId::RECRUIT), Access::PUT);
     let tag = game.get::<GuildTag>(anna);
-    assert_eq!((tag.id, tag.name.as_str(), tag.color), (guild.id, "Corvi", 7));
+    assert_eq!(
+        (tag.id, tag.name.as_str(), tag.color),
+        (guild.id, "Corvi", 7)
+    );
 
     // The name is taken, whatever its capital letters.
     let bruno = person(&mut game, BRUNO);
@@ -348,9 +358,7 @@ fn names_are_letters_digits_and_single_spaces() {
 
 #[test]
 fn a_person_enters_only_when_invited_and_everybody_reads_it() {
-    let Pack {
-        mut game, anna, ..
-    } = pack();
+    let Pack { mut game, anna, .. } = pack();
     let other = person(&mut game, OUTSIDER);
     ask(&mut game, other, GuildCommand::Answer { accepts: true });
     assert_eq!(answer(&game, other), refused(GuildRefusal::Expired));
@@ -376,9 +384,7 @@ fn a_person_enters_only_when_invited_and_everybody_reads_it() {
 
 #[test]
 fn invitations_run_out() {
-    let Pack {
-        mut game, anna, ..
-    } = pack();
+    let Pack { mut game, anna, .. } = pack();
     let other = person(&mut game, OUTSIDER);
     let name = "Ospite 9".to_owned();
     ask(&mut game, anna, GuildCommand::Invite { name });
@@ -504,7 +510,9 @@ fn a_recruit_and_a_stranger_change_nothing() {
         assert!(answer(&game, carla).is_err(), "{command:?}");
         let read = heard_by(&game, carla).0;
         assert!(
-            !read.iter().any(|news| matches!(news, GuildNews::Log { .. })),
+            !read
+                .iter()
+                .any(|news| matches!(news, GuildNews::Log { .. })),
             "{command:?}"
         );
         // A stranger may create a guild of their own, and nothing else.
@@ -524,7 +532,12 @@ fn a_recruit_and_a_stranger_change_nothing() {
     let roles: Vec<_> = after.members.iter().map(|it| (it.id, it.role)).collect();
     let expected: Vec<_> = before.members.iter().map(|it| (it.id, it.role)).collect();
     assert_eq!(roles, expected);
-    assert!(game.resource_mut::<Guilds>().take_changes().lines.is_empty());
+    assert!(
+        game.resource_mut::<Guilds>()
+            .take_changes()
+            .lines
+            .is_empty()
+    );
 
     // Leaving needs no permission.
     ask(&mut game, carla, GuildCommand::Leave);
@@ -559,7 +572,14 @@ fn a_new_role_for_the_materials() {
             access: Access::new(false, false, true),
         },
     );
-    ask(&mut game, anna, GuildCommand::SetRole { member: CARLA, role });
+    ask(
+        &mut game,
+        anna,
+        GuildCommand::SetRole {
+            member: CARLA,
+            role,
+        },
+    );
     let guilds = game.resource::<Guilds>();
     let shared = guilds.get(guild).unwrap();
     // Taking implies seeing.
@@ -586,7 +606,10 @@ fn nobody_gives_themselves_more_power() {
         bruno,
         ..
     } = pack();
-    let mut officer = view(&mut game, guild, ANNA).role(RoleId::OFFICER).unwrap().clone();
+    let mut officer = view(&mut game, guild, ANNA)
+        .role(RoleId::OFFICER)
+        .unwrap()
+        .clone();
     officer.permissions = officer.permissions.with(Permission::ManageRoles);
     let edit = |role: &Role, permissions| GuildCommand::EditRole {
         role: role.id,
@@ -713,7 +736,11 @@ fn the_command_is_given_and_the_old_leader_steps_down_one() {
         bruno,
         ..
     } = pack();
-    ask(&mut game, bruno, GuildCommand::GiveCommand { member: CARLA });
+    ask(
+        &mut game,
+        bruno,
+        GuildCommand::GiveCommand { member: CARLA },
+    );
     assert_eq!(answer(&game, bruno), refused(GuildRefusal::NotLeader));
     ask(&mut game, anna, GuildCommand::GiveCommand { member: CARLA });
     assert_eq!(role_of(&game, guild, CARLA), Some(RoleId::LEADER));
@@ -731,7 +758,10 @@ fn an_absent_leader_loses_the_command() {
     // Nobody can take over: nothing happens.
     assert_eq!(shared.clone().replace_absent_leader(now(), |_| false), None);
     // The leader is playing.
-    assert_eq!(shared.clone().replace_absent_leader(now(), |id| id == ANNA), None);
+    assert_eq!(
+        shared.clone().replace_absent_leader(now(), |id| id == ANNA),
+        None
+    );
     // Only a recruit played lately.
     shared.members[2].last_seen = now();
     assert_eq!(
@@ -791,12 +821,19 @@ fn put(item: ItemId, count: u32) -> LogEvent {
 
 #[test]
 fn what_is_moved_again_joins_one_line_and_old_lines_go() {
-    let Pack { mut game, guild, .. } = pack();
+    let Pack {
+        mut game, guild, ..
+    } = pack();
     let mut guilds = game.resource_mut::<Guilds>();
     guilds.take_changes();
     let start = now();
     guilds.log_at(guild, "Anna", put(ItemId::LightWood, 2), start);
-    guilds.log_at(guild, "Anna", put(ItemId::LightWood, 3), start + GUILD_LOG_JOIN);
+    guilds.log_at(
+        guild,
+        "Anna",
+        put(ItemId::LightWood, 3),
+        start + GUILD_LOG_JOIN,
+    );
     let (lines, _) = guilds.log_page_at(guild, None, start + GUILD_LOG_JOIN);
     assert_eq!(lines[0].what, put(ItemId::LightWood, 5));
     // Saved once, with the sum.
@@ -851,7 +888,11 @@ fn the_log_comes_in_pages_the_newest_first() {
     }
     // The sixty lines and the creation.
     assert_eq!((own.log.len(), own.log_is_whole), (61, true));
-    assert!(own.log.windows(2).all(|pair| pair[0].number > pair[1].number));
+    assert!(
+        own.log
+            .windows(2)
+            .all(|pair| pair[0].number > pair[1].number)
+    );
     own.hear(GuildNews::Own(None));
     assert!(own.log.is_empty() && own.view.is_none());
 }
@@ -873,7 +914,10 @@ fn the_guild_channel_reaches_only_the_guild() {
     game.steps(3);
     let voice = Voice::Guild("Ospite 1".to_owned());
     let heard = &game.resource::<Heard>().lines;
-    let said: Vec<_> = heard.iter().filter(|line| line.message.voice == voice).collect();
+    let said: Vec<_> = heard
+        .iter()
+        .filter(|line| line.message.voice == voice)
+        .collect();
     // Anna, Bruno and Carla are playing.
     assert_eq!(said.len(), 3);
     assert!(heard_by(&game, carla).1.contains(&"ciao".to_owned()));

@@ -8,8 +8,8 @@ use drago_rules::gathering::Gathering;
 use super::{
     Blow, Footstep, IDLE_FRAME,
     clips::{
-        Body, MOUNT_VIEW, STRIKE_FRAME, STRIKE_HOLD, attack, clips, gather, strike,
-        strike_structure,
+        Act, Body, FULL_HOLD, Gesture, MOUNT_VIEW, STRIKE_FRAME, STRIKE_HOLD, attack, clips,
+        gather, gather_act, strike, strike_act, strike_structure,
     },
     frame_of, is_big, look, sector, sheet_of, view,
 };
@@ -34,12 +34,13 @@ use crate::{
         dungeons::Unseen,
         frames,
         predict::Prediction,
+        scene::{paint::Mood, people::Solid},
     },
     siege::Striking,
     world::{
         grid::Map,
         island::is_in_the_sky,
-        iso::{haste, to_screen},
+        iso::{haste, to_ground, to_screen},
     },
 };
 
@@ -82,6 +83,10 @@ pub struct Visual {
     since_death: f32,
     /// Blows landed on the piece being gathered.
     blows: usize,
+    /// What a body in three dimensions does.
+    act: Act,
+    /// Whether the mouse is on it.
+    is_pointed: bool,
 }
 
 pub(super) fn read_events(
@@ -200,7 +205,7 @@ type Animated<'w, 's> = Query<
         Has<Dead>,
         Has<Shielded>,
         Option<&'static Riding>,
-        (Has<LocalPlayer>, Has<Unseen>),
+        (Has<LocalPlayer>, Has<Unseen>, Has<Solid>),
     ),
 >;
 
@@ -229,7 +234,7 @@ pub(super) fn animate(
         dead,
         shielded,
         riding,
-        (is_me, is_unseen),
+        (is_me, is_unseen, is_solid),
     ) in &mut characters
     {
         let displaced = shove.is_some() || visual.displaced;
@@ -260,15 +265,16 @@ pub(super) fn animate(
         let old_step = (visual.walked * 2.0) as usize;
         let mounted = riding.and_then(|riding| frames::mount(riding.animal));
         let body = Body::of(*kind, mounted.is_some());
-        let work = gathering.map(gather);
-        let landed = work.map_or(0, |(_, landed)| landed);
+        let work = gathering.map(|gathering| (gather(gathering), gather_act(gathering)));
+        let landed = work.map_or(0, |((_, landed), _)| landed);
         if let Some(gathering) = gathering.filter(|_| landed > visual.blows && !dead) {
             blows.write(Blow(gathering.at));
         }
         visual.blows = landed;
+        visual.is_pointed = pointer.enemy == Some(entity);
         let work = work
-            .map(|(frame, _)| frame)
-            .or_else(|| striking.map(strike_structure));
+            .map(|((frame, _), act)| (frame, act))
+            .or_else(|| striking.map(|blow| (strike_structure(blow), strike_act(blow))));
         visual.frame = visual.advance(body, drawn.0, casting, work, dead, seconds);
         // The own character looks where it was told before the server says it.
         let predicted = prediction.facing().filter(|_| is_me);
@@ -316,7 +322,10 @@ pub(super) fn animate(
         let is_dimmed = shielded && (*kind != ActorKind::Player || is_in_the_sky(drawn.0));
         let shade = if is_dimmed { 0.78 } else { 1.0 };
         let fade = (visual.since_death - clips(body).death_time - 0.05).max(0.0) * 4.0;
-        let alpha = if *kind == ActorKind::Player {
+        let alpha = if is_solid {
+            // Its body is in the scene under this one.
+            0.0
+        } else if *kind == ActorKind::Player {
             1.0
         } else {
             (1.0 - fade).max(0.0)
@@ -348,7 +357,35 @@ impl Visual {
             push: Vec2::ZERO,
             since_death: 0.0,
             blows: 0,
+            act: Act::Idle(0.0),
+            is_pointed: false,
         }
+    }
+
+    pub fn act(&self) -> Act {
+        self.act
+    }
+
+    /// Angle on the ground where it looks.
+    pub fn heading(&self) -> f32 {
+        self.heading
+    }
+
+    /// Shift on the ground after a blow.
+    pub fn push_on_ground(&self) -> Vec2 {
+        to_ground(self.push)
+    }
+
+    /// How a body in three dimensions looks for now.
+    pub fn mood(&self) -> Mood {
+        let flash = if self.flash > 0.0 {
+            0.8
+        } else if self.is_pointed {
+            0.3
+        } else {
+            0.0
+        };
+        Mood { flash, ..default() }
     }
 
     /// Where fire comes out, from the feet on the screen: the mouth of the
@@ -384,17 +421,31 @@ impl Visual {
         }
     }
 
-    /// Moves the clocks forward and returns the frame to show. `work` is the one
-    /// of who gathers.
+    /// Moves the clocks forward and returns the frame to show. `work` is what
+    /// who gathers does.
     fn advance(
         &mut self,
         body: Body,
         at: Vec2,
         casting: Option<&Casting>,
-        work: Option<usize>,
+        work: Option<(usize, Act)>,
         dead: bool,
         seconds: f32,
     ) -> usize {
+        let (frame, act) = self.next(body, at, casting, work, dead, seconds);
+        self.act = act;
+        frame
+    }
+
+    fn next(
+        &mut self,
+        body: Body,
+        at: Vec2,
+        casting: Option<&Casting>,
+        work: Option<(usize, Act)>,
+        dead: bool,
+        seconds: f32,
+    ) -> (usize, Act) {
         if self.body != body {
             self.body = body;
             // Their frames belong to the other body.
@@ -429,26 +480,47 @@ impl Visual {
             self.strike = None;
             self.attack = None;
             let part = (self.since_death / clips.death_time).min(0.999);
-            return clips.death.start + (part * clips.death.len() as f32) as usize;
+            let frame = clips.death.start + (part * clips.death.len() as f32) as usize;
+            return (frame, Act::Dead(self.since_death));
         }
         self.since_death = 0.0;
 
         let is_walking = self.since_step < 0.05;
+        // Who stands still has the time to end the movement.
+        let rest = if is_walking { STRIKE_HOLD } else { FULL_HOLD };
         if let Some(casting) = casting {
             self.strike = None;
             self.attack = None;
-            return strike(body, casting.spell).frame(casting.spell, casting.elapsed);
+            let frame = strike(body, casting.spell).frame(casting.spell, casting.elapsed);
+            let kind = Gesture::of(casting.spell);
+            let time = casting.spell.def().cast_time;
+            let act = if casting.elapsed < time {
+                let part = casting.elapsed / time;
+                Act::Ready { kind, part }
+            } else {
+                let since = casting.elapsed - time;
+                Act::Released { kind, since }
+            };
+            return (frame, act);
         }
         if let Some((look, since)) = &mut self.attack {
             *since += running;
-            if *since < STRIKE_HOLD {
-                return attack(body, *look).released(*since);
+            if *since < rest {
+                let act = Act::Released {
+                    kind: Gesture::Weapon,
+                    since: *since,
+                };
+                return (attack(body, *look).released(*since), act);
             }
             self.attack = None;
         }
         if let Some((spell, since)) = &mut self.strike {
             if spell.def().is_channelled() {
-                return strike(body, *spell).released(*since);
+                let act = Act::Held {
+                    kind: Gesture::of(*spell),
+                    since: *since,
+                };
+                return (strike(body, *spell).released(*since), act);
             }
             *since += running;
             let (spell, since) = (*spell, *since);
@@ -462,25 +534,36 @@ impl Visual {
                 {
                     def.duration()
                 }
-                _ => STRIKE_HOLD,
+                _ => rest,
             };
             // Walking away shows the steps, even if the spell goes on alone.
             let is_left = is_walking && (def.is_instant() || since > STRIKE_FRAME * 2.0);
             if since < hold && !is_left {
-                return strike(body, spell).released(since);
+                let kind = Gesture::of(spell);
+                let act = if hold > FULL_HOLD {
+                    Act::Held { kind, since }
+                } else {
+                    Act::Released { kind, since }
+                };
+                return (strike(body, spell).released(since), act);
             }
             self.strike = None;
         }
         if is_walking {
-            clips.walk.start + (self.walked * clips.walk.len() as f32) as usize
-        } else if let Some(frame) = work.filter(|_| body == Body::OnFoot) {
-            frame
+            let frame = clips.walk.start + (self.walked * clips.walk.len() as f32) as usize;
+            (frame, Act::Run(self.walked))
+        } else if let Some(work) = work.filter(|_| body == Body::OnFoot) {
+            work
         } else if self.hurt > 0.0 && !clips.hurt.is_empty() {
             let part = 1.0 - self.hurt / HURT;
             let index = (part * clips.hurt.len() as f32) as usize;
-            clips.hurt.start + index.min(clips.hurt.len() - 1)
+            let frame = clips.hurt.start + index.min(clips.hurt.len() - 1);
+            (frame, Act::Hurt(part))
         } else {
-            clips.idle.start + (self.clock / IDLE_FRAME) as usize % clips.idle.len()
+            let frame = clips.idle.start + (self.clock / IDLE_FRAME) as usize % clips.idle.len();
+            // A crowd that breathes together would look like a machine.
+            let own = self.last.x * 1.7 + self.last.y * 2.3;
+            (frame, Act::Idle(self.clock + own))
         }
     }
 }

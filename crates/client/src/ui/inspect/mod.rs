@@ -110,9 +110,15 @@ impl Plugin for InspectPlugin {
                     .after(DrawSet::Input)
                     .run_if(in_state(AppState::Playing)),
             )
-            .add_systems(OnExit(AppState::Playing), (forget, |mut history: ResMut<drago_rules::combat::history::History>| {
-                *history = Default::default();
-            }));
+            .add_systems(
+                OnExit(AppState::Playing),
+                (
+                    forget,
+                    |mut history: ResMut<drago_rules::combat::history::History>| {
+                        *history = Default::default();
+                    },
+                ),
+            );
     }
 }
 

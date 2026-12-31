@@ -1,5 +1,6 @@
 //! Conversions between the flat ground, where all rules are computed, and the
-//! isometric view, where one ground tile is a diamond of 48x24 pixels.
+//! view of the camera, where one ground tile is a diamond of 48x36 pixels: the
+//! ground seen from about 49 degrees above it.
 //!
 //! They know nothing of high ground: positions go through [`super::grid::Map`],
 //! which has functions with the same names. Directions and sizes use these.
@@ -7,9 +8,11 @@
 use bevy::prelude::*;
 
 pub const TILE_WIDTH: f32 = 48.0;
-pub const TILE_HEIGHT: f32 = 24.0;
+/// Next to the width it is the sine of the angle of the camera: the 3D world is
+/// seen by one that uses these same numbers.
+pub const TILE_HEIGHT: f32 = 36.0;
 /// Pixels between two heights of the ground. See [`super::heights`].
-pub const STEP_HEIGHT: f32 = 12.0;
+pub const STEP_HEIGHT: f32 = 18.0;
 
 /// Drawing layers, from back to front. Actors and scenery use [`depth`].
 pub const LAYER_GROUND: f32 = -20.0;
@@ -34,9 +37,9 @@ pub fn to_ground(screen: Vec2) -> Vec2 {
 }
 
 /// How fast a walk up or down the screen looks, next to one from side to side.
-/// The view squeezes the ground to a half, so without [`haste`] it would be 0.5
-/// and every direction would feel different. With 1.0 they would look the same,
-/// but who runs up or down would leave every area in half of the time.
+/// The view squeezes the ground, and without [`haste`] it would be 0.75. This is
+/// a little more, for who runs up and down not to feel slow, and still almost
+/// fair: every direction leaves an area in about the same time.
 const UPRIGHT: f32 = 0.8;
 
 /// Tiles walked in this direction in the time of one along a side of a tile.
@@ -64,7 +67,7 @@ mod tests {
     }
 
     #[test]
-    fn a_tile_is_twice_as_wide_as_tall() {
+    fn a_tile_is_wider_than_tall() {
         let right = to_screen(Vec2::new(1.0, 0.0));
         let left = to_screen(Vec2::new(0.0, 1.0));
         let bottom = to_screen(Vec2::ONE);

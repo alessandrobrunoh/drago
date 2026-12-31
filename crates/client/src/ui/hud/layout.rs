@@ -164,12 +164,11 @@ fn spawn_dragon(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
             spawn_bar(top, Subject::Boss, DRAGON_WIDTH, 20.0, RED, None);
             top.spawn(statuses::row(Subject::Boss));
         });
-    hud.spawn((top, Pickable::IGNORE))
-        .with_child((
-            DragonReturn,
-            statuses::TopCentre,
-            label(atlas, "", 24.0, MUTED),
-        ));
+    hud.spawn((top, Pickable::IGNORE)).with_child((
+        DragonReturn,
+        statuses::TopCentre,
+        label(atlas, "", 24.0, MUTED),
+    ));
 }
 
 fn spawn_player(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {

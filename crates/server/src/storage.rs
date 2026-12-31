@@ -1,7 +1,7 @@
 //! What the database keeps, and the only task that changes characters in it.
 
-mod guilds;
 mod friends;
+mod guilds;
 mod tabs;
 
 use std::{collections::HashMap, sync::mpsc::Sender, time::Duration};
@@ -16,7 +16,6 @@ use drago_rules::{
     fame::Fame,
     gold::{Gold, GoldReason, Ledger},
     guilds::{GuildChanges, Guilds},
-    social::{Friends, Friendship},
     items::{
         catalog::{ItemId, MarketId, Rune, Slot},
         inventory::{Inventory, Item, Place, Signature},
@@ -29,7 +28,8 @@ use drago_rules::{
         fees::{Rate, Tab},
         trade::{Exchange, MarketChanges, Stored},
     },
-    siege::{Side as SiegeSide, SideId, SideRank, Sides, SavedTerritory, Territory},
+    siege::{SavedTerritory, Side as SiegeSide, SideId, SideRank, Sides, Territory},
+    social::{Friends, Friendship},
     world::territory::SLOTS,
 };
 use sqlx::{
@@ -192,11 +192,15 @@ pub async fn keep(pool: PgPool, mut work: UnboundedReceiver<Work>, news: Unbound
                 let _ = done.send(!is_refused);
             }
             Work::Mail(id, request) => match mailbox(&pool, id, request).await {
-                Ok(mail) => { let _ = news.send(News::Mail { id, mail }); }
+                Ok(mail) => {
+                    let _ = news.send(News::Mail { id, mail });
+                }
                 Err(problem) => error!("la posta di {id} non si legge: {problem}"),
             },
             Work::History(id) => match combat_history(&pool, id).await {
-                Ok(history) => { let _ = news.send(News::History { id, history }); }
+                Ok(history) => {
+                    let _ = news.send(News::History { id, history });
+                }
                 Err(problem) => error!("lo storico di {id} non si legge: {problem}"),
             },
         }
@@ -211,21 +215,35 @@ pub(crate) async fn combat_history(
     let counts = sqlx::query(
         "SELECT (SELECT count(*) FROM combat_history WHERE killer = $1) AS kills,
                 (SELECT count(*) FROM combat_history WHERE victim = $1) AS deaths",
-    ).bind(id as i64).fetch_one(pool).await?;
+    )
+    .bind(id as i64)
+    .fetch_one(pool)
+    .await?;
     let rows = sqlx::query(
         "SELECT id, happened, killer_name, victim_name, killer_equipment, victim_equipment, fame_awarded
          FROM combat_history WHERE victim = $1 OR killer = $1 ORDER BY id DESC LIMIT 25",
     ).bind(id as i64).fetch_all(pool).await?;
-    let recent = rows.iter().map(|row| Ok(Report {
-        id: row.try_get("id")?,
-        at: row.try_get("happened")?,
-        killer: row.try_get("killer_name")?,
-        victim: row.try_get("victim_name")?,
-        killer_equipment: row.try_get::<Option<Vec<String>>, _>("killer_equipment")?.unwrap_or_default(),
-        victim_equipment: row.try_get("victim_equipment")?,
-        fame_awarded: row.try_get("fame_awarded")?,
-    })).collect::<Result<Vec<_>, sqlx::Error>>()?;
-    Ok(History { kills: counts.try_get("kills")?, deaths: counts.try_get("deaths")?, recent })
+    let recent = rows
+        .iter()
+        .map(|row| {
+            Ok(Report {
+                id: row.try_get("id")?,
+                at: row.try_get("happened")?,
+                killer: row.try_get("killer_name")?,
+                victim: row.try_get("victim_name")?,
+                killer_equipment: row
+                    .try_get::<Option<Vec<String>>, _>("killer_equipment")?
+                    .unwrap_or_default(),
+                victim_equipment: row.try_get("victim_equipment")?,
+                fame_awarded: row.try_get("fame_awarded")?,
+            })
+        })
+        .collect::<Result<Vec<_>, sqlx::Error>>()?;
+    Ok(History {
+        kills: counts.try_get("kills")?,
+        deaths: counts.try_get("deaths")?,
+        recent,
+    })
 }
 
 async fn mailbox(
@@ -248,12 +266,17 @@ async fn mailbox(
                 END AS body
          FROM mailbox WHERE recipient = $1 ORDER BY id DESC LIMIT 50",
     ).bind(id as i64).fetch_all(pool).await?;
-    let letters = rows.iter().map(|row| Ok(Letter {
-        id: row.try_get("id")?,
-        title: row.try_get("title")?,
-        body: row.try_get("body")?,
-        unread: row.try_get("unread")?,
-    })).collect::<Result<Vec<_>, sqlx::Error>>()?;
+    let letters = rows
+        .iter()
+        .map(|row| {
+            Ok(Letter {
+                id: row.try_get("id")?,
+                title: row.try_get("title")?,
+                body: row.try_get("body")?,
+                unread: row.try_get("unread")?,
+            })
+        })
+        .collect::<Result<Vec<_>, sqlx::Error>>()?;
     Ok(Mailbox(letters))
 }
 
@@ -756,11 +779,7 @@ async fn write_territory(
 async fn write_sides(change: &mut PgConnection, sides: &Sides) -> Result<(), sqlx::Error> {
     let members: Vec<i64> = sides.0.keys().map(|id| *id as i64).collect();
     let names: Vec<&str> = sides.0.values().map(|side| side.id.key()).collect();
-    let ranks: Vec<&str> = sides
-        .0
-        .values()
-        .map(|side| rank_key(side.rank))
-        .collect();
+    let ranks: Vec<&str> = sides.0.values().map(|side| rank_key(side.rank)).collect();
     sqlx::query("DELETE FROM siege_sides")
         .execute(&mut *change)
         .await?;

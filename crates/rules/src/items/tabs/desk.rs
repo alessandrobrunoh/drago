@@ -262,7 +262,9 @@ impl Desk<'_, '_> {
             // The bag and what is worn are in no tab.
             _ => {
                 if let Some(item) = inventory.carried(from) {
-                    self.put_in(commands, entity, person, inventory, item, item.count, from, to);
+                    self.put_in(
+                        commands, entity, person, inventory, item, item.count, from, to,
+                    );
                 }
                 return;
             }
@@ -288,7 +290,9 @@ impl Desk<'_, '_> {
             notify(commands, entity, MoveRefusal::NotAllowed.message());
             return;
         }
-        self.put_in(commands, entity, person, inventory, item, item.count, from, to);
+        self.put_in(
+            commands, entity, person, inventory, item, item.count, from, to,
+        );
     }
 
     /// The second half of [`Self::move_to`], with `amount` pieces of the item:
@@ -440,7 +444,9 @@ impl Desk<'_, '_> {
         } else {
             let moved = match place {
                 Place::Bag(_) => {
-                    self.put_in(commands, entity, person, inventory, pile, amount, place, shown);
+                    self.put_in(
+                        commands, entity, person, inventory, pile, amount, place, shown,
+                    );
                     return;
                 }
                 Place::Vault(index) => after.withdraw_from_vault(index, amount),

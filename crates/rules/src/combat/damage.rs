@@ -87,7 +87,12 @@ pub(crate) fn mark_dead(
             commands.entity(entity).insert((Dead, KnockedOut { left }));
         } else {
             if is_player {
-                super::history::record(&mut history, &people, entity, ledger.and_then(DamageLedger::fatal_author));
+                super::history::record(
+                    &mut history,
+                    &people,
+                    entity,
+                    ledger.and_then(DamageLedger::fatal_author),
+                );
             }
             commands.entity(entity).insert(Dead);
             deaths.write(Died(entity));

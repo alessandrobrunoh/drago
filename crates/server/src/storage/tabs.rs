@@ -46,10 +46,7 @@ pub(super) async fn write_rows(
         .map(|(.., tab)| tab.look.name.as_str())
         .collect();
     let icons: Vec<&str> = tabs.iter().map(|(.., tab)| tab.look.icon.key()).collect();
-    let colors: Vec<i16> = tabs
-        .iter()
-        .map(|(.., tab)| tab.look.color.into())
-        .collect();
+    let colors: Vec<i16> = tabs.iter().map(|(.., tab)| tab.look.color.into()).collect();
     // A tab never changes owner.
     sqlx::query(
         "INSERT INTO vault_tabs (id, owner, guild, position, name, icon, color)

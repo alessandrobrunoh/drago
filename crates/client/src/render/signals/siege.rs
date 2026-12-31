@@ -9,7 +9,7 @@ use crate::{
     input::Building,
     online::LocalPlayer,
     render::{Drawn, territory::side_color},
-    siege::{Banner, Side, Phase, Plot, Territory},
+    siege::{Banner, Phase, Plot, Side, Territory},
     world::grid::{Map, tile_center},
 };
 

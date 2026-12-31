@@ -2720,7 +2720,6 @@ dependencies = [
  "bevy_replicon",
  "drago-clash",
  "drago-client",
- "half",
 ]
 
 [[package]]
@@ -2754,6 +2753,7 @@ dependencies = [
  "bevy_replicon_renet",
  "drago-rules",
  "drago-server-lib",
+ "half",
  "ureq",
 ]
 

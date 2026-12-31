@@ -33,7 +33,14 @@ const GROUPS: [(&str, &[Permission]); 3] = [
             Permission::ReadLog,
         ],
     ),
-    ("CASSA", &[Permission::BuyTabs, Permission::ManageTabs, Permission::WithdrawGold]),
+    (
+        "CASSA",
+        &[
+            Permission::BuyTabs,
+            Permission::ManageTabs,
+            Permission::WithdrawGold,
+        ],
+    ),
 ];
 
 pub fn draw(
@@ -151,12 +158,7 @@ fn edit(role: &Role, color: u8, permissions: Permissions) -> Act {
     })
 }
 
-fn detail(
-    painter: &Painter,
-    list: &mut ChildSpawnerCommands,
-    view: &GuildView,
-    role: &Role,
-) {
+fn detail(painter: &Painter, list: &mut ChildSpawnerCommands, view: &GuildView, role: &Role) {
     let may_edit = view.may_edit(role.id);
     // With a guild this says that the new name is not saved yet.
     let is_renamed = painter.shown.is_ready;

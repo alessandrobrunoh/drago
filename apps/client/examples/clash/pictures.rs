@@ -1,7 +1,10 @@
 //! Saves a picture of the interesting moments of a battle, without a window:
 //! to see how it looks while changing it. Time advances in equal steps.
 
-use std::path::PathBuf;
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use bevy::{
     camera::RenderTarget,
@@ -15,7 +18,9 @@ use drago_clash::{
     Clash,
     tally::{DEFENCES, Tally},
 };
-use drago_client::state::AppState;
+use drago_client::{render::scene::Curtain, state::AppState};
+
+use crate::watch::Watching;
 
 const SIZE: UVec2 = UVec2::new(2560, 1440);
 /// Engages photographed one after the other, and then one now and then.
@@ -62,6 +67,7 @@ impl Plugin for PicturesPlugin {
             leaving: 90,
         })
         .add_systems(PostStartup, aim_camera)
+        .add_systems(Update, wait_for_scene.run_if(in_state(AppState::Playing)))
         .add_systems(Last, shoot.run_if(in_state(AppState::Playing)));
     }
 }
@@ -81,14 +87,38 @@ fn aim_camera(
     ));
 }
 
+/// Nobody moves until everything can be seen.
+fn wait_for_scene(
+    curtain: Curtain,
+    mut watching: ResMut<Watching>,
+    mut since: Local<Option<Instant>>,
+    mut is_done: Local<bool>,
+) {
+    /// For the video card to prepare what has just been loaded.
+    const REST: Duration = Duration::from_secs(3);
+    if *is_done {
+        return;
+    }
+    if !curtain.is_open() {
+        *since = None;
+        watching.is_paused = true;
+    } else if since.get_or_insert_with(Instant::now).elapsed() > REST {
+        *is_done = true;
+        watching.is_paused = false;
+        println!("the scene is ready");
+    }
+}
+
 fn shoot(
     mut commands: Commands,
     mut album: ResMut<Album>,
     clash: Option<Res<Clash>>,
     tally: Res<Tally>,
+    watching: Res<Watching>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    let Some(clash) = clash else {
+    // Stopped until the scene is there, see [`wait_for_scene`].
+    let Some(clash) = clash.filter(|_| !watching.is_paused) else {
         return;
     };
     let album = &mut *album;
