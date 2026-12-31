@@ -4,6 +4,7 @@ import { fire, sabre } from './fire.ts'
 import { holy, rod } from './holy.ts'
 import { HEAVY, LIGHT, type Build } from './human.ts'
 import type { Leaves } from './foliage.ts'
+import { NATURE } from './nature.ts'
 import type { Piece } from './sculpture.ts'
 import { flamberge, tank } from './tank.ts'
 
@@ -49,4 +50,5 @@ export const MODELS: Record<string, Model> = {
   crook: weapon(crook),
   longbow: weapon(longbow),
   recurve: weapon(recurve),
+  ...NATURE,
 }
