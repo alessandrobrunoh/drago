@@ -36,11 +36,11 @@ const LIGHT_X = -0.7071
 const LIGHT_Y = -0.7071
 
 // Clean, strong colours: green shadows lean to blue, those of the stone to violet.
-const MEADOW_GRASS = tones(0x2f5f50, 0x4f7a4a, 0x84a052)
-const MEADOW_TUFT = tones(0x3f7050, 0x6b944e, 0xa6bf60)
+const MEADOW_GRASS = tones(0x356f5a, 0x57904c, 0x8fb650)
+const MEADOW_TUFT = tones(0x458252, 0x75a64e, 0xb2d05e)
 
-const FOREST_GRASS = tones(0x1c4a44, 0x2f6546, 0x5d8c48)
-const FOREST_TUFT = tones(0x265a48, 0x468048, 0x7fa850)
+const FOREST_GRASS = tones(0x215a4c, 0x38784c, 0x679c4a)
+const FOREST_TUFT = tones(0x2c6c4e, 0x50904a, 0x8abc50)
 const LEAF_RUSSET = tones(0x6a2a28, 0xb4553a, 0xe08850)
 const LEAF_OCHRE = tones(0x7a4a22, 0xc48a3a, 0xeab95a)
 
@@ -61,17 +61,17 @@ const ROCKS_GRAVEL = tones(0x5c4f5e, 0x857672, 0xaf9f90)
 const ROCKS_SLAB = tones(0x5c5468, 0x938890, 0xc4b8b0)
 const ASH_PATH = tones(0x4c3a52, 0x78606c, 0xa2868a)
 
-const ARENA_SLAB = tones(0x54546e, 0x838294, 0xb8b6ba)
-const ARENA_WARM = tones(0x625c6a, 0x948d8e, 0xc8beb0)
+const ARENA_SLAB = tones(0x7a7590, 0x9b96a6, 0xbdb8bf)
+const ARENA_WARM = tones(0x887c8a, 0xaa9e9e, 0xcfc3b6)
 const ARENA_MOSS = tones(0x2a5a44, 0x4f8046, 0x86ac50)
-const ARENA_JOINT = tones(0x4a4664, 0x5f596f, 0x767080)
+const ARENA_JOINT = tones(0x68627e, 0x78728a, 0x8a8496)
 
 const SKY_GRASS = tones(0x46806e, 0x6c9c6a, 0xa8c47a)
 const SKY_TUFT = tones(0x589274, 0x86b072, 0xc4d88a)
 
-const CITY_COBBLE = tones(0x6a6264, 0x958b84, 0xbdb2a2)
-const CITY_WARM = tones(0x74667a, 0x9f9086, 0xc8baa4)
-const CITY_JOINT = tones(0x57493c, 0x74634e, 0x8f7d62)
+const CITY_COBBLE = tones(0x8a7f92, 0xada2a8, 0xcbc1bf)
+const CITY_WARM = tones(0x9a8a8e, 0xbeac9f, 0xdfceb4)
+const CITY_JOINT = tones(0x6e6480, 0x7f748e, 0x91869a)
 const CITY_MOSS = tones(0x3f5234, 0x5d7541, 0x82994f)
 const CITY_STRAW = tones(0x6b522c, 0xa88a48, 0xd4ba6e)
 
@@ -659,9 +659,9 @@ export const GROUNDS: readonly GroundLayer[] = [
   { name: 'forest-path', paint: paintForestPath },
   { name: 'rocks-path', paint: paintRocksPath },
   { name: 'ash-path', paint: paintAshPath },
-  { name: 'arena', paint: paintArena },
+  { name: 'arena', contrast: 0.6, paint: paintArena },
   { name: 'sky', contrast: 0.7, paint: paintSky },
-  { name: 'city', paint: paintCity },
+  { name: 'city', contrast: 0.6, paint: paintCity },
   { name: 'dead-dragon', contrast: 0.7, paint: paintDeadDragon },
   { name: 'dead-dragon-path', contrast: 0.7, paint: paintDeadDragonPath },
   { name: 'lighthouse', contrast: 0.7, paint: paintLighthouse },

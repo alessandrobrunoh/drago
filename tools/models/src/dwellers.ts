@@ -3,24 +3,17 @@ import { FACELESS_CLIPS, KEEPER_CLIPS, SNUFFER_CLIPS } from './dweller-clips.ts'
 import { folkRig, type Folk } from './goblin-clips.ts'
 import { Body, DARK_STEEL, GOLD, IVORY, LEATHER, NIGHT, STEEL, WHITE } from './heroes.ts'
 import { HEAVY, LIGHT } from './human.ts'
-import type { Rig } from './rig.ts'
 import { ball, block, flat, gem, glow, lathe, plate, put, ring, sheet, spike, trail, type Dye, type Toy } from './toy.ts'
 
 /** The people of the dungeons, on the bones of a character: each has a hat that nobody else wears. */
 
 /** A body like the ones of the heroes, with only six movements, all its own. */
 class Dweller extends Body {
-  private readonly moves: Rig
   private readonly held: Matrix4
 
   constructor(folk: Folk, line = 0.014) {
-    super(folk.build, line)
-    this.moves = folkRig(folk)
+    super(folk.build, folkRig(folk), line)
     this.held = this.human.skeleton().bones.get('weapon')!.matrixWorld.clone()
-  }
-
-  override get rig(): Rig {
-    return this.moves
   }
 
   /** In the right hand: it stands along y, and its front is towards +x. */
