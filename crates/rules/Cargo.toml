@@ -11,8 +11,6 @@ bevy = { workspace = true, features = ["std", "async_executor", "bevy_log", "bev
 bevy_replicon.workspace = true
 drago-content.workspace = true
 serde.workspace = true
-# The date in a browser, where the one of `std` panics. Elsewhere it is `std`.
-web-time.workspace = true
 
 [lints]
 workspace = true
