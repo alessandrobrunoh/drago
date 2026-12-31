@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="it">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drago · Studio dei modelli</title>
+<style>
+  body { margin:0; background:#221a24; color:#ffe7bd; font:15px "Trebuchet MS",sans-serif }
+  canvas { display:block; cursor:grab }
+  canvas:active { cursor:grabbing }
+  header, footer { position:fixed; left:0; right:0; display:flex; align-items:center;
+    justify-content:space-between; padding:clamp(12px,3vw,34px); pointer-events:none }
+  header { top:0; background:linear-gradient(#170f19bb,transparent) }
+  strong { font:small-caps bold 28px Georgia; letter-spacing:.08em; text-shadow:0 2px 6px black }
+  footer { bottom:0; flex-direction:column; gap:12px; background:linear-gradient(transparent,#120f19ea) }
+  nav { display:flex; gap:4px; background:#1b1319; padding:5px; border:1px solid #97714c;
+    border-radius:9px; box-shadow:0 3px 14px #120e17 }
+  button { pointer-events:auto; cursor:pointer; font:inherit; font-weight:bold; color:#ffe7bd;
+    padding:0 clamp(7px,2vw,26px); min-height:44px; border:1px solid #815d42;
+    background:linear-gradient(#443139,#211a22); border-radius:5px; text-shadow:0 1px 3px #160f16 }
+  button:hover,button:focus-visible { border-color:#ffe7bd }
+  button[aria-pressed=true] { border-color:#ffc36a; background:linear-gradient(#a44b20,#55222a); color:white }
+  small { text-shadow:0 1px 4px black }
+  #looks { position:fixed; top:10%; left:50%; transform:translateX(-50%); white-space:nowrap }
+  #looks button { padding:0 clamp(3px,1vw,10px) }
+  @media(max-width:520px){ body {font-size:13px} strong {font-size:22px} }
+</style>
+<script type="importmap">
+{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}
+</script>
+<canvas aria-label="Studio tridimensionale dei modelli di Drago"></canvas>
+<div role="status" style="position:fixed;top:48%;width:100%;text-align:center;pointer-events:none">Preparazione della scena 3D…</div>
+<header><strong>Drago</strong><button id="reset">Ripristina vista</button></header>
+<div id="looks" role="group" aria-label="Aspetto della scena">
+  <button>Originale</button>
+  <button>Dipinto 1</button>
+  <button>Dipinto 2</button>
+  <button>Hearthstone</button>
+  <button>+ Reference</button>
+  <input type="file" accept="image/png,image/webp,image/jpeg" hidden>
+</div>
+<footer>
+  <small>Trascina per ruotare · Rotella o due dita per lo zoom</small>
+  <nav aria-label="Scegli il modello">
+    <button>Scena</button><button>Avventuriero</button><button>Drago</button><button>Ragno</button>
+  </nav>
+</footer>
+<script type="module" src="./showcase.js"></script>
+</html>
