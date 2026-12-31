@@ -35,7 +35,7 @@ for (const name of names.length ? names : Object.keys(MODELS)) {
   const spent = () => `${((performance.now() - start) / 1000).toFixed(1)} s`
   const size = model.size / smaller
   const pieces = model.sculpt()
-  const { skin, tangent } = tangents(await makeSkin(pieces, model.triangles, size))
+  const { skin, tangent } = tangents(await makeSkin(pieces, model.triangles, size, smaller === 4 ? 1.7 : 1))
   console.log(`${name}: ${skin.index.length / 3} triangles, ${skin.position.length / 3} vertices (${spent()})`)
   const sheets = await paintAll({ model: name, skin, tangent, size, teams: model.teams })
   console.log(`  painted (${spent()})`)

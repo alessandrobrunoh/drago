@@ -146,7 +146,8 @@ export function paintShare(pieces: readonly Piece[], { skin, tangent, size, team
           if (Math.abs(d) < 0.0001 || down > SHELL) break
           down += d * 0.85
         }
-        down = Math.max(-SHELL, Math.min(SHELL, down))
+        // The middle of a large triangle can be deeper than the shell: still inside, it would be painted as hidden.
+        down = Math.max(-Math.max(SHELL, wide * 0.4), Math.min(SHELL, down))
         const [sx, sy, sz] = [start[0] - nx * down, start[1] - ny * down, start[2] - nz * down]
         carved(sx, sy, sz)
         const shape = field.nearest

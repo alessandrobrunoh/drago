@@ -252,3 +252,6 @@ export function blade(carving: Carving, half: Drawing): Material {
     },
   }
 }
+
+/** The brushes, for who paints other things: `hides.ts`. */
+export { blend, clamp, GOLD, IRON, LEATHER, lock, paint, plain, scale, step, tones, type Rgb, type Tones }

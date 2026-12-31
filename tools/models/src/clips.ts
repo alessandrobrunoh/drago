@@ -496,3 +496,6 @@ export function characterRig(build: Build): Rig {
     clips: () => makeClips(human),
   }
 }
+
+/** For who is made like a character, and moves in another way: `goblin-clips.ts`. */
+export { breathe, gait, GROUND, plus, through, type Clip }
