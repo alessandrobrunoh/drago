@@ -71,6 +71,15 @@ pub enum Shape {
     Archer,
     Shaman,
     Dragon,
+    Bloat,
+    Grub,
+    Leech,
+    Moth,
+    GreatMoth,
+    Heart,
+    Keeper,
+    Snuffer,
+    Faceless,
     Horse,
     Wolf,
     Cub,
@@ -98,6 +107,9 @@ struct Moves {
     tail: Option<Blow>,
     stomp: Option<Blow>,
     wings: Option<Blow>,
+    /// Whether a spell can go on, until the end of its movement and back. A blow
+    /// only trembles, for as long as it lasts.
+    keeps_spell: bool,
 }
 
 impl Moves {
@@ -116,6 +128,7 @@ impl Moves {
             tail: None,
             stomp: None,
             wings: None,
+            keeps_spell: false,
         }
     }
 
@@ -133,6 +146,14 @@ impl Moves {
             tail: None,
             stomp: None,
             wings: None,
+            keeps_spell: false,
+        }
+    }
+
+    fn keeping(self) -> Self {
+        Self {
+            keeps_spell: true,
+            ..self
         }
     }
 
@@ -149,6 +170,7 @@ impl Moves {
             tail: None,
             stomp: None,
             wings: None,
+            keeps_spell: false,
         }
     }
 
@@ -175,6 +197,15 @@ impl Shape {
                 Self::Archer,
                 Self::Shaman,
                 Self::Dragon,
+                Self::Bloat,
+                Self::Grub,
+                Self::Leech,
+                Self::Moth,
+                Self::GreatMoth,
+                Self::Heart,
+                Self::Keeper,
+                Self::Snuffer,
+                Self::Faceless,
                 Self::Horse,
                 Self::Wolf,
                 Self::Cub,
@@ -189,6 +220,15 @@ impl Shape {
             ActorKind::Archer => Self::Archer,
             ActorKind::Shaman => Self::Shaman,
             ActorKind::Dragon => Self::Dragon,
+            ActorKind::Bloat => Self::Bloat,
+            ActorKind::Grub => Self::Grub,
+            ActorKind::Leech => Self::Leech,
+            ActorKind::Moth => Self::Moth,
+            ActorKind::GreatMoth => Self::GreatMoth,
+            ActorKind::Heart => Self::Heart,
+            ActorKind::Keeper => Self::Keeper,
+            ActorKind::Snuffer => Self::Snuffer,
+            ActorKind::Faceless => Self::Faceless,
             _ => return None,
         })
     }
@@ -214,6 +254,15 @@ impl Shape {
             Self::Archer => "goblin-archer",
             Self::Shaman => "goblin-shaman",
             Self::Dragon => "dragon",
+            Self::Bloat => "bloat",
+            Self::Grub => "grub",
+            Self::Leech => "leech",
+            Self::Moth => "moth",
+            Self::GreatMoth => "great-moth",
+            Self::Heart => "heart",
+            Self::Keeper => "keeper",
+            Self::Snuffer => "snuffer",
+            Self::Faceless => "faceless",
             Self::Horse => "horse",
             Self::Wolf => "frost-wolf",
             Self::Cub => "vharok-cub",
@@ -236,10 +285,10 @@ impl Shape {
     pub fn clips(self) -> usize {
         match self {
             Self::Hero(..) | Self::Rider(_) => 25,
-            Self::Goblin | Self::Archer | Self::Shaman | Self::Cub => 6,
             Self::Dragon => 9,
             Self::Horse | Self::Wolf => 4,
             Self::Townsfolk(_) => 1,
+            _ => 6,
         }
     }
 
@@ -272,7 +321,19 @@ impl Shape {
                 wings: Some(Blow(Clip(6, 1.7), 0.6)),
                 hit: Some(Clip(7, 0.6)),
                 death: Some(Clip(8, 2.6)),
+                keeps_spell: false,
             },
+            Self::Bloat => Moves::six(0, [2.0, 0.8, 0.95, 1.05, 0.42, 0.9], [0.42, 0.52]),
+            Self::Grub => Moves::six(0, [1.6, 0.44, 0.8, 0.95, 0.4, 0.9], [0.36, 0.55]),
+            Self::Leech => Moves::six(0, [2.0, 0.7, 0.95, 1.3, 0.42, 0.95], [0.4, 0.38]).keeping(),
+            Self::Moth => Moves::six(0, [1.6, 0.36, 0.8, 0.87, 0.44, 0.9], [0.4, 0.4]).keeping(),
+            Self::GreatMoth => {
+                Moves::six(0, [2.4, 0.88, 1.2, 1.3, 0.44, 2.2], [0.6, 0.6]).keeping()
+            }
+            Self::Heart => Moves::six(0, [1.2, 1.2, 1.0, 2.1, 0.45, 2.4], [0.42, 1.4]),
+            Self::Keeper => Moves::six(0, [2.4, 0.8, 1.1, 1.1, 0.42, 0.95], [0.5, 0.5]),
+            Self::Snuffer => Moves::six(0, [2.4, 0.5, 0.9, 1.05, 0.42, 0.95], [0.42, 0.46]),
+            Self::Faceless => Moves::six(0, [2.4, 0.62, 0.8, 1.15, 0.42, 2.3], [0.32, 0.5]),
             Self::Horse => Moves::animal(0.68, 0.95, 0.6),
             Self::Wolf => Moves::animal(0.62, 0.8, 0.4),
             Self::Cub => Moves {
@@ -309,9 +370,12 @@ impl Shape {
             }
             Act::Held { kind, since } => {
                 let Blow(clip, at) = moves.blow(kind);
-                // Fire goes on until the end of the movement and back. A blow
-                // only trembles, for as long as it lasts.
-                let part = if kind == Gesture::Breath {
+                let is_kept = match kind {
+                    Gesture::Breath => true,
+                    Gesture::Spell | Gesture::Wings => moves.keeps_spell,
+                    _ => false,
+                };
+                let part = if is_kept {
                     (clip.1 - at).max(TREMBLE)
                 } else {
                     TREMBLE
