@@ -63,7 +63,7 @@ const ASH_PATH = tones(0x4c3a52, 0x78606c, 0xa2868a)
 const ARENA_SLAB = tones(0x54546e, 0x838294, 0xb8b6ba)
 const ARENA_WARM = tones(0x625c6a, 0x948d8e, 0xc8beb0)
 const ARENA_MOSS = tones(0x2a5a44, 0x4f8046, 0x86ac50)
-const DARK_MORTAR = tones(0x2c2640, 0x443a52, 0x5e5268)
+const ARENA_JOINT = tones(0x4a4664, 0x5f596f, 0x767080)
 
 const SKY_GRASS = tones(0x46806e, 0x6c9c6a, 0xa8c47a)
 const SKY_TUFT = tones(0x589274, 0x86b072, 0xc4d88a)
@@ -242,21 +242,21 @@ function paintAshPath(canvas: GroundCanvas): void {
   scatteredPebbles(canvas, ASH_PATH, 8, 853, { sizeMeters: [0.09, 0.17], baseH: 0.6 })
 }
 
-/** 8: Big old slabs of stone, worn, cracks, moss between them. */
+/** 8: Big old slabs of stone. The joints are quiet: whole teams fight over them. */
 function paintArena(canvas: GroundCanvas): void {
   paintCoursedStones(canvas, {
-    rows: 4,
-    cols: 4,
+    rows: 3,
+    cols: 3,
     seed: 901,
     stone: ARENA_SLAB,
     altStone: ARENA_WARM,
-    mortar: DARK_MORTAR,
+    mortar: ARENA_JOINT,
     stagger: 0.42,
     widthVar: 0.3,
     cornerRound: 0.1,
     warp: 0.008,
-    gap: 0.042,
-    bevel: 0.095,
+    gap: 0.022,
+    bevel: 0.05,
     mortarH: 0.12,
     stoneH: 0.8,
     rough: 0.76,
@@ -633,13 +633,13 @@ function paintMasonry(canvas: GroundCanvas): void {
     seed: 2001,
     stone: MASONRY_STONE,
     altStone: MASONRY_WARM,
-    mortar: tones(0x1b1826, 0x2e2a38, 0x46414e),
+    mortar: tones(0x3c3854, 0x504a62, 0x665f70),
     stagger: 0.5,
     widthVar: 0.26,
     cornerRound: 0.065,
     warp: 0.004,
-    gap: 0.04,
-    bevel: 0.095,
+    gap: 0.028,
+    bevel: 0.07,
     mortarH: 0.1,
     stoneH: 0.84,
     rough: 0.8,

@@ -190,7 +190,9 @@ struct Rock {
 fn rock(layer: u32, at: vec3<f32>, normal: vec3<f32>, dx: vec3<f32>, dy: vec3<f32>) -> Rock {
     // A tread, seen from above.
     if normal.y > 0.9 {
-        let tread = look(layer, at.xz / SIZE, dx.xz / SIZE, dy.xz / SIZE);
+        // Larger than on a wall: a tread is two or three slabs, not many bricks.
+        let large = SIZE * 2.6;
+        let tread = look(layer, at.xz / large, dx.xz / large, dy.xz / large);
         return Rock(tread, normalize(vec3(tread.tilt.x, 1.0, -tread.tilt.y)));
     }
     let sides = pow(abs(normal.xz), vec2(4.0));
@@ -305,7 +307,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             seen.color *= 0.95 - 1.6 * along;
             facing = normalize(normal + vec3(0.0, 0.8, 0.0));
         }
-        seen.color *= 1.0 - 0.45 * along;
+        if normal.y > 0.9 {
+            // Worn light at the front of a tread, the shadow of the next at the back.
+            seen.color *= 0.86 + 0.24 * step(0.22, along) + 0.34 * step(0.84, along);
+        } else {
+            seen.color *= 1.0 - 0.45 * along;
+        }
     }
 
     // Carved only a little: the colours already draw the shapes.

@@ -1080,7 +1080,7 @@ export function paintCoursedStones(canvas: GroundCanvas, opts: CoursedOptions): 
       const slabH = stoneH + (hit.id - 0.5) * 0.11 + tex * 0.04 - crackCut * 0.24
       const finalH = mix(curMortarH, slabH, inside)
       const finalRough = mix(mortarRough, clamp(rough + (hit.id2 - 0.5) * 0.1 - rimZone * 0.06 + crackCut * 0.15), inside)
-      const finalAo = mix(0.35, clamp(0.88 - crackCut * 0.42 + dirLight * rimZone * 0.08), inside)
+      const finalAo = mix(0.6, clamp(0.88 - crackCut * 0.42 + dirLight * rimZone * 0.08), inside)
 
       const at = row + px
       canvas.r[at] = finalCol[0]

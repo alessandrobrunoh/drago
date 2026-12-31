@@ -21,7 +21,7 @@ use crate::{
 /// Parts in which the side of a tile is cut where the ground is not flat.
 const CUTS: usize = 6;
 /// Steps of a staircase in each tile.
-const TREADS: usize = 4;
+const TREADS: usize = 3;
 /// Metres of rock under the land that ends in the void.
 const HANGS: f32 = 6.0;
 /// Rows of points on a cliff, from the edge to the foot.
@@ -32,7 +32,8 @@ const ROWS: usize = 4;
 /// The first texture coordinate is the [`Layer`] of a side, or less than zero for
 /// what is seen from above, whose look comes from the map. The second one goes
 /// from 0 at the top of a side to 1 at its foot. For what is seen from above it
-/// is how near a higher floor is, up to 1 at the foot of its cliff.
+/// is how near a higher floor is, up to 1 at the foot of its cliff. On a tread of
+/// a staircase it goes from 0 at the back to 1 at the front.
 #[derive(Default)]
 pub struct Relief {
     positions: Vec<[f32; 3]>,
@@ -316,7 +317,10 @@ impl Relief {
             };
             let first = self.looks.len();
             self.top(corners, [top; 4]);
-            self.looks[first..].fill([Layer::Masonry as u8 as f32, 0.0]);
+            for (look, place) in self.looks[first..].iter_mut().zip(corners) {
+                let front = (place - from).dot(down) * TREADS as f32;
+                *look = [Layer::Masonry as u8 as f32, front];
+            }
             self.upright([to, to + aside], down, top, height(tread as f32 + 1.0));
             for (side, way) in [(Vec2::ZERO, -aside), (aside, aside)] {
                 let next = map.tile(at + way.as_ivec2());
