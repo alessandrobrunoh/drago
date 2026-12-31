@@ -226,6 +226,14 @@ impl Fight {
         self.people.iter().filter(standing).count()
     }
 
+    /// Who is standing without counting the healers. They heal themselves more
+    /// than another healer can hurt them, so once alone they never end a fight.
+    fn strikers(&self, party: u32) -> usize {
+        let strikes =
+            |person: &&Fighter| person.party == party && !person.is_out && !person.build.is_healer;
+        self.people.iter().filter(strikes).count()
+    }
+
     /// Everybody decides what to do, then a moment goes by. Without a `monster`
     /// the parties fight each other.
     fn moment(&mut self, monster: Option<Entity>) {
@@ -386,7 +394,7 @@ impl Fight {
     }
 }
 
-/// Seconds until one of two parties is out. Panics if nobody wins in time.
+/// Seconds until one of two parties is beaten. Panics if nobody wins in time.
 fn skirmish(name: &str, ours: &[&'static Build], theirs: &[&'static Build]) -> f64 {
     const LIMIT: f64 = 90.0;
     let mut fight = Fight::new();
@@ -401,7 +409,7 @@ fn skirmish(name: &str, ours: &[&'static Build], theirs: &[&'static Build]) -> f
     }
     fight.ready();
     let mut time = 0.0;
-    while time < LIMIT && fight.standing(1) > 0 && fight.standing(2) > 0 {
+    while time < LIMIT && fight.strikers(1) > 0 && fight.strikers(2) > 0 {
         fight.moment(None);
         time += REFLEX;
     }
@@ -585,13 +593,15 @@ static STAVES: [Build; 6] = [
 ];
 
 /// Every weapon of the arsenal ends a duel with a sword in the same time as the
-/// weapons that came before it, whoever wins.
+/// weapons that came before it, whoever wins. Who has the rune of the tanks or of
+/// the healers strikes less, and takes a little longer.
 fn duel_with_a_sword(builds: &'static [Build]) {
     let mut wrong = Vec::new();
     for build in builds {
         let name = format!("{} {:?}", build.items[0].def().name, build.rune);
         let seconds = skirmish(&name, &[build], &[&SWORD]);
-        if !(5.0..25.0).contains(&seconds) {
+        let most = if build.rune == Rune::Fire { 25.0 } else { 30.0 };
+        if !(5.0..most).contains(&seconds) {
             wrong.push((name, seconds));
         }
     }

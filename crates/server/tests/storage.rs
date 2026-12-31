@@ -987,6 +987,8 @@ fn every_rune_stays_on_its_weapon_and_in_the_bag_across_saves() {
                 .await
                 .unwrap();
             let mut character = load(&pool, id).await.unwrap();
+            // Without what everybody starts with, which has runes of its own.
+            character.inventory = Inventory::empty();
             let mut weapon = Item::new(ItemId::RunicRod);
             weapon.rune = Some(rune);
             weapon.rune_broken = index % 2 == 1;

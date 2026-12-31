@@ -17,6 +17,7 @@ use drago_rules::{
         catalog::{ItemId, Rune, Slot},
         inventory::{Inventory, Item, Place},
     },
+    net::Controller,
     social::Party,
 };
 
@@ -57,6 +58,8 @@ fn target(game: &mut Game, east: f32, north: f32) -> Entity {
 /// Someone in the party of the player, without a will of their own.
 fn ally(game: &mut Game, player: Entity, east: f32, north: f32) -> Entity {
     let ally = game.dummy(ActorKind::Player, START + Vec2::new(east, north));
+    // Only who can be led by somebody counts as a member.
+    game.set(ally, Controller(None));
     game.set(player, Party(1));
     game.set(ally, Party(1));
     game.steps(1);
