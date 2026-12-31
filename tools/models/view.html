@@ -3,7 +3,9 @@
      `python3 -m http.server 8123 --bind 127.0.0.1`, then
      http://127.0.0.1:8123/tools/models/view.html?clip=run&at=0.2&eye=2,1.6,4&to=0,1,0
      `row=oak-1,stump:2:3:90` shows many, each with its x, z and turn if they are said,
-     and `game=8` looks from the angle of the game, 8 metres from top to bottom. -->
+     and `game=8` looks from the angle of the game, 8 metres from top to bottom.
+     `shots=run@0,run@0.2,hit@0.1` shows more moments side by side, `turns=0,90,180`
+     more sides, `rider=tank` somebody on the bone `saddle`, `toon` the light of the game. -->
 <meta charset="utf-8" />
 <title>Modelli</title>
 <style>
@@ -20,7 +22,7 @@
 
   const ask = new URLSearchParams(location.search)
   const three = (name, other) => (ask.get(name) ?? other).split(',').map(Number)
-  const renderer = new THREE.WebGLRenderer({ antialias: true })
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
   renderer.setSize(innerWidth, innerHeight)
   renderer.setPixelRatio(devicePixelRatio)
   // The painted colours have to stay as they are.
@@ -78,15 +80,31 @@
     }))
   } else file = await load(model)
   scene.add(file.scene)
-  let mixer
+  let mixer, play
   if (file.animations.length) {
     const weapon = ask.get('weapon') ?? { tank: 'flamberge', fire: 'sabre', holy: 'rod', arcane: 'crook' }[model]
-    const style = { flamberge: 'greatsword', sabre: 'sabre', rod: 'staff', crook: 'staff', longbow: 'bow', recurve: 'bow' }[weapon]
-    const held = await load(weapon)
-    file.scene.getObjectByName('weapon').add(held.scene)
+    const style = { flamberge: 'greatsword-', sabre: 'sabre-', rod: 'staff-', crook: 'staff-', longbow: 'bow-', recurve: 'bow-' }[weapon] ?? ''
+    if (weapon) file.scene.getObjectByName('weapon').add((await load(weapon)).scene)
     mixer = new THREE.AnimationMixer(file.scene)
-    mixer.clipAction(file.animations.find(({ name }) => name === `${style}-${ask.get('clip') ?? 'idle'}`)).play()
-    if (ask.has('at')) mixer.setTime(Number(ask.get('at')))
+    const clip = (name) => file.animations.find((other) => other.name === style + name || other.name === name)
+    play = (name, at) => {
+      mixer.stopAllAction()
+      const action = mixer.clipAction(clip(name)).reset()
+      action.setLoop(THREE.LoopOnce).clampWhenFinished = true
+      if (at === undefined) action.setLoop(THREE.LoopRepeat)
+      action.play()
+      if (at !== undefined) mixer.setTime(at)
+    }
+    play(ask.get('clip') ?? 'idle', ask.has('at') ? Number(ask.get('at')) : undefined)
+  }
+  if (ask.has('rider')) {
+    const rider = await load(ask.get('rider'))
+    const mover = new THREE.AnimationMixer(rider.scene)
+    mover.clipAction(rider.animations.find(({ name }) => name === 'ride')).play()
+    mover.setTime(0.2)
+    // The hips of who rides are 0.62 above its origin.
+    rider.scene.position.y = -0.62
+    file.scene.getObjectByName('saddle').add(rider.scene)
   }
   // `far` shows the skin with few triangles, the one of the battles.
   scene.traverse((object) => {
@@ -95,10 +113,58 @@
     if (object.isMesh && object !== ground) object.castShadow = object.receiveShadow = true
     if (object.isSkinnedMesh) object.frustumCulled = false
   })
+  if (ask.has('toon')) {
+    // Close to `toon.wesl`: a side in the sun and one in the shade, and nothing shines.
+    const steps = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0, 0, 255, 255, 255, 255]), 9, 1, THREE.RedFormat)
+    steps.minFilter = steps.magFilter = THREE.NearestFilter
+    steps.needsUpdate = true
+    renderer.toneMapping = THREE.NoToneMapping
+    scene.environment = null
+    back.visible = false
+    sun.color.setRGB(1.04, 0.94, 0.46)
+    sun.intensity = Math.PI
+    scene.add(new THREE.AmbientLight(new THREE.Color(0.62, 0.62, 0.96), Math.PI))
+    scene.traverse((object) => {
+      if (!object.isMesh) return
+      const { color, map, normalMap, emissive, emissiveMap, emissiveIntensity, vertexColors } = object.material
+      object.material = new THREE.MeshToonMaterial({ color, map, normalMap, emissive, emissiveMap, emissiveIntensity, vertexColors, gradientMap: steps })
+    })
+  }
+  if (!ask.has('row')) {
+    // `wide` is the space that has shadows, for the large ones.
+    const lit = Number(ask.get('wide') ?? 2.5)
+    Object.assign(sun.shadow.camera, { left: -lit, right: lit, top: lit, bottom: -lit })
+    sun.position.multiplyScalar(Math.max(1, lit / 3))
+  }
+
+  const shots = ask.get('shots')?.split(',').map((shot) => shot.split('@')) ?? [mixer && !ask.has('clip') ? ['idle', '0'] : []]
+  const turns = three('turns', '0')
+  const all = shots.flatMap((shot) => turns.map((turn) => [...shot, turn]))
   const clock = new THREE.Clock()
-  renderer.setAnimationLoop(() => {
-    if (!ask.has('at')) mixer?.update(clock.getDelta())
-    renderer.render(scene, camera)
-    document.title = 'pronto'
-  })
+  const paint = () => {
+    if (all.length === 1) {
+      if (!ask.has('at')) mixer?.update(clock.getDelta())
+      file.scene.rotation.y = (turns[0] * Math.PI) / 180
+      renderer.render(scene, camera)
+      return
+    }
+    const columns = Number(ask.get('columns') ?? Math.ceil(Math.sqrt(all.length)))
+    const [w, h] = [innerWidth / columns, innerHeight / Math.ceil(all.length / columns)]
+    if (tall) [camera.left, camera.right] = [(-tall * w) / h / 2, (tall * w) / h / 2]
+    else camera.aspect = w / h
+    camera.updateProjectionMatrix()
+    renderer.setScissorTest(true)
+    all.forEach((shot, i) => {
+      const [name, at] = shot.length > 1 ? shot : []
+      if (name) play(name, Number(at))
+      file.scene.rotation.y = (shot.at(-1) * Math.PI) / 180
+      const [x, y] = [(i % columns) * w, innerHeight - (Math.floor(i / columns) + 1) * h]
+      renderer.setViewport(x, y, w, h)
+      renderer.setScissor(x, y, w, h)
+      renderer.render(scene, camera)
+    })
+  }
+  paint()
+  document.title = 'pronto'
+  if (!ask.has('still')) renderer.setAnimationLoop(paint)
 </script>

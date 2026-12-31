@@ -1,6 +1,7 @@
 import { MeshoptSimplifier } from 'meshoptimizer'
 import * as watlas from 'watlas'
 import { Cells, Field, gradient, type Piece } from './sculpture.ts'
+import { hypot } from './solid.ts'
 
 /** A skin of triangles, ready to be painted. */
 export interface Skin {
@@ -36,8 +37,9 @@ function measure(field: Field, grain: number): Grid {
   const high = [-9, -9, -9]
   for (const { solid } of field.shapes) {
     ;[solid.cx, solid.cy, solid.cz].forEach((c, i) => {
-      low[i] = Math.min(low[i]!, c - solid.r - 3 * grain)
-      high[i] = Math.max(high[i]!, c + solid.r + 3 * grain)
+      const half = solid.half?.[i] ?? solid.r
+      low[i] = Math.min(low[i]!, c - half - 3 * grain)
+      high[i] = Math.max(high[i]!, c + half + 3 * grain)
     })
   }
   const [lx, ly, lz] = low as [number, number, number]
@@ -82,16 +84,21 @@ function read({ values, low, count: [nx, ny, nz], grain }: Grid, x: number, y: n
 function polygons(field: Field, side: number): Raw {
   const { values, low: [lx, ly, lz], count: [nx, ny, nz], grain } = measure(field, side)
 
-  /** Beyond this the surface does not pass through the cube. */
-  const far = grain * 1.8 * LIE
   const steps = [1, nx, nx * ny]
+  const corners = Array.from({ length: 8 }, (_, i) => (i & 1) + nx * (((i >> 1) & 1) + ny * (i >> 2)))
+  /** The surface passes where not all the corners are on the same side. */
+  const isCut = (cell: number) => {
+    const isIn = values[cell]! < 0
+    for (let i = 1; i < 8; i++) if (values[cell + corners[i]!]! < 0 !== isIn) return true
+    return false
+  }
   const points: number[] = []
   const at = new Int32Array(values.length).fill(-1)
   for (let k = 0; k < nz - 1; k++) {
     for (let j = 0; j < ny - 1; j++) {
       for (let i = 0; i < nx - 1; i++) {
         const cell = i + nx * (j + ny * k)
-        if (Math.abs(values[cell]!) > far) continue
+        if (!isCut(cell)) continue
         let [x, y, z, count] = [0, 0, 0, 0]
         for (let axis = 0; axis < 3; axis++) {
           const [p, q] = [(axis + 1) % 3, (axis + 2) % 3]
@@ -109,7 +116,6 @@ function polygons(field: Field, side: number): Raw {
             count++
           }
         }
-        if (!count) continue
         at[cell] = points.length / 3
         points.push(lx + (i + x / count) * grain, ly + (j + y / count) * grain, lz + (k + z / count) * grain)
       }
@@ -121,7 +127,6 @@ function polygons(field: Field, side: number): Raw {
     for (let j = 1; j < ny - 1; j++) {
       for (let i = 1; i < nx - 1; i++) {
         const cell = i + nx * (j + ny * k)
-        if (Math.abs(values[cell]!) > far) continue
         for (let axis = 0; axis < 3; axis++) {
           const isIn = values[cell]! < 0
           if (isIn === values[cell + steps[axis]!]! < 0) continue
@@ -204,7 +209,7 @@ function openness(all: Field, position: Float32Array, normal: Float32Array, grai
       const flat = Math.sqrt(1 - up * up)
       const angle = ray * 2.39996 + v
       const [a, b, c] = [nx * 1.02 + Math.cos(angle) * flat, ny * 1.02 + up, nz * 1.02 + Math.sin(angle) * flat]
-      const long = Math.hypot(a, b, c)
+      const long = hypot(a, b, c)
       let far = 0.008
       while (far < FAR) {
         const d = read(grid, x + (a / long) * far + nx * 0.006, y + (b / long) * far + ny * 0.006, z + (c / long) * far + nz * 0.006)
@@ -216,6 +221,62 @@ function openness(all: Field, position: Float32Array, normal: Float32Array, grai
     open[v] = free / RAYS
   }
   return open
+}
+
+/**
+ * Shares out the triangles by the shape they are on. To lay a skin flat takes a
+ * time that grows much faster than its triangles: a body with its horns, spines
+ * and claws in one piece has to be cut, and where the material changes is the
+ * place where nobody sees it.
+ */
+function cutByShape(field: Field, { position, index }: Raw, normal: Float32Array): { raw: Raw; normal: Float32Array }[] {
+  const count = index.length / 3
+  const of = new Int32Array(count)
+  const edges = new Map<number, number>()
+  const sides = new Int32Array(index.length).fill(-1)
+  for (let face = 0; face < count; face++) {
+    const v = [index[face * 3]!, index[face * 3 + 1]!, index[face * 3 + 2]!]
+    const [x, y, z] = [0, 1, 2].map((a) => (position[v[0]! * 3 + a]! + position[v[1]! * 3 + a]! + position[v[2]! * 3 + a]!) / 3)
+    field.plain(x!, y!, z!)
+    of[face] = field.shapes.indexOf(field.nearest)
+    for (let i = 0; i < 3; i++) {
+      const [a, b] = [v[i]!, v[(i + 1) % 3]!]
+      const key = Math.min(a, b) * 0x4000000 + Math.max(a, b)
+      const other = edges.get(key)
+      if (other === undefined) edges.set(key, face * 3 + i)
+      else {
+        sides[face * 3 + i] = Math.floor(other / 3)
+        sides[other] = face
+      }
+    }
+  }
+  // A triangle alone among others goes with them.
+  for (let turn = 0; turn < 4; turn++) {
+    for (let face = 0; face < count; face++) {
+      const near = [0, 1, 2].map((i) => sides[face * 3 + i]!).filter((side) => side >= 0).map((side) => of[side]!)
+      const most = near.find((shape, i) => near.indexOf(shape) !== i)
+      if (most !== undefined) of[face] = most
+    }
+  }
+  const groups = new Map<number, number[]>()
+  of.forEach((shape, face) => {
+    const group = groups.get(shape) ?? []
+    groups.set(shape, group)
+    group.push(index[face * 3]!, index[face * 3 + 1]!, index[face * 3 + 2]!)
+  })
+  return [...groups.values()].map((group) => {
+    // Only the points that it uses.
+    const [own, points] = [new Map<number, number>(), [] as number[]]
+    const near = group.map((v) => {
+      if (!own.has(v)) {
+        own.set(v, points.length)
+        points.push(v)
+      }
+      return own.get(v)!
+    })
+    const gather = (from: Float32Array) => Float32Array.from({ length: points.length * 3 }, (_, i) => from[points[Math.floor(i / 3)]! * 3 + (i % 3)]!)
+    return { raw: { position: gather(position), index: Uint32Array.from(near) }, normal: gather(normal) }
+  })
 }
 
 /**
@@ -235,8 +296,12 @@ export async function makeSkin(pieces: readonly Piece[], triangles: number, size
   const whole = raws.reduce((sum, { area }) => sum + area, 0)
   const thinned = raws.map(({ raw, normal, area }) => thin(raw, normal, Math.round((triangles * area) / whole)))
 
+  const parts = thinned.flatMap(({ raw, normal }, piece) => {
+    const { shapes, isCut } = pieces[piece]!
+    return (isCut ? cutByShape(new Field(shapes), raw, normal) : [{ raw, normal }]).map((part) => ({ ...part, piece }))
+  })
   const atlas = new watlas.Atlas()
-  for (const { raw, normal } of thinned) {
+  for (const { raw, normal } of parts) {
     atlas.addMesh({
       vertexPositionData: raw.position,
       vertexCount: raw.position.length / 3,
@@ -250,8 +315,8 @@ export async function makeSkin(pieces: readonly Piece[], triangles: number, size
   atlas.generate({ maxIterations: 3 }, { resolution: size, padding: 5, bilinear: true, rotateCharts: true })
   if (atlas.atlasCount !== 1) console.warn(`  ${atlas.atlasCount} sheets instead of one`)
 
-  const skins = thinned.map(({ raw, normal }, piece) => {
-    const mesh = atlas.getMesh(piece)
+  const skins = parts.map(({ raw, normal }, part) => {
+    const mesh = atlas.getMesh(part)
     const count = mesh.vertexCount
     const index = new Uint32Array(mesh.indexCount)
     mesh.getIndexArray(index)
@@ -276,12 +341,12 @@ export async function makeSkin(pieces: readonly Piece[], triangles: number, size
     piece: new Uint16Array(vertices),
   }
   let [v, i] = [0, 0]
-  skins.forEach((part, piece) => {
+  skins.forEach((part, n) => {
     skin.position.set(part.position, v * 3)
     skin.normal.set(part.normal, v * 3)
     skin.uv.set(part.uv, v * 2)
     skin.index.set(part.index.map((to) => to + v), i)
-    skin.piece.fill(piece, v, v + part.position.length / 3)
+    skin.piece.fill(parts[n]!.piece, v, v + part.position.length / 3)
     v += part.position.length / 3
     i += part.index.length
   })

@@ -1,5 +1,5 @@
 import { Matrix4 } from 'three'
-import type { Solid } from './solid.ts'
+import { hypot, type Solid } from './solid.ts'
 
 /** What a point of the surface looks like. Colours are sRGB, from 0 to 1. */
 export interface Look {
@@ -47,8 +47,12 @@ export class Piece {
   /** Size of the squares of the first mesh, in metres. */
   readonly grain: number
 
-  constructor(grain = 0.007) {
+  /** The pictures are cut where a shape ends: for large bodies in one piece. */
+  readonly isCut: boolean
+
+  constructor(grain = 0.007, isCut = false) {
     this.grain = grain
+    this.isCut = isCut
   }
 
   /** `frame` is where the solid was made: the limb, for what is on a limb. */
@@ -115,9 +119,9 @@ export class Field {
   /** Only the shapes within `reach` of a point: much faster near it. */
   near(x: number, y: number, z: number, reach: number): Field {
     const shapes = this.shapes.filter(({ solid }) => {
-      if (Math.hypot(x - solid.cx, y - solid.cy, z - solid.cz) - solid.r > reach) return false
+      if (hypot(x - solid.cx, y - solid.cy, z - solid.cz) - solid.r > reach) return false
       return solid.d(x, y, z) * 0.6 < reach
-    })
+    }).map((shape) => (shape.solid.near ? { ...shape, solid: shape.solid.near(x, y, z, reach) } : shape))
     return new Field(shapes.length ? shapes : this.shapes)
   }
 }
@@ -153,7 +157,7 @@ export function gradient(d: (x: number, y: number, z: number) => number, x: numb
   const c = d(x - e, y + e, z - e)
   const f = d(x + e, y + e, z + e)
   const [i, j, k] = [a - b - c + f, -a - b + c + f, -a + b - c + f]
-  const long = Math.hypot(i, j, k) || 1
+  const long = hypot(i, j, k) || 1
   out[0] = i / long
   out[1] = j / long
   out[2] = k / long

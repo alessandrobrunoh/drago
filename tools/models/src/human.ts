@@ -1,4 +1,5 @@
 import { Bone, Matrix4, Quaternion, Skeleton, Vector3 } from 'three'
+import { euler } from './rig.ts'
 import { along } from './solid.ts'
 
 /** The arms are half open, so that they touch nothing. */
@@ -16,6 +17,10 @@ export interface Build {
   /** Half the distance between the shoulders, and between the thighs. */
   shoulders: number
   thighs: number
+  /** Metres taken from the legs: for goblins, not for heroes. */
+  low?: number
+  /** Bones that only this body has: ears, a lantern. Their names say the side. */
+  more?: readonly (readonly [name: string, parent: string, at: Triple, tip: Triple])[]
 }
 export const HEAVY: Build = { shoulders: 0.29, thighs: 0.145 }
 export const LIGHT: Build = { shoulders: 0.215, thighs: 0.105 }
@@ -38,32 +43,32 @@ export class Human {
   private readonly rests: readonly Rest[]
   private readonly tips: ReadonlyMap<string, Vector3>
 
-  constructor({ shoulders, thighs }: Build) {
-    const shoulder = v(shoulders, 1.27, -0.01)
+  constructor({ shoulders, thighs, low = 0, more = [] }: Build) {
+    const shoulder = v(shoulders, 1.27 - low, -0.01)
     const elbow = shoulder.clone().addScaledVector(DOWN, UPPER)
     const wrist = elbow.clone().addScaledVector(DOWN, FORE)
     const left: readonly Rest[] = [
-      ['shoulder', 'chest', v(shoulders * 0.35, 1.27, -0.01)],
+      ['shoulder', 'chest', v(shoulders * 0.35, 1.27 - low, -0.01)],
       ['arm', 'shoulder', shoulder],
       ['forearm', 'arm', elbow],
       ['hand', 'forearm', wrist],
-      ['thigh', 'hips', v(thighs, 0.74, 0)],
-      ['calf', 'thigh', v(thighs + 0.025, 0.43, 0.012)],
+      ['thigh', 'hips', v(thighs, 0.74 - low, 0)],
+      ['calf', 'thigh', v(thighs + 0.025, 0.43 - low / 2, 0.012)],
       ['foot', 'calf', v(thighs + 0.04, 0.115, -0.02)],
       ['toes', 'foot', v(thighs + 0.05, 0.04, 0.15)],
     ]
     this.rests = [
       ['root', null, v(0, 0, 0)],
-      ['hips', 'root', v(0, 0.78, 0)],
-      ['spine', 'hips', v(0, 0.89, 0)],
-      ['chest', 'spine', v(0, 1.05, 0)],
-      ['neck', 'chest', v(0, 1.31, -0.01)],
-      ['head', 'neck', v(0, 1.38, 0)],
-      ['cape.1', 'chest', v(0, 1.26, -0.23)],
-      ['cape.2', 'cape.1', v(0, 0.92, -0.31)],
-      ['cape.3', 'cape.2', v(0, 0.55, -0.37)],
-      ['tabard.1', 'hips', v(0, 0.82, 0.22)],
-      ['tabard.2', 'tabard.1', v(0, 0.6, 0.26)],
+      ['hips', 'root', v(0, 0.78 - low, 0)],
+      ['spine', 'hips', v(0, 0.89 - low, 0)],
+      ['chest', 'spine', v(0, 1.05 - low, 0)],
+      ['neck', 'chest', v(0, 1.31 - low, -0.01)],
+      ['head', 'neck', v(0, 1.38 - low, 0)],
+      ['cape.1', 'chest', v(0, 1.26 - low, -0.23)],
+      ['cape.2', 'cape.1', v(0, 0.92 - low * 0.8, -0.31)],
+      ['cape.3', 'cape.2', v(0, 0.55 - low * 0.5, -0.37)],
+      ['tabard.1', 'hips', v(0, 0.82 - low, 0.22)],
+      ['tabard.2', 'tabard.1', v(0, 0.6 - low * 0.8, 0.26)],
       ...(['L', 'R'] as const).flatMap((side) =>
         left.map(([name, parent, at]): Rest => [
           `${name}.${side}`,
@@ -71,12 +76,14 @@ export class Human {
           side === 'L' ? at : mirror(at),
         ]),
       ),
+      ...more.map(([name, parent, at]): Rest => [name, parent, v(...at)]),
     ]
     const hand = wrist.clone().addScaledVector(DOWN, 0.17)
     const toes = v(thighs + 0.055, 0.04, 0.26)
     this.tips = new Map([
-      ['head', v(0, 1.8, 0)], ['cape.3', v(0, 0.14, -0.43)], ['tabard.2', v(0, 0.36, 0.29)],
+      ['head', v(0, 1.8 - low, 0)], ['cape.3', v(0, 0.14, -0.43)], ['tabard.2', v(0, 0.36 - low / 2, 0.29)],
       ['hand.L', hand], ['hand.R', mirror(hand)], ['toes.L', toes], ['toes.R', mirror(toes)],
+      ...more.map(([name, , , tip]) => [name, v(...tip)] as const),
     ])
     this.names = [...this.rests.map(([name]) => name), 'weapon']
   }
@@ -146,12 +153,6 @@ export interface Pose {
   /** How much the cape and the tabard are lifted. */
   cape: number
   tabard: number
-}
-
-const euler = ([x, y, z]: Triple, out: Quaternion) => {
-  const k = Math.PI / 180
-  const turn = (axis: Vector3, angle: number) => new Quaternion().setFromAxisAngle(axis, angle * k)
-  return out.copy(turn(v(0, 1, 0), y)).multiply(turn(v(1, 0, 0), x)).multiply(turn(v(0, 0, 1), z))
 }
 
 /** The rotations of all the bones for a posture. */

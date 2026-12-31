@@ -246,4 +246,5 @@ export function blade(carving: Carving, half: Drawing): Material {
   }
 }
 
-export { STONE }
+/** For who paints other things with the same brushes. */
+export { GOLD, IRON, LEATHER, lock, plain, STONE }

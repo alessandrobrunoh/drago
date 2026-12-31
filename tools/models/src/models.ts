@@ -1,12 +1,14 @@
 import { arcane, crook } from './arcane.ts'
 import { longbow, recurve } from './bows.ts'
 import { BUILDINGS } from './buildings.ts'
+import { CREATURES } from './creatures.ts'
 import { DUNGEONS } from './dungeons.ts'
 import { fire, sabre } from './fire.ts'
 import { holy, rod } from './holy.ts'
 import { HEAVY, LIGHT, type Build } from './human.ts'
 import type { Leaves } from './foliage.ts'
 import { NATURE } from './nature.ts'
+import type { Rig } from './rig.ts'
 import type { Piece } from './sculpture.ts'
 import { OBJECTS } from './objects.ts'
 import { flamberge, tank } from './tank.ts'
@@ -20,6 +22,8 @@ export interface Model {
   teams: 1 | 2
   /** The bones, for a character. */
   body?: Build
+  /** The bones and the movements, for who is not a character. */
+  rig?: () => Rig
   /**
    * How many times larger it is in the game than it was sculpted. Relief, edges
    * and strokes are made for things as big as a person: a house is sculpted
@@ -53,6 +57,7 @@ export const MODELS: Record<string, Model> = {
   crook: weapon(crook),
   longbow: weapon(longbow),
   recurve: weapon(recurve),
+  ...CREATURES,
   ...NATURE,
   ...BUILDINGS,
   ...OBJECTS,

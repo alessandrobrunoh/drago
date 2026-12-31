@@ -16,8 +16,6 @@ export interface Sheets {
 
 /** Metres around the skin in which the carved surface is searched. */
 const SHELL = 0.007
-/** Pixels painted beyond the borders, so that they do not show from afar. */
-const BLEED = 6
 
 /** The vertices one after the other, with the tangents that Bevy computes too. */
 export function tangents(skin: Skin): { skin: Skin; tangent: Float32Array } {
@@ -149,7 +147,8 @@ export function paintShare(pieces: readonly Piece[], { skin, tangent, size, team
           if (Math.abs(d) < 0.0001 || down > shell) break
           down += d * 0.85
         }
-        down = Math.max(-shell, Math.min(shell, down))
+        // The middle of a large triangle can be deeper than the shell: still inside, it would be painted as hidden.
+        down = Math.max(-Math.max(shell, wide * 0.4), Math.min(shell, down))
         const [sx, sy, sz] = [start[0] - nx * down, start[1] - ny * down, start[2] - nz * down]
         carved(sx, sy, sz)
         const shape = field.nearest
@@ -240,21 +239,24 @@ function write(sheet: Uint8Array, at: number, r: number, g: number, b: number): 
   sheet[at * 4 + 3] = 255
 }
 
-function bleed(data: Uint8Array, isDone: Uint8Array, size: number): void {
-  let done = Uint8Array.from(isDone)
-  for (let turn = 0; turn < BLEED; turn++) {
-    const next = Uint8Array.from(done)
-    for (let y = 1; y < size - 1; y++) {
-      for (let x = 1; x < size - 1; x++) {
-        const at = x + y * size
-        if (done[at]) continue
-        const from = [at - 1, at + 1, at - size, at + size].find((near) => done[near])
-        if (from === undefined) continue
-        data.copyWithin(at * 4, from * 4, from * 4 + 4)
-        next[at] = 1
-      }
+/**
+ * Gives to each empty pixel the colour of the nearest painted one: from afar, and
+ * where the skin with few triangles cuts a border, what is empty would show black.
+ */
+export function bleed(data: Uint8Array, isDone: Uint8Array, size: number): void {
+  const done = Uint8Array.from(isDone)
+  const line = new Uint32Array(size * size)
+  let end = 0
+  for (let at = 0; at < done.length; at++) if (done[at]) line[end++] = at
+  for (let next = 0; next < end; next++) {
+    const at = line[next]!
+    const x = at % size
+    for (const to of [x > 0 ? at - 1 : -1, x < size - 1 ? at + 1 : -1, at - size, at + size]) {
+      if (to < 0 || to >= done.length || done[to]) continue
+      data.copyWithin(to * 4, at * 4, at * 4 + 4)
+      done[to] = 1
+      line[end++] = to
     }
-    done = next
   }
   for (let at = 0; at < done.length; at++) data[at * 4 + 3] = 255
 }

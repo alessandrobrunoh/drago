@@ -4,7 +4,9 @@ import { dice } from './noise.ts'
 /** Signed distance from the surface, in metres: negative inside. */
 export type Distance = (x: number, y: number, z: number) => number
 
-const { abs, cos, hypot, max, min, sin, sqrt } = Math
+const { abs, cos, max, min, sin, sqrt } = Math
+/** Much faster than the one of `Math`, that is careful with numbers as large as stars. */
+export const hypot = (x: number, y: number, z = 0): number => sqrt(x * x + y * y + z * z)
 const clamp = (x: number, a: number, b: number) => max(a, min(b, x))
 
 /** The two surfaces melt one into the other within `k` metres. */
@@ -21,6 +23,10 @@ export class Solid {
   readonly cy: number
   readonly cz: number
   readonly r: number
+  /** The same shape with only what is within `reach` of a point, when it is made of many parts. */
+  near?: (x: number, y: number, z: number, reach: number) => Solid
+  /** Half the sides of a box that holds it, when it is much smaller than the sphere. */
+  half?: readonly [number, number, number]
 
   constructor(d: Distance, r: number, cx = 0, cy = 0, cz = 0) {
     this.d = d
@@ -32,6 +38,18 @@ export class Solid {
 
   private with(d: Distance, r = this.r): Solid {
     return new Solid(d, r, this.cx, this.cy, this.cz)
+  }
+
+  /** What is made from this shape can be made from its near parts too: `more` metres of them are needed. */
+  private also(made: Solid, make: (few: Solid) => Solid, more = 0): Solid {
+    const { near } = this
+    if (near) {
+      made.near = (x, y, z, reach) => {
+        const few = near(x, y, z, reach + more)
+        return few === this ? made : make(few)
+      }
+    }
+    return made
   }
 
   at(x: number, y: number, z: number): Solid {
@@ -59,6 +77,12 @@ export class Solid {
     )
   }
 
+  /** `k` times larger. */
+  size(k: number): Solid {
+    const { d } = this
+    return new Solid((x, y, z) => d(x / k, y / k, z / k) * k, this.r * k, this.cx * k, this.cy * k, this.cz * k)
+  }
+
   mirror(): Solid {
     const { d } = this
     return new Solid((x, y, z) => d(-x, y, z), this.r, -this.cx, this.cy, this.cz)
@@ -73,13 +97,13 @@ export class Solid {
 
   cut(other: Solid, k = 0): Solid {
     const [a, b] = [this.d, other.d]
-    return this.with((x, y, z) => -melt(-a(x, y, z), b(x, y, z), k))
+    return this.also(this.with((x, y, z) => -melt(-a(x, y, z), b(x, y, z), k)), (few) => few.cut(other, k), k)
   }
 
   /** Keeps only what is inside `other` too. */
   keep(other: Solid, k = 0): Solid {
     const [a, b] = [this.d, other.d]
-    return this.with((x, y, z) => -melt(-a(x, y, z), -b(x, y, z), k))
+    return this.also(this.with((x, y, z) => -melt(-a(x, y, z), -b(x, y, z), k)), (few) => few.keep(other, k), k)
   }
 
   /** Keeps what is between two heights. */
@@ -91,16 +115,16 @@ export class Solid {
 
   grow(by: number): Solid {
     const { d } = this
-    return this.with((x, y, z) => d(x, y, z) - by, this.r + max(0, by))
+    return this.also(this.with((x, y, z) => d(x, y, z) - by, this.r + max(0, by)), (few) => few.grow(by), abs(by))
   }
 
   /** Only the skin, `thick` metres deep, inwards. */
   hollow(thick: number): Solid {
     const { d } = this
-    return this.with((x, y, z) => {
+    return this.also(this.with((x, y, z) => {
       const a = d(x, y, z)
       return max(a, -a - thick)
-    })
+    }), (few) => few.hollow(thick), thick)
   }
 
   /** Moves the points before measuring. `slope` corrects the distance. */
