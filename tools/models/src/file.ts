@@ -7,9 +7,8 @@ import {
 } from 'three'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import type { Sheets } from './bake.ts'
-import { makeClips } from './clips.ts'
-import { Human, type Build } from './human.ts'
 import type { Skin } from './mesh.ts'
+import type { Rig } from './rig.ts'
 import { Field, type Piece } from './sculpture.ts'
 
 /** The exporter was written for browsers: Node only lacks this. */
@@ -28,11 +27,12 @@ Object.assign(globalThis, { FileReader })
 const io = new NodeIO().registerExtensions([KHRMaterialsEmissiveStrength])
 
 /** How much each vertex follows its bones: four at most. */
-function weigh(human: Human, pieces: readonly Piece[], skin: Skin): { joints: Uint16Array; weights: Float32Array } {
+function weigh(rig: Rig, pieces: readonly Piece[], skin: Skin): { joints: Uint16Array; weights: Float32Array } {
   const count = skin.position.length / 3
   const [joints, weights] = [new Uint16Array(count * 4), new Float32Array(count * 4)]
   const fields = pieces.map(({ shapes }) => new Field(shapes))
-  const ends = new Map(human.names.filter((name) => name !== 'weapon').map((name) => [name, human.segment(name)]))
+  const used = new Set(pieces.flatMap(({ shapes }) => shapes.flatMap(({ bones }) => bones)))
+  const ends = new Map([...used].map((name) => [name, rig.segment(name)]))
   const at = new Vector3()
   for (let v = 0; v < count; v++) {
     at.fromArray(skin.position, v * 3)
@@ -43,7 +43,7 @@ function weigh(human: Human, pieces: readonly Piece[], skin: Skin): { joints: Ui
       const [a, b] = ends.get(name)!
       const line = b.clone().sub(a)
       const t = Math.max(0, Math.min(1, at.clone().sub(a).dot(line) / line.lengthSq()))
-      return { bone: human.names.indexOf(name), pull: 1 / (a.clone().addScaledVector(line, t).distanceTo(at) + 0.012) ** 5 }
+      return { bone: rig.names.indexOf(name), pull: 1 / (a.clone().addScaledVector(line, t).distanceTo(at) + 0.012) ** 5 }
     }).sort((a, b) => b.pull - a.pull).slice(0, 4)
     const sum = pulls.reduce((all, { pull }) => all + pull, 0)
     pulls.forEach(({ bone, pull }, i) => {
@@ -54,10 +54,20 @@ function weigh(human: Human, pieces: readonly Piece[], skin: Skin): { joints: Ui
   return { joints, weights }
 }
 
+/** What a file needs to move, and to be seen from far. */
+export interface Making {
+  rig?: Rig
+  /** How many times larger than it was sculpted: the bones and the movements too. */
+  scale?: number
+  /** Share of the triangles kept for who is far. */
+  far?: number
+}
+
 /** Builds the model with Three.js and gives back the bytes of a GLB. */
-export async function makeFile(name: string, pieces: readonly Piece[], skin: Skin, tangent: Float32Array, sheets: Sheets, body?: Build): Promise<Uint8Array> {
+export async function makeFile(name: string, pieces: readonly Piece[], skin: Skin, tangent: Float32Array, sheets: Sheets, making: Making): Promise<Uint8Array> {
+  const { rig, scale = 1 } = making
   const geometry = new BufferGeometry()
-  geometry.setAttribute('position', new BufferAttribute(skin.position, 3))
+  geometry.setAttribute('position', new BufferAttribute(skin.position.map((x) => x * scale), 3))
   geometry.setAttribute('normal', new BufferAttribute(skin.normal, 3))
   geometry.setAttribute('tangent', new BufferAttribute(tangent, 4))
   geometry.setAttribute('uv', new BufferAttribute(skin.uv, 2))
@@ -66,12 +76,14 @@ export async function makeFile(name: string, pieces: readonly Piece[], skin: Ski
 
   const scene = new Scene()
   scene.name = name
-  if (body) {
-    const human = new Human(body)
-    const { joints, weights } = weigh(human, pieces, skin)
+  if (rig) {
+    const { joints, weights } = weigh(rig, pieces, skin)
     geometry.setAttribute('skinIndex', new BufferAttribute(joints, 4))
     geometry.setAttribute('skinWeight', new BufferAttribute(weights, 4))
-    const { root, skeleton } = human.skeleton()
+    const { root, skeleton } = rig.skeleton()
+    for (const bone of skeleton.bones) bone.position.multiplyScalar(scale)
+    root.updateMatrixWorld(true)
+    skeleton.calculateInverses()
     const mesh = new SkinnedMesh(geometry, material)
     mesh.name = name
     scene.add(root, mesh)
@@ -97,17 +109,14 @@ export async function makeFile(name: string, pieces: readonly Piece[], skin: Ski
     .setEmissiveTexture(picture('glow', sheets.glow))
     .setEmissiveFactor([1, 1, 1])
     .setExtension('KHR_materials_emissive_strength', strength)
-  return write(document, body)
+  return write(document, making)
 }
-
-/** Share of the triangles kept for who is far. */
-const FAR = 0.2
 
 /**
  * Adds `name-far`: the same skin with few triangles, for the battles. It has the
  * same points and pictures, so that the change from one to the other is not seen.
  */
-async function addFar(document: Document): Promise<void> {
+async function addFar(document: Document, share: number): Promise<void> {
   await MeshoptSimplifier.ready
   const root = document.getRoot()
   const isFar = (name: string) => name.endsWith('-far')
@@ -118,7 +127,7 @@ async function addFar(document: Document): Promise<void> {
   const array = (name: string) => Float32Array.from(skin!.getAttribute(name)!.getArray()!)
   const index = Uint32Array.from(skin!.getIndices()!.getArray()!)
   const [few] = MeshoptSimplifier.simplifyWithAttributes(
-    index, array('POSITION'), 3, array('NORMAL'), 3, [0.4, 0.4, 0.4], null, Math.floor((index.length * FAR) / 3) * 3, 1,
+    index, array('POSITION'), 3, array('NORMAL'), 3, [0.4, 0.4, 0.4], null, Math.floor((index.length * share) / 3) * 3, 1,
   )
   if (!few.length) throw new Error(`Nothing is left of ${mesh.getName()} from far`)
   const far = skin!.clone().setIndices(document.createAccessor().setType('SCALAR').setArray(few).setBuffer(root.listBuffers()[0]!))
@@ -129,29 +138,31 @@ async function addFar(document: Document): Promise<void> {
 }
 
 /** The same file with its movements and its far skin made again: seconds, not minutes. */
-export async function remakeMoves(file: Uint8Array, body?: Build): Promise<Uint8Array> {
-  return write(await io.readBinary(file), body)
+export async function remakeMoves(file: Uint8Array, making: Making): Promise<Uint8Array> {
+  return write(await io.readBinary(file), making)
 }
 
-async function write(document: Document, body?: Build): Promise<Uint8Array> {
+async function write(document: Document, { rig, scale = 1, far = 0.2 }: Making): Promise<Uint8Array> {
   const root = document.getRoot()
   for (const old of root.listAnimations()) old.dispose()
   const buffer = root.listBuffers()[0]!
   const nodes = new Map(root.listNodes().map((node) => [node.getName(), node]))
-  for (const { name, tracks } of body ? makeClips(new Human(body)) : []) {
+  const paths = { quaternion: 'rotation', position: 'translation', scale: 'scale' } as const
+  for (const { name, tracks } of rig?.clips() ?? []) {
     const animation = document.createAnimation(name)
-    for (const { name: target, times, values } of tracks) {
-      const [bone, kind] = target.split('/') as [string, 'quaternion' | 'position']
+    for (const { name: target, times, values: made } of tracks) {
+      const [bone, kind] = target.split('/') as [string, keyof typeof paths]
       const isTurn = kind === 'quaternion'
+      const values = kind === 'position' ? made.map((x) => x * scale) : made
       const sampler = document.createAnimationSampler()
         .setInput(document.createAccessor().setType('SCALAR').setArray(Float32Array.from(times)).setBuffer(buffer))
         .setOutput(document.createAccessor().setType(isTurn ? 'VEC4' : 'VEC3').setArray(Float32Array.from(values)).setBuffer(buffer))
       const channel = document.createAnimationChannel()
-        .setTargetNode(nodes.get(bone)!).setTargetPath(isTurn ? 'rotation' : 'translation').setSampler(sampler)
+        .setTargetNode(nodes.get(bone)!).setTargetPath(paths[kind]).setSampler(sampler)
       animation.addSampler(sampler).addChannel(channel)
     }
   }
-  await addFar(document)
+  await addFar(document, far)
   await document.transform(resample(), prune({ keepLeaves: true, keepAttributes: true }))
   return io.writeBinary(document)
 }

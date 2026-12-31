@@ -1,7 +1,11 @@
 <!doctype html>
 <!-- A quick look at a model, without the game. From the root of the project:
      `python3 -m http.server 8123 --bind 127.0.0.1`, then
-     http://127.0.0.1:8123/tools/models/view.html?clip=run&at=0.2&eye=2,1.6,4&to=0,1,0 -->
+     http://127.0.0.1:8123/tools/models/view.html?clip=run&at=0.2&eye=2,1.6,4&to=0,1,0
+     `shots=run@0,run@0.2,hit@0.1` shows more moments side by side, `turns=0,90,180`
+     more sides, `game=4` the camera of the game (4 metres high), `rider=tank`
+     somebody on the bone `saddle`. -->
+
 <meta charset="utf-8" />
 <title>Modelli</title>
 <style>
@@ -18,7 +22,7 @@
 
   const ask = new URLSearchParams(location.search)
   const three = (name, other) => (ask.get(name) ?? other).split(',').map(Number)
-  const renderer = new THREE.WebGLRenderer({ antialias: true })
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
   renderer.setSize(innerWidth, innerHeight)
   renderer.setPixelRatio(devicePixelRatio)
   // The painted colours have to stay as they are.
@@ -53,15 +57,31 @@
   const model = ask.get('model') ?? 'tank'
   const file = await load(model)
   scene.add(file.scene)
-  let mixer
+  let mixer, play
   if (file.animations.length) {
     const weapon = ask.get('weapon') ?? { tank: 'flamberge', fire: 'sabre', holy: 'rod', arcane: 'crook' }[model]
-    const style = { flamberge: 'greatsword', sabre: 'sabre', rod: 'staff', crook: 'staff', longbow: 'bow', recurve: 'bow' }[weapon]
-    const held = await load(weapon)
-    file.scene.getObjectByName('weapon').add(held.scene)
+    const style = { flamberge: 'greatsword-', sabre: 'sabre-', rod: 'staff-', crook: 'staff-', longbow: 'bow-', recurve: 'bow-' }[weapon] ?? ''
+    if (weapon) file.scene.getObjectByName('weapon').add((await load(weapon)).scene)
     mixer = new THREE.AnimationMixer(file.scene)
-    mixer.clipAction(file.animations.find(({ name }) => name === `${style}-${ask.get('clip') ?? 'idle'}`)).play()
-    if (ask.has('at')) mixer.setTime(Number(ask.get('at')))
+    const clip = (name) => file.animations.find((other) => other.name === style + name || other.name === name)
+    play = (name, at) => {
+      mixer.stopAllAction()
+      const action = mixer.clipAction(clip(name)).reset()
+      action.setLoop(THREE.LoopOnce).clampWhenFinished = true
+      if (at === undefined) action.setLoop(THREE.LoopRepeat)
+      action.play()
+      if (at !== undefined) mixer.setTime(at)
+    }
+    play(ask.get('clip') ?? 'idle', ask.has('at') ? Number(ask.get('at')) : undefined)
+  }
+  if (ask.has('rider')) {
+    const rider = await load(ask.get('rider'))
+    const mover = new THREE.AnimationMixer(rider.scene)
+    mover.clipAction(rider.animations.find(({ name }) => name === 'ride')).play()
+    mover.setTime(0.2)
+    // The hips of who rides are 0.62 above its origin.
+    rider.scene.position.y = -0.62
+    file.scene.getObjectByName('saddle').add(rider.scene)
   }
   // `far` shows the skin with few triangles, the one of the battles.
   scene.traverse((object) => {
@@ -69,10 +89,47 @@
     if (object.isMesh && object !== ground) object.castShadow = object.receiveShadow = true
     if (object.isSkinnedMesh) object.frustumCulled = false
   })
+  const wide = Number(ask.get('wide') ?? 2.5)
+  Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide })
+  sun.position.multiplyScalar(Math.max(1, wide / 3))
+
+  const eye = () => {
+    if (!ask.has('game')) return camera
+    // Orthographic, 49 degrees above the ground and turned by 45.
+    const half = Number(ask.get('game')) / 2
+    const flat = new THREE.OrthographicCamera(-half, half, half, -half, 0.1, 100)
+    const [up, out] = [Math.sin(0.855) * 30, Math.cos(0.855) * 30 * Math.SQRT1_2]
+    flat.position.copy(controls.target).add(new THREE.Vector3(out, up, out))
+    flat.lookAt(controls.target)
+    return flat
+  }
+  const shots = ask.get('shots')?.split(',').map((shot) => shot.split('@')) ?? [mixer && !ask.has('clip') ? ['idle', '0'] : []]
+  const turns = three('turns', '0')
+  const all = shots.flatMap((shot) => turns.map((turn) => [...shot, turn]))
   const clock = new THREE.Clock()
-  renderer.setAnimationLoop(() => {
-    if (!ask.has('at')) mixer?.update(clock.getDelta())
-    renderer.render(scene, camera)
-    document.title = 'pronto'
-  })
+  const paint = () => {
+    if (all.length === 1) {
+      if (!ask.has('at')) mixer?.update(clock.getDelta())
+      file.scene.rotation.y = (turns[0] * Math.PI) / 180
+      renderer.render(scene, eye())
+      return
+    }
+    const columns = Number(ask.get('columns') ?? Math.ceil(Math.sqrt(all.length)))
+    const [w, h] = [innerWidth / columns, innerHeight / Math.ceil(all.length / columns)]
+    camera.aspect = w / h
+    camera.updateProjectionMatrix()
+    renderer.setScissorTest(true)
+    all.forEach((shot, i) => {
+      const [name, at] = shot.length > 1 ? shot : []
+      if (name) play(name, Number(at))
+      file.scene.rotation.y = (shot.at(-1) * Math.PI) / 180
+      const [x, y] = [(i % columns) * w, innerHeight - (Math.floor(i / columns) + 1) * h]
+      renderer.setViewport(x, y, w, h)
+      renderer.setScissor(x, y, w, h)
+      renderer.render(scene, eye())
+    })
+  }
+  paint()
+  document.title = 'pronto'
+  if (!ask.has('still')) renderer.setAnimationLoop(paint)
 </script>

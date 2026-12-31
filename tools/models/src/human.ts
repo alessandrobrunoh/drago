@@ -1,4 +1,5 @@
 import { Bone, Matrix4, Quaternion, Skeleton, Vector3 } from 'three'
+import { euler } from './rig.ts'
 import { along } from './solid.ts'
 
 /** The arms are half open, so that they touch nothing. */
@@ -139,12 +140,6 @@ export interface Pose {
   /** How much the cape and the tabard are lifted. */
   cape: number
   tabard: number
-}
-
-const euler = ([x, y, z]: Triple, out: Quaternion) => {
-  const k = Math.PI / 180
-  const turn = (axis: Vector3, angle: number) => new Quaternion().setFromAxisAngle(axis, angle * k)
-  return out.copy(turn(v(0, 1, 0), y)).multiply(turn(v(1, 0, 0), x)).multiply(turn(v(0, 0, 1), z))
 }
 
 /** The rotations of all the bones for a posture. */

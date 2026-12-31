@@ -1,8 +1,10 @@
 import { arcane, crook } from './arcane.ts'
 import { longbow, recurve } from './bows.ts'
+import { CREATURES } from './creatures.ts'
 import { fire, sabre } from './fire.ts'
 import { holy, rod } from './holy.ts'
 import { HEAVY, LIGHT, type Build } from './human.ts'
+import type { Rig } from './rig.ts'
 import type { Piece } from './sculpture.ts'
 import { flamberge, tank } from './tank.ts'
 
@@ -15,6 +17,16 @@ export interface Model {
   teams: 1 | 2
   /** The bones, for a character. */
   body?: Build
+  /** The bones and the movements, for who is not a character. */
+  rig?: () => Rig
+  /** Share of the triangles kept for who is far: a fifth, if nothing is said. */
+  far?: number
+  /**
+   * How many times larger it is in the game than it was sculpted. Relief, edges
+   * and strokes are made for things as big as a person: a house is sculpted
+   * small and then grows, details included.
+   */
+  scale?: number
 }
 
 const weapon = (sculpt: () => Piece[]): Model => ({ sculpt, triangles: 5_000, size: 1024, teams: 1 })
@@ -31,4 +43,5 @@ export const MODELS: Record<string, Model> = {
   crook: weapon(crook),
   longbow: weapon(longbow),
   recurve: weapon(recurve),
+  ...CREATURES,
 }

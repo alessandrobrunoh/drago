@@ -1,7 +1,7 @@
-import { AnimationClip, QuaternionKeyframeTrack, Vector3, VectorKeyframeTrack } from 'three'
-import { Poser, type Human, type Pose } from './human.ts'
+import type { AnimationClip } from 'three'
+import { Human, Poser, type Build, type Pose } from './human.ts'
+import { record, type Rig } from './rig.ts'
 
-const RATE = 30
 const ROUND = Math.PI * 2
 /** Height of the ankles when a foot is on the ground. */
 const GROUND = 0.115
@@ -440,28 +440,59 @@ const bow: Clip[] = [
 /** Every body has the movements of every weapon, one style after the other. */
 const STYLES = { greatsword, sabre, staff, bow }
 
+// ---- On a mount, whatever the weapon ----------------------------------------
+
+/**
+ * Sitting, with the hands on the reins. The origin stays between the feet of who
+ * stands: the hips are `SEAT` above it, and go on the bone `saddle` of the mount.
+ */
+export const SEAT = 0.62
+const RIDE: Pose = {
+  hips: [0, SEAT, 0], hipsTurn: [-4, 0, 0], spine: [8, 0, 0], chest: [6, 0, 0], head: [-8, 0, 0],
+  left: [0.37, 0.2, 0.17, 12, 16], right: [-0.37, 0.2, 0.17, 12, -16],
+  grip: [-0.13, 0.94, 0.42], aim: [0.45, 0.85, 0.25],
+  isJoined: 0, second: 0, other: [0.13, 0.94, 0.42], otherAim: [-0.45, 0.85, 0.25],
+  cape: 14, tabard: 30,
+}
+const RIDING = 1
+
+function ride(at: number): Pose {
+  const wave = Math.sin((at / RIDING) * ROUND)
+  const late = Math.sin((at / RIDING) * ROUND - 0.9)
+  return {
+    ...RIDE,
+    hips: [0, SEAT + wave * 0.022, 0],
+    hipsTurn: [-4 + wave * 4, 0, 0],
+    spine: [8 - wave * 3, 0, 0],
+    chest: [6 - late * 3, 0, 0],
+    head: [-8 + late * 3, 0, 0],
+    grip: plus(RIDE.grip, 0, late * 0.025, wave * 0.015),
+    other: plus(RIDE.other, 0, late * 0.025, wave * 0.015),
+    cape: 14 + late * 9,
+    tabard: 30 + late * 4,
+  }
+}
+
 /** The movements, called `style-name`. The tracks are called `bone/quaternion` and `bone/position`. */
 export function makeClips(human: Human): AnimationClip[] {
   const all = Object.entries(STYLES).flatMap(([style, clips]) => clips.map((clip) => ({ ...clip, name: `${style}-${clip.name}` })))
-  return all.map(({ name, time, pose }) => {
-    const poser = new Poser(human)
-    const count = Math.round(time * RATE)
-    const times = Array.from({ length: count + 1 }, (_, i) => (i / count) * time)
-    const moving = human.names.filter((bone) => bone !== 'root' && bone !== 'weapon')
-    const turns = new Map(moving.map((bone) => [bone, [] as number[]]))
-    const places: number[] = []
-    for (const at of times) {
-      poser.apply(pose(at))
-      for (const [bone, values] of turns) {
-        const turn = poser.bones.get(bone)!.quaternion.toArray()
-        // The short way from the step before.
-        const last = values.slice(-4)
-        const isFar = last.length > 0 && turn.reduce((sum, x, i) => sum + x * last[i]!, 0) < 0
-        values.push(...turn.map((x) => (isFar ? -x : x)))
-      }
-      places.push(...poser.bones.get('hips')!.getWorldPosition(new Vector3()).toArray())
-    }
-    const tracks = [...turns].map(([bone, values]) => new QuaternionKeyframeTrack(`${bone}/quaternion`, times, values))
-    return new AnimationClip(name, time, [...tracks, new VectorKeyframeTrack('hips/position', times, places)])
-  })
+  // The new ones go at the end: the others keep their number.
+  return [...all, { name: 'ride', time: RIDING, pose: ride }].map(({ name, time, pose }) => recordPoses(human, name, time, pose))
+}
+
+export function recordPoses(human: Human, name: string, time: number, pose: (time: number) => Pose): AnimationClip {
+  const poser = new Poser(human)
+  const quaternion = human.names.filter((bone) => bone !== 'root' && bone !== 'weapon')
+  return record(name, time, poser.bones, { quaternion, position: ['hips'] }, (at) => poser.apply(pose(at)))
+}
+
+/** The bones of a character, with the movements of all the weapons. */
+export function characterRig(build: Build): Rig {
+  const human = new Human(build)
+  return {
+    names: human.names,
+    segment: (name) => human.segment(name),
+    skeleton: () => human.skeleton(),
+    clips: () => makeClips(human),
+  }
 }
