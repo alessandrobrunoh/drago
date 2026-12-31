@@ -3,20 +3,20 @@ import type { Look, Material, Place } from './sculpture.ts'
 
 /** Colours laid as if with a brush: light from above, coloured shadows, bright edges. */
 
-type Rgb = readonly [number, number, number]
+export type Rgb = readonly [number, number, number]
 
-const rgb = (hex: number): Rgb => [(hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]
-const clamp = (x: number) => Math.max(0, Math.min(1, x))
-const step = (a: number, b: number, x: number) => {
+export const rgb = (hex: number): Rgb => [(hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]
+export const clamp = (x: number) => Math.max(0, Math.min(1, x))
+export const step = (a: number, b: number, x: number) => {
   const t = clamp((x - a) / (b - a))
   return t * t * (3 - 2 * t)
 }
-const blend = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-const scale = (a: Rgb, by: number): Rgb => [a[0] * by, a[1] * by, a[2] * by]
+export const blend = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+export const scale = (a: Rgb, by: number): Rgb => [a[0] * by, a[1] * by, a[2] * by]
 
 /** Shadow, body and light of a colour. */
-type Tones = readonly [shadow: Rgb, body: Rgb, light: Rgb]
-const tones = (shadow: number, body: number, light: number): Tones => [rgb(shadow), rgb(body), rgb(light)]
+export type Tones = readonly [shadow: Rgb, body: Rgb, light: Rgb]
+export const tones =(shadow: number, body: number, light: number): Tones => [rgb(shadow), rgb(body), rgb(light)]
 
 const STEEL = tones(0x262334, 0x666874, 0xdfe3e6)
 const IRON = tones(0x17131f, 0x3b3843, 0x94929c)
@@ -41,7 +41,7 @@ export const HOLY = tones(0xc07a10, 0xffd25a, 0xfffbd8)
 export const ARCANE = tones(0x5a10c8, 0xb04cff, 0xf0c8ff)
 
 /** The strokes: wide, along the shape, never like dust. */
-function paint([shadow, body, light]: Tones, { x, y, z, up, tall, edge, hidden }: Place, contrast = 1): Rgb {
+export function paint([shadow, body, light]: Tones, { x, y, z, up, tall, edge, hidden }: Place, contrast = 1): Rgb {
   const stroke = layers(x * 13 + y * 5, y * 6, z * 13, 2, 11) * 0.2 + noise(x * 40, y * 15, z * 40, 14) * 0.07
   // Three steps with soft borders: more a drawing than a photograph.
   const lit = 0.47 + up * 0.36 * contrast + stroke
@@ -106,7 +106,7 @@ export interface Carving {
 }
 
 /** A carved line full of light. */
-function shine(color: Rgb, distance: number, wide: number, tones: Tones = AMBER): Pick<Look, 'color' | 'glow'> {
+export function shine(color: Rgb, distance: number, wide: number, tones: Tones = AMBER): Pick<Look, 'color' | 'glow'> {
   const core = 1 - step(wide * 0.7, wide, distance)
   const heart = 1 - step(0, wide * 0.7, distance)
   const halo = (1 - step(wide, wide * 5, distance)) ** 2
