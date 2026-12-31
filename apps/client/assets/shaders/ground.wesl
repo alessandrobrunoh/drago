@@ -4,8 +4,9 @@
 import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
     pbr_fragment::pbr_input_from_standard_material,
-    pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
+    pbr_functions::main_pass_post_lighting_processing,
 };
+import package::shaders::toon::{Lit, threshold, toon};
 
 struct Signal {
     // Origin, then direction.
@@ -40,7 +41,11 @@ struct Signals {
 
 // Metres covered by a picture.
 const SIZE: f32 = 4.0;
+const CARVED: f32 = 0.35;
 const NOWHERE: u32 = 255u;
+// Pictures of the masquerade.
+const MARBLE: u32 = 15u;
+const CARPET: u32 = 16u;
 const CIRCLE: f32 = 0.0;
 const CONE: f32 = 1.0;
 const LINE: f32 = 2.0;
@@ -114,7 +119,10 @@ fn land(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> Look {
     // Borders are ragged, never as straight as the tiles.
     let wave = vec2(noise(at * 1.9), noise(at * 1.9 + 57.0)) - 0.5;
     let small = vec2(noise(at * 6.7 + 11.0), noise(at * 6.7 + 91.0)) - 0.5;
-    let near = at + wave * 0.55 + small * 0.2;
+    // Only what somebody has laid indoors is straight: marble and carpet.
+    let own = textureLoad(kinds, vec2<i32>(floor(at)), 0).r;
+    let ragged = select(1.0, 0.0, own == MARBLE || own == CARPET);
+    let near = at + (wave * 0.55 + small * 0.2) * ragged;
     let tile = floor(near);
     let across = parts(near.x - tile.x);
     let down = parts(near.y - tile.y);
@@ -167,7 +175,9 @@ fn land(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> Look {
         seen = mixed(seen, other, right / (left + right));
     }
     seen.color *= light / max(total, 0.001) / 160.0;
-    seen.color *= mix(vec3(0.8, 0.88, 0.94), vec3(1.1, 1.04, 0.92), patches);
+    // Three tones with soft borders, as large as a bush.
+    let tone = 0.5 * smoothstep(0.36, 0.44, patches) + 0.5 * smoothstep(0.54, 0.62, patches);
+    seen.color *= mix(vec3(0.8, 0.92, 1.0), vec3(1.16, 1.08, 0.86), tone);
     return seen;
 }
 
@@ -246,18 +256,6 @@ fn draw_signals(ground: vec3<f32>, at: vec2<f32>) -> vec3<f32> {
     return color;
 }
 
-// From 0 to 1, different in each pixel of a small square.
-fn threshold(at: vec2<f32>) -> f32 {
-    let p = vec2<u32>(at) % 4u;
-    let row = array<vec4<f32>, 4>(
-        vec4(0.0, 8.0, 2.0, 10.0),
-        vec4(12.0, 4.0, 14.0, 6.0),
-        vec4(3.0, 11.0, 1.0, 9.0),
-        vec4(15.0, 7.0, 13.0, 5.0),
-    );
-    return (row[p.y][p.x] + 0.5) / 16.0;
-}
-
 // How much is seen through the ground at a point.
 fn opening(at: vec3<f32>) -> f32 {
     var open = 0.0;
@@ -310,17 +308,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         seen.color *= 1.0 - 0.45 * along;
     }
 
-    pbr.material.base_color = vec4(seen.color, 1.0);
-    pbr.material.metallic = 0.0;
-    pbr.material.perceptual_roughness = clamp(seen.rough, 0.2, 1.0);
-    pbr.material.reflectance = vec3(0.3);
-    pbr.diffuse_occlusion = vec3(seen.open);
-    pbr.specular_occlusion = seen.open;
-    pbr.N = facing;
+    // Carved only a little: the colours already draw the shapes.
+    facing = normalize(mix(normal, facing, CARVED));
+    let lit = Lit(in.world_position, in.position.xy, normal, facing, seen.open);
+    let color = draw_signals(toon(seen.color, lit), at.xz);
 
     var out: FragmentOutput;
-    out.color = apply_pbr_lighting(pbr);
-    out.color = vec4(draw_signals(out.color.rgb, at.xz), 1.0);
-    out.color = main_pass_post_lighting_processing(pbr, out.color);
+    out.color = main_pass_post_lighting_processing(pbr, vec4(color, 1.0));
     return out;
 }

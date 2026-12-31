@@ -1,26 +1,18 @@
-// The models: their own material, let through or lit up as their tag says. See
-// `render/scene/paint.rs`.
+// The models: their own colours in the light of a drawing, let through or lit up
+// as their tag says. See `render/scene/paint.rs`.
 
 import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
     mesh_functions::get_tag,
     pbr_fragment::pbr_input_from_standard_material,
-    pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
+    pbr_functions::{alpha_discard, main_pass_post_lighting_processing},
 };
+import package::shaders::toon::{Lit, threshold, toon};
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> glow: vec4<f32>;
 
-// From 0 to 1, different in each pixel of a small square.
-fn threshold(at: vec2<f32>) -> f32 {
-    let p = vec2<u32>(at) % 4u;
-    let row = array<vec4<f32>, 4>(
-        vec4(0.0, 8.0, 2.0, 10.0),
-        vec4(12.0, 4.0, 14.0, 6.0),
-        vec4(3.0, 11.0, 1.0, 9.0),
-        vec4(15.0, 7.0, 13.0, 5.0),
-    );
-    return (row[p.y][p.x] + 0.5) / 16.0;
-}
+// How much of the carving is seen: the rest would be small, busy shades.
+const CARVED: f32 = 0.45;
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
@@ -31,20 +23,28 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         discard;
     }
     var pbr = pbr_input_from_standard_material(in, is_front);
-    pbr.material.base_color = alpha_discard(
+    let base = alpha_discard(
         pbr.material.flags,
         pbr.material.alpha_cutoff,
         pbr.material.base_color,
     );
     let pale = f32((tag >> 16u) & 255u) / 255.0;
-    let grey = dot(pbr.material.base_color.rgb, vec3(0.3, 0.6, 0.1));
-    let faded = mix(pbr.material.base_color.rgb, vec3(grey), pale);
-    pbr.material.base_color = vec4(faded, pbr.material.base_color.a);
+    let grey = dot(base.rgb, vec3(0.3, 0.6, 0.1));
+    let color = mix(base.rgb, vec3(grey), pale);
+
+    let smooth_normal = normalize(pbr.world_normal);
+    let normal = normalize(mix(smooth_normal, pbr.N, CARVED));
+    let lit = Lit(in.world_position, in.position.xy, smooth_normal, normal, pbr.diffuse_occlusion.r);
+    var seen = toon(color, lit);
+    // A line of light on the side of the sky, as in a drawing: it cuts the body
+    // out of the ground.
+    let edge = 1.0 - max(dot(normal, pbr.V), 0.0);
+    let rim = smoothstep(0.62, 0.78, edge) * smoothstep(0.0, 0.5, normal.y);
+    seen += (color * 1.1 + 0.05) * rim * (1.0 - pale);
+    seen += pbr.material.emissive.rgb;
+    seen += (color + 0.25) * flash * (0.5 + 1.5 * edge) + glow.rgb * edge;
+
     var out: FragmentOutput;
-    out.color = apply_pbr_lighting(pbr);
-    let edge = 1.0 - max(dot(pbr.N, pbr.V), 0.0);
-    let lit = out.color.rgb + (pbr.material.base_color.rgb + 0.25) * flash * (0.5 + 1.5 * edge) + glow.rgb * edge;
-    out.color = vec4(lit, out.color.a);
-    out.color = main_pass_post_lighting_processing(pbr, out.color);
+    out.color = main_pass_post_lighting_processing(pbr, vec4(seen, base.a));
     return out;
 }
