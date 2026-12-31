@@ -485,26 +485,26 @@ Mentre si guarda:
 Quando giochi valgono i comandi normali; `F1` torna a guardare e `F5`
 ricomincia.
 
-## La battaglia in 3D, nel browser
+## Modelli 3D
 
-La stessa battaglia si gioca nel browser, disegnata con Three.js: si sceglie un
-ruolo e un'arma, gli altri li muove il computer. Le regole sono quelle del gioco,
-compilate in WebAssembly. Servono Node 22.22 o successivo e
-[wasm-pack](https://rustwasm.github.io/wasm-pack/).
+Personaggi, armi, natura, edifici e terreno sono scolpiti e dipinti dal codice di
+`tools/models`, con Three.js. Il gioco legge i file che ne escono, in
+`apps/client/assets/models` e `apps/client/assets/ground`. Serve Node 22.22 o
+successivo.
 
 ```sh
-cd game
+cd tools/models
 npm install
-npm run sim                            # compila le regole: da rifare se cambiano
-npm run dev                            # il gioco, all'indirizzo che scrive
+npm run models                         # tutti: ci vuole molto
+npm run models -- tank sabre           # solo questi
+npm run models -- tank --draft         # una bozza, in fretta
+npm run ground                         # le immagini del terreno
 ```
 
-Aggiungendo `?fake` all'indirizzo parte una battaglia finta, utile per lavorare
-alla grafica senza compilare le regole. Con `?ombre=leggere` le ombre sono
-semplici, per i computer più lenti. Il progetto è in
-[docs/designs/arena3d.md](docs/designs/arena3d.md).
+`cargo run --features dev --example models` mostra i personaggi da vicino. Il
+progetto è in [docs/designs/arena3d.md](docs/designs/arena3d.md).
 
-## Grafica
+## Interfaccia e figure piatte
 
 Le immagini in `apps/client/assets/atlas` sono create da `tools/atlas`, un progetto separato:
 
