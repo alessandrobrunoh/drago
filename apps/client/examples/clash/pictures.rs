@@ -22,7 +22,7 @@ use drago_client::{render::scene::Curtain, state::AppState};
 
 use crate::watch::Watching;
 
-const SIZE: UVec2 = UVec2::new(2560, 1440);
+pub const SIZE: UVec2 = UVec2::new(2560, 1440);
 /// Engages photographed one after the other, and then one now and then.
 const FIRST_ENGAGES: usize = 3;
 /// The pictures of the defences, in the order of
@@ -88,7 +88,7 @@ fn aim_camera(
 }
 
 /// Nobody moves until everything can be seen.
-fn wait_for_scene(
+pub fn wait_for_scene(
     curtain: Curtain,
     mut watching: ResMut<Watching>,
     mut since: Local<Option<Instant>>,
