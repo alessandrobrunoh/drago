@@ -228,7 +228,7 @@ impl Relief {
         }
         // Seen from outside, the first end is on the left.
         let along = ends[1].0 - ends[0].0;
-        if along.perp_dot(ends[0].1 + ends[1].1) > 0.0 {
+        if along.perp_dot(ends[0].1 + ends[1].1) < 0.0 {
             ends.swap(0, 1);
         }
         for (place, out, floor) in ends {
@@ -277,7 +277,7 @@ impl Relief {
     /// A flat upright piece of masonry between two points, seen from the side
     /// where `out` goes.
     fn upright(&mut self, ends: [Vec2; 2], out: Vec2, top: f32, low: f32) {
-        let [a, b] = if (ends[1] - ends[0]).perp_dot(out) > 0.0 {
+        let [a, b] = if (ends[1] - ends[0]).perp_dot(out) < 0.0 {
             [ends[1], ends[0]]
         } else {
             ends
@@ -300,16 +300,23 @@ impl Relief {
         let corner = at.as_vec2();
         let low = f32::from(tile.height());
         let base = f32::from(tile.height() / FLOOR * FLOOR) * step();
+        let height = |tread: f32| (low + 1.0 - (tread + 0.5) / TREADS as f32) * step();
+        // The first tread is a little lower than the floor above.
+        let above = map.tile(at - down.as_ivec2());
+        if above.is_none_or(|above| above.stairs().is_none()) {
+            self.upright([corner, corner + aside], down, height(-0.5), height(0.0));
+        }
         for tread in 0..TREADS {
             let part = |line: usize| line as f32 / TREADS as f32;
-            let height = |tread: f32| (low + 1.0 - (tread + 0.5) / TREADS as f32) * step();
             let (from, to) = (corner + down * part(tread), corner + down * part(tread + 1));
             let top = height(tread as f32);
             let corners = match slope {
                 Slope::X => [from, from + aside, to + aside, to],
                 Slope::Y => [from, to, to + aside, from + aside],
             };
+            let first = self.looks.len();
             self.top(corners, [top; 4]);
+            self.looks[first..].fill([Layer::Masonry as u8 as f32, 0.0]);
             self.upright([to, to + aside], down, top, height(tread as f32 + 1.0));
             for (side, way) in [(Vec2::ZERO, -aside), (aside, aside)] {
                 let next = map.tile(at + way.as_ivec2());

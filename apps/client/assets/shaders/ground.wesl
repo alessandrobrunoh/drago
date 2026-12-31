@@ -178,6 +178,11 @@ struct Rock {
 
 // A picture on something upright, from the two sides it can be seen.
 fn rock(layer: u32, at: vec3<f32>, normal: vec3<f32>, dx: vec3<f32>, dy: vec3<f32>) -> Rock {
+    // A tread, seen from above.
+    if normal.y > 0.9 {
+        let tread = look(layer, at.xz / SIZE, dx.xz / SIZE, dy.xz / SIZE);
+        return Rock(tread, normalize(vec3(tread.tilt.x, 1.0, -tread.tilt.y)));
+    }
     let sides = pow(abs(normal.xz), vec2(4.0));
     let part = sides.x / (sides.x + sides.y);
     // Seen along x, then along z. The picture never stands on its head.
