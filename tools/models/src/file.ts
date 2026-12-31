@@ -135,11 +135,11 @@ async function addFar(document: Document, share: number): Promise<void> {
     const uv = array('TEXCOORD_0')
     const both = new Float32Array((points.length / 3) * 5)
     for (let i = 0; i * 5 < both.length; i++) both.set([normals[i * 3]!, normals[i * 3 + 1]!, normals[i * 3 + 2]!, uv[i * 2]!, uv[i * 2 + 1]!], i * 5)
-    ;[few] = MeshoptSimplifier.simplifyWithAttributes(index, points, 3, both, 5, [0.4, 0.4, 0.4, 24, 24], null, wanted, 1, ['Permissive'])
+    ;[few] = MeshoptSimplifier.simplifyWithAttributes(index, points, 3, both, 5, [0.4, 0.4, 0.4, 400, 400], null, wanted, 1, ['Permissive'])
   }
-  if (!few.length) throw new Error(`Nothing is left of ${mesh.getName()} from far`)
+  if (!few.length) throw new Error(`Nothing is left of ${near.getName()} from far`)
   const far = skin!.clone().setIndices(document.createAccessor().setType('SCALAR').setArray(few).setBuffer(root.listBuffers()[0]!))
-  const name = `${mesh.getName()}-far`
+  const name = `${near.getName()}-far`
   const node = document.createNode(name).setMesh(document.createMesh(name).addPrimitive(far)).setSkin(near.getSkin())
   root.listScenes()[0]!.addChild(node)
   console.log(`  ${few.length / 3} triangles from far`)
