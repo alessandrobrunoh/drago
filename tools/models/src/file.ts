@@ -88,15 +88,18 @@ export async function makeFile(name: string, pieces: readonly Piece[], skin: Ski
   const picture = (kind: string, png: Buffer): Texture =>
     document.createTexture(`${name}-${kind}`).setImage(new Uint8Array(png)).setMimeType('image/png')
   const surface = picture('surface', sheets.surface)
-  const strength = document.createExtension(KHRMaterialsEmissiveStrength).createEmissiveStrength().setEmissiveStrength(1.8)
-  document.getRoot().listMaterials()[0]!
+  const painted = document.getRoot().listMaterials()[0]!
     .setBaseColorTexture(picture('color', sheets.color[0]!))
     .setNormalTexture(picture('normal', sheets.normal))
     .setMetallicRoughnessTexture(surface)
     .setOcclusionTexture(surface)
-    .setEmissiveTexture(picture('glow', sheets.glow))
-    .setEmissiveFactor([1, 1, 1])
-    .setExtension('KHR_materials_emissive_strength', strength)
+  if (sheets.glow) {
+    const strength = document.createExtension(KHRMaterialsEmissiveStrength).createEmissiveStrength().setEmissiveStrength(1.8)
+    painted
+      .setEmissiveTexture(picture('glow', sheets.glow))
+      .setEmissiveFactor([1, 1, 1])
+      .setExtension('KHR_materials_emissive_strength', strength)
+  }
   return write(document, body)
 }
 

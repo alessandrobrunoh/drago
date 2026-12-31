@@ -10,7 +10,8 @@ export interface Sheets {
   normal: Buffer
   /** Shade, roughness and metal in red, green and blue. */
   surface: Buffer
-  glow: Buffer
+  /** Only when something has a light of its own. */
+  glow?: Buffer
 }
 
 /** Metres around the skin in which the carved surface is searched. */
@@ -223,8 +224,10 @@ export function join(shares: readonly Painted[], size: number): Sheets {
     png.data = Buffer.from(sheet.buffer)
     return PNG.sync.write(png, { colorType: 2, deflateLevel: 9 })
   }
-  const [glow, surface, normal] = [first.sheets.pop()!, first.sheets.pop()!, first.sheets.pop()!].map(pack) as [Buffer, Buffer, Buffer]
-  return { color: first.sheets.map(pack), normal, surface, glow }
+  const light = first.sheets.pop()!
+  const isLit = light.some((value, at) => value > 0 && at % 4 < 3)
+  const [surface, normal] = [first.sheets.pop()!, first.sheets.pop()!].map(pack) as [Buffer, Buffer]
+  return { color: first.sheets.map(pack), normal, surface, ...(isLit && { glow: pack(light) }) }
 }
 
 function write(sheet: Uint8Array, at: number, r: number, g: number, b: number): void {

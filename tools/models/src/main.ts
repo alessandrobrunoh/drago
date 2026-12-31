@@ -2,7 +2,7 @@
  * Makes the 3D models of the game with Three.js and writes them for Bevy.
  *
  * `npm run models -- [name…] [--draft]`: all of them, or only the ones named.
- * `--draft` makes smaller pictures, to look at a change sooner. `--moves` keeps
+ * `--draft` makes a rougher mesh and smaller pictures, to look at a change sooner. `--moves` keeps
  * the files that are there, and only makes again their movements and the skin
  * with few triangles.
  */
@@ -32,7 +32,7 @@ for (const name of names.length ? names : Object.keys(MODELS)) {
   const spent = () => `${((performance.now() - start) / 1000).toFixed(1)} s`
   const size = isDraft ? model.size / 2 : model.size
   const pieces = model.sculpt()
-  const { skin, tangent } = tangents(await makeSkin(pieces, model.triangles, size))
+  const { skin, tangent } = tangents(await makeSkin(pieces, model.triangles, size, isDraft ? 1.6 : 1))
   console.log(`${name}: ${skin.index.length / 3} triangles, ${skin.position.length / 3} vertices (${spent()})`)
   const sheets = await paintAll({ model: name, skin, tangent, size, teams: model.teams })
   console.log(`  painted (${spent()})`)
