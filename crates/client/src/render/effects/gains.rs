@@ -12,6 +12,7 @@ use crate::{
         Drawn, Zoom,
         atlas::{Atlas, Frame, Sheet, set_color},
         frames::{FAME_ICON, GOLD_ICON},
+        scene::lens::Lens,
         sprites::height,
     },
     state::AppState,
@@ -159,6 +160,7 @@ pub(super) fn move_gains(
     mut commands: Commands,
     time: Res<Time>,
     map: Res<Map>,
+    lens: Res<Lens>,
     player: Single<(&Drawn, Has<Riding>), With<LocalPlayer>>,
     mut texts: Query<(
         Entity,
@@ -172,8 +174,8 @@ pub(super) fn move_gains(
     mut pictures: Query<&mut Sprite>,
 ) {
     let (drawn, is_riding) = *player;
-    let head =
-        map.to_screen(drawn.0) + Vec2::new(0.0, height(ActorKind::Player, is_riding) + ABOVE);
+    let rise = height(ActorKind::Player, is_riding) + ABOVE;
+    let head = lens.label(&map, drawn.0, Vec2::new(0.0, rise));
     for (entity, mut gain, mut transform, mut color, mut visibility, parts) in &mut texts {
         gain.age += time.delta_secs();
         let part = gain.age / LIFE;

@@ -22,8 +22,8 @@ struct Signals {
     squares: array<vec4<u32>, 1024>,
     // Middle of a body that the ground hides, and how large its hole is.
     holes: array<vec4<f32>, 16>,
-    // From the camera into the scene.
-    way: vec4<f32>,
+    // Where the camera is.
+    eye: vec4<f32>,
     // Corner of the first square.
     corner: vec2<f32>,
     hole_count: f32,
@@ -254,12 +254,13 @@ fn draw_signal(ground: vec3<f32>, at: vec2<f32>, signal: Signal) -> vec3<f32> {
 // How much is seen through the ground at a point.
 fn opening(at: vec3<f32>) -> f32 {
     var open = 0.0;
+    let way = normalize(at - signals.eye.xyz);
     for (var index = 0; index < i32(signals.hole_count); index++) {
         let hole = signals.holes[index];
         let away = at - hole.xyz;
-        let near = -dot(away, signals.way.xyz);
+        let near = -dot(away, way);
         if near > 0.3 {
-            let beside = length(away + signals.way.xyz * near) / hole.w;
+            let beside = length(away + way * near) / hole.w;
             open = max(open, 0.8 * (1.0 - smoothstep(0.55, 1.0, beside)));
         }
     }

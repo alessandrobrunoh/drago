@@ -8,7 +8,10 @@ use super::{
     DrawSet, Drawn, Zoom,
     atlas::Atlas,
     names,
-    scene::props::{self, Look, Statue},
+    scene::{
+        lens::{Foot, Lens},
+        props::{self, Look, Statue},
+    },
     snapped,
     sprites::height,
 };
@@ -122,11 +125,13 @@ fn show_core(
 fn show_meters(
     mut commands: Commands,
     map: Res<Map>,
+    lens: Res<Lens>,
     territory: Res<Territory>,
     claimants: Query<(Entity, &Claiming, &Drawn, Has<LocalPlayer>), Without<Dead>>,
     mut meters: Query<(Entity, &Meter, &mut Transform, &Children)>,
     mut fills: Query<&mut Sprite, With<Fill>>,
 ) {
+    let over = |at: Vec2, rise: f32| lens.label(&map, at, Vec2::new(0.0, rise));
     let mut wanted: HashMap<Meter, (Vec2, f32, Color)> = HashMap::default();
     if let Some(plot) = map.plot {
         for (index, slot) in Plot::slots().iter().enumerate() {
@@ -136,12 +141,12 @@ fn show_meters(
             let full = slot.kind.health();
             if health < full {
                 let target = StructureRef::Piece(index as u8);
-                let place = snapped(&map, middle(plot, target)) + Vec2::new(0.0, PIECE_RISE);
+                let place = over(middle(plot, target), PIECE_RISE);
                 wanted.insert(Meter::Piece(index as u8), (place, health / full, GREEN));
             }
         }
         if matches!(territory.phase, Phase::Decisive { .. }) && territory.core > 0.0 {
-            let place = snapped(&map, plot.center) + Vec2::new(0.0, CORE_RISE);
+            let place = over(plot.center, CORE_RISE);
             let part = territory.core / CORE_HEALTH;
             wanted.insert(Meter::Core, (place, part, RED));
         }
@@ -149,9 +154,9 @@ fn show_meters(
     for (entity, claiming, drawn, is_me) in &claimants {
         // Over the name, which one does not have over one's own head: higher
         // there, the panel would cover the bar.
-        let over = if is_me { 6.0 } else { 36.0 };
-        let rise = height(ActorKind::Player, false) + over;
-        let place = snapped(&map, drawn.0) + Vec2::new(0.0, rise);
+        let above = if is_me { 6.0 } else { 36.0 };
+        let rise = height(ActorKind::Player, false) + above;
+        let place = over(drawn.0, rise);
         wanted.insert(Meter::Claim(entity), (place, claiming.progress(), GOLD));
     }
 
@@ -229,12 +234,14 @@ fn show_label(
         }
         StructureRef::Piece(_) => 14.0,
     };
-    let place = snapped(&map, middle(plot, label.target));
+    let ground = middle(plot, label.target);
+    let place = snapped(&map, ground);
     let title = label.title.clone();
     let hint = label.hint.clone();
     commands
         .spawn((
             label,
+            Foot(ground),
             Transform::from_translation(place.extend(LAYER_LABEL)),
             Visibility::default(),
             DespawnOnExit(AppState::Playing),

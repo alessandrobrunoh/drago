@@ -56,7 +56,7 @@ use drago_client::{
         chest::{AtChest, Chest},
         inventory::{Inventory, Item, Place, SpellKey},
     },
-    render::atlas::Atlas,
+    render::{atlas::Atlas, scene::lens::Lens},
     settings::{CastMode, Settings},
     state::AppState,
     ui::{GOLD, INK, TEXT, inventory::ItemSlot, label},
@@ -620,7 +620,8 @@ impl Film {
             }
         };
         let world = self.app.world_mut();
-        let at = world.resource::<Map>().to_screen(ground) + Vec2::new(0.0, lift);
+        let lens = world.resource::<Lens>();
+        let at = lens.label(world.resource::<Map>(), ground, Vec2::new(0.0, lift));
         let (camera, transform) = world
             .query_filtered::<(&Camera, &Transform), With<Camera2d>>()
             .single(world)

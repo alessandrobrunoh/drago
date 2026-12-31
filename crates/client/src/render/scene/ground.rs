@@ -19,7 +19,7 @@ use bevy::{
     shader::ShaderRef,
 };
 
-use super::{Canvas, DISTANCE, SceneCamera, pixels_of_height, relief::Relief, view_direction};
+use super::{Canvas, lens::Lens, pixels_of_height, relief::Relief};
 use crate::{actors::ActorKind, combat::damage::Dead, mounts::Riding, online::LocalPlayer};
 use crate::{
     combat::{definition::Shape, shapes::Area},
@@ -102,7 +102,8 @@ struct Signals {
     squares: [UVec4; SQUARES * SQUARES],
     /// Middle of a body that the ground hides, and how large the hole is.
     holes: [Vec4; HOLES],
-    way: Vec4,
+    /// Where the camera is.
+    eye: Vec4,
     /// Corner of the first square.
     corner: Vec2,
     hole_count: f32,
@@ -116,7 +117,7 @@ impl Default for Signals {
             list: [Signal::default(); MOST],
             squares: [UVec4::ZERO; SQUARES * SQUARES],
             holes: [Vec4::ZERO; HOLES],
-            way: view_direction().extend(0.0),
+            eye: Vec4::Y,
             corner: Vec2::ZERO,
             hole_count: 0.0,
             pixel: 0.01,
@@ -390,7 +391,7 @@ fn send_marks(
     canvas: Res<Canvas>,
     mut marks: ResMut<Marks>,
     bodies: Bodies,
-    camera: Single<&Transform, With<SceneCamera>>,
+    lens: Res<Lens>,
     handle: Res<GroundPaintHandle>,
     mut paints: ResMut<Assets<GroundPaint>>,
 ) {
@@ -398,8 +399,8 @@ fn send_marks(
         return;
     };
     let signals = &mut paint.signals;
-    let middle = camera.translation + view_direction() * DISTANCE;
-    signals.clear(middle.xz());
+    signals.clear(lens.target().xz());
+    signals.eye = lens.eye().extend(0.0);
     // The last ones lie over the others, and tell the most.
     let extra = marks.0.len().saturating_sub(MOST);
     let packed = marks.0.drain(..).skip(extra).filter_map(|mark| mark.pack());
@@ -409,10 +410,17 @@ fn send_marks(
     let mut holes = 0;
     let hidden = bodies
         .iter()
-        .filter(|(drawn, _, is_me, _, dead)| (*is_me || !dead) && map.is_covered(drawn.0));
-    for (drawn, kind, _, is_riding, _) in hidden.take(HOLES) {
-        let tall = height(*kind, is_riding) / pixels_of_height();
-        let middle = super::stand(&map, drawn.0) + Vec3::Y * tall / 2.0;
+        .filter(|(.., is_me, _, dead)| *is_me || !dead)
+        .map(|(drawn, kind, _, is_riding, _)| {
+            let tall = height(*kind, is_riding) / pixels_of_height();
+            (super::stand(&map, drawn.0) + Vec3::Y * tall / 2.0, tall)
+        })
+        .filter(|&(middle, tall)| {
+            // The feet are the first to go behind a cliff.
+            let feet = middle - Vec3::Y * tall * 0.4;
+            lens.sees(middle, tall) && (lens.is_hidden(&map, feet) || lens.is_hidden(&map, middle))
+        });
+    for (middle, tall) in hidden.take(HOLES) {
         signals.holes[holes] = middle.extend(tall * 0.62);
         holes += 1;
     }

@@ -28,7 +28,7 @@ use drago_client::{
     items::inventory::Inventory,
     net::Controller,
     online::LocalPlayer,
-    render::{Closeness, DrawSet, Drawn, Reach, Zoom},
+    render::{Closeness, DrawSet, Drawn, Reach, Zoom, scene::lens::Lens},
     state::AppState,
     world::grid::Map,
 };
@@ -395,7 +395,7 @@ fn direct(
     army: Res<Army>,
     tally: Res<Tally>,
     field: Res<Field>,
-    map: Res<Map>,
+    (map, lens): (Res<Map>, Res<Lens>),
     zoom: Res<Zoom>,
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Option<Res<ButtonInput<MouseButton>>>,
@@ -422,10 +422,10 @@ fn direct(
         && let Some(motion) = motion
     {
         // The ground follows the pointer.
-        let origin = map.to_screen(watching.look);
+        let origin = lens.feet(&map, watching.look);
         let dragged = motion.delta * zoom.scale;
         let step = |way: Vec2| {
-            (map.to_screen(watching.look + way) - origin)
+            (lens.feet(&map, watching.look + way) - origin)
                 .length()
                 .max(1.0)
         };

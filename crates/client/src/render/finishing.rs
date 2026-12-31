@@ -2,7 +2,7 @@
 
 use bevy::{platform::collections::HashMap, prelude::*, sprite::Anchor};
 
-use super::{Drawn, snapped, sprites::height};
+use super::{Drawn, scene::lens::Lens, sprites::height};
 use crate::{
     actors::{ActorKind, player::Executing},
     config::FINISH_TIME,
@@ -27,6 +27,7 @@ pub(super) struct FinishingFill;
 pub(super) fn show_finishing(
     mut commands: Commands,
     map: Res<Map>,
+    lens: Res<Lens>,
     executors: Query<(Entity, &Executing, &Drawn)>,
     mut bars: Query<(Entity, &FinishingBar, &mut Transform, &Children)>,
     mut fills: Query<&mut Sprite, With<FinishingFill>>,
@@ -35,7 +36,7 @@ pub(super) fn show_finishing(
         .iter()
         .map(|(entity, executing, drawn)| {
             let rise = height(ActorKind::Player, false) + ABOVE;
-            let place = snapped(&map, drawn.0) + Vec2::new(0.0, rise);
+            let place = lens.label(&map, drawn.0, Vec2::new(0.0, rise));
             let part = (executing.elapsed / FINISH_TIME).clamp(0.0, 1.0);
             (entity, (place, Vec2::new((WIDTH * part).round(), 2.0)))
         })

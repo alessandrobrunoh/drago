@@ -39,7 +39,9 @@ use crate::{
         Closeness, DrawSet, Drawn,
         atlas::Frame,
         dungeons::{Unseen, picture},
-        frames, skull_area, snapped,
+        frames,
+        scene::lens::Lens,
+        skull_area,
         sprites::{OwnAnimal, half_width, height, pile_picture},
     },
     selection::{Selection, Tracked},
@@ -416,6 +418,7 @@ fn is_safe(kind: &ActorKind, is_shielded: bool) -> bool {
 #[derive(SystemParam)]
 struct Targets<'w, 's> {
     map: Res<'w, Map>,
+    lens: Res<'w, Lens>,
     characters: Query<'w, 's, Clickable, (Without<Dead>, Without<Unseen>)>,
     sacks: Query<'w, 's, (Entity, &'static Position), With<Sack>>,
     piles: Query<'w, 's, (Entity, &'static GoldPile, &'static Position)>,
@@ -448,6 +451,12 @@ struct Targets<'w, 's> {
 }
 
 impl Targets<'_, '_> {
+    /// Where the scene shows a picture that stands at a position, given with its
+    /// pixels around the feet.
+    fn body(&self, ground: Vec2, around: Rect) -> Rect {
+        self.lens.body(&self.map, ground, around)
+    }
+
     /// Who has this name, if a spell can reach them.
     fn named(&self, name: &str) -> Result<Entity, Notice> {
         let found = self
@@ -505,11 +514,8 @@ impl Targets<'_, '_> {
             })
             .filter_map(|((entity, ..), kind, drawn, is_riding, _)| {
                 let half = half_width(*kind, is_riding);
-                let feet = snapped(&self.map, drawn.0);
-                let body = Rect::from_corners(
-                    feet - Vec2::new(half, 3.0),
-                    feet + Vec2::new(half, height(*kind, is_riding)),
-                );
+                let tall = height(*kind, is_riding);
+                let body = self.body(drawn.0, Rect::new(-half, -3.0, half, tall));
                 (!view.intersect(body).is_empty())
                     .then(|| (entity, mouse.distance(mouse.clamp(body.min, body.max))))
             })
@@ -524,13 +530,10 @@ impl Targets<'_, '_> {
             .iter()
             .filter(|(.., party)| own.is_none() || *party != own)
             .filter_map(|(entity, drawn, _)| {
-                let feet = snapped(&self.map, drawn.0);
                 let half = half_width(ActorKind::Player, false);
-                let body = Rect::from_corners(
-                    feet - Vec2::new(half, 3.0),
-                    feet + Vec2::new(half, height(ActorKind::Player, false)),
-                );
-                let skull = skull_area(&self.map, drawn.0);
+                let tall = height(ActorKind::Player, false);
+                let body = self.body(drawn.0, Rect::new(-half, -3.0, half, tall));
+                let skull = skull_area(&self.map, &self.lens, drawn.0);
                 let is_on_skull = skull.contains(mouse);
                 (is_on_skull || body.inflate(TOLERANCE).contains(mouse))
                     .then(|| (entity, is_on_skull, skull.center().distance(mouse)))
@@ -546,7 +549,7 @@ impl Targets<'_, '_> {
         self.sacks
             .iter()
             .filter_map(|(entity, position)| {
-                let body = picture.bounds(snapped(&self.map, position.0));
+                let body = self.body(position.0, picture.bounds(Vec2::ZERO));
                 let mut area = body.inflate(SACK_MARGIN);
                 area.max.y += SACK_ABOVE;
                 area.contains(mouse)
@@ -561,7 +564,7 @@ impl Targets<'_, '_> {
             .iter()
             .filter_map(|(entity, pile, position)| {
                 let picture = pile_picture(pile.amount);
-                let body = picture.bounds(snapped(&self.map, position.0));
+                let body = self.body(position.0, picture.bounds(Vec2::ZERO));
                 body.contains(mouse)
                     .then(|| (entity, body.center().distance(mouse)))
             })
@@ -575,7 +578,7 @@ impl Targets<'_, '_> {
             .iter()
             .filter(|(_, fixture, position)| {
                 let (_, frame) = picture(**fixture);
-                let body = frame.bounds(snapped(&self.map, position.0));
+                let body = self.body(position.0, frame.bounds(Vec2::ZERO));
                 body.contains(mouse)
             })
             .max_by(|(.., a), (.., b)| a.0.element_sum().total_cmp(&b.0.element_sum()))
@@ -587,12 +590,8 @@ impl Targets<'_, '_> {
         let top = height(ActorKind::Player, false) + CRAFTER_ABOVE;
         city.npcs()
             .find(|(_, place)| {
-                let feet = snapped(&self.map, *place);
-                let body = Rect::from_corners(
-                    feet - Vec2::new(CRAFTER_SIDE, CRAFTER_BELOW),
-                    feet + Vec2::new(CRAFTER_SIDE, top),
-                );
-                body.contains(mouse)
+                let around = Rect::new(-CRAFTER_SIDE, -CRAFTER_BELOW, CRAFTER_SIDE, top);
+                self.body(*place, around).contains(mouse)
             })
             .map(|(npc, _)| npc)
     }
@@ -601,9 +600,9 @@ impl Targets<'_, '_> {
         let vault: &Frame = &frames::VAULT[0][0];
         self.map.city.is_some_and(|city| {
             city.vaults().any(|place| {
-                let mut body = vault.bounds(snapped(&self.map, place));
-                body.max.y += CRAFTER_ABOVE;
-                body.contains(mouse)
+                let mut around = vault.bounds(Vec2::ZERO);
+                around.max.y += CRAFTER_ABOVE;
+                self.body(place, around).contains(mouse)
             })
         })
     }
@@ -624,25 +623,15 @@ impl Targets<'_, '_> {
         } else {
             BROKEN_ABOVE
         };
-        let feet = snapped(&self.map, plot.center);
-        let core = Rect::from_corners(
-            feet - Vec2::new(CORE_SIDE, WALL_BELOW),
-            feet + Vec2::new(CORE_SIDE, above),
-        );
+        let around = Rect::new(-CORE_SIDE, -WALL_BELOW, CORE_SIDE, above);
+        let core = self.body(plot.center, around);
         if core.contains(mouse) {
             return Some(spot(StructureRef::Core));
         }
 
-        let under = tile_of(self.map.to_ground(mouse));
-        let covers = |at: IVec2| {
-            let feet = snapped(&self.map, tile_center(at));
-            at == under
-                || Rect::from_corners(
-                    feet - Vec2::new(WALL_SIDE, WALL_BELOW),
-                    feet + Vec2::new(WALL_SIDE, WALL_ABOVE),
-                )
-                .contains(mouse)
-        };
+        let under = tile_of(self.lens.ground(&self.map, mouse));
+        let wall = Rect::new(-WALL_SIDE, -WALL_BELOW, WALL_SIDE, WALL_ABOVE);
+        let covers = |at: IVec2| at == under || self.body(tile_center(at), wall).contains(mouse);
         let standing = (0..Plot::slots().len())
             .filter(|slot| self.territory.pieces[*slot].is_some())
             .flat_map(|slot| plot.tiles(slot).map(move |at| (slot, at)))
@@ -721,7 +710,7 @@ impl Targets<'_, '_> {
     /// The tree or the rock under the mouse. When their pictures cover each
     /// other, the nearest to who looks.
     fn harvest(&self, mouse: Vec2) -> Option<Harvest> {
-        let under = tile_of(self.map.to_ground(mouse));
+        let under = tile_of(self.lens.ground(&self.map, mouse));
         TREE_TILES
             .flat_map(|y| TREE_TILES.map(move |x| under + IVec2::new(x, y)))
             .filter_map(|at| Some((at, self.harvest_of(at)?)))
@@ -755,15 +744,14 @@ impl Targets<'_, '_> {
         } else {
             &frames::PROPS[prop as usize][tile.variant()]
         };
-        let feet = snapped(&self.map, tile_center(at));
-        let mut body = frame.bounds(feet);
-        let margin = body.width() * TREE_MARGIN;
-        body.min.x += margin;
-        body.max.x -= margin;
+        let mut around = frame.bounds(Vec2::ZERO);
+        let margin = around.width() * TREE_MARGIN;
+        around.min.x += margin;
+        around.max.x -= margin;
         if harvest == Harvest::Nothing {
-            body.max.y = body.max.y.min(feet.y + REST_HEIGHT);
+            around.max.y = around.max.y.min(REST_HEIGHT);
         }
-        body.contains(mouse)
+        self.body(tile_center(at), around).contains(mouse)
     }
 }
 
@@ -795,7 +783,7 @@ fn read_pointer(
     };
     let view = Rect::from_corners(a, b);
     let map = &targets.map;
-    pointer.ground = Some(map.to_ground(mouse));
+    pointer.ground = Some(targets.lens.ground(map, mouse));
 
     let within = |found: Option<(Entity, f32)>, reach: f32| {
         found
@@ -837,8 +825,8 @@ fn read_pointer(
     pointer.sack = targets.sack(mouse);
     pointer.pile = targets.pile(mouse);
     let chest: &Frame = &frames::CHEST[0][0];
-    pointer.is_on_chest = chest
-        .bounds(snapped(map, map.arena.chest))
+    pointer.is_on_chest = targets
+        .body(map.arena.chest, chest.bounds(Vec2::ZERO))
         .inflate(3.0)
         .contains(mouse);
     pointer.fixture = targets.fixture(mouse);

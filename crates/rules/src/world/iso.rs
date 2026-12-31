@@ -8,8 +8,8 @@
 use bevy::prelude::*;
 
 pub const TILE_WIDTH: f32 = 48.0;
-/// Next to the width it is the sine of the angle of the camera: the 3D world is
-/// seen by one that uses these same numbers.
+/// Next to the width it is the sine of the angle from which the flat world is
+/// seen. The camera of the 3D one is higher, and the client goes between the two.
 pub const TILE_HEIGHT: f32 = 36.0;
 /// Pixels between two heights of the ground. See [`super::heights`].
 pub const STEP_HEIGHT: f32 = 18.0;

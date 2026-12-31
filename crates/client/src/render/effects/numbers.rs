@@ -16,12 +16,18 @@ use crate::{
     mounts::Riding,
     online::LocalPlayer,
     render::{
-        Drawn, Shake, Zoom, atlas::Atlas, dungeons::Unseen, scene::pixels_of_height,
+        Drawn, Shake, Zoom,
+        atlas::Atlas,
+        dungeons::Unseen,
+        scene::{lens::Lens, pixels_of_height},
         sprites::height,
     },
     settings::Settings,
     state::AppState,
-    world::iso::{LAYER_LABEL, to_screen},
+    world::{
+        grid::Map,
+        iso::{LAYER_LABEL, to_screen},
+    },
 };
 
 const NUMBER_TIME: f32 = 0.8;
@@ -34,7 +40,9 @@ pub(super) struct FloatingText {
     target: Entity,
     amount: f32,
     tint: Color,
-    at: Vec2,
+    ground: Vec2,
+    /// Pixels from the feet.
+    offset: Vec2,
     /// Negative until the blow is seen.
     age: f32,
     drift: f32,
@@ -225,7 +233,7 @@ pub(super) fn show_numbers(
             0.0
         };
         let rise = height(*kind, is_riding) * 0.85 + y;
-        let at = stage.map.to_screen(drawn.0) + Vec2::new(x, rise);
+        let offset = Vec2::new(x, rise);
         let drift = stage.between(-9.0, 9.0);
         let font = atlas.font(size / zoom.scale);
         let shadow = atlas.text_shadow(text.clone(), size, zoom.scale);
@@ -234,7 +242,8 @@ pub(super) fn show_numbers(
                 target,
                 amount,
                 tint: color,
-                at,
+                ground: drawn.0,
+                offset,
                 age: -delay,
                 drift,
             },
@@ -242,7 +251,7 @@ pub(super) fn show_numbers(
             // Drawn at the size it has on the window, to stay sharp.
             font,
             TextColor(color),
-            Transform::from_translation(at.extend(LAYER_LABEL)).with_scale(Vec3::splat(zoom.scale)),
+            Transform::from_xyz(0.0, 0.0, LAYER_LABEL).with_scale(Vec3::splat(zoom.scale)),
             Visibility::Hidden,
             DespawnOnExit(AppState::Playing),
             children![shadow],
@@ -254,6 +263,7 @@ pub(super) fn move_numbers(
     mut commands: Commands,
     time: Res<Time>,
     zoom: Res<Zoom>,
+    (map, lens): (Res<Map>, Res<Lens>),
     mut texts: Query<(
         Entity,
         &mut FloatingText,
@@ -277,8 +287,9 @@ pub(super) fn move_numbers(
         visibility.set_if_neq(Visibility::Inherited);
         // Fast at first, then almost still.
         let way = 1.0 - (1.0 - part).powi(3);
-        transform.translation.x = text.at.x + text.drift * way;
-        transform.translation.y = text.at.y + 20.0 * way;
+        let offset = text.offset + Vec2::new(text.drift, 20.0) * way;
+        let at = lens.label(&map, text.ground, offset);
+        transform.translation = at.extend(LAYER_LABEL);
         // It appears big and settles at once.
         let size = 1.0 + POP * (1.0 - text.age / POP_TIME).max(0.0).powi(2);
         transform.scale = Vec3::splat(zoom.scale * size);

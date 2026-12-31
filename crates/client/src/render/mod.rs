@@ -2,6 +2,7 @@
 //! change what happens.
 
 use bevy::{
+    camera::visibility::VisibilitySystems,
     prelude::*,
     sprite_render::{SpriteMeshMaterial, check_entities_needing_specialization},
     window::PrimaryWindow,
@@ -168,7 +169,14 @@ impl Plugin for RenderPlugin {
             )
             .add_systems(
                 PostUpdate,
-                sort_moved_sprites
+                (
+                    scene::lens::bend
+                        .after(VisibilitySystems::VisibilityPropagate)
+                        .before(VisibilitySystems::CheckVisibility)
+                        .run_if(in_state(AppState::Playing)),
+                    sort_moved_sprites,
+                )
+                    .chain()
                     .after(TransformSystems::Propagate)
                     .before(check_entities_needing_specialization::<SpriteMeshMaterial>),
             )

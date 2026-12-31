@@ -13,7 +13,10 @@ use crate::{
     render::{
         atlas::{Atlas, Frame, Sheet, set_frame},
         frames,
-        scene::objects::{Lid, Stands},
+        scene::{
+            lens::Foot,
+            objects::{Lid, Stands},
+        },
         standing,
     },
     state::AppState,
@@ -37,6 +40,7 @@ pub(super) fn spawn_chest(mut commands: Commands, atlas: Res<Atlas>, map: Res<Ma
                 size: 1.3,
             },
             atlas.sprite(Sheet::Environment, &frames::CHEST[0][0]),
+            Foot(map.arena.chest),
             standing(&map, map.arena.chest),
             DespawnOnExit(AppState::Playing),
         ))

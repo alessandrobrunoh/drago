@@ -9,8 +9,9 @@ const VIEW_HEIGHT: f32 = 480.0;
 /// Art pixels that the wheel can show at most: 24 tiles from the player to a
 /// corner, and the server tells what is within 32.
 const FARTHEST: Vec2 = Vec2::new(1280.0, 720.0);
-/// Rows of art pixels left when the camera is as close as it can be.
-const CLOSEST: f32 = 120.0;
+/// Rows of art pixels left when the camera is as close as it can be: closer, it
+/// would be among the trees.
+const CLOSEST: f32 = 200.0;
 /// How much larger everything becomes with a notch of the wheel.
 const NOTCH: f32 = 1.15;
 /// How fast the camera reaches the new distance: higher is stiffer.
@@ -208,9 +209,9 @@ mod tests {
         closeness.add(1.0);
         assert!(closeness.pixels(window, usual) > 2.0);
         closeness.add(100.0);
-        assert_eq!(closeness.pixels(window, usual), 12.0);
+        assert_eq!(closeness.pixels(window, usual), 7.2);
         closeness.add(-1.0);
-        assert!(closeness.pixels(window, usual) < 12.0);
+        assert!(closeness.pixels(window, usual) < 7.2);
     }
 
     #[test]

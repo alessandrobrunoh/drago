@@ -1,12 +1,13 @@
 //! The world in three dimensions. One tile is one metre, `x` and `z` are the
 //! ground of the rules and `y` goes up.
 //!
-//! Its camera sees exactly what the flat one sees: [`Map::to_screen`] tells where
-//! a point of the ground appears for both. So names, bars and the mouse, which
-//! live in the flat world over this one, need to know nothing about it.
+//! Its camera looks at the middle of what the flat one sees, with the same zoom,
+//! but from higher and with a true perspective. Names, bars and the mouse live in
+//! the flat world over this one: see [`lens`] for where they meet.
 
 pub mod effects;
 pub mod ground;
+pub mod lens;
 mod mipmaps;
 pub mod objects;
 pub mod paint;
@@ -19,27 +20,31 @@ mod sky;
 use std::f32::consts::FRAC_1_SQRT_2;
 
 use bevy::{
-    camera::{RenderTarget, ScalingMode},
+    camera::RenderTarget,
     core_pipeline::tonemapping::{DebandDither, Tonemapping},
     ecs::system::SystemParam,
     image::ImageSampler,
-    light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap, ShadowFilteringMethod},
+    light::{
+        CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap,
+        ShadowFilteringMethod,
+    },
     prelude::*,
     render::render_resource::TextureFormat,
     window::PrimaryWindow,
 };
 
-use super::DrawSet;
-use crate::world::{
-    grid::Map,
-    iso::{STEP_HEIGHT, TILE_HEIGHT, TILE_WIDTH, to_ground},
+use super::{CAMERA_JUMP, CAMERA_PULL, DrawSet, Drawn};
+use crate::{
+    online::LocalPlayer,
+    world::{
+        grid::Map,
+        iso::{STEP_HEIGHT, TILE_HEIGHT, TILE_WIDTH},
+    },
 };
+use lens::Lens;
 
 /// Pixels of the flat world for a metre that lies across the view.
 pub const PIXELS: f32 = TILE_WIDTH * FRAC_1_SQRT_2;
-/// Metres from the camera to the ground in the middle of the screen: enough to
-/// never cut a tree. Nothing looks smaller because of it.
-const DISTANCE: f32 = 40.0;
 /// Pixels of the picture where the scene is drawn. A large screen has four times
 /// as many, but flat colours do not need them, and they cost more than all the
 /// rest. The next ones are for a computer that cannot keep up.
@@ -50,20 +55,16 @@ const WATCHED: f32 = 3.0;
 /// Depth of that picture in the flat world: behind everything.
 const BEHIND: f32 = -990.0;
 
-/// Sine of the angle between the view and the ground, and its cosine.
-fn tilt() -> (f32, f32) {
-    let sine = TILE_HEIGHT / TILE_WIDTH;
-    (sine, (1.0 - sine * sine).sqrt())
-}
-
 /// Metres between two heights of the ground.
 pub fn step() -> f32 {
-    STEP_HEIGHT / (PIXELS * tilt().1)
+    STEP_HEIGHT / pixels_of_height()
 }
 
-/// Pixels of the flat world for a metre that stands on the ground.
+/// Pixels of the flat world for a metre that stands on the ground. Tiles are less
+/// tall than wide there, as if they were seen from a lower place than here.
 pub fn pixels_of_height() -> f32 {
-    PIXELS * tilt().1
+    let sine = TILE_HEIGHT / TILE_WIDTH;
+    PIXELS * (1.0 - sine * sine).sqrt()
 }
 
 /// Where a position of the ground is in the scene.
@@ -79,8 +80,7 @@ pub fn turned(heading: f32) -> Quat {
 
 /// From the camera into the scene.
 pub fn view_direction() -> Vec3 {
-    let (sine, cosine) = tilt();
-    Vec3::new(-cosine * FRAC_1_SQRT_2, -sine, -cosine * FRAC_1_SQRT_2)
+    lens::way()
 }
 
 /// The camera that draws the scene, under the flat one.
@@ -136,6 +136,7 @@ impl Plugin for ScenePlugin {
             sky::SkyPlugin,
             effects::SceneEffectsPlugin,
         ))
+        .init_resource::<Lens>()
         .insert_resource(DirectionalLightShadowMap { size: 2048 })
         .insert_resource(Canvas {
             size: UVec2::ZERO,
@@ -164,11 +165,7 @@ fn light_up(mut commands: Commands) {
             ..default()
         },
         Msaa::Sample4,
-        Projection::from(OrthographicProjection {
-            near: 0.0,
-            far: DISTANCE * 2.0,
-            ..OrthographicProjection::default_3d()
-        }),
+        Projection::from(PerspectiveProjection::default()),
         Transform::default(),
         // The colours are those of the files, as they are.
         Tonemapping::None,
@@ -192,14 +189,7 @@ fn light_up(mut commands: Commands) {
             shadow_normal_bias: 1.2,
             ..default()
         },
-        // All that is seen is about as far from the camera: one map is enough.
-        CascadeShadowConfigBuilder {
-            num_cascades: 1,
-            minimum_distance: DISTANCE - 22.0,
-            maximum_distance: DISTANCE + 16.0,
-            ..default()
-        }
-        .build(),
+        shadows_at(Lens::default().distance()),
         Transform::from_translation(sun).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 }
@@ -264,8 +254,11 @@ fn follow_flat_camera(
         (&mut Sprite, &mut Transform, &mut Visibility),
         (With<Backdrop>, Without<Camera>),
     >,
-    mut canvas: ResMut<Canvas>,
+    mut shadows: Query<&mut CascadeShadowConfig, With<DirectionalLight>>,
+    ground: GroundLevel,
+    (mut canvas, mut lens): (ResMut<Canvas>, ResMut<Lens>),
     mut images: ResMut<Assets<Image>>,
+    mut level: Local<Level>,
 ) {
     let (window, from, seen) = flat.into_inner();
     let (mut camera, mut place, mut projection, mut target) = scene.into_inner();
@@ -303,42 +296,79 @@ fn follow_flat_camera(
     let area = points * seen.scale;
     if sprite.custom_size != Some(area) {
         sprite.custom_size = Some(area);
-        if let Projection::Orthographic(scene) = &mut *projection {
-            scene.scaling_mode = ScalingMode::Fixed {
-                width: area.x / PIXELS,
-                height: area.y / PIXELS,
-            };
+    }
+    let center = from.translation.truncate();
+    sheet.set_if_neq(Transform::from_translation(center.extend(BEHIND)));
+
+    *lens = Lens::aimed(center, ground.follow(&mut level, center), area);
+    place.set_if_neq(Transform::from_translation(lens.eye()).looking_to(view_direction(), Vec3::Y));
+    let distance = lens.distance();
+    if level.distance != distance {
+        level.distance = distance;
+        *projection = Projection::from(PerspectiveProjection {
+            fov: lens::ANGLE,
+            near: 0.5,
+            // The clouds under the island are far below the ground.
+            far: distance * 1.3 + 50.0,
+            ..default()
+        });
+        for mut shadows in &mut shadows {
+            *shadows = shadows_at(distance);
         }
     }
-    sheet.set_if_neq(Transform::from_translation(
-        from.translation.truncate().extend(BEHIND),
-    ));
-    let ground = to_ground(from.translation.truncate());
-    let middle = Vec3::new(ground.x, 0.0, ground.y);
-    let way = view_direction();
-    place.set_if_neq(Transform::from_translation(middle - way * DISTANCE).looking_to(way, Vec3::Y));
+}
+
+/// All that is seen is about as far from the camera: one map is enough.
+fn shadows_at(distance: f32) -> CascadeShadowConfig {
+    CascadeShadowConfigBuilder {
+        num_cascades: 1,
+        // From the top of the nearest trees to the far edge of the screen.
+        minimum_distance: (distance * 0.8 - 7.0).max(0.5),
+        maximum_distance: distance * 1.26 + 1.0,
+        ..default()
+    }
+    .build()
+}
+
+/// What the camera remembers from the frame before.
+#[derive(Default)]
+struct Level {
+    center: Vec2,
+    /// Steps of the ground it looks at.
+    height: f32,
+    distance: f32,
+}
+
+/// How high the ground in the middle of the screen is.
+#[derive(SystemParam)]
+struct GroundLevel<'w, 's> {
+    time: Res<'w, Time>,
+    map: Res<'w, Map>,
+    player: Query<'w, 's, &'static Drawn, With<LocalPlayer>>,
+}
+
+impl GroundLevel<'_, '_> {
+    /// As fast as the camera itself, or the ground would jump under a cliff.
+    fn follow(&self, level: &mut Level, center: Vec2) -> f32 {
+        let is_near = |at: &Vec2| self.map.to_screen(*at).distance(center) < CAMERA_JUMP;
+        let at = (self.player.iter().map(|drawn| drawn.0))
+            .find(is_near)
+            .unwrap_or_else(|| self.map.to_ground(center));
+        let wanted = self.map.height(at);
+        if level.center.distance(center) > CAMERA_JUMP {
+            level.height = wanted;
+        } else {
+            let part = 1.0 - (-CAMERA_PULL * self.time.delta_secs()).exp();
+            level.height += (wanted - level.height) * part;
+        }
+        level.center = center;
+        level.height
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::iso;
-
-    #[test]
-    fn both_cameras_see_a_point_in_the_same_place() {
-        let way = view_direction();
-        let place = Transform::default().looking_to(way, Vec3::Y);
-        for (ground, height) in [
-            (Vec2::new(3.0, 1.0), 0.0),
-            (Vec2::new(-2.0, 7.5), 2.0),
-            (Vec2::new(4.0, 4.0), 5.0),
-        ] {
-            let point = Vec3::new(ground.x, height * step(), ground.y);
-            let seen = place.rotation.inverse() * point * PIXELS;
-            let flat = iso::to_screen(ground) + Vec2::Y * height * STEP_HEIGHT;
-            assert!(seen.truncate().distance(flat) < 1e-3, "{seen} {flat}");
-        }
-    }
 
     #[test]
     fn a_large_screen_does_not_cost_more() {

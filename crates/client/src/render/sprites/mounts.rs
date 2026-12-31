@@ -13,8 +13,9 @@ use crate::{
     render::{
         atlas::{Atlas, Frame, Sheet, set_color, set_frame},
         frames,
+        scene::lens::Lens,
         scene::people::Solid,
-        snapped, standing,
+        standing,
     },
     state::AppState,
     world::{grid::Map, iso::LAYER_LABEL},
@@ -89,6 +90,7 @@ pub(super) fn animate_animals(
 #[derive(SystemParam)]
 pub struct OwnAnimal<'w, 's> {
     map: Res<'w, Map>,
+    lens: Res<'w, Lens>,
     player: Query<'w, 's, &'static Near, With<LocalPlayer>>,
     animals: Query<'w, 's, (&'static Parked, &'static Position, &'static Facing)>,
 }
@@ -104,28 +106,22 @@ impl OwnAnimal<'_, '_> {
     fn body(&self) -> Option<Rect> {
         let (parked, at, facing) = self.find()?;
         let (view, flip_x) = view(sector(facing.0.to_angle()));
-        let feet = snapped(&self.map, at.0);
-        let body = frames::mount(parked.0)?[view * MOUNT_VIEW].bounds(feet);
-        Some(if flip_x {
-            let mirrored = |x: f32| 2.0 * feet.x - x;
-            Rect::new(
-                mirrored(body.max.x),
-                body.min.y,
-                mirrored(body.min.x),
-                body.max.y,
-            )
+        let body = frames::mount(parked.0)?[view * MOUNT_VIEW].bounds(Vec2::ZERO);
+        let around = if flip_x {
+            Rect::new(-body.max.x, body.min.y, -body.min.x, body.max.y)
         } else {
             body
-        })
+        };
+        Some(self.lens.body(&self.map, at.0, around))
     }
 
     /// Where the tail of its sign goes.
     fn sign(&self) -> Option<Vec2> {
         let (_, at, _) = self.find()?;
         let body = self.body()?;
-        let feet = snapped(&self.map, at.0);
+        let feet = self.lens.feet(&self.map, at.0);
         let top = (body.max.y + 4.0).max(feet.y + SIGN_RISE);
-        Some(Vec2::new(body.center().x.round(), top))
+        Some(Vec2::new(body.center().x, top))
     }
 
     /// Whether the animal, or the sign over it, is under the mouse.

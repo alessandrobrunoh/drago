@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use drago_rules::gathering::{Deposit, is_enough, pieces_left};
 
-use super::{DrawSet, Zoom, atlas::Atlas, names, snapped};
+use super::{DrawSet, Zoom, atlas::Atlas, names, scene::lens::Foot, snapped};
 use crate::{
     config::PIECES,
     input::{Aiming, Harvest, Pointer},
@@ -93,6 +93,7 @@ fn show_label(
     commands
         .spawn((
             label,
+            Foot(tile_center(label.at)),
             Transform::from_translation(place.extend(LAYER_LABEL)),
             Visibility::default(),
             DespawnOnExit(AppState::Playing),

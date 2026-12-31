@@ -19,12 +19,13 @@ use crate::{
     render::{
         Drawn,
         scene::{
+            PIXELS,
             effects::{Canvas, Dab, across, forms::Form, strokes::Stroke, upwards},
-            turned,
+            pixels_of_height, turned,
         },
         sprites::Visual,
     },
-    world::grid::Map,
+    world::{grid::Map, iso::to_screen},
 };
 
 /// Seconds a meteor or an arrow takes to come down, and from how high.
@@ -592,16 +593,16 @@ pub(super) fn draw_live(
 /// From the feet to where the fire comes out, in metres. The pictures tell it on
 /// the screen: the scene needs to know how high it is.
 pub(super) fn mouth_of(visual: &Visual) -> Vec3 {
-    let ahead = level(Vec2::from_angle(visual.heading()));
-    let seen = visual.mouth() / crate::render::scene::PIXELS;
-    // Along the way they look, as far as it is seen across the screen.
-    let along = Vec2::new(ahead.dot(across()), ahead.dot(upwards()));
-    let far = if along.x.abs() > 0.25 {
+    let way = Vec2::from_angle(visual.heading());
+    let seen = visual.mouth();
+    // Along the way they look, as far as it is seen across the pictures.
+    let along = to_screen(way);
+    let far = if along.x.abs() > 0.25 * PIXELS {
         seen.x / along.x
     } else {
         0.6
     }
     .clamp(0.3, 2.6);
-    let high = (seen.y - far * along.y) / upwards().y;
-    ahead * far + Vec3::Y * high.clamp(0.5, 3.4)
+    let high = (seen.y - far * along.y) / pixels_of_height();
+    level(way) * far + Vec3::Y * high.clamp(0.5, 3.4)
 }

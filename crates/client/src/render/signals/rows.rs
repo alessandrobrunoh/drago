@@ -1,4 +1,4 @@
-//! Bars under the feet of the characters, in whole art pixels.
+//! Bars under the feet of the characters.
 
 use bevy::{
     asset::RenderAssetUsages,
@@ -7,19 +7,21 @@ use bevy::{
 };
 
 use super::Bar;
-use crate::world::grid::Map;
+use crate::{render::scene::lens::Lens, world::grid::Map};
 
 pub(super) struct Rows<'a> {
     map: &'a Map,
+    lens: &'a Lens,
     positions: Vec<[f32; 3]>,
     colors: Vec<[f32; 4]>,
     indices: Vec<u32>,
 }
 
 impl<'a> Rows<'a> {
-    pub(super) fn new(map: &'a Map) -> Self {
+    pub(super) fn new(map: &'a Map, lens: &'a Lens) -> Self {
         Self {
             map,
+            lens,
             positions: Vec::new(),
             colors: Vec::new(),
             indices: Vec::new(),
@@ -28,7 +30,7 @@ impl<'a> Rows<'a> {
 
     /// Under the feet of a character.
     pub(super) fn bar(&mut self, at: Vec2, bar: Bar) {
-        let center = self.map.to_screen(at).round();
+        let center = self.lens.feet(self.map, at);
         let left = center.x - 18.0;
         let top = center.y - 14.0;
         let end = left + (36.0 * bar.fraction).round();

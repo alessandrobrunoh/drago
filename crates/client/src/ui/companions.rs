@@ -7,7 +7,7 @@ use crate::{
     actors::{Player, Position},
     config::TEAM_SIZE,
     online::LocalPlayer,
-    render::{DrawSet, Drawn, atlas::Atlas, dungeons::Unseen},
+    render::{DrawSet, Drawn, atlas::Atlas, dungeons::Unseen, scene::lens::Lens},
     selection::Tracked,
     social::Companions,
     state::AppState,
@@ -76,7 +76,7 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>) {
 }
 
 fn update(
-    map: Res<Map>,
+    (map, lens): (Res<Map>, Res<Lens>),
     companions: Res<Companions>,
     tracked: Res<Tracked>,
     scale: Res<UiScale>,
@@ -105,7 +105,7 @@ fn update(
             if distance > NEAR && !is_chosen {
                 return None;
             }
-            let point = map.to_screen(at).extend(0.0);
+            let point = lens.feet(&map, at).extend(0.0);
             let point = camera.world_to_viewport(&transform, point).ok()? / scale.0;
             let place = border(point, screen)?;
             let text = if is_chosen {

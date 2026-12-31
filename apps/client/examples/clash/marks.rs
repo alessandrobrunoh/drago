@@ -19,7 +19,10 @@ use drago_client::{
     },
     render::{
         DrawSet, Drawn,
-        scene::ground::{Mark, Marks},
+        scene::{
+            ground::{Mark, Marks},
+            lens::Lens,
+        },
         sprites::height,
     },
     state::AppState,
@@ -149,7 +152,7 @@ fn draw(
     army: Res<Army>,
     tally: Res<Tally>,
     watching: Res<Watching>,
-    map: Res<Map>,
+    (map, lens): (Res<Map>, Res<Lens>),
     fighters: Query<(&Drawn, &Health), Without<Dead>>,
     layer: Single<&Mesh2d, With<Over>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -166,7 +169,7 @@ fn draw(
         let Ok((drawn, health)) = fighters.get(mind.entity) else {
             continue;
         };
-        let feet = map.to_screen(drawn.0).round();
+        let top = lens.label(&map, drawn.0, Vec2::Y * rise);
         let side = color(mind.side);
         ground.push(ring(drawn.0, 0.5, side, 0.9, 0.3));
         if mind.is_played {
@@ -175,7 +178,7 @@ fn draw(
 
         // Who plays sees the bars of the game, with their shields.
         if !watching.plays {
-            let corner = feet + Vec2::new(-11.0, rise - 1.0);
+            let corner = top + Vec2::new(-11.0, -1.0);
             over.bar(corner - 1.0, Vec2::new(24.0, 5.0), INK);
             let full = (22.0 * health.fraction()).ceil();
             over.bar(corner, Vec2::new(full, 3.0), side);
@@ -186,7 +189,7 @@ fn draw(
             .get(mind.squad)
             .is_some_and(|squad| squad.stage.is_engaged() && squad.initiators.contains(&at));
         if is_opening {
-            let head = feet + Vec2::new(0.0, rise + 11.0);
+            let head = top + Vec2::new(0.0, 11.0);
             over.diamond(head, 6.0, INK);
             over.diamond(head, 4.0, GOLD);
         }

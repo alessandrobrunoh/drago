@@ -68,7 +68,7 @@ use drago_client::{
         Zoom,
         atlas::{Atlas, Sheet, broken_rune_icon, rune_icon, rune_seal},
         frames::MOUNT_SIGN,
-        scene::props::Look,
+        scene::{lens::Lens, props::Look},
     },
     selection::Selection,
     settings::{CastMode, Settings},
@@ -359,7 +359,8 @@ impl Hands for Game {
 
     fn on_screen(&mut self, ground: Vec2) -> Vec2 {
         let world = self.app.world_mut();
-        let at = world.resource::<Map>().to_screen(ground);
+        let lens = world.resource::<Lens>();
+        let at = lens.feet(world.resource::<Map>(), ground);
         let (camera, transform) = world
             .query_filtered::<(&Camera, &GlobalTransform), With<Camera2d>>()
             .single(world)
@@ -578,17 +579,18 @@ fn the_wheel_moves_the_camera_and_clicks_still_land_where_they_should() {
     game.steps(5);
     let player = game.player();
     let interface = game.resource::<UiScale>().0;
-    let goal = START + Vec2::new(3.0, -1.0);
+    // As far from the camera as the player.
+    let goal = START + Vec2::new(2.0, -2.0);
     let middle = game.on_screen(START);
     game.point(middle);
     let usual = game.on_screen(goal).distance(middle);
 
     game.wheel(20);
     let near = game.on_screen(goal).distance(game.on_screen(START));
-    assert!((near / usual - 4.0).abs() < 0.02, "{near} and {usual}");
+    assert!((near / usual - 2.4).abs() < 0.12, "{near} and {usual}");
     game.wheel(-20);
     let far = game.on_screen(goal).distance(game.on_screen(START));
-    assert!((far / usual - 2.0 / 3.0).abs() < 0.02, "{far} and {usual}");
+    assert!((far / usual - 2.0 / 3.0).abs() < 0.03, "{far} and {usual}");
     assert_eq!(game.resource::<UiScale>().0, interface);
 
     let spot = game.on_screen(goal);

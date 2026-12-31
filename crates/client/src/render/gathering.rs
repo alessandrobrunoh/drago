@@ -3,7 +3,7 @@
 use bevy::{platform::collections::HashMap, prelude::*, sprite::Anchor};
 use drago_rules::gathering::{Deposit, Gathering, pieces_left};
 
-use super::{DrawSet, Zoom, atlas::Atlas, names, snapped};
+use super::{DrawSet, Zoom, atlas::Atlas, names, scene::lens::Foot, snapped};
 use crate::{
     combat::damage::Dead,
     config::PIECES,
@@ -82,6 +82,7 @@ fn show_meters(
         commands
             .spawn((
                 Meter { at, left },
+                Foot(tile_center(at)),
                 Sprite::from_color(INK, Vec2::new(WIDTH + 1.6, 5.0)),
                 Transform::from_translation(place.extend(LAYER_LABEL)),
                 DespawnOnExit(AppState::Playing),

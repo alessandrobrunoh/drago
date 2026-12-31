@@ -150,8 +150,12 @@ flowchart LR
 | `render/scene/props.rs` | Tutto ciò che sta fermo: alberi, muri, edifici |
 | `crates/clash` | Campo, armate, capitani e bot. Dipende solo da `drago-rules` |
 
-*   **Due camere:** quella 3D vede esattamente ciò che vede quella piatta, che le
-    disegna sopra nomi, barre e numeri. Così il mouse e l'interfaccia non cambiano.
+*   **Visuale:** come Albion Online e League of Legends. La telecamera è in
+    prospettiva, a 54 gradi dal terreno e con un angolo di 30, e la rotella la
+    avvicina davvero. Chi è in fondo appare un quinto più piccolo.
+*   **Due camere:** sopra quella 3D ce n'è una piatta, con nomi, barre e numeri. Le
+    regole del mondo piatto non cambiano: solo la `Lens` (`render/scene/lens.rs`) sa
+    dove la scena mostra un punto del terreno, e quale terreno c'è sotto il mouse.
 *   **Assi:** una casella è un metro. Il punto `(x, y)` delle regole sta in
     `(x, altezza, y)`.
 *   **Squadre:** lo stesso modello, con un altro colore sulle parti di squadra.

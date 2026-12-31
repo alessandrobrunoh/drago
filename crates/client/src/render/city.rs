@@ -10,6 +10,7 @@ use super::{
     ground::InChunk,
     names,
     scene::{
+        lens::Foot,
         people::Townsfolk,
         props::{self, Statue},
     },
@@ -71,6 +72,7 @@ pub(super) fn furnish(commands: &mut Commands, map: &Map, chunk: IVec2, tiles: &
                 lines: vec![(def.trade, TEXT), (def.name, GOLD)],
                 rise: height(ActorKind::Player, false) + 8.0,
             },
+            Foot(spot),
             standing(map, spot),
             Visibility::default(),
             DespawnOnExit(AppState::Playing),
@@ -84,6 +86,7 @@ pub(super) fn furnish(commands: &mut Commands, map: &Map, chunk: IVec2, tiles: &
                 lines: vec![("Deposito", GOLD)],
                 rise: vault.bounds(Vec2::ZERO).max.y + 8.0,
             },
+            Foot(spot),
             standing(map, spot),
             Visibility::default(),
             DespawnOnExit(AppState::Playing),

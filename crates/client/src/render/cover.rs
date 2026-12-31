@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use super::{
     DrawSet, Drawn,
     dungeons::Unseen,
-    scene::props::Look,
+    scene::{lens::Lens, props::Look},
     sprites::{half_width, height},
 };
 use crate::{
@@ -26,11 +26,12 @@ const FADE_TIME: f32 = 0.2;
 /// Pictures are rarely full up to their borders.
 const LOOSE: f32 = 3.0;
 
-/// Something that can hide who stands behind it, and the space it takes on the
-/// screen.
+/// Something that can hide who stands behind it, and its size in metres.
 #[derive(Component)]
 pub(super) struct Cover {
-    pub(super) bounds: Rect,
+    pub(super) at: Vec3,
+    pub(super) half: f32,
+    pub(super) tall: f32,
     /// As [`Map::depth`] gives it.
     pub(super) depth: f32,
 }
@@ -66,19 +67,16 @@ type Characters<'w, 's> = Query<
 fn reveal(
     time: Res<Time>,
     map: Res<Map>,
+    lens: Res<Lens>,
     characters: Characters,
     sacks: Query<&Position, With<Sack>>,
     animals: Query<&Position, With<Parked>>,
     mut models: Query<(&Cover, &mut Look)>,
 ) {
-    let body = |at: Vec2, half: f32, tall: f32, opacity: f32| {
-        let feet = map.to_screen(at);
-        let from = feet - Vec2::new(half, 3.0);
-        Body {
-            area: Rect::from_corners(from, feet + Vec2::new(half, tall)),
-            depth: map.depth(at),
-            opacity,
-        }
+    let body = |at: Vec2, half: f32, tall: f32, opacity: f32| Body {
+        area: lens.body(&map, at, Rect::new(-half, -3.0, half, tall)),
+        depth: map.depth(at),
+        opacity,
     };
     let bodies: Vec<Body> = characters
         .iter()
@@ -96,7 +94,7 @@ fn reveal(
     let faded = |alpha: f32, target: f32| alpha + (target - alpha).clamp(-step, step);
 
     for (cover, mut look) in &mut models {
-        let target = 1.0 - opacity(cover, &bodies);
+        let target = 1.0 - opacity(&lens, cover, &bodies);
         if look.0.clear != target {
             look.0.clear = faded(look.0.clear, target);
         }
@@ -104,8 +102,11 @@ fn reveal(
 }
 
 /// The lowest one wanted by who is behind.
-fn opacity(cover: &Cover, bodies: &[Body]) -> f32 {
-    let bounds = cover.bounds.inflate(-LOOSE);
+fn opacity(lens: &Lens, cover: &Cover, bodies: &[Body]) -> f32 {
+    let Some(bounds) = lens.upright(cover.at, cover.half, cover.tall) else {
+        return 1.0;
+    };
+    let bounds = bounds.inflate(-LOOSE);
     bodies
         .iter()
         .filter(|body| body.depth < cover.depth)

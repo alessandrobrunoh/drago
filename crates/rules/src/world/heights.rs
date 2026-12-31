@@ -204,15 +204,21 @@ impl Map {
     /// The position seen at a point of the screen: the nearest to who looks,
     /// when high ground covers the one behind it.
     pub fn to_ground(&self, screen: Vec2) -> Vec2 {
+        self.seen(|height| iso::to_ground(screen - Vec2::new(0.0, height * STEP_HEIGHT)))
+    }
+
+    /// The position met first by who looks along a line, given where the line
+    /// is at each height.
+    pub fn seen(&self, line: impl Fn(f32) -> Vec2) -> Vec2 {
         const PARTS: i32 = 8;
         (1..=i32::from(HIGHEST) * PARTS)
             .rev()
             .map(|part| part as f32 / PARTS as f32)
             .find_map(|height| {
-                let ground = iso::to_ground(screen - Vec2::new(0.0, height * STEP_HEIGHT));
+                let ground = line(height);
                 (self.height(ground) >= height).then_some(ground)
             })
-            .unwrap_or_else(|| iso::to_ground(screen))
+            .unwrap_or_else(|| line(0.0))
     }
 
     /// Drawing order of something that stands at this position.

@@ -12,9 +12,8 @@ use bevy::{
 };
 
 use super::{
-    PIXELS,
     paint::{Mood, Paint, Paints},
-    pixels_of_height, stand,
+    stand,
 };
 use crate::{
     config::MAP_SEED,
@@ -213,12 +212,10 @@ fn build(
         root.insert((Built(statue.0), Visibility::default(), look));
         if tall > TALL {
             let ground = Vec2::new(place.translation.x, place.translation.z);
-            let feet = map.to_screen(ground);
             root.insert(Cover {
-                bounds: Rect::from_corners(
-                    feet - Vec2::new(half * PIXELS * 0.8, 0.0),
-                    feet + Vec2::new(half * PIXELS * 0.8, tall * pixels_of_height()),
-                ),
+                at: place.translation,
+                half: half * 0.8,
+                tall,
                 depth: map.depth(ground),
             });
         }

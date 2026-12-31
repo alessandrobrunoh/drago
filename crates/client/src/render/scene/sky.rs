@@ -22,7 +22,7 @@ use crate::{
 const SIDE: u32 = 256;
 const BLOBS: i32 = 4;
 /// Metres covered by a sheet, and by one picture on it.
-const WIDE: f32 = 90.0;
+const WIDE: f32 = 120.0;
 const PICTURE: f32 = 26.0;
 /// Metres under the ground, opacity and metres per second of each sheet.
 const SHEETS: [(f32, f32, f32); 2] = [(-14.0, 0.75, 0.25), (-8.0, 0.6, 0.55)];

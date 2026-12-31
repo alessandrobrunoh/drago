@@ -14,7 +14,7 @@ use bevy::{
     prelude::*,
 };
 
-use super::{SceneCamera, stand, view_direction};
+use super::{lens::Lens, stand, view_direction};
 use crate::{
     combat::definition::Look, items::catalog::Rune, render::DrawSet, state::AppState,
     world::grid::Map,
@@ -124,13 +124,6 @@ impl Dab {
     }
 }
 
-/// The part of the world on the screen.
-#[derive(Clone, Copy, Debug)]
-struct Sight {
-    middle: Vec3,
-    half: Vec2,
-}
-
 /// What is painted in this frame. Anybody can add to it during
 /// [`DrawSet::Effects`].
 #[derive(Resource, Default)]
@@ -143,7 +136,8 @@ pub struct Canvas {
     nearness: Vec<f32>,
     chips: Chipped,
     forms: Forms,
-    sight: Option<Sight>,
+    /// The part of the world on the screen.
+    sight: Option<Lens>,
     /// What is painted now comes from an enemy: the areas on the ground are a
     /// little stronger.
     pub is_hostile: bool,
@@ -160,11 +154,7 @@ struct Chipped {
 impl Canvas {
     /// Whether something of this size can be on the screen.
     pub fn sees(&self, at: Vec3, reach: f32) -> bool {
-        self.sight.is_none_or(|sight| {
-            let away = at - sight.middle;
-            let place = Vec2::new(away.dot(across()), away.dot(upwards())).abs();
-            (place - sight.half).max_element() < reach
-        })
+        self.sight.is_none_or(|lens| lens.sees(at, reach))
     }
 
     pub fn strokes(&self) -> usize {
@@ -572,15 +562,9 @@ fn hang(
 }
 
 /// Starts a new frame.
-fn look(mut canvas: ResMut<Canvas>, camera: Single<(&Transform, &Projection), With<SceneCamera>>) {
+fn look(mut canvas: ResMut<Canvas>, lens: Res<Lens>) {
     canvas.clear();
-    let (place, projection) = *camera;
-    if let Projection::Orthographic(seen) = projection {
-        canvas.sight = Some(Sight {
-            middle: place.translation,
-            half: seen.area.half_size(),
-        });
-    }
+    canvas.sight = Some(*lens);
 }
 
 fn show(
@@ -626,10 +610,11 @@ mod tests {
     #[test]
     fn what_is_far_from_the_screen_is_not_painted() {
         let mut canvas = Canvas {
-            sight: Some(Sight {
-                middle: Vec3::ZERO,
-                half: Vec2::new(10.0, 6.0),
-            }),
+            sight: Some(Lens::aimed(
+                Vec2::ZERO,
+                0.0,
+                Vec2::new(20.0, 12.0) * crate::render::scene::PIXELS,
+            )),
             ..default()
         };
         canvas.face(dab(), across() * 30.0, Vec2::ONE, 0.0);

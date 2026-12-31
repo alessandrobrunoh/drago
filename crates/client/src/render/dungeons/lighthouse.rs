@@ -35,13 +35,14 @@ use crate::{
     render::{
         DrawSet, Drawn,
         ground::prop_spot,
+        scene::{PIXELS, lens::Lens, stand, view_direction},
         sprites::{half_width, height},
         standing,
     },
     state::AppState,
     world::{
         grid::{Map, Prop, tile_of},
-        iso::{TILE_HEIGHT, TILE_WIDTH},
+        iso::TILE_WIDTH,
     },
 };
 
@@ -106,13 +107,16 @@ enum Source {
 #[derive(Clone, Copy, Debug)]
 struct Hole {
     source: Source,
-    /// Middle of the light on the ground, in art pixels.
+    /// Middle of the light on the ground.
+    ground: Vec2,
+    /// The same on the screen, in art pixels, and how large it looks there.
     at: Vec2,
+    scale: f32,
     /// In tiles, now and once it has grown.
     radius: f32,
     wanted: f32,
-    /// Pixels above `at` that are lit as much as the ground: whoever stands
-    /// there is seen up to the name.
+    /// Pixels above the ground that are lit as much as it: whoever stands there
+    /// is seen up to the name.
     tall: f32,
     /// Light in the middle, from 0 to 1.
     strength: f32,
@@ -238,7 +242,9 @@ impl Shining<'_, '_> {
             if ground.distance(me) < SIGHT {
                 holes.push(Hole {
                     source,
-                    at: self.map.to_screen(ground),
+                    ground,
+                    at: Vec2::ZERO,
+                    scale: 1.0,
                     radius: 0.0,
                     wanted,
                     tall,
@@ -337,8 +343,8 @@ fn around(area: &Area) -> (Vec2, f32) {
 
 /// Lights grow and go out in a moment, and follow who moves.
 fn ease(holes: &mut Vec<Hole>, now: Vec<Hole>, seconds: f32) {
-    /// Pixels that the same light can move from a frame to the next one.
-    const STEP: f32 = 30.0;
+    /// Tiles that the same light can move from a frame to the next one.
+    const STEP: f32 = 0.9;
     // The first time there is nothing to grow from.
     let share = if holes.is_empty() {
         1.0
@@ -352,9 +358,9 @@ fn ease(holes: &mut Vec<Hole>, now: Vec<Hole>, seconds: f32) {
         let same = holes
             .iter_mut()
             .filter(|hole| hole.wanted == 0.0 && hole.source == next.source)
-            .filter(|hole| hole.at.distance(next.at) < STEP)
+            .filter(|hole| hole.ground.distance(next.ground) < STEP)
             .min_by(|a, b| {
-                let away = |hole: &Hole| hole.at.distance_squared(next.at);
+                let away = |hole: &Hole| hole.ground.distance_squared(next.ground);
                 away(a).total_cmp(&away(b))
             });
         match same {
@@ -378,6 +384,7 @@ fn paint_dark(
     window: Single<&Window, With<PrimaryWindow>>,
     camera: Single<(&Transform, &Projection), (With<Camera2d>, Without<Dark>)>,
     me: Single<&Drawn, With<LocalPlayer>>,
+    lens: Res<Lens>,
     shining: Shining,
     dark: Single<(&mut Dark, &mut Sprite, &mut Transform)>,
     mut images: ResMut<Assets<Image>>,
@@ -388,6 +395,10 @@ fn paint_dark(
         return;
     };
     ease(&mut dark.holes, shining.holes(me.0), time.delta_secs());
+    for hole in &mut dark.holes {
+        hole.at = lens.feet(&shining.map, hole.ground);
+        hole.scale = lens.scale(stand(&shining.map, hole.ground)).unwrap_or(1.0);
+    }
 
     let view = window.size() * projection.scale;
     let size = dark.size.max((view / TEXEL).ceil().as_uvec2() + 4);
@@ -423,13 +434,13 @@ fn paint(holes: &[Hole], corner: IVec2, size: UVec2, step: usize) -> Vec<u8> {
     let mut heat = vec![0.0_f32; width * height];
     // From the corner of the picture, with Y pointing down.
     let origin = corner.as_vec2() * TEXEL;
-    // The view is flat: a circle on the ground is twice as wide as it is tall.
-    let tile = Vec2::new(TILE_WIDTH, TILE_HEIGHT) * std::f32::consts::FRAC_1_SQRT_2;
+    // Seen from above, a circle on the ground is wider than it is tall.
+    let circle = Vec2::new(1.0, -view_direction().y) * PIXELS;
     for hole in holes {
         let is_fire = hole.source == Source::Fire;
         let radius = if is_fire {
             // Not all together.
-            let phase = (hole.at.x / TILE_WIDTH).abs() as usize;
+            let phase = (hole.ground.x + hole.ground.y).abs() as usize;
             hole.radius * (1.0 + FLICKER[(step + phase) % FLICKER.len()])
         } else {
             hole.radius
@@ -438,8 +449,10 @@ fn paint(holes: &[Hole], corner: IVec2, size: UVec2, step: usize) -> Vec<u8> {
             continue;
         }
         let at = Vec2::new(hole.at.x - origin.x, origin.y - hole.at.y);
+        let tile = circle * hole.scale;
+        let tall = hole.tall * hole.scale;
         let reach = tile * radius * FADE[1];
-        let from = (at - reach - Vec2::new(0.0, hole.tall)) / TEXEL;
+        let from = (at - reach - Vec2::new(0.0, tall)) / TEXEL;
         let to = (at + reach) / TEXEL;
         let span = |from: f32, to: f32, limit: usize| {
             let clamp = |value: f32| value.clamp(0.0, limit as f32) as usize;
@@ -449,7 +462,7 @@ fn paint(holes: &[Hole], corner: IVec2, size: UVec2, step: usize) -> Vec<u8> {
             let down = (y as f32 + 0.5) * TEXEL - at.y;
             // From the feet up to the head it is the same distance.
             let down = if down < 0.0 {
-                (down + hole.tall).min(0.0)
+                (down + tall).min(0.0)
             } else {
                 down
             };
@@ -518,7 +531,9 @@ mod tests {
     fn hole(source: Source, wanted: f32) -> Hole {
         Hole {
             source,
+            ground: Vec2::ZERO,
             at: Vec2::ZERO,
+            scale: 1.0,
             radius: wanted,
             wanted,
             tall: 0.0,

@@ -13,7 +13,10 @@ use super::{
     DrawSet, Drawn,
     atlas::{rune_color, takes_rune},
     dungeons::Unseen,
-    scene::ground::{Mark, Marks},
+    scene::{
+        ground::{Mark, Marks},
+        lens::Lens,
+    },
     sprites::aura_color,
 };
 use crate::{
@@ -163,6 +166,7 @@ impl Plugin for SignalsPlugin {
 fn spawn_mesh(
     mut commands: Commands,
     map: Res<Map>,
+    lens: Res<Lens>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
@@ -172,7 +176,7 @@ fn spawn_mesh(
     });
     commands.spawn((
         BarMesh,
-        Mesh2d(meshes.add(Rows::new(&map).into_mesh())),
+        Mesh2d(meshes.add(Rows::new(&map, &lens).into_mesh())),
         MeshMaterial2d(material),
         Transform::from_xyz(0.0, 0.0, LAYER_LABEL),
         // The mesh changes in every frame, its old bounds would hide it.
@@ -207,7 +211,7 @@ fn collect_flashes(
 type Casters<'w, 's> = Query<'w, 's, (Entity, &'static Casting, &'static Drawn), Without<Dead>>;
 
 fn draw_signals(
-    (map, dragon, battle): (Res<Map>, Res<DragonState>, Res<Battle>),
+    (map, lens, dragon, battle): (Res<Map>, Res<Lens>, Res<DragonState>, Res<Battle>),
     flashes: Res<Flashes>,
     (aiming, anchor, pointer, selection): (Res<Aiming>, Res<Anchor>, Res<Pointer>, Res<Selection>),
     player: Single<
@@ -291,7 +295,7 @@ fn draw_signals(
     };
     add_ring(target, TARGET, 0.8);
     add_ring(selection.0.filter(|_| selection.0 != target), SELECTED, 0.7);
-    let mut bars = Rows::new(&map);
+    let mut bars = Rows::new(&map, &lens);
     for (channel, drawn) in &channels {
         bars.bar(drawn.0, Bar::channel(channel));
     }
