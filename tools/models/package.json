@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "models": "node src/main.ts",
+    "ground": "node src/ground.ts",
     "check": "tsc"
   },
   "dependencies": {
