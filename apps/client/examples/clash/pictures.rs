@@ -115,8 +115,12 @@ fn shoot(
     clash: Option<Res<Clash>>,
     tally: Res<Tally>,
     watching: Res<Watching>,
+    mut cameras: Query<&mut Camera>,
+    mut last_shot: Local<f32>,
     mut exit: MessageWriter<AppExit>,
 ) {
+    /// Seconds drawn before and after each picture.
+    const AROUND: f32 = 0.12;
     // Stopped until the scene is there, see [`wait_for_scene`].
     let Some(clash) = clash.filter(|_| !watching.is_paused) else {
         return;
@@ -159,8 +163,16 @@ fn shoot(
         album.due.push((clock + 1.5, "fine".to_owned()));
     }
 
+    // Drawing is what takes time: the rest of the battle goes on unseen.
+    let is_drawn =
+        clock < *last_shot + AROUND || album.due.iter().any(|(at, _)| *at < clock + AROUND);
+    for mut camera in &mut cameras {
+        camera.is_active = is_drawn;
+    }
+
     let ready = album.due.iter().position(|(at, _)| *at <= clock);
     if let Some(ready) = ready {
+        *last_shot = clock;
         let (_, name) = album.due.remove(ready);
         album.taken += 1;
         let path = album
