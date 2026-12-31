@@ -1,4 +1,4 @@
-import { AMBER, blend, clamp, FIRE, paint, scale, step, tones, type Tones } from './materials.ts'
+import { blend, clamp, FIRE, paint, scale, step, tones, type Tones } from './materials.ts'
 import { cracks, layers, noise } from './noise.ts'
 import type { Material, Place } from './sculpture.ts'
 
@@ -84,8 +84,7 @@ export const furnace = (heat: (place: Place) => number, light: Tones = FIRE): Ma
     const { x, y, z } = place
     const hot = clamp(heat(place) + layers(x * 14, y * 14, z * 14, 2, 257) * 0.3)
     const color = blend(blend(light[0], light[1], step(0.1, 0.5, hot)), light[2], step(0.5, 1, hot))
-    return { color, rough: 0.6, metal: 0, glow: scale(color, 0.35 + hot * 0.65) }
+    // Almost black under its own light: with the one of the sun too, it would turn pink.
+    return { color: scale(color, 0.25), rough: 0.8, metal: 0, glow: scale(color, 0.35 + hot * 0.65) }
   },
 })
-
-export const EYES = AMBER
