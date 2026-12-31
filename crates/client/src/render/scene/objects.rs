@@ -3,23 +3,18 @@
 
 use bevy::{light::NotShadowCaster, platform::collections::HashMap, prelude::*};
 
-use super::{
-    props::{Flat, Look, Statue, facing},
-    stand,
-};
+use super::props::{Flat, Look, Statue, facing};
 use crate::{
     dungeons::{DungeonId, Fixture},
     input::Pointer,
     render::DrawSet,
-    world::{grid::Map, random::cell},
+    world::grid::Map,
 };
 
 /// Where the lid of a chest is held, from the middle of its base in metres.
 const HINGE: Vec3 = Vec3::new(0.0, 0.4, -0.29);
 /// How far a lid opens.
 const OPEN: f32 = 1.9;
-/// Height of the coals of a brazier.
-const COALS: f32 = 1.0;
 /// Colours that are lost by a way that is closed.
 const CLOSED: f32 = 0.75;
 
@@ -48,10 +43,6 @@ struct ModelOf(Entity);
 #[derive(Component)]
 struct LidModel;
 
-/// Fire of a brazier, one tongue of it.
-#[derive(Component)]
-struct Tongue(f32);
-
 /// What turns inside the arch of a portal.
 #[derive(Component)]
 struct Magic;
@@ -64,7 +55,7 @@ impl Plugin for ObjectsPlugin {
             Update,
             (
                 make.in_set(DrawSet::Place),
-                (turn_lids, show_fixtures, burn).in_set(DrawSet::Effects),
+                (turn_lids, show_fixtures, breathe).in_set(DrawSet::Effects),
             ),
         );
     }
@@ -107,7 +98,6 @@ fn magic_color(dungeon: DungeonId) -> LinearRgba {
 #[derive(Default)]
 struct Lights {
     arch: Handle<Mesh>,
-    tongue: Handle<Mesh>,
     paints: HashMap<[u32; 3], Handle<StandardMaterial>>,
 }
 
@@ -160,42 +150,18 @@ fn make(
         let lights = lights.get_or_insert_with(|| Lights {
             // It goes under the threshold, where it is not seen.
             arch: meshes.add(Capsule2d::new(0.6, 1.2)),
-            tongue: meshes.add(Cone::new(0.13, 0.62)),
             ..default()
         });
-        match *fixture {
-            Fixture::Portal(slot) | Fixture::Exit(slot) => {
-                let paint = lights.paint(magic_color(slot.dungeon()), &mut materials);
-                commands.spawn((
-                    ModelOf(owner),
-                    Magic,
-                    Mesh3d(lights.arch.clone()),
-                    MeshMaterial3d(paint),
-                    NotShadowCaster,
-                    place.mul_transform(Transform::from_xyz(0.0, 0.8, 0.0)),
-                ));
-            }
-            Fixture::Brazier { .. } => {
-                let colors = [
-                    LinearRgba::rgb(1.0, 0.25, 0.02),
-                    LinearRgba::rgb(1.0, 0.68, 0.1),
-                    LinearRgba::rgb(1.0, 0.12, 0.02),
-                ];
-                for (index, color) in colors.into_iter().enumerate() {
-                    let phase = index as f32 * 2.1 + it.at.x;
-                    let spot = Vec2::from_angle(phase) * 0.12;
-                    let at = stand(&map, it.at) + Vec3::new(spot.x, COALS, spot.y);
-                    commands.spawn((
-                        ModelOf(owner),
-                        Tongue(phase),
-                        Mesh3d(lights.tongue.clone()),
-                        MeshMaterial3d(lights.paint(color, &mut materials)),
-                        NotShadowCaster,
-                        Transform::from_translation(at),
-                    ));
-                }
-            }
-            _ => {}
+        if let Fixture::Portal(slot) | Fixture::Exit(slot) = *fixture {
+            let paint = lights.paint(magic_color(slot.dungeon()), &mut materials);
+            commands.spawn((
+                ModelOf(owner),
+                Magic,
+                Mesh3d(lights.arch.clone()),
+                MeshMaterial3d(paint),
+                NotShadowCaster,
+                place.mul_transform(Transform::from_xyz(0.0, 0.8, 0.0)),
+            ));
         }
     }
 }
@@ -232,28 +198,10 @@ fn show_fixtures(
     }
 }
 
-fn burn(
-    time: Res<Time>,
-    fixtures: Query<&Fixture>,
-    mut tongues: Query<(&ModelOf, &Tongue, &mut Transform, &mut Visibility)>,
-    mut magic: Query<&mut Transform, (With<Magic>, Without<Tongue>)>,
-) {
-    let clock = time.elapsed_secs_wrapped();
-    for (owner, tongue, mut place, mut visibility) in &mut tongues {
-        let is_lit = matches!(fixtures.get(owner.0), Ok(Fixture::Brazier { is_lit: true }));
-        visibility.set_if_neq(if is_lit {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
-        // Quick and never the same, like a true fire.
-        let beat = clock * 11.0 + tongue.0 * 5.0;
-        let jump = cell(3, beat as i32, tongue.0 as i32);
-        let tall = 0.8 + 0.25 * (beat * 0.9).sin() + 0.25 * jump;
-        place.scale = Vec3::new(1.0, tall, 1.0);
-    }
+/// The light in the portals breathes. The flames are painted by `dungeons/mod.rs`.
+fn breathe(time: Res<Time>, mut magic: Query<&mut Transform, With<Magic>>) {
+    let breath = 1.0 + 0.02 * (time.elapsed_secs_wrapped() * 2.4).sin();
     for mut place in &mut magic {
-        let breath = 1.0 + 0.02 * (clock * 2.4).sin();
         place.scale.x = breath;
     }
 }

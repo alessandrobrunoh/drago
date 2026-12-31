@@ -394,38 +394,39 @@ fn scar(
         Look::Fire => {
             flat(brush, 0.6);
             open(brush);
-            for index in 0..12 {
+            for index in 0..8 {
                 let beat = time * 1.1 + chance(index, 0.1);
                 let own = chance(index + beat as usize * 5, 0.5);
-                let foot = brush.stand(place((index as f32 + 0.5) / 12.0, (own - 0.5) * 0.85));
+                let side = if index % 2 == 0 { 0.46 } else { -0.46 };
+                let foot = brush.stand(place((index as f32 + 0.5) / 8.0, side));
                 let part = beat.fract();
-                let tall = (0.7 + 0.6 * own) * (0.4 + swell(part, 0.3, 0.5)) * left;
+                let tall = (0.9 + 0.5 * own) * (0.4 + swell(part, 0.3, 0.5)) * left;
                 brush.flame(look, foot, tall, own, part * 0.8);
             }
         }
         Look::Stone => {
             open(brush);
-            for index in 0..14 {
+            for index in 0..8 {
                 let own = chance(index, 0.3);
-                let side: f32 = if index % 2 == 0 { 0.44 } else { -0.44 };
-                let at = place((index as f32 + 0.5) / 14.0, side * (0.9 + 0.2 * own));
-                let size = Vec3::new(0.6, 0.45 + 0.5 * own, 0.6);
+                let side: f32 = if index % 2 == 0 { 0.46 } else { -0.46 };
+                let at = place((index as f32 + 0.5) / 8.0, side);
+                let size = Vec3::new(0.9, 0.5 + 0.4 * own, 0.9);
                 let lean = aside * side.signum() * 0.45;
                 brush.sprout((Form::Slab, look), at, lean, size, left);
             }
         }
         Look::Arcane => {
             // Crystals on both sides, and what flows between them.
-            for index in 0..12 {
+            for index in 0..8 {
                 let own = chance(index, 0.3);
                 let side: f32 = if index % 2 == 0 { 0.48 } else { -0.48 };
-                let along = ((index / 2) as f32 + 0.5) / 6.0;
+                let along = ((index / 2) as f32 + 0.5) / 4.0;
                 let up = ((time - along * 0.25) * 4.0).clamp(0.0, 1.0) * left;
-                let size = Vec3::new(0.62, 0.65 + 0.35 * own, 0.62);
+                let size = Vec3::new(0.85, 0.75 + 0.35 * own, 0.85);
                 let lean = aside * side.signum() * 0.3;
                 brush.sprout((Form::Cluster, look), place(along, side), lean, size, up);
             }
-            for index in 0..9 {
+            for index in 0..4 {
                 let part = (time * 0.75 + chance(index, 0.9)).fract();
                 let side = (chance(index, 0.2) - 0.5) * 0.75;
                 let at = |along: f32| place(along, side);
@@ -438,14 +439,14 @@ fn scar(
         }
         _ => {
             flat(brush, 0.5);
-            for index in 0..10 {
+            for index in 0..6 {
                 let own = chance(index, 0.3);
                 let side = if index % 2 == 0 { 0.46 } else { -0.46 };
-                let foot = brush.stand(place((index as f32 + 0.5) / 10.0, side));
+                let foot = brush.stand(place((index as f32 + 0.5) / 6.0, side));
                 let shimmer = 0.45 + 0.25 * (time * 3.0 + own * 9.0).sin();
                 brush.beam(look, foot, 0.28, 1.9 + 0.5 * own, shimmer * left);
             }
-            for along in [0.17, 0.5, 0.83] {
+            for along in [0.25, 0.75] {
                 embers(
                     brush,
                     look,
@@ -554,6 +555,34 @@ fn sweep(stage: &mut Stage, look: Look, area: &Area, [length, width]: [f32; 2], 
     });
 }
 
+/// Opens the ground of a line: a flash as large as the area, then few large
+/// pieces on its two sides. The middle is free as soon as the flash is gone.
+fn rend(stage: &mut Stage, look: Look, area: &Area, [length, width]: [f32; 2], life: f32) {
+    const PIECES: usize = 5;
+    let area = *area;
+    let seed = area.origin.x + area.origin.y;
+    stage.act(area.origin, life, move |brush, at, part| {
+        let (way, aside) = (area.direction, area.direction.perp());
+        let flash = 1.0 - part / 0.4;
+        if flash > 0.0 {
+            let dab = Dab::new(Stroke::Strip, look).alpha(0.6 * flash).pull(0.1);
+            let half = Vec2::new(width, length) * 0.5;
+            brush
+                .canvas
+                .carpet(dab, brush.map, at + way * length * 0.5, half, way);
+        }
+        for index in 0..PIECES * 2 {
+            let share = ((index / 2) as f32 + 0.5) / PIECES as f32;
+            let side: f32 = if index % 2 == 0 { 0.48 } else { -0.48 };
+            // Each pair starts when the front reaches it.
+            let own = (part - share * 0.35) / 0.65;
+            let place = at + way * length * share + aside * width * side;
+            let lean = aside * side.signum() * 0.5;
+            brush.eruption(look, place, lean, 1.15, (chance(index, seed), own));
+        }
+    });
+}
+
 /// The front of a wave: a crest that runs ahead, as wide as the area.
 fn crest(stage: &mut Stage, look: Look, area: &Area, [length, width]: [f32; 2], life: f32) {
     let way = area.direction;
@@ -653,16 +682,8 @@ pub(super) fn step(
             stage.cut(look, caster, area.origin, blade);
         }
         (SpellId::RunicCataclysm, Shape::Line { length, width }) => {
-            sweep(stage, look, area, [length, width], 0.75);
-            for share in [0.15, 0.5, 0.85] {
-                let place = area.origin + area.direction * length * share;
-                stage.after(share * 0.25, |stage| {
-                    stage.wave(look, place, width * 0.65);
-                    stage.flash(look, stage.chest(place), 1.1);
-                    stage.dust(earth(look), place, width * 0.5, 6);
-                    stage.spray(look, stage.stand(place) + Vec3::Y * 0.3, 10, 6.5);
-                });
-            }
+            crest(stage, look, area, [length, width], 0.28);
+            rend(stage, look, area, [length, width], 0.6);
         }
         (SpellId::RunicOverhead, Shape::Line { length, width }) => {
             let way = area.direction;
@@ -690,7 +711,7 @@ pub(super) fn step(
             // strikes harder.
             let end = area.origin + area.direction * length * 0.6;
             let blade = Blade {
-                side: if beat % 2 == 0 { 1.0 } else { -1.0 },
+                side: if beat.is_multiple_of(2) { 1.0 } else { -1.0 },
                 tilt: 0.5,
                 ..Blade::new(area.direction, 1.7, 2.6)
             };

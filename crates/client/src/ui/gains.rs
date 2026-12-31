@@ -174,6 +174,7 @@ fn draw(
             list.spawn((
                 Node {
                     padding: UiRect::horizontal(px(8)),
+                    border_radius: super::style::ROUND,
                     ..default()
                 },
                 BackgroundColor(super::INK.with_alpha(0.85)),

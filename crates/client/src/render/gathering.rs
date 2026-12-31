@@ -82,7 +82,7 @@ fn show_meters(
         commands
             .spawn((
                 Meter { at, left },
-                Sprite::from_color(INK, Vec2::new(WIDTH + 2.0, 4.0)),
+                Sprite::from_color(INK, Vec2::new(WIDTH + 1.6, 5.0)),
                 Transform::from_translation(place.extend(LAYER_LABEL)),
                 DespawnOnExit(AppState::Playing),
             ))
@@ -101,5 +101,5 @@ fn show_meters(
 
 /// Whole pixels, like the rest of the picture.
 fn size(progress: f32) -> Vec2 {
-    Vec2::new((WIDTH * progress).round(), 2.0)
+    Vec2::new((WIDTH * progress).round(), 3.4)
 }

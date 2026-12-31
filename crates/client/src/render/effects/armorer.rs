@@ -36,17 +36,30 @@ pub(super) fn show(
     let chest = stage.chest(target);
     match (spell, area.shape) {
         (SpellId::Headbutt, _) => {
-            // From helmet to helmet, then the sparks of the steel fall down.
-            let face = Vec3::Y * FACE;
-            let (from, to) = (stage.stand(source) + face, stage.stand(target) + face);
-            stage.act(source, 0.2, move |brush, _, part| {
-                let at = from.lerp(to, (part * 2.0).min(1.0));
-                brush.tail(Look::Slash, from.lerp(to, part), at, 0.35, 1.0 - part);
-            });
-            stage.after(0.08, |stage| {
-                stage.flash(Look::Stone, to, 0.95);
-                stage.spray(Look::Light, to, 7, 4.5);
-                stage.spray(Look::Slash, to, 7, 6.0);
+            // A star right in front of the helmet, and the shock that goes on in
+            // three arcs, one after the other.
+            let way = (target - source).normalize_or(Vec2::X);
+            let ahead = (source.distance(target) * 0.6).clamp(0.5, 0.9);
+            let front = stage.stand(source + way * ahead) + Vec3::Y * FACE;
+            stage.after(0.06, |stage| {
+                stage.flash(Look::Light, front, 0.75);
+                stage.spray(Look::Light, front, 3, 4.5);
+                stage.act(source, 0.34, move |brush, _, part| {
+                    for index in 0..3 {
+                        let own = (part - index as f32 * 0.12) / 0.76;
+                        if !(0.0..1.0).contains(&own) {
+                            continue;
+                        }
+                        let ease = 1.0 - (1.0 - own).powi(2);
+                        let far = 0.35 + 0.3 * index as f32 + 0.35 * ease;
+                        let dab = Dab::new(Stroke::Cut, Look::Light)
+                            .age(0.3 + own * 0.7)
+                            .pull(0.4);
+                        let ways = [level(way), level(way.perp())];
+                        let reach = [far * 0.65, far];
+                        brush.canvas.sweep(dab, front, ways, [-0.6, 0.6], reach);
+                    }
+                });
             });
         }
         (SpellId::LoweredVisor, _) => {

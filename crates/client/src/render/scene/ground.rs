@@ -19,7 +19,7 @@ use bevy::{
     shader::ShaderRef,
 };
 
-use super::{Canvas, pixels_of_height, relief::Relief, view_direction};
+use super::{Canvas, DISTANCE, SceneCamera, pixels_of_height, relief::Relief, view_direction};
 use crate::{actors::ActorKind, combat::damage::Dead, mounts::Riding, online::LocalPlayer};
 use crate::{
     combat::{definition::Shape, shapes::Area},
@@ -27,9 +27,7 @@ use crate::{
     dungeons::Slot,
     render::{DrawSet, Drawn, dungeons, sprites::height, zoom::Zoom},
     state::AppState,
-    world::{
-        grid::{Ground, Map, Tile, tile_center},
-    },
+    world::grid::{Ground, Map, Tile, tile_center},
 };
 
 /// Pictures of the ground, from the top of the file. The first ones are the rows
@@ -44,8 +42,13 @@ const CITY: usize = 10;
 /// What the picture of the map says where there is no ground.
 const NOWHERE: u8 = 255;
 /// Areas drawn at once, and holes, as in the shader.
-const MOST: usize = 160;
+const MOST: usize = 128;
 const HOLES: usize = 16;
+/// The ground around the camera is divided into squares that know which areas
+/// touch them, or every pixel would ask all of them: how many squares for each
+/// side, and how many metres each one has.
+const SQUARES: usize = 32;
+const SQUARE: f32 = 2.0;
 
 /// The pictures that only the sides of the ground have.
 #[derive(Clone, Copy, Debug)]
@@ -95,10 +98,13 @@ struct Signal {
 #[derive(ShaderType, Clone, Debug)]
 struct Signals {
     list: [Signal; MOST],
+    /// One bit for each area that touches a square.
+    squares: [UVec4; SQUARES * SQUARES],
     /// Middle of a body that the ground hides, and how large the hole is.
     holes: [Vec4; HOLES],
     way: Vec4,
-    count: f32,
+    /// Corner of the first square.
+    corner: Vec2,
     hole_count: f32,
     pixel: f32,
     time: f32,
@@ -108,12 +114,46 @@ impl Default for Signals {
     fn default() -> Self {
         Self {
             list: [Signal::default(); MOST],
+            squares: [UVec4::ZERO; SQUARES * SQUARES],
             holes: [Vec4::ZERO; HOLES],
             way: view_direction().extend(0.0),
-            count: 0.0,
+            corner: Vec2::ZERO,
             hole_count: 0.0,
             pixel: 0.01,
             time: 0.0,
+        }
+    }
+}
+
+impl Signals {
+    /// Empties the squares and puts them around a point of the ground.
+    fn clear(&mut self, middle: Vec2) {
+        self.squares.fill(UVec4::ZERO);
+        let half = SQUARES as f32 * SQUARE / 2.0;
+        self.corner = ((middle - half) / SQUARE).floor() * SQUARE;
+    }
+
+    fn put(&mut self, index: usize, signal: Signal) {
+        self.list[index] = signal;
+        // As the shader measures it.
+        let reach = signal.shape.y + signal.shape.z + 0.1;
+        let origin = signal.place.truncate().truncate() - self.corner;
+        let last = SQUARES as f32 - 1.0;
+        let from = ((origin - reach) / SQUARE).floor().max(Vec2::ZERO);
+        let to = ((origin + reach) / SQUARE).floor().min(Vec2::splat(last));
+        if from.x > to.x || from.y > to.y {
+            return;
+        }
+        let (from, to) = (from.as_uvec2(), to.as_uvec2());
+        for y in from.y..=to.y {
+            for x in from.x..=to.x {
+                let low = Vec2::new(x as f32, y as f32) * SQUARE;
+                let nearest = origin.clamp(low, low + SQUARE);
+                if nearest.distance_squared(origin) <= reach * reach {
+                    let square = &mut self.squares[y as usize * SQUARES + x as usize];
+                    square[index / 32] |= 1 << (index % 32);
+                }
+            }
         }
     }
 }
@@ -350,6 +390,7 @@ fn send_marks(
     canvas: Res<Canvas>,
     mut marks: ResMut<Marks>,
     bodies: Bodies,
+    camera: Single<&Transform, With<SceneCamera>>,
     handle: Res<GroundPaintHandle>,
     mut paints: ResMut<Assets<GroundPaint>>,
 ) {
@@ -357,14 +398,14 @@ fn send_marks(
         return;
     };
     let signals = &mut paint.signals;
-    let mut count = 0;
+    let middle = camera.translation + view_direction() * DISTANCE;
+    signals.clear(middle.xz());
     // The last ones lie over the others, and tell the most.
     let extra = marks.0.len().saturating_sub(MOST);
-    for signal in marks.0.drain(..).skip(extra).filter_map(|mark| mark.pack()) {
-        signals.list[count] = signal;
-        count += 1;
+    let packed = marks.0.drain(..).skip(extra).filter_map(|mark| mark.pack());
+    for (index, signal) in packed.enumerate() {
+        signals.put(index, signal);
     }
-    signals.count = count as f32;
     let mut holes = 0;
     let hidden = bodies
         .iter()
@@ -384,4 +425,28 @@ fn send_marks(
 pub fn mesh(map: &Map, tiles: &[(IVec2, Tile)]) -> Option<Mesh> {
     let relief = Relief::of(map, tiles);
     (!relief.is_empty()).then(|| relief.into_mesh())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_square_knows_the_areas_that_touch_it() {
+        let mut signals = Signals::default();
+        signals.clear(Vec2::new(100.0, 40.0));
+        let circle = |at: Vec2, radius: f32| Signal {
+            place: Vec4::new(at.x, at.y, 1.0, 0.0),
+            shape: Vec4::new(0.0, radius, 0.0, 0.0),
+            ..default()
+        };
+        signals.put(40, circle(Vec2::new(101.0, 41.0), 0.5));
+        // Out of what is seen: it must touch nothing.
+        signals.put(3, circle(Vec2::new(300.0, 41.0), 5.0));
+        let touched: Vec<usize> = (0..signals.squares.len())
+            .filter(|&it| signals.squares[it] != UVec4::ZERO)
+            .collect();
+        assert_eq!(touched, [SQUARES * SQUARES / 2 + SQUARES / 2]);
+        assert_eq!(signals.squares[touched[0]], UVec4::new(0, 1 << 8, 0, 0));
+    }
 }

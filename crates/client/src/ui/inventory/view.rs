@@ -12,7 +12,7 @@ use super::{
     vault::Filter,
 };
 use crate::{
-    actors::{ActorKind, player::PlayerCommand},
+    actors::player::PlayerCommand,
     config::{BAG_SLOTS, CHEST_SLOTS},
     gold::Gold,
     guilds::GuildTag,
@@ -22,16 +22,19 @@ use crate::{
         inventory::{Beside, Inventory, Item, Place},
         tabs::{OpenTab, TabList, WhichTab},
     },
-    render::atlas::{Atlas, Sheet, item_icon},
+    render::{
+        atlas::{Atlas, Sheet, item_icon},
+        portraits,
+    },
     settings::Theme,
     ui::{
         EDGE, GOLD, INK, SLOT, TEXT,
         durability_bar::durability_bar,
-        framed, gold_text, item_card, label,
+        framed, gold_text, hero_of, item_card, label,
         rarity_frame::rarity_frame,
         runic::rune_badge,
         stats::StatsWindow,
-        style::{Surface, paper_text},
+        style::{INNER, ROUND, Surface, paper_text},
         text_button,
         weight::{self, Load},
     },
@@ -39,8 +42,10 @@ use crate::{
 
 /// Side of a square. What is inside, the border of 3 excluded, is 42.
 pub const SLOT_SIZE: f32 = 48.0;
-/// Side of the icon in a square: its 18 pixels at twice their size.
-pub(super) const SLOT_ICON: f32 = 36.0;
+/// Side of the icon in a square.
+pub(super) const SLOT_ICON: f32 = 38.0;
+/// Our whole body, beside what is worn.
+const PORTRAIT: Vec2 = Vec2::new(62.0, 93.0);
 
 pub(super) const GAP: f32 = 5.0;
 
@@ -294,9 +299,7 @@ impl View<'_> {
     }
 
     fn portrait(&self, row: &mut ChildSpawnerCommands, name: &str) {
-        let portrait = crate::render::sprites::portrait(ActorKind::Player);
-        // Smaller than on the badge, to leave room for what is worn.
-        let size = portrait.frame.size() * 2.0;
+        let body = portraits::body(hero_of(self.inventory.equipped(Slot::Weapon)));
         let used = (0..BAG_SLOTS)
             .filter(|&i| self.inventory.get(Place::Bag(i), self.chest).is_some())
             .count();
@@ -310,6 +313,7 @@ impl View<'_> {
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 overflow: Overflow::clip(),
+                border_radius: ROUND,
                 ..default()
             },
             BackgroundColor(INK),
@@ -318,12 +322,12 @@ impl View<'_> {
         .with_children(|panel| {
             panel.spawn((
                 Node {
-                    width: px(size.x),
-                    height: px(size.y),
+                    width: px(PORTRAIT.x),
+                    height: px(PORTRAIT.y),
                     flex_shrink: 0.,
                     ..default()
                 },
-                self.atlas.picture(portrait.sheet, portrait.frame),
+                self.atlas.picture(Sheet::Portraits, body),
                 Pickable::IGNORE,
             ));
             let name = if name.is_empty() { "Personaggio" } else { name };
@@ -418,8 +422,8 @@ impl View<'_> {
         // Red where nothing comes out, faded where nothing goes in.
         let (fill, edge) = match (can_put, can_take) {
             (true, true) => (SLOT, EDGE),
-            (_, false) => (Color::srgb_u8(66, 36, 48), Color::srgb_u8(140, 62, 68)),
-            (false, true) => (Color::srgb_u8(52, 50, 58), Color::srgb_u8(100, 94, 98)),
+            (_, false) => (Color::srgb_u8(84, 34, 66), Color::srgb_u8(176, 58, 92)),
+            (false, true) => (Color::srgb_u8(44, 41, 60), Color::srgb_u8(84, 79, 104)),
         };
         // Gold is the border of a Masterpiece.
         let border = if self.selected == Some(place) && item.is_some() {
@@ -457,6 +461,7 @@ impl View<'_> {
                         position_type: PositionType::Absolute,
                         width: percent(100),
                         height: percent(100),
+                        border_radius: INNER,
                         ..default()
                     },
                     BackgroundColor(INK.with_alpha(0.45)),
@@ -543,6 +548,7 @@ impl View<'_> {
                             align_items: AlignItems::Center,
                             justify_content: JustifyContent::SpaceBetween,
                             min_width: px(if narrow { 352 } else { 410 }),
+                            border_radius: ROUND,
                             ..default()
                         },
                         BackgroundColor(INK),
@@ -605,7 +611,7 @@ fn short_name(slot: Slot) -> &'static str {
 pub fn draw_item(slot: &mut EntityCommands, atlas: &Atlas, item: Item) {
     slot.with_child((
         icon_node(),
-        atlas.picture(Sheet::Effects, item_icon(item.id)),
+        atlas.picture(Sheet::Icons, item_icon(item.id)),
         Pickable::IGNORE,
     ));
     if item.has_rarity() {
@@ -635,6 +641,7 @@ fn mark(atlas: &Atlas, number: u8, color: Color, bottom: Val, top: Val) -> impl 
             bottom,
             top,
             padding: UiRect::horizontal(px(4)),
+            border_radius: INNER,
             ..default()
         },
         BackgroundColor(INK),
@@ -654,6 +661,7 @@ fn veil() -> impl Bundle {
             position_type: PositionType::Absolute,
             width: percent(100),
             height: percent(100),
+            border_radius: INNER,
             ..default()
         },
         BackgroundColor(INK.with_alpha(0.7)),

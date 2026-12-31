@@ -228,7 +228,7 @@ fn draw_entry(atlas: &Atlas, list: &mut ChildSpawnerCommands, own: &OwnGuild, en
                         height: px(2),
                         ..parts::grow()
                     },
-                    BackgroundColor(Color::srgba(0.55, 0.40, 0.24, 0.4)),
+                    BackgroundColor(parts::RULE),
                     Pickable::IGNORE,
                 ));
             };

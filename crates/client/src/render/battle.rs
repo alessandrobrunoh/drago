@@ -1,17 +1,13 @@
 //! Towers and bases of the island in the sky, and the colour around it.
 
-use bevy::{prelude::*, sprite::Anchor};
+use bevy::prelude::*;
 
 use super::{
-    DrawSet,
-    atlas::{Atlas, Frame, Sheet, set_frame},
-    cover::Cover,
-    dungeons, frames,
+    DrawSet, dungeons,
     scene::{
         paint::Mood,
-        props::{self, Flat, Look, Statue},
+        props::{self, Look, Statue},
     },
-    standing,
 };
 use crate::{
     battle::{Battle, Team},
@@ -33,9 +29,6 @@ const TOWER: [&str; 2] = ["tower", "tower-red"];
 const BANNER: [&str; 2] = ["banner", "banner-red"];
 
 #[derive(Component)]
-struct TowerSprite(usize);
-
-#[derive(Component)]
 struct TowerModel(usize);
 
 pub struct BattleRenderPlugin;
@@ -44,10 +37,7 @@ impl Plugin for BattleRenderPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(OnEnter(AppState::Playing), spawn)
             .add_systems(OnExit(AppState::Playing), darken)
-            .add_systems(
-                Update,
-                (paint_sky, paint_towers, dress_towers).in_set(DrawSet::Effects),
-            );
+            .add_systems(Update, (paint_sky, dress_towers).in_set(DrawSet::Effects));
     }
 }
 
@@ -58,23 +48,8 @@ pub fn team_light(team: Team) -> LinearRgba {
     }
 }
 
-fn spawn(mut commands: Commands, atlas: Res<Atlas>, map: Res<Map>) {
-    let building = |frame: &Frame, spot: Vec2| {
-        let place = standing(&map, spot);
-        let bounds = frame.bounds(place.translation.truncate());
-        (
-            atlas.sprite(Sheet::Environment, frame),
-            place,
-            Cover {
-                bounds,
-                depth: place.translation.z,
-            },
-            DespawnOnExit(AppState::Playing),
-        )
-    };
+fn spawn(mut commands: Commands, map: Res<Map>) {
     for (index, spot) in ISLAND.towers.into_iter().enumerate() {
-        let tower = building(&frames::TOWER[0][0], spot);
-        commands.spawn((TowerSprite(index), Flat(TOWER[0]), tower));
         commands.spawn((
             TowerModel(index),
             Statue(TOWER[0]),
@@ -90,8 +65,6 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>, map: Res<Map>) {
         // The flag is behind the middle, where people appear.
         let spot = team.base() - Vec2::splat(TOWER_RADIUS / 2.0);
         let model = BANNER[team as usize];
-        let flag = building(&frames::FLAGS[0][team as usize], spot);
-        commands.spawn((Flat(model), flag));
         commands.spawn((
             Statue(model),
             props::facing(&map, spot, false),
@@ -113,14 +86,6 @@ fn paint_sky(player: Single<&super::Drawn, With<LocalPlayer>>, mut color: ResMut
 
 fn darken(mut color: ResMut<ClearColor>) {
     color.0 = NIGHT;
-}
-
-fn paint_towers(battle: Res<Battle>, mut towers: Query<(&TowerSprite, &mut Sprite, &mut Anchor)>) {
-    for (tower, mut sprite, mut anchor) in &mut towers {
-        let owner = battle.towers[tower.0].owner;
-        let frame = &frames::TOWER[0][owner.map_or(0, |team| 1 + team as usize)];
-        set_frame(&mut sprite, &mut anchor, frame, false);
-    }
 }
 
 /// A tower wears the colours of who holds it, and none when nobody does.

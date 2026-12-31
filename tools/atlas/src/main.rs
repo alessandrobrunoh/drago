@@ -23,6 +23,7 @@ mod raw;
 mod rock;
 mod runes;
 mod scenery;
+mod smooth;
 mod spells;
 
 use dungeons::dead_dragon::signs;
@@ -100,12 +101,14 @@ fn tile(c: &mut Canvas, row: usize, v: usize) {
     }
 }
 
+/// The only sheet whose pictures are made large and round: see [`smooth`].
+const ICONS: &str = "icons.png";
 /// Kinds of ground, those of the dungeons included.
 const TILES: usize = scenery::GROUNDS + dungeons::COUNT * 2;
 /// Frames in the strip of a character: five directions.
 const STRIP: usize = characters::VIEW * 5;
 
-fn sheets() -> [(&'static str, Vec<Group>); 7] {
+fn sheets() -> [(&'static str, Vec<Group>); 8] {
     let actor = |name, rows, draw: Painter| group(name, rows, STRIP, (112, 112), (56, 68), draw);
     let icons = |name, count, draw: Painter| group(name, 1, count, (18, 18), (0, 0), draw);
     let mut environment = vec![
@@ -119,7 +122,7 @@ fn sheets() -> [(&'static str, Vec<Group>); 7] {
         group("CHEST", 1, 5, (48, 48), (24, 35), scenery::chest),
         group("SACK", 1, 1, (26, 28), (13, 21), scenery::sack),
         // Piles of Gold, from the smallest.
-        group("COINS", 1, 3, (26, 20), (13, 13), scenery::coins),
+        group("COINS", 1, 3, (30, 25), (15, 15), scenery::coins),
         // Island in the sky. Towers: of nobody, then of each team.
         group("TOWER", 1, 3, (88, 152), (44, 132), scenery::tower),
         group("FLAGS", 1, 2, (72, 104), (16, 94), scenery::flag),
@@ -260,13 +263,6 @@ fn sheets() -> [(&'static str, Vec<Group>); 7] {
                 group("PILLAR", 1, 6, (32, 112), (16, 104), effects::pillar),
                 effect("AURAS", 5, 6, 40, 24, effects::aura),
                 group("ICE_BLOCK", 1, 4, (40, 56), (20, 48), effects::ice_block),
-                icons("SPELL_ICONS", icons::spell_names().count(), icons::spell),
-                icons("STATUS_ICONS", icons::STATUSES.len(), icons::status),
-                icons("FOCUS_ICON", 1, icons::focus),
-                icons("RESIST_ICON", 4, icons::resist),
-                icons("GOLD_ICON", 1, icons::gold),
-                icons("FAME_ICON", 1, icons::fame),
-                icons("ITEM_ICONS", icons::item_names().count(), icons::item),
             ],
         ),
         (
@@ -290,6 +286,18 @@ fn sheets() -> [(&'static str, Vec<Group>); 7] {
                     + characters::GIVEN.len(),
                 characters::weapon,
             )],
+        ),
+        (
+            ICONS,
+            vec![
+                icons("SPELL_ICONS", icons::spell_names().count(), icons::spell),
+                icons("STATUS_ICONS", icons::STATUSES.len(), icons::status),
+                icons("FOCUS_ICON", 1, icons::focus),
+                icons("RESIST_ICON", 4, icons::resist),
+                icons("GOLD_ICON", 1, icons::gold),
+                icons("FAME_ICON", 1, icons::fame),
+                icons("ITEM_ICONS", icons::item_names().count(), icons::item),
+            ],
         ),
     ]
 }
@@ -423,6 +431,11 @@ fn main() -> Result<(), Box<dyn Error>> {
                     println!("{} {index}: from art/source", group.name);
                     *frames = images;
                 }
+                if name == ICONS {
+                    for frame in frames {
+                        *frame = smooth::smooth(frame);
+                    }
+                }
             }
         }
         // All the weapons together would be too tall for some graphics cards.
@@ -440,7 +453,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         println!("{name}: {}x{}", image.width(), image.height());
         sizes.push(image.dimensions());
     }
-    let runes = runes::sheet();
+    let runes = smooth::smooth(&runes::sheet());
     let file = std::io::BufWriter::new(fs::File::create(output.join("runes.png"))?);
     PngEncoder::new_with_quality(file, CompressionType::Default, FilterType::NoFilter)
         .write_image(
@@ -652,9 +665,9 @@ mod tests {
                     if must_fit && !fits {
                         clipped.push(format!("{label}: {w}x{h} from {x},{y}"));
                     }
-                    // Shades and edges go over any ground.
+                    // Shades and edges go over any ground, and the icons are smooth.
                     let is_shade = group.name.starts_with("SHADOW") || group.name == "RIDGES";
-                    if (sheet != "effects.png" && !is_shade) || group.name.ends_with("ICONS") {
+                    if !matches!(sheet, "effects.png" | "icons.png" | "runes.png") && !is_shade {
                         assert!(
                             image.pixels().all(|p| matches!(p[3], 0 | 255)),
                             "blended: {label}"

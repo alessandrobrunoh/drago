@@ -19,8 +19,8 @@ use crate::{
 };
 
 /// Opacity of what hides the player, and of what hides anything else.
-const OVER_ME: f32 = 0.25;
-const OVER_OTHERS: f32 = 0.5;
+const OVER_ME: f32 = 0.16;
+const OVER_OTHERS: f32 = 0.35;
 /// Seconds to become transparent or solid again.
 const FADE_TIME: f32 = 0.2;
 /// Pictures are rarely full up to their borders.
@@ -69,8 +69,7 @@ fn reveal(
     characters: Characters,
     sacks: Query<&Position, With<Sack>>,
     animals: Query<&Position, With<Parked>>,
-    mut pictures: Query<(&Cover, &mut Sprite)>,
-    mut models: Query<(&Cover, &mut Look), Without<Sprite>>,
+    mut models: Query<(&Cover, &mut Look)>,
 ) {
     let body = |at: Vec2, half: f32, tall: f32, opacity: f32| {
         let feet = map.to_screen(at);
@@ -96,13 +95,6 @@ fn reveal(
     let step = time.delta_secs() / FADE_TIME;
     let faded = |alpha: f32, target: f32| alpha + (target - alpha).clamp(-step, step);
 
-    for (cover, mut sprite) in &mut pictures {
-        let alpha = sprite.color.alpha();
-        let target = opacity(cover, &bodies);
-        if alpha != target {
-            sprite.color.set_alpha(faded(alpha, target));
-        }
-    }
     for (cover, mut look) in &mut models {
         let target = 1.0 - opacity(cover, &bodies);
         if look.0.clear != target {

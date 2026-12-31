@@ -5,12 +5,16 @@ use std::array;
 
 use bevy::{
     asset::RenderAssetUsages,
+    image::ImageSampler,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 
 use super::{
-    BUFF, GOLD, GREEN, INK, RED, TEXT, battle::team_color, style::Surface, waypoint::Waypoint,
+    BUFF, GOLD, GREEN, INK, RED, TEXT,
+    battle::team_color,
+    style::{RIM, RIM_CORNERS, rim},
+    waypoint::Waypoint,
 };
 use crate::{
     actors::{ActorKind, Position},
@@ -31,10 +35,9 @@ use crate::{
 };
 
 const VIEW: Vec2 = Vec2::new(224.0, 136.0);
-const TRIM: f32 = 4.0;
 /// Footprint used by adjacent windows, including the frame.
-pub const WIDTH: f32 = VIEW.x + 2.0 * TRIM;
-pub const HEIGHT: f32 = VIEW.y + 2.0 * TRIM;
+pub const WIDTH: f32 = VIEW.x + 2.0 * RIM;
+pub const HEIGHT: f32 = VIEW.y + 2.0 * RIM;
 /// Pixels of the interface for each pixel of the picture.
 const ZOOM: f32 = 2.0;
 /// Marks drawn at most, besides the fixed ones.
@@ -177,7 +180,7 @@ fn paint(map: &Map, area: Area) -> Image {
             pixels.extend([r, g, b, if color.is_some() { 255 } else { 0 }]);
         }
     }
-    Image::new(
+    let mut picture = Image::new(
         Extent3d {
             width,
             height,
@@ -188,7 +191,10 @@ fn paint(map: &Map, area: Area) -> Image {
         TextureFormat::Rgba8UnormSrgb,
         // Only the copy for the graphics card is kept.
         RenderAssetUsages::RENDER_WORLD,
-    )
+    );
+    // Soft edges between the tiles, not steps.
+    picture.sampler = ImageSampler::linear();
+    picture
 }
 
 /// `None` where there is nothing to stand on.
@@ -271,11 +277,11 @@ fn spawn(
                 bottom: px(16),
                 width: px(WIDTH),
                 height: px(HEIGHT),
-                padding: px(TRIM).all(),
+                padding: px(RIM).all(),
+                border_radius: RIM_CORNERS,
                 ..default()
             },
             BackgroundColor(INK),
-            Surface::Trim,
             // A window dragged here must stay above, or nobody could take it.
             GlobalZIndex(-1),
             DespawnOnExit(AppState::Playing),
@@ -309,6 +315,7 @@ fn spawn(
                         frame.spawn((Mark(index), blank_mark()));
                     }
                 });
+            outer.spawn(rim(0.0));
         });
 }
 
@@ -358,7 +365,7 @@ impl Point {
             at,
             side,
             color,
-            corners: BorderRadius::ZERO,
+            corners: BorderRadius::all(px(side / 5.0)),
             is_kept: false,
         }
     }

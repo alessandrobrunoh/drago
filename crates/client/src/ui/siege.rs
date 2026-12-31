@@ -110,7 +110,8 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>) {
                         Part::CoreBar,
                         Node {
                             width: px(CORE_BAR),
-                            height: px(8),
+                            height: px(10),
+                            border_radius: BorderRadius::MAX,
                             ..default()
                         },
                         BackgroundColor(SLOT),
@@ -120,6 +121,7 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>) {
                             Node {
                                 width: percent(100),
                                 height: percent(100),
+                                border_radius: BorderRadius::MAX,
                                 ..default()
                             },
                             BackgroundColor(RED),

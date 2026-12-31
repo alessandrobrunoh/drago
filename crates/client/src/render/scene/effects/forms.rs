@@ -78,9 +78,11 @@ pub enum Form {
     Nail,
     /// Half of a trap, open towards the positive `x`.
     Jaw,
+    /// A piece of broken glass, around its middle.
+    Shard,
 }
 
-const FORMS: [Form; 14] = [
+const FORMS: [Form; 15] = [
     Form::Rock,
     Form::Slab,
     Form::Spike,
@@ -95,6 +97,7 @@ const FORMS: [Form; 14] = [
     Form::Lance,
     Form::Nail,
     Form::Jaw,
+    Form::Shard,
 ];
 
 /// A corner of a face: its height on the scale of the tones, and a look of its
@@ -447,6 +450,14 @@ impl Clay {
                     self.rings(4, 0, 0.0, &[(0.09, 0.0, 0.35), (0.0, 0.5, 0.95)]);
                     self.place(from, Transform::from_rotation(turn));
                 }
+            }
+            Form::Shard => {
+                let outline = [
+                    Vec2::new(-0.3, -0.42),
+                    Vec2::new(0.34, -0.16),
+                    Vec2::new(0.04, 0.58),
+                ];
+                self.plate(&outline, Vec2::new(0.03, 0.0), 0.05, 0.02);
             }
             Form::Jaw => {
                 const TEETH: usize = 6;

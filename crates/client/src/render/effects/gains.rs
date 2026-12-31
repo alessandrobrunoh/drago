@@ -31,6 +31,7 @@ const ROW: f32 = 13.0;
 const ABOVE: f32 = 22.0;
 /// Between the picture and the text.
 const SPACE: f32 = 1.5;
+const ICON: f32 = 13.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Earned {
@@ -94,11 +95,6 @@ fn text(amount: u64) -> String {
     format!("+{}", number_text(amount))
 }
 
-/// Side of a picture. Each of its pixels covers whole pixels of the screen.
-fn icon_scale(zoom: &Zoom) -> f32 {
-    (zoom.pixels / 2.0).round().max(1.0) / zoom.pixels
-}
-
 pub(super) fn show_gains(
     mut commands: Commands,
     atlas: Res<Atlas>,
@@ -126,9 +122,9 @@ pub(super) fn show_gains(
             }
             continue;
         }
-        let icon = icon_scale(&zoom);
-        let (picture, _) = atlas.sprite(Sheet::Effects, what.icon());
-        let left = what.icon().size().x / 2.0 * icon + SPACE;
+        let (mut picture, _) = atlas.sprite(Sheet::Icons, what.icon());
+        picture.custom_size = Some(Vec2::splat(ICON));
+        let left = ICON / 2.0 + SPACE;
         commands.spawn((
             GainText {
                 what,
@@ -152,7 +148,7 @@ pub(super) fn show_gains(
                     picture,
                     Anchor::CENTER,
                     Transform::from_xyz(-left / zoom.scale, 0.0, 0.0)
-                        .with_scale(Vec3::splat(icon / zoom.scale)),
+                        .with_scale(Vec3::splat(1.0 / zoom.scale)),
                 ),
             ],
         ));
@@ -162,7 +158,6 @@ pub(super) fn show_gains(
 pub(super) fn move_gains(
     mut commands: Commands,
     time: Res<Time>,
-    zoom: Res<Zoom>,
     map: Res<Map>,
     player: Single<(&Drawn, Has<Riding>), With<LocalPlayer>>,
     mut texts: Query<(
@@ -191,7 +186,7 @@ pub(super) fn move_gains(
         let way = 1.0 - (1.0 - part).powi(3);
         let row = if gain.what == Earned::Fame { ROW } else { 0.0 };
         // The picture and the text together are over the head.
-        let picture = gain.what.icon().size().x * icon_scale(&zoom) + SPACE;
+        let picture = ICON + SPACE;
         let at = head + Vec2::new((picture - width(gain.amount)) / 2.0, row + RISE * way);
         transform.translation = at.extend(LAYER_LABEL);
         let strength = ((1.0 - part) * 3.0).min(1.0);

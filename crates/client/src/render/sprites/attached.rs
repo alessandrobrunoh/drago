@@ -4,10 +4,11 @@ use bevy::{prelude::*, sprite::Anchor};
 use drago_rules::gathering::Gathering;
 
 use super::{
-    BAR_WIDTH, Bar, BarFill, Shadow, WeaponSprite, animate::Visual, clips::VIEW, height, look, view,
+    BAR_HEIGHT, BAR_WIDTH, Bar, BarFill, Shadow, WeaponSprite, animate::Visual, clips::VIEW,
+    height, look, view,
 };
 use crate::{
-    actors::{ActorKind, Position},
+    actors::{ActorKind, Allegiance, Position, Stance},
     combat::{
         damage::{Dead, Health},
         status::Statuses,
@@ -18,9 +19,11 @@ use crate::{
         inventory::{Held, Worn},
     },
     mounts::Riding,
+    online::LocalPlayer,
     render::{
         atlas::{rune_color, set_color, set_frame},
         frames,
+        names::{OWN_BAR, bar_color},
         scene::people::Solid,
     },
     siege::{Striking, StructureRef},
@@ -173,6 +176,7 @@ pub(super) fn widths(health: &Health, shield: f32) -> (f32, f32) {
 }
 
 type Wounded = (
+    Entity,
     &'static Health,
     Option<&'static Riding>,
     &'static Statuses,
@@ -184,12 +188,24 @@ type Wounded = (
 type Fill = (&'static mut Sprite, &'static mut Transform, Has<ShieldFill>);
 
 pub(super) fn update_bars(
+    me: Query<Entity, With<LocalPlayer>>,
+    stances: Query<Allegiance>,
     owners: Query<Wounded>,
     mut bars: Query<(&Bar, &mut Transform, &mut Visibility, &Children), Without<BarFill>>,
     mut fills: Query<Fill, With<BarFill>>,
 ) {
-    for (own, riding, statuses, (kind, guise), dead, parts) in &owners {
+    let me = me.single().ok();
+    let my_stance = me.and_then(|me| stances.get(me).ok()).map(Stance::from);
+    for (owner, own, riding, statuses, (kind, guise), dead, parts) in &owners {
         let kind = look(*kind, guise);
+        let side_color = || {
+            if me == Some(owner) {
+                return OWN_BAR;
+            }
+            stances.get(owner).map_or(OWN_BAR, |stance| {
+                bar_color(my_stance, stance.into(), guise.is_some())
+            })
+        };
         for part in parts {
             let Ok((bar, mut transform, mut visibility, inner)) = bars.get_mut(*part) else {
                 continue;
@@ -219,9 +235,12 @@ pub(super) fn update_bars(
                     if transform.translation.x != x {
                         transform.translation.x = x;
                     }
-                    let size = Some(Vec2::new(width, 2.0));
+                    let size = Some(Vec2::new(width, BAR_HEIGHT));
                     if sprite.custom_size != size {
                         sprite.custom_size = size;
+                    }
+                    if *bar == Bar::Own && !shield {
+                        set_color(&mut sprite, side_color());
                     }
                 }
             }

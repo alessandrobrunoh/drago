@@ -174,7 +174,7 @@ fn choose_weapon(
                 button(&mut square, SLOT);
                 square
                     .with_children(|square| {
-                        shell::picture(square, atlas, Sheet::Effects, item_icon(item.id), 36.0);
+                        shell::picture(square, atlas, Sheet::Icons, item_icon(item.id), 36.0);
                     })
                     .observe(
                         move |_: On<PointerClick>, mut choice: ResMut<KeeperChoice>| {
@@ -222,7 +222,7 @@ fn exchange(
                 if let Some(rune) = new {
                     shell::picture(middle, atlas, Sheet::Runes, rune_icon(rune), 72.0);
                 }
-                shell::picture(middle, atlas, Sheet::Effects, item_icon(weapon.id), 54.0);
+                shell::picture(middle, atlas, Sheet::Icons, item_icon(weapon.id), 54.0);
                 middle.spawn(label(atlas, weapon.def().name, 18.0, TEXT));
             });
             row.spawn(column()).with_children(|choices| {

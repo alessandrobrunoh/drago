@@ -2,7 +2,9 @@
 //! be robbed, the splinters of their face that fly to the boss, the glass that
 //! breaks when a face changes, and the gold in the air.
 
-use bevy::{platform::collections::HashMap, prelude::*, sprite::Anchor};
+use std::f32::consts::{PI, TAU};
+
+use bevy::{platform::collections::HashMap, prelude::*};
 
 use crate::{
     actors::{ActorKind, Position},
@@ -14,12 +16,13 @@ use crate::{
     input::Notice,
     online::LocalPlayer,
     render::{
-        DrawSet, Drawn, Shake, Zoom,
-        atlas::{Atlas, Frame, Sheet, set_frame},
-        frames,
+        DrawSet, Drawn, Shake,
+        scene::{
+            effects::{Canvas, Dab, across, forms::Form, strokes::Stroke, upwards},
+            stand, view_direction,
+        },
     },
-    state::AppState,
-    world::{grid::Map, iso::LAYER_EFFECT, random::Rng},
+    world::{grid::Map, random::Rng},
 };
 
 /// Beyond the walls.
@@ -27,8 +30,9 @@ pub(super) const NIGHT: Color = Color::srgb_u8(28, 16, 44);
 
 /// Seconds in which the face takes shape in the mirror: as long as the stare.
 const STARE_TIME: f32 = 2.0;
-/// Height of the mirror over the ground, in art pixels: above the name.
-const MIRROR_HEIGHT: f32 = 76.0;
+/// Metres of the mirror over the ground, above the name, and half of its size.
+const MIRROR_HEIGHT: f32 = 3.4;
+const MIRROR_HALF: f32 = 0.62;
 /// Seconds between two splinters, and seconds that each one flies.
 const SPLINTER_PAUSE: f32 = 0.07;
 const SPLINTER_TIME: f32 = 0.7;
@@ -44,34 +48,44 @@ const MOTE_TIME: f32 = 2.6;
 pub struct FaceChanged(pub Vec2);
 
 /// The mirror over who is being stared at.
-#[derive(Component)]
 struct HandMirror {
     thief: Entity,
     of: Entity,
     age: f32,
 }
 
+/// What a face is broken into.
+#[derive(Clone, Copy)]
+enum Piece {
+    Glass,
+    Gold,
+    /// A whole small mask.
+    Mask,
+}
+
 /// A piece of a face, on its way to who steals it.
-#[derive(Component)]
 struct Splinter {
-    row: usize,
-    /// First picture of its turn.
-    first: usize,
+    piece: Piece,
     from: Vec2,
     to: Vec2,
     thief: Entity,
-    /// How far from the straight line it goes, in art pixels.
+    /// Metres from the straight line, across the view.
     bend: f32,
+    /// Where its turn starts.
+    turn: f32,
     age: f32,
 }
 
-#[derive(Component)]
-struct Shatter(f32);
+/// A mirror that breaks.
+struct Shatter {
+    at: Vec2,
+    turn: f32,
+    age: f32,
+}
 
-/// Gold dust that floats up. The place is on the screen.
-#[derive(Component)]
+/// Gold dust that floats up.
 struct Mote {
-    from: Vec2,
+    from: Vec3,
     drift: f32,
     age: f32,
 }
@@ -96,25 +110,15 @@ pub(super) fn build(app: &mut App) {
         Update,
         (
             warn,
-            raise_mirrors,
-            turn_mirrors,
+            hold_mirrors,
             shed_splinters,
-            fly,
             watch_faces,
             break_glass,
-            shatter,
             glitter,
-            float,
         )
             .chain()
             .in_set(DrawSet::Effects),
     );
-}
-
-/// The picture of a line at a part of its time, from 0 to 1.
-fn frame_at(frames: &'static [Frame], part: f32) -> &'static Frame {
-    let index = (part * frames.len() as f32) as usize;
-    &frames[index.min(frames.len() - 1)]
 }
 
 /// The player knows whose face is next.
@@ -128,156 +132,135 @@ fn warn(
     }
 }
 
-fn raise_mirrors(
-    mut commands: Commands,
-    atlas: Res<Atlas>,
+fn hold_mirrors(
+    (time, map): (Res<Time>, Res<Map>),
+    mut canvas: ResMut<Canvas>,
     stares: Query<(Entity, &Gaze), Changed<Gaze>>,
+    gazes: Query<&Gaze>,
+    people: Query<&Drawn>,
+    mut mirrors: Local<Vec<HandMirror>>,
 ) {
     for (thief, gaze) in &stares {
-        commands.spawn((
-            HandMirror {
+        let is_same = |mirror: &HandMirror| mirror.thief == thief && mirror.of == gaze.0;
+        if !mirrors.iter().any(is_same) {
+            mirrors.push(HandMirror {
                 thief,
                 of: gaze.0,
                 age: 0.0,
-            },
-            atlas.sprite(Sheet::Dungeons, &frames::THIEF_MIRROR[0][0]),
-            // Until it has a place.
-            Visibility::Hidden,
-            DespawnOnExit(AppState::Playing),
-        ));
+            });
+        }
     }
-}
-
-fn turn_mirrors(
-    mut commands: Commands,
-    time: Res<Time>,
-    map: Res<Map>,
-    zoom: Res<Zoom>,
-    gazes: Query<&Gaze>,
-    people: Query<&Drawn>,
-    mut mirrors: Query<(
-        Entity,
-        &mut HandMirror,
-        &mut Sprite,
-        &mut Anchor,
-        &mut Transform,
-        &mut Visibility,
-    )>,
-) {
-    for (entity, mut mirror, mut sprite, mut anchor, mut transform, mut visibility) in &mut mirrors
-    {
+    mirrors.retain_mut(|mirror| {
         let is_on = gazes
             .get(mirror.thief)
             .is_ok_and(|gaze| gaze.0 == mirror.of);
         let (true, Ok(drawn)) = (is_on, people.get(mirror.of)) else {
-            commands.entity(entity).despawn();
-            continue;
+            return false;
         };
         mirror.age += time.delta_secs();
-        let frame = frame_at(&frames::THIEF_MIRROR[0], mirror.age / STARE_TIME);
-        set_frame(&mut sprite, &mut anchor, frame, false);
-        // It drops from above, then hangs in the air.
-        let drop = 26.0 * (1.0 - (mirror.age / 0.25).min(1.0)).powi(2);
-        let sway = 1.5 * (mirror.age * 5.0).sin();
-        let lift = Vec2::Y * (MIRROR_HEIGHT + drop + sway);
-        let at = zoom.fit(map.to_screen(drawn.0) + lift);
-        transform.translation = at.extend(LAYER_EFFECT + 1.0);
-        visibility.set_if_neq(Visibility::Inherited);
-    }
+        paint_mirror(&mut canvas, stand(&map, drawn.0), mirror.age);
+        true
+    });
+}
+
+/// A frame of gold, its glass, and the face that takes shape in it.
+fn paint_mirror(canvas: &mut Canvas, feet: Vec3, age: f32) {
+    // It drops from above, then hangs in the air.
+    let drop = 1.15 * (1.0 - (age / 0.25).min(1.0)).powi(2);
+    let sway = 0.07 * (age * 5.0).sin();
+    let at = feet + Vec3::Y * (MIRROR_HEIGHT + drop + sway);
+    let frame = Dab::new(Stroke::Mirror, Look::Light).pull(0.32);
+    canvas.face(frame, at, Vec2::splat(MIRROR_HALF), 0.0);
+
+    // The glass is in the upper part of the picture, over the grip.
+    let middle = at + upwards() * 0.32 * MIRROR_HALF;
+    let glass = Dab::new(Stroke::Disc, Look::Slash).pull(0.2);
+    canvas.face(glass, middle, Vec2::new(0.46, 0.5) * MIRROR_HALF, 0.0);
+    let face = Dab::new(Stroke::Mask, Look::Slash)
+        .age((age / STARE_TIME).min(1.0))
+        .pull(0.26);
+    canvas.face(face, middle, Vec2::new(0.33, 0.38) * MIRROR_HALF, 0.0);
+    let shine = Dab::new(Stroke::Needle, Look::Frost).pull(0.3);
+    let corner = middle + (upwards() * 0.22 - across() * 0.24) * MIRROR_HALF;
+    canvas.face(shine, corner, Vec2::new(0.17, 0.05) * MIRROR_HALF, 0.8);
 }
 
 /// From who is stared at to who stares: everybody sees who is next.
 fn shed_splinters(
-    mut commands: Commands,
-    time: Res<Time>,
-    atlas: Res<Atlas>,
+    (time, map): (Res<Time>, Res<Map>),
+    mut canvas: ResMut<Canvas>,
     gazes: Query<(Entity, &Gaze)>,
     people: Query<&Drawn>,
-    mut wait: Local<f32>,
-    mut count: Local<usize>,
+    mut splinters: Local<Vec<Splinter>>,
+    (mut wait, mut count): (Local<f32>, Local<usize>),
     mut dice: Local<Dice>,
 ) {
-    *wait -= time.delta_secs();
-    if *wait > 0.0 {
-        return;
-    }
-    *wait = SPLINTER_PAUSE;
-    for (thief, gaze) in &gazes {
-        let Ok([from, to]) = people.get_many([gaze.0, thief]) else {
-            continue;
-        };
-        *count += 1;
-        // Glass, sometimes gold, and now and then a whole small mask.
-        let row = match *count % 7 {
-            0 => 2,
-            2 | 5 => 1,
-            _ => 0,
-        };
-        let first = (dice.0.unit() * 8.0) as usize;
-        commands.spawn((
-            Splinter {
-                row,
-                first,
+    *wait = (*wait - time.delta_secs()).max(0.0);
+    if *wait <= 0.0 && !gazes.is_empty() {
+        *wait = SPLINTER_PAUSE;
+        for (thief, gaze) in &gazes {
+            let Ok([from, to]) = people.get_many([gaze.0, thief]) else {
+                continue;
+            };
+            *count += 1;
+            // Glass, sometimes gold, and now and then a whole small mask.
+            let piece = match *count % 7 {
+                0 => Piece::Mask,
+                2 | 5 => Piece::Gold,
+                _ => Piece::Glass,
+            };
+            splinters.push(Splinter {
+                piece,
                 from: from.0,
                 to: to.0,
                 thief,
-                bend: dice.between(-14.0, 14.0),
+                bend: dice.between(-0.41, 0.41),
+                turn: dice.between(0.0, TAU),
                 age: 0.0,
-            },
-            atlas.sprite(Sheet::Dungeons, &frames::THIEF_SHARDS[row][first % 8]),
-            Visibility::Hidden,
-            DespawnOnExit(AppState::Playing),
-        ));
+            });
+        }
     }
-}
-
-fn fly(
-    mut commands: Commands,
-    time: Res<Time>,
-    map: Res<Map>,
-    zoom: Res<Zoom>,
-    people: Query<&Drawn>,
-    mut splinters: Query<(
-        Entity,
-        &mut Splinter,
-        &mut Sprite,
-        &mut Anchor,
-        &mut Transform,
-        &mut Visibility,
-    )>,
-) {
-    /// Pictures of its turn in a second.
-    const SPIN: f32 = 14.0;
-    for (entity, mut splinter, mut sprite, mut anchor, mut transform, mut visibility) in
-        &mut splinters
-    {
+    splinters.retain_mut(|splinter| {
         splinter.age += time.delta_secs();
-        let part = splinter.age / SPLINTER_TIME;
-        if part >= 1.0 {
-            commands.entity(entity).despawn();
-            continue;
+        if splinter.age >= SPLINTER_TIME {
+            return false;
         }
         if let Ok(drawn) = people.get(splinter.thief) {
             splinter.to = drawn.0;
         }
-        let frames = &frames::THIEF_SHARDS[splinter.row];
-        let turn = splinter.first + (splinter.age * SPIN) as usize;
-        set_frame(
-            &mut sprite,
-            &mut anchor,
-            &frames[turn % frames.len()],
-            false,
-        );
-        // Slow at first, then drawn in. From one face to the other.
-        let (from, to) = (map.to_screen(splinter.from), map.to_screen(splinter.to));
-        let from = from + Vec2::Y * 24.0;
-        let to = to + Vec2::Y * 32.0;
-        let side = (to - from).normalize_or_zero().perp();
-        let arch = (part * std::f32::consts::PI).sin() * splinter.bend;
-        let at = from.lerp(to, part * part) + side * arch;
-        transform.translation = zoom.fit(at).extend(LAYER_EFFECT);
-        visibility.set_if_neq(Visibility::Inherited);
-    }
+        paint_splinter(&mut canvas, &map, splinter);
+        true
+    });
+}
+
+fn paint_splinter(canvas: &mut Canvas, map: &Map, splinter: &Splinter) {
+    /// Radians in a second.
+    const SPIN: f32 = 11.0;
+    let part = splinter.age / SPLINTER_TIME;
+    // Slow at first, then drawn in. From one face to the other.
+    let from = stand(map, splinter.from) + Vec3::Y * 1.07;
+    let to = stand(map, splinter.to) + Vec3::Y * 1.43;
+    let side = view_direction().cross(to - from).normalize_or_zero();
+    let arch = (part * PI).sin() * splinter.bend;
+    let at = from.lerp(to, part * part) + side * arch;
+    let turn = splinter.turn + splinter.age * SPIN;
+    let look = match splinter.piece {
+        Piece::Glass => Look::Frost,
+        Piece::Gold => Look::Light,
+        Piece::Mask => {
+            let dab = Dab::new(Stroke::Mask, Look::Slash).age(1.0).pull(0.3);
+            canvas.face(dab, at, Vec2::splat(0.18), turn);
+            return;
+        }
+    };
+    canvas.solid(Form::Shard, look, shard(at, turn, 0.3), 0.8, 0.0);
+}
+
+/// Where a piece of glass is while it turns.
+fn shard(at: Vec3, turn: f32, size: f32) -> Transform {
+    Transform::from_translation(at)
+        .with_rotation(Quat::from_rotation_y(turn) * Quat::from_rotation_x(turn * 0.7))
+        .with_scale(Vec3::splat(size))
 }
 
 /// Notices each face that changes. One that goes away with who had it counts
@@ -309,98 +292,109 @@ fn watch_faces(
 }
 
 fn break_glass(
-    mut commands: Commands,
-    atlas: Res<Atlas>,
-    map: Res<Map>,
-    zoom: Res<Zoom>,
+    (time, map): (Res<Time>, Res<Map>),
+    mut canvas: ResMut<Canvas>,
     player: Single<&Drawn, With<LocalPlayer>>,
     mut changes: MessageReader<FaceChanged>,
     mut shake: ResMut<Shake>,
+    mut bursts: Local<Vec<Shatter>>,
+    mut dice: Local<Dice>,
 ) {
     for change in changes.read() {
-        let at = zoom.fit(map.to_screen(change.0) + Vec2::Y * 20.0);
-        commands.spawn((
-            Shatter(0.0),
-            atlas.sprite(Sheet::Dungeons, &frames::THIEF_BURST[0][0]),
-            Transform::from_translation(at.extend(LAYER_EFFECT + 2.0)),
-            DespawnOnExit(AppState::Playing),
-        ));
+        bursts.push(Shatter {
+            at: change.0,
+            turn: dice.between(0.0, TAU),
+            age: 0.0,
+        });
         if player.0.distance(change.0) < SHAKE_REACH {
             shake.add(0.45);
         }
     }
+    bursts.retain_mut(|burst| {
+        burst.age += time.delta_secs();
+        if burst.age >= SHATTER_TIME {
+            return false;
+        }
+        paint_burst(&mut canvas, stand(&map, burst.at), burst);
+        true
+    });
 }
 
-fn shatter(
-    mut commands: Commands,
-    time: Res<Time>,
-    mut bursts: Query<(Entity, &mut Shatter, &mut Sprite, &mut Anchor)>,
-) {
-    for (entity, mut burst, mut sprite, mut anchor) in &mut bursts {
-        burst.0 += time.delta_secs();
-        if burst.0 >= SHATTER_TIME {
-            commands.entity(entity).despawn();
-            continue;
-        }
-        let frame = frame_at(&frames::THIEF_BURST[0], burst.0 / SHATTER_TIME);
-        set_frame(&mut sprite, &mut anchor, frame, false);
+/// A star, a thin ring and the glass that flies away in front of the camera.
+fn paint_burst(canvas: &mut Canvas, feet: Vec3, burst: &Shatter) {
+    const SHARDS: usize = 8;
+    let part = burst.age / SHATTER_TIME;
+    let middle = feet + Vec3::Y * 0.9;
+    if part < 0.35 {
+        let star = Dab::new(Stroke::Spikes, Look::Frost)
+            .age(part / 0.35)
+            .pull(0.9);
+        canvas.face(star, middle, Vec2::splat(1.1), burst.turn);
+    }
+    let ring = Dab::new(Stroke::Ring, Look::Slash)
+        .measure(1.2)
+        .age(part)
+        .pull(0.8);
+    canvas.face(ring, middle, Vec2::splat(1.2), 0.0);
+    let far = 1.0 - (1.0 - part).powi(2);
+    let gone = ((part - 0.6) / 0.4).max(0.0);
+    for index in 0..SHARDS {
+        let own = (index as f32 * 0.618).fract();
+        let way = Vec2::from_angle(burst.turn + index as f32 / SHARDS as f32 * TAU);
+        let out = across() * way.x + upwards() * way.y;
+        // Towards the camera, not to go into the ground, and then down.
+        let at = middle + out * far * (1.0 + 0.5 * own)
+            - view_direction() * 0.4
+            - Vec3::Y * 0.6 * part * part;
+        let look = if index % 4 == 1 {
+            Look::Light
+        } else {
+            Look::Frost
+        };
+        let place = shard(at, burst.turn + own * TAU + part * 6.0, 0.28 + 0.14 * own);
+        canvas.solid(Form::Shard, look, place, 0.8, gone);
     }
 }
 
 /// Dust of gold in the light of the candles, around who is in the palace.
 fn glitter(
-    mut commands: Commands,
-    time: Res<Time>,
-    atlas: Res<Atlas>,
-    map: Res<Map>,
+    (time, map): (Res<Time>, Res<Map>),
+    mut canvas: ResMut<Canvas>,
     player: Single<(&Position, &Drawn), With<LocalPlayer>>,
+    mut motes: Local<Vec<Mote>>,
     mut wait: Local<f32>,
     mut dice: Local<Dice>,
 ) {
     let (position, drawn) = *player;
     let slot = Slot::at(position.0);
     if slot.is_none_or(|slot| slot.dungeon() != DungeonId::Masquerade) {
+        motes.clear();
         return;
     }
     *wait -= time.delta_secs();
-    if *wait > 0.0 {
-        return;
-    }
-    *wait = MOTE_PAUSE;
-    let away = Vec2::new(dice.between(-230.0, 230.0), dice.between(-140.0, 110.0));
-    let from = map.to_screen(drawn.0) + away;
-    commands.spawn((
-        Mote {
-            from,
-            drift: dice.between(-9.0, 9.0),
+    if *wait <= 0.0 {
+        *wait = MOTE_PAUSE;
+        // As large as the screen: across it, and from its bottom to its top.
+        let aside = Vec2::new(1.0, -1.0).normalize() * dice.between(-6.8, 6.8);
+        let along = Vec2::new(-1.0, -1.0).normalize() * dice.between(-5.5, 4.3);
+        motes.push(Mote {
+            from: stand(&map, drawn.0 + aside + along) + Vec3::Y * 0.3,
+            drift: dice.between(-0.27, 0.27),
             age: 0.0,
-        },
-        atlas.sprite(Sheet::Effects, &frames::SPARKS[Look::Light as usize][3]),
-        Transform::from_translation(from.extend(LAYER_EFFECT - 1.0)),
-        DespawnOnExit(AppState::Playing),
-    ));
-}
-
-fn float(
-    mut commands: Commands,
-    time: Res<Time>,
-    zoom: Res<Zoom>,
-    mut motes: Query<(Entity, &mut Mote, &mut Sprite, &mut Anchor, &mut Transform)>,
-) {
-    let frames = &frames::SPARKS[Look::Light as usize];
-    for (entity, mut mote, mut sprite, mut anchor, mut transform) in &mut motes {
+        });
+    }
+    motes.retain_mut(|mote| {
         mote.age += time.delta_secs();
         let part = mote.age / MOTE_TIME;
         if part >= 1.0 {
-            commands.entity(entity).despawn();
-            continue;
+            return false;
         }
-        // It lights up and goes out again. The last picture is the smallest.
-        let light = (part * std::f32::consts::PI).sin();
-        let index = if light > 0.75 { 2 } else { 3 };
-        set_frame(&mut sprite, &mut anchor, &frames[index], false);
+        // It lights up and goes out again.
+        let half = 0.12 * (part * PI).sin();
         let sway = (part * 7.0).sin() * mote.drift;
-        let at = mote.from + Vec2::new(sway, part * 26.0);
-        transform.translation = zoom.fit(at).extend(LAYER_EFFECT - 1.0);
-    }
+        let at = mote.from + across() * sway + Vec3::Y * 1.15 * part;
+        let dab = Dab::new(Stroke::Star, Look::Light).pull(0.1);
+        canvas.face(dab, at, Vec2::splat(half), 0.0);
+        true
+    });
 }

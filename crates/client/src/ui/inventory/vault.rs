@@ -572,7 +572,7 @@ impl View<'_> {
 /// A button that does nothing now.
 pub(super) fn off_button(parent: &mut ChildSpawnerCommands, atlas: &Atlas, text: &str) {
     parent.spawn((
-        crate::ui::button_frame(Color::srgb_u8(92, 86, 92)),
+        crate::ui::button_frame(Color::srgb_u8(74, 69, 94)),
         children![label(atlas, text, 20.0, MUTED)],
     ));
 }
@@ -618,7 +618,7 @@ fn count_text(parent: &mut ChildSpawnerCommands, atlas: &Atlas, info: &TabInfo) 
     ));
 }
 
-/// A small triangle of pixels, pointing up while the list is open.
+/// A small triangle of four lines, pointing up while the list is open.
 #[derive(Component)]
 pub(super) struct Arrow;
 
@@ -663,6 +663,7 @@ fn arrow(parent: &mut ChildSpawnerCommands) {
                     Node {
                         width: px(width),
                         height: px(3),
+                        border_radius: BorderRadius::MAX,
                         ..default()
                     },
                     BackgroundColor(TEXT),
@@ -790,8 +791,8 @@ pub(super) fn draw_list(
         return;
     };
     let dark = match menu.theme {
-        Theme::Leather => Color::srgb_u8(55, 32, 38),
-        Theme::Iron => Color::srgb_u8(31, 27, 46),
+        Theme::Leather => Color::srgb_u8(44, 29, 53),
+        Theme::Iron => Color::srgb_u8(29, 26, 51),
     };
     commands.entity(holder).with_children(|holder| {
         holder
@@ -872,7 +873,7 @@ fn row(
 ) {
     let is_shown = info.id == shown;
     let (color, edge) = if is_shown {
-        (Color::srgb_u8(85, 53, 58), EDGE)
+        (SLOT, EDGE)
     } else {
         (dark, Color::NONE)
     };

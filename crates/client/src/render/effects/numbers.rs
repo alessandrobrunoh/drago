@@ -12,6 +12,7 @@ use crate::{
         projectile,
         spells::SpellId,
     },
+    items::inventory::{Held, Worn},
     mounts::Riding,
     online::LocalPlayer,
     render::{
@@ -24,6 +25,9 @@ use crate::{
 };
 
 const NUMBER_TIME: f32 = 0.8;
+/// How much larger a number appears, and the seconds it takes to settle.
+const POP: f32 = 0.5;
+const POP_TIME: f32 = 0.16;
 
 #[derive(Component)]
 pub(super) struct FloatingText {
@@ -46,13 +50,14 @@ pub(super) fn show_numbers(
     mut shake: ResMut<Shake>,
     // Who is hidden in the dark loses its numbers too.
     characters: Query<(&Drawn, &ActorKind, Has<LocalPlayer>, Has<Riding>), Without<Unseen>>,
+    hands: Query<(&Held, &Worn)>,
     mut visible: Query<(&mut FloatingText, Entity, &Children)>,
     mut labels: Query<&mut Text2d>,
 ) {
-    const PHYSICAL: Color = Color::srgb(1.0, 0.74, 0.38);
-    const MAGIC: Color = Color::srgb(0.9, 0.53, 1.0);
-    const HEALED: Color = Color::srgb(0.5, 0.95, 0.45);
-    const MANA: Color = Color::srgb(0.35, 0.75, 1.0);
+    const PHYSICAL: Color = Color::srgb(1.0, 0.6, 0.14);
+    const MAGIC: Color = Color::srgb(0.95, 0.42, 1.0);
+    const HEALED: Color = Color::srgb(0.33, 1.0, 0.46);
+    const MANA: Color = Color::srgb(0.3, 0.72, 1.0);
     const IMMUNE: Color = Color::srgb(0.7, 0.9, 1.0);
     // What is written over someone, a number but for the immune.
     let written = |color: Color, prefix: &str, amount: f32| {
@@ -138,8 +143,13 @@ pub(super) fn show_numbers(
                         if delay == 0.0 && projectile::flight(spell.def()).is_none() {
                             let swing =
                                 matches!(spell, SpellId::Slash | SpellId::Claw | SpellId::CubClaw);
+                            // The rune of who strikes gives its colour to the blow.
+                            let rune = source
+                                .and_then(|entity| hands.get(entity).ok())
+                                .and_then(|(held, worn)| worn.rune_of(held));
+                            let look = spell.runic_def(rune).look;
                             stage.after(if swing { 0.1 } else { 0.0 }, |stage| {
-                                stage.hit(spell.def().look, place);
+                                stage.hit(look, place);
                             });
                         }
                     }
@@ -199,7 +209,7 @@ pub(super) fn show_numbers(
             continue;
         };
         let text = written(color, prefix, amount);
-        let size = if amount >= 120.0 { 13.0 } else { 9.0 };
+        let size = if amount >= 120.0 { 17.0 } else { 12.0 };
         let x = if color == MAGIC || color == MANA {
             12.0
         } else if color == Color::WHITE || color == IMMUNE {
@@ -270,7 +280,7 @@ pub(super) fn move_numbers(
         transform.translation.x = text.at.x + text.drift * way;
         transform.translation.y = text.at.y + 20.0 * way;
         // It appears big and settles at once.
-        let size = 1.0 + 0.7 * (1.0 - part * 7.0).max(0.0);
+        let size = 1.0 + POP * (1.0 - text.age / POP_TIME).max(0.0).powi(2);
         transform.scale = Vec3::splat(zoom.scale * size);
         let strength = ((1.0 - part) * 3.0).min(1.0);
         color.0.set_alpha(strength);

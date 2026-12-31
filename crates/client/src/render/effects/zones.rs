@@ -47,26 +47,32 @@ pub(super) fn lasting(brush: &mut Brush, active: &ActiveSpell, caster: Vec2) -> 
     let Some(step) = def.steps.first() else {
         return true;
     };
+    // The time of what is kept on does not run where the rules do.
+    let grown = if def.toggle.is_some() { 1.0 } else { grown };
     let area = step_area(def, step, &active.aim, caster, active.aim.point);
     let Shape::Circle { radius } = area.shape else {
         return true;
     };
     let center = area.origin;
     match active.spell {
-        // Dark smoke that goes round slowly, close to the ground.
+        // A dark ring that beats like a heart, and arrows that go down all
+        // around: who is inside is weaker.
         SpellId::DauntingAura => {
-            for (index, way) in around(12, now * 0.5) {
-                let own = chance(index, 0.2);
-                let half = 0.5 + 0.2 * (now * 1.6 + own * 6.0).sin();
-                let at = brush.stand(center + way * radius * 0.92) + Vec3::Y * 0.3;
-                let dab = Dab::new(Stroke::Smoke, Look::Dark)
-                    .seed(own)
-                    .alpha(0.6 * grown);
-                brush.face(dab, at, half, now * 0.3 + own * 6.0);
-            }
-            for (index, way) in around(5, -now * 0.8) {
-                let foot = brush.stand(center + way * radius * 0.86);
-                brush.flame(Look::Dark, foot, 1.05 * grown, chance(index, 0.5), 0.1);
+            let beat = (now * 0.8).fract();
+            let glow = 0.42 + 0.2 * swell(beat, 0.15, 0.8);
+            brush.pool(Look::Dark, center, radius, glow * grown);
+            let ring = Dab::new(Stroke::Ring, Look::Rage)
+                .measure(radius)
+                .age(0.1 + 0.85 * beat);
+            brush.lay(ring, center, radius, 0.0);
+            for (index, way) in around(8, 0.2) {
+                // One yes and one no, so that some are always there.
+                let part = (now * 0.8 + 0.5 * (index % 2) as f32).fract();
+                let up = Vec3::Y * (0.95 - 0.65 * part);
+                let at = brush.stand(center + way * radius * 0.93) + up;
+                let dab =
+                    Dab::new(Stroke::Chevron, Look::Rage).alpha(swell(part, 0.2, 0.35) * grown);
+                brush.face(dab, at, 0.22, 0.0);
             }
         }
         // Golden rays all around, and light that rises from the ground.

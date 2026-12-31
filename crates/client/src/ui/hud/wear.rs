@@ -93,6 +93,8 @@ pub(super) fn update_wear(
                     Node {
                         width: px(SIZE),
                         height: px(SIZE),
+                        padding: px(3).all(),
+                        border_radius: BorderRadius::px(12.0, 12.0, 12.0, 12.0),
                         ..default()
                     },
                     BackgroundColor(INK.with_alpha(0.88)),
@@ -104,7 +106,7 @@ pub(super) fn update_wear(
                                 height: percent(100),
                                 ..default()
                             },
-                            atlas.picture(Sheet::Effects, item_icon(item.id)),
+                            atlas.picture(Sheet::Icons, item_icon(item.id)),
                             Pickable::IGNORE,
                         ),
                         durability_bar(item.durability),

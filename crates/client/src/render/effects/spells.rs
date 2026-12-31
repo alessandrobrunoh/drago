@@ -68,7 +68,7 @@ pub(super) fn show_attacks(
             let way = (to.0 - from.0).normalize_or(Vec2::X);
             let beat = stage.swarm.beat(source, SpellId::Slash, 4.0);
             let blade = Blade {
-                side: if beat % 2 == 0 { 1.0 } else { -1.0 },
+                side: if beat.is_multiple_of(2) { 1.0 } else { -1.0 },
                 tilt: 0.3,
                 ..Blade::new(way, SWING_REACH, 1.8)
             };
@@ -469,15 +469,15 @@ fn beat_wings(stage: &mut Stage, area: &Area, length: f32, angle: f32) {
             brush.canvas.sweep(dab, middle, ways, turns, reach);
         }
     });
-    for index in 0..stage.room(length as usize + 2) {
+    for index in 0..stage.room((length as usize + 2).min(5)) {
         let turn = (stage.between(0.0, 1.0) - 0.5) * angle;
         let way = Vec2::from_angle(turn).rotate(area.direction);
-        let life = stage.between(0.4, 0.65);
+        let life = stage.between(0.3, 0.45);
         let far = length * stage.between(0.6, 1.0);
-        let at = stage.stand(area.origin + way * 0.6) + Vec3::Y * 0.25;
+        let at = stage.stand(area.origin + way * 0.6) + Vec3::Y * 0.15;
         let mut puff = Mote::new(Stroke::Smoke, Look::Stone, at, life);
-        puff.velocity = level(way) * far / life + Vec3::Y * 0.5;
-        puff.size = [0.2, 0.7];
+        puff.velocity = level(way) * far / life + Vec3::Y * 0.2;
+        puff.size = [0.15, 0.35];
         puff.dab = puff.dab.seed(chance(index, 0.2));
         let wait = stage.between(0.0, 0.12);
         stage.after(wait, |stage| stage.add_mote(puff));
@@ -504,7 +504,7 @@ fn shed_dust(stage: &mut Stage, area: &Area, length: f32, angle: f32) {
         mote.drag = 2.4;
         mote.spin = stage.between(-1.0, 1.0);
         if is_cloud {
-            mote.size = [0.25, 0.8];
+            mote.size = [0.2, 0.5];
             mote.dab = mote.dab.seed(chance(index, 0.6));
         } else {
             mote.size = [0.32, 0.2];
@@ -526,7 +526,6 @@ fn breathe_fire(stage: &mut Stage, happened: &Happened, length: f32, angle: f32)
         let far = length * stage.between(0.75, 1.02);
         let end = stage.stand(area.origin + way * far) + Vec3::Y * 0.3;
         let is_ember = index % 4 == 0;
-        let is_smoke = index % 7 == 3;
         let stroke = if is_ember {
             Stroke::Needle
         } else {
@@ -541,8 +540,6 @@ fn breathe_fire(stage: &mut Stage, happened: &Happened, length: f32, angle: f32)
             mote.way = super::swarm::Way::Along;
             mote.slim = 0.22;
             mote.size = [0.3, 0.15];
-        } else if is_smoke {
-            mote.dab = Dab::new(Stroke::Smoke, Look::Stone).seed(chance(index, 0.4));
         }
         let wait = stage.between(0.0, 0.4);
         stage.after(wait, |stage| stage.add_mote(mote));

@@ -1,9 +1,10 @@
-//! The squares of the potion and of the food, after those of the spells.
+//! The discs of the potion and of the food, after those of the spells.
 
 use bevy::{prelude::*, ui::UiGlobalTransform, window::PrimaryWindow};
 
 use super::{
-    layout::spawn_slot,
+    RING,
+    layout::{ITEM, spawn_slot},
     tips::{Tip, TipText, TipTitle},
     update::countdown,
 };
@@ -19,7 +20,7 @@ use crate::{
         frames,
     },
     settings::Settings,
-    ui::{EDGE, ICON, SLOT, label, set_text, shown},
+    ui::{SLOT, label, set_text, shown, style::set_clock},
 };
 
 /// The colour of an icon that cannot be used now.
@@ -47,17 +48,17 @@ pub(super) fn spawn(parent: &mut ChildSpawnerCommands, atlas: &Atlas) {
         Pickable::IGNORE,
     ));
     for (slot, action) in SLOTS {
-        let icon = atlas.picture(Sheet::Effects, &frames::SPELL_ICONS[0][0]);
+        let icon = atlas.picture(Sheet::Icons, &frames::SPELL_ICONS[0][0]);
         let marks = (
             ConsumableSlot(slot),
             (ConsumableIcon(slot), icon),
             ConsumableShade(slot),
             ConsumableTime(slot),
         );
-        spawn_slot(parent, atlas, action, marks).with_child((
+        spawn_slot(parent, atlas, action, ITEM, marks).with_child((
             Node {
                 position_type: PositionType::Absolute,
-                right: px(4),
+                right: px(2),
                 bottom: px(-2),
                 ..default()
             },
@@ -78,7 +79,7 @@ pub(super) fn update(
     player: Single<Owner, With<LocalPlayer>>,
     mut slots: Query<(&ConsumableSlot, &mut BackgroundColor, &mut BorderColor)>,
     mut icons: Query<(&ConsumableIcon, &mut ImageNode, &mut Visibility)>,
-    mut shades: Query<(&ConsumableShade, &mut Node)>,
+    mut shades: Query<(&ConsumableShade, &mut BackgroundGradient)>,
     mut times: Query<(&ConsumableTime, &mut Text), Without<ConsumableCount>>,
     mut counts: Query<(&ConsumableCount, &mut Text)>,
 ) {
@@ -87,7 +88,7 @@ pub(super) fn update(
         let is_worn = inventory.equipped(slot.0).is_some();
         let alpha = if is_worn { 1.0 } else { 0.45 };
         background.set_if_neq(BackgroundColor(SLOT.with_alpha(alpha)));
-        border.set_if_neq(BorderColor::all(EDGE.with_alpha(alpha)));
+        border.set_if_neq(BorderColor::all(RING.with_alpha(alpha)));
     }
     for (icon, mut image, mut visibility) in &mut icons {
         let worn = inventory.equipped(icon.0);
@@ -117,11 +118,8 @@ pub(super) fn update(
                 (cooldowns.remaining(spell), cooldowns.share_left(spell))
             })
     };
-    for (shade, mut node) in &mut shades {
-        let height = px((left(shade.0).1 * ICON).ceil());
-        if node.height != height {
-            node.height = height;
-        }
+    for (shade, mut slice) in &mut shades {
+        set_clock(&mut slice, left(shade.0).1);
     }
     for (time, mut text) in &mut times {
         set_text(&mut text, countdown(left(time.0).0));

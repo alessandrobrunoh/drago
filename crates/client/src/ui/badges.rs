@@ -4,12 +4,12 @@
 use bevy::{ecs::system::SystemParam, prelude::*};
 
 use super::{
-    EDGE, GOLD, GREEN, INK, RED, SADDLE, SLOT, TEXT, button,
+    GOLD, GREEN, INK, RED, SADDLE, SLOT, TEXT, button,
     guild::invite_in_guild,
     inspect::InspectWindow,
     label, set_text, shown,
     statuses::{self, BadgeFrame, Subject, Subjects},
-    style::Surface,
+    style::{INNER, Surface},
     text_button,
 };
 use crate::{
@@ -30,19 +30,24 @@ use crate::{
         DrawSet,
         atlas::{Atlas, Sheet},
         names::name_color,
-        sprites::{Portrait, look, portrait},
+        portraits,
+        scene::people::Solid,
+        sprites::look,
     },
     selection::Selection,
     social::{Companions, SocialCommand},
     state::AppState,
 };
 
-/// Inside of the square with the face.
-const FACE: f32 = 48.0;
+/// The disc with the face, and the ring around it.
+const FACE: f32 = 52.0;
+const RIM: f32 = 3.0;
 /// Name and bars. Two badges must end before the bar of the dragon.
 const WIDTH: f32 = 118.0;
-const BLUE: Color = Color::srgb_u8(62, 118, 214);
-const SPELL: Color = Color::srgb_u8(176, 118, 36);
+const BLUE: Color = Color::srgb_u8(64, 128, 255);
+const SPELL: Color = Color::srgb_u8(222, 132, 32);
+/// Around our own face.
+const ME: Color = Color::srgb_u8(53, 182, 255);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Measure {
@@ -56,6 +61,8 @@ enum Measure {
 struct Badge(Subject);
 #[derive(Component)]
 struct Face(Subject);
+#[derive(Component)]
+struct Ring(Subject);
 #[derive(Component)]
 struct NameText(Subject);
 #[derive(Component)]
@@ -149,15 +156,15 @@ fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject) {
         if owner == Subject::Selected {
             badge.spawn(statuses::row(owner));
         }
-        let mut face = badge.spawn(face_frame());
+        let mut face = badge.spawn((Ring(owner), face_frame()));
         // The face of the others opens what they wear and cast.
         if owner == Subject::Selected {
             face.insert(Pickable::default()).observe(inspect_selected);
         }
         face.with_child((
             Face(owner),
-            Node::default(),
-            atlas.picture(Sheet::Characters, portrait(ActorKind::Player).frame),
+            face_node(),
+            atlas.picture(Sheet::Portraits, portraits::face(ActorKind::Player, None)),
             Pickable::IGNORE,
         ));
         badge
@@ -313,6 +320,7 @@ fn spawn_spell(column: &mut ChildSpawnerCommands, atlas: &Atlas) {
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 overflow: Overflow::clip(),
+                border_radius: INNER,
                 ..default()
             },
             BackgroundColor(INK),
@@ -322,7 +330,8 @@ fn spawn_spell(column: &mut ChildSpawnerCommands, atlas: &Atlas) {
             meter.spawn((
                 SpellFill,
                 Node {
-                    border: px(2).top(),
+                    border: px(3).top(),
+                    border_radius: INNER,
                     position_type: PositionType::Absolute,
                     left: px(0),
                     top: px(0),
@@ -386,6 +395,7 @@ fn spawn_meter(column: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject,
                 height: px(16),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
+                border_radius: INNER,
                 ..default()
             },
             BackgroundColor(INK),
@@ -395,6 +405,7 @@ fn spawn_meter(column: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject,
             meter.spawn((
                 Fill(owner, measure),
                 Node {
+                    border_radius: INNER,
                     position_type: PositionType::Absolute,
                     left: px(0),
                     top: px(0),
@@ -418,6 +429,7 @@ type Character = (
     Allegiance,
     Option<&'static Player>,
     Option<&'static Guise>,
+    Option<&'static Solid>,
     &'static Health,
     Option<&'static Mana>,
     Option<&'static Riding>,
@@ -458,55 +470,57 @@ impl Shown<'_, '_> {
 
 fn show_faces(
     people: Shown,
-    atlas: Res<Atlas>,
     mut badges: Query<(&Badge, &mut Visibility)>,
-    mut faces: Query<(&Face, &mut Node, &mut ImageNode)>,
+    mut faces: Query<(&Face, &mut ImageNode)>,
+    mut rings: Query<(&Ring, &mut BorderColor)>,
 ) {
     for (badge, mut visibility) in &mut badges {
         visibility.set_if_neq(shown(people.get(badge.0).is_some()));
     }
-    for (face, mut node, mut image) in &mut faces {
-        let Some((kind, _, _, guise, ..)) = people.get(face.0) else {
+    for (face, mut image) in &mut faces {
+        let Some((kind, _, _, guise, solid, ..)) = people.get(face.0) else {
             continue;
         };
-        let portrait = portrait(look(*kind, guise));
-        node.set_if_neq(face_node(&portrait));
-        let rect = Some(portrait.frame.rect());
+        let hero = solid.and_then(Solid::hero);
+        let rect = Some(portraits::face(look(*kind, guise), hero).rect());
         if image.rect != rect {
-            image.image = atlas.image(portrait.sheet);
             image.rect = rect;
         }
     }
+    for (ring, mut color) in &mut rings {
+        let wanted = match ring.0 {
+            Subject::Player => ME,
+            owner if people.is_friend(owner) => GREEN,
+            _ => RED,
+        };
+        color.set_if_neq(BorderColor::all(wanted));
+    }
 }
 
-/// Where a picture goes, in a square of [`FACE`] that cuts the rest away.
-pub(super) fn face_node(portrait: &Portrait) -> Node {
-    let corner = Vec2::splat(FACE / 2.0) - portrait.middle * portrait.zoom;
-    let size = portrait.frame.size() * portrait.zoom;
+/// A face, all over the disc of [`face_frame`].
+pub(super) fn face_node() -> Node {
     Node {
-        position_type: PositionType::Absolute,
-        left: px(corner.x),
-        top: px(corner.y),
-        width: px(size.x),
-        height: px(size.y),
+        width: percent(100),
+        height: percent(100),
+        border_radius: BorderRadius::MAX,
         ..default()
     }
 }
 
-/// The square with a face, empty.
+/// The disc with a face, empty.
 pub(super) fn face_frame() -> impl Bundle {
     (
         Node {
-            width: px(FACE + 4.0),
-            height: px(FACE + 4.0),
+            width: px(FACE),
+            height: px(FACE),
             flex_shrink: 0.0,
-            border: px(2).all(),
-            overflow: Overflow::clip(),
+            border: px(RIM).all(),
+            border_radius: BorderRadius::MAX,
             ..default()
         },
         Surface::Trim,
         BackgroundColor(SLOT),
-        BorderColor::all(EDGE),
+        BorderColor::all(ME),
         Pickable::IGNORE,
     )
 }
@@ -562,7 +576,7 @@ fn fill_meters(
         };
         if color.0 != wanted {
             color.0 = wanted;
-            *edge = BorderColor::all(wanted.lighter(0.1));
+            *edge = BorderColor::all(wanted.lighter(0.12));
         }
     }
     for (amount, mut text) in &mut amounts {

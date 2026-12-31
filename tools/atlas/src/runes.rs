@@ -239,58 +239,11 @@ fn seal(c: &mut Canvas, index: usize) {
     }
 }
 
-/// A block of the stone barrier: many of them, side by side, make a wall.
-const BLOCK: Point = (20, 30);
-fn block(c: &mut Canvas) {
-    let (left, right, top) = (CINDER[1], TRAIL_ROCKS[0], PAVING[2]);
-    // Narrower above, and no two corners alike, or it would look like a crate.
-    c.poly(&[(3, 6), (10, 9), (10, 28), (1, 24), (2, 14)], left);
-    c.poly(&[(10, 9), (16, 5), (18, 15), (18, 24), (10, 28)], right);
-    c.poly(&[(9, 1), (16, 5), (10, 9), (3, 6)], top);
-    c.line((3, 6), (10, 9), BONE[1]);
-    c.line((10, 9), (16, 5), BONE[1]);
-    c.line((9, 1), (12, 3), BONE[2]);
-    let cracks: [&[Point]; 3] = [
-        &[(13, 8), (12, 13), (15, 16), (13, 21)],
-        &[(5, 10), (7, 15), (4, 19)],
-        &[(10, 20), (7, 23)],
-    ];
-    for crack in cracks {
-        for pair in crack.windows(2) {
-            c.line(pair[0], pair[1], CINDER[0]);
-        }
-    }
-    c.rect((12, 23), 4, 1, TRAIL_ROCKS[1]);
-    c.rect((16, 11), 1, 3, TRAIL_ROCKS[1]);
-    c.outline(INK);
-}
-
-/// Open jaws, flat on the ground.
-const TRAP: Point = (34, 20);
-fn trap(c: &mut Canvas) {
-    c.oval((17, 10), 14, 7, STEEL[0]);
-    c.oval((17, 9), 14, 7, STEEL[1]);
-    c.oval((17, 10), 11, 5, NIGHT[1]);
-    for (x, y) in [(8, 7), (12, 5), (17, 4), (22, 5), (26, 7)] {
-        c.line((x, y), (x, y + 2), STEEL[2]);
-    }
-    for (x, y) in [(8, 13), (12, 15), (17, 16), (22, 15), (26, 13)] {
-        c.line((x, y), (x, y - 2), STEEL[2]);
-    }
-    c.rect((2, 9), 3, 3, BRONZE[1]);
-    c.rect((29, 9), 3, 3, BRONZE[1]);
-    c.outline(INK);
-}
-
-/// The runes and the broken ones, then the seals, then the broken seals, and at
-/// the end what stays on the ground. A row of seals holds one more than there
+/// The runes and the broken ones, then the seals, then the broken seals. A row of seals holds one more than there
 /// are runes, so that the frames already in the game do not move.
 pub fn sheet() -> RgbaImage {
     let width = 1 + (COUNT as u32 + 1) * (LARGE as u32 + 1);
-    let mut sheet = RgbaImage::new(
-        width,
-        SMALL as u32 + 2 * LARGE as u32 + 4 + BLOCK.1 as u32 + 1,
-    );
+    let mut sheet = RgbaImage::new(width, SMALL as u32 + 2 * LARGE as u32 + 4);
     let mut put = |size: Point, at: Point, draw: &dyn Fn(&mut Canvas)| {
         let mut c = Canvas::new(size, (0, 0));
         draw(&mut c);
@@ -306,8 +259,5 @@ pub fn sheet() -> RgbaImage {
         let at = (1 + column * (LARGE + 1), SMALL + 2 + row * (LARGE + 1));
         put((LARGE, LARGE), at, &|c| seal(c, index));
     }
-    let row = SMALL + 2 * LARGE + 4;
-    put(BLOCK, (1, row), &block);
-    put(TRAP, (BLOCK.0 + 2, row), &trap);
     sheet
 }

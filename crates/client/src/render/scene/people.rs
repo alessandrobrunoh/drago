@@ -78,6 +78,16 @@ pub struct Solid {
     figure: Figure,
 }
 
+impl Solid {
+    /// Whoever looks like a person, on foot or in the saddle.
+    pub fn hero(&self) -> Option<Hero> {
+        match self.figure.shape {
+            Shape::Hero(hero, _) => Some(hero),
+            _ => self.figure.rider,
+        }
+    }
+}
+
 /// The character of a body, on the body.
 #[derive(Component)]
 struct Owner(Entity);
@@ -212,17 +222,12 @@ fn figure_of(
     is_enemy: impl Fn() -> bool,
 ) -> Option<Figure> {
     let mask = Hero::of_mask(**kind);
-    let is_person =
-        look(**kind, *guise) == ActorKind::Player || guise.is_some() || mask.is_some();
+    let is_person = look(**kind, *guise) == ActorKind::Player || guise.is_some() || mask.is_some();
     if !is_person {
         return Shape::of_enemy(**kind).map(Figure::plain);
     }
-    let held = held.and_then(|held| held.0);
-    let rune = held.and_then(|id| {
-        let piece = worn.as_ref()?.0.iter().find(|piece| piece.id == id)?;
-        piece.rune.filter(|_| !piece.is_rune_broken)
-    });
-    let in_hand = held.and_then(weapon);
+    let rune = held.zip(*worn).and_then(|(held, worn)| worn.rune_of(held));
+    let in_hand = held.and_then(|held| held.0).and_then(weapon);
     let style = in_hand.map_or(Style::Sabre, |(_, style)| style);
     let hero = mask.unwrap_or_else(|| Hero::of(rune, style));
     // In a battle the colours are those of the teams, elsewhere red is who can
@@ -295,7 +300,9 @@ fn embody(
         // Until the files are there, the old one or the flat picture will do.
         let has = |file: &'static str| wardrobe.ready.contains_key(file);
         let has_all = figure.weapon.is_none_or(has)
-            && figure.rider.is_none_or(|hero| has(Shape::Rider(hero).file()));
+            && figure
+                .rider
+                .is_none_or(|hero| has(Shape::Rider(hero).file()));
         let Some(scene) = wardrobe
             .get(figure.shape.file(), figure.is_red)
             .filter(|_| has_all)

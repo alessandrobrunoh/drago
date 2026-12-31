@@ -11,17 +11,24 @@ mod masquerade;
 pub use lighthouse::Unseen;
 pub use masquerade::FaceChanged;
 
+use std::f32::consts::TAU;
+
 use bevy::{prelude::*, sprite::Anchor};
 
 use super::{
     DrawSet, Zoom,
     atlas::{Atlas, Frame, Sheet, set_color, set_frame},
     frames, names,
-    scene::objects::{Lid, Stands, model_of},
+    scene::{
+        effects::{Canvas, Dab, across, strokes::Stroke},
+        objects::{Lid, Stands, model_of},
+        stand,
+    },
     standing,
 };
 use crate::{
     actors::Position,
+    combat::definition::Look,
     dungeons::{DungeonId, Fixture, Slot, Way},
     input::Pointer,
     items::chest::DungeonChest,
@@ -34,8 +41,6 @@ use crate::{
 
 /// Rows of [`frames::TILES`] before those of the dungeons.
 const GROUNDS: usize = 11;
-/// Ways in which a wall joins the next ones.
-const JOINS: usize = 16;
 /// Pieces of furniture in [`frames::DUNGEON_PROPS`], in the order of the digits
 /// of the maps: see `dungeons/slots.rs`.
 const PROPS: [Prop; 9] = [
@@ -66,7 +71,7 @@ impl Plugin for DungeonsRenderPlugin {
             (
                 dress.in_set(DrawSet::Dress),
                 (turn_portals, open_lids).in_set(DrawSet::Place),
-                write_signs.in_set(DrawSet::Effects),
+                (write_signs, kindle).in_set(DrawSet::Effects),
             ),
         );
         dead_dragon::build(app);
@@ -83,11 +88,6 @@ fn dungeon_at(at: IVec2) -> Option<DungeonId> {
 /// Row of [`frames::TILES`] on a tile of a dungeon.
 pub(super) fn ground(at: IVec2, is_path: bool) -> Option<usize> {
     Some(GROUNDS + dungeon_at(at)? as usize * 2 + usize::from(is_path))
-}
-
-/// Piece of wall on a tile of a dungeon, from the ways in which it goes on.
-pub(super) fn wall(at: IVec2, joins: usize, variant: usize) -> Option<&'static Frame> {
-    Some(&frames::DUNGEON_WALLS[dungeon_at(at)? as usize * JOINS + joins][variant])
 }
 
 /// Models of the walls of a dungeon: a post, and an arm for each way in which
@@ -118,13 +118,6 @@ pub(super) fn furniture_model(at: IVec2, prop: Prop) -> Option<&'static str> {
     ];
     let index = PROPS.iter().position(|other| *other == prop)?;
     Some(MODELS[dungeon_at(at)? as usize][index])
-}
-
-/// Piece of furniture on a tile of a dungeon.
-pub(super) fn furniture(at: IVec2, prop: Prop, variant: usize) -> Option<&'static Frame> {
-    let dungeon = dungeon_at(at)? as usize;
-    let index = PROPS.iter().position(|other| *other == prop)?;
-    Some(&frames::DUNGEON_PROPS[dungeon * PROPS.len() + index][variant])
 }
 
 /// What is seen where there is no ground.
@@ -251,9 +244,20 @@ fn dress(
 fn turn_portals(
     time: Res<Time>,
     pointer: Res<Pointer>,
-    mut portals: Query<(Entity, &Fixture, &Position, &mut Sprite, &mut Anchor)>,
+    mut portals: Query<(
+        Entity,
+        &Fixture,
+        &Position,
+        &Visibility,
+        &mut Sprite,
+        &mut Anchor,
+    )>,
 ) {
-    for (entity, fixture, position, mut sprite, mut anchor) in &mut portals {
+    for (entity, fixture, position, visibility, mut sprite, mut anchor) in &mut portals {
+        // Its model is there: nobody sees the flat picture.
+        if *visibility == Visibility::Hidden {
+            continue;
+        }
         // The flames of two braziers never move together.
         let phase = position.0.x.abs() as usize * 3;
         let step = (time.elapsed_secs() / PORTAL_FRAME) as usize + phase;
@@ -283,6 +287,65 @@ fn turn_portals(
         };
         set_color(&mut sprite, LinearRgba::rgb(light, light, light).into());
     }
+}
+
+/// The fire of the braziers and what turns inside the portals, where the models
+/// have taken the place of the flat pictures.
+fn kindle(
+    (time, map): (Res<Time>, Res<Map>),
+    mut canvas: ResMut<Canvas>,
+    fixtures: Query<(&Fixture, &Position, &Visibility)>,
+) {
+    /// Metres from the ground to the coals.
+    const COALS: f32 = 0.95;
+    for (fixture, position, visibility) in &fixtures {
+        if *visibility != Visibility::Hidden {
+            continue;
+        }
+        match *fixture {
+            Fixture::Brazier { is_lit: true } => {
+                let coals = stand(&map, lighthouse::plinth_spot(position.0)) + Vec3::Y * COALS;
+                // A large flame, and a small one that comes out at its side.
+                for (tall, side, seed) in [(1.15, -0.03, 0.0), (0.75, 0.15, 0.43)] {
+                    let dab = Dab::new(Stroke::Flame, Look::Fire)
+                        .seed(position.0.x * 0.37 + seed)
+                        .age(0.05)
+                        .pull(0.35 + seed);
+                    canvas.upright(dab, coals + across() * side, tall * 0.4, tall);
+                }
+            }
+            Fixture::Portal(slot) | Fixture::Exit(slot) => {
+                let look = match slot.dungeon() {
+                    DungeonId::DeadDragon => Look::Rage,
+                    DungeonId::Lighthouse => Look::Frost,
+                    DungeonId::Masquerade => Look::Arcane,
+                };
+                swirl(
+                    &mut canvas,
+                    look,
+                    stand(&map, position.0),
+                    time.elapsed_secs(),
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Three arms that turn around a star, as large as the arch of a portal.
+fn swirl(canvas: &mut Canvas, look: Look, foot: Vec3, now: f32) {
+    const ARMS: usize = 3;
+    // Just in front of the light that fills the arch.
+    let middle = foot + Vec3::new(0.0, 1.0, 0.06);
+    for arm in 0..ARMS {
+        let turn = now * 1.6 + arm as f32 / ARMS as f32 * TAU;
+        let dab = Dab::new(Stroke::Cut, look).age(0.42).pull(0.05);
+        let ways = [Vec3::X * 0.52, Vec3::Y * 0.85];
+        canvas.sweep(dab, middle, ways, [turn, turn + 1.7], [0.3, 0.95]);
+    }
+    let half = 0.24 + 0.05 * (now * 3.0).sin();
+    let core = Dab::new(Stroke::Star, look).pull(0.1);
+    canvas.face(core, middle, Vec2::splat(half), now * 0.8);
 }
 
 fn open_lids(

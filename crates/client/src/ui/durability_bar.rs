@@ -22,10 +22,12 @@ pub fn durability_bar(durability: u16) -> impl Bundle {
     (
         Node {
             position_type: PositionType::Absolute,
-            left: px(2),
-            right: px(2),
-            bottom: px(1),
-            height: px(4),
+            left: px(5),
+            right: px(5),
+            bottom: px(2),
+            height: px(5),
+            padding: px(1).all(),
+            border_radius: BorderRadius::MAX,
             ..default()
         },
         BackgroundColor(INK),
@@ -34,6 +36,7 @@ pub fn durability_bar(durability: u16) -> impl Bundle {
             Node {
                 width: percent(filled),
                 height: percent(100),
+                border_radius: BorderRadius::MAX,
                 ..default()
             },
             BackgroundColor(durability_color(durability)),

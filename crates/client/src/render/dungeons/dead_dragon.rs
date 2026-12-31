@@ -4,24 +4,22 @@
 
 use std::f32::consts::TAU;
 
-use bevy::{prelude::*, sprite::Anchor};
+use bevy::prelude::*;
 
 use crate::{
     combat::{
         cast::{ActiveSpell, Casting},
-        definition::SpellDef,
+        definition::Look,
         projectile::front,
     },
     render::{
-        DrawSet, Shake, Zoom,
-        atlas::{Atlas, Frame, Sheet, set_frame},
-        frames, snapped,
+        DrawSet, Shake,
+        scene::{
+            effects::{Canvas, Dab, strokes::Stroke},
+            stand,
+        },
     },
-    state::AppState,
-    world::{
-        grid::{Map, Prop, Tile, tile_center, tile_of},
-        iso::LAYER_GROUND_SIGNAL,
-    },
+    world::grid::{Map, Prop, Tile, tile_center, tile_of},
 };
 
 /// Beyond the walls.
@@ -29,14 +27,10 @@ pub(super) const NIGHT: Color = Color::srgb_u8(38, 12, 28);
 
 /// Flames around the whole ring. Fewer are drawn while it is small.
 const FLAMES: usize = 128;
-/// Frames of a flame shown each second.
-const FLAME_SPEED: f32 = 14.0;
+/// Metres of burning ground behind the front of the wave.
+const CREST: f32 = 0.55;
 /// Tiles behind the wave where the veins still have each of the lower lights.
 const AFTERGLOW: [f32; 3] = [6.0, 3.5, 1.5];
-
-/// A sprite of the pool of the veins and of the flames.
-#[derive(Component)]
-struct Blaze;
 
 /// The tiles that a wave from this point can reach.
 struct Reach {
@@ -47,7 +41,6 @@ struct Reach {
 struct Vein {
     at: Vec2,
     distance: f32,
-    variant: usize,
 }
 
 pub(super) fn build(app: &mut App) {
@@ -69,14 +62,22 @@ fn reach(map: &Map, origin: Vec2, range: f32) -> Reach {
         .filter_map(|tile| {
             let at = tile_center(tile);
             let distance = origin.distance(at);
-            (distance <= range && burns(map, origin, at)).then(|| Vein {
-                at,
-                distance,
-                variant: map.tile(tile).map_or(0, Tile::variant),
-            })
+            (distance <= range && burns(map, origin, at)).then_some(Vein { at, distance })
         })
         .collect();
     Reach { origin, tiles }
+}
+
+/// The heart never moves: its tiles are looked for only once.
+fn reach_of<'a>(known: &'a mut Vec<Reach>, map: &Map, origin: Vec2, range: f32) -> &'a Reach {
+    let index = known
+        .iter()
+        .position(|reach| reach.origin == origin)
+        .unwrap_or_else(|| {
+            known.push(reach(map, origin, range));
+            known.len() - 1
+        });
+    &known[index]
 }
 
 /// Light of a vein, from 0 to 3, when the wave has this radius. It is off some
@@ -89,68 +90,80 @@ fn light(distance: f32, radius: f32) -> Option<usize> {
     AFTERGLOW.iter().rposition(|far| behind < *far)
 }
 
-/// The flames of a wave, each one where the wave hits.
-fn ring(map: &Map, origin: Vec2, radius: f32, time: f32) -> Vec<(Vec3, &'static Frame)> {
-    let step = match radius {
-        r if r < 2.5 => 4,
-        r if r < 5.0 => 2,
-        _ => 1,
+/// The cracks of the floor, with the light that each distance has.
+fn paint_veins(
+    canvas: &mut Canvas,
+    map: &Map,
+    reach: &Reach,
+    light: impl Fn(f32) -> Option<usize>,
+) {
+    for vein in &reach.tiles {
+        if let Some(light) = light(vein.distance) {
+            let lit = (light + 1) as f32 / (AFTERGLOW.len() + 1) as f32;
+            let dab = Dab::new(Stroke::Vein, Look::Fire).measure(lit);
+            canvas.tile(dab, map, vein.at);
+        }
+    }
+}
+
+/// The front of a wave, each piece of it where the wave hits: a line of fire on
+/// the ground, and low flames over it.
+fn paint_wave(canvas: &mut Canvas, map: &Map, origin: Vec2, radius: f32) {
+    let count = match radius {
+        r if r < 2.5 => FLAMES / 4,
+        r if r < 5.0 => FLAMES / 2,
+        _ => FLAMES,
     };
-    let crest = &frames::CREST[0];
-    (0..FLAMES)
-        .step_by(step)
-        .filter_map(|index| {
-            let turn = Vec2::from_angle(index as f32 / FLAMES as f32 * TAU);
-            let at = origin + turn * radius;
-            burns(map, origin, at).then(|| {
-                let frame = (time * FLAME_SPEED) as usize + index * 5;
-                // In front of who stands on the same line.
-                let place = map.to_screen(at).extend(map.depth(at) + 0.02);
-                (place, &crest[frame % crest.len()])
-            })
-        })
-        .collect()
+    // Broken where something stops the fire.
+    let mut line: Vec<[Vec3; 2]> = Vec::new();
+    for index in 0..=count {
+        let way = Vec2::from_angle(index as f32 / count as f32 * TAU);
+        let at = origin + way * radius;
+        let is_on = burns(map, origin, at);
+        if is_on {
+            let inner = origin + way * (radius - CREST).max(0.0);
+            line.push([inner, at].map(|at| stand(map, at) + Vec3::Y * 0.05));
+        }
+        // The last point is the first one again.
+        if is_on && index < count {
+            let own = (index as f32 * 0.618).fract();
+            let tall = 0.6 + 0.25 * own;
+            let dab = Dab::new(Stroke::Flame, Look::Fire)
+                .seed(own)
+                .age(0.1)
+                .pull(0.12);
+            canvas.upright(dab, stand(map, at), tall * 0.4, tall);
+        }
+        if !is_on || index == count {
+            if line.len() > 1 {
+                let length = (line.len() - 1) as f32 / count as f32 * TAU * radius;
+                let dab = Dab::new(Stroke::Crest, Look::Fire).measure((length * 0.09).ceil());
+                canvas.belt(dab, &line);
+            }
+            line.clear();
+        }
+    }
 }
 
 fn draw_beats(
-    mut commands: Commands,
-    atlas: Res<Atlas>,
-    (map, zoom): (Res<Map>, Res<Zoom>),
+    map: Res<Map>,
+    mut canvas: ResMut<Canvas>,
     mut shake: ResMut<Shake>,
     casts: Query<&Casting>,
     waves: Query<Ref<ActiveSpell>>,
     mut known: Local<Vec<Reach>>,
-    mut pictures: Local<Vec<(Vec3, &'static Frame)>>,
-    mut pool: Query<(&mut Transform, &mut Sprite, &mut Anchor, &mut Visibility), With<Blaze>>,
 ) {
     if map.is_changed() {
         known.clear();
     }
-    pictures.clear();
-    let mut show_veins = |origin: Vec2, def: &SpellDef, light: &dyn Fn(f32) -> Option<usize>| {
-        // The heart never moves: its tiles are looked for only once.
-        let index = known
-            .iter()
-            .position(|reach| reach.origin == origin)
-            .unwrap_or_else(|| {
-                known.push(reach(&map, origin, def.range));
-                known.len() - 1
-            });
-        for vein in &known[index].tiles {
-            if let Some(light) = light(vein.distance) {
-                let place = snapped(&map, vein.at).extend(LAYER_GROUND_SIGNAL - 0.5);
-                pictures.push((place, &frames::VEINS[light][vein.variant]));
-            }
-        }
-    };
     for cast in &casts {
         let def = cast.spell.def();
         if front(def, 0.0).is_some() {
             let light = ((cast.progress() * 4.0) as usize).min(3);
-            show_veins(cast.aim.origin, def, &|_| Some(light));
+            let reach = reach_of(&mut known, &map, cast.aim.origin, def.range);
+            paint_veins(&mut canvas, &map, reach, |_| Some(light));
         }
     }
-    let mut flames = Vec::new();
     for wave in &waves {
         let def = wave.spell.def();
         let Some(radius) = front(def, wave.elapsed) else {
@@ -159,32 +172,12 @@ fn draw_beats(
         if wave.is_added() {
             shake.add(0.5);
         }
-        show_veins(wave.aim.origin, def, &|distance| light(distance, radius));
+        let reach = reach_of(&mut known, &map, wave.aim.origin, def.range);
+        paint_veins(&mut canvas, &map, reach, |distance| light(distance, radius));
         // At the end of its way it is gone, even if the server still has to say.
         if radius < def.range {
-            flames.extend(ring(&map, wave.aim.origin, radius, wave.elapsed));
+            paint_wave(&mut canvas, &map, wave.aim.origin, radius);
         }
-    }
-    pictures.append(&mut flames);
-
-    let mut needed = pictures.iter();
-    for (mut transform, mut sprite, mut anchor, mut visibility) in &mut pool {
-        let Some(&(place, frame)) = needed.next() else {
-            visibility.set_if_neq(Visibility::Hidden);
-            continue;
-        };
-        visibility.set_if_neq(Visibility::Inherited);
-        let at = zoom.fit(place.truncate()).extend(place.z);
-        transform.set_if_neq(Transform::from_translation(at));
-        set_frame(&mut sprite, &mut anchor, frame, false);
-    }
-    for &(place, frame) in needed {
-        commands.spawn((
-            Blaze,
-            atlas.sprite(Sheet::Dungeons, frame),
-            Transform::from_translation(place),
-            DespawnOnExit(AppState::Playing),
-        ));
     }
 }
 

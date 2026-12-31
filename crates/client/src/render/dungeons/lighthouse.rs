@@ -2,8 +2,7 @@
 //! around whatever shines. It lies above the effects and below the numbers.
 //!
 //! It is a small picture, painted here and drawn with one sprite: each of its
-//! pixels covers [`TEXEL`] pixels of the art, so that the edges of the light look
-//! drawn by hand like all the rest.
+//! pixels covers [`TEXEL`] pixels of the art, and the edges of the light are soft.
 
 use bevy::{
     asset::RenderAssetUsages,
@@ -61,11 +60,12 @@ const LEAST: UVec2 = UVec2::new(168, 98);
 /// Tiles from the player at which nothing can be on the screen any more.
 const SIGHT: f32 = 36.0;
 
-/// How opaque the dark is, from no light to full light. Few steps, as in the
-/// shading of the pictures.
+/// How opaque the dark is, from no light to full light.
 const MURK: [f32; 7] = [0.97, 0.9, 0.78, 0.6, 0.38, 0.16, 0.0];
 /// How strong the color of the fire is, from its border to its middle.
 const HEAT: [f32; 5] = [0.0, 0.014, 0.032, 0.055, 0.085];
+/// Tones between the first and the last of [`MURK`] and of [`HEAT`].
+const TONES: [usize; 2] = [64, 24];
 /// Parts of the radius where the light starts to fade, and where it ends.
 const FADE: [f32; 2] = [0.62, 1.12];
 /// Part of the radius that a fire colors.
@@ -177,7 +177,7 @@ fn bring_dark(
     if !dark.is_empty() {
         return;
     }
-    let pixels = tint(0, 0).repeat((LEAST.x * LEAST.y) as usize);
+    let pixels = tint(0.0, 0.0).repeat((LEAST.x * LEAST.y) as usize);
     commands.spawn((
         Sprite {
             image: images.add(picture(LEAST, pixels.clone())),
@@ -208,7 +208,7 @@ fn picture(size: UVec2, pixels: Vec<u8>) -> Image {
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::default(),
     );
-    image.sampler = ImageSampler::nearest();
+    image.sampler = ImageSampler::linear();
     image
 }
 
@@ -467,31 +467,32 @@ fn paint(holes: &[Hole], corner: IVec2, size: UVec2, step: usize) -> Vec<u8> {
         }
     }
 
-    let mut palette = [[[0; 4]; HEAT.len()]; MURK.len()];
+    let part = |tone: usize, tones: usize| tone as f32 / (tones - 1) as f32;
+    let mut palette = [[[0; 4]; TONES[1]]; TONES[0]];
     for (dim, row) in palette.iter_mut().enumerate() {
         for (warm, color) in row.iter_mut().enumerate() {
-            *color = tint(dim, warm);
+            *color = tint(part(dim, TONES[0]), part(warm, TONES[1]));
         }
     }
-    let mut pixels = Vec::with_capacity(width * height * 4);
-    for y in 0..height {
-        for x in 0..width {
-            let index = y * width + x;
-            // Between two steps the pixels alternate, as on a chessboard.
-            let is_odd = (corner.x + x as i32 + corner.y - y as i32) & 1 == 1;
-            let dither = if is_odd { 0.55 } else { 0.2 };
-            let dim = (light[index] * (MURK.len() - 1) as f32 + dither) as usize;
-            let warm = (heat[index] * (HEAT.len() - 1) as f32 + 0.35) as usize;
-            pixels.extend(palette[dim.min(MURK.len() - 1)][warm.min(HEAT.len() - 1)]);
-        }
-    }
-    pixels
+    let tone = |part: f32, tones: usize| (part.clamp(0.0, 1.0) * (tones - 1) as f32) as usize;
+    light
+        .iter()
+        .zip(&heat)
+        .flat_map(|(&light, &heat)| palette[tone(light, TONES[0])][tone(heat, TONES[1])])
+        .collect()
+}
+
+/// Value at a part of a row of steps, from 0 to 1, and between them.
+fn along(steps: &[f32], part: f32) -> f32 {
+    let at = part * (steps.len() - 1) as f32;
+    let first = (at as usize).min(steps.len() - 2);
+    steps[first].lerp(steps[first + 1], at - first as f32)
 }
 
 /// The dark with the color of the fire over it, as one color. The graphics card
 /// blends linear colors, so they are mixed in the same way here.
-fn tint(dim: usize, warm: usize) -> [u8; 4] {
-    let (murk, heat) = (MURK[dim], HEAT[warm]);
+fn tint(light: f32, warm: f32) -> [u8; 4] {
+    let (murk, heat) = (along(&MURK, light), along(&HEAT, warm));
     let alpha = heat + murk * (1.0 - heat);
     if alpha <= 0.0 {
         return [0; 4];

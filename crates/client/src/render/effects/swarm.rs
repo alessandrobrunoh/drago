@@ -19,9 +19,10 @@ use crate::{
     world::grid::Map,
 };
 
-const MOST_MOTES: usize = 3000;
-const MOST_CHUNKS: usize = 400;
-const MOST_ACTS: usize = 500;
+/// Enough for twenty against twenty: with more, nobody would see the fight.
+const MOST_MOTES: usize = 900;
+const MOST_CHUNKS: usize = 160;
+const MOST_ACTS: usize = 320;
 
 /// How a mote is turned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,7 +159,8 @@ impl Swarm {
     /// Fewer pieces for each spell when there are many: in a crowd the shapes
     /// matter, not the sparks.
     pub(super) fn share(&self) -> f32 {
-        let crowd = self.motes.len() as f32 / MOST_MOTES as f32;
+        let part = |count: usize, most: usize| count as f32 / most as f32;
+        let crowd = part(self.motes.len(), MOST_MOTES).max(part(self.chunks.len(), MOST_CHUNKS));
         (1.15 - crowd * 1.4).clamp(0.25, 1.0)
     }
 

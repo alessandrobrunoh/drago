@@ -57,7 +57,7 @@ use list::ItemList;
 const HEIGHT: f32 = 640.0;
 const LEFT_WIDTH: f32 = 440.0;
 const RIGHT_WIDTH: f32 = 440.0;
-/// Side of the small icons: their 18 pixels at twice their size.
+/// Side of the small icons.
 const SMALL_ICON: f32 = 36.0;
 const LONGEST_SEARCH: usize = 24;
 /// Seconds before asking again for an item whose prices did not arrive.
@@ -669,7 +669,7 @@ impl View<'_> {
                 flex_shrink: 0.0,
                 ..default()
             },
-            self.atlas.picture(Sheet::Effects, item_icon(item)),
+            self.atlas.picture(Sheet::Icons, item_icon(item)),
             Pickable::IGNORE,
         ));
     }

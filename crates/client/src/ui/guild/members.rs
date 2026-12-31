@@ -18,7 +18,7 @@ use crate::{
 };
 
 /// The dot of who is away.
-const AWAY: Color = Color::srgb_u8(156, 133, 115);
+const AWAY: Color = Color::srgb_u8(140, 132, 165);
 
 pub fn draw(
     painter: &Painter,

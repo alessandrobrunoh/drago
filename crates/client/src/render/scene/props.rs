@@ -305,6 +305,11 @@ pub fn on_tile(
     let turn = cell(MAP_SEED ^ 31, at.x, at.y) * std::f32::consts::TAU;
     let tier = vein.map_or(1, |vein| vein.tier);
     let size = 0.88 + 0.26 * cell(MAP_SEED ^ 32, at.x, at.y) + 0.07 * f32::from(tier - 1);
+    // The crowns must leave room for the people.
+    let size = match prop {
+        Prop::Oak | Prop::Birch | Prop::Pine => size * 0.78,
+        _ => size,
+    };
     let size = if map.is_giant(at) { size * 2.1 } else { size };
     let place = Transform::from_translation(stand(map, spot))
         .with_rotation(Quat::from_rotation_y(turn))

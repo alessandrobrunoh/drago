@@ -328,7 +328,7 @@ fn take_places(world: &mut World) {
 
 /// From who casts to who is hit: to the right of the screen, and a little down.
 fn target() -> Vec2 {
-    (Field::AXIS + Field::LINE * 0.35).normalize() * 2.6
+    (Field::AXIS + Field::LINE * 0.35).normalize() * 2.0
 }
 
 fn cast(world: &mut World, index: usize, spell: SpellId) {

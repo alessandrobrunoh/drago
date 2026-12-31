@@ -6,7 +6,11 @@ use bevy::{
     window::PrimaryWindow,
 };
 
-use super::{GOLD, GREEN, INK, RED, TEXT, label, panel, set_text, shown, weight::Load};
+use super::{
+    GOLD, GREEN, INK, RED, TEXT, label, panel, set_text, shown,
+    style::{INNER, clock, set_clock},
+    weight::Load,
+};
 use crate::{
     actors::dragon::Dragon,
     battle::Team,
@@ -32,9 +36,9 @@ use crate::{
     state::AppState,
 };
 
-/// Side of a small icon: its 18 pixels and the border.
+/// Side of a small icon, with its border.
 const SIDE: f32 = 22.0;
-/// Side of one of ours: the same pixels at twice their size, and the border.
+/// Side of one of ours, with its border.
 const LARGE: f32 = 40.0;
 /// Between two of ours.
 const GAP: f32 = 4.0;
@@ -51,7 +55,7 @@ const CORNER: f32 = 230.0;
 const BLOCK_TOP: f32 = 6.0;
 const BLOCK_BOTTOM: f32 = 130.0;
 const TOOLTIP: Vec2 = Vec2::new(340.0, 270.0);
-const FIXED: Color = Color::srgb_u8(184, 176, 173);
+const FIXED: Color = Color::srgb_u8(182, 174, 206);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Subject {
@@ -97,6 +101,7 @@ pub(super) fn shield(subject: Subject) -> impl Bundle {
             position_type: PositionType::Absolute,
             width: px(0),
             height: percent(100),
+            border_radius: INNER,
             ..default()
         },
         BackgroundColor(Color::WHITE),
@@ -365,16 +370,15 @@ impl Effect<'_> {
         }
     }
 
-    /// Height of the veil over a picture of this side.
-    fn shade(self, side: f32) -> Val {
-        let fraction = match self {
+    /// Which part of its time is left: the dark slice over the picture.
+    fn share(self) -> f32 {
+        match self {
             Self::Status(_, status) => status.remaining / status.duration,
             Self::Resistance(_, _, left) => left / CONTROL_MEMORY,
             // Only the count, not the individual clocks, travels online.
             // It lasts until something is put down.
             Self::Focus(_) | Self::Burden(_) => 0.0,
-        };
-        px((side * fraction.clamp(0.0, 1.0)).ceil())
+        }
     }
 
     /// The time written under one of ours, for what has one.
@@ -480,7 +484,7 @@ fn effects(statuses: &Statuses, focus: Option<Focused>) -> impl Iterator<Item = 
     active.chain(focus).chain(resistance)
 }
 
-/// The parts of an icon are its veil, its level and, on ours, its time.
+/// The parts of an icon are its clock, its level and, on ours, its time.
 fn spawn_icon(row: &mut ChildSpawnerCommands, atlas: &Atlas, effect: Effect, is_own: bool) {
     let icon = effect.icon();
     let side = if is_own { LARGE } else { SIDE };
@@ -495,6 +499,7 @@ fn spawn_icon(row: &mut ChildSpawnerCommands, atlas: &Atlas, effect: Effect, is_
             width: px(side),
             height: px(side),
             border: px(2).all(),
+            border_radius: BorderRadius::MAX,
             margin: if is_own {
                 px(TIME_SPACE).bottom()
             } else {
@@ -505,20 +510,11 @@ fn spawn_icon(row: &mut ChildSpawnerCommands, atlas: &Atlas, effect: Effect, is_
         Hovered::default(),
         BorderColor::all(border),
         BackgroundColor(INK),
-        atlas.picture(Sheet::Effects, icon.frame()),
+        atlas.picture(Sheet::Icons, icon.frame()),
     ))
     .with_children(|icon| {
-        icon.spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                bottom: px(0),
-                width: percent(100),
-                height: effect.shade(side - 4.0),
-                ..default()
-            },
-            BackgroundColor(INK.with_alpha(0.72)),
-            Pickable::IGNORE,
-        ));
+        // It closes from the first update on.
+        icon.spawn(clock());
         let level = effect.level();
         let label_text = if level > 1 {
             level.to_string()
@@ -540,10 +536,12 @@ fn spawn_icon(row: &mut ChildSpawnerCommands, atlas: &Atlas, effect: Effect, is_
         icon.spawn((
             Node {
                 position_type: PositionType::Absolute,
-                top: px(-2),
-                right: px(-2),
+                top: px(-7),
+                right: px(-7),
+                border_radius: INNER,
                 ..default()
             },
+            // Without a level it has no width.
             BackgroundColor(INK),
             label(atlas, label_text, 21.0, GOLD),
         ));
@@ -560,6 +558,11 @@ fn spawn_icon(row: &mut ChildSpawnerCommands, atlas: &Atlas, effect: Effect, is_
             Pickable::IGNORE,
         ))
         .with_child((
+            Node {
+                padding: px(4).horizontal(),
+                border_radius: INNER,
+                ..default()
+            },
             label(atlas, effect.time(), 18.0, TEXT),
             TextLayout::no_wrap(),
             BackgroundColor(INK.with_alpha(0.85)),
@@ -575,7 +578,7 @@ fn update(
     mut rows: Query<(Entity, &mut Row, Option<&Children>)>,
     icons: Query<(&Hovered, &Children)>,
     wrappers: Query<&Children>,
-    mut nodes: Query<&mut Node, Without<Details>>,
+    mut clocks: Query<&mut BackgroundGradient>,
     mut texts: Query<&mut Text, Without<DetailsLine>>,
     details: Single<(&mut Node, &mut Visibility), With<Details>>,
     mut lines: Query<(&DetailsLine, &mut Text)>,
@@ -620,11 +623,7 @@ fn update(
         } else if let Some(children) = children {
             for (&child, effect) in children.into_iter().zip(current()) {
                 let (hovered, parts) = icons.get(child).unwrap();
-                let mut shade = nodes.get_mut(parts[0]).unwrap();
-                let height = effect.shade(if is_own { LARGE } else { SIDE } - 4.0);
-                if shade.height != height {
-                    shade.height = height;
-                }
+                set_clock(&mut clocks.get_mut(parts[0]).unwrap(), effect.share());
                 let mut text = texts.get_mut(parts[1]).unwrap();
                 let level = effect.level();
                 if level > 1 {

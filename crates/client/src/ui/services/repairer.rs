@@ -143,7 +143,7 @@ fn list(
                 button(&mut entry, SLOT);
                 entry
                     .with_children(|entry| {
-                        shell::picture(entry, atlas, Sheet::Effects, item_icon(item.id), 36.0);
+                        shell::picture(entry, atlas, Sheet::Icons, item_icon(item.id), 36.0);
                         entry.spawn((
                             Node {
                                 flex_grow: 1.0,

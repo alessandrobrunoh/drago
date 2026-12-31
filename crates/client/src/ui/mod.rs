@@ -42,18 +42,24 @@ pub mod waypoint;
 mod weight;
 pub mod world_map;
 
-use crate::render::atlas::Atlas;
+use crate::{
+    items::inventory::Item,
+    render::{
+        atlas::Atlas,
+        scene::shapes::{self, Hero, Style},
+    },
+};
 
-pub const INK: Color = Color::srgb_u8(24, 20, 37);
-pub const PANEL: Color = Color::srgb(0.105, 0.09, 0.165);
-pub const SLOT: Color = Color::srgb_u8(44, 38, 62);
-pub const EDGE: Color = Color::srgb_u8(110, 84, 66);
-pub const GOLD: Color = Color::srgb_u8(254, 188, 72);
+pub const INK: Color = Color::srgb_u8(26, 21, 40);
+pub const PANEL: Color = Color::srgb_u8(33, 28, 54);
+pub const SLOT: Color = Color::srgb_u8(54, 47, 86);
+pub const EDGE: Color = Color::srgb_u8(82, 73, 122);
+pub const GOLD: Color = Color::srgb_u8(255, 200, 64);
 pub const FAME: Color = Color::srgb_u8(204, 160, 255);
-pub const TEXT: Color = Color::srgb_u8(240, 226, 200);
-pub const MUTED: Color = Color::srgb_u8(170, 155, 160);
-pub const RED: Color = Color::srgb_u8(214, 48, 58);
-pub const GREEN: Color = Color::srgb_u8(82, 176, 72);
+pub const TEXT: Color = Color::srgb_u8(246, 241, 255);
+pub const MUTED: Color = Color::srgb_u8(173, 164, 200);
+pub const RED: Color = Color::srgb_u8(240, 56, 92);
+pub const GREEN: Color = Color::srgb_u8(47, 200, 110);
 /// Everything about the animals.
 pub const SADDLE: Color = Color::srgb_u8(196, 122, 58);
 pub const BUFF: Color = Color::srgb_u8(140, 215, 255);
@@ -85,7 +91,7 @@ pub const TAB_FILLS: [Color; 8] = [
     Color::srgb_u8(141, 85, 201),
 ];
 
-/// Side of an icon: its 18 pixels at three times their size.
+/// Side of the icon of a spell.
 pub const ICON: f32 = 54.0;
 
 /// Just enough for the eight columns of the bag and the frame.
@@ -144,7 +150,7 @@ impl Plugin for InterfacePlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             PostUpdate,
-            style::apply.before(bevy::ui::UiSystems::Prepare),
+            (style::apply, style::round_corners).before(bevy::ui::UiSystems::Prepare),
         );
         app.add_plugins((
             companions::CompanionsPlugin,
@@ -197,19 +203,13 @@ pub fn button(entity: &mut EntityCommands, color: Color) {
     entity
         .insert((Paint(color), BackgroundColor(color)))
         .observe(|over: On<PointerOver>, mut buttons: Buttons| {
-            if let Ok((paint, mut color, image)) = buttons.get_mut(over.event_target()) {
+            if let Ok((paint, mut color)) = buttons.get_mut(over.event_target()) {
                 color.0 = paint.0.lighter(0.1);
-                if let Some((style::Surface::Button, mut image)) = image {
-                    image.color = Color::WHITE;
-                }
             }
         })
         .observe(|out: On<PointerOut>, mut buttons: Buttons| {
-            if let Ok((paint, mut color, image)) = buttons.get_mut(out.event_target()) {
+            if let Ok((paint, mut color)) = buttons.get_mut(out.event_target()) {
                 color.0 = paint.0;
-                if let Some((style::Surface::Button, mut image)) = image {
-                    image.color = style::BUTTON_TINT;
-                }
             }
         })
         .observe(|_: On<PointerClick>, mut pressed: MessageWriter<Pressed>| {
@@ -217,15 +217,7 @@ pub fn button(entity: &mut EntityCommands, color: Color) {
         });
 }
 
-type Buttons<'w, 's> = Query<
-    'w,
-    's,
-    (
-        &'static Paint,
-        &'static mut BackgroundColor,
-        Option<(&'static style::Surface, &'static mut ImageNode)>,
-    ),
->;
+type Buttons<'w, 's> = Query<'w, 's, (&'static Paint, &'static mut BackgroundColor)>;
 
 /// Text that never gets in the way of the mouse.
 pub fn label(atlas: &Atlas, text: impl Into<String>, size: f32, color: Color) -> impl Bundle {
@@ -234,11 +226,18 @@ pub fn label(atlas: &Atlas, text: impl Into<String>, size: f32, color: Color) ->
         atlas.interface_font(size),
         TextColor(color),
         TextShadow {
-            offset: Vec2::splat(2.0),
-            color: INK,
+            offset: Vec2::new(0.0, 2.0),
+            color: INK.with_alpha(0.8),
         },
         Pickable::IGNORE,
     )
+}
+
+/// Who a person looks like with this weapon in the hands, as in the world.
+fn hero_of(weapon: Option<Item>) -> Hero {
+    let style = weapon.and_then(|weapon| shapes::weapon(weapon.id));
+    let rune = weapon.and_then(|weapon| weapon.active_rune());
+    Hero::of(rune, style.map_or(Style::Sabre, |(_, style)| style))
 }
 
 /// Frame around a group of controls.
@@ -250,13 +249,13 @@ fn framed(node: Node, surface: style::Surface) -> impl Bundle {
     (
         Node {
             border: px(2).all(),
-            // The frame takes 14 of these.
             padding: UiRect::axes(px(18), px(20)),
             flex_direction: FlexDirection::Column,
             row_gap: px(8),
             ..node
         },
         BackgroundColor(PANEL),
+        surface.shadow(),
         surface,
     )
 }
@@ -272,7 +271,7 @@ pub fn button_frame(color: Color) -> impl Bundle {
             ..default()
         },
         BackgroundColor(color),
-        BorderColor::all(EDGE),
+        style::raised(color),
     )
 }
 

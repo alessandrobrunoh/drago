@@ -26,9 +26,17 @@ const COMPANION_SIZE: f32 = 13.0;
 const SACK_RISE: f32 = 21.0;
 /// Pixels from the ground to the amount of a pile of Gold.
 const PILE_RISE: f32 = 15.0;
-const NEUTRAL: Color = Color::srgb_u8(240, 226, 200);
-const FRIEND: Color = Color::srgb_u8(134, 226, 120);
-const OPPONENT: Color = Color::srgb_u8(255, 128, 112);
+/// Names are almost white: the side has its full colour on the bar.
+const NEUTRAL: Color = Color::srgb_u8(255, 250, 240);
+const FRIEND: Color = Color::srgb_u8(186, 232, 255);
+const OPPONENT: Color = Color::srgb_u8(255, 194, 206);
+const DANGER: Color = Color::srgb_u8(255, 61, 104);
+
+/// The bars of health: our own, and those of the others.
+pub const OWN_BAR: Color = Color::srgb_u8(47, 220, 122);
+const FRIEND_BAR: Color = Color::srgb_u8(53, 182, 255);
+const OPPONENT_BAR: Color = Color::srgb_u8(255, 61, 104);
+const NEUTRAL_BAR: Color = Color::srgb_u8(255, 184, 72);
 
 /// How it was written.
 #[derive(Component, Clone, Copy, PartialEq)]
@@ -73,16 +81,31 @@ impl Plugin for NamesPlugin {
     }
 }
 
-/// How a name is written for `me`: green friends, red opponents.
-pub fn name_color(me: Option<Stance>, other: Stance) -> Color {
+/// The first for friends, the second for opponents, the last for the others.
+fn by_side(me: Option<Stance>, other: Stance, colors: [Color; 3]) -> Color {
+    let [friend, opponent, neutral] = colors;
     if me.is_some_and(|me| side_of(me, other) == Side::Allied) {
-        FRIEND
+        friend
     } else if other.is_in_battle() || other.faction() == Faction::Enemies {
-        OPPONENT
+        opponent
     } else {
         // In the open world people are not opponents until they behave so.
-        NEUTRAL
+        neutral
     }
+}
+
+/// How a name is written for `me`: a little blue friends, a little red opponents.
+pub fn name_color(me: Option<Stance>, other: Stance) -> Color {
+    by_side(me, other, [FRIEND, OPPONENT, NEUTRAL])
+}
+
+/// The bar of health of somebody else. Who wears a mask has that of a stranger,
+/// or everybody would know.
+pub fn bar_color(me: Option<Stance>, other: Stance, is_disguised: bool) -> Color {
+    if is_disguised {
+        return NEUTRAL_BAR;
+    }
+    by_side(me, other, [FRIEND_BAR, OPPONENT_BAR, NEUTRAL_BAR])
 }
 
 /// Names are written again when the zoom changes, to stay sharp, and when
@@ -216,7 +239,7 @@ fn mark_hunters(
             let rise = height(*kind, false) + 14.0;
             commands
                 .entity(enemy)
-                .with_child((Danger, line(&atlas, &zoom, "!", OPPONENT, rise)));
+                .with_child((Danger, line(&atlas, &zoom, "!", DANGER, rise)));
         }
     }
 }

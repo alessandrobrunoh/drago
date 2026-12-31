@@ -199,7 +199,7 @@ fn spawn(commands: &mut Commands, atlas: &Atlas, split: Split, is_at_vault: bool
                     panel.spawn(row()).with_children(|title| {
                         title.spawn((
                             icon_node(),
-                            atlas.picture(Sheet::Effects, item_icon(split.item)),
+                            atlas.picture(Sheet::Icons, item_icon(split.item)),
                             Pickable::IGNORE,
                         ));
                         title.spawn(heading(atlas, split.item.def().name));

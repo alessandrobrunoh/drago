@@ -44,6 +44,7 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>, settings: Res<Settings>) {
             // Above the badges.
             left: px(14),
             top: px(-3),
+            border_radius: super::style::INNER,
             ..default()
         },
         BackgroundColor(INK.with_alpha(0.85)),

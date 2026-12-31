@@ -40,7 +40,10 @@ pub use items::pile_picture;
 use items::{dress_piles, dress_sacks, spawn_chest, update_chest};
 use mounts::{animate_animals, dress_animals, show_sign};
 
-const BAR_WIDTH: f32 = 20.0;
+/// Inside of a bar over a head, and its dark border.
+const BAR_WIDTH: f32 = 26.0;
+const BAR_HEIGHT: f32 = 3.4;
+const BAR_EDGE: f32 = 0.8;
 
 /// Seconds for each frame of who stands still.
 const IDLE_FRAME: f32 = 0.17;
@@ -203,48 +206,6 @@ fn sheet_of(kind: ActorKind) -> Sheet {
         ActorKind::Dragon => Sheet::Dragon,
         _ if is_big(kind) => Sheet::Dungeons,
         _ => Sheet::Characters,
-    }
-}
-
-/// How to show the face of a character inside a small square.
-pub struct Portrait {
-    pub sheet: Sheet,
-    pub frame: &'static Frame,
-    /// Pixels of the interface for each pixel of the picture.
-    pub zoom: f32,
-    /// Pixel of the frame that goes in the middle of the square.
-    pub middle: Vec2,
-}
-
-pub fn portrait(kind: ActorKind) -> Portrait {
-    let (zoom, face) = match kind {
-        ActorKind::Dragon => (1.5, 30.0),
-        ActorKind::Player => (3.0, 24.0),
-        ActorKind::Goblin => (3.0, 20.0),
-        ActorKind::Archer | ActorKind::Shaman => (3.0, 22.0),
-        ActorKind::Bloat => (2.0, 16.0),
-        ActorKind::Grub => (3.0, 9.0),
-        ActorKind::Heart => (1.0, 38.0),
-        ActorKind::Leech => (2.0, 28.0),
-        ActorKind::MaskedArcher
-        | ActorKind::MaskedBlade
-        | ActorKind::MaskedGuard
-        | ActorKind::MaskedHealer
-        | ActorKind::MaskedMage
-        | ActorKind::Reflection => (3.0, 24.0),
-        ActorKind::Faceless => (3.0, 38.0),
-        ActorKind::GreatMoth => (1.5, 62.0),
-        ActorKind::Keeper => (3.0, 30.0),
-        ActorKind::Moth => (3.0, 26.0),
-        ActorKind::Snuffer => (3.0, 18.0),
-    };
-    // Standing, seen from the front.
-    let frame = frame_of(kind, 0, 0);
-    Portrait {
-        sheet: sheet_of(kind),
-        frame,
-        zoom,
-        middle: Vec2::new(frame.ax.into(), f32::from(frame.ay) - face),
     }
 }
 

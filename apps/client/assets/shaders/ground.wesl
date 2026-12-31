@@ -17,13 +17,15 @@ struct Signal {
 }
 
 struct Signals {
-    list: array<Signal, 160>,
+    list: array<Signal, 128>,
+    // One bit for each signal that touches a square of the ground.
+    squares: array<vec4<u32>, 1024>,
     // Middle of a body that the ground hides, and how large its hole is.
     holes: array<vec4<f32>, 16>,
     // From the camera into the scene.
     way: vec4<f32>,
-    // How many signals and holes there are.
-    count: f32,
+    // Corner of the first square.
+    corner: vec2<f32>,
     hole_count: f32,
     // Metres of a pixel, and seconds.
     pixel: f32,
@@ -44,6 +46,9 @@ const CARPET: u32 = 16u;
 const CIRCLE: f32 = 0.0;
 const CONE: f32 = 1.0;
 const LINE: f32 = 2.0;
+// Squares for each side, and metres of a square.
+const SQUARES: f32 = 32.0;
+const SQUARE: f32 = 2.0;
 
 fn hash(at: vec2<f32>) -> f32 {
     let p = fract(at * vec2(0.1031, 0.1030));
@@ -158,7 +163,12 @@ fn land(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec3<f32> {
     }
     // Two tones as large as a clearing.
     let patches = noise(at * 0.13 + 7.0) * 0.6 + noise(at * 0.41) * 0.4;
-    let tone = mix(vec3(0.86, 0.93, 1.0), vec3(1.06, 1.03, 0.93), smoothstep(0.47, 0.51, patches));
+    var tone = mix(vec3(0.88, 0.95, 1.0), vec3(1.06, 1.03, 0.93), smoothstep(0.47, 0.51, patches));
+    // Not on what somebody has laid: there it would look like dirt.
+    let own = textureLoad(kinds, vec2<i32>(floor(at)), 0).r;
+    if own == 8u || own >= 10u {
+        tone = vec3(1.0);
+    }
     return seen.rgb * light * tone;
 }
 
@@ -203,38 +213,42 @@ fn filled(kind: f32, size: vec2<f32>, part: f32) -> vec2<f32> {
 
 // Flat areas with a clear border, as if they were drawn on the ground.
 fn draw_signals(ground: vec3<f32>, at: vec2<f32>) -> vec3<f32> {
+    let square = floor((at - signals.corner) / SQUARE);
+    if any(square < vec2(0.0)) || any(square >= vec2(SQUARES)) {
+        return ground;
+    }
     var color = ground;
-    let soft = signals.pixel;
-    for (var index = 0; index < i32(signals.count); index++) {
-        let place = signals.list[index].place;
-        let shape = signals.list[index].shape;
-        let offset = at - place.xy;
-        // Most of them are somewhere else.
-        let reach = shape.y + shape.z + 0.1;
-        if dot(offset, offset) > reach * reach {
-            continue;
+    let touching = signals.squares[u32(square.y * SQUARES + square.x)];
+    for (var word = 0u; word < 4u; word++) {
+        // From the lowest to the one that lies over all the others.
+        for (var bits = touching[word]; bits != 0u; bits &= bits - 1u) {
+            color = draw_signal(color, at, signals.list[word * 32u + firstTrailingBit(bits)]);
         }
-        let way = place.zw;
-        let local = vec2(dot(offset, way), way.x * offset.y - way.y * offset.x);
-        let far = outside(shape.x, shape.yz, local);
-        if far > soft {
-            continue;
-        }
-        let border = signals.list[index].border;
-        let inside = signals.list[index].inside;
-        let is_in = 1.0 - smoothstep(-soft, soft, far);
-        var fill = inside.a;
-        if shape.w > 0.02 {
-            let grown = outside(shape.x, filled(shape.x, shape.yz, shape.w), local);
-            fill += 0.35 * (1.0 - smoothstep(-soft, soft, grown));
-        }
-        color = mix(color, inside.rgb, clamp(fill, 0.0, 0.85) * is_in);
-        // Never thinner than a pixel and a half.
-        let thick = max(0.07, soft * 1.5);
-        let line = smoothstep(-thick - soft, -thick + soft, far) * is_in;
-        color = mix(color, border.rgb, clamp(border.a, 0.0, 1.0) * line);
     }
     return color;
+}
+
+fn draw_signal(ground: vec3<f32>, at: vec2<f32>, signal: Signal) -> vec3<f32> {
+    let soft = signals.pixel;
+    let shape = signal.shape;
+    let offset = at - signal.place.xy;
+    let way = signal.place.zw;
+    let local = vec2(dot(offset, way), way.x * offset.y - way.y * offset.x);
+    let far = outside(shape.x, shape.yz, local);
+    if far > soft {
+        return ground;
+    }
+    let is_in = 1.0 - smoothstep(-soft, soft, far);
+    var fill = signal.inside.a;
+    if shape.w > 0.02 {
+        let grown = outside(shape.x, filled(shape.x, shape.yz, shape.w), local);
+        fill += 0.35 * (1.0 - smoothstep(-soft, soft, grown));
+    }
+    let color = mix(ground, signal.inside.rgb, clamp(fill, 0.0, 0.85) * is_in);
+    // Never thinner than a pixel and a half.
+    let thick = max(0.07, soft * 1.5);
+    let line = smoothstep(-thick - soft, -thick + soft, far) * is_in;
+    return mix(color, signal.border.rgb, clamp(signal.border.a, 0.0, 1.0) * line);
 }
 
 // How much is seen through the ground at a point.

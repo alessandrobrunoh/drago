@@ -4,9 +4,10 @@ use bevy::prelude::*;
 
 use super::{
     BagText, CallBar, CallFill, CallText, DangerBand, DragonBar, DragonName, DragonReturn,
-    FightText, HealthFill, HealthText, MountHint, MountIcon, MountShade, MountSlot, MountTime,
-    NEWS_TIME, NOTICE_TIME, NoticeText, SpellBlock, SpellCasts, SpellFlash, SpellGlow, SpellIcon,
-    SpellRune, SpellShade, SpellSlot, SpellTime, SpellWindow, ZoneHint, ZoneName,
+    FightText, HealthFill, HealthNotches, HealthText, MountHint, MountIcon, MountShade, MountSlot,
+    MountTime, NEWS_TIME, NOTICE_TIME, NoticeText, RING, SpellBlock, SpellCasts, SpellFlash,
+    SpellGlow, SpellIcon, SpellRune, SpellShade, SpellSlot, SpellTime, SpellWindow, ZoneHint,
+    ZoneName,
 };
 use crate::{
     actors::{
@@ -32,11 +33,12 @@ use crate::{
         dungeons::Unseen,
     },
     ui::{
-        EDGE, ICON, MUTED, RED,
+        GOLD, MUTED, RED,
         dungeon::floor_text,
         runic::rune_on,
         set_text, shown,
         statuses::{Subject, Subjects},
+        style::{Notches, set_arc, set_clock, set_notches},
     },
     world::{grid::Map, island::is_in_the_sky},
 };
@@ -47,12 +49,15 @@ const BLOCKED: Color = Color::srgb_u8(92, 82, 86);
 /// Part of the health under which the screen turns red.
 const DANGER: f32 = 0.3;
 const FLASH_TIME: f32 = 0.3;
+/// Thickness of the lines on a bar, as a part of its width.
+const NOTCH: f32 = 0.006;
 
 pub(super) fn update_health(
     player: Single<&Health, With<LocalPlayer>>,
     subjects: Subjects,
     health: Query<&Health>,
     mut fills: Query<(&HealthFill, &mut Node)>,
+    mut lines: Query<(&HealthNotches, &mut Notches, &mut BackgroundGradient)>,
     mut text: Single<&mut Text, With<HealthText>>,
 ) {
     for (fill, mut node) in &mut fills {
@@ -60,6 +65,12 @@ pub(super) fn update_health(
         let width = percent(health.map_or(0.0, Health::fraction) * 100.0);
         if node.width != width {
             node.width = width;
+        }
+    }
+    for (owner, mut lines, mut gradient) in &mut lines {
+        let health = subjects.entity(owner.0).and_then(|id| health.get(id).ok());
+        if let Some(health) = health {
+            set_notches(&mut lines, &mut gradient, health.max, NOTCH);
         }
     }
     set_text(
@@ -141,10 +152,10 @@ type SpellOwner = (
 pub(super) fn update_spells(
     aiming: Res<Aiming>,
     player: Single<SpellOwner, With<LocalPlayer>>,
-    mut slots: Query<(&SpellSlot, &mut Node, &mut BorderColor), Without<SpellShade>>,
+    mut slots: Query<(&SpellSlot, &mut Node, &mut BorderColor)>,
     mut icons: Query<(&SpellIcon, &mut ImageNode, &mut Visibility), Without<SpellBlock>>,
     mut blocks: Query<(&SpellBlock, &mut ImageNode, &mut Visibility)>,
-    mut shades: Query<(&SpellShade, &mut Node)>,
+    mut shades: Query<(&SpellShade, &mut BackgroundGradient)>,
     mut times: Query<(&SpellTime, &mut Text)>,
 ) {
     let (inventory, cooldowns, mana, statuses, shove, is_riding) = *player;
@@ -169,7 +180,8 @@ pub(super) fn update_spells(
         let color = match spell.and_then(|spell| rune_on(spell, rune)) {
             _ if is_aimed => Color::WHITE,
             Some(rune) => rune_color(rune),
-            None => EDGE,
+            None if spell.is_some() => RING,
+            None => RING.with_alpha(0.35),
         };
         border.set_if_neq(BorderColor::all(color));
     }
@@ -205,11 +217,8 @@ pub(super) fn update_spells(
             (cooldowns.remaining(spell), cooldowns.share_left(spell))
         })
     };
-    for (shade, mut node) in &mut shades {
-        let height = px((left(shade.0).1 * ICON).ceil());
-        if node.height != height {
-            node.height = height;
-        }
+    for (shade, mut slice) in &mut shades {
+        set_clock(&mut slice, left(shade.0).1);
     }
     for (time, mut text) in &mut times {
         set_text(&mut text, countdown(left(time.0).0));
@@ -234,7 +243,7 @@ pub(super) fn update_runic_spells(
         Without<SpellRune>,
     >,
     mut casts: Query<(&SpellCasts, &mut Text)>,
-    mut windows: Query<(&SpellWindow, &mut Node)>,
+    mut windows: Query<(&SpellWindow, &mut BorderGradient)>,
 ) {
     let (inventory, cooldowns, is_riding) = *player;
     let rune = inventory.weapon_rune(is_riding);
@@ -253,7 +262,7 @@ pub(super) fn update_runic_spells(
             .is_some_and(|spell| cooldowns.is_on(spell));
         visibility.set_if_neq(shown(is_on));
         if is_on {
-            // It breathes: a still light would look like a selected square.
+            // It breathes: a still light would look like a selected spell.
             let breath = 0.5 + 0.5 * (time.elapsed_secs() * 4.0).sin();
             let color = rune.map_or(Color::WHITE, rune_color).lighter(0.2);
             inside.set_if_neq(BackgroundColor(color.with_alpha(0.12 + 0.2 * breath)));
@@ -264,7 +273,7 @@ pub(super) fn update_runic_spells(
         let spell = inventory.spell(key, is_riding)?;
         cooldowns.recast_left(spell)
     };
-    // The same corner and bar tell how long a toggle still stays on.
+    // The same corner and arc tell how long a toggle still stays on.
     let toggled = |key: SpellKey| {
         let spell = inventory.spell(key, is_riding)?;
         cooldowns.toggle_left(spell)
@@ -277,16 +286,13 @@ pub(super) fn update_runic_spells(
         };
         set_text(&mut text, value);
     }
-    for (window, mut node) in &mut windows {
+    for (window, mut arc) in &mut windows {
         let share = match (left(window.0), toggled(window.0)) {
             (Some(left), _) => left.share,
             (None, Some(toggle)) => toggle.share,
             (None, None) => 0.0,
         };
-        let width = px((share * ICON).ceil());
-        if node.width != width {
-            node.width = width;
-        }
+        set_arc(&mut arc, GOLD, share);
     }
 }
 
@@ -321,7 +327,7 @@ pub(super) fn update_mount(
     player: Single<Rider, With<LocalPlayer>>,
     mut slot: Single<&mut Node, With<MountSlot>>,
     mut icon: Single<&mut ImageNode, With<MountIcon>>,
-    mut shade: Single<&mut Node, (With<MountShade>, Without<MountSlot>)>,
+    mut shade: Single<&mut BackgroundGradient, With<MountShade>>,
     mut time: Single<&mut Text, With<MountTime>>,
     mut hint: Single<&mut Visibility, With<MountHint>>,
 ) {
@@ -335,10 +341,7 @@ pub(super) fn update_mount(
     let left = combat
         .filter(|_| riding.is_none())
         .map_or(0.0, InCombat::remaining);
-    let height = px((left / COMBAT_TIME * ICON).ceil());
-    if shade.height != height {
-        shade.height = height;
-    }
+    set_clock(&mut shade, left / COMBAT_TIME);
     set_text(&mut time, countdown(left));
     hint.set_if_neq(shown(riding.is_some()));
 }

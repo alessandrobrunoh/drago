@@ -31,6 +31,8 @@ const LIFT: f32 = 0.04;
 const OUTLINE: f32 = 0.03;
 /// Metres of a piece of what lies on uneven ground.
 const PATCH: f32 = 1.0;
+/// How much stronger the flat colour of an area is when it is of an enemy.
+const HOSTILE: f32 = 1.35;
 
 /// Across the view, towards the right of the screen.
 pub fn across() -> Vec3 {
@@ -142,6 +144,9 @@ pub struct Canvas {
     chips: Chipped,
     forms: Forms,
     sight: Option<Sight>,
+    /// What is painted now comes from an enemy: the areas on the ground are a
+    /// little stronger.
+    pub is_hostile: bool,
 }
 
 #[derive(Default)]
@@ -313,6 +318,12 @@ impl Canvas {
         if !self.sees(at, half.length()) {
             return;
         }
+        let is_area = matches!(dab.stroke, Stroke::Pool | Stroke::Strip);
+        let dab = if is_area && self.is_hostile {
+            dab.alpha(dab.alpha * HOSTILE)
+        } else {
+            dab
+        };
         let right = Vec2::new(-way.y, way.x);
         let count = |half: f32| (half * 2.0 / PATCH).ceil().clamp(1.0, 9.0) as usize;
         let (columns, rows) = (count(half.x), count(half.y));
@@ -349,6 +360,50 @@ impl Canvas {
         }
     }
 
+    /// One tile of the ground, painted with something that goes on in the next
+    /// one: its `uv` is the place on the ground.
+    pub fn tile(&mut self, dab: Dab, map: &Map, middle: Vec2) {
+        let at = stand(map, middle);
+        if !self.sees(at, 1.0) {
+            return;
+        }
+        let corner = |x: f32, y: f32| {
+            let ground = middle + Vec2::new(x, y);
+            (Vec3::new(ground.x, at.y + LIFT, ground.y), ground)
+        };
+        self.quad(
+            &dab,
+            [
+                corner(-0.5, 0.5),
+                corner(0.5, 0.5),
+                corner(0.5, -0.5),
+                corner(-0.5, -0.5),
+            ],
+        );
+    }
+
+    /// Between two lines, given by pairs of points: its `x` goes from 0 to 1 along
+    /// them, and its `y` from the first of each pair to the second.
+    pub fn belt(&mut self, dab: Dab, edges: &[[Vec3; 2]]) {
+        let last = edges.len().saturating_sub(1) as f32;
+        for (index, pair) in edges.windows(2).enumerate() {
+            let ([inner, outer], [next_inner, next_outer]) = (pair[0], pair[1]);
+            if !self.sees(outer, inner.distance(outer) + outer.distance(next_outer)) {
+                continue;
+            }
+            let (x, next_x) = (index as f32 / last, (index + 1) as f32 / last);
+            self.quad(
+                &dab,
+                [
+                    (inner, Vec2::new(x, -1.0)),
+                    (next_inner, Vec2::new(next_x, -1.0)),
+                    (next_outer, Vec2::new(next_x, 1.0)),
+                    (outer, Vec2::new(x, 1.0)),
+                ],
+            );
+        }
+    }
+
     /// A solid piece with its outline. `shine` and `gone` go from 0 to 1.
     pub fn solid(&mut self, form: Form, look: Look, place: Transform, shine: f32, gone: f32) {
         let corners = self.forms.of(form);
@@ -379,7 +434,12 @@ impl Canvas {
         // The same piece a little larger, dark and turned inside out: only what
         // comes out from behind the first one is seen.
         let dark = (own.at(0.0) * 0.7).extend(1.0).to_array();
-        for corner in corners.chunks_exact(3).flat_map(|face| face.iter().rev()) {
+        for corner in corners
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .flat_map(|face| face.iter().rev())
+        {
             let out = (place.rotation * (corner.out / place.scale)).normalize_or(Vec3::Y);
             let at = matrix.transform_point3(corner.at) + out * OUTLINE;
             self.chips.places.push(at.to_array());
@@ -396,6 +456,7 @@ impl Canvas {
         self.tones.clear();
         self.nearness.clear();
         self.chips = Chipped::default();
+        self.is_hostile = false;
     }
 
     /// What is behind is painted first.

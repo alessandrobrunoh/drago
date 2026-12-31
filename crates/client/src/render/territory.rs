@@ -6,13 +6,11 @@ use bevy::{platform::collections::HashMap, prelude::*, sprite::Anchor};
 
 use super::{
     DrawSet, Drawn, Zoom,
-    atlas::{Atlas, Sheet, set_color, set_frame},
-    cover::Cover,
-    frames, names,
-    scene::props::{self, Flat, Look, Statue},
+    atlas::Atlas,
+    names,
+    scene::props::{self, Look, Statue},
     snapped,
     sprites::height,
-    standing,
 };
 use crate::{
     actors::ActorKind,
@@ -23,7 +21,7 @@ use crate::{
     state::AppState,
     ui::{GOLD, GREEN, INK, RED, TEXT},
     world::{
-        grid::{Map, Prop, tile_center},
+        grid::{Map, tile_center},
         iso::LAYER_LABEL,
         territory::CORE_HEALTH,
     },
@@ -34,8 +32,6 @@ const WIDTH: f32 = 26.0;
 /// Pixels from the ground to the bar of a piece and of the core.
 const PIECE_RISE: f32 = 40.0;
 const CORE_RISE: f32 = 70.0;
-/// The crystal of the core is drawn twice as large as that of a rock.
-const CORE_SCALE: f32 = 2.0;
 const LINE: f32 = 11.0;
 
 /// The color of a side, on the ground and in what is written.
@@ -54,9 +50,6 @@ fn middle(plot: Plot, target: StructureRef) -> Vec2 {
     let tiles: Vec<Vec2> = plot.tiles(usize::from(slot)).map(tile_center).collect();
     tiles.iter().sum::<Vec2>() / tiles.len().max(1) as f32
 }
-
-#[derive(Component)]
-struct CoreCrystal;
 
 #[derive(Component)]
 struct CoreModel;
@@ -92,38 +85,20 @@ impl Plugin for TerritoryPlugin {
     }
 }
 
-/// Whole and white when it can be struck, tinted while protected, dark and
-/// small once broken.
+/// Bright when it can be struck, faded while nobody can, and without any colour
+/// once broken.
 fn show_core(
     mut commands: Commands,
     map: Res<Map>,
-    atlas: Res<Atlas>,
     territory: Res<Territory>,
-    mut cores: Query<(&mut Sprite, &mut Anchor, &mut Transform, &mut Cover), With<CoreCrystal>>,
     mut model: Query<&mut Look, With<CoreModel>>,
 ) {
     let Some(plot) = map.plot else {
         return;
     };
-    let is_broken = territory.core <= 0.0;
-    let frame = &frames::PROPS[Prop::Crystal as usize][if is_broken { 3 } else { 2 }];
-    let (color, scale) = if is_broken {
-        (Color::srgb(0.38, 0.32, 0.42), 1.0)
-    } else if matches!(territory.phase, Phase::Decisive { .. }) {
-        (Color::WHITE, CORE_SCALE)
-    } else {
-        (Color::srgb(0.62, 0.8, 1.0), CORE_SCALE)
-    };
-    let mut place = standing(&map, plot.center);
-    place.scale = Vec3::new(scale, scale, 1.0);
-    let at = place.translation.truncate();
-    let bounds = frame.bounds(Vec2::ZERO);
-    let bounds = Rect::from_corners(at + bounds.min * scale, at + bounds.max * scale);
-
-    // It fades while nobody can strike it, and loses all its colour once broken.
-    let pale = if is_broken {
+    let pale = if territory.core <= 0.0 {
         1.0
-    } else if color == Color::WHITE {
+    } else if matches!(territory.phase, Phase::Decisive { .. }) {
         0.0
     } else {
         0.45
@@ -140,30 +115,6 @@ fn show_core(
             DespawnOnExit(AppState::Playing),
         ));
     }
-
-    let Ok((mut sprite, mut anchor, mut transform, mut cover)) = cores.single_mut() else {
-        let (mut sprite, anchor) = atlas.sprite(Sheet::Environment, frame);
-        sprite.color = color;
-        commands.spawn((
-            CoreCrystal,
-            Flat("core"),
-            sprite,
-            anchor,
-            place,
-            Cover {
-                bounds,
-                depth: place.translation.z,
-            },
-            DespawnOnExit(AppState::Playing),
-        ));
-        return;
-    };
-    set_frame(&mut sprite, &mut anchor, frame, false);
-    // What hides somebody is transparent: that is not for here to change.
-    let alpha = sprite.color.alpha();
-    set_color(&mut sprite, color.with_alpha(alpha));
-    transform.set_if_neq(place);
-    cover.bounds = bounds;
 }
 
 /// Health of the pieces that were struck, that of the core in the decisive
@@ -222,7 +173,7 @@ fn show_meters(
     for (meter, (place, part, color)) in wanted {
         commands.spawn((
             meter,
-            Sprite::from_color(INK, Vec2::new(WIDTH + 2.0, 4.0)),
+            Sprite::from_color(INK, Vec2::new(WIDTH + 1.6, 5.0)),
             Transform::from_translation(place.extend(LAYER_LABEL)),
             DespawnOnExit(AppState::Playing),
             children![(
@@ -237,7 +188,7 @@ fn show_meters(
 
 /// Whole pixels, like the rest of the picture.
 fn size(part: f32) -> Vec2 {
-    Vec2::new((WIDTH * part.clamp(0.0, 1.0)).round(), 2.0)
+    Vec2::new((WIDTH * part.clamp(0.0, 1.0)).round(), 3.4)
 }
 
 /// What is under the mouse, and what a click would do there.

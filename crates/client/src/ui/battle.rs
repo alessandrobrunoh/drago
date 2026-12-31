@@ -24,8 +24,8 @@ const TOWER_WIDTH: f32 = 54.0;
 
 pub fn team_color(team: Team) -> Color {
     match team {
-        Team::Blue => Color::srgb_u8(70, 130, 230),
-        Team::Red => Color::srgb_u8(214, 64, 58),
+        Team::Blue => Color::srgb_u8(48, 136, 255),
+        Team::Red => Color::srgb_u8(240, 58, 86),
     }
 }
 
@@ -235,6 +235,7 @@ fn spawn_towers(bar: &mut ChildSpawnerCommands, atlas: &Atlas) {
                         top: px(0),
                         width: percent(0),
                         height: percent(100),
+                        border_radius: super::style::INNER,
                         ..default()
                     },
                     BackgroundColor(SLOT),

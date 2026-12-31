@@ -19,6 +19,7 @@ mod gathering;
 pub mod ground;
 mod harvest_label;
 pub mod names;
+pub mod portraits;
 pub mod predict;
 pub mod scene;
 pub mod signals;

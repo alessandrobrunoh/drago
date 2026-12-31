@@ -64,6 +64,7 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>) {
             children![(
                 Node {
                     padding: UiRect::axes(px(8), px(0)),
+                    border_radius: super::style::ROUND,
                     ..default()
                 },
                 BackgroundColor(INK.with_alpha(0.9)),

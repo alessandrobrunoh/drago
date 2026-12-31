@@ -246,7 +246,8 @@ fn rows(panel: &mut ChildSpawnerCommands, atlas: &Atlas, recap: &DamageRecap) {
         panel.spawn((
             Node {
                 width: percent(row.total / most * 100.0),
-                height: px(5),
+                height: px(6),
+                border_radius: BorderRadius::MAX,
                 ..default()
             },
             BackgroundColor(RED),

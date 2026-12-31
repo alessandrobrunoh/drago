@@ -6,8 +6,15 @@ mod person;
 use bevy::{input::InputSystems, prelude::*};
 
 use super::{
-    GOLD, MUTED, SLOT, TEXT, chat::is_not_writing, label, lobby::is_waiting, panel, scroll,
-    set_text, settings::SettingsWindow, style::Surface, text_button, world_map::WorldMap,
+    GOLD, MUTED, SLOT, TEXT,
+    chat::is_not_writing,
+    label,
+    lobby::is_waiting,
+    panel, scroll, set_text,
+    settings::SettingsWindow,
+    style::{INNER, ROUND, Surface},
+    text_button,
+    world_map::WorldMap,
 };
 use crate::{
     actors::{ActorKind, Player, Position},
@@ -296,6 +303,7 @@ fn spawn_line(parent: &mut ChildSpawnerCommands, atlas: &Atlas, index: usize, (t
                     align_items: AlignItems::Center,
                     column_gap: px(8),
                     padding: UiRect::axes(px(6), px(2)),
+                    border_radius: ROUND,
                     ..default()
                 },
                 BackgroundColor(super::INK),
@@ -307,9 +315,10 @@ fn spawn_line(parent: &mut ChildSpawnerCommands, atlas: &Atlas, index: usize, (t
                         width: px(36),
                         height: px(36),
                         flex_shrink: 0.,
+                        border_radius: INNER,
                         ..default()
                     },
-                    atlas.picture(Art::Effects, frame),
+                    atlas.picture(Art::Icons, frame),
                     Pickable::IGNORE,
                 ));
                 row.spawn((LineText(index), label(atlas, text, size, color)));

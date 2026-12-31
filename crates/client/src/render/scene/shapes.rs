@@ -446,7 +446,10 @@ mod tests {
 
     /// The names of the movements in a file, and their seconds.
     fn movements(file: &str) -> Vec<(String, f32)> {
-        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/client/assets/models");
+        let folder = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../apps/client/assets/models"
+        );
         let bytes = std::fs::read(format!("{folder}/{file}.glb")).unwrap();
         let long = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
         let json: serde_json::Value = serde_json::from_slice(&bytes[20..20 + long]).unwrap();

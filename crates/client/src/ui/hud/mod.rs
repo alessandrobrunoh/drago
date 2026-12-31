@@ -22,8 +22,14 @@ const NOTICE_TIME: f32 = 1.6;
 /// Longer: nobody was waiting for it.
 const NEWS_TIME: f32 = 3.0;
 
+/// The ring of a slot that has no colour of its own.
+const RING: Color = Color::srgb_u8(112, 124, 232);
+
 #[derive(Component)]
 struct HealthFill(Subject);
+/// The lines that cut the bar in equal parts.
+#[derive(Component)]
+struct HealthNotches(Subject);
 #[derive(Component)]
 struct HealthText;
 #[derive(Component)]

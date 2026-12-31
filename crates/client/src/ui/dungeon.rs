@@ -114,6 +114,7 @@ fn spawn_curtain(commands: &mut Commands, atlas: &Atlas, place: Option<Storey>) 
                         width: px(BAR_WIDTH),
                         height: px(14),
                         border: px(2).all(),
+                        border_radius: BorderRadius::MAX,
                         ..default()
                     },
                     BackgroundColor(SLOT),
@@ -124,6 +125,7 @@ fn spawn_curtain(commands: &mut Commands, atlas: &Atlas, place: Option<Storey>) 
                     Node {
                         width: percent(0),
                         height: percent(100),
+                        border_radius: BorderRadius::MAX,
                         ..default()
                     },
                     BackgroundColor(GOLD),

@@ -1278,6 +1278,15 @@ pub struct Held(pub Option<ItemId>);
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Worn(pub Vec<WornPiece>);
 
+impl Worn {
+    /// The rune of what is in the hands, if it still works.
+    pub fn rune_of(&self, held: &Held) -> Option<Rune> {
+        let held = held.0.filter(|id| id.is_runic())?;
+        let piece = self.0.iter().find(|piece| piece.id == held)?;
+        piece.rune.filter(|_| !piece.is_rune_broken)
+    }
+}
+
 impl From<&Inventory> for Worn {
     fn from(inventory: &Inventory) -> Self {
         let worn = inventory.equipped.iter().flatten();

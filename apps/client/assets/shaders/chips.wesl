@@ -32,7 +32,9 @@ fn vertex(in: Vertex) -> Solid {
     let is_lit = dot(in.normal, SUN) > 0.3;
     let dull = select(SHADED, LIT, is_lit);
     let bright = select(vec3(0.62), vec3(1.0), is_lit);
-    let color = in.color.rgb * mix(dull, bright, in.state.x);
+    let raw = in.color.rgb * mix(dull, bright, in.state.x);
+    // Too much light must not turn a colour into white.
+    let color = raw / max(1.0, max(raw.r, max(raw.g, raw.b)));
     return Solid(position_world_to_clip(in.position), color, in.state.y);
 }
 

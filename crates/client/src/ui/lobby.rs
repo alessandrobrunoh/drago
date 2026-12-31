@@ -8,6 +8,7 @@ use super::{
     GOLD, GREEN, INK, MUTED, Paint, RED, SLOT, TEXT,
     battle::{team_color, team_text},
     button, button_frame, label, panel, set_text,
+    style::INNER,
 };
 use crate::{
     actors::Player,
@@ -154,7 +155,11 @@ fn spawn_team(teams: &mut ChildSpawnerCommands, atlas: &Atlas, team: Team) {
             for place in 0..TEAM_SIZE {
                 table
                     .spawn((
-                        spread(ROW_HEIGHT),
+                        Node {
+                            border_radius: INNER,
+                            padding: px(8).horizontal(),
+                            ..spread(ROW_HEIGHT)
+                        },
                         BackgroundColor(INK.with_alpha(if place % 2 == 0 { 0.42 } else { 0.0 })),
                         Pickable::IGNORE,
                     ))

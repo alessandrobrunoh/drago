@@ -137,7 +137,7 @@ pub(super) fn on_seal(
         ))
         .with_child((
             square((size * 0.56).round()),
-            atlas.picture(Sheet::Effects, item_icon(weapon)),
+            atlas.picture(Sheet::Icons, item_icon(weapon)),
             Pickable::IGNORE,
         ));
 }

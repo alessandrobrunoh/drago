@@ -77,7 +77,8 @@ const EDGE: f32 = 0.06;
 const SHADE: f32 = 0.24;
 const BODY: f32 = 0.55;
 const CORE: f32 = 0.9;
-// The same for all the looks: only in the instant of a blow.
+// The same for all the looks: only in the instant of a blow, and only in its
+// middle.
 const WHITE: f32 = 1.1;
 
 // A line of the brush, with an edge as dark as that of the other shapes.
@@ -142,13 +143,14 @@ fn star(p: vec2<f32>) -> Dab {
     return Dab(tones_from(inside, 0.08, 0.26), smoothstep(0.0, 0.03, inside));
 }
 
-// The instant of a blow: four long white points and four short ones, that get
-// thinner until nothing is left.
+// The instant of a blow: four long points and four short ones, white only where
+// they meet, that get thinner until nothing is left.
 fn spikes(p: vec2<f32>, age: f32) -> Dab {
     let long = abs(p);
     let short = abs(turned(p, PI * 0.25)) * 1.75;
     let inside = 1.0 - age * 0.35 - min(sqrt(long.x) + sqrt(long.y), sqrt(short.x) + sqrt(short.y));
-    return Dab(select(WHITE, BODY, inside < 0.07), smoothstep(0.0, 0.02, inside));
+    let heat = select(select(WHITE, CORE, inside < 0.42), BODY, inside < 0.08);
+    return Dab(heat, smoothstep(0.0, 0.02, inside));
 }
 
 // A thin front that opens. The measure is how far it goes, in metres: a large
@@ -157,7 +159,7 @@ fn ring(p: vec2<f32>, age: f32, metres: f32) -> Dab {
     let left = 1.0 - age;
     let front = mix(0.2, 0.98, 1.0 - left * left * left);
     let behind = front - length(p);
-    let wide = left * min(0.2 / max(metres, 0.1), 0.2);
+    let wide = left * min(0.2 / max(metres, 0.1), 0.14);
     let heat = select(SHADE, BODY, behind < wide * 0.6);
     return Dab(heat, smoothstep(0.0, 0.01, min(behind, wide - behind)));
 }
@@ -180,7 +182,7 @@ fn cut(uv: vec2<f32>, age: f32) -> Dab {
     let part = away / max(wide, 0.001);
     var heat = select(select(EDGE, SHADE, part < 0.7), BODY, part < 0.34);
     if age < 0.22 && part < 0.45 {
-        heat = WHITE;
+        heat = select(CORE, WHITE, part < 0.14);
     }
     return Dab(heat, smoothstep(0.0, 0.02, min(away, wide - away)));
 }
@@ -323,17 +325,71 @@ fn bubble(p: vec2<f32>) -> Dab {
     return Dab(heat, max(max(is_line, is_shine), band * 0.3));
 }
 
-// The flat colour of an area on the ground. Its border is not here: it is
-// drawn by `render/signals`.
+// The flat colour of an area on the ground: nearly nothing inside, for who
+// stands there and for the other areas under it, and a clear rim. The line of
+// who it belongs to is drawn around it by `render/signals`.
 fn pool(p: vec2<f32>) -> Dab {
-    return Dab(BODY, smoothstep(1.0, 0.99, length(p)) * QUIET);
+    return area(length(p));
 }
 
-const QUIET: f32 = 0.35;
+const QUIET: f32 = 0.3;
+const RIM: f32 = 1.2;
+
+fn area(far: f32) -> Dab {
+    let cover = mix(QUIET, RIM, smoothstep(0.945, 0.952, far));
+    return Dab(BODY, smoothstep(1.0, 0.99, far) * cover);
+}
 
 // The same along a line.
 fn strip(p: vec2<f32>) -> Dab {
-    return Dab(BODY, smoothstep(1.0, 0.98, max(abs(p.x), abs(p.y))) * QUIET);
+    return area(max(abs(p.x), abs(p.y)));
+}
+
+// A small arrow that points down.
+fn chevron(p: vec2<f32>) -> Dab {
+    let away = segment(vec2(abs(p.x), p.y), vec2(0.0, -0.42), vec2(0.66, 0.3));
+    let inside = 0.27 - away;
+    return Dab(select(BODY, EDGE, inside < 0.09), smoothstep(0.0, 0.03, inside));
+}
+
+// What burns under a cracked ground, from its place on it. The more it is lit
+// the wider the cracks are, and the more its light reaches what is around.
+fn vein(ground: vec2<f32>, lit: f32) -> Dab {
+    let wide = 0.05 + 0.11 * lit;
+    let inside = (noise(ground * 0.1).b - 1.0 + wide) / wide;
+    let is_crack = smoothstep(0.0, 0.1, inside);
+    let hot = select(BODY, CORE, lit > 0.9);
+    let heat = select(SHADE, hot, inside > 0.4 && lit > 0.4);
+    return Dab(heat, max(is_crack * (0.4 + 0.6 * lit), 0.04 + 0.16 * lit));
+}
+
+// The front of a wave: its line is exactly at the outer side, and what follows
+// goes in and out like the edge of a flame.
+fn crest(uv: vec2<f32>, waves: f32) -> Dab {
+    let ragged = noise(vec2(uv.x * waves, globals.time * 0.5)).g;
+    let inside = uv.y + 0.95 - ragged * 1.3;
+    let heat = select(select(BODY, CORE, uv.y > 0.6), SHADE, inside < 0.35);
+    return Dab(heat, smoothstep(0.0, 0.04, inside) * smoothstep(1.0, 0.96, uv.y));
+}
+
+// A round frame with a grip. The glass is another stroke behind it.
+fn hand_mirror(p: vec2<f32>) -> Dab {
+    let frame = abs(length((p - vec2(0.0, 0.32)) * vec2(1.0, 0.92)) - 0.5) - 0.1;
+    let grip = segment(p, vec2(0.0, -0.3), vec2(0.0, -0.8)) - 0.1;
+    let knob = length(p - vec2(0.0, -0.84)) - 0.14;
+    let inside = -min(frame, min(grip, knob));
+    return Dab(select(BODY, EDGE, inside < 0.035), smoothstep(0.0, 0.015, inside));
+}
+
+// A pale face with two eyes and a mouth. It takes shape from above.
+fn blank_face(p: vec2<f32>, age: f32) -> Dab {
+    let away = length(vec2(p.x * (1.3 + 0.35 * max(-p.y, 0.0)), p.y));
+    let shown = p.y - 1.0 + 2.0 * age;
+    let inside = min(0.97 - away, shown);
+    let eye = length((vec2(abs(p.x), p.y) - vec2(0.31, 0.14)) * vec2(1.0, 1.6)) - 0.17;
+    let mouth = segment(vec2(abs(p.x), p.y), vec2(0.0, -0.52), vec2(0.24, -0.42)) - 0.05;
+    let is_dark = inside < 0.08 || min(eye, mouth) < 0.0;
+    return Dab(select(CORE, EDGE, is_dark), smoothstep(0.0, 0.03, inside));
 }
 
 // A tail, from its end to what it follows: a smooth blade with a little wave.
@@ -418,7 +474,7 @@ fn toned(look: Look, heat: f32) -> vec3<f32> {
     let low = mix(look.dark.rgb, look.middle.rgb, smoothstep(0.13, 0.16, heat));
     let high = mix(low, look.light.rgb, smoothstep(0.38, 0.42, heat));
     let hot = mix(high, look.core.rgb, smoothstep(0.7, 0.75, heat));
-    return mix(hot, vec3(1.3), smoothstep(1.02, 1.06, heat));
+    return mix(hot, vec3(1.0), smoothstep(1.02, 1.06, heat));
 }
 
 @fragment
@@ -452,12 +508,19 @@ fn fragment(in: Painted) -> @location(0) vec4<f32> {
         case 21u: { dab = footprint(in.uv); }
         case 22u: { dab = muted(in.uv); }
         case 23u: { dab = shout(in.uv); }
-        default: { dab = strip(in.uv); }
+        case 24u: { dab = strip(in.uv); }
+        case 25u: { dab = chevron(in.uv); }
+        case 26u: { dab = vein(in.uv, in.tone.z); }
+        case 27u: { dab = crest(in.uv, in.tone.z); }
+        case 28u: { dab = hand_mirror(in.uv); }
+        default: { dab = blank_face(in.uv, age); }
     }
     let cover = clamp(dab.cover * in.tone.x, 0.0, 1.0);
     if cover < 0.004 {
         discard;
     }
-    let color = toned(paints.looks[u32(in.brush.w + 0.5)], dab.heat) * in.tone.y;
+    let raw = toned(paints.looks[u32(in.brush.w + 0.5)], dab.heat) * in.tone.y;
+    // However strong it is, it keeps its hue instead of turning white.
+    let color = raw / max(1.0, max(raw.r, max(raw.g, raw.b)));
     return vec4(color * cover, cover);
 }

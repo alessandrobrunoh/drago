@@ -80,6 +80,10 @@ fn play(commands: &mut Commands, atlas: &Atlas, old: Rune, new: Rune, weapon: It
         height: px(size),
         ..place(Vec2::ZERO, size)
     };
+    let round = |size: f32| Node {
+        border_radius: BorderRadius::MAX,
+        ..picture(size)
+    };
     commands
         .spawn((
             Reforge::default(),
@@ -108,13 +112,13 @@ fn play(commands: &mut Commands, atlas: &Atlas, old: Rune, new: Rune, weapon: It
                 .with_children(|stage| {
                     stage.spawn((
                         ReforgePart::Flash,
-                        picture(STAGE),
+                        round(STAGE),
                         BackgroundColor(rune_color(new).with_alpha(0.0)),
                         Pickable::IGNORE,
                     ));
                     stage.spawn((
                         picture(WEAPON),
-                        atlas.picture(Sheet::Effects, item_icon(weapon.id)),
+                        atlas.picture(Sheet::Icons, item_icon(weapon.id)),
                         Pickable::IGNORE,
                     ));
                     stage.spawn((
@@ -127,7 +131,7 @@ fn play(commands: &mut Commands, atlas: &Atlas, old: Rune, new: Rune, weapon: It
                         for y in [-0.5, 0.8] {
                             stage.spawn((
                                 ReforgePart::Shard(Vec2::new(x, y)),
-                                picture(0.0),
+                                round(0.0),
                                 BackgroundColor(MUTED),
                                 Pickable::IGNORE,
                             ));

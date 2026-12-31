@@ -35,7 +35,7 @@ use crate::{
 /// In a taller screen the window does not grow any more.
 const HEIGHT: f32 = 760.0;
 const LIST_WIDTH: f32 = 230.0;
-/// Side of the small icons: their 18 pixels at twice their size.
+/// Side of the small icons.
 const SMALL_ICON: f32 = 36.0;
 
 /// What the player is reading. It is the same the next time the window opens.
@@ -317,7 +317,7 @@ impl View<'_> {
                 flex_shrink: 0.0,
                 ..default()
             },
-            self.atlas.picture(Sheet::Effects, item_icon(item)),
+            self.atlas.picture(Sheet::Icons, item_icon(item)),
             Pickable::IGNORE,
         ));
     }

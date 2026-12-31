@@ -13,7 +13,7 @@ use crate::{
     settings::Theme,
     ui::{
         INK, SLOT, gold_text, look_picker, number_text,
-        style::{paper_muted, paper_text},
+        style::{ROUND, paper_muted, paper_text},
         text_button,
     },
 };
@@ -149,6 +149,7 @@ pub(super) fn transfer(
             Node {
                 height: px(26),
                 align_items: AlignItems::Center,
+                border_radius: BorderRadius::MAX,
                 ..default()
             },
             BackgroundColor(INK),
@@ -160,6 +161,7 @@ pub(super) fn transfer(
                     Node {
                         height: px(10),
                         width: px(0),
+                        border_radius: BorderRadius::MAX,
                         ..default()
                     },
                     BackgroundColor(WEIGHT),
@@ -172,6 +174,7 @@ pub(super) fn transfer(
                         top: px(-8),
                         width: px(12),
                         height: px(26),
+                        border_radius: BorderRadius::MAX,
                         ..default()
                     },
                     BackgroundColor(crate::ui::GOLD),
@@ -255,7 +258,7 @@ fn line(painter: &Painter, list: &mut ChildSpawnerCommands, tab: &GuildTabView) 
                         let text = format!("{used}/{VAULT_SLOTS}    {kilos} kg");
                         if is_full {
                             let color = match painter.shown.theme {
-                                Theme::Leather => Color::srgb_u8(179, 32, 44),
+                                Theme::Leather => Color::srgb_u8(196, 28, 58),
                                 Theme::Iron => Color::srgb_u8(255, 132, 132),
                             };
                             first.spawn((
@@ -284,8 +287,9 @@ fn meter(parent: &mut ChildSpawnerCommands, part: f32, color: Color) {
     parent
         .spawn((
             Node {
-                height: px(8),
-                border: px(1).all(),
+                height: px(10),
+                border: px(2).all(),
+                border_radius: BorderRadius::MAX,
                 ..grow()
             },
             BackgroundColor(SLOT),
@@ -296,6 +300,7 @@ fn meter(parent: &mut ChildSpawnerCommands, part: f32, color: Color) {
             Node {
                 width: percent(part.clamp(0.0, 1.0) * 100.0),
                 height: percent(100),
+                border_radius: BorderRadius::MAX,
                 ..default()
             },
             BackgroundColor(color),
@@ -313,6 +318,7 @@ fn opened(
     let manages = view.has(Permission::ManageTabs);
     let node = Node {
         padding: UiRect::new(px(8), px(8), px(2), px(8)),
+        border_radius: ROUND,
         ..column(4.0)
     };
     list.spawn((node, BackgroundColor(parts::TINT), Pickable::IGNORE))

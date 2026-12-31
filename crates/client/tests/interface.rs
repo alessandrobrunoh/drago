@@ -67,7 +67,8 @@ use drago_client::{
     render::{
         Zoom,
         atlas::{Atlas, Sheet, broken_rune_icon, rune_icon, rune_seal},
-        frames::{MOUNT_SIGN, SHEET_SIZES},
+        frames::MOUNT_SIGN,
+        scene::props::Look,
     },
     selection::Selection,
     settings::{CastMode, Settings},
@@ -132,9 +133,9 @@ fn start_on(map: Map, size: UVec2) -> Game {
 
 /// Texts change size when their font arrives, and buttons move with them.
 fn wait_for_font(game: &mut Game) {
-    let fonts = [10, 15, 20].map(|size| {
+    let fonts = ["LilitaOne-Regular", "AsapCondensed-Bold"].map(|name| {
         game.resource::<AssetServer>()
-            .load::<Font>(format!("fonts/Jersey{size}-Regular.ttf"))
+            .load::<Font>(format!("fonts/{name}.ttf"))
     });
     for _ in 0..1000 {
         if fonts
@@ -439,10 +440,8 @@ fn a_tree_is_transparent_only_while_somebody_is_behind_it() {
     game.seconds(0.5);
     let is_faded = |game: &mut Game| {
         let world = game.app.world_mut();
-        let mut sprites = world.query::<&Sprite>();
-        sprites
-            .iter(world)
-            .any(|sprite| sprite.color.alpha() == 0.25)
+        let mut models = world.query::<&Look>();
+        models.iter(world).any(|look| look.0.clear > 0.5)
     };
     assert!(is_faded(&mut game));
 
@@ -573,7 +572,10 @@ fn a_held_button_walks_while_a_spell_is_aimed_and_after_it() {
 
 #[test]
 fn the_wheel_moves_the_camera_and_clicks_still_land_where_they_should() {
-    let mut game = start_playing();
+    // Large enough to go both closer and farther than usual.
+    let mut game = start_on(Map::open(START, ARENA), UVec2::new(2560, 1440));
+    game.click_text("Play");
+    game.steps(5);
     let player = game.player();
     let interface = game.resource::<UiScale>().0;
     let goal = START + Vec2::new(3.0, -1.0);
@@ -583,10 +585,10 @@ fn the_wheel_moves_the_camera_and_clicks_still_land_where_they_should() {
 
     game.wheel(20);
     let near = game.on_screen(goal).distance(game.on_screen(START));
-    assert!((near / usual - 2.0).abs() < 0.02, "{near} and {usual}");
+    assert!((near / usual - 3.0).abs() < 0.02, "{near} and {usual}");
     game.wheel(-20);
     let far = game.on_screen(goal).distance(game.on_screen(START));
-    assert!((far / usual - 2.0 / 3.0).abs() < 0.02, "{far} and {usual}");
+    assert!((far / usual - 3.0 / 4.0).abs() < 0.02, "{far} and {usual}");
     assert_eq!(game.resource::<UiScale>().0, interface);
 
     let spot = game.on_screen(goal);
@@ -2568,7 +2570,14 @@ fn every_spell_with_every_rune_fits_on_the_card() {
 /// that draws them must have run after the last one was added.
 #[test]
 fn every_rune_has_its_pictures_inside_the_sheet() {
-    let (width, height) = SHEET_SIZES[Sheet::Runes as usize];
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../apps/client/assets/atlas/runes.png"
+    );
+    let bytes = std::fs::read(file).unwrap();
+    // Where a PNG keeps its width and its height.
+    let side = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+    let (width, height) = (side(16), side(20));
     let mut whole = Vec::new();
     for rune in Rune::ALL {
         let frames = [
@@ -2579,7 +2588,7 @@ fn every_rune_has_its_pictures_inside_the_sheet() {
         ];
         for frame in frames {
             assert!(
-                frame.x + frame.w <= width && frame.y + frame.h <= height,
+                u32::from(frame.x + frame.w) <= width && u32::from(frame.y + frame.h) <= height,
                 "{rune:?}: {frame:?} is outside {width}x{height}"
             );
         }
@@ -2595,28 +2604,27 @@ fn every_rune_has_its_pictures_inside_the_sheet() {
 /// one beside the other, all inside its window.
 #[test]
 fn the_card_offers_a_picture_for_every_rune() {
-    let mut game = start_playing();
-    let player = game.player();
-    game.press(KeyCode::KeyI);
-    let place = Place::Bag(2);
-    game.resource_mut::<InventoryWindow>().selected = Some(place);
-    let mut inventory = Inventory::default();
-    assert!(inventory.put(place, Item::new(ItemId::RunicSabre)));
-    game.set(player, inventory);
-    game.steps(3);
+    let mut game = start_in_city(UVec2::new(1280, 720));
+    // Who makes a weapon shows what it could become.
+    visit(&mut game, NpcId::Crafter);
+    assert_eq!(game.resource::<CraftingWindow>().chosen, ItemId::RunicSabre);
 
     let line = text_entity(&mut game, "Con una runa:");
     let window = comfort::window_around(&game, line);
+    let row = game.get::<ChildOf>(line).parent();
     let runes = game.resource::<Atlas>().image(Sheet::Runes);
     let world = game.app.world_mut();
-    let pictures: Vec<Entity> = world
-        .query::<(Entity, &ImageNode)>()
+    let mut nodes = world.query::<(Entity, &ImageNode)>();
+    let world = &*world;
+    let pictures: Vec<Entity> = nodes
         .iter(world)
-        // The small runes of the sheet, not the seal behind the weapon.
-        .filter(|(_, node)| {
-            node.image == runes && node.rect.is_some_and(|rect| rect.height() == 18.0)
-        })
+        .filter(|(_, node)| node.image == runes)
         .map(|(entity, _)| entity)
+        // The list on the left has pictures of the runes too.
+        .filter(|entity| {
+            let parent = |of: Entity| Some(world.get::<ChildOf>(of)?.parent());
+            std::iter::successors(parent(*entity), |of| parent(*of)).any(|of| of == row)
+        })
         .collect();
     assert_eq!(pictures.len(), Rune::ALL.len(), "{pictures:?}");
     for picture in pictures {

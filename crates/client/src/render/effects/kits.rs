@@ -32,6 +32,11 @@ impl Stage<'_, '_> {
     /// One piece of the matter of a look, thrown from a point.
     pub(super) fn throw(&mut self, look: Look, at: Vec3, velocity: Vec3, size: f32) {
         let kind = self.between(0.0, 1.0);
+        self.toss(look, at, velocity, size, kind);
+    }
+
+    /// The same, with the kind of piece chosen from 0 to 1.
+    fn toss(&mut self, look: Look, at: Vec3, velocity: Vec3, size: f32, kind: f32) {
         let turn = self.between(0.0, TAU);
         let spin = self.between(-5.0, 5.0);
         let life = self.between(0.75, 1.25);
@@ -50,8 +55,9 @@ impl Stage<'_, '_> {
             drag: 2.5,
             ..mote(Stroke::Needle, seconds, [long, long * 0.4])
         };
+        // Small and short: it must not hide who fights.
         let smoke = |alpha: f32, half: [f32; 2]| {
-            let mut puff = mote(Stroke::Smoke, 0.65, half);
+            let mut puff = mote(Stroke::Smoke, 0.36, half);
             puff.dab = puff.dab.alpha(alpha);
             puff.drag = 4.0;
             puff.pull = 0.5;
@@ -76,7 +82,7 @@ impl Stage<'_, '_> {
         };
         match look {
             Look::Stone if kind < 0.6 => chunk(Form::Rock, -15.0, 0.85, 0.13 + 0.2 * kind),
-            Look::Stone => self.add_mote(smoke(0.95, [0.2, 0.42])),
+            Look::Stone => self.add_mote(smoke(0.95, [0.1, 0.17])),
             Look::Fire if kind < 0.35 => {
                 let mut flame = mote(Stroke::Flame, 0.45, [0.2, 0.3]);
                 (flame.turn, flame.spin) = (0.0, 0.0);
@@ -116,12 +122,12 @@ impl Stage<'_, '_> {
             }),
             Look::Arcane => self.add_mote(needle(0.4, 0.2)),
             Look::Frost if kind < 0.45 => chunk(Form::Crystal, -11.0, 0.65, 0.16 + 0.25 * kind),
-            Look::Frost if kind < 0.7 => self.add_mote(smoke(0.8, [0.18, 0.36])),
+            Look::Frost if kind < 0.7 => self.add_mote(smoke(0.8, [0.1, 0.17])),
             Look::Frost => self.add_mote(Mote {
                 drag: 2.0,
                 ..mote(Stroke::Star, 0.5, [0.15, 0.04])
             }),
-            Look::Dark if kind < 0.5 => self.add_mote(smoke(0.9, [0.2, 0.36])),
+            Look::Dark if kind < 0.5 => self.add_mote(smoke(0.9, [0.1, 0.17])),
             Look::Dark | Look::Rage => self.add_mote(needle(0.42, 0.2)),
             Look::Leaf if kind < 0.75 => self.add_mote(Mote {
                 drag: 2.6,
@@ -129,7 +135,7 @@ impl Stage<'_, '_> {
                 ..mote(Stroke::Leaf, 0.95, [0.16, 0.13])
             }),
             Look::Leaf => self.add_mote(mote(Stroke::Star, 0.5, [0.14, 0.04])),
-            Look::Arrow if kind < 0.3 => self.add_mote(smoke(0.8, [0.12, 0.24])),
+            Look::Arrow if kind < 0.3 => self.add_mote(smoke(0.8, [0.08, 0.15])),
             Look::Arrow | Look::Slash => self.add_mote(needle(0.28, 0.2)),
         }
     }
@@ -148,10 +154,11 @@ impl Stage<'_, '_> {
     /// reach, in metres.
     pub(super) fn flash(&mut self, look: Look, at: Vec3, size: f32) {
         let turn = self.between(0.0, TAU);
-        // Earth and wood do not shine: only the blow does.
-        let shown = match look {
-            Look::Stone | Look::Arrow => Look::Slash,
-            _ => look,
+        // Wood does not shine: only the blow does.
+        let shown = if look == Look::Arrow {
+            Look::Slash
+        } else {
+            look
         };
         // As large as it gets from the first frame.
         let mut spikes = Mote::new(Stroke::Spikes, shown, at, 0.18);
@@ -159,15 +166,28 @@ impl Stage<'_, '_> {
         spikes.turn = turn;
         self.add_mote(spikes);
         let mut ring = Mote::new(Stroke::Ring, shown, at, 0.24);
-        ring.dab = ring.dab.measure(size * 1.3);
-        ring.size = [size * 1.3, size * 1.3];
+        ring.dab = ring.dab.measure(size * 1.15);
+        ring.size = [size * 1.15, size * 1.15];
         self.add_mote(ring);
     }
 
-    /// A blow on somebody.
+    /// A blow on somebody, who has to be seen behind it: small, and no smoke.
     pub(super) fn hit(&mut self, look: Look, at: Vec3) {
-        self.flash(look, at, 0.6);
-        self.spray(look, at, 2, 5.0);
+        self.flash(look, at, 0.38);
+        // The part of the kinds of `toss` that are not smoke.
+        let [from, to] = match look {
+            Look::Stone => [0.0, 0.6],
+            Look::Frost => [0.7, 1.0],
+            Look::Dark => [0.5, 1.0],
+            Look::Arrow => [0.3, 1.0],
+            _ => [0.0, 1.0],
+        };
+        for _ in 0..self.room(2) {
+            let way = self.anywhere(0.05, 0.85);
+            let speed = self.between(3.0, 5.0);
+            let kind = self.between(from, to);
+            self.toss(look, at, way * speed, 1.2, kind);
+        }
     }
 
     /// Goes up around a character.
@@ -189,7 +209,7 @@ impl Stage<'_, '_> {
                 Look::Frost => (Stroke::Drop, 0.11),
                 Look::Leaf => (Stroke::Leaf, 0.14),
                 Look::Arcane => (Stroke::Glyph, 0.14),
-                Look::Dark | Look::Stone => (Stroke::Smoke, 0.2),
+                Look::Dark | Look::Stone => (Stroke::Smoke, 0.15),
                 Look::Slash | Look::Arrow | Look::Rage => (Stroke::Needle, 0.18),
             };
             let is_needle = stroke == Stroke::Needle;
@@ -206,22 +226,23 @@ impl Stage<'_, '_> {
         }
     }
 
-    /// Dust that rolls away on the ground. Light and crystals raise none.
+    /// Dust that rolls away on the ground, never higher than the hips. Light and
+    /// crystals raise none.
     pub(super) fn dust(&mut self, look: Look, ground: Vec2, radius: f32, count: usize) {
         if matches!(look, Look::Light | Look::Arcane) {
             return;
         }
-        let count = self.room(count.min(FEW + 2));
+        let count = self.room(count.min(5));
         for index in 0..count {
             let turn = (index as f32 + self.between(0.0, 0.7)) / count as f32 * TAU;
             let way = Vec2::from_angle(turn);
-            let at = self.stand(ground + way * radius * 0.35) + Vec3::Y * 0.15;
-            let life = self.between(0.4, 0.6);
-            let half = self.between(0.28, 0.45) * radius.clamp(0.4, 1.8).sqrt();
+            let at = self.stand(ground + way * radius * 0.35) + Vec3::Y * 0.12;
+            let life = self.between(0.3, 0.45);
+            let half = (self.between(0.22, 0.3) * radius.clamp(0.4, 1.8).sqrt()).min(0.35);
             let mut puff = Mote::new(Stroke::Smoke, look, at, life);
-            puff.velocity = level(way) * radius * 3.0 + Vec3::Y * 0.5;
+            puff.velocity = level(way) * radius * 3.0 + Vec3::Y * 0.15;
             puff.drag = 4.2;
-            puff.size = [half * 0.5, half * 1.3];
+            puff.size = [half * 0.5, half];
             puff.dab = puff.dab.seed(turn);
             puff.spin = self.between(-0.6, 0.6);
             self.add_mote(puff);
@@ -326,30 +347,20 @@ impl Stage<'_, '_> {
         }
     }
 
-    /// Fire that rolls up and turns into smoke.
+    /// Fire that rolls away, low on the ground.
     pub(super) fn fireball(&mut self, ground: Vec2, radius: f32) {
         // Never in the middle, where somebody has to be seen.
-        for index in 0..self.room(radius as usize + 3) {
+        for index in 0..self.room((radius as usize + 3).min(6)) {
             let way = Vec2::from_angle(index as f32 * 2.4) * (0.6 + 0.4 * chance(index, 0.7));
             let at = self.stand(ground + way * radius * 0.45) + Vec3::Y * 0.2;
-            let half = self.between(0.3, 0.5) * radius.clamp(0.6, 2.4).sqrt();
-            let life = self.between(0.4, 0.6);
+            let half = self.between(0.3, 0.45) * radius.clamp(0.6, 1.6).sqrt();
+            let life = self.between(0.35, 0.5);
             let mut flame = Mote::new(Stroke::Smoke, Look::Fire, at, life);
-            flame.velocity = level(way) * radius * 2.2 + Vec3::Y * self.between(1.0, 2.6);
+            flame.velocity = level(way) * radius * 2.2 + Vec3::Y * self.between(0.6, 1.4);
             flame.drag = 3.0;
-            flame.size = [half * 0.7, half * 1.15];
+            flame.size = [half * 0.7, half];
             flame.dab = flame.dab.seed(chance(index, 0.3));
             self.add_mote(flame);
-            if index % 3 == 0 {
-                let mut smoke = flame;
-                smoke.dab = Dab::new(Stroke::Smoke, Look::Stone)
-                    .seed(chance(index, 0.9))
-                    .power(0.6);
-                smoke.life = life + 0.35;
-                smoke.size = [half * 0.6, half * 1.5];
-                smoke.velocity.y += 0.8;
-                self.after(0.14, |stage| stage.add_mote(smoke));
-            }
         }
     }
 

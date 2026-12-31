@@ -372,7 +372,8 @@ mod tests {
             if normal.length() > 1e-5 {
                 assert!(normal.dot(wanted) > 0.0, "{a} {b} {c}: {normal} {wanted}");
             }
-            if relief.looks[corner[0] as usize][0] < 0.0 {
+            // Whatever one can walk on, painted ground or masonry.
+            if wanted == Vec3::Y {
                 covered += normal.y / 2.0;
             }
         }

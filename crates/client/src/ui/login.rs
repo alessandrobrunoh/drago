@@ -6,7 +6,7 @@ use bevy::{
 };
 
 use super::{
-    GOLD, INK, MUTED, SLOT, TEXT, button, label, panel,
+    GOLD, INK, MUTED, RED, SLOT, TEXT, button, label, panel,
     style::{Surface, heading},
 };
 use crate::{
@@ -310,7 +310,7 @@ fn spawn_buttons(panel: &mut ChildSpawnerCommands, atlas: &Atlas) {
         ))
         .with_children(|row| {
             let mut login = row.spawn(framed("Entra", Surface::Trim, 26.0));
-            button(&mut login, Color::srgb_u8(143, 32, 56));
+            button(&mut login, RED);
             login.observe(enter(Entrance::Login));
             let mut register = row.spawn(framed("Crea personaggio", Surface::Button, 21.0));
             button(&mut register, SLOT);

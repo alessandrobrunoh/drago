@@ -17,10 +17,10 @@ use crate::{
     },
 };
 
-/// A tint that darkens the paper of the leather and lightens the iron.
-pub const TINT: Color = Color::srgba(0.52, 0.36, 0.22, 0.14);
-const HOVER: Color = Color::srgba(0.52, 0.36, 0.22, 0.24);
-const RULE: Color = Color::srgba(0.55, 0.40, 0.24, 0.4);
+/// A tint that darkens the paper of one theme and lightens that of the other.
+pub const TINT: Color = Color::srgba(0.48, 0.4, 0.78, 0.16);
+const HOVER: Color = Color::srgba(0.48, 0.4, 0.78, 0.28);
+pub const RULE: Color = Color::srgba(0.48, 0.4, 0.78, 0.45);
 /// Size of the words of the small buttons.
 const SMALL: f32 = 18.0;
 
@@ -178,13 +178,14 @@ pub fn chip(painter: &Painter, parent: &mut ChildSpawnerCommands, name: &str, co
         ));
 }
 
-/// A small square of a color.
+/// A small disc of a color.
 pub fn dot(parent: &mut ChildSpawnerCommands, side: f32, color: Color) {
     parent.spawn((
         Node {
             width: px(side),
             height: px(side),
             border: px(2).all(),
+            border_radius: BorderRadius::MAX,
             flex_shrink: 0.0,
             ..default()
         },
@@ -220,9 +221,6 @@ pub fn separator(painter: &Painter, parent: &mut ChildSpawnerCommands, text: imp
         });
 }
 
-/// Where the squares of the tick are, inside a box of 18.
-const TICK: [(f32, f32); 5] = [(2., 8.), (5., 11.), (8., 8.), (11., 5.), (13., 3.)];
-
 /// A square that is on or off. A locked one only says which.
 pub fn checkbox<'a>(
     parent: &'a mut ChildSpawnerCommands,
@@ -233,13 +231,14 @@ pub fn checkbox<'a>(
     let fill = if is_on {
         GREEN.darker(0.06)
     } else {
-        Color::srgba(0.45, 0.32, 0.2, 0.3)
+        Color::srgba(0.4, 0.33, 0.66, 0.35)
     };
     let mut square = parent.spawn((
         Node {
             width: px(22),
             height: px(22),
             border: px(2).all(),
+            border_radius: BorderRadius::px(6.0, 6.0, 6.0, 6.0),
             flex_shrink: 0.0,
             ..default()
         },
@@ -250,22 +249,21 @@ pub fn checkbox<'a>(
         button(&mut square, fill);
     }
     if is_on {
-        square.with_children(|square| {
-            for (x, y) in TICK {
-                square.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: px(x),
-                        top: px(y),
-                        width: px(4),
-                        height: px(4),
-                        ..default()
-                    },
-                    BackgroundColor(Color::WHITE.with_alpha(alpha)),
-                    Pickable::IGNORE,
-                ));
-            }
-        });
+        // Two sides of a box, turned: a tick.
+        square.with_child((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(5),
+                top: px(1),
+                width: px(8),
+                height: px(13),
+                border: UiRect::new(px(0), px(3), px(0), px(3)),
+                ..default()
+            },
+            BorderColor::all(Color::WHITE.with_alpha(alpha)),
+            UiTransform::from_rotation(Rot2::degrees(45.0)),
+            Pickable::IGNORE,
+        ));
     }
     square
 }
@@ -508,7 +506,7 @@ pub fn answer(painter: &Painter, parent: &mut ChildSpawnerCommands) {
         Ok(text) => (text, true),
         Err(text) => (text, false),
     };
-    // On paper in one theme and on iron in the other.
+    // On light paper in one theme and on dark in the other.
     let color = match (painter.shown.theme, is_good) {
         (Theme::Leather, true) => Color::srgb_u8(38, 112, 46),
         (Theme::Leather, false) => Color::srgb_u8(176, 30, 42),

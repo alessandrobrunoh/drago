@@ -1,4 +1,4 @@
-//! Smaller copies (mipmaps) of the pictures of the ground: without them the video
+//! Smaller copies (mipmaps) of the pictures of the ground and of the icons: without them the video
 //! card reads far too much and the pixels tremble. A PNG has no place for them:
 //! they are made here.
 
@@ -14,6 +14,9 @@ impl Plugin for MipmapsPlugin {
             .add_systems(Update, (find_pictures, shrink_pictures).chain());
     }
 }
+
+/// The pictures of the interface that are drawn at any size.
+const ROUND: [&str; 3] = ["atlas/icons.png", "atlas/runes.png", "atlas/portraits.png"];
 
 /// Pictures that have no smaller copies yet.
 #[derive(Resource, Default)]
@@ -33,7 +36,8 @@ fn find_pictures(
     for event in events.read() {
         if let AssetEvent::Added { id } = event
             && let Some(path) = assets.get_path(*id)
-            && path.path().starts_with("ground")
+            && (path.path().starts_with("ground")
+                || ROUND.contains(&path.path().to_string_lossy().as_ref()))
         {
             waiting.0.push_back(*id);
         }

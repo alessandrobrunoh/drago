@@ -66,7 +66,7 @@ pub(super) fn red_text(
     theme: Theme,
 ) -> impl Bundle {
     let color = match theme {
-        Theme::Leather => Color::srgb_u8(179, 32, 44),
+        Theme::Leather => Color::srgb_u8(196, 28, 58),
         Theme::Iron => TAB_COLORS[1],
     };
     (
@@ -85,8 +85,9 @@ pub(super) fn meter(parent: &mut ChildSpawnerCommands, share: f32, is_over: bool
             Node {
                 flex_grow: 1.0,
                 flex_basis: px(0),
-                height: px(10),
-                border: px(1).all(),
+                height: px(12),
+                border: px(2).all(),
+                border_radius: BorderRadius::MAX,
                 ..default()
             },
             BackgroundColor(SLOT),
@@ -97,6 +98,7 @@ pub(super) fn meter(parent: &mut ChildSpawnerCommands, share: f32, is_over: bool
             Node {
                 width: percent(share.clamp(0.0, 1.0) * 100.0),
                 height: percent(100),
+                border_radius: BorderRadius::MAX,
                 ..default()
             },
             BackgroundColor(color),

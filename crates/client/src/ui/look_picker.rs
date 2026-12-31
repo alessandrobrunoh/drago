@@ -144,7 +144,7 @@ pub fn picture(atlas: &Atlas, icon: ItemId, side: f32) -> impl Bundle {
             flex_shrink: 0.0,
             ..default()
         },
-        atlas.picture(Sheet::Effects, item_icon(icon)),
+        atlas.picture(Sheet::Icons, item_icon(icon)),
         Pickable::IGNORE,
     )
 }

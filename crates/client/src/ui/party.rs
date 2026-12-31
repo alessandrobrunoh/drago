@@ -4,7 +4,10 @@
 use bevy::{picking::hover::Hovered, prelude::*, window::PrimaryWindow};
 
 use super::{
-    GOLD, GREEN, INK, MUTED, PANEL, RED, SLOT, TEXT, label, minimap::Area, panel, set_text, shown,
+    GOLD, GREEN, INK, MUTED, PANEL, RED, SLOT, TEXT, label,
+    minimap::Area,
+    panel, set_text, shown,
+    style::{INNER, Surface},
     text_button,
 };
 use crate::{
@@ -120,7 +123,7 @@ fn spawn_window(mut commands: Commands, atlas: Res<Atlas>) {
             ..default()
         },
         BackgroundColor(PANEL.with_alpha(0.9)),
-        super::style::Surface::Trim,
+        Surface::Trim,
         Visibility::Hidden,
         DespawnOnExit(AppState::Playing),
     ));
@@ -325,6 +328,7 @@ fn spawn_person(
         Node {
             flex_direction: FlexDirection::Column,
             overflow: Overflow::clip(),
+            border_radius: INNER,
             ..default()
         },
         BackgroundColor(Color::NONE),
@@ -353,7 +357,8 @@ fn spawn_person(
         });
         row.spawn((
             Node {
-                height: px(9),
+                height: px(10),
+                border_radius: BorderRadius::MAX,
                 ..default()
             },
             BackgroundColor(INK),
@@ -365,6 +370,7 @@ fn spawn_person(
                 width: percent(health * 100.0),
                 height: percent(100),
                 border: px(2).top(),
+                border_radius: BorderRadius::MAX,
                 ..default()
             },
             BackgroundColor(GREEN),

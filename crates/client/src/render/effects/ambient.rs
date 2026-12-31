@@ -86,7 +86,7 @@ pub(super) fn animals_come_and_go(
         stage.dust(Look::Stone, at, 1.1, 8);
         for _ in 0..2 {
             let place = at + stage.direction() * 0.5;
-            puff(&mut stage, place, 0.55, 0.55);
+            puff(&mut stage, place, 0.28, 0.45);
         }
     }
 }

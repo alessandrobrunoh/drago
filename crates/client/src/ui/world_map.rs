@@ -20,7 +20,7 @@ use super::{
     panel, set_text,
     settings::SettingsWindow,
     shown, stats,
-    style::heading,
+    style::{INNER, RIM, heading, rim},
     text_button,
     waypoint::Waypoint,
 };
@@ -399,7 +399,20 @@ fn spawn_header(panel: &mut ChildSpawnerCommands, atlas: &Atlas) {
 }
 
 fn spawn_frame(panel: &mut ChildSpawnerCommands, atlas: &Atlas) {
-    let mut frame = panel.spawn((
+    let holder = Node {
+        align_self: AlignSelf::Center,
+        ..default()
+    };
+    panel
+        .spawn((holder, Pickable::IGNORE))
+        .with_children(|holder| {
+            spawn_map(holder, atlas);
+            holder.spawn(rim(RIM));
+        });
+}
+
+fn spawn_map(holder: &mut ChildSpawnerCommands, atlas: &Atlas) {
+    let mut frame = holder.spawn((
         Frame,
         Node {
             overflow: Overflow::clip(),
@@ -440,6 +453,7 @@ fn spawn_frame(panel: &mut ChildSpawnerCommands, atlas: &Atlas) {
                     label(atlas, "", 21.0, TEXT),
                     Node {
                         padding: px(6).horizontal(),
+                        border_radius: INNER,
                         ..default()
                     },
                     BackgroundColor(INK.with_alpha(0.9)),

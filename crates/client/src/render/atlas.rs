@@ -1,6 +1,11 @@
 //! The images of the game and the rectangles that cut them into frames.
 
-use bevy::{asset::RenderAssetUsages, image::ImageLoaderSettings, prelude::*, sprite::Anchor};
+use bevy::{
+    asset::RenderAssetUsages,
+    image::{ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
+    prelude::*,
+    sprite::Anchor,
+};
 
 use super::frames;
 pub use super::frames::{item_icon, spell_icon, status_icon};
@@ -56,19 +61,25 @@ pub enum Sheet {
     Mounts,
     Dungeons,
     Weapons,
-    Leather,
-    Iron,
+    /// From here on the pictures are large and round.
+    Icons,
     Runes,
+    Portraits,
 }
 
 /// Handles shared by the world and the interface.
 #[derive(Resource)]
 pub struct Atlas {
     sheets: [Handle<Image>; 10],
+    /// For titles, names and numbers of a fight.
     font: Handle<Font>,
+    /// For everything else, narrow enough for long texts.
     body: Handle<Font>,
-    figures: Handle<Font>,
 }
+
+/// The letters of these files are larger than their size says.
+const FONT_SIZE: f32 = 0.86;
+const BODY_SIZE: f32 = 0.94;
 
 impl FromWorld for Atlas {
     fn from_world(world: &mut World) -> Self {
@@ -82,6 +93,16 @@ impl FromWorld for Atlas {
                 })
                 .load(format!("atlas/{name}.png"))
         };
+        // Drawn at any size, so they need their smaller copies: these are made
+        // by `scene/mipmaps.rs`, that then frees the memory.
+        let load_round = |name: &str| {
+            assets
+                .load_builder()
+                .with_settings(|settings: &mut ImageLoaderSettings| {
+                    settings.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor::linear());
+                })
+                .load(format!("atlas/{name}.png"))
+        };
         Self {
             sheets: [
                 load("characters"),
@@ -91,13 +112,12 @@ impl FromWorld for Atlas {
                 load("mounts"),
                 load("dungeons"),
                 load("weapons"),
-                load("leather"),
-                load("iron"),
-                load("runes"),
+                load_round("icons"),
+                load_round("runes"),
+                load_round("portraits"),
             ],
-            font: assets.load("fonts/Jersey10-Regular.ttf"),
-            body: assets.load("fonts/Jersey15-Regular.ttf"),
-            figures: assets.load("fonts/Jersey20-Regular.ttf"),
+            font: assets.load("fonts/LilitaOne-Regular.ttf"),
+            body: assets.load("fonts/AsapCondensed-Bold.ttf"),
         }
     }
 }
@@ -105,26 +125,28 @@ impl FromWorld for Atlas {
 /// Side of a rune and of the seal behind a weapon, in `runes.png`.
 const RUNE: u16 = 18;
 const SEAL: u16 = 48;
+/// Pixels of the picture for each one drawn: `TIMES` in `tools/atlas/src/smooth.rs`.
+const TIMES: u16 = 6;
 
-const fn runic(x: u16, y: u16, w: u16, h: u16, ay: i16) -> Frame {
+const fn runic(x: u16, y: u16, side: u16) -> Frame {
     Frame {
-        x,
-        y,
-        w,
-        h,
-        ax: (w / 2) as i16,
-        ay,
+        x: x * TIMES,
+        y: y * TIMES,
+        w: side * TIMES,
+        h: side * TIMES,
+        ax: (side * TIMES / 2) as i16,
+        ay: (side * TIMES / 2) as i16,
     }
 }
 
 const fn small(column: u16) -> Frame {
     let x = 1 + column * (RUNE + 1);
-    runic(x, 1, RUNE, RUNE, 9)
+    runic(x, 1, RUNE)
 }
 
 const fn large(column: u16, row: u16) -> Frame {
     let (x, y) = (1 + column * (SEAL + 1), RUNE + 2 + row * (SEAL + 1));
-    runic(x, y, SEAL, SEAL, 24)
+    runic(x, y, SEAL)
 }
 
 /// The column of a rune in the first row of `runes.png`. It is the order of
@@ -143,10 +165,6 @@ fn column(rune: Rune) -> usize {
 pub fn takes_rune(spell: SpellId) -> bool {
     !std::ptr::eq(spell.runic_def(None), spell.runic_def(Some(Rune::Fire)))
 }
-
-/// A block of the stone barrier, and the jaws of a trap.
-pub static BLOCK: Frame = runic(1, RUNE + 2 * SEAL + 4, 20, 30, 24);
-pub static TRAP: Frame = runic(22, RUNE + 2 * SEAL + 4, 34, 20, 10);
 
 /// The number of columns that `tools/atlas` draws for the runes: one for each
 /// rune, then the one for a weapon without a rune.
@@ -220,14 +238,8 @@ impl Atlas {
             return self.font(size);
         }
         TextFont {
-            font: if size <= 18. {
-                &self.figures
-            } else {
-                &self.body
-            }
-            .clone()
-            .into(),
-            font_size: FontSize::Px(size),
+            font: self.body.clone().into(),
+            font_size: FontSize::Px(size * BODY_SIZE),
             ..default()
         }
     }
@@ -235,19 +247,19 @@ impl Atlas {
     pub fn font(&self, size: f32) -> TextFont {
         TextFont {
             font: self.font.clone().into(),
-            font_size: FontSize::Px(size),
+            font_size: FontSize::Px(size * FONT_SIZE),
             ..default()
         }
     }
 
-    /// Child of a text of the world, one art pixel to the bottom right. The
+    /// Child of a text of the world, a little to the bottom. The
     /// shadow made by Bevy has the same depth as its text and may cover it.
     pub fn text_shadow(&self, text: String, size: f32, zoom: f32) -> impl Bundle {
         (
             Text2d::new(text),
             self.font(size / zoom),
             TextColor(Color::srgba(0.08, 0.05, 0.12, 0.9)),
-            Transform::from_translation(Vec3::new(1.0, -1.0, -0.002) / zoom),
+            Transform::from_translation(Vec3::new(0.35, -0.9, -0.002) / zoom),
         )
     }
 }

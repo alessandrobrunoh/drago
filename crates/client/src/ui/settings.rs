@@ -375,8 +375,8 @@ fn spawn_appearance(panel: &mut ChildSpawnerCommands, atlas: &Atlas, current: Th
         .with_children(|row| {
             for theme in Theme::ALL {
                 let (name, description) = match theme {
-                    Theme::Leather => ("Cuoio", "Pergamena chiara e borchie dorate"),
-                    Theme::Iron => ("Ferro", "Fondo scuro e borchie di rame"),
+                    Theme::Leather => ("Cuoio", "Pagine chiare e titoli rossi"),
+                    Theme::Iron => ("Ferro", "Pagine scure e titoli blu"),
                 };
                 row.spawn((
                     Node {

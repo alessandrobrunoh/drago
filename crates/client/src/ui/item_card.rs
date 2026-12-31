@@ -9,7 +9,7 @@ use super::{
     rarity_color::rarity_color,
     runic::{Socket, on_seal, rune_badge, rune_name, rune_on, rune_picture, rune_role},
     statuses::time_text,
-    style::{PaperChange, Surface, paper_muted, paper_text},
+    style::{INNER, PaperChange, Surface, paper_muted, paper_text},
     weight::kg_text,
 };
 use crate::{
@@ -161,7 +161,7 @@ fn draw_card(
                     status.describe(),
                     time_text(status.duration)
                 );
-                card.spawn(label(atlas, effect, 18.0, BUFF));
+                card.spawn(paper_text(atlas, effect, 18.0));
                 if status.persist_death {
                     card.spawn(paper_text(atlas, PERSISTS, 18.0));
                 }
@@ -374,7 +374,9 @@ fn ribbon() -> impl Bundle {
             column_gap: px(8),
             ..default()
         },
-        Surface::Ribbon,
+        // Dark in both themes, for words of every colour.
+        Surface::Trim,
+        BackgroundColor(INK),
         Pickable::IGNORE,
     )
 }
@@ -387,7 +389,7 @@ fn icon(atlas: &Atlas, id: ItemId, side: f32) -> impl Bundle {
             flex_shrink: 0.,
             ..default()
         },
-        atlas.picture(Sheet::Effects, item_icon(id)),
+        atlas.picture(Sheet::Icons, item_icon(id)),
         Pickable::IGNORE,
     )
 }
@@ -877,7 +879,7 @@ fn spell_button(
         Some(rune) => rune_color(rune),
         None => EDGE,
     };
-    let mut picture = atlas.picture(Sheet::Effects, spell_icon(spell));
+    let mut picture = atlas.picture(Sheet::Icons, spell_icon(spell));
     // In a detail card the others step back, and the chosen one stands out.
     if preview.is_none() && !chosen {
         picture.color = Color::srgb(0.45, 0.45, 0.45);
@@ -897,8 +899,9 @@ fn spell_button(
         BorderColor::all(edge),
         children![(
             Node {
-                width: px(36),
-                height: px(36),
+                width: px(38),
+                height: px(38),
+                border_radius: INNER,
                 ..default()
             },
             picture,

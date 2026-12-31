@@ -56,6 +56,19 @@ pub enum Stroke {
     Shout,
     /// The flat colour of an area with four corners.
     Strip,
+    /// A small arrow that points down.
+    Chevron,
+    /// What burns under a ground that is cracked. It has the place on the ground
+    /// for `uv`, so that it goes on from one tile to the next: its measure is how
+    /// much of it is lit.
+    Vein,
+    /// The front of a wave on the ground, for [`super::Canvas::belt`]: its measure
+    /// is how many times what it leaves behind goes in and out.
+    Crest,
+    /// A hand mirror, without the glass.
+    Mirror,
+    /// A face with only eyes and mouth: its age is how much of it is there.
+    Mask,
 }
 
 impl Stroke {
@@ -80,24 +93,27 @@ impl Stroke {
 }
 
 /// The four tones of a look, from the darkest. They are bright by themselves,
-/// without any light around them.
+/// without any light around them. None goes over one: it would be cut there, and
+/// become white.
 pub struct Tones(pub [[f32; 3]; 4]);
 
-/// The tones of the strokes: those of the solid pieces, but steel is grey and
-/// its cuts go from cyan to violet, and stone has no sun to light it up here.
+/// The tones of the strokes: those of the solid pieces, but stronger for steel,
+/// and stone has no sun to light it up here.
 const fn painted(look: Look) -> Tones {
     match look {
+        // Slate, light blue, white.
         Look::Slash => Tones([
-            [0.17, 0.05, 0.62],
-            [0.06, 0.36, 1.0],
-            [0.38, 0.98, 1.12],
-            [1.1, 1.2, 1.25],
+            [0.07, 0.10, 0.25],
+            [0.20, 0.36, 0.70],
+            [0.52, 0.78, 1.0],
+            [0.94, 0.98, 1.0],
         ]),
+        // Brown that goes to the violet, sand, cream.
         Look::Stone => Tones([
-            [0.11, 0.06, 0.05],
-            [0.32, 0.20, 0.13],
-            [0.62, 0.46, 0.28],
-            [1.0, 0.82, 0.52],
+            [0.10, 0.05, 0.075],
+            [0.30, 0.17, 0.16],
+            [0.62, 0.44, 0.25],
+            [0.96, 0.82, 0.55],
         ]),
         look => tones(look),
     }
@@ -109,63 +125,67 @@ pub const fn tones(look: Look) -> Tones {
     Tones(match look {
         Look::Slash => [
             [0.10, 0.13, 0.22],
-            [0.34, 0.44, 0.64],
-            [0.70, 0.80, 0.98],
-            [1.05, 1.12, 1.25],
+            [0.32, 0.42, 0.62],
+            [0.60, 0.72, 0.92],
+            [0.88, 0.94, 1.0],
         ],
         Look::Arrow => [
             [0.10, 0.05, 0.02],
             [0.42, 0.24, 0.09],
             [0.90, 0.68, 0.34],
-            [1.2, 1.05, 0.72],
+            [1.0, 0.88, 0.60],
         ],
+        // Amber, gold, cream.
         Look::Light => [
-            [0.50, 0.14, 0.01],
-            [0.90, 0.40, 0.02],
-            [1.15, 0.76, 0.12],
-            [1.25, 1.12, 0.62],
+            [0.42, 0.13, 0.01],
+            [0.86, 0.40, 0.02],
+            [1.0, 0.68, 0.12],
+            [1.0, 0.91, 0.58],
         ],
+        // Deep red, orange, a warm yellow.
         Look::Fire => [
-            [0.28, 0.008, 0.03],
-            [0.82, 0.05, 0.008],
-            [1.15, 0.30, 0.01],
-            [1.25, 0.88, 0.09],
+            [0.28, 0.01, 0.025],
+            [0.84, 0.075, 0.01],
+            [1.0, 0.29, 0.015],
+            [1.0, 0.72, 0.15],
         ],
+        // Blue, cyan, ice.
         Look::Frost => [
-            [0.03, 0.09, 0.42],
-            [0.05, 0.36, 0.95],
-            [0.36, 0.90, 1.2],
-            [1.0, 1.2, 1.3],
+            [0.02, 0.08, 0.38],
+            [0.04, 0.32, 0.90],
+            [0.22, 0.74, 1.0],
+            [0.74, 0.95, 1.0],
         ],
         Look::Dark => [
             [0.04, 0.006, 0.10],
             [0.18, 0.03, 0.36],
             [0.55, 0.12, 0.80],
-            [1.05, 0.55, 1.25],
+            [0.84, 0.44, 1.0],
         ],
         Look::Stone => [
-            [0.05, 0.041, 0.034],
-            [0.130, 0.112, 0.093],
-            [0.27, 0.232, 0.178],
-            [0.62, 0.48, 0.28],
+            [0.05, 0.036, 0.043],
+            [0.14, 0.11, 0.105],
+            [0.30, 0.24, 0.18],
+            [0.62, 0.49, 0.30],
         ],
         Look::Rage => [
             [0.28, 0.0, 0.08],
-            [0.80, 0.02, 0.05],
-            [1.2, 0.16, 0.12],
-            [1.25, 0.72, 0.5],
+            [0.78, 0.02, 0.05],
+            [1.0, 0.13, 0.10],
+            [1.0, 0.58, 0.40],
         ],
         Look::Leaf => [
             [0.02, 0.14, 0.05],
             [0.08, 0.48, 0.08],
-            [0.42, 1.0, 0.20],
-            [0.95, 1.25, 0.5],
+            [0.38, 0.90, 0.18],
+            [0.76, 1.0, 0.40],
         ],
+        // Indigo, violet, lilac with some pink.
         Look::Arcane => [
-            [0.09, 0.015, 0.36],
-            [0.25, 0.05, 0.88],
-            [0.60, 0.27, 1.25],
-            [1.05, 0.88, 1.35],
+            [0.08, 0.015, 0.32],
+            [0.22, 0.05, 0.76],
+            [0.52, 0.21, 1.0],
+            [0.92, 0.66, 1.0],
         ],
     })
 }

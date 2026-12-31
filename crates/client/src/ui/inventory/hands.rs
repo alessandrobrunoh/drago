@@ -462,7 +462,7 @@ pub(super) fn spawn_ghost(commands: &mut Commands, atlas: &Atlas, item: ItemId) 
             position_type: PositionType::Absolute,
             ..icon_node()
         },
-        atlas.picture(Sheet::Effects, item_icon(item)),
+        atlas.picture(Sheet::Icons, item_icon(item)),
         GlobalZIndex(10),
         Visibility::Hidden,
         Pickable::IGNORE,

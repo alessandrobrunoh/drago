@@ -193,10 +193,11 @@ fn no_step_goes_unseen() {
             let def = spell.runic_def(rune);
             let active = active(spell, rune, Vec2::X);
             let aim = &active.aim;
+            *world.resource_mut::<Swarm>() = Swarm::default();
             for step in def.steps {
-                *world.resource_mut::<Swarm>() = Swarm::default();
                 let area = step_area(def, step, aim, aim.origin, aim.point);
                 let mut stage = state.get_mut(&mut world).unwrap();
+                let before = stage.swarm.len();
                 let happened = Happened {
                     caster: Entity::PLACEHOLDER,
                     spell,
@@ -208,7 +209,7 @@ fn no_step_goes_unseen() {
                 };
                 show_step(&mut stage, happened);
                 // The first of two blows only prepares the second one.
-                let born = stage.swarm.len();
+                let born = stage.swarm.len() - before;
                 let stays = painted(&stage.map, |brush| {
                     let time = step.at + 0.1;
                     let active = ActiveSpell {

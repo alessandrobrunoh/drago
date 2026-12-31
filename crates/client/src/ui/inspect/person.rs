@@ -7,17 +7,17 @@ use drago_rules::combat::history::{History, HistoryRequest, Report};
 
 use super::{
     super::{
-        EDGE, GOLD, INK, MUTED, SLOT, TEXT, button, item_card, label, panel,
+        EDGE, GOLD, INK, MUTED, SLOT, TEXT, button, hero_of, item_card, label, panel,
         rarity_color::rarity_color,
         rarity_frame::rarity_frame,
         runic::{Socket, on_seal, rune_name, rune_on, rune_picture, rune_role},
-        style::Surface,
+        style::{INNER, ROUND, Surface},
         text_button,
     },
     InspectWindow,
 };
 use crate::{
-    actors::{ActorKind, Player, Position},
+    actors::{Player, Position},
     combat::spells::SpellId,
     dungeons::{self, masquerade::Guise},
     fame::Fame,
@@ -31,7 +31,8 @@ use crate::{
     online::LocalPlayer,
     render::{
         atlas::{Atlas, Sheet, item_icon, spell_icon},
-        sprites::portrait,
+        portraits,
+        scene::shapes::Hero,
     },
     settings::Settings,
     state::AppState,
@@ -424,6 +425,7 @@ fn strip(color: Color) -> impl Bundle {
         Node {
             height: px(6),
             flex_shrink: 0.0,
+            border_radius: BorderRadius::MAX,
             ..default()
         },
         BackgroundColor(color),
@@ -481,6 +483,7 @@ fn spawn_body(
                     flex_basis: px(0),
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
+                    border_radius: ROUND,
                     ..default()
                 },
                 BackgroundColor(INK),
@@ -497,7 +500,8 @@ fn spawn_body(
                 };
                 side(&[Slot::Helmet, Slot::Armor, Slot::Shoes]);
                 side(&[Slot::Weapon, Slot::Mount, Slot::Tool]);
-                spawn_person(room, atlas);
+                let weapon = piece(&page.worn, Slot::Weapon).map(item_of);
+                spawn_person(room, atlas, hero_of(weapon));
             });
         window.spawn((
             label(
@@ -525,10 +529,9 @@ fn guild_button(window: &mut ChildSpawnerCommands, atlas: &Atlas, page: &PersonP
     }
 }
 
-fn spawn_person(room: &mut ChildSpawnerCommands, atlas: &Atlas) {
-    const ZOOM: f32 = 7.0;
-    let portrait = portrait(ActorKind::Player);
-    let size = portrait.frame.size() * ZOOM;
+fn spawn_person(room: &mut ChildSpawnerCommands, atlas: &Atlas, hero: Hero) {
+    let body = portraits::body(hero);
+    let size = body.size();
     room.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -540,18 +543,18 @@ fn spawn_person(room: &mut ChildSpawnerCommands, atlas: &Atlas) {
             justify_content: JustifyContent::Center,
             ..default()
         },
-        // The pieces are over it: the scarf goes far.
+        // The pieces are over it.
         ZIndex(-1),
         Pickable::IGNORE,
     ))
     .with_child((
         Node {
-            width: px(size.x),
-            height: px(size.y),
+            height: percent(100),
+            aspect_ratio: Some(size.x / size.y),
             flex_shrink: 0.0,
             ..default()
         },
-        atlas.picture(portrait.sheet, portrait.frame),
+        atlas.picture(Sheet::Portraits, body),
         Pickable::IGNORE,
     ));
 }
@@ -614,15 +617,14 @@ fn spawn_piece(parent: &mut ChildSpawnerCommands, atlas: &Atlas, page: &PersonPa
 }
 
 fn fill_square(square: &mut EntityCommands, atlas: &Atlas, item: Item, size: f32) {
-    // Whole pixels: the icons are 18 of them.
-    let icon = ((size - 6.0) / 18.0).floor() * 18.0;
+    let icon = size - 14.0;
     square.with_child((
         Node {
             width: px(icon),
             height: px(icon),
             ..default()
         },
-        atlas.picture(Sheet::Effects, item_icon(item.id)),
+        atlas.picture(Sheet::Icons, item_icon(item.id)),
         Pickable::IGNORE,
     ));
     if item.has_rarity() {
@@ -634,7 +636,8 @@ fn fill_square(square: &mut EntityCommands, atlas: &Atlas, item: Item, size: f32
                 position_type: PositionType::Absolute,
                 right: px(0),
                 bottom: px(0),
-                padding: UiRect::horizontal(px(4)),
+                padding: UiRect::horizontal(px(5)),
+                border_radius: INNER,
                 ..default()
             },
             BackgroundColor(INK),
@@ -742,6 +745,7 @@ fn spawn_weapon(window: &mut ChildSpawnerCommands, atlas: &Atlas, weapon: Item) 
                 column_gap: px(14),
                 padding: px(4).all(),
                 flex_shrink: 0.0,
+                border_radius: ROUND,
                 ..default()
             },
             BackgroundColor(INK),
@@ -759,7 +763,7 @@ fn spawn_weapon(window: &mut ChildSpawnerCommands, atlas: &Atlas, weapon: Item) 
                             flex_shrink: 0.0,
                             ..default()
                         },
-                        atlas.picture(Sheet::Effects, item_icon(weapon.id)),
+                        atlas.picture(Sheet::Icons, item_icon(weapon.id)),
                         Pickable::IGNORE,
                     ));
                 }
@@ -838,12 +842,13 @@ fn spawn_spell(
     line.with_children(|line| {
         line.spawn((
             Node {
-                width: px(36),
-                height: px(36),
+                width: px(34),
+                height: px(34),
                 flex_shrink: 0.0,
+                border_radius: INNER,
                 ..default()
             },
-            atlas.picture(Sheet::Effects, spell_icon(spell)),
+            atlas.picture(Sheet::Icons, spell_icon(spell)),
             Pickable::IGNORE,
         ));
         line.spawn((

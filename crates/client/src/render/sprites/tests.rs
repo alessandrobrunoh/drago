@@ -120,11 +120,11 @@ fn the_cub_has_a_movement_for_each_spell() {
 #[test]
 fn a_shield_fits_even_at_full_health() {
     let mut health = Health::full(100.0);
-    assert_eq!(widths(&health, 25.0), (16.0, 4.0));
+    assert_eq!(widths(&health, 25.0), (20.0, 6.0));
     health.current = 40.0;
-    assert_eq!(widths(&health, 25.0), (8.0, 5.0));
-    assert_eq!(widths(&health, 0.0), (8.0, 0.0));
-    assert_eq!(widths(&health, 0.1), (8.0, 1.0));
+    assert_eq!(widths(&health, 25.0), (11.0, 7.0));
+    assert_eq!(widths(&health, 0.0), (11.0, 0.0));
+    assert_eq!(widths(&health, 0.1), (11.0, 1.0));
 }
 
 #[test]

@@ -3,17 +3,19 @@
 use bevy::{prelude::*, sprite::Anchor};
 
 use super::{
-    BAR_WIDTH, Bar, BarFill, Shadow, WeaponSprite, animate::Visual, frame_of, holds_weapons,
-    is_big, is_masked, sheet_of,
+    BAR_EDGE, BAR_HEIGHT, BAR_WIDTH, Bar, BarFill, Shadow, WeaponSprite, animate::Visual, frame_of,
+    holds_weapons, is_big, sheet_of,
 };
 use crate::{
     actors::{ActorKind, Facing, Position},
     render::{
         Drawn, Glide,
         atlas::{Atlas, Sheet},
-        frames, standing,
+        frames,
+        names::OWN_BAR,
+        standing,
     },
-    ui::SADDLE,
+    ui::{INK, SADDLE},
     world::grid::Map,
 };
 
@@ -53,35 +55,48 @@ pub(super) fn dress_characters(
                 }
                 // The health of the big ones is at the top of the screen.
                 if !is_big {
-                    let color = if kind == ActorKind::Player || is_masked(kind) {
-                        Color::srgb_u8(99, 199, 77)
-                    } else {
-                        Color::srgb_u8(228, 59, 68)
-                    };
-                    spawn_bar(parts, Bar::Own, color);
+                    spawn_bar(parts, Bar::Own, OWN_BAR);
                 }
             });
     }
 }
 
-/// The height is given to the bar when it shows.
+/// The dark lines that cut a bar in equal parts.
+const NOTCHES: usize = 3;
+const NOTCH_WIDTH: f32 = 0.7;
+
+/// The height is given to the bar when it shows, and to the one of the health
+/// the colour of its side.
 fn spawn_bar(parts: &mut ChildSpawnerCommands, bar: Bar, color: Color) {
+    // All on the same white picture, so they are drawn together.
     let block = |color: Color, size: Vec2| Sprite {
         color,
         custom_size: Some(size),
         ..default()
     };
+    let frame = Vec2::new(BAR_WIDTH, BAR_HEIGHT) + 2.0 * BAR_EDGE;
     parts
         .spawn((
             bar,
-            block(Color::srgb_u8(24, 20, 37), Vec2::new(BAR_WIDTH + 2.0, 4.0)),
+            block(INK, frame),
             Transform::from_xyz(0.0, 0.0, 0.02),
             Visibility::Hidden,
         ))
-        .with_child((
-            BarFill,
-            block(color, Vec2::new(BAR_WIDTH, 2.0)),
-            Anchor::CENTER_LEFT,
-            Transform::from_xyz(-BAR_WIDTH / 2.0, 0.0, 0.01),
-        ));
+        .with_children(|inside| {
+            inside.spawn((
+                BarFill,
+                block(color, Vec2::new(BAR_WIDTH, BAR_HEIGHT)),
+                Anchor::CENTER_LEFT,
+                Transform::from_xyz(-BAR_WIDTH / 2.0, 0.0, 0.01),
+            ));
+            if bar == Bar::Own {
+                for index in 1..=NOTCHES {
+                    let part = index as f32 / (NOTCHES + 1) as f32;
+                    inside.spawn((
+                        block(INK.with_alpha(0.7), Vec2::new(NOTCH_WIDTH, BAR_HEIGHT)),
+                        Transform::from_xyz((part - 0.5) * BAR_WIDTH, 0.0, 0.015),
+                    ));
+                }
+            }
+        });
 }

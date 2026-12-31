@@ -45,6 +45,7 @@ pub(super) fn hold_button(
                 bottom: px(0),
                 width: percent(0),
                 height: px(5),
+                border_radius: BorderRadius::MAX,
                 ..default()
             },
             BackgroundColor(GOLD),

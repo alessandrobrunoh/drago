@@ -11,7 +11,7 @@ use super::{
     framed, gold_text,
     inventory::InventoryPanel,
     label, number_text, scroll, set_text,
-    style::{Surface, paper_text},
+    style::{ROUND, Surface, paper_text},
     text_button,
 };
 use crate::{
@@ -30,7 +30,8 @@ use crate::{
         DrawSet,
         atlas::{Atlas, Frame, Sheet as Picture},
         frames::{FAME_ICON, GOLD_ICON},
-        sprites::portrait,
+        portraits,
+        scene::{people::Solid, shapes::Hero},
     },
     state::AppState,
 };
@@ -115,7 +116,7 @@ fn display(
     mut commands: Commands,
     window: Res<StatsWindow>,
     atlas: Res<Atlas>,
-    player: Single<&Player, With<LocalPlayer>>,
+    player: Single<(&Player, Option<&Solid>), With<LocalPlayer>>,
     inventory: Query<Entity, With<InventoryPanel>>,
     mut tabs: Query<&mut Node, With<super::inventory::StatsTab>>,
     drawn: Query<Entity, With<Place>>,
@@ -142,6 +143,7 @@ fn display(
     let Some(inventory) = inventory.iter().next() else {
         return;
     };
+    let (player, solid) = *player;
     commands
         .spawn((
             Place,
@@ -170,20 +172,19 @@ fn display(
                 Surface::Paper,
             ))
             .with_children(|window| {
-                spawn_header(window, &atlas, &player.name);
+                spawn_header(window, &atlas, &player.name, solid.and_then(Solid::hero));
                 spawn_values(window, &atlas);
             });
         });
 }
 
-fn spawn_header(window: &mut ChildSpawnerCommands, atlas: &Atlas, name: &str) {
+fn spawn_header(window: &mut ChildSpawnerCommands, atlas: &Atlas, name: &str, hero: Option<Hero>) {
     let kind = ActorKind::Player;
     let name = if name.is_empty() {
         kind.def().name
     } else {
         name
     };
-    let portrait = portrait(kind);
     window
         .spawn((
             Node {
@@ -197,8 +198,8 @@ fn spawn_header(window: &mut ChildSpawnerCommands, atlas: &Atlas, name: &str) {
         ))
         .with_children(|header| {
             header.spawn(face_frame()).with_child((
-                face_node(&portrait),
-                atlas.picture(portrait.sheet, portrait.frame),
+                face_node(),
+                atlas.picture(Picture::Portraits, portraits::face(kind, hero)),
                 Pickable::IGNORE,
             ));
             header
@@ -247,7 +248,7 @@ fn spawn_earned(
                 height: px(18),
                 ..default()
             },
-            atlas.picture(Picture::Effects, icon),
+            atlas.picture(Picture::Icons, icon),
             Pickable::IGNORE,
         ));
         earned.spawn((
@@ -286,6 +287,7 @@ fn spawn_group(column: &mut ChildSpawnerCommands, atlas: &Atlas, title: &str, st
                 margin: px(6).top(),
                 padding: UiRect::axes(px(8), px(2)),
                 flex_shrink: 0.0,
+                border_radius: ROUND,
                 ..default()
             },
             BackgroundColor(INK),

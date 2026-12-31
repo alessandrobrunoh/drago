@@ -8,7 +8,7 @@ import bevy_pbr::render::{
 };
 
 const SUN: vec3<f32> = vec3(1.05, 1.0, 0.94);
-const SHADE: vec3<f32> = vec3(0.5, 0.47, 0.74);
+const SHADE: vec3<f32> = vec3(0.57, 0.55, 0.8);
 
 // From 0, in the shade by itself or because of something else, to 1.
 fn sunshine(at: vec4<f32>, pixel: vec2<f32>, normal: vec3<f32>) -> f32 {

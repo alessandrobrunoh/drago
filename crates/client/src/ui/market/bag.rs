@@ -13,6 +13,7 @@ use crate::{
         EDGE, INK, SLOT, TEXT, button,
         inventory::{BAG_COLUMNS, SLOT_SIZE, draw_item, grid},
         label, scroll,
+        style::INNER,
     },
 };
 
@@ -92,6 +93,7 @@ impl View<'_> {
                     position_type: PositionType::Absolute,
                     width: percent(100),
                     height: percent(100),
+                    border_radius: INNER,
                     ..default()
                 },
                 BackgroundColor(INK.with_alpha(0.7)),

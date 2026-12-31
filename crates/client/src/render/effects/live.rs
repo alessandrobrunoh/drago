@@ -7,13 +7,15 @@ use bevy::{platform::collections::HashSet, prelude::*};
 
 use super::brush::{Blade, Brush, CHEST, around, chance, level, look_of, scattered, swell};
 use crate::{
+    actors::{Allegiance, Stance, side_of},
     combat::{
         cast::{ActiveSpell, Casting, Channeling, CombatEvent, LockedAim, step_area},
-        definition::{Delivery, Look, Shape},
+        definition::{Delivery, Look, Shape, Side},
         projectile,
         spells::SpellId,
     },
     items::catalog::Rune,
+    online::LocalPlayer,
     render::{
         Drawn,
         scene::{
@@ -497,6 +499,8 @@ pub(super) fn draw_live(
     active: Query<(Entity, &ActiveSpell)>,
     casts: Query<(&Casting, &Drawn, Option<&Visual>)>,
     casters: Query<Caster>,
+    me: Query<Allegiance, With<LocalPlayer>>,
+    stances: Query<Allegiance>,
     mut stopped: Local<HashSet<Entity>>,
 ) {
     // A hit can arrive before the despawn. Its direction identifies a fan member.
@@ -544,10 +548,15 @@ pub(super) fn draw_live(
             -cast.remaining(),
         );
     }
+    let me = me.single().ok().map(Stance::from);
     for (entity, spell) in &active {
         if stopped.contains(&entity) {
             continue;
         }
+        // The ground of the enemies is a little stronger than that of the others.
+        brush.canvas.is_hostile = me
+            .zip(stances.get(spell.caster).ok().map(Stance::from))
+            .is_some_and(|(me, other)| side_of(me, other) == Side::Hostile);
         let found = casters.get(spell.caster).ok();
         let owner = Owner {
             at: found.map_or(spell.aim.origin, |(drawn, ..)| drawn.0),
@@ -577,6 +586,7 @@ pub(super) fn draw_live(
             );
         }
     }
+    brush.canvas.is_hostile = false;
 }
 
 /// From the feet to where the fire comes out, in metres. The pictures tell it on
