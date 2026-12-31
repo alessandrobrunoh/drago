@@ -1,4 +1,4 @@
-import { alongLine, fang, flesh, larger, links, mirrored, paw, scute, tiles } from './anatomy.ts'
+import { alongLine, flesh, larger, links, mirrored, paw, scute, tiles } from './anatomy.ts'
 import { Creature, type Rest } from './creature.ts'
 import { BELLY, CRIMSON, furnace, hide, HORN, horn, mixed, scales } from './hides.ts'
 import { ember, leather, shadow, step, tones, type Tones } from './materials.ts'
@@ -15,7 +15,7 @@ const SADDLE = [1.4, 0.06] as const
 
 /** Behind who rides. */
 const wings = new Wings(
-  { elbow: [0.32, -0.2], wrist: [0.68, 0.06], tips: [[1.42, -0.3], [1.24, -0.74], [0.86, -0.98], [0.44, -0.94]], root: [0.02, -0.4], arch: 0.4, arm: 0.075 },
+  { elbow: [0.32, -0.2], wrist: [0.68, 0.06], tips: [[1.42, -0.3], [1.24, -0.74], [0.86, -0.98], [0.44, -0.94]], root: [0.02, -0.4], arch: 0.4, arm: 0.095 },
   move(0.17, 1.24, -0.24).multiply(spin(-6, 8, 34)),
 )
 
@@ -87,24 +87,24 @@ const FRONT = [[0.7, -0.24], [0.64, 0.02], [0.63, 0.26], [0.7, 0.48], [0.86, 0.6
 
 const coat = ({ x, y, z, up }: Place): Tones => {
   const back = step(0.2, 0.95, up) * (1 - step(0.06, 0.24, Math.abs(x))) * 0.8
-  const stripe = step(0.2, 0.8, Math.sin(z * 13 + Math.sin(y * 9) * 0.8)) * step(0.82, 1.2, y + z * 0.1) * 0.6
-  const hand = z > -0.8 ? 1 - step(0.18, 0.5, y) : 0
+  const stripe = step(0.3, 0.6, Math.sin(z * 10)) * step(0.95, 1.1, y + z * 0.1) * 0.6
+  const hand = z > -0.8 ? 1 - step(0.3, 0.4, y) : 0
   const own = mixed(FLAME, CRIMSON, Math.max(back, stripe, hand * 0.7, (1 - step(-2.0, -1.2, z)) * 0.7))
   return mixed(own, BELLY, (1 - step(-0.95, -0.4, up)) * step(0.5, 0.68, y) * 0.6)
 }
-const SKIN = scales(coat, 0.075, 0.005)
-const FACE = scales(({ y, z }) => mixed(FLAME, CRIMSON, step(0.08, 0.17, y) * 0.75 * (1 - step(0.2, 0.34, z) * 0.6)), 0.05, 0.003)
-const PLATE = hide(SAND, 0.5)
-const SCALE = hide(({ y }) => mixed(CRIMSON, EMBERS, step(-0.03, -0.13, y)), 0.5)
-const CLAW = horn(HORN, 0)
+const SKIN = scales(coat, 0.15)
+const FACE = hide(({ y, z }) => mixed(FLAME, CRIMSON, step(0.1, 0.14, y) * 0.75 * (1 - step(0.2, 0.34, z) * 0.6)))
+const PLATE = hide(SAND)
+const SCALE = hide(({ y }) => mixed(CRIMSON, EMBERS, step(-0.1, -0.2, y)))
+const CLAW = horn()
 const DARK_HORN = tones(0x2a1424, 0x6e4a48, 0xdcb890)
-const SPINE = horn(({ y }) => mixed(CRIMSON, HORN, step(0.02, 0.11, y)), 0)
+const SPINE = horn(({ y }) => mixed(CRIMSON, HORN, step(0.05, 0.1, y)))
 
 function torso(body: Piece): void {
   const parts = [
     egg(0.29, 0.31, 0.34).at(0, 0.96, 0.24), egg(0.29, 0.32, 0.36).at(0, 0.93, -0.12), egg(0.26, 0.29, 0.28).at(0, 0.94, -0.44), egg(0.19, 0.22, 0.18).at(0, 0.92, 0.45),
     ...links([[0, 1.06, 0.36, 0.24], [0, 1.24, 0.54, 0.185], [0, 1.42, 0.68, 0.165], [0, 1.56, 0.76, 0.17]]),
-    ...links([[0, 0.94, -0.62, 0.22], [0, 0.78, -0.98, 0.165], [0, 0.56, -1.32, 0.118], [0, 0.44, -1.68, 0.074], [0, 0.49, -1.92, 0.05]]),
+    ...links([[0, 0.94, -0.62, 0.22], [0, 0.78, -0.98, 0.18], [0, 0.56, -1.32, 0.14], [0, 0.44, -1.68, 0.1], [0, 0.49, -1.92, 0.07]]),
   ]
   for (const s of [1, -1]) {
     parts.push(
@@ -118,30 +118,30 @@ function torso(body: Piece): void {
   // A small fire already burns in there.
   body.put(flesh([egg(0.17, 0.21, 0.19).at(0, 0.915, 0.468), ...links([[0, 1.07, 0.4, 0.205], [0, 1.24, 0.565, 0.165], [0, 1.4, 0.7, 0.14]]), limb([0, 0.86, 0.26], [0, 0.86, -0.14], 0.235, 0.22)], 0.07),
     furnace(({ y, z }) => 0.9 - Math.hypot((y - 0.95) * 1.7, (z - 0.55) * 1.6)), TRUNK)
-  alongLine(FRONT, 11, (frame, share) => {
-    const wide = 0.185 + 0.045 * Math.sin(Math.min(1, share * 1.3) * Math.PI) - 0.07 * step(0.6, 1, share)
-    const plate = egg(wide, 0.046, 0.078).cut(box(1, 0.05, 1).at(0, -0.075, 0)).bend((x, y, z) => [x, y + x * x * 2.1, z + Math.abs(x) * 0.2], 0.8, 0.06).turn(14, 0, 0)
+  alongLine(FRONT, 7, (frame, share) => {
+    const wide = 0.205 + 0.045 * Math.sin(Math.min(1, share * 1.3) * Math.PI) - 0.055 * step(0.6, 1, share)
+    const plate = egg(wide, 0.07, 0.16).cut(box(1, 0.05, 1).at(0, -0.075, 0)).bend((x, y, z) => [x, y + x * x * 2.1, z + Math.abs(x) * 0.2], 0.8, 0.06).turn(14, 0, 0)
     body.put(plate, PLATE, TRUNK, frame)
   })
 
   // Soft spines before the saddle and after it.
-  const spine = (tall: number): Solid => trail([[0, -0.04, -0.02, 0.05], [0, tall * 0.55, 0.012, 0.034], [0, tall * 1.2, 0.05 + tall * 0.3, 0.007]], 0.015)
-  alongLine(BACK, 3, (frame, share) => body.put(spine(0.13 - share * 0.02), SPINE, TRUNK, frame))
-  alongLine(RUMP, 10, (frame, share) => body.put(spine(0.135 - share * 0.075), SPINE, ['hips', ...TAIL], frame))
+  const spine = (tall: number): Solid => trail([[0, -0.05, -0.03, 0.08], [0, tall * 0.5, 0.01, 0.058], [0, tall * 1.15, 0.05 + tall * 0.3, 0.018]], 0.02)
+  alongLine(BACK, 2, (frame, share) => body.put(spine(0.15 - share * 0.02), SPINE, TRUNK, frame))
+  alongLine(RUMP, 6, (frame, share) => body.put(spine(0.15 - share * 0.06), SPINE, ['hips', ...TAIL], frame))
   // The end of the tail is a leaf of skin that wants to be an axe.
   const end = move(0, 0.5, -1.9).multiply(spin(-68, 0, 0))
-  body.put(egg(0.13, 0.17, 0.024).bend((x, y, z) => [x * (1 + Math.max(-0.4, y * 3.2)), y, z], 0.7, 0.06).at(0, 0.15, 0), hide(({ y }) => mixed(CRIMSON, EMBERS, step(0.05, 0.3, y)), 0.6), 'tail.4', end)
+  body.put(egg(0.16, 0.2, 0.042).bend((x, y, z) => [x * (1 + Math.max(-0.4, y * 3.2)), y, z], 0.7, 0.06).at(0, 0.15, 0), hide(({ y }) => mixed(CRIMSON, EMBERS, step(0.05, 0.3, y)), 0.6), 'tail.4', end)
 
   for (const [spec, bones, size] of [
-    [{ top: [0.1, 1.06, 0.34], low: [0.12, 0.72, 0.27], up: [0, 1, 0.12], rows: [2, 3, 2, 1], gap: 0.125 }, 0, 1.3],
-    [{ top: [0.1, 1.02, -0.46], low: [0.12, 0.7, -0.34], up: [0, 1, -0.2], rows: [2, 3, 2, 1], gap: 0.13 }, 1, 1.35],
+    [{ top: [0.1, 1.0, 0.36], low: [0.12, 0.8, 0.29], up: [0, 1, 0.12], rows: [2, 1], gap: 0.2 }, 0, 2],
+    [{ top: [0.1, 0.98, -0.46], low: [0.12, 0.78, -0.36], up: [0, 1, -0.2], rows: [2, 1], gap: 0.21 }, 1, 2.1],
   ] as const) {
     tiles(skin, spec, (at, t) => {
       const k = size * (1 - 0.1 * t)
       const frame = at.multiply(move(0, 0.05 * k, 0.004)).multiply(spin(5, 0, 0))
       for (const side of [1, -1] as const) {
         const end = endOf(side)
-        body.put(scute(0.062 * k, 0.14 * k, 0.017 * k), SCALE, bones ? ['hips', `hind.1.${end}`] : ['chest', `fore.1.${end}`], mirrored(side, frame))
+        body.put(scute(0.064 * k, 0.125 * k, 0.02 * k), SCALE, bones ? ['hips', `hind.1.${end}`] : ['chest', `fore.1.${end}`], mirrored(side, frame))
       }
     })
   }
@@ -151,19 +151,19 @@ function torso(body: Piece): void {
 const HEAD = move(0, 1.6, 0.8).multiply(spin(9, 0, 0))
 
 function head(whole: Piece): void {
-  const body = larger(whole, 1.12, [0, 1.56, 0.76], [0, 1.58, 0.76])
+  const body = larger(whole, 1.42, [0, 1.56, 0.76], [0, 1.6, 0.74])
   const skull = flesh([
     egg(0.175, 0.15, 0.17).at(0, 0.03, 0), egg(0.17, 0.1, 0.13).at(0, -0.05, 0.03), limb([0, -0.02, 0.12], [0, -0.03, 0.3], 0.115, 0.088), egg(0.1, 0.07, 0.075).at(0, -0.008, 0.33),
     limb([0.06, 0.105, 0.14], [0.155, 0.13, -0.01], 0.032, 0.036), limb([-0.06, 0.105, 0.14], [-0.155, 0.13, -0.01], 0.032, 0.036),
     egg(0.034, 0.032, 0.042).at(0.05, 0.036, 0.36), egg(0.034, 0.032, 0.042).at(-0.05, 0.036, 0.36),
   ], 0.045)
     .cut(box(0.3, 0.1, 0.32).at(0, -0.185, 0.3), 0.015)
-    .cut(egg(0.045, 0.044, 0.052).at(0.124, 0.05, 0.116), 0.012).cut(egg(0.045, 0.044, 0.052).at(-0.124, 0.05, 0.116), 0.012)
+    .cut(egg(0.05, 0.052, 0.058).at(0.124, 0.05, 0.116), 0.012).cut(egg(0.05, 0.052, 0.058).at(-0.124, 0.05, 0.116), 0.012)
     .cut(egg(0.014, 0.012, 0.022).at(0.055, 0.044, 0.396), 0.007).cut(egg(0.014, 0.012, 0.022).at(-0.055, 0.044, 0.396), 0.007)
   body.put(skull, FACE, ['head', 'neck.2'], HEAD)
   const jaw = HEAD.clone().multiply(move(0, -0.09, 0.02)).multiply(spin(11, 0, 0))
   body.put(flesh([egg(0.1, 0.042, 0.19).at(0, -0.045, 0.16), limb([0.12, 0, -0.01], [0.06, -0.05, 0.16], 0.045, 0.036), limb([-0.12, 0, -0.01], [-0.06, -0.05, 0.16], 0.045, 0.036)], 0.035)
-    .cut(egg(0.074, 0.036, 0.165).at(0, -0.008, 0.165), 0.012), hide(mixed(FLAME, SAND, 0.55), 0.55), 'jaw', jaw)
+    .cut(egg(0.074, 0.036, 0.165).at(0, -0.008, 0.165), 0.012), hide(mixed(FLAME, SAND, 0.55)), 'jaw', jaw)
   body.put(egg(0.05, 0.016, 0.13).at(0, -0.03, 0.15), hide(tones(0x6a1430, 0xe0506a, 0xffb0a8), 0.35), 'jaw', jaw)
   body.put(egg(0.082, 0.03, 0.12).at(0, -0.075, 0.12), shadow, 'head', HEAD)
 
@@ -172,24 +172,23 @@ function head(whole: Piece): void {
     const J = mirrored(side, jaw)
     const end = endOf(side)
     // Large eyes, with a light inside.
-    body.put(egg(0.036, 0.04, 0.042).at(0.118, 0.05, 0.106), ember(tones(0xd04a00, 0xffb41c, 0xfff2a8)), 'head', M)
-    body.put(egg(0.012, 0.031, 0.0145).at(0.149, 0.05, 0.121), shadow, 'head', M)
-    body.put(ball(0.0095).at(0.156, 0.066, 0.13), hide(tones(0xffffff, 0xffffff, 0xffffff), 0.3), 'head', M)
-    for (const [x, z, long] of [[0.036, 0.385, 0.036], [0.074, 0.345, 0.062], [0.092, 0.285, 0.036], [0.105, 0.225, 0.034]] as const) body.put(fang([x, -0.064, z], [x * 1.03, -0.072 - long, z + 0.004], 0.0165), CLAW, 'head', M)
-    for (const [x, z, long] of [[0.058, 0.3, 0.05], [0.08, 0.22, 0.034]] as const) body.put(fang([x, -0.02, z], [x * 1.08, 0.0 + long * 0.6, z], 0.0155), CLAW, 'jaw', J)
-    // Horns that have just begun, and one more on each cheek.
-    body.put(trail([[0.09, 0.13, -0.05, 0.052], [0.125, 0.215, -0.13, 0.043], [0.145, 0.27, -0.24, 0.027], [0.14, 0.34, -0.31, 0.006]], 0.014), horn(({ y }) => mixed(DARK_HORN, HORN, step(0.16, 0.3, y)), 40), 'head', M)
-    body.put(trail([[0.145, -0.05, -0.04, 0.036], [0.2, -0.06, -0.12, 0.024], [0.235, -0.04, -0.2, 0.005]], 0.01), horn(DARK_HORN, 0), 'head', M)
+    body.put(egg(0.041, 0.048, 0.048).at(0.118, 0.05, 0.106), ember(tones(0xd04a00, 0xffb41c, 0xfff2a8)), 'head', M)
+    body.put(egg(0.014, 0.036, 0.019).at(0.152, 0.05, 0.122), shadow, 'head', M)
+    body.put(ball(0.013).at(0.161, 0.069, 0.131), hide(tones(0xffffff, 0xffffff, 0xffffff), 0.5), 'head', M)
+    for (const [x, z, long] of [[0.066, 0.35, 0.062], [0.098, 0.26, 0.036]] as const) body.put(limb([x, -0.06, z], [x * 1.03, -0.068 - long, z + 0.004], 0.024, 0.007), CLAW, 'head', M)
+    body.put(limb([0.068, -0.02, 0.275], [0.074, 0.032, 0.275], 0.021, 0.007), CLAW, 'jaw', J)
+    // Horns that have just begun.
+    body.put(trail([[0.09, 0.12, -0.05, 0.064], [0.125, 0.205, -0.13, 0.056], [0.145, 0.26, -0.22, 0.038], [0.14, 0.33, -0.28, 0.012]], 0.02), horn(({ y }) => mixed(DARK_HORN, HORN, step(0.19, 0.25, y))), 'head', M)
     // The fans: three thorns and the skin between them.
     const fan = mirrored(side, HEAD.clone().multiply(move(0.15, 0.03, -0.05)).multiply(spin(0, 38, 20)))
-    body.put(egg(0.17, 0.1, 0.014).bend((x, y, z) => [x, y * (1.5 - Math.min(1, Math.max(0, x) * 3.4)), z + y * y * 1.2], 0.7, 0.08).at(0.12, 0.01, 0), hide(({ x }) => mixed(CRIMSON, EMBERS, step(0.06, 0.26, x)), 0.6), ['head', `ear.${end}`], fan)
-    for (const [y, long] of [[0.13, 0.24], [0.02, 0.3], [-0.085, 0.23]] as const) body.put(limb([0, y * 0.25, 0.002], [long, y, 0.0], 0.021, 0.006), hide(FLAME), ['head', `ear.${end}`], fan)
+    body.put(egg(0.17, 0.1, 0.018).bend((x, y, z) => [x, y * (1.5 - Math.min(1, Math.max(0, x) * 3.4)), z + y * y * 1.2], 0.7, 0.08).at(0.12, 0.01, 0), hide(({ x }) => mixed(CRIMSON, EMBERS, step(0.06, 0.26, x)), 0.6), ['head', `ear.${end}`], fan)
+    for (const [y, long] of [[0.13, 0.24], [0.02, 0.3], [-0.085, 0.23]] as const) body.put(limb([0, y * 0.25, 0.002], [long, y, 0.0], 0.03, 0.013), hide(FLAME), ['head', `ear.${end}`], fan)
     whole.put(
-      trail([[0.125, 1.5, 1.08, 0.016], [0.25, 1.32, 0.86, 0.016], [0.28, 1.27, 0.6, 0.016], [0.2, 1.4, 0.36, 0.016], [0.09, 1.49, 0.3, 0.016]], 0.02),
+      trail([[0.16, 1.5, 1.145, 0.024], [0.27, 1.31, 0.88, 0.024], [0.29, 1.27, 0.6, 0.024], [0.2, 1.4, 0.36, 0.024], [0.09, 1.49, 0.3, 0.024]], 0.03),
       leather, ['head', 'neck.2', 'neck.1', 'chest'], mirrored(side),
     )
   }
-  body.put(trail([[0, 0.03, 0.375, 0.026], [0, 0.085, 0.37, 0.019], [0, 0.13, 0.34, 0.005]], 0.01), SPINE, 'head', HEAD)
+  body.put(trail([[0, 0.03, 0.365, 0.036], [0, 0.085, 0.36, 0.027], [0, 0.13, 0.33, 0.01]], 0.012), SPINE, 'head', HEAD)
 }
 
 export function cub(): Piece[] {
@@ -197,10 +196,10 @@ export function cub(): Piece[] {
   torso(body)
   for (const side of [1, -1] as const) {
     const end = endOf(side)
-    const hand = scales(CRIMSON, 0.06, 0.004)
-    paw(body, `fore.3.${end}`, mirrored(side, move(0.262, 0, 0.35).multiply(spin(0, 8, 0))), { hide: hand, claw: CLAW, size: 0.135, toes: 3, sharp: 0.6 })
-    paw(body, `hind.4.${end}`, mirrored(side, move(0.268, 0, -0.49).multiply(spin(0, 10, 0))), { hide: hand, claw: CLAW, size: 0.13, toes: 3, sharp: 0.6 })
-    wings.put(body, side, ['spine', 'hips'], { hide: scales(FLAME, 0.05, 0.004), claw: CLAW, skin: tones(0x4a0c34, 0xb03028, 0xffa040) })
+    const hand = hide(CRIMSON)
+    paw(body, `fore.3.${end}`, mirrored(side, move(0.268, 0, 0.35).multiply(spin(0, 8, 0))), { hide: hand, claw: CLAW, size: 0.165, toes: 3, sharp: 0.5 })
+    paw(body, `hind.4.${end}`, mirrored(side, move(0.274, 0, -0.49).multiply(spin(0, 10, 0))), { hide: hand, claw: CLAW, size: 0.155, toes: 3, sharp: 0.5 })
+    wings.put(body, side, ['spine', 'hips'], { hide: hide(FLAME), claw: CLAW, skin: tones(0x4a0c34, 0xb03028, 0xffa040) })
   }
   head(body)
   return [body]

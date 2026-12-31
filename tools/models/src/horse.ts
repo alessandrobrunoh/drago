@@ -2,10 +2,10 @@ import { Matrix4 } from 'three'
 import { flesh, larger, links, mirrored, stuck } from './anatomy.ts'
 import { Creature, type Rest } from './creature.ts'
 import { hide, mixed } from './hides.ts'
-import { blend, cloth, gold, iron, leather, lock, paint, step, tones, type Tones } from './materials.ts'
+import { cloth, gold, iron, leather, step, tones, type Tones } from './materials.ts'
 import { hit, idle, rear, run, type Manner } from './mount-clips.ts'
-import { endOf, move, nail, spin, type Side } from './parts.ts'
-import { Piece, type Material, type Place } from './sculpture.ts'
+import { endOf, move, spin, type Side } from './parts.ts'
+import { Piece, type Place } from './sculpture.ts'
 import { ball, box, cone, egg, limb, Solid, trail } from './solid.ts'
 import { saddle } from './tack.ts'
 
@@ -55,27 +55,16 @@ const HOOF = tones(0x1a1218, 0x54424a, 0xa89a98)
 const WINE = tones(0x2a0a2c, 0x7c1c3c, 0xd8504c)
 
 /** Red brown, darker on the back and on the knees, with four white socks. */
-const coat = ({ x, y, z, up }: Place): Tones => {
+const coat = ({ x, y, up }: Place): Tones => {
   const isLeg = y < 0.72
   const knee = Math.exp(-(((y - 0.6) / 0.14) ** 2)) * 0.75
   const back = step(0.4, 1, up) * step(1.2, 1.4, y) * 0.5
   const own = mixed(BAY, SOOT, Math.max(isLeg || Math.abs(x) > 0.12 ? knee : 0, back))
-  return mixed(own, CREAM, (1 - step(0.33, 0.42, y + Math.sin(x * 60 + z * 40) * 0.02)))
+  return mixed(own, CREAM, 1 - step(0.4, 0.44, y))
 }
-const COAT = hide(coat, 0.55)
-
-/** Hair in locks, painted along its length. */
-const mane = (colors: Tones): Material => ({
-  // Wider than the hair of a person.
-  relief: (x, y, z) => 0.006 * lock(x * 0.55, y * 0.32, z * 0.55),
-  paint(place) {
-    const { x, y, z } = place
-    const high = lock(x * 0.55, y * 0.32, z * 0.55)
-    const color = blend(paint(colors, place, 1), colors[2], step(0.2, 0.7, high) * 0.4)
-    return { color: blend(color, colors[0], step(-0.15, -0.7, high) * 0.4), rough: 0.8, metal: 0 }
-  },
-})
-const HAIR = mane(CREAM)
+const COAT = hide(coat)
+/** The locks are shapes: here there is only their colour. */
+const HAIR = hide(CREAM, 0.8)
 
 /** The bones of the skin. What lies on it has the same ones, or the skin would come out of it. */
 const BODY = [
@@ -96,9 +85,9 @@ function torso(body: Piece): void {
   for (const s of [1, -1]) {
     parts.push(
       limb([s * 0.2, 1.06, 0.45], [s * 0.205, 0.6, 0.5], 0.17, 0.088), egg(0.1, 0.17, 0.12).at(s * 0.235, 0.88, 0.45),
-      ball(0.092).at(s * 0.205, 0.575, 0.512), limb([s * 0.205, 0.56, 0.5], [s * 0.205, 0.2, 0.465], 0.076, 0.074),
+      ball(0.1).at(s * 0.205, 0.575, 0.512), limb([s * 0.205, 0.56, 0.5], [s * 0.205, 0.2, 0.465], 0.088, 0.1),
       limb([s * 0.18, 1.08, -0.55], [s * 0.225, 0.8, -0.43], 0.235, 0.15), egg(0.12, 0.2, 0.18).at(s * 0.22, 0.95, -0.55),
-      limb([s * 0.22, 0.78, -0.45], [s * 0.215, 0.53, -0.74], 0.13, 0.08), limb([s * 0.215, 0.53, -0.75], [s * 0.21, 0.2, -0.7], 0.078, 0.074),
+      limb([s * 0.22, 0.78, -0.45], [s * 0.215, 0.53, -0.74], 0.13, 0.08), limb([s * 0.215, 0.53, -0.75], [s * 0.21, 0.2, -0.7], 0.088, 0.1),
     )
   }
   const skin = flesh(parts, 0.07)
@@ -107,57 +96,50 @@ function torso(body: Piece): void {
   saddle(body, { skin, at: SADDLE, colors: WINE, low: 0.86, front: 0.3, back: 0.44, bones: BODY })
   // A plate on the chest, held by a strap that goes under the saddle.
   const strap = (z: number, y: number, wide: number, slope: number) => new Solid((_, b, c) => Math.max(Math.abs((b - y - (c - z) * slope) * 0.95) - wide, z - c), 9)
-  body.put(skin.grow(0.022).hollow(0.02).keep(strap(0.24, 1.2, 0.04, -0.08), 0.008), leather, BODY)
-  const plate = new Solid((x, y, z) => Math.max((Math.abs(x) - 0.2) * 0.9, (Math.abs(y - 1.13) + Math.abs(x) * 0.35 - 0.14) * 0.85, 0.5 - z), 9)
+  body.put(skin.grow(0.022).hollow(0.02).keep(strap(0.24, 1.2, 0.055, -0.08), 0.012), leather, BODY)
+  const plate = new Solid((x, y, z) => Math.max((Math.abs(x) - 0.22) * 0.9, (Math.abs(y - 1.13) + Math.abs(x) * 0.35 - 0.17) * 0.85, 0.5 - z), 9)
   body.put(skin.grow(0.045).hollow(0.03).keep(plate, 0.012), iron, 'chest')
-  body.put(skin.grow(0.054).hollow(0.034).keep(plate, 0.01).cut(plate.grow(-0.026), 0.006), gold, 'chest')
+  body.put(skin.grow(0.062).hollow(0.04).keep(plate, 0.014).cut(plate.grow(-0.042), 0.01), gold, 'chest')
   // A sun in its middle.
   const sun = move(0, 1.13, stuck(skin, [0, 1.13, 1.2], [0, 1.13, 0.3]).elements[14]! + 0.05)
-  body.put(egg(0.05, 0.05, 0.028), gold, 'chest', sun)
-  for (let i = 0; i < 8; i++) body.put(limb([0, 0.06, 0], [0, i % 2 ? 0.085 : 0.105, 0], 0.014, 0.004), gold, 'chest', sun.clone().multiply(spin(0, 0, i * 45)))
-  // Two straps on the back, down to the tail.
-  body.put(skin.grow(0.022).hollow(0.02).keep(new Solid((_, y, z) => Math.max(Math.abs(y - 1.22) - 0.032, z + 0.36), 9), 0.008), leather, BODY)
-  for (const side of [1, -1] as const) {
-    for (let i = 0; i < 3; i++) {
-      const at = [[0.315, 1.22, -0.52], [0.285, 1.22, -0.68], [0.29, 1.19, 0.52]][i]!
-      body.put(nail(0.034), gold, i < 2 ? 'hips' : 'chest', mirrored(side, move(at[0]!, at[1]!, at[2]!).multiply(spin(0, i === 0 ? 85 : i === 1 ? 118 : 62, 0))))
-    }
-  }
+  body.put(egg(0.06, 0.06, 0.036), gold, 'chest', sun)
+  for (let i = 0; i < 6; i++) body.put(limb([0, 0.07, 0], [0, 0.105, 0], 0.022, 0.01), gold, 'chest', sun.clone().multiply(spin(0, 0, i * 60)))
+  // A strap on the back, around the tail.
+  body.put(skin.grow(0.026).hollow(0.024).keep(new Solid((_, y, z) => Math.max(Math.abs(y - 1.22) - 0.048, z + 0.36), 9), 0.012), leather, BODY)
 }
 
 function legs(body: Piece, side: Side): void {
   const M = mirrored(side)
   const end = endOf(side)
-  for (const [bones, x, y, z, k] of [[[`fore.3.${end}`, `fore.2.${end}`], 0.205, 0.17, 0.48, 1], [[`hind.4.${end}`, `hind.3.${end}`], 0.21, 0.17, -0.685, 0.98]] as const) {
+  for (const [bones, x, y, z, k] of [[[`fore.3.${end}`, `fore.2.${end}`], 0.205, 0.17, 0.48, 1.3], [[`hind.4.${end}`, `hind.3.${end}`], 0.21, 0.17, -0.685, 1.26]] as const) {
     const hoof = cone(-0.17, -0.055, 0.118 * k, 0.092 * k, 0.13 * k, 0.095 * k).grow(0.006).bend((a, b, c) => [a, b, c - (-0.055 - b) * 0.45], 0.85, 0.05)
-    body.put(hoof.cut(box(0.3, 0.1, 0.3).at(0, -0.268, 0)), hide(HOOF, 0.4), bones[0], mirrored(side, move(x, y, z)))
-    // Long hair that falls on the hoof.
+    body.put(hoof.cut(box(0.3, 0.1, 0.3).at(0, -0.268, 0)), hide(HOOF), bones[0], mirrored(side, move(x, y, z)))
+    // Large locks that fall on the hoof.
     const hair: Solid[] = []
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2
-      const long = 0.105 + 0.03 * Math.abs(Math.cos(a / 2 + Math.PI / 2)) + (i % 2) * 0.014
+    for (let i = 0; i < 6; i++) {
+      const a = ((i + 0.5) / 6) * Math.PI * 2
       hair.push(trail([
-        [Math.sin(a) * 0.05, 0.1, Math.cos(a) * 0.05, 0.042], [Math.sin(a) * 0.09, 0.02, Math.cos(a) * 0.092, 0.042], [Math.sin(a) * 0.134, 0.03 - long, Math.cos(a) * 0.142, 0.007],
-      ], 0.02))
+        [Math.sin(a) * 0.05, 0.13, Math.cos(a) * 0.05, 0.062], [Math.sin(a) * 0.105, 0.03, Math.cos(a) * 0.108, 0.068], [Math.sin(a) * 0.17, -0.085, Math.cos(a) * 0.18, 0.016],
+      ], 0.03))
     }
-    body.put(flesh(hair, 0.022), HAIR, bones, M.clone().multiply(move(x, y, z)))
+    body.put(flesh(hair, 0.018), HAIR, bones, M.clone().multiply(move(x, y, z)))
   }
 }
 
 const HEAD = move(0, 1.87, 1.0).multiply(spin(41, 0, 0))
 
 /** The head was too small for such a neck. */
-const onHead = (body: Piece) => larger(body, 1.14, [0, 1.84, 0.96], [0, 1.85, 0.95])
+const onHead = (body: Piece) => larger(body, 1.36, [0, 1.84, 0.96], [0, 1.85, 0.95])
 
 function head(whole: Piece): void {
   const body = onHead(whole)
   /** A white line on the forehead, down to the nose. */
   const face = hide((place) => {
     const { x, y, z } = place
-    const blaze = step(0.0, 0.03, y) * (1 - step(0.022, 0.042, Math.abs(x) + Math.sin(z * 30) * 0.006))
-    const nose = step(0.38, 0.5, z)
+    const blaze = step(0.0, 0.03, y) * (1 - step(0.036, 0.046, Math.abs(x)))
+    const nose = step(0.4, 0.44, z)
     return mixed(mixed(BAY, SOOT, nose * 0.9), CREAM, blaze * (1 - nose))
-  }, 0.55)
+  })
   const skull = flesh([
     egg(0.112, 0.112, 0.15).at(0, 0, 0.03), egg(0.05, 0.12, 0.115).at(0.064, -0.07, 0.03), egg(0.05, 0.12, 0.115).at(-0.064, -0.07, 0.03),
     limb([0, 0.005, 0.1], [0, -0.012, 0.4], 0.096, 0.07), egg(0.086, 0.07, 0.075).at(0, -0.018, 0.455),
@@ -171,54 +153,50 @@ function head(whole: Piece): void {
 
   for (const side of [1, -1] as const) {
     const M = mirrored(side, HEAD)
-    body.put(egg(0.022, 0.028, 0.036).at(0.092, 0.03, 0.115), hide(tones(0x080410, 0x1c1018, 0x6a3a20), 0.12), 'head', M)
-    body.put(ball(0.0075).at(0.112, 0.042, 0.125), hide(tones(0xffffff, 0xffffff, 0xffffff), 0.2), 'head', M)
-    const ear = trail([[0.062, 0.08, -0.03, 0.036], [0.078, 0.15, -0.045, 0.04], [0.088, 0.21, -0.035, 0.026], [0.084, 0.27, -0.01, 0.004]], 0.015)
+    body.put(egg(0.024, 0.038, 0.044).at(0.092, 0.026, 0.118), hide(tones(0x080410, 0x1c1018, 0x6a3a20), 0.3), 'head', M)
+    body.put(ball(0.012).at(0.111, 0.042, 0.13), hide(tones(0xffffff, 0xffffff, 0xffffff), 0.5), 'head', M)
+    const ear = trail([[0.062, 0.08, -0.03, 0.044], [0.08, 0.15, -0.045, 0.05], [0.09, 0.21, -0.035, 0.036], [0.086, 0.27, -0.01, 0.01]], 0.015)
       .cut(egg(0.022, 0.07, 0.03).at(0.088, 0.17, 0.0), 0.008)
     body.put(ear, face, `ear.${endOf(side)}`, M)
     // The bridle, and the reins on the neck.
     for (const line of [
-      [[0.088, -0.02, 0.33, 0.016], [0.108, -0.05, 0.12, 0.016], [0.112, 0.03, -0.02, 0.016], [0.075, 0.105, -0.07, 0.016], [0, 0.122, -0.08, 0.016]],
-      [[0.055, -0.12, 0.3, 0.016], [0.086, -0.02, 0.325, 0.017], [0.06, 0.063, 0.33, 0.017], [0, 0.08, 0.33, 0.017]],
+      [[0.088, -0.02, 0.33, 0.022], [0.108, -0.05, 0.12, 0.022], [0.112, 0.03, -0.02, 0.022], [0.075, 0.105, -0.07, 0.022], [0, 0.122, -0.08, 0.022]],
+      [[0.055, -0.12, 0.3, 0.022], [0.086, -0.02, 0.325, 0.023], [0.06, 0.063, 0.33, 0.023], [0, 0.08, 0.33, 0.023]],
     ] as const) body.put(trail(line, 0.008), leather, 'head', M)
-    body.put(ball(0.024).at(0.099, -0.022, 0.33), gold, 'head', M)
-    body.put(ball(0.022).at(0.113, 0.03, -0.02), gold, 'head', M)
+    body.put(ball(0.036).at(0.096, -0.022, 0.33), gold, 'head', M)
     whole.put(
-      trail([[0.108, 1.6, 1.26, 0.015], [0.18, 1.43, 1.04, 0.015], [0.262, 1.4, 0.76, 0.015], [0.262, 1.54, 0.46, 0.015], [0.09, 1.66, 0.27, 0.015]], 0.02),
+      trail([[0.135, 1.575, 1.32, 0.024], [0.2, 1.42, 1.04, 0.024], [0.27, 1.4, 0.76, 0.024], [0.27, 1.54, 0.46, 0.024], [0.09, 1.66, 0.27, 0.024]], 0.03),
       leather, ['head', 'neck.2', 'neck.1', 'chest'], mirrored(side),
     )
   }
   // A plate for the forehead.
   const guard = new Solid((x, y, z) => Math.max((Math.abs(x) - 0.066 + Math.max(0, z - 0.12) * 0.2) * 0.95, Math.abs(z - 0.13) - 0.16 + Math.abs(x) * 0.6, 0.03 - y), 9)
   body.put(skull.grow(0.03).hollow(0.024).keep(guard, 0.01), iron, 'head', HEAD)
-  body.put(skull.grow(0.037).hollow(0.028).keep(guard, 0.008).cut(guard.grow(-0.017), 0.005), gold, 'head', HEAD)
-  body.put(limb([0, 0.115, 0.1], [0, 0.23, 0.15], 0.026, 0.004), gold, 'head', HEAD)
+  body.put(skull.grow(0.041).hollow(0.03).keep(guard, 0.01).cut(guard.grow(-0.024), 0.006), gold, 'head', HEAD)
+  body.put(limb([0, 0.11, 0.1], [0, 0.23, 0.15], 0.036, 0.01), gold, 'head', HEAD)
 }
 
 /** Locks that fall on the left side of the neck, a few on the forehead, and the tail. */
 function hair(body: Piece): void {
-  const crest = [[1.5, 0.36], [1.63, 0.46], [1.74, 0.56], [1.84, 0.66], [1.93, 0.76], [1.995, 0.86], [2.0, 0.96]] as const
+  const crest = [[1.53, 0.38], [1.71, 0.53], [1.86, 0.68], [1.98, 0.84]] as const
   const locks: Solid[] = []
   crest.forEach(([y, z], i) => {
-    const long = 0.4 - Math.abs(i - 2.5) * 0.03
-    const out = 0.17 + 0.012 * (6 - i)
-    locks.push(trail([[-0.02, y - 0.05, z, 0.07], [0.09, y + 0.005, z + 0.01, 0.072], [out, y - 0.13, z + 0.015, 0.06], [out + 0.035, y - long * 0.7, z - 0.01 + (i % 2) * 0.03, 0.042], [out + 0.03, y - long, z - 0.05, 0.006]], 0.03))
+    const long = 0.46 - Math.abs(i - 1.5) * 0.04
+    const out = 0.18 + 0.02 * (3 - i)
+    locks.push(trail([[-0.02, y - 0.05, z, 0.105], [0.09, y + 0.01, z + 0.01, 0.115], [out, y - 0.14, z + 0.015, 0.1], [out + 0.04, y - long * 0.7, z - 0.01, 0.07], [out + 0.03, y - long, z - 0.07, 0.016]], 0.04))
   })
-  body.put(flesh(locks, 0.025), HAIR, ['chest', 'neck.1', 'neck.2', 'head'])
-  onHead(body).put(flesh([
-    trail([[0, 0.13, -0.06, 0.05], [0.02, 0.165, 0.03, 0.042], [0.045, 0.13, 0.13, 0.028], [0.05, 0.1, 0.2, 0.004]], 0.02),
-    trail([[0, 0.13, -0.06, 0.05], [-0.03, 0.16, 0.02, 0.036], [-0.06, 0.12, 0.09, 0.022], [-0.066, 0.09, 0.14, 0.004]], 0.02),
-  ], 0.02), HAIR, 'head', HEAD)
-  const tail: Solid[] = [trail([[0, 1.28, -0.78, 0.07], [0, 1.27, -0.94, 0.082], [0, 1.1, -1.06, 0.1]], 0.04)]
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2
+  body.put(flesh(locks, 0.02), HAIR, ['chest', 'neck.1', 'neck.2', 'head'])
+  onHead(body).put(trail([[0, 0.12, -0.07, 0.07], [0.015, 0.165, 0.03, 0.062], [0.05, 0.13, 0.13, 0.042], [0.06, 0.09, 0.2, 0.01]], 0.03), HAIR, 'head', HEAD)
+  const tail: Solid[] = [trail([[0, 1.28, -0.78, 0.085], [0, 1.27, -0.94, 0.1], [0, 1.1, -1.06, 0.12]], 0.04)]
+  for (let i = 0; i < 4; i++) {
+    const a = ((i + 0.5) / 4) * Math.PI * 2
     const [x, z] = [Math.sin(a), Math.cos(a)]
     tail.push(trail([
-      [x * 0.025, 1.2, -1.0 + z * 0.02, 0.066], [x * 0.075, 0.95, -1.12 + z * 0.06, 0.074], [x * 0.085, 0.68, -1.15 + z * 0.075, 0.06], [x * 0.05, 0.4 + (i % 3) * 0.05, -1.12 + z * 0.05, 0.006],
-    ], 0.04))
+      [x * 0.025, 1.2, -1.0 + z * 0.02, 0.085], [x * 0.095, 0.95, -1.12 + z * 0.07, 0.112], [x * 0.11, 0.68, -1.15 + z * 0.085, 0.095], [x * 0.05, 0.38 + (i % 2) * 0.07, -1.12 + z * 0.05, 0.016],
+    ], 0.05))
   }
-  body.put(flesh(tail, 0.03), HAIR, ['tail.1', 'tail.2', 'tail.3', 'hips'])
-  body.put(cone(-0.03, 0.03, 0.105, 0.1).grow(0.006), cloth({ colors: WINE }), 'tail.1', new Matrix4().makeTranslation(0, 1.17, -1.03).multiply(spin(28, 0, 0)))
+  body.put(flesh(tail, 0.022), HAIR, ['tail.1', 'tail.2', 'tail.3', 'hips'])
+  body.put(cone(-0.04, 0.04, 0.125, 0.12).grow(0.014), cloth({ colors: WINE }), 'tail.1', new Matrix4().makeTranslation(0, 1.17, -1.03).multiply(spin(28, 0, 0)))
 }
 
 export function horse(): Piece[] {

@@ -69,7 +69,7 @@ export function paw(body: Piece, bones: string | readonly string[], frame: Matri
     if (sharp > 0) {
       const from = s * 1.5
       const nail = trail([
-        [...at(from, s * 0.36), s * 0.2], [...at(from + sharp * s * 0.5, s * 0.3), s * 0.13], [...at(from + sharp * s, s * 0.05), s * 0.025],
+        [...at(from, s * 0.34), s * 0.26], [...at(from + sharp * s * 0.5, s * 0.3), s * 0.19], [...at(from + sharp * s, s * 0.09), s * 0.06],
       ], s * 0.06)
       body.put(nail, claw, bones, frame)
     }
