@@ -31,9 +31,12 @@ type_complexity = "allow"
 opt-level = 1
 debug = "line-tables-only"
 
+# The checks of the graphics libraries, made for each command of each frame, take
+# more time than the drawing.
 [profile.dev.package."*"]
-opt-level = 2
+opt-level = 3
 debug = false
+debug-assertions = false
 
 [profile.release]
 lto = "thin"
