@@ -22,6 +22,8 @@ from PIL import Image
 
 ATLAS = Path("apps/client/assets/atlas")
 FRAMES = Path("crates/client/src/render/frames.rs")
+# What only the site uses: the game has other letters and frames.
+OWN = Path("tools/site/assets")
 CONTENT = Path("crates/content/src")
 OUT = Path("site/public/assets")
 SRC = Path("site/src")
@@ -41,8 +43,11 @@ SHEETS = {
     "PORTALS": "dungeons",
 }
 EFFECTS = (
-    "ARROWS FLAMES CIRCLES EXPLOSION IMPACTS SPARKS DUST CLICK SPELL_ICONS STATUS_ICONS ITEM_ICONS GOLD_ICON"
+    "ARROWS FLAMES CIRCLES EXPLOSION IMPACTS SPARKS DUST CLICK"
 ).split()
+ICONS = "SPELL_ICONS STATUS_ICONS ITEM_ICONS GOLD_ICON".split()
+# How much larger the game draws them: `TIMES` in `tools/atlas/src/smooth.rs`.
+ICON_TIMES = 6
 
 
 def read_tables():
@@ -68,11 +73,18 @@ IMAGES = {}
 
 def cut(table, row, index):
     """A picture and the point of it that stands on the ground."""
-    sheet = SHEETS.get(table, "effects" if table in EFFECTS else "environment")
+    if table in ICONS:
+        sheet = "icons"
+    else:
+        sheet = SHEETS.get(table, "effects" if table in EFFECTS else "environment")
     if sheet not in IMAGES:
         IMAGES[sheet] = Image.open(ATLAS / f"{sheet}.png").convert("RGBA")
     x, y, w, h, ax, ay = TABLES[table][row][index]
-    return IMAGES[sheet].crop((x, y, x + w, y + h)), ax, ay
+    picture = IMAGES[sheet].crop((x, y, x + w, y + h))
+    if table in ICONS:
+        # The site is still made of pixels.
+        picture = picture.resize((w // ICON_TIMES, h // ICON_TIMES), Image.Resampling.NEAREST)
+    return picture, ax, ay
 
 
 def icon(kind, name, table):
@@ -426,16 +438,15 @@ def main():
         icon("SpellId", f"Runic{name}", "SPELL_ICONS").save(OUT / f"spell-Runic{name}.png", optimize=True)
     sword().save(OUT / "blade.png", optimize=True)
 
-    leather = Image.open(ATLAS / "leather.png").convert("RGBA")
+    leather = Image.open(OWN / "leather.png").convert("RGBA")
     leather.crop((0, 0, 24, 24)).save(OUT / "frame.png", optimize=True)
     leather.crop((36, 0, 48, 12)).save(OUT / "slot.png", optimize=True)
     leather.crop((24, 0, 36, 12)).save(OUT / "ribbon.png", optimize=True)
     icon("SpellId", "FireBreath", "SPELL_ICONS").resize((72, 72), Image.Resampling.NEAREST).save(
         OUT / "favicon.png"
     )
-    fonts = Path("apps/client/assets/fonts")
     for name in ("Jersey10-Regular.ttf", "Jersey20-Regular.ttf", "OFL.txt"):
-        shutil.copy(fonts / name, OUT / name)
+        shutil.copy(OWN / name, OUT / name)
 
     icons()
 
