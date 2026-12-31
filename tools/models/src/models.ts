@@ -3,6 +3,8 @@ import { longbow, recurve } from './bows.ts'
 import { fire, sabre } from './fire.ts'
 import { holy, rod } from './holy.ts'
 import { HEAVY, LIGHT, type Build } from './human.ts'
+import type { Leaves } from './foliage.ts'
+import { NATURE } from './nature.ts'
 import type { Piece } from './sculpture.ts'
 import { flamberge, tank } from './tank.ts'
 
@@ -21,6 +23,17 @@ export interface Model {
    * small and then grows, details included.
    */
   scale?: number
+  /** Triangles of the skin for who is far: none for small things. A fifth, if nothing is said. */
+  far?: number
+  /** It stands on the ground: what is below zero is never seen, and is cut away. */
+  isGrounded?: boolean
+  /**
+   * How far from the skin the sculpted surface is searched, in metres: more
+   * where few triangles have to be round.
+   */
+  shell?: number
+  /** Leaves at their true size, for who is near and for who is far. */
+  leaves?: (isFar: boolean) => Leaves
 }
 
 const weapon = (sculpt: () => Piece[]): Model => ({ sculpt, triangles: 5_000, size: 1024, teams: 1 })
@@ -37,4 +50,5 @@ export const MODELS: Record<string, Model> = {
   crook: weapon(crook),
   longbow: weapon(longbow),
   recurve: weapon(recurve),
+  ...NATURE,
 }

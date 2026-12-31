@@ -159,6 +159,17 @@ function settle(field: Field, position: Float32Array, grain: number): Float32Arr
   return normal
 }
 
+/** Without the triangles under the ground. */
+function grounded({ position, index }: Raw): Raw {
+  const isSeen = (v: number) => position[v * 3 + 1]! > -0.012
+  const kept: number[] = []
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [index[i]!, index[i + 1]!, index[i + 2]!]
+    if (isSeen(a) || isSeen(b) || isSeen(c)) kept.push(a, b, c)
+  }
+  return { position, index: Uint32Array.from(kept) }
+}
+
 /** Few triangles where it is flat, many where it bends. */
 function thin(raw: Raw, normal: Float32Array, triangles: number): { raw: Raw; normal: Float32Array } {
   const [index] = MeshoptSimplifier.simplifyWithAttributes(
@@ -208,12 +219,13 @@ function openness(all: Field, position: Float32Array, normal: Float32Array): Flo
 }
 
 /** Makes the skin of the pieces, sharing out the triangles by their surface. */
-export async function makeSkin(pieces: readonly Piece[], triangles: number, size: number): Promise<Skin> {
+export async function makeSkin(pieces: readonly Piece[], triangles: number, size: number, isGrounded = false): Promise<Skin> {
   await Promise.all([MeshoptSimplifier.ready, watlas.Initialize()])
   const all = new Field(pieces.flatMap(({ shapes }) => shapes))
   const raws = pieces.map((piece) => {
     const field = new Field(piece.shapes)
-    const raw = polygons(field, piece.grain)
+    const whole = polygons(field, piece.grain)
+    const raw = isGrounded ? grounded(whole) : whole
     return { raw, normal: settle(field, raw.position, piece.grain), area: raw.index.length * piece.grain ** 2 }
   })
   const whole = raws.reduce((sum, { area }) => sum + area, 0)
