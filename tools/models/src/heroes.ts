@@ -1,6 +1,7 @@
 import { Vector3 } from 'three'
 import { characterRig } from './clips.ts'
 import { HEAVY, Human, LIGHT, PALM, type Build } from './human.ts'
+import type { Rig } from './rig.ts'
 import {
   ball, block, flat, gem, glow, lathe, plate, put, ring, sheet, spike, team, Toy, trail, type Dye, type Knot,
 } from './toy.ts'
@@ -31,8 +32,8 @@ export const fromAbove = ({ y }: Vector3): number => {
 export class Body extends Toy {
   readonly human: Human
 
-  constructor(build: Build, line = 0.014) {
-    super({ rig: characterRig(build), line, shade: fromAbove })
+  constructor(build: Build, rig: Rig = characterRig(build), line = 0.014) {
+    super({ rig, line, shade: fromAbove })
     this.human = new Human(build)
   }
 
@@ -70,13 +71,13 @@ export class Body extends Toy {
     return this
   }
 
-  /** A head with a face: large eyes are all that is seen of it. */
-  face(skin: Dye, eyes: Dye, brow: Dye): this {
+  /** A head with a face: large eyes are all that is seen of it. Brows that go down in the middle are of who fights. */
+  face(skin: Dye, eyes: Dye, brow: Dye, frown = 10): this {
     this.put(ball(0.225, 0.215, 0.205, 12), skin, { at: put([0, 1.56, 0.015]), on: 'head' })
     this.pair(ball(0.038, 0.062, 0.018, 8), WHITE, { at: put([0.083, 1.55, 0.2], [0, 20, 0]), on: 'head', isBare: true })
     this.pair(ball(0.03, 0.05, 0.018, 8), eyes, { at: put([0.08, 1.548, 0.208], [0, 20, 0]), on: 'head', isBare: true })
     this.pair(ball(0.01, 0.014, 0.01, 5), WHITE, { at: put([0.072, 1.57, 0.226]), on: 'head', isBare: true })
-    this.pair(block(0.075, 0.018, 0.02), brow, { at: put([0.085, 1.635, 0.2], [-12, 22, 10]), on: 'head', isBare: true })
+    this.pair(block(0.075, 0.018, 0.02), brow, { at: put([0.085, 1.635, 0.2], [-12, 22, frown]), on: 'head', isBare: true })
     this.pair(ball(0.045, 0.06, 0.03, 6), skin, { at: put([0.222, 1.55, 0], [0, 60, 0]), on: 'head' })
     return this
   }

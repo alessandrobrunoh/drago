@@ -73,7 +73,13 @@
     const models = ask.get('row').split(',')
     await Promise.all(models.map(async (words, i) => {
       const [name, x = (i - (models.length - 1) / 2) * 1.5, z = 0, turn = 0] = words.split(':')
-      const { scene: one } = await load(name)
+      const { scene: one, animations } = await load(name)
+      const still = animations.find((clip) => clip.name === 'idle')
+      if (still) {
+        const mover = new THREE.AnimationMixer(one)
+        mover.clipAction(still).play()
+        mover.setTime(0)
+      }
       one.position.set(Number(x), 0, Number(z))
       one.rotation.y = (Number(turn) * Math.PI) / 180
       file.scene.add(one)

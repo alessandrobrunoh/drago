@@ -2,6 +2,7 @@ import { crook, flamberge, longbow, recurve, rod, sabre } from './arms.ts'
 import { BUILDINGS } from './buildings.ts'
 import { CREATURES } from './creatures.ts'
 import { DUNGEONS } from './dungeons.ts'
+import { FOLK } from './folk.ts'
 import type { Leaves } from './foliage.ts'
 import { arcane, fire, holy, tank } from './heroes.ts'
 import type { Build } from './human.ts'
@@ -55,6 +56,7 @@ const toys = (all: Readonly<Record<string, () => Toy>>): Record<string, ToyModel
 export const MODELS: Record<string, Model | ToyModel> = {
   ...toys({ tank, fire, holy, arcane }),
   ...toys({ flamberge, sabre, rod, crook, longbow, recurve }),
+  ...FOLK,
   ...CREATURES,
   ...NATURE,
   ...BUILDINGS,
