@@ -214,14 +214,13 @@ fn ask_mail(
     last.retain(|_, seen| now - *seen < 60.0);
     last_history.retain(|_, seen| now - *seen < 60.0);
     for request in histories.read() {
-        if let Some((player, _)) = players.iter().find(|(_, c)| c.0 == Some(request.client_id)) {
-            if last_history
+        if let Some((player, _)) = players.iter().find(|(_, c)| c.0 == Some(request.client_id))
+            && last_history
                 .get(&player.id)
                 .is_none_or(|seen| now - *seen >= 1.0)
-            {
-                last_history.insert(player.id, now);
-                records.ask(Work::History(player.id));
-            }
+        {
+            last_history.insert(player.id, now);
+            records.ask(Work::History(player.id));
         }
     }
     for request in requests.read() {

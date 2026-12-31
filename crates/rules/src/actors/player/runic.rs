@@ -13,10 +13,11 @@ pub(super) fn handle_command(
         PlayerCommand::SocketRune { weapon, rune } => {
             inventory.set_rune(weapon, rune, false);
         }
-        PlayerCommand::ReplaceRune { weapon, rune } => {
-            if cfg!(debug_assertions) && at_crafter.is_some_and(|at| at.0 == NpcId::FreeCrafter) {
-                inventory.set_rune(weapon, rune, true);
-            }
+        PlayerCommand::ReplaceRune { weapon, rune }
+            if cfg!(debug_assertions)
+                && at_crafter.is_some_and(|at| at.0 == NpcId::FreeCrafter) =>
+        {
+            inventory.set_rune(weapon, rune, true);
         }
         _ => {}
     }

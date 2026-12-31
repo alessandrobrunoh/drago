@@ -258,58 +258,58 @@ pub(in crate::combat) fn run_spells(
                 active.trail = Some(progress);
             }
         }
-        if spell == SpellId::RunicBarrier && active.elapsed < def.area_duration {
-            if let Some(area_state) = runic_area.as_deref_mut()
-                && let Some(step) = def.steps.first()
-                && let Some(strike) =
-                    field.spell_strike(caster, spell, active.rune, active.recast, active.cast)
-            {
-                let at = active
-                    .aim
-                    .unit
-                    .and_then(|unit| field.position(unit))
-                    .unwrap_or(active.aim.point);
-                let area = step_area(def, step, &active.aim, strike.from, at);
-                let mut touched = field.touched(own, &area, None);
-                touched.retain(|(who, side)| {
-                    !area_state.has_struck(*who)
-                        && (*side == Side::Allied
-                            || !is_walled(
-                                &map,
-                                def,
-                                strike.from,
-                                field.position(*who).unwrap_or(strike.from),
-                            ))
-                        && !(*side == Side::Hostile
-                            && (field.is_shielded(*who) || field.is_untouchable(*who)))
-                });
-                touched.retain(|&(_, side)| step.effects.iter().any(|e| e.side == side));
-                let mut touched = super::super::runic::cap_targets(
+        if spell == SpellId::RunicBarrier
+            && active.elapsed < def.area_duration
+            && let Some(area_state) = runic_area.as_deref_mut()
+            && let Some(step) = def.steps.first()
+            && let Some(strike) =
+                field.spell_strike(caster, spell, active.rune, active.recast, active.cast)
+        {
+            let at = active
+                .aim
+                .unit
+                .and_then(|unit| field.position(unit))
+                .unwrap_or(active.aim.point);
+            let area = step_area(def, step, &active.aim, strike.from, at);
+            let mut touched = field.touched(own, &area, None);
+            touched.retain(|(who, side)| {
+                !area_state.has_struck(*who)
+                    && (*side == Side::Allied
+                        || !is_walled(
+                            &map,
+                            def,
+                            strike.from,
+                            field.position(*who).unwrap_or(strike.from),
+                        ))
+                    && !(*side == Side::Hostile
+                        && (field.is_shielded(*who) || field.is_untouchable(*who)))
+            });
+            touched.retain(|&(_, side)| step.effects.iter().any(|e| e.side == side));
+            let mut touched = super::super::runic::cap_targets(
+                spell,
+                step.shape,
+                area.origin,
+                strike.from,
+                touched,
+                |who| field.position(who),
+                |who| field.health(who),
+            );
+            // The limit is for all who cross it while it stands.
+            if def.max_targets > 0 {
+                touched.truncate(def.max_targets.saturating_sub(area_state.count()));
+            }
+            if !touched.is_empty() {
+                field.tell(CombatEvent::Step {
+                    caster,
                     spell,
-                    step.shape,
-                    area.origin,
-                    strike.from,
-                    touched,
-                    |who| field.position(who),
-                    |who| field.health(who),
-                );
-                // The limit is for all who cross it while it stands.
-                if def.max_targets > 0 {
-                    touched.truncate(def.max_targets.saturating_sub(area_state.count()));
-                }
-                if !touched.is_empty() {
-                    field.tell(CombatEvent::Step {
-                        caster,
-                        spell,
-                        rune: active.rune,
-                        area,
-                        from: strike.from,
-                        at: area.origin,
-                    });
-                    let reached = field.hit(&strike, &area, &touched, step.effects);
-                    area_state.remember(reached.iter().copied());
-                    action::hit(&mut field, &strike, spell, &reached);
-                }
+                    rune: active.rune,
+                    area,
+                    from: strike.from,
+                    at: area.origin,
+                });
+                let reached = field.hit(&strike, &area, &touched, step.effects);
+                area_state.remember(reached.iter().copied());
+                action::hit(&mut field, &strike, spell, &reached);
             }
         }
         // Movement still needs the cast for contact on the last tick of a dash.

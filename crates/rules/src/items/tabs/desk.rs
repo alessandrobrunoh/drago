@@ -96,7 +96,7 @@ impl Desk<'_, '_> {
             return WhichTab::Main;
         };
         let guild = self.guilds.of_member(person);
-        rights(&own, guild, person, shown.0).map_or(WhichTab::Main, |_| shown.0)
+        rights(own, guild, person, shown.0).map_or(WhichTab::Main, |_| shown.0)
     }
 
     /// Shows another tab, if it can be seen.
@@ -184,8 +184,8 @@ impl Desk<'_, '_> {
         };
         let guild = self.guilds.of_member(person.id);
         let (Some((can_put, can_take)), Some(items)) = (
-            rights(&own, guild, person.id, which),
-            slots(&own, guild, which),
+            rights(own, guild, person.id, which),
+            slots(own, guild, which),
         ) else {
             return Err(MoveRefusal::Impossible);
         };
@@ -279,14 +279,14 @@ impl Desk<'_, '_> {
         let guild = self.guilds.of_member(person.id);
         let item = match from {
             Place::Tab(index) => {
-                slots(&own, guild, source).and_then(|items| items.get(index).copied().flatten())
+                slots(own, guild, source).and_then(|items| items.get(index).copied().flatten())
             }
             _ => inventory.get_beside(from, Beside::Nothing),
         };
         let Some(item) = item else {
             return;
         };
-        if !rights(&own, guild, person.id, source).is_some_and(|(_, can_take)| can_take) {
+        if !rights(own, guild, person.id, source).is_some_and(|(_, can_take)| can_take) {
             notify(commands, entity, MoveRefusal::NotAllowed.message());
             return;
         }
@@ -313,7 +313,7 @@ impl Desk<'_, '_> {
             return;
         };
         let guild = self.guilds.of_member(person.id);
-        let Some((can_put, _)) = rights(&own, guild, person.id, to) else {
+        let Some((can_put, _)) = rights(own, guild, person.id, to) else {
             return;
         };
         if !can_put {
@@ -328,7 +328,7 @@ impl Desk<'_, '_> {
             part.serial = None;
         }
         let mut left = Some(part);
-        let (moved, is_heavy) = match slots(&own, guild, to) {
+        let (moved, is_heavy) = match slots(own, guild, to) {
             Some(items) => {
                 let mut items = items.to_vec();
                 let moved = store(&mut left, &mut items, false);
@@ -362,7 +362,7 @@ impl Desk<'_, '_> {
                     return;
                 };
                 let guild = self.guilds.of_member(person.id);
-                let Some(items) = slots(&own, guild, shown) else {
+                let Some(items) = slots(own, guild, shown) else {
                     return;
                 };
                 let mut items = items.to_vec();
@@ -398,8 +398,8 @@ impl Desk<'_, '_> {
         let (pile, rights, mut items) = match place {
             Place::Tab(index) => {
                 let (Some(rights), Some(items)) = (
-                    rights(&own, guild, person.id, shown),
-                    slots(&own, guild, shown),
+                    rights(own, guild, person.id, shown),
+                    slots(own, guild, shown),
                 ) else {
                     return;
                 };
@@ -486,9 +486,9 @@ impl Desk<'_, '_> {
         };
         let guild = self.guilds.of_member(person.id);
         let mut after = Inventory::clone(inventory);
-        let (is_all, is_heavy) = match slots(&own, guild, which) {
+        let (is_all, is_heavy) = match slots(own, guild, which) {
             Some(items) => {
-                if !rights(&own, guild, person.id, which).is_some_and(|(can_put, _)| can_put) {
+                if !rights(own, guild, person.id, which).is_some_and(|(can_put, _)| can_put) {
                     notify(commands, entity, MoveRefusal::NotAllowed.message());
                     return;
                 }
