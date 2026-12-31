@@ -55,9 +55,9 @@ function weigh(human: Human, pieces: readonly Piece[], skin: Skin): { joints: Ui
 }
 
 /** Builds the model with Three.js and gives back the bytes of a GLB. */
-export async function makeFile(name: string, pieces: readonly Piece[], skin: Skin, tangent: Float32Array, sheets: Sheets, body?: Build): Promise<Uint8Array> {
+export async function makeFile(name: string, pieces: readonly Piece[], skin: Skin, tangent: Float32Array, sheets: Sheets, body?: Build, scale = 1): Promise<Uint8Array> {
   const geometry = new BufferGeometry()
-  geometry.setAttribute('position', new BufferAttribute(skin.position, 3))
+  geometry.setAttribute('position', new BufferAttribute(skin.position.map((x) => x * scale), 3))
   geometry.setAttribute('normal', new BufferAttribute(skin.normal, 3))
   geometry.setAttribute('tangent', new BufferAttribute(tangent, 4))
   geometry.setAttribute('uv', new BufferAttribute(skin.uv, 2))
