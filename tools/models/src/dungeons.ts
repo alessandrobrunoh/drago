@@ -1,3 +1,4 @@
+import { CatmullRomCurve3, Vector3 } from 'three'
 import { blend, rgb, scale, step, type Tones } from './materials.ts'
 import type { Model } from './models.ts'
 import { dice, noise } from './noise.ts'
@@ -6,7 +7,7 @@ import { Piece, type Material } from './sculpture.ts'
 import { at, barrel, beam, between, dish, hang, pole, rivet, rubble, Site } from './shapes.ts'
 import { ball, box, cone, egg, limb, ring, rock, Solid, trail } from './solid.ts'
 import {
-  black, boards, bone, brass, bronze, damask, DAMASK, DARK_STONE, flesh, FLESH, GLASS, glossy, GREEN, HOT, joined, LEAF, LINEN, lit, made, marble,
+  black, boards, bone, brass, bronze, damask, DAMASK, DARK_STONE, flesh, FLESH, glossy, GREEN, HOT, joined, LEAF, LINEN, lit, made, marble,
   masonry, MEAT, NIGHT, OAK, PALE, rocky, rope, SEA_WOOD, SILK, soft, timber, VIOLET, WAX, WET, WINE,
 } from './surfaces.ts'
 
@@ -26,6 +27,18 @@ const bent = (a: Point, b: readonly [number, number, number], c: Point, parts = 
     const mix = (k: 0 | 1 | 2) => a[k] * (1 - t) ** 2 + 2 * b[k] * t * (1 - t) + c[k] * t * t
     return [mix(0), mix(1), mix(2), a[3] + (c[3] - a[3]) * t] as const
   }), 0.012)
+
+/** A soft curve that goes through all its points. */
+function curved(points: readonly Point[], parts = 3): Solid {
+  const curve = new CatmullRomCurve3(points.map(([x, y, z]) => new Vector3(x, y, z)))
+  const count = (points.length - 1) * parts
+  return trail(Array.from({ length: count + 1 }, (_, i) => {
+    const { x, y, z } = curve.getPoint(i / count)
+    const near = Math.min(points.length - 2, Math.floor(i / parts))
+    const [a, b] = [points[near]![3], points[near + 1]![3]]
+    return [x, y, z, a + (b - a) * (i / parts - near)] as const
+  }), 0.006)
+}
 
 /** A wall along x from the middle to the side: `half` is its thickness and `top` its height on each point. */
 const curtain = (half: (x: number, y: number) => number, top: (x: number) => number, slope = 0.8): Solid => new Solid(
@@ -50,10 +63,10 @@ const silk = made({
 })
 /** Swollen flesh around the foot of what comes out of it. */
 function collar(site: Site, wide: number, seed: number): void {
-  site.put(egg(wide, 0.075, wide).between(0, 1, 0.01), pale)
+  site.put(egg(wide * 0.92, 0.07, wide * 0.92).between(0, 1, 0.01), pale)
   for (let i = 0; i < 7; i++) {
     const [angle, out] = [i * 0.9 + noise(i, 0, 0, seed) * 0.3, wide * 0.72]
-    const r = wide * (0.33 + 0.08 * noise(i, 1, 0, seed))
+    const r = wide * (0.4 + 0.09 * noise(i, 1, 0, seed))
     site.put(egg(r * 1.15, r * 0.75, r).between(-0.01, 1, 0.01), i % 2 ? red : meat, at(Math.sin(angle) * out, 0.012, Math.cos(angle) * out, (angle * 180) / Math.PI))
   }
 }
@@ -119,7 +132,14 @@ function fangs(): Piece[] {
   return [site.piece]
 }
 
-const womb: Material = lit(HOT, 0.5)
+/** What burns in there: red on the border, yellow where it is hottest. */
+const womb: Material = {
+  paint({ x, y, z, up, edge }) {
+    const heat = 0.42 + 0.5 * noise(x * 24, y * 24, z * 24, 77) + up * 0.18 - edge * 0.3
+    const color = blend(blend(rgb(0xa81c08), HOT[1], step(0.1, 0.55, heat)), HOT[2], step(0.6, 1, heat) * 0.8)
+    return { color, rough: 0.35, metal: 0, glow: scale(color, 0.42) }
+  },
+}
 /** Somebody is about to come out of it. */
 function cocoon(): Piece[] {
   const site = new Site(new Piece(0.0078))
@@ -192,18 +212,38 @@ function eggs(): Piece[] {
   return [site.piece]
 }
 
+/** A thin leaf of skin from zero up, with a wavy rim, that bends towards +z. */
+const leaf = (wide: number, tall: number, bend: number, seed: number): Solid => new Solid((x, y, z) => {
+  const t = Math.max(0, y / tall)
+  const half = wide * (0.3 + 0.85 * Math.sqrt(Math.min(1, t)))
+  const rim = tall * (1 - 0.32 * (x / wide) ** 2 + 0.06 * Math.sin((x / wide) * 9 + seed))
+  const ruffle = 0.021 * t * t * Math.sin((x / wide) * 7.5 + seed * 2)
+  // The sides close towards who looks, as in a shell.
+  const middle = bend * t * t + 0.42 * (x * x) / wide + ruffle
+  const [a, b] = [Math.max(Math.abs(x) - half, y - rim) * 0.8, Math.abs(z - middle) * 0.72]
+  return Math.max(Math.hypot(Math.max(0, a + 0.0105), b) - 0.0105, -y - 0.02)
+}, Math.hypot(wide * 1.3, tall * 0.6) + Math.abs(bend), 0, tall / 2, bend / 2)
+
 /** Loose membranes that part in front of who walks through them. */
 function membranes(): Piece[] {
-  const site = new Site(new Piece(0.0076))
-  for (const [i, [x, z, lx, lz, tall, w]] of ([
-    [-0.02, -0.02, 0.02, -0.02, 0.46, 0.062], [-0.13, -0.05, -0.08, -0.03, 0.36, 0.056], [0.12, -0.06, 0.08, -0.05, 0.38, 0.056],
-    [0.05, 0.1, 0.05, 0.07, 0.3, 0.053], [-0.09, 0.11, -0.07, 0.07, 0.27, 0.05], [0.16, 0.08, 0.07, 0.05, 0.22, 0.044], [-0.02, -0.16, 0, -0.07, 0.3, 0.05],
+  const site = new Site(new Piece(0.0072))
+  // Darker where they are rooted, almost pink on the rim, with ribs that open like a fan.
+  const skin: Material = {
+    relief: (x, y) => 0.0035 * Math.cos((x / (0.05 + Math.max(0, y) * 0.34)) * 11),
+    paint(place) {
+      const look = pale.paint(place)
+      const rib = Math.cos((place.x / (0.05 + Math.max(0, place.y) * 0.34)) * 11)
+      let color = blend(MEAT[1], look.color, step(-0.02, 0.24, place.y))
+      color = blend(color, MEAT[0], step(-0.2, -0.95, rib) * 0.5)
+      return { ...look, color: blend(color, PALE[2], place.edge * 0.5) }
+    },
+  }
+  for (const [i, [x, z, turn, lean, w, tall, bend]] of ([
+    [-0.02, -0.12, 10, -7, 0.13, 0.46, -0.06], [-0.13, -0.04, -65, 14, 0.105, 0.36, 0.05], [0.13, -0.05, 70, 14, 0.105, 0.38, 0.05],
+    [0.01, 0.0, 40, 4, 0.1, 0.32, 0.05], [-0.09, 0.11, -30, 18, 0.09, 0.24, 0.05], [0.1, 0.1, 50, 18, 0.09, 0.26, 0.05],
   ] as const).entries()) {
-    const leaf = bent([x, 0, z, w * 0.62], [x - lx * 0.3, tall * 0.7, z - lz * 0.3], [x + lx, tall, z + lz, w], 5)
-    site.put(leaf, i % 2 ? pale : red)
-    site.put(egg(w * 1.2, 0.03, w * 1.2).at(x, 0.008, z), meat)
-    // Its mouth, darker.
-    site.put(egg(w * 0.6, w * 0.4, w * 0.6).at(x + lx * 1.12, tall + w * 0.75, z + lz * 1.12), meat)
+    site.put(leaf(w, tall, bend, i), skin, at(x, 0.01, z, turn, lean))
+    site.put(egg(w * 0.62, 0.042, w * 0.42), i % 2 ? red : meat, at(x, 0.008, z, turn))
   }
   return [site.piece]
 }
@@ -213,13 +253,13 @@ function hairs(): Piece[] {
   const site = new Site(new Piece(0.0068))
   site.put(egg(0.2, 0.034, 0.19).between(0, 1, 0.006), meat)
   const next = dice(61)
-  for (let i = 0; i < 13; i++) {
-    const [a, out] = [i * 2.4, 0.052 * Math.sqrt(i)]
+  for (let i = 0; i < 11; i++) {
+    const [a, out] = [i * 2.4, 0.056 * Math.sqrt(i)]
     const [x, z] = [Math.sin(a) * out, Math.cos(a) * out]
     const tall = 0.42 - out * 0.9 + 0.08 * next()
     const [ex, ez] = [x * 1.75 + 0.03 * next(), z * 1.75]
     site.put(bent([x, 0, z, 0.019], [x * 0.8, tall * 0.8, z * 0.8], [ex, tall, ez, 0.0085], 4), i % 3 ? red : pale)
-    site.put(ball(i % 3 === 0 ? 0.024 : 0.017).at(ex, tall, ez), i % 3 === 0 ? womb : meat)
+    site.put(ball(i % 3 === 0 ? 0.03 : 0.019).at(ex, tall, ez), i % 3 === 0 ? womb : meat)
     site.put(egg(0.032, 0.02, 0.032).at(x, 0.034, z), red)
   }
   return [site.piece]
@@ -228,7 +268,7 @@ function hairs(): Piece[] {
 /** A long bone with its knobs, from a point of the ground to another. */
 function longBone(site: Site, from: readonly [number, number, number], to: readonly [number, number, number], r: number): void {
   const { frame, long } = between(from, to)
-  site.put(new Solid((x, y, z) => Math.hypot(x, z) - r * (0.72 + 0.5 * (2 * y / long - 1) ** 4), 9).between(0, long), bone, frame)
+  site.put(new Solid((x, y, z) => Math.hypot(x, z) - r * (0.72 + 0.5 * Math.min(1, (2 * y / long - 1) ** 4)), long / 2 + r * 2, 0, long / 2, 0).between(0, long), bone, frame)
   for (const y of [0, long]) for (const x of [r * 0.72, -r * 0.72]) site.put(ball(r * 1.06).at(x, y, 0), bone, frame)
 }
 
@@ -277,7 +317,7 @@ function emberPool(): Piece[] {
     const r = 0.031 + 0.007 * noise(i, 0, 0, 73)
     site.put(egg(r * 1.35, r * 0.72, r).at(0, 0, 0), i % 3 ? red : burning, at(Math.sin(a) * out, 0.006, Math.cos(a) * out, (a * 180) / Math.PI))
   }
-  for (const [x, z, r] of [[0.03, -0.03, 0.026], [-0.07, 0.05, 0.022], [0.07, 0.07, 0.019]] as const) site.put(rock(r, r * 0.6, r, 74, 10, 0.1).at(x, 0.012, z), rocky(NIGHT))
+  for (const [x, z, r] of [[0.075, 0.03, 0.036], [0.045, 0.075, 0.026], [0.1, 0.085, 0.019], [-0.1, -0.05, 0.024]] as const) site.put(rock(r, r * 0.6, r, 74, 10, 0.1).at(x, 0.012, z), rocky(NIGHT))
   return [site.piece]
 }
 
@@ -325,7 +365,7 @@ function chain(site: Site, points: readonly (readonly [number, number, number])[
     const { frame, long } = between(points[i]!, to)
     const link = new Solid((x, y, z) => {
       const v = Math.max(0, Math.abs(y) - long * 0.24)
-      return Math.hypot(Math.hypot(x, v) - r, z) - r * 0.4
+      return Math.hypot(Math.hypot(x, v) - r, z) - r * 0.45
     }, long)
     site.put(link, material, frame.multiply(at(0, long / 2, 0, i % 2 ? 90 : 0)))
   })
@@ -338,11 +378,11 @@ function lightColumn(): Piece[] {
   site.put(box(0.205, 0.035, 0.205, 0.016).at(0, 0.035, 0), wetDark).put(cone(0.06, 0.12, 0.19, 0.168), wet)
   site.put(cone(0.1, 0.98, 0.152, 0.138), drum)
   site.put(cone(0.96, 1.02, 0.15, 0.19), wet).put(box(0.2, 0.034, 0.2, 0.016).at(0, 1.05, 0), wetDark)
-  const loop = Array.from({ length: 27 }, (_, i) => {
-    const a = i * 0.52 - 0.6
-    return [Math.sin(a) * 0.162, 0.86 - i * 0.021, Math.cos(a) * 0.162] as const
+  const loop = Array.from({ length: 17 }, (_, i) => {
+    const a = i * 0.66 - 0.6
+    return [Math.sin(a) * 0.158, 0.86 - i * 0.031, Math.cos(a) * 0.158] as const
   })
-  chain(site, loop, 0.0215, bronze)
+  chain(site, loop, 0.0305, bronze)
   rubble(site, [[0.18, 0.18, 0.05], [-0.19, 0.15, 0.04]], 225, wet)
   return [site.piece]
 }
@@ -369,56 +409,71 @@ function lens(): Piece[] {
   const disk = stand.from(at(0, 0.5, 0, 0, -6)).from(at(0, 0, 0, 0, 90))
   const pane = new Solid((x, y, z) => {
     const r = Math.hypot(x, z)
-    // Steps of glass, thick towards the middle, as in a real one.
-    const part = r / 0.056
-    const cut = part - Math.floor(part)
-    const thick = r < 0.056 ? 0.055 - r * r * 5 : 0.021 + 0.022 * (1 - cut)
-    return Math.max((Math.abs(y) - thick) * 0.7, r - 0.232)
+    // Round waves of glass, thick in the middle and thinner than the frame on the border.
+    const wave = 0.5 + 0.5 * Math.cos((r / 0.056) * Math.PI * 2)
+    const thick = r < 0.028 ? 0.044 - r * r * 12 : (0.021 + 0.013 * wave) * (1 - 0.5 * step(0.17, 0.215, r))
+    return Math.max((Math.abs(y) - thick) * 0.6, r - 0.235)
   }, 0.24)
+  const glass: Tones = [rgb(0x18384e), rgb(0x4c8f9c), rgb(0xdcfaee)]
   // A piece is missing.
   const broken = rock(0.085, 0.2, 0.075, 231, 9, 0.2).at(-0.17, 0, -0.13)
   disk.put(pane.cut(broken), made({
-    colors: GLASS,
+    colors: glass,
     rough: 0.12,
-    contrast: 1.2,
+    contrast: 1.1,
     over: (color, { x, z }) => {
-      const part = Math.hypot(x, z) / 0.056
-      const gleam = step(0.15, 0.4, noise(x * 6 + z * 9, 2, 0, 233))
-      return blend(blend(color, GLASS[2], step(0.75, 0.98, part - Math.floor(part)) * 0.7), GLASS[2], gleam * 0.45)
+      const wave = Math.cos((Math.hypot(x, z) / 0.056) * Math.PI * 2)
+      // Two stripes of sky across all the rings.
+      const gleam = step(0.55, 0.8, Math.sin((x * 0.6 + z) * 17 + 0.9))
+      return blend(blend(blend(color, glass[0], step(-0.3, -1, wave) * 0.6), glass[2], step(0.5, 1, wave) * 0.35), glass[2], gleam * 0.4)
     },
   }))
   disk.put(ring(0.24, 0.0275), bronze)
   for (let i = 0; i < 8; i++) disk.put(ball(0.0235).at(Math.sin(i * 0.785 + 0.39) * 0.262, 0, Math.cos(i * 0.785 + 0.39) * 0.262), brass)
   for (const s of [1, -1]) stand.put(ball(0.04).at(s * 0.262, 0.5, 0), brass)
-  for (const [x, z, r] of [[-0.13, 0.17, 0.036], [-0.05, 0.21, 0.025], [-0.19, 0.1, 0.022]] as const) site.put(gem(r, r * 0.7, r * 0.6).at(x, 0.014, z), glossy(GLASS), at(0, 0, 0))
+  for (const [x, z, r] of [[-0.13, 0.17, 0.036], [-0.05, 0.21, 0.025], [-0.19, 0.1, 0.022]] as const) site.put(gem(r, r * 0.7, r * 0.6).at(x, 0.014, z), glossy(glass))
   return [site.piece]
 }
 
 /** What the great moths came out of, one still closed. */
 function mothCocoons(): Piece[] {
   const site = new Site(new Piece(0.0078))
+  // Threads that cross each other all around, from 0 between them to 1 on them.
+  const thread = (x: number, y: number, z: number) => {
+    const shift = 1.1 * noise(x * 5, y * 5, z * 5, 241)
+    return 0.5 + 0.5 * Math.max(Math.sin((y + x * 0.55 - z * 0.3) * 125 + shift), Math.sin((y - x * 0.5 + z * 0.6) * 95 - shift) * 0.9)
+  }
   const wool = made({
-    colors: [rgb(0x4a4058), rgb(0xa89a9c), rgb(0xf8ecd8)],
-    rough: 0.95,
-    relief: (x, y, z) => 0.005 * noise(x * 13 + y * 26, y * 40, z * 13, 241),
-    over: (color, { x, y, z }) => blend(color, rgb(0x54485e), step(0, -0.6, noise(x * 13 + y * 26, y * 40, z * 13, 241)) * 0.6),
+    colors: [rgb(0x5e4658), rgb(0xc4aa8a), rgb(0xfff0c8)],
+    rough: 0.75,
+    relief: (x, y, z) => 0.005 * thread(x, y, z),
+    over(color, { x, y, z }) {
+      const t = thread(x, y, z)
+      return blend(blend(color, rgb(0x6a4a5a), step(0.6, 0.15, t) * 0.5), rgb(0xfff4d8), step(0.85, 1, t) * 0.4)
+    },
   })
-  const hang = (x: number, z: number, r: number, tall: number, turn: number, isOpen: boolean, seed: number) => {
-    const nest = site.from(at(x, 0, z, turn, 0, 3 * noise(seed, 0, 0, 5)))
+  const nest = (x: number, z: number, r: number, tall: number, turn: number, isOpen: boolean, seed: number) => {
+    const one = site.from(at(x, 0, z, turn, 0, 3 * noise(seed, 0, 0, 5)))
     let body = trail([[0, 0.04, 0, r * 0.75], [0, tall * 0.3, 0, r], [0, tall * 0.55, 0, r * 0.86], [0, tall * 0.8, 0, r * 0.5], [0.012, tall, 0, r * 0.13]], 0.05)
+    // Swollen where more thread was turned, up to the tip.
+    for (const [i, [y, out]] of ([[0.2, 0.93], [0.6, 0.86], [0.74, 0.62], [0.86, 0.38]] as const).entries()) {
+      body = body.add(ring(r * out, 0.016).turn(7 * noise(i, seed, 0, 6), 0, 9 * noise(i, seed, 1, 6)).at(0, tall * y, 0), 0.022)
+    }
     if (isOpen) {
       const mouth = egg(r * 0.52, tall * 0.2, r).at(0, tall * 0.42, r * 0.95)
       body = body.cut(mouth, 0.02)
-      nest.put(egg(r * 0.6, tall * 0.22, r * 0.4).at(0, tall * 0.42, r * 0.28), soft(NIGHT))
-      for (const s of [1, -1]) nest.put(trail([[s * r * 0.52, tall * 0.32, r * 0.78, 0.0125], [s * r * 0.66, tall * 0.42, r * 0.92, 0.02], [s * r * 0.45, tall * 0.55, r * 0.86, 0.0125]], 0.01), wool)
+      one.put(egg(r * 0.6, tall * 0.22, r * 0.4).at(0, tall * 0.42, r * 0.28), soft(NIGHT))
+      for (const s of [1, -1]) one.put(trail([[s * r * 0.52, tall * 0.32, r * 0.78, 0.0125], [s * r * 0.66, tall * 0.42, r * 0.92, 0.02], [s * r * 0.45, tall * 0.55, r * 0.86, 0.0125]], 0.01), wool)
     }
-    nest.put(body, wool)
-    // Turns of thread, that end in a tip.
-    for (let i = 0; i < 4; i++) nest.put(ring(r * [0.98, 0.99, 0.72, 0.44][i]!, 0.0135), wool, at(0, tall * [0.2, 0.62, 0.72, 0.84][i]!, 0, 0, 7 * noise(i, seed, 0, 6), 9 * noise(i, seed, 1, 6)))
+    one.put(body, wool)
   }
-  hang(-0.04, -0.05, 0.142, 0.98, 45, true, 1)
-  hang(0.135, 0.075, 0.09, 0.62, 0, false, 2)
-  hang(-0.13, 0.135, 0.078, 0.46, 0, false, 3)
+  nest(-0.04, -0.05, 0.142, 0.98, 45, true, 1)
+  nest(0.135, 0.075, 0.09, 0.62, 0, false, 2)
+  nest(-0.13, 0.135, 0.078, 0.46, 0, false, 3)
+  // Strings that hold them to each other and to the ground.
+  for (const [from, to] of [
+    [[0.0, 0.72, -0.02], [0.13, 0.5, 0.07]], [[-0.06, 0.62, 0.03], [-0.13, 0.36, 0.13]], [[0.04, 0.8, -0.05], [0.2, 0.012, -0.14]], [[0.15, 0.4, 0.11], [0.08, 0.012, 0.22]],
+  ] as const) site.put(hang(from, to, 0.03, 0.0105), wool)
   site.put(flat(0.2, 4, 0.014), wool)
   return [site.piece]
 }
@@ -459,7 +514,7 @@ function nets(): Piece[] {
   for (const [i, [x, y, z, r]] of ([[0.12, 0.075, 0.1, 0.045], [-0.1, 0.12, 0.09, 0.042], [0.03, 0.2, -0.0, 0.048], [-0.15, 0.05, -0.08, 0.04], [0.17, 0.045, -0.06, 0.04], [0.0, 0.05, 0.19, 0.036]] as const).entries()) {
     site.put(ball(r).at(x, y, z), floats[i % 3]!).put(ring(r * 0.98, 0.0085), rope(), at(x, y, z, i * 50, 30, i * 40))
   }
-  site.put(trail([[-0.21, 0.017, 0.05, 0.015], [-0.15, 0.03, 0.17, 0.015], [-0.02, 0.018, 0.225, 0.015], [0.13, 0.02, 0.2, 0.015], [0.22, 0.017, 0.1, 0.015]], 0.01), rope())
+  site.put(curved([[-0.21, 0.018, 0.05, 0.0175], [-0.15, 0.028, 0.17, 0.0175], [-0.02, 0.018, 0.22, 0.0175], [0.13, 0.02, 0.195, 0.0175], [0.215, 0.018, 0.1, 0.0175]]), rope())
   return [site.piece]
 }
 
@@ -475,8 +530,8 @@ function coil(): Piece[] {
   for (const [i, [y, r]] of ([[0.028, 0.18], [0.03, 0.128], [0.078, 0.165], [0.08, 0.115], [0.126, 0.15], [0.17, 0.138]] as const).entries()) {
     site.put(ring(r, 0.0295), hemp, at(0.008 * noise(i, 0, 0, 7), y, 0.008 * noise(i, 1, 0, 7), i * 60, 2 * noise(i, 2, 0, 7), 2 * noise(i, 3, 0, 7)))
   }
-  site.put(trail([[0.1, 0.185, 0.09, 0.027], [0.17, 0.16, 0.12, 0.026], [0.205, 0.08, 0.13, 0.025], [0.2, 0.028, 0.18, 0.024]], 0.012), rope())
-  site.put(trail([[0.17, 0.03, 0.19, 0.0175], [0.1, 0.03, 0.225, 0.0175], [0.05, 0.03, 0.2, 0.0165], [0.055, 0.03, 0.155, 0.0125], [0.085, 0.032, 0.14, 0.005]], 0.01), bronze)
+  site.put(curved([[0.1, 0.185, 0.09, 0.027], [0.165, 0.165, 0.125, 0.026], [0.205, 0.09, 0.145, 0.025], [0.205, 0.03, 0.18, 0.024]]), rope())
+  site.put(curved([[0.2, 0.034, 0.2, 0.021], [0.12, 0.034, 0.23, 0.021], [0.045, 0.034, 0.222, 0.021], [0.015, 0.034, 0.175, 0.019], [0.045, 0.034, 0.14, 0.013], [0.075, 0.034, 0.15, 0.005]]), bronze)
   return [site.piece]
 }
 
@@ -487,10 +542,12 @@ function puddle(): Piece[] {
     paint(place) {
       const { x, z } = place
       const deep = -spill(x, z, 0.19, 7)
-      const wave = Math.sin(deep * 150 + 2 * noise(x * 8, 0, z * 8, 271))
-      const sky = step(0.05, 0.6, noise(x * 5 + z * 5, 3, x * 3 - z * 3, 272) + 0.1)
-      let color = blend(rgb(0x0b1024), rgb(0x24466a), sky * 0.8)
-      color = blend(color, rgb(0xa8d8ea), step(0.82, 0.98, wave) * 0.4 + step(0.018, 0.004, deep) * 0.5)
+      // Two rings where a drop fell, and the sky on the side that looks away.
+      const far = Math.hypot(x - 0.045, z + 0.03) + 0.004 * noise(x * 20, 0, z * 20, 271)
+      const ripple = Math.max(step(0.006, 0.002, Math.abs(far - 0.035)), step(0.005, 0.001, Math.abs(far - 0.075)) * 0.5)
+      const sky = step(0.0, 0.5, noise(x * 6 + z * 6, 3, x * 3 - z * 3, 272) - (x + z) * 1.6)
+      let color = blend(rgb(0x070817), rgb(0x2a3a48), sky * 0.6)
+      color = blend(color, rgb(0xa9c4cf), ripple * 0.5 + step(0.014, 0.003, deep) * 0.35)
       return { color, rough: 0.07, metal: 0 }
     },
   }
@@ -502,11 +559,11 @@ function puddle(): Piece[] {
 /** What the moths leave: dust, and scraps of wings. */
 function dust(): Piece[] {
   const site = new Site(new Piece(0.0062))
-  site.put(flat(0.17, 9, 0.0085), made({
+  site.put(flat(0.18, 9, 0.016), made({
     colors: [rgb(0x4c4258), rgb(0x9c90a4), rgb(0xe8dcd8)],
     rough: 1,
     relief: (x, y, z) => 0.003 * noise(x * 30, y, z * 30, 281),
-    over: (color, { x, z }) => blend(color, rgb(0xf0cf7a), step(0.35, 0.7, noise(x * 45, 0, z * 45, 282)) * 0.7),
+    over: (color, { x, z }) => blend(color, rgb(0xf0cf7a), step(0.3, 0.7, noise(x * 75, 0, z * 75, 282)) * 0.5),
   }))
   // The eye that the great moth has on each wing.
   const wing: Material = {
@@ -522,7 +579,7 @@ function dust(): Piece[] {
     },
   }
   for (const [x, z, turn, w, long] of [[-0.03, 0.06, 40, 0.062, 0.19], [0.04, -0.03, 200, 0.055, 0.17], [-0.09, -0.06, 300, 0.043, 0.13], [0.09, 0.11, 95, 0.036, 0.11]] as const) {
-    site.put(feather(w, long, 0.0085), wing, at(x, 0.021, z, turn, 84))
+    site.put(feather(w, long, 0.0085), wing, at(x, 0.025, z, turn, 84))
   }
   return [site.piece]
 }
@@ -543,10 +600,11 @@ function flameless(site: Site, tall: number, r: number): void {
   site.put(limb([0, tall, 0], [0.002, tall + 0.018, 0], 0.0045, 0.0035), soft(NIGHT)).put(egg(r * 0.62, r * 1.5, r * 0.62).at(0.002, tall + 0.014 + r * 1.3, 0), lit(HOT, 0.75))
 }
 
+const plum = marble([rgb(0x1c0b28), rgb(0x3e1d3e), rgb(0x85587a)])
 function ballPost(): Piece[] {
   const site = new Site(new Piece(0.0078))
   site.put(box(0.162, 0.05, 0.162, 0.014).at(0, 0.05, 0), white)
-  site.put(box(0.142, 0.42, 0.142, 0.012).at(0, 0.5, 0), marble([rgb(0x2b1238), rgb(0x57284e), rgb(0xb07a9c)]))
+  site.put(box(0.142, 0.42, 0.142, 0.012).at(0, 0.5, 0), plum)
   for (const turn of [0, 90, 180, 270]) {
     const side = site.from(at(0, 0, 0, turn))
     // A frame of gold with a mask in it.
@@ -554,7 +612,7 @@ function ballPost(): Piece[] {
     side.put(gem(0.05, 0.075, 0.022).at(0, 0.5, 0.145), brass)
   }
   site.put(box(0.158, 0.018, 0.158, 0.008).at(0, 0.118, 0), brass).put(box(0.16, 0.026, 0.16, 0.012).at(0, 0.93, 0), brass)
-  site.put(box(0.172, 0.022, 0.172, 0.011).at(0, 0.97, 0), white).put(ball(0.064).at(0, 1.03, 0), brass).put(cone(0.985, 1.01, 0.075, 0.05), brass)
+  site.put(box(0.17, 0.02, 0.17, 0.011).at(0, 0.965, 0), plum).put(cone(0.98, 1.0, 0.09, 0.06), brass).put(egg(0.05, 0.058, 0.05).at(0, 1.035, 0), brass)
   return [site.piece]
 }
 function ballArm(): Piece[] {
@@ -566,7 +624,8 @@ function ballArm(): Piece[] {
   }
   rail(0.045, 0.045, 0.14, white)
   rail(0.105, 0.014, 0.131, brass)
-  rail(0.945, 0.032, 0.143, brass)
+  rail(0.95, 0.024, 0.142, plum)
+  rail(0.915, 0.0135, 0.148, brass)
   for (const z of [1, -1]) {
     // A curtain that falls from the cornice, open where the tiles meet.
     const drape = new Solid((x, y, c) => {
@@ -662,9 +721,9 @@ function mirror(): Piece[] {
   glass.put(oval(0.2, 0.402, 0.031).cut(oval(0.165, 0.365, 1)).grow(-0.006).grow(0.006), brass).put(oval(0.185, 0.385, 0.022).at(0, 0, -0.018), soft(DAMASK))
   // Curls, a mask on the top and two feet like claws.
   for (const s of [1, -1]) {
-    glass.put(trail([[s * 0.03, 0.42, 0, 0.032], [s * 0.1, 0.425, 0, 0.027], [s * 0.145, 0.385, 0.004, 0.022], [s * 0.18, 0.4, 0.008, 0.012]], 0.015), brass)
-    glass.put(trail([[s * 0.2, 0.06, 0, 0.022], [s * 0.232, 0, 0, 0.022], [s * 0.2, -0.07, 0, 0.018]], 0.015), brass)
-    stand.put(trail([[s * 0.13, 0.27, -0.01, 0.027], [s * 0.2, 0.16, 0, 0.027], [s * 0.17, 0.06, 0.03, 0.025], [s * 0.21, 0.026, 0.085, 0.026]], 0.02), brass)
+    glass.put(curved([[s * 0.02, 0.425, 0, 0.03], [s * 0.09, 0.405, 0, 0.028], [s * 0.15, 0.345, 0.004, 0.023], [s * 0.2, 0.36, 0.008, 0.02], [s * 0.195, 0.405, 0.008, 0.016], [s * 0.165, 0.4, 0.008, 0.012]]), brass)
+    glass.put(curved([[s * 0.19, 0.09, 0, 0.018], [s * 0.235, 0.04, 0, 0.022], [s * 0.235, -0.03, 0, 0.022], [s * 0.19, -0.08, 0, 0.016]]), brass)
+    stand.put(curved([[s * 0.13, 0.27, -0.01, 0.027], [s * 0.2, 0.17, 0, 0.027], [s * 0.17, 0.07, 0.03, 0.025], [s * 0.21, 0.026, 0.085, 0.026]]), brass)
     stand.put(trail([[s * 0.17, 0.08, 0, 0.022], [s * 0.18, 0.026, -0.09, 0.022]], 0.02), brass)
   }
   pole(stand, [-0.17, 0.09, 0], [0.17, 0.09, 0], 0.0185, 0.0185, brass)
@@ -696,7 +755,7 @@ function candelabrum(): Piece[] {
   for (let i = 0; i < 5; i++) {
     const a = i * 1.2566 + 0.785
     const [x, z] = [Math.sin(a), Math.cos(a)]
-    site.put(trail([[0, 0.6, 0, 0.021], [x * 0.09, 0.545, z * 0.09, 0.02], [x * 0.17, 0.6, z * 0.17, 0.018], [x * 0.185, 0.7, z * 0.185, 0.016]], 0.02), brass)
+    site.put(curved([[0, 0.6, 0, 0.022], [x * 0.08, 0.545, z * 0.08, 0.021], [x * 0.165, 0.59, z * 0.165, 0.019], [x * 0.185, 0.7, z * 0.185, 0.017]]), brass)
     site.put(ball(0.0185).at(x * 0.11, 0.515, z * 0.11), glossy(WINE))
     cup(x * 0.185, 0.71, z * 0.185, 0.085 + 0.02 * noise(i, 0, 0, 97))
   }
@@ -713,7 +772,7 @@ function armchair(): Piece[] {
     seat.put(trail([[x * 0.14, 0.17, -0.12, 0.03], [x * 0.15, 0.024, -0.15, 0.026]], 0.015), brass)
     // The arms end in a curl.
     seat.put(box(0.03, 0.085, 0.125, 0.022).at(x * 0.172, 0.26, 0.0), wineCloth)
-    seat.put(trail([[x * 0.172, 0.4, -0.1, 0.0265], [x * 0.175, 0.362, 0.03, 0.0265], [x * 0.178, 0.352, 0.13, 0.03], [x * 0.178, 0.316, 0.152, 0.0265]], 0.02), brass)
+    seat.put(curved([[x * 0.172, 0.41, -0.1, 0.0265], [x * 0.175, 0.36, 0.02, 0.0265], [x * 0.178, 0.36, 0.13, 0.029], [x * 0.178, 0.318, 0.158, 0.027], [x * 0.178, 0.296, 0.125, 0.018]]), brass)
   }
   seat.put(box(0.178, 0.032, 0.15, 0.016).at(0, 0.18, 0), brass).put(box(0.15, 0.042, 0.14, 0.036).at(0, 0.238, 0.01), velvet)
   // A tall back in the shape of a shield, with buttons.
@@ -756,19 +815,18 @@ function cushions(): Piece[] {
 function goblets(): Piece[] {
   const site = new Site(new Piece(0.0066))
   // A tray of gold on the ground, with a bottle and two goblets.
-  site.put(dish(0.2, 0.026, 0.012).bend((x, y, z) => [x * 0.42, y, z * 0.42], 1, 0).turn(0, 0, 0), brass)
-  site.put(cone(0, 0.0175, 0.172, 0.182), brass).put(ring(0.178, 0.0115).at(0, 0.0175, 0), brass)
-  const bottle = (frame: ReturnType<typeof at>, colors: Tones) => {
-    const one = site.from(frame)
+  const tray = site.from(at(-0.055, 0, -0.06))
+  tray.put(cone(0, 0.0175, 0.152, 0.162), brass).put(ring(0.158, 0.0115).at(0, 0.0175, 0), brass)
+  const bottle = (one: Site, colors: Tones) => {
     one.put(cone(0, 0.13, 0.046, 0.05).grow(0.003).add(cone(0.12, 0.25, 0.0205, 0.0165), 0.05), glossy(colors, 0.14))
     one.put(cone(0.235, 0.272, 0.0205, 0.0195), soft(WINE)).put(box(0.032, 0.03, 0.011, 0.004).at(0, 0.07, 0.045), linen)
   }
-  bottle(at(-0.07, 0.018, -0.055, 45), GREEN)
-  goblet(site.from(at(0.055, 0.018, -0.03)), 1.25, velvet)
-  goblet(site.from(at(-0.005, 0.018, 0.075)), 1.15, glossy([rgb(0x9a5a10), rgb(0xf0b83c), rgb(0xfff0a0)]))
-  bottle(at(0.02, 0.05, 0.215, 68, 90), [rgb(0x2a0a30), rgb(0x6a2468), rgb(0xe098d0)])
-  goblet(site.from(at(0.16, 0.036, 0.11, 0, 82, 40)), 1.1, soft(NIGHT))
-  site.put(flat(0.06, 3, 0.0065).at(0.19, 0, 0.17), glossy(WINE, 0.1))
+  bottle(tray.from(at(-0.06, 0.018, -0.05, 45)), GREEN)
+  goblet(tray.from(at(0.06, 0.018, -0.035)), 1.25, velvet)
+  goblet(tray.from(at(-0.01, 0.018, 0.075)), 1.15, glossy([rgb(0x9a5a10), rgb(0xf0b83c), rgb(0xfff0a0)]))
+  bottle(site.from(at(-0.09, 0.05, 0.185, 90, 90)), [rgb(0x2a0a30), rgb(0x6a2468), rgb(0xe098d0)])
+  goblet(site.from(at(0.165, 0.036, -0.03, 8, 84)), 1.1, soft(NIGHT))
+  site.put(flat(0.05, 3, 0.009).at(0.175, 0, 0.115), glossy(WINE, 0.1))
   return [site.piece]
 }
 
@@ -781,8 +839,8 @@ function masks(): Piece[] {
   face(site.from(at(-0.05, 0.022, 0.145, 80, -82)), 1.2, glossy(WINE, 0.35), eyes)
   // Feathers of the one with gold, and a ribbon.
   for (const [i, turn] of [-34, -12, 10, 32].entries()) site.put(feather(0.0235, 0.15, 0.0075), i % 2 ? violet : velvet, at(0.105, 0.02 + i * 0.002, 0.06, -30 + 180 + turn, 86).multiply(at(0, 0.055, 0)))
-  site.put(trail([[-0.16, 0.012, -0.02, 0.0085], [-0.2, 0.014, 0.05, 0.0085], [-0.14, 0.012, 0.08, 0.0085], [-0.17, 0.012, 0.15, 0.0075]], 0.006), velvet)
-  site.put(trail([[-0.03, 0.012, -0.12, 0.0085], [0.05, 0.014, -0.17, 0.0085], [0.1, 0.012, -0.12, 0.0085], [0.17, 0.012, -0.15, 0.007]], 0.006), violet)
+  site.put(curved([[-0.16, 0.012, -0.02, 0.0095], [-0.2, 0.014, 0.05, 0.0095], [-0.14, 0.012, 0.08, 0.0095], [-0.17, 0.012, 0.15, 0.0085]]), velvet)
+  site.put(curved([[-0.03, 0.012, -0.12, 0.0095], [0.05, 0.014, -0.17, 0.0095], [0.1, 0.012, -0.12, 0.0095], [0.17, 0.012, -0.15, 0.0085]]), violet)
   return [site.piece]
 }
 
@@ -799,16 +857,17 @@ function confetti(): Piece[] {
   }
   // Two streamers that unrolled.
   for (const [side, material] of [[1, colors[3]!], [-1, velvet]] as const) {
-    site.put(trail(Array.from({ length: 15 }, (_, i) => {
-      const t = i / 14
-      return [side * (0.03 + 0.17 * t) + 0.024 * Math.cos(i * 1.55), 0.016 + 0.01 * (1 + Math.sin(i * 1.55)), side * 0.12 - side * 0.2 * t + 0.026 * Math.sin(i * 1.55), 0.0075] as const
+    site.put(trail(Array.from({ length: 22 }, (_, i) => {
+      const t = i / 21
+      return [side * (0.03 + 0.17 * t) + 0.02 * Math.cos(i * 0.9), 0.012, side * 0.12 - side * 0.2 * t + 0.03 * Math.sin(i * 0.9), 0.0095] as const
     }), 0.004), material)
   }
   return [site.piece]
 }
 
 const wall = (sculpt: () => Piece[]): Model => ({ sculpt, triangles: 1_500, size: 512, teams: 1, scale: 2 })
-const prop = (sculpt: () => Piece[], triangles = 2_000): Model => ({ sculpt, triangles, size: 512, teams: 1, scale: 2 })
+/** With less than 2 as `scale`, what would stick out of its tile stays in it. */
+const prop = (sculpt: () => Piece[], triangles = 2_000, scale = 2): Model => ({ sculpt, triangles, size: 512, teams: 1, scale })
 
 export const DUNGEONS: Record<string, Model> = {
   'dragon-post': wall(dragonPost),
@@ -818,16 +877,16 @@ export const DUNGEONS: Record<string, Model> = {
   'ball-post': wall(ballPost),
   'ball-arm': wall(ballArm),
   'dragon-1': prop(rib),
-  'dragon-2': prop(fangs),
+  'dragon-2': prop(fangs, 2_000, 1.84),
   'dragon-3': prop(cocoon),
-  'dragon-4': prop(windpipe),
+  'dragon-4': prop(windpipe, 2_000, 1.8),
   'dragon-5': prop(eggs),
-  'dragon-6': prop(membranes),
-  'dragon-7': prop(hairs),
+  'dragon-6': prop(membranes, 2_000, 1.7),
+  'dragon-7': prop(hairs, 2_000, 1.7),
   'dragon-8': prop(bones, 1_500),
   'dragon-9': prop(emberPool, 1_000),
   'light-1': prop(lightColumn),
-  'light-2': prop(barrels),
+  'light-2': prop(barrels, 2_000, 1.84),
   'light-3': prop(lens),
   'light-4': prop(mothCocoons),
   'light-5': prop(lightPlinth, 1_000),
@@ -839,9 +898,9 @@ export const DUNGEONS: Record<string, Model> = {
   'ball-2': prop(table),
   'ball-3': prop(mirror),
   'ball-4': prop(candelabrum),
-  'ball-5': prop(armchair),
-  'ball-6': prop(cushions),
+  'ball-5': prop(armchair, 2_000, 1.86),
+  'ball-6': prop(cushions, 2_000, 1.82),
   'ball-7': prop(goblets),
-  'ball-8': prop(masks, 1_500),
+  'ball-8': prop(masks, 1_500, 1.74),
   'ball-9': prop(confetti, 1_200),
 }

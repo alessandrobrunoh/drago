@@ -85,7 +85,7 @@ function gatePost(): Piece[] {
 function gateArm(): Piece[] {
   const site = new Site(new Piece(0.0075))
   const end = MEET
-  site.put(box(0.2, 0.33, 0.026, 0.004).at(0.06, 0.4, 0).keep(box(end, 1, 1)), joined(boards(OAK, 0.0835, 27), end))
+  site.put(box(0.2, 0.33, 0.026, 0.004).at(0.2, 0.4, 0).keep(box(end, 1, 1)), joined(boards(OAK, 0.0835, 27), end))
   // The beams and the iron go on in the next tile at the same height.
   const across = (y: number, tall: number, deep: number, material: Material) => {
     const { frame } = between([0, y, 0], [1, y, 0])

@@ -169,7 +169,7 @@ function shop(): Piece[] {
   anvil(plate.from(at(0, -0.062, 0.03)).from(new Matrix4()), 0.62, 0.02, brass)
 
   // The forge: a hearth, its hood and the chimney over it.
-  const forge = site.from(at(0.29, 0, -0.2))
+  const forge = site.from(at(0.27, 0, -0.2))
   const brick = masonry({ colors: DARK_STONE, w: 0.115, h: 0.07, seed: 37 })
   const mouth = arch(0.108, 0.25, 0.17).at(0, 0.17, 0.2)
   const side = arch(0.09, 0.22, 0.1).turn(0, 90, 0).at(0.2, 0.17, 0.02)
@@ -408,12 +408,12 @@ function core(): Piece[] {
     }, tall * 0.62, 0, tall / 2, 0)
     site.put(solid, light, at(x, y, z, turn, lean))
   }
-  shard(0, 0.17, 0, 0.118, 1.33, 20, 0, 1)
+  shard(0, 0.17, 0, 0.122, 1.55, 20, 0, 1)
   shard(0.075, 0.17, 0.06, 0.064, 0.74, 50, 15, 2)
   shard(-0.09, 0.17, 0.045, 0.058, 0.62, -60, 17, 3)
   shard(0.045, 0.17, -0.09, 0.06, 0.84, 155, 12, 4)
-  shard(0.115, 0.17, -0.03, 0.044, 0.42, 100, 24, 5)
-  shard(-0.03, 0.17, 0.12, 0.042, 0.38, -10, 24, 6)
+  shard(0.115, 0.17, -0.03, 0.044, 0.42, 100, 15, 5)
+  shard(-0.03, 0.17, 0.12, 0.042, 0.38, -10, 15, 6)
   for (let i = 0; i < 9; i++) site.put(rock(0.045, 0.04, 0.045, 220 + i, 11, 0.14), darkStone, at(Math.sin(i * 0.7) * 0.13, 0.2, Math.cos(i * 0.7) * 0.13, i * 40))
   return [site.piece]
 }
