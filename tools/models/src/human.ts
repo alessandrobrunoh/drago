@@ -26,11 +26,10 @@ export const HEAVY: Build = { shoulders: 0.29, thighs: 0.145 }
 export const LIGHT: Build = { shoulders: 0.215, thighs: 0.105 }
 
 /**
- * Bones larger than they were sculpted, as in a cartoon: a face and a weapon that
- * can be read when the whole body is as tall as a finger. The weapon grows with
- * the hand that holds it.
+ * Bones larger than their skeleton, as in a cartoon: a weapon has to be read when
+ * the whole body is as tall as a finger, and it grows with the hand that holds it.
  */
-export const LARGER: Readonly<Record<string, number>> = { head: 1.24, 'hand.L': 1.22, 'hand.R': 1.22, 'foot.L': 1.12, 'foot.R': 1.12 }
+export const LARGER: Readonly<Record<string, number>> = { 'hand.L': 1.3, 'hand.R': 1.3 }
 
 type Rest = readonly [name: string, parent: string | null, at: Vector3]
 
@@ -153,6 +152,10 @@ export interface Pose {
   /** How much the cape and the tabard are lifted. */
   cape: number
   tabard: number
+  /** Share of its height that the body gains or loses, as rubber does. */
+  squash?: number
+  /** Share of its length that the weapon gains while it cuts the air. */
+  smear?: number
 }
 
 /** The rotations of all the bones for a posture. */
@@ -223,6 +226,8 @@ export class Poser {
   }
 
   apply(pose: Pose): void {
+    // The bones are placed on a body of the right size, that is squashed at the end.
+    this.root.scale.setScalar(1)
     const hips = this.bone('hips')
     hips.position.set(...pose.hips)
     euler(pose.hipsTurn, hips.quaternion)
@@ -251,5 +256,8 @@ export class Poser {
     this.hold('R', fist, aim)
     if (pose.isJoined > 0.5) this.hold('L', fist.clone().addScaledVector(aim, pose.second), aim)
     else this.hold('L', v(...pose.other), v(...pose.otherAim).normalize())
+    const { squash = 0, smear = 0 } = pose
+    this.root.scale.set(1 - squash * 0.6, 1 + squash, 1 - squash * 0.6)
+    this.bone('weapon').scale.set(1 + smear * 0.35, 1 + smear, 1)
   }
 }

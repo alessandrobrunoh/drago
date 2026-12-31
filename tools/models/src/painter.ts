@@ -2,7 +2,7 @@
 import { availableParallelism } from 'node:os'
 import { parentPort, Worker, workerData } from 'node:worker_threads'
 import { join, paintShare, type Order, type Painted, type Sheets } from './bake.ts'
-import { MODELS } from './models.ts'
+import { MODELS, type Model } from './models.ts'
 
 /** Two processors are left to the rest of the computer, more when `THREADS` says so. */
 const THREADS = Number(process.env.THREADS) || Math.max(1, availableParallelism() - 2)
@@ -19,6 +19,6 @@ export async function paintAll(order: Omit<Order, 'share' | 'shares'>): Promise<
 
 if (parentPort) {
   const order = workerData as Order
-  const painted = paintShare(MODELS[order.model]!.sculpt(), order)
+  const painted = paintShare((MODELS[order.model] as Model).sculpt(), order)
   parentPort.postMessage(painted, [painted.isDone, ...painted.sheets].map(({ buffer }) => buffer as ArrayBuffer))
 }

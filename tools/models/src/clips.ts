@@ -1,5 +1,5 @@
 import type { AnimationClip } from 'three'
-import { Human, Poser, type Build, type Pose } from './human.ts'
+import { Human, LARGER, Poser, type Build, type Pose } from './human.ts'
 import { record, type Rig } from './rig.ts'
 
 const ROUND = Math.PI * 2
@@ -45,19 +45,23 @@ function breathe(base: Pose): Clip {
     name: 'idle',
     time: IDLE,
     pose(time) {
-      const breath = Math.sin((time / IDLE) * ROUND)
-      const late = Math.sin((time / IDLE) * ROUND - 0.9)
-      const lift = ([x, y, z]: Pose['grip'], by: number): Pose['grip'] => [x, y + late * by, z]
+      // Two breaths, while the weight goes from a leg to the other.
+      const breath = Math.sin((time / IDLE) * ROUND * 2)
+      const late = Math.sin((time / IDLE) * ROUND * 2 - 0.9)
+      const side = Math.sin((time / IDLE) * ROUND)
+      const lift = ([x, y, z]: Pose['grip'], by: number): Pose['grip'] => [x + side * 0.012, y + late * by, z]
       return {
         ...base,
-        hips: lift(base.hips, 0.009),
-        chest: [base.chest[0] - breath * 2.4, base.chest[1], base.chest[2]],
-        head: [base.head[0] + late * 1.8, base.head[1], base.head[2]],
-        grip: lift(base.grip, 0.014),
-        other: lift(base.other, 0.018),
-        aim: lift(base.aim, 0.025),
-        cape: base.cape + late * 3,
-        tabard: base.tabard + late * 2,
+        hips: [base.hips[0] + side * 0.018, base.hips[1] - 0.012 + breath * 0.016, base.hips[2]],
+        hipsTurn: plus(base.hipsTurn, 0, side * 2, side * 1.6),
+        chest: [base.chest[0] - breath * 4, base.chest[1] - side * 3, base.chest[2]],
+        head: [base.head[0] + late * 3, base.head[1] + side * 3, base.head[2] - side * 3],
+        grip: lift(base.grip, 0.03),
+        other: lift(base.other, 0.036),
+        aim: lift(base.aim, 0.05),
+        cape: base.cape + late * 6,
+        tabard: base.tabard + late * 4,
+        squash: breath * 0.02,
       }
     },
   }
@@ -65,25 +69,77 @@ function breathe(base: Pose): Clip {
 
 const plus = (a: Pose['grip'], x: number, y: number, z: number): Pose['grip'] => [a[0] + x, a[1] + y, a[2] + z]
 
+/** A line through some points, with soft ends: `[time, value]`. */
+function curve(points: readonly (readonly [time: number, value: number])[], time: number): number {
+  const after = points.findIndex(([at]) => at > time)
+  if (after < 0) return points.at(-1)![1]
+  if (after === 0) return points[0]![1]
+  const [[from, a], [to, b]] = [points[after - 1]!, points[after]!]
+  const t = (time - from) / (to - from)
+  return a + (b - a) * t * t * (3 - 2 * t)
+}
+
+/** Makes a body shorter and wider, or longer and thinner, as rubber. */
+const rubber = (clip: Clip, points: readonly (readonly [time: number, value: number])[]): Clip =>
+  ({ ...clip, pose: (time) => ({ ...clip.pose(time), squash: curve(points, time) }) })
+
+/** How much more than a true body a cartoon turns, bends and jumps. */
+const MORE = 1.4
+
+/**
+ * A blow as in a cartoon. The body winds up and stays there for an instant, then
+ * all of it goes in three frames, the weapon longer than it is, and lands heavy.
+ * `blow` is when it lands: the game counts on it.
+ */
+function strike(clip: Clip, blow: number): Clip {
+  const base = clip.pose(0)
+  const far = (was: readonly number[], is: readonly number[], by: number) => is.map((x, i) => was[i]! + (x - was[i]!) * by)
+  const late = (time: number) => {
+    const t = time / blow
+    if (t >= 1) return time
+    return blow * (t < 0.72 ? 0.68 * (1 - (1 - t / 0.72) ** 2.4) : 0.68 + 0.32 * ((t - 0.72) / 0.28) ** 1.5)
+  }
+  return {
+    ...clip,
+    pose(time) {
+      const pose = clip.pose(late(time))
+      return {
+        ...pose,
+        hips: far(base.hips, pose.hips, MORE) as Pose['hips'],
+        hipsTurn: far(base.hipsTurn, pose.hipsTurn, MORE) as Pose['hipsTurn'],
+        spine: far(base.spine, pose.spine, MORE) as Pose['spine'],
+        chest: far(base.chest, pose.chest, MORE) as Pose['chest'],
+        head: far(base.head, pose.head, MORE) as Pose['head'],
+        left: far(base.left, pose.left, 1.25) as Pose['left'],
+        right: far(base.right, pose.right, 1.25) as Pose['right'],
+        cape: base.cape + (pose.cape - base.cape) * 1.6,
+        tabard: base.tabard + (pose.tabard - base.tabard) * 1.6,
+        squash: curve([[0, 0], [blow * 0.6, -0.13], [blow * 0.76, -0.11], [blow * 0.95, 0.16], [blow + 0.05, -0.13], [blow + 0.15, 0.04], [blow + 0.26, 0]], time),
+        smear: curve([[blow * 0.76, 0], [blow * 0.96, 0.42], [blow + 0.05, 0.12], [blow + 0.14, 0]], time),
+      }
+    },
+  }
+}
+
 /** The blow of someone else: the chest goes back, the arms open. */
 function stagger(base: Pose): Clip {
-  return {
+  return rubber({
     name: 'hit',
     time: 0.42,
     pose: through(base, [
       [0, {}],
-      [0.09, {
-        hips: plus(base.hips, 0, -0.03, -0.09), hipsTurn: plus(base.hipsTurn, -6, -8, 4), spine: plus(base.spine, -12, -6, 0),
-        chest: plus(base.chest, -14, -8, 5), head: [16, 6, 8], grip: plus(base.grip, -0.03, 0.05, -0.08), other: plus(base.other, 0.06, 0.08, -0.06),
-        cape: 16, tabard: 14,
+      [0.07, {
+        hips: plus(base.hips, 0, -0.05, -0.14), hipsTurn: plus(base.hipsTurn, -10, -14, 8), spine: plus(base.spine, -18, -10, 0),
+        chest: plus(base.chest, -20, -12, 8), head: [26, 10, 14], grip: plus(base.grip, -0.08, 0.12, -0.12), other: plus(base.other, 0.12, 0.16, -0.1),
+        cape: 26, tabard: 24,
       }],
       [0.2, {
-        hips: plus(base.hips, 0, -0.035, -0.07), hipsTurn: plus(base.hipsTurn, 2, -4, 2), spine: plus(base.spine, 4, -2, 0),
-        chest: plus(base.chest, 6, -3, 2), head: [10, 2, 3], cape: 2, tabard: 2,
+        hips: plus(base.hips, 0, -0.05, -0.09), hipsTurn: plus(base.hipsTurn, 4, -6, 3), spine: plus(base.spine, 8, -3, 0),
+        chest: plus(base.chest, 10, -5, 3), head: [16, 3, 5], cape: 2, tabard: 2,
       }],
       [0.42, {}],
     ]),
-  }
+  }, [[0, 0], [0.05, -0.18], [0.15, 0.1], [0.27, -0.04], [0.42, 0]])
 }
 
 /** On the knees, then on the back. The last posture is the one that stays. */
@@ -93,13 +149,14 @@ function fall(base: Pose): Clip {
     left: [0.22, 0.12, 0.56, 62, 22], right: [-0.2, 0.2, 0.42, 30, -24],
     grip: [-0.58, 0.12, -0.52], aim: [-0.75, 0.0, 0.66], isJoined: 0, other: [0.56, 0.12, -0.62], otherAim: [0.6, 0, 0.8], cape: 0, tabard: -4,
   }
-  return {
+  return rubber({
     name: 'death',
     time: 1.3,
     pose: through({ ...base, other: base.isJoined ? plus(base.grip, 0.3, -0.05, 0) : base.other }, [
       [0, {}],
       [0.16, {
-        hips: [0, 0.7, -0.08], hipsTurn: [-10, 8, 0], spine: [-14, 0, 0], chest: [-16, 0, 0], head: [-18, 0, 6],
+        hips: [0, 0.86, -0.12], hipsTurn: [-14, 12, 0], spine: [-20, 0, 0], chest: [-22, 0, 0], head: [-26, 0, 10],
+        left: [0.2, 0.26, 0.1, -20, 14], right: [-0.2, 0.22, -0.06, -30, -14],
         grip: plus(base.grip, -0.1, 0.1, -0.1), cape: 14,
       }],
       [0.5, {
@@ -114,7 +171,7 @@ function fall(base: Pose): Clip {
       [1.08, flat],
       [1.3, flat],
     ]),
-  }
+  }, [[0, 0], [0.05, -0.12], [0.18, 0.14], [0.42, 0], [0.55, -0.14], [0.72, 0.04], [0.95, 0], [1.02, -0.08], [1.18, 0]])
 }
 
 interface Gait {
@@ -143,22 +200,23 @@ function gait(base: Pose, { time, stride, wide, lean, arms }: Gait): Clip {
         }
         const s = (share - 0.42) / 0.58
         const smooth = s * s * (3 - 2 * s)
-        return [side * wide * 0.95, GROUND + 0.08 * (1 - s) + 0.22 * Math.sin(Math.PI * s ** 0.8), stride * (2 * smooth - 1.08), -48 - 22 * Math.sin(Math.PI * s) + 62 * smooth, side * 8]
+        return [side * wide * 0.95, GROUND + 0.08 * (1 - s) + 0.29 * Math.sin(Math.PI * s ** 0.8), stride * (2 * smooth - 1.08), -48 - 22 * Math.sin(Math.PI * s) + 62 * smooth, side * 8]
       }
       const sway = Math.sin(phase + 0.5)
       const bounce = Math.cos(phase * 2 - 1.1)
       return {
         ...base,
-        hips: [0, 0.71 + bounce * 0.032, 0],
-        hipsTurn: [lean, -sway * 9, -Math.cos(phase) * 4],
-        spine: [lean * 0.75, sway * 8, 0],
-        chest: [lean * 0.65, sway * 10, 0],
-        head: [-lean * 1.5, -sway * 6, 0],
+        hips: [0, 0.715 + bounce * 0.05, 0],
+        hipsTurn: [lean * 1.15, -sway * 14, -Math.cos(phase) * 7],
+        spine: [lean * 0.85, sway * 11, 0],
+        chest: [lean * 0.7, sway * 14, Math.cos(phase) * 5],
+        head: [-lean * 1.6 - bounce * 4, -sway * 8, -Math.cos(phase) * 5],
         left: foot(0, 1),
         right: foot(Math.PI, -1),
-        cape: 30 + bounce * 7,
-        tabard: 12 + Math.sin(phase * 2) * 10,
-        ...arms(sway, bounce),
+        cape: 38 + bounce * 14,
+        tabard: 16 + Math.sin(phase * 2) * 16,
+        squash: bounce * 0.055,
+        ...arms(sway * 1.35, bounce * 1.5),
       }
     },
   }
@@ -437,8 +495,18 @@ const bow: Clip[] = [
   fall(BOW),
 ]
 
+/** When the attack and the spell of a style land: the same numbers are in `people.rs`. */
+function dramatic(clips: readonly Clip[], attack: number, cast: number): Clip[] {
+  return clips.map((clip) => {
+    if (clip.name === 'attack') return strike(clip, attack)
+    return clip.name === 'cast' ? strike(clip, cast) : clip
+  })
+}
+
 /** Every body has the movements of every weapon, one style after the other. */
-const STYLES = { greatsword, sabre, staff, bow }
+const STYLES = {
+  greatsword: dramatic(greatsword, 0.5, 0.44), sabre: dramatic(sabre, 0.32, 0.36), staff: dramatic(staff, 0.42, 0.42), bow: dramatic(bow, 0.56, 0.6),
+}
 
 // ---- On a mount, whatever the weapon ----------------------------------------
 
@@ -483,7 +551,7 @@ export function makeClips(human: Human): AnimationClip[] {
 export function recordPoses(human: Human, name: string, time: number, pose: (time: number) => Pose): AnimationClip {
   const poser = new Poser(human)
   const quaternion = human.names.filter((bone) => bone !== 'root' && bone !== 'weapon')
-  return record(name, time, poser.bones, { quaternion, position: ['hips'] }, (at) => poser.apply(pose(at)))
+  return record(name, time, poser.bones, { quaternion, position: ['hips'], scale: ['root', 'weapon'] }, (at) => poser.apply(pose(at)))
 }
 
 /** The bones of a character, with the movements of all the weapons. */
@@ -491,6 +559,7 @@ export function characterRig(build: Build): Rig {
   const human = new Human(build)
   return {
     names: human.names,
+    larger: LARGER,
     segment: (name) => human.segment(name),
     skeleton: () => human.skeleton(),
     clips: () => makeClips(human),

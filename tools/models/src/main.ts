@@ -9,7 +9,7 @@
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { tangents } from './bake.ts'
-import { makeFile, makeLeaves, remakeMoves } from './file.ts'
+import { makeFile, makeLeaves, makeToy, remakeMoves } from './file.ts'
 import { makeSkin } from './mesh.ts'
 import { MODELS } from './models.ts'
 import { paintAll } from './painter.ts'
@@ -26,6 +26,12 @@ for (const name of names.length ? names : Object.keys(MODELS)) {
   const target = new URL(`${name}.glb`, FOLDER)
   const start = performance.now()
   const spent = () => `${((performance.now() - start) / 1000).toFixed(1)} s`
+  if ('toy' in model) {
+    const { bytes, triangles } = await makeToy(name, model)
+    await writeFile(target, bytes)
+    console.log(`${name}: ${triangles} triangles, ${(bytes.length / 1e3).toFixed(0)} kB (${spent()})`)
+    continue
+  }
   const size = model.size / smaller
   const pieces = model.sculpt()
   if (!pieces.length) {

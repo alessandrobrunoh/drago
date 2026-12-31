@@ -7,6 +7,8 @@ export interface Rig {
   /** The line covered by a bone: used to share out the skin. */
   segment(name: string): [Vector3, Vector3]
   skeleton(): { root: Bone; skeleton: Skeleton; bones: Map<string, Bone> }
+  /** Bones that are larger than at rest, with all they hold. */
+  readonly larger?: Readonly<Record<string, number>>
   /** The tracks are called `bone/quaternion`, `bone/position` and `bone/scale`. */
   clips(): AnimationClip[]
 }

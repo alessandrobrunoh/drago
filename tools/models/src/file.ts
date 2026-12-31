@@ -1,4 +1,4 @@
-import { Document, NodeIO, type Texture } from '@gltf-transform/core'
+import { Document, NodeIO, type Node, type Texture } from '@gltf-transform/core'
 import { KHRMaterialsEmissiveStrength } from '@gltf-transform/extensions'
 import { prune, resample } from '@gltf-transform/functions'
 import { MeshoptSimplifier } from 'meshoptimizer'
@@ -8,9 +8,8 @@ import {
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import type { Sheets } from './bake.ts'
 import { characterRig } from './clips.ts'
-import { LARGER } from './human.ts'
 import type { Skin } from './mesh.ts'
-import type { Model } from './models.ts'
+import type { Model, ToyModel } from './models.ts'
 import type { Rig } from './rig.ts'
 import { Field, type Piece } from './sculpture.ts'
 
@@ -58,7 +57,7 @@ function weigh(rig: Rig, pieces: readonly Piece[], skin: Skin): { joints: Uint16
 }
 
 /** The bones and the movements, if it has them. */
-const rigOf = ({ rig, body }: Model): Rig | undefined => rig?.() ?? (body && characterRig(body))
+const rigOf = ({ rig, body }: Pick<Model, 'rig' | 'body'>): Rig | undefined => rig?.() ?? (body && characterRig(body))
 
 /** Adds `name-leaves`, and `name-leaves-far` if it has a skin for who is far. */
 function addLeaves(document: Document, name: string, { leaves, far }: Model): void {
@@ -187,15 +186,65 @@ export async function remakeMoves(file: Uint8Array, name: string, model: Model):
 }
 
 async function write(document: Document, name: string, model: Model): Promise<Uint8Array> {
-  const { body, scale = 1, far } = model
+  addMoves(document, model)
+  await addFar(document, model.far)
+  addLeaves(document, name, model)
+  await document.transform(resample(), prune({ keepLeaves: true, keepAttributes: true }))
+  return io.writeBinary(document)
+}
+
+/** A model made with `toy.ts`: one mesh with a colour on each point, and no pictures. */
+export async function makeToy(name: string, { toy, scale = 1 }: ToyModel): Promise<{ bytes: Uint8Array; triangles: number }> {
+  const made = toy()
+  const { rig } = made
+  const { position, normal, color, index, joints, weights } = made.build()
+  const document = new Document()
+  const buffer = document.createBuffer()
+  const array = (type: 'VEC3' | 'VEC4' | 'MAT4', values: Float32Array | Uint16Array) =>
+    document.createAccessor().setType(type).setArray(values as Float32Array<ArrayBuffer>).setBuffer(buffer)
+  const skin = document.createPrimitive()
+    .setAttribute('POSITION', array('VEC3', position.map((x) => x * scale))).setAttribute('NORMAL', array('VEC3', normal)).setAttribute('COLOR_0', array('VEC4', color))
+    .setIndices(document.createAccessor().setType('SCALAR').setArray(position.length / 3 > 65_535 ? Uint32Array.from(index) : Uint16Array.from(index)).setBuffer(buffer))
+    .setMaterial(document.createMaterial('toy').setMetallicFactor(0).setRoughnessFactor(1))
+  const scene = document.createScene(name)
+  const node = document.createNode(name).setMesh(document.createMesh(name).addPrimitive(skin))
+  if (rig && joints && weights) {
+    skin.setAttribute('JOINTS_0', array('VEC4', joints)).setAttribute('WEIGHTS_0', array('VEC4', weights))
+    const { root, skeleton } = rig.skeleton()
+    for (const bone of skeleton.bones) bone.position.multiplyScalar(scale)
+    root.updateMatrixWorld(true)
+    skeleton.calculateInverses()
+    const nodes = new Map<string, Node>()
+    root.traverse((bone) => {
+      const made = document.createNode(bone.name)
+        .setTranslation(bone.position.toArray()).setRotation(bone.quaternion.toArray()).setScale(bone.scale.toArray())
+      nodes.set(bone.name, made)
+      const parent = bone.parent && nodes.get(bone.parent.name)
+      if (parent) parent.addChild(made)
+      else scene.addChild(made)
+    })
+    const inverses = Float32Array.from(skeleton.boneInverses.flatMap((matrix) => matrix.toArray()))
+    const bones = document.createSkin().setInverseBindMatrices(array('MAT4', inverses)).setSkeleton(nodes.get(root.name)!)
+    for (const bone of skeleton.bones) bones.addJoint(nodes.get(bone.name)!)
+    node.setSkin(bones)
+  }
+  scene.addChild(node)
+  addMoves(document, { rig: rig && (() => rig), scale })
+  await document.transform(resample(), prune({ keepLeaves: true, keepAttributes: true }))
+  return { bytes: await io.writeBinary(document), triangles: index.length / 3 }
+}
+
+function addMoves(document: Document, model: Pick<Model, 'body' | 'rig' | 'scale'>): void {
+  const { scale = 1 } = model
   const root = document.getRoot()
   for (const old of root.listAnimations()) old.dispose()
   const buffer = root.listBuffers()[0]!
   const nodes = new Map(root.listNodes().map((node) => [node.getName(), node]))
   const paths = { quaternion: 'rotation', position: 'translation', scale: 'scale' } as const
   // Only the characters: a creature is sculpted with its own measures.
-  if (body) for (const [bone, by] of Object.entries(LARGER)) nodes.get(bone)!.setScale([by, by, by])
-  for (const { name, tracks } of rigOf(model)?.clips() ?? []) {
+  const rig = rigOf(model)
+  for (const [bone, by] of Object.entries(rig?.larger ?? {})) nodes.get(bone)!.setScale([by, by, by])
+  for (const { name, tracks } of rig?.clips() ?? []) {
     const animation = document.createAnimation(name)
     for (const { name: target, times, values: made } of tracks) {
       const [bone, kind] = target.split('/') as [string, keyof typeof paths]
@@ -209,8 +258,4 @@ async function write(document: Document, name: string, model: Model): Promise<Ui
       animation.addSampler(sampler).addChannel(channel)
     }
   }
-  await addFar(document, far)
-  addLeaves(document, name, model)
-  await document.transform(resample(), prune({ keepLeaves: true, keepAttributes: true }))
-  return io.writeBinary(document)
 }

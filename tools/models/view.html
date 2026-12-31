@@ -130,6 +130,50 @@
       object.material = new THREE.MeshToonMaterial({ color, map, normalMap, emissive, emissiveMap, emissiveIntensity, vertexColors, gradientMap: steps })
     })
   }
+  // The toys: no pictures, the alpha of the colour says of what kind each part is.
+  // The same light as `paint.wesl`; `side=red` for the other side.
+  const TOY = {
+    vertexShader: `
+      attribute vec4 paint;
+      varying vec4 vPaint;
+      varying vec3 vNormalW;
+      #include <common>
+      #include <skinning_pars_vertex>
+      void main() {
+        #include <beginnormal_vertex>
+        #include <skinbase_vertex>
+        #include <skinnormal_vertex>
+        #include <begin_vertex>
+        #include <skinning_vertex>
+        vPaint = paint;
+        vNormalW = mat3(modelMatrix) * objectNormal;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 team;
+      uniform vec3 sun;
+      varying vec4 vPaint;
+      varying vec3 vNormalW;
+      void main() {
+        vec3 color = vPaint.rgb;
+        bool isLit = vPaint.a > 0.62;
+        if (vPaint.a > 0.62 && vPaint.a < 0.87) color *= team;
+        if (isLit) {
+          float light = smoothstep(-0.06, 0.06, dot(normalize(vNormalW), sun) - 0.12);
+          color *= mix(vec3(0.5, 0.46, 0.74), vec3(1.0), light);
+        }
+        gl_FragColor = vec4(color, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  }
+  scene.traverse((object) => {
+    const color = object.geometry?.getAttribute('color')
+    if (!color || color.itemSize !== 4 || !object.material.vertexColors || object.material.map) return
+    object.geometry.setAttribute('paint', color)
+    const team = new THREE.Color(ask.get('side') === 'red' ? 0xff4a4a : 0x3fa7ff)
+    object.material = new THREE.ShaderMaterial({ ...TOY, uniforms: { team: { value: team }, sun: { value: sun.position.clone().normalize() } } })
+    renderer.toneMapping = THREE.NoToneMapping
+  })
   if (!ask.has('row')) {
     // `wide` is the space that has shadows, for the large ones.
     const lit = Number(ask.get('wide') ?? 2.5)

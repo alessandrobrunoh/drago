@@ -173,24 +173,36 @@ dalla barra della vita.
 
 Azzurri `#3FA7FF`, Rossi `#FF4A4A`.
 
-Mappa e personaggi sono un cartone animato, non una foto:
+Mappa e personaggi sono un cartone animato: i riferimenti sono BAPBAP per
+personaggi, colori ed effetti, Albion Online per alberi, case e città.
 
-*   **Colori piatti:** tre toni puliti per materiale, bordi chiari, niente grana.
-*   **Ombre colorate:** viola, con un confine netto. La luce sta in
-    `assets/shaders/toon.wesl` e vale per tutta la scena: metallo e ruvidezza
-    dei file GLB non contano.
-*   **Poche forme grandi:** foglie larghe, pietra a facce, pochi ciuffi d'erba.
-    Teste, mani e armi più grandi del vero.
-*   **Terreno tranquillo:** contrasto basso dove si combatte, perché si vedano
-    prima i personaggi e le aree delle spell.
+*   **Giocattoli, non sculture:** ogni modello è fatto con `tools/models/src/toy.ts`,
+    mettendo insieme forme pulite. Un colore pieno per forma, senza immagini: niente
+    grana, niente venature, niente crepe piccole.
+*   **Poche forme grandi:** da lontano si deve riconoscere solo la sagoma. Teste,
+    mani, armi, foglie e tetti sono più grandi del vero, e un po' storti.
+*   **Bordo scuro:** una linea attorno a ogni forma dei personaggi, più sottile sugli
+    oggetti e assente sulle piante basse.
+*   **Ombre colorate:** due toni soli, con un confine netto e l'ombra viola. La luce
+    sta in `assets/shaders/toon.wesl` e vale per tutta la scena.
+*   **Colori:** personaggi, armi e punti di interesse sono accesi. Il terreno e ciò
+    che sta fermo sono più calmi, perché si vedano prima i personaggi e le spell.
+*   **Movimenti esagerati:** carica lenta, colpo velocissimo, corpo che si schiaccia
+    e arma che si allunga nel colpo.
+
+Il colore di un vertice dice anche che cosa è, con il suo alfa: pieno, della
+squadra, luminoso o bordo (`KIND` in `toy.ts`). Così il modello di una squadra e
+dell'altra è lo stesso file.
 
 ### Prestazioni
 
 | Voce | Limite |
 |---|---|
 | Un fotogramma, con 40 personaggi e tutti gli effetti | 16 ms |
-| Triangoli di un personaggio in gioco | 5.000 circa |
-| Immagini di un modello in gioco | 1024 pixel per lato |
+| Triangoli di un personaggio, bordo compreso | 8.000 |
+| Triangoli di un albero o di una casa | 1.500 e 4.000 |
+| Immagini di un modello | Nessuna |
+| Pixel della scena 3D | 1,6 milioni, poi ingrandita |
 | Ombre | Una sola luce, mappa 2048 |
 
 ## Comandi
