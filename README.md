@@ -515,8 +515,13 @@ Ogni soggetto è disegnato dal codice finché non c'è un'immagine che lo
 sostituisce in `art/source`. Nomi, misure e richieste per generare le immagini
 sono in [art/prompts.md](art/prompts.md).
 
-I caratteri sono Jersey 10, Jersey 15 e Jersey 20, con licenza OFL
-(`apps/client/assets/fonts/OFL.txt`).
+Le icone sono disegnate piccole e poi ingrandite con i bordi lisci: escono in
+`icons.png` e `runes.png`. I ritratti (`portraits.png`) e l'immagine iniziale
+(`title.png`) sono fotografie dei modelli 3D: come rifarle è scritto in
+`tools/models/portraits.html`.
+
+I caratteri sono Lilita One e Asap Condensed, con licenza OFL: i testi sono in
+`apps/client/assets/fonts`. Il sito usa ancora Jersey, in `tools/site/assets`.
 
 ## Suoni
 

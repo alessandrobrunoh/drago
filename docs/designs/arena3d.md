@@ -17,13 +17,13 @@ rune. Poi tutto il resto del mondo: isola, città, territorio e dungeon.
 ## Goals
 
 *   Una battaglia 20 contro 20 a 60 fotogrammi al secondo a 1920x1080 sul Mac M1.
-*   Modelli molto dettagliati, nello stile di League of Legends e Albion Online.
+*   Uno stile da cartone animato, come BAPBAP e Albion Online, anche nei movimenti.
 *   Da lontano si capisce chi è tank, DPS, healer o support, e di che squadra è.
 *   Ogni runa fa una cosa diversa, non la stessa con numeri diversi.
 
 ## Non-Goals
 
-*   Rifare l'interfaccia: finestre, barre e icone restano come sono.
+*   Cambiare che cosa fanno le finestre: cambia solo il loro aspetto.
 *   Un gioco nel browser: provato e scartato.
 
 ## Le quattro rune
@@ -154,13 +154,11 @@ flowchart LR
     disegna sopra nomi, barre e numeri. Così il mouse e l'interfaccia non cambiano.
 *   **Assi:** una casella è un metro. Il punto `(x, y)` delle regole sta in
     `(x, altezza, y)`.
-*   **Da vicino e da lontano:** ogni file ha due pelli, una con tutti i triangoli e
-    una con un quinto. In gioco si usa la seconda.
-*   **Squadre:** la parte rossa è lo stesso modello con un'altra immagine.
+*   **Squadre:** lo stesso modello, con un altro colore sulle parti di squadra.
 
 ### Aspetto
 
-Proporzioni eroiche e colori dipinti a mano. Il ruolo si legge dalla sagoma, la
+Proporzioni eroiche e colori piatti. Il ruolo si legge dalla sagoma, la
 runa dal colore di arma ed effetti, la squadra dai vestiti, dall'anello a terra e
 dalla barra della vita.
 
@@ -193,6 +191,19 @@ personaggi, colori ed effetti, Albion Online per alberi, case e città.
 Il colore di un vertice dice anche che cosa è, con il suo alfa: pieno, della
 squadra, luminoso o bordo (`KIND` in `toy.ts`). Così il modello di una squadra e
 dell'altra è lo stesso file.
+
+### Interfaccia
+
+Anche qui il riferimento è BAPBAP: forme piatte e arrotondate, su un viola quasi
+nero, senza pixel.
+
+*   **Spell:** dischi con un anello del colore della runa. La ricarica si chiude come
+    un orologio.
+*   **Sulla testa:** nome chiaro con l'ombra, barra della vita spessa, verde per me,
+    azzurra per gli alleati, rosa per i nemici.
+*   **Icone:** quelle di prima, ridisegnate lisce da `tools/atlas/src/smooth.rs`.
+*   **Ritratti:** fotografie dei modelli.
+*   **Caratteri:** Lilita One per titoli, nomi e danni, Asap Condensed per il resto.
 
 ### Prestazioni
 
