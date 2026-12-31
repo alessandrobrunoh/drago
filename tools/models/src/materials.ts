@@ -252,3 +252,6 @@ export function blade(carving: Carving, half: Drawing): Material {
     },
   }
 }
+
+/** The brushes, for the materials that live in other files. */
+export { blend, clamp, paint, rgb, scale, shine, step, STONE, tones, type Rgb, type Tones }

@@ -10,7 +10,8 @@ export interface Sheets {
   normal: Buffer
   /** Shade, roughness and metal in red, green and blue. */
   surface: Buffer
-  glow: Buffer
+  /** Not there when nothing glows. */
+  glow?: Buffer
 }
 
 /** Metres around the skin in which the carved surface is searched. */
@@ -71,6 +72,8 @@ export interface Order {
   tangent: Float32Array
   size: number
   teams: number
+  /** In place of [`SHELL`]. */
+  shell?: number
   share: number
   shares: number
 }
@@ -83,7 +86,7 @@ export interface Painted {
 }
 
 /** Paints a share of the skin, looking at the carved surface under each pixel. */
-export function paintShare(pieces: readonly Piece[], { skin, tangent, size, teams, share, shares }: Order): Painted {
+export function paintShare(pieces: readonly Piece[], { skin, tangent, size, teams, share, shares, shell = SHELL }: Order): Painted {
   const paper = () => new Uint8Array(size * size * 4)
   const colors = Array.from({ length: teams }, paper)
   const [normals, surface, glow] = [paper(), paper(), paper()]
@@ -140,13 +143,13 @@ export function paintShare(pieces: readonly Piece[], { skin, tangent, size, team
         const start = [0, 1, 2].map((a) => p[0]![a]! * u + p[1]![a]! * w + p[2]![a]! * s) as [number, number, number]
 
         // From outside towards the skin, down to the carved surface.
-        let down = -SHELL
+        let down = -shell
         for (let turns = 0; turns < 7; turns++) {
           const d = carved(start[0] - nx * down, start[1] - ny * down, start[2] - nz * down)
-          if (Math.abs(d) < 0.0001 || down > SHELL) break
+          if (Math.abs(d) < 0.0001 || down > shell) break
           down += d * 0.85
         }
-        down = Math.max(-SHELL, Math.min(SHELL, down))
+        down = Math.max(-shell, Math.min(shell, down))
         const [sx, sy, sz] = [start[0] - nx * down, start[1] - ny * down, start[2] - nz * down]
         carved(sx, sy, sz)
         const shape = field.nearest
@@ -223,8 +226,11 @@ export function join(shares: readonly Painted[], size: number): Sheets {
     png.data = Buffer.from(sheet.buffer)
     return PNG.sync.write(png, { colorType: 2, deflateLevel: 9 })
   }
-  const [glow, surface, normal] = [first.sheets.pop()!, first.sheets.pop()!, first.sheets.pop()!].map(pack) as [Buffer, Buffer, Buffer]
-  return { color: first.sheets.map(pack), normal, surface, glow }
+  const light = first.sheets.pop()!
+  const [surface, normal] = [first.sheets.pop()!, first.sheets.pop()!].map(pack) as [Buffer, Buffer]
+  // The fourth channel is always full: it is no light.
+  const isLit = light.some((value, i) => i % 4 !== 3 && value > 0)
+  return { color: first.sheets.map(pack), normal, surface, ...(isLit && { glow: pack(light) }) }
 }
 
 function write(sheet: Uint8Array, at: number, r: number, g: number, b: number): void {
