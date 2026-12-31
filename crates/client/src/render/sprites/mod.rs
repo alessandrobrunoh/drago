@@ -33,9 +33,7 @@ use crate::{
     state::AppState,
 };
 use animate::{animate, glide_shoves, read_events};
-use attached::{
-    add_details, place_shadows, show_rune, show_weapon, update_auras, update_bars, update_stars,
-};
+use attached::{fill_bars, place_shadows, show_rune, show_weapon, update_bars};
 use clips::VIEW;
 use dress::dress_characters;
 pub use items::pile_picture;
@@ -87,11 +85,6 @@ enum Bar {
 }
 #[derive(Component)]
 struct BarFill;
-#[derive(Component)]
-struct Stars;
-/// Glow around the feet of who has a status.
-#[derive(Component)]
-struct Aura;
 
 pub struct SpritesPlugin;
 
@@ -108,7 +101,7 @@ impl Plugin for SpritesPlugin {
                         dress_animals,
                         dress_sacks,
                         dress_piles,
-                        add_details,
+                        fill_bars,
                     )
                         .chain()
                         .in_set(DrawSet::Dress),
@@ -124,8 +117,6 @@ impl Plugin for SpritesPlugin {
                         show_weapon,
                         show_rune,
                         update_bars,
-                        update_stars,
-                        update_auras,
                         update_chest,
                     )
                         .chain()

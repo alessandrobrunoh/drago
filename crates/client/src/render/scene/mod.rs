@@ -5,6 +5,7 @@
 //! a point of the ground appears for both. So names, bars and the mouse, which
 //! live in the flat world over this one, need to know nothing about it.
 
+pub mod effects;
 pub mod ground;
 mod mipmaps;
 pub mod objects;
@@ -126,6 +127,7 @@ impl Plugin for ScenePlugin {
             objects::ObjectsPlugin,
             people::PeoplePlugin,
             sky::SkyPlugin,
+            effects::SceneEffectsPlugin,
         ))
         .insert_resource(DirectionalLightShadowMap { size: 2048 })
         .insert_resource(Canvas {
@@ -248,9 +250,12 @@ fn follow_flat_camera(
         let image = images.add(image);
         sprite.image = image.clone();
         *target = RenderTarget::Image(image.into());
-        camera.is_active = true;
         *visibility = Visibility::Visible;
         *canvas = wanted;
+    }
+
+    if camera.is_active != window.is_active {
+        camera.is_active = window.is_active;
     }
 
     let area = points * seen.scale;

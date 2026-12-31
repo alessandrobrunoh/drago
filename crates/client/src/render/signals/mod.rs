@@ -13,10 +13,7 @@ use super::{
     DrawSet, Drawn,
     atlas::{rune_color, takes_rune},
     dungeons::Unseen,
-    scene::{
-        ground::{Mark, Marks},
-        people::Solid,
-    },
+    scene::ground::{Mark, Marks},
     sprites::aura_color,
 };
 use crate::{
@@ -363,10 +360,9 @@ fn draw_signals(
     let _ = meshes.insert(&layer.0, bars.into_mesh());
 }
 
-/// What a character is under the effect of, around the feet of a body of the
-/// scene. The flat ones have a picture for it.
+/// What a character is under the effect of, around their feet.
 fn draw_auras(
-    bodies: Query<(&Drawn, &Statuses), (With<Solid>, Without<Dead>, Without<Unseen>)>,
+    bodies: Query<(&Drawn, &Statuses), (Without<Dead>, Without<Unseen>)>,
     mut marks: ResMut<Marks>,
 ) {
     const AURA: f32 = 0.55;

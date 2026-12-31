@@ -2,19 +2,22 @@
 //! Each has a picture of its own, to be told apart in a crowd. Where it ends is
 //! the border drawn by `render/signals`.
 
-use std::f32::consts::TAU;
-
 use bevy::prelude::*;
 
-use super::live::Picture;
+use super::{
+    brush::{Brush, CHEST, around, chance, level, swell},
+    live::embers,
+};
 use crate::{
     combat::{
         cast::{ActiveSpell, step_area},
         definition::{Look, Shape},
         spells::SpellId,
     },
-    render::frames,
-    world::{grid::Map, iso::LAYER_GROUND_SIGNAL},
+    render::scene::{
+        effects::{Dab, forms::Form, strokes::Stroke},
+        turned,
+    },
 };
 
 /// Whether its pictures are all here, so that its pulses add nothing.
@@ -30,21 +33,14 @@ pub(super) fn is_zone(spell: SpellId) -> bool {
 }
 
 /// Draws one of them, and says whether this was one.
-pub(super) fn lasting(
-    map: &Map,
-    pictures: &mut Vec<Picture>,
-    active: &ActiveSpell,
-    caster: Vec2,
-    now: f32,
-) -> bool {
+pub(super) fn lasting(brush: &mut Brush, active: &ActiveSpell, caster: Vec2) -> bool {
     if !is_zone(active.spell) {
         return false;
     }
+    let now = brush.now;
+    let grown = (active.elapsed * 5.0).min(1.0);
     if active.spell == SpellId::IceBlock {
-        let frame = &frames::ICE_BLOCK[0][(now * 3.0) as usize % 4];
-        // Just in front of who is inside.
-        let layer = map.depth(caster) + 0.03;
-        pictures.push(Picture::new(frame, map.to_screen(caster), layer, 1.0));
+        ice_block(brush, caster, grown);
         return true;
     }
     let def = active.spell.runic_def(active.rune);
@@ -55,50 +51,90 @@ pub(super) fn lasting(
     let Shape::Circle { radius } = area.shape else {
         return true;
     };
-    // A piece on the border, in front of who is behind it.
-    let mut rim = |turn: f32, lift: f32, look: Look, frame: usize| {
-        let place = area.origin + Vec2::from_angle(turn) * radius;
-        let at = map.to_screen(place) + Vec2::Y * lift;
-        let frame = &frames::SPARKS[look as usize][frame];
-        pictures.push(Picture::new(frame, at, map.depth(place), 1.0));
-    };
+    let center = area.origin;
     match active.spell {
-        // Dark motes that go round slowly.
+        // Dark smoke that goes round slowly, close to the ground.
         SpellId::DauntingAura => {
-            for i in 0..18 {
-                let turn = i as f32 / 18.0 * TAU + now * 0.6;
-                rim(turn, 4.0, Look::Dark, i % 3);
+            for (index, way) in around(12, now * 0.5) {
+                let own = chance(index, 0.2);
+                let half = 0.5 + 0.2 * (now * 1.6 + own * 6.0).sin();
+                let at = brush.stand(center + way * radius * 0.92) + Vec3::Y * 0.3;
+                let dab = Dab::new(Stroke::Smoke, Look::Dark)
+                    .seed(own)
+                    .alpha(0.6 * grown);
+                brush.face(dab, at, half, now * 0.3 + own * 6.0);
+            }
+            for (index, way) in around(5, -now * 0.8) {
+                let foot = brush.stand(center + way * radius * 0.86);
+                brush.flame(Look::Dark, foot, 1.05 * grown, chance(index, 0.5), 0.1);
             }
         }
-        // Golden light that rises from the ground.
+        // Golden rays all around, and light that rises from the ground.
         SpellId::HallowedGround => {
-            for i in 0..18 {
-                let rise = (now * 0.9 + i as f32 * 0.37).fract();
-                rim(i as f32 / 18.0 * TAU, 2.0 + 16.0 * rise, Look::Light, i % 3);
+            brush.pool(Look::Light, center, radius, 0.42 * grown);
+            for (index, way) in around(12, 0.0) {
+                let foot = brush.stand(center + way * radius * 0.95);
+                let shimmer = 0.4 + 0.25 * (now * 2.2 + index as f32 * 1.3).sin();
+                brush.beam(Look::Light, foot, 0.26, 1.5 * grown, shimmer);
             }
-            let frame = &frames::CIRCLES[1][(now * 8.0) as usize % 4];
-            let at = map.to_screen(area.origin);
-            let layer = LAYER_GROUND_SIGNAL + 1.0;
-            pictures.push(Picture::new(frame, at, layer, radius / 3.0));
+            embers(brush, Look::Light, center, radius, now, grown);
         }
-        // Upright posts of steel, like a row of spears.
+        // A row of lances that point outwards, between shields.
         SpellId::Phalanx => {
-            for i in 0..8 {
-                for level in 0..3 {
-                    let turn = i as f32 / 8.0 * TAU;
-                    rim(turn, 3.0 + 6.0 * level as f32, Look::Slash, level);
+            for (index, way) in around(14, 0.0) {
+                let place = center + way * radius * 0.9;
+                if index % 2 == 0 {
+                    let size = Vec3::new(1.0, 1.7, 1.0);
+                    brush.sprout((Form::Lance, Look::Slash), place, way * 0.55, size, grown);
+                } else {
+                    let at = brush.stand(place) + Vec3::Y * 0.05;
+                    let shield = Transform::from_translation(at)
+                        .with_rotation(turned(way.to_angle()))
+                        .with_scale(Vec3::splat(0.95 * grown));
+                    brush.solid(Form::Shield, Look::Slash, shield, 0.0);
                 }
             }
         }
-        // Green and blue lights that bob in turn.
+        // Leaves that go round, over ground that has turned green.
         _ => {
-            for i in 0..16 {
-                let turn = i as f32 / 16.0 * TAU - now * 0.3;
-                let lift = 7.0 + 4.0 * (now * 3.0 + i as f32 * 1.7).sin();
-                let look = if i % 2 == 0 { Look::Leaf } else { Look::Frost };
-                rim(turn, lift, look, i % 3);
+            brush.pool(Look::Leaf, center, radius, 0.4 * grown);
+            for (index, way) in around(9, now * 0.25) {
+                let own = chance(index, 0.7);
+                let size = Vec3::splat(0.5 + 0.2 * own);
+                let place = center + way * radius * 0.93;
+                brush.sprout((Form::Cluster, Look::Leaf), place, way * 0.3, size, grown);
+            }
+            for (index, way) in around(12, -now * 0.7) {
+                let own = chance(index, 0.4);
+                let part = (now * 0.4 + own).fract();
+                let far = radius * (0.45 + 0.5 * own);
+                let at = brush.stand(center + way * far) + Vec3::Y * (0.2 + 1.3 * part);
+                let dab = Dab::new(Stroke::Leaf, Look::Leaf).alpha(swell(part, 0.2, 0.3) * grown);
+                brush.face(dab, at, 0.17, now * 2.0 + own * 6.0);
             }
         }
     }
     true
+}
+
+/// Ice around the body, low enough to see who is inside.
+fn ice_block(brush: &mut Brush, caster: Vec2, grown: f32) {
+    let feet = brush.stand(caster);
+    for (index, way) in around(7, 0.3) {
+        let own = chance(index, 0.8);
+        let size = Vec3::new(0.95, 1.0 + 0.35 * own, 0.95);
+        let place = caster + way * 0.62;
+        brush.sprout((Form::Crystal, Look::Frost), place, way * 0.2, size, grown);
+        let base = Vec3::splat(0.6 + 0.2 * own);
+        let place = caster + way * 0.72;
+        brush.sprout((Form::Cluster, Look::Frost), place, way * 0.5, base, grown);
+    }
+    let skin = Dab::new(Stroke::Bubble, Look::Frost).alpha(0.95 * grown);
+    brush.face(skin, feet + Vec3::Y * CHEST, 1.15, 0.0);
+    for (index, way) in around(4, brush.now * 0.7) {
+        let up = (brush.now * 0.5 + chance(index, 0.1)).fract();
+        let at = feet + level(way) * 0.8 + Vec3::Y * 2.0 * up;
+        let dab = Dab::new(Stroke::Star, Look::Frost).alpha(swell(up, 0.2, 0.4));
+        brush.face(dab, at, 0.15, 0.0);
+    }
 }

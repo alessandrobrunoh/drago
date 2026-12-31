@@ -1,11 +1,14 @@
-//! What every effect needs to appear on the ground.
+//! What every effect needs to appear in the scene. Lengths are in metres, and one
+//! metre is one tile.
 
 use std::f32::consts::TAU;
 
 use bevy::{ecs::system::SystemParam, prelude::*};
 
 use super::{
-    Animation, FLIGHT_HEIGHT, FLIGHT_SPEED, Particle, Projectile, RuneMark, VisualRng, WAVE_FRAMES,
+    brush::{Blade, Brush, CHEST},
+    live,
+    swarm::{Act, Chunk, Mote, Swarm},
 };
 use crate::{
     combat::{
@@ -13,17 +16,14 @@ use crate::{
         shapes::Area,
         spells::SpellId,
     },
-    items::catalog::Rune,
-    render::{
-        atlas::{Atlas, Frame, Sheet, rune_icon},
-        frames,
-    },
-    state::AppState,
-    world::{
-        grid::Map,
-        iso::{LAYER_EFFECT, LAYER_GROUND_SIGNAL},
-    },
+    render::scene::{effects::Canvas, stand},
+    world::{grid::Map, random::Rng},
 };
+
+/// Metres in a second of what flies only to be seen.
+const FLIGHT_SPEED: f32 = 26.0;
+/// Seconds a blade takes to pass, with the light it leaves behind.
+const CUT_TIME: f32 = 0.3;
 
 /// Only instant unit hits need a cosmetic delay. Real missiles already flew.
 pub fn flight_time(spell: SpellId, from: Vec2, to: Vec2) -> f32 {
@@ -41,29 +41,23 @@ pub fn flight_time(spell: SpellId, from: Vec2, to: Vec2) -> f32 {
     }
 }
 
-/// Creates particles and animations.
+pub(super) struct VisualRng(Rng);
+
+impl Default for VisualRng {
+    fn default() -> Self {
+        Self(Rng::new(0x51AE))
+    }
+}
+
+/// Gives birth to sparks, stones and drawings.
 #[derive(SystemParam)]
 pub(super) struct Stage<'w, 's> {
-    pub(super) commands: Commands<'w, 's>,
-    pub(super) atlas: Res<'w, Atlas>,
+    pub(super) swarm: ResMut<'w, Swarm>,
     pub(super) map: Res<'w, Map>,
-    pub(super) rng: Local<'s, VisualRng>,
-    budget: ResMut<'w, Budget>,
-}
-
-#[derive(Resource, Default)]
-pub(super) struct Budget {
-    particles: usize,
-    animations: usize,
-}
-
-pub(super) fn count_effects(
-    particles: Query<(), With<Particle>>,
-    animations: Query<(), With<Animation>>,
-    mut budget: ResMut<Budget>,
-) {
-    budget.particles = particles.iter().len();
-    budget.animations = animations.iter().len();
+    canvas: Res<'w, Canvas>,
+    rng: Local<'s, VisualRng>,
+    /// Seconds before what is added now is seen.
+    wait: Local<'s, f32>,
 }
 
 impl Stage<'_, '_> {
@@ -76,120 +70,75 @@ impl Stage<'_, '_> {
         Vec2::from_angle(self.rng.0.unit() * TAU)
     }
 
-    /// Plays an animation after a delay, in seconds.
-    pub(super) fn play(
-        &mut self,
-        frames: &'static [Frame],
-        at: Vec2,
-        layer: f32,
-        life: f32,
-        delay: f32,
-    ) {
-        let transform = Transform::from_translation(at.round().extend(layer));
-        self.animate(frames, transform, life, delay);
+    pub(super) fn stand(&self, ground: Vec2) -> Vec3 {
+        stand(&self.map, ground)
     }
 
-    /// Like [`Self::play`], for pictures that are not in their own size.
-    pub(super) fn animate(
-        &mut self,
-        frames: &'static [Frame],
-        transform: Transform,
-        life: f32,
-        delay: f32,
-    ) {
-        if self.budget.animations >= 256 {
-            return;
+    pub(super) fn chest(&self, ground: Vec2) -> Vec3 {
+        self.stand(ground) + Vec3::Y * CHEST
+    }
+
+    pub(super) fn sees(&self, ground: Vec2, reach: f32) -> bool {
+        self.canvas.sees(self.stand(ground), reach)
+    }
+
+    /// How many of some pieces there is room for.
+    pub(super) fn room(&self, count: usize) -> usize {
+        (count as f32 * self.swarm.share()).ceil() as usize
+    }
+
+    /// Does something that will be seen only after some seconds.
+    pub(super) fn after(&mut self, seconds: f32, act: impl FnOnce(&mut Self)) {
+        *self.wait += seconds;
+        act(self);
+        *self.wait -= seconds;
+    }
+
+    pub(super) fn add_mote(&mut self, mote: Mote) {
+        if self.canvas.sees(mote.at, 2.0) {
+            let age = mote.age - *self.wait;
+            self.swarm.add_mote(Mote { age, ..mote });
         }
-        self.budget.animations += 1;
-        self.commands.spawn((
-            Animation {
-                frames,
-                age: -delay,
-                life,
-            },
-            self.atlas.sprite(Sheet::Effects, &frames[0]),
-            transform,
-            Visibility::Hidden,
-            DespawnOnExit(AppState::Playing),
-        ));
     }
 
-    /// A ring that opens on the ground up to the radius of the spell.
-    pub(super) fn wave(&mut self, look: Look, at: Vec2, radius: f32) {
-        let row = match look {
-            Look::Rage => 1,
-            Look::Frost => 2,
-            Look::Light | Look::Leaf => 3,
-            _ => 0,
-        };
-        let transform = Transform::from_translation(at.round().extend(LAYER_GROUND_SIGNAL + 2.0))
-            .with_scale(Vec3::splat(radius / WAVE_FRAMES));
-        self.animate(&frames::SHOCKWAVES[row], transform, 0.42, 0.0);
+    pub(super) fn add_chunk(&mut self, chunk: Chunk) {
+        if self.canvas.sees(chunk.at, 2.0) {
+            let age = chunk.age - *self.wait;
+            self.swarm.add_chunk(Chunk { age, ..chunk });
+        }
     }
 
-    pub(super) fn emit(&mut self, look: Look, at: Vec2, velocity: Vec2, pull: f32, life: f32) {
-        // Not all born at the same moment, or they would look like one object.
-        let wait = self.between(0.0, 0.08);
-        self.spawn(Particle {
+    /// A drawing that stays where it is.
+    pub(super) fn act(
+        &mut self,
+        at: Vec2,
+        life: f32,
+        draw: impl Fn(&mut Brush, Vec2, f32) + Send + Sync + 'static,
+    ) {
+        self.swarm.add_act(Act {
             at,
-            velocity,
-            pull,
-            age: -wait,
+            owner: None,
+            age: -*self.wait,
             life,
-            frames: &frames::SPARKS[effect_row(look)],
+            draw: Box::new(draw),
         });
     }
 
-    pub(super) fn spawn(&mut self, particle: Particle) {
-        if self.budget.particles >= 512 {
-            return;
-        }
-        self.budget.particles += 1;
-        self.commands.spawn((
-            self.atlas.sprite(Sheet::Effects, &particle.frames[0]),
-            Transform::from_translation(particle.at.round().extend(LAYER_EFFECT)),
-            particle,
-            Visibility::Hidden,
-            DespawnOnExit(AppState::Playing),
-        ));
-    }
-
-    /// Rune identity is an accent, not a second telegraph: the fixed geometry
-    /// stays in the spell's `Area`, with this sigil layered at its center.
-    pub(super) fn rune_mark(&mut self, rune: Rune, at: Vec2, life: f32) {
-        self.commands.spawn((
-            RuneMark { age: 0.0, life },
-            self.atlas.sprite(Sheet::Runes, rune_icon(rune)),
-            Transform::from_translation(at.round().extend(LAYER_GROUND_SIGNAL + 3.0))
-                .with_scale(Vec3::new(1.0, 0.6, 1.0)),
-            DespawnOnExit(AppState::Playing),
-        ));
-    }
-
-    /// Particles going up around a character.
-    pub(super) fn rise(&mut self, look: Look, feet: Vec2, count: usize) {
-        for _ in 0..count {
-            let shift = Vec2::new(self.between(-10.0, 10.0), self.between(-2.0, 17.0));
-            let speed = Vec2::new(self.between(-4.0, 4.0), self.between(14.0, 42.0));
-            let life = self.between(0.4, 0.8);
-            self.emit(look, feet + shift, speed, 0.0, life);
-        }
-    }
-
-    /// Particles thrown out of a point, flattened by the point of view.
-    pub(super) fn burst(&mut self, look: Look, at: Vec2, count: usize, force: f32) {
-        for _ in 0..count {
-            let speed = self.direction() * self.between(0.3, 1.0) * force * Vec2::new(1.0, 0.6);
-            let lift = Vec2::new(0.0, self.between(0.1, 0.6) * force);
-            let life = self.between(0.25, 0.55);
-            self.emit(look, at, speed + lift, -force * 2.2, life);
-        }
-    }
-
-    /// The flash of a blow on someone.
-    pub(super) fn hit(&mut self, look: Look, at: Vec2, delay: f32) {
-        let frames = &frames::IMPACTS[effect_row(look)];
-        self.play(frames, at, LAYER_EFFECT + 1.0, 0.25, delay);
+    /// A drawing that follows somebody.
+    pub(super) fn act_on(
+        &mut self,
+        owner: Entity,
+        at: Vec2,
+        life: f32,
+        draw: impl Fn(&mut Brush, Vec2, f32) + Send + Sync + 'static,
+    ) {
+        self.swarm.add_act(Act {
+            at,
+            owner: Some(owner),
+            age: -*self.wait,
+            life,
+            draw: Box::new(draw),
+        });
     }
 
     /// Random point of an area on the ground.
@@ -214,65 +163,27 @@ impl Stage<'_, '_> {
         }
     }
 
+    /// The way of the blade of somebody, that goes with them.
+    pub(super) fn cut(&mut self, look: Look, owner: Entity, at: Vec2, blade: Blade) {
+        self.act_on(owner, at, CUT_TIME, move |brush, at, part| {
+            let middle = brush.stand(at) + Vec3::Y * CHEST * 0.85;
+            brush.cut(look, middle, blade, part);
+        });
+    }
+
+    /// Something thrown at somebody, that bursts when it arrives.
     pub(super) fn fly(&mut self, look: Look, from: Vec2, to: Vec2, limit: f32) {
-        let lift = Vec2::new(0.0, FLIGHT_HEIGHT);
-        let (from, to) = (from + lift, to + lift);
-        let way = to - from;
-        let frame = &flight_frames(look, way)[0];
-        self.commands.spawn((
-            Projectile {
-                from,
-                to,
-                age: 0.0,
-                life: (way.length() / FLIGHT_SPEED).max(0.03).min(limit),
-                look,
-            },
-            self.atlas.sprite(Sheet::Effects, frame),
-            Transform::from_translation(from.round().extend(LAYER_EFFECT + 1.0)),
-            DespawnOnExit(AppState::Playing),
-        ));
+        let life = (from.distance(to) / FLIGHT_SPEED).max(0.03).min(limit);
+        let way = (to - from).normalize_or(Vec2::X);
+        let (from, to) = (self.chest(from), self.chest(to));
+        self.act(Vec2::ZERO, life, move |brush, _, part| {
+            let at = from.lerp(to, part);
+            if look == Look::Arrow {
+                live::arrow(brush, None, at, way, 1.0);
+            } else {
+                live::orb(brush, look, at, way, 0.8, part * life);
+            }
+        });
+        self.after(life, |stage| stage.hit(look, to));
     }
-}
-
-pub(super) fn flight_frames(look: Look, way: Vec2) -> &'static [Frame] {
-    if look == Look::Arrow {
-        let index = arrow_frame(way);
-        &frames::ARROWS[0][index..=index]
-    } else {
-        orb(look)
-    }
-}
-
-// Leaf borrows the golden pollen of Light on the eight-row sheet.
-pub(super) fn effect_row(look: Look) -> usize {
-    match look {
-        Look::Leaf => Look::Light as usize,
-        _ => look as usize,
-    }
-}
-
-pub(super) fn orb(look: Look) -> &'static [Frame] {
-    if look == Look::Frost {
-        return &frames::SPARKS[Look::Frost as usize];
-    }
-    &frames::ORBS[match look {
-        Look::Dark => 1,
-        Look::Fire => 2,
-        Look::Arcane => 3,
-        Look::Leaf | Look::Light => 0,
-        _ => 0,
-    }]
-}
-
-/// Frames go clockwise from the right; on the screen Y points up.
-pub(super) fn arrow_frame(way: Vec2) -> usize {
-    let turns = -way.to_angle() / TAU;
-    (turns * 16.0).round().rem_euclid(16.0) as usize
-}
-
-/// The six frames of a swing towards a direction on the ground.
-pub(super) fn swing(spell: SpellId, direction: Vec2) -> &'static [Frame] {
-    let row = usize::from(matches!(spell, SpellId::Claw | SpellId::CubClaw));
-    let turn = (direction.to_angle() / TAU * 16.0).round().rem_euclid(16.0) as usize;
-    &frames::SWINGS[row][turn * 6..][..6]
 }

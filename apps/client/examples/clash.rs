@@ -5,7 +5,8 @@
 //!
 //! Without a window: `--pictures <folder>` saves the interesting moments, and
 //! `--numbers [battles]` runs the rules alone and prints how they ended.
-//! `--without-defences` takes the defences of the engages off the fighters, to
+//! `--frames` draws the first seconds of the battle and prints how long each
+//! frame took. `--without-defences` takes the defences of the engages off the fighters, to
 //! compare the same seeds with and without them. `--from N` (the same as
 //! `--seed`) sets the first seed of `--numbers`, whose last line holds the
 //! totals, to add up runs made side by side.
@@ -16,6 +17,8 @@ mod marks;
 mod panel;
 #[path = "clash/pictures.rs"]
 mod pictures;
+#[path = "clash/speed.rs"]
+mod speed;
 #[path = "clash/watch.rs"]
 mod watch;
 
@@ -44,6 +47,7 @@ struct Options {
     seed: u64,
     plays: bool,
     pictures: Option<PathBuf>,
+    measures_frames: bool,
     numbers: Option<u64>,
     has_defences: bool,
 }
@@ -64,6 +68,7 @@ fn options() -> Result<Options, String> {
         seed: 1,
         plays: false,
         pictures: None,
+        measures_frames: false,
         numbers: None,
         has_defences: true,
     };
@@ -79,6 +84,7 @@ fn options() -> Result<Options, String> {
             }
             "--play" => options.plays = true,
             "--without-defences" => options.has_defences = false,
+            "--frames" => options.measures_frames = true,
             "--pictures" => {
                 let folder = arguments.next().ok_or("--pictures vuole una cartella")?;
                 options.pictures = Some(folder.into());
@@ -110,7 +116,7 @@ fn main() -> AppExit {
         Ok(options) => options,
         Err(problem) => {
             eprintln!(
-                "{problem}\nuso: clash [20|50|100] [--seed|--from N] [--play] [--without-defences] [--pictures cartella] [--numbers [battaglie]]"
+                "{problem}\nuso: clash [20|50|100] [--seed|--from N] [--play] [--without-defences] [--pictures cartella] [--frames] [--numbers [battaglie]]"
             );
             return AppExit::error();
         }
@@ -125,7 +131,7 @@ fn main() -> AppExit {
 
 /// The game in a window, or drawing on a picture for the folder asked for.
 fn show(map: Map, field: Field, options: Options) -> AppExit {
-    let is_headless = options.pictures.is_some();
+    let is_headless = options.pictures.is_some() || options.measures_frames;
     let window = Window {
         title: "Drago di Cenere - scontro".to_owned(),
         resolution: if is_headless {
@@ -178,6 +184,7 @@ fn show(map: Map, field: Field, options: Options) -> AppExit {
     ));
     match options.pictures {
         Some(folder) => app.add_plugins(pictures::PicturesPlugin(folder)),
+        None if options.measures_frames => app.add_plugins(speed::SpeedPlugin),
         None => app.add_plugins(SoundPlugin),
     };
     app.add_systems(Startup, |mut next: ResMut<NextState<AppState>>| {

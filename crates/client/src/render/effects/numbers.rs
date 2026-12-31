@@ -2,10 +2,7 @@
 
 use bevy::prelude::*;
 
-use super::{
-    FloatingText, NUMBER_TIME,
-    stage::{Stage, flight_time},
-};
+use super::stage::{Stage, flight_time};
 use crate::{
     actors::ActorKind,
     combat::{
@@ -17,14 +14,32 @@ use crate::{
     },
     mounts::Riding,
     online::LocalPlayer,
-    render::{Drawn, Shake, Zoom, dungeons::Unseen, sprites::height},
+    render::{
+        Drawn, Shake, Zoom, atlas::Atlas, dungeons::Unseen, scene::pixels_of_height,
+        sprites::height,
+    },
     settings::Settings,
     state::AppState,
-    world::iso::LAYER_LABEL,
+    world::iso::{LAYER_LABEL, to_screen},
 };
 
+const NUMBER_TIME: f32 = 0.8;
+
+#[derive(Component)]
+pub(super) struct FloatingText {
+    target: Entity,
+    amount: f32,
+    tint: Color,
+    at: Vec2,
+    /// Negative until the blow is seen.
+    age: f32,
+    drift: f32,
+}
+
 pub(super) fn show_numbers(
+    mut commands: Commands,
     mut stage: Stage,
+    atlas: Res<Atlas>,
     zoom: Res<Zoom>,
     settings: Res<Settings>,
     mut events: MessageReader<CombatEvent>,
@@ -70,9 +85,10 @@ pub(super) fn show_numbers(
         let Ok((drawn, kind, is_me, is_riding)) = characters.get(target) else {
             continue;
         };
-        let feet = stage.map.to_screen(drawn.0);
+        let feet = drawn.0;
         let mut delay = 0.0;
-        let place = feet + Vec2::new(0.0, height(*kind, is_riding) * 0.45);
+        let tall = height(*kind, is_riding) / pixels_of_height();
+        let place = stage.stand(feet) + Vec3::Y * tall * 0.5;
         let (amount, color) = match *event {
             CombatEvent::Healed { amount, .. } => {
                 stage.rise(Look::Light, feet, 3);
@@ -83,18 +99,18 @@ pub(super) fn show_numbers(
                 (amount, MANA)
             }
             CombatEvent::Absorbed { amount, .. } => {
-                stage.hit(Look::Frost, place, 0.0);
+                stage.hit(Look::Frost, place);
                 // Nothing to absorb: the blow broke on someone untouchable.
                 let color = if amount > 0.0 { Color::WHITE } else { IMMUNE };
                 (amount, color)
             }
             CombatEvent::Shoved { .. } => {
-                stage.burst(Look::Stone, feet, 5, 45.0);
+                stage.dust(Look::Stone, feet, 0.7, 5);
                 continue;
             }
             CombatEvent::Interrupted { .. } => {
-                stage.hit(Look::Dark, place, 0.0);
-                stage.burst(Look::Rage, place, 9, 70.0);
+                stage.flash(Look::Dark, place, 0.8);
+                stage.spray(Look::Rage, place, 9, 5.0);
                 continue;
             }
             CombatEvent::Cleansed { .. } | CombatEvent::Purged { .. } => {
@@ -115,14 +131,16 @@ pub(super) fn show_numbers(
             } => {
                 let from = source
                     .and_then(|entity| characters.get(entity).ok())
-                    .map_or(feet, |(drawn, ..)| stage.map.to_screen(drawn.0));
+                    .map_or(feet, |(drawn, ..)| drawn.0);
                 match cause {
                     Cause::Spell(spell) => {
                         delay = flight_time(spell, from, feet);
                         if delay == 0.0 && projectile::flight(spell.def()).is_none() {
                             let swing =
                                 matches!(spell, SpellId::Slash | SpellId::Claw | SpellId::CubClaw);
-                            stage.hit(spell.def().look, place, if swing { 0.1 } else { 0.0 });
+                            stage.after(if swing { 0.1 } else { 0.0 }, |stage| {
+                                stage.hit(spell.def().look, place);
+                            });
                         }
                     }
                     Cause::Status(_) => {
@@ -133,11 +151,11 @@ pub(super) fn show_numbers(
                         };
                         stage.rise(look, feet, 3);
                     }
-                    Cause::Reflection => stage.hit(Look::Stone, place, 0.0),
+                    Cause::Reflection => stage.hit(Look::Stone, place),
                     Cause::Attack => {}
                 }
                 if is_me {
-                    shake.push((feet - from).normalize_or_zero() * 2.5);
+                    shake.push(to_screen(feet - from).normalize_or_zero() * 2.5);
                     shake.add((amount / 250.0).clamp(0.25, 0.7));
                 }
                 let color = match school {
@@ -199,9 +217,9 @@ pub(super) fn show_numbers(
         let rise = height(*kind, is_riding) * 0.85 + y;
         let at = stage.map.to_screen(drawn.0) + Vec2::new(x, rise);
         let drift = stage.between(-9.0, 9.0);
-        let font = stage.atlas.font(size / zoom.scale);
-        let shadow = stage.atlas.text_shadow(text.clone(), size, zoom.scale);
-        stage.commands.spawn((
+        let font = atlas.font(size / zoom.scale);
+        let shadow = atlas.text_shadow(text.clone(), size, zoom.scale);
+        commands.spawn((
             FloatingText {
                 target,
                 amount,

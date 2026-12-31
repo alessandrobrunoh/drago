@@ -1536,7 +1536,9 @@ fn play(world: &mut World) {
     if let Some(scene) = script.scenes.get(next - 1).copied() {
         // Drawing is what takes time: nobody looks at the other scenes.
         let is_drawn = next <= WARM_UP || world.resource::<Wanted>().has(scene);
-        for mut camera in world.query::<&mut Camera>().iter_mut(world) {
+        // The one of the scene follows it.
+        let mut cameras = world.query_filtered::<&mut Camera, With<Camera2d>>();
+        for mut camera in cameras.iter_mut(world) {
             camera.is_active = is_drawn;
         }
         (scene.prepare)(world);

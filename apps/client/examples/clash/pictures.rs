@@ -22,7 +22,7 @@ use drago_client::{render::scene::Curtain, state::AppState};
 
 use crate::watch::Watching;
 
-const SIZE: UVec2 = UVec2::new(2560, 1440);
+pub const SIZE: UVec2 = UVec2::new(2560, 1440);
 /// Engages photographed one after the other, and then one now and then.
 const FIRST_ENGAGES: usize = 3;
 /// The pictures of the defences, in the order of
@@ -88,7 +88,7 @@ fn aim_camera(
 }
 
 /// Nobody moves until everything can be seen.
-fn wait_for_scene(
+pub fn wait_for_scene(
     curtain: Curtain,
     mut watching: ResMut<Watching>,
     mut since: Local<Option<Instant>>,
@@ -115,8 +115,12 @@ fn shoot(
     clash: Option<Res<Clash>>,
     tally: Res<Tally>,
     watching: Res<Watching>,
+    mut camera: Single<&mut Camera, With<Camera2d>>,
+    mut last_shot: Local<f32>,
     mut exit: MessageWriter<AppExit>,
 ) {
+    /// Seconds drawn before and after each picture.
+    const AROUND: f32 = 0.12;
     // Stopped until the scene is there, see [`wait_for_scene`].
     let Some(clash) = clash.filter(|_| !watching.is_paused) else {
         return;
@@ -159,8 +163,15 @@ fn shoot(
         album.due.push((clock + 1.5, "fine".to_owned()));
     }
 
+    // Drawing is what takes time: the rest of the battle goes on unseen.
+    let is_drawn =
+        clock < *last_shot + AROUND || album.due.iter().any(|(at, _)| *at < clock + AROUND);
+    // The one of the scene follows it.
+    camera.is_active = is_drawn;
+
     let ready = album.due.iter().position(|(at, _)| *at <= clock);
     if let Some(ready) = ready {
+        *last_shot = clock;
         let (_, name) = album.due.remove(ready);
         album.taken += 1;
         let path = album

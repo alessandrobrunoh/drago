@@ -1,11 +1,10 @@
-//! What follows a character: shadow, weapon, health, stars and glow.
+//! What follows a character: shadow, weapon and health.
 
 use bevy::{prelude::*, sprite::Anchor};
 use drago_rules::gathering::Gathering;
 
 use super::{
-    Aura, BAR_WIDTH, Bar, BarFill, Shadow, Stars, WeaponSprite, animate::Visual, clips::VIEW,
-    height, look, view,
+    BAR_WIDTH, Bar, BarFill, Shadow, WeaponSprite, animate::Visual, clips::VIEW, height, look, view,
 };
 use crate::{
     actors::{ActorKind, Position},
@@ -20,7 +19,7 @@ use crate::{
     },
     mounts::Riding,
     render::{
-        atlas::{Atlas, Sheet, rune_color, set_color, set_frame},
+        atlas::{rune_color, set_color, set_frame},
         frames,
         scene::people::Solid,
     },
@@ -147,15 +146,8 @@ fn tint(body: Color, rune: Color) -> Color {
 #[derive(Component)]
 pub(super) struct ShieldFill;
 
-#[derive(Component)]
-pub(super) struct Sign(usize);
-
-pub(super) fn add_details(
-    mut commands: Commands,
-    bars: Query<Entity, Added<Bar>>,
-    actors: Query<(Entity, &ActorKind), Added<Visual>>,
-    atlas: Res<Atlas>,
-) {
+/// The white part of a new bar, for the shield.
+pub(super) fn fill_bars(mut commands: Commands, bars: Query<Entity, Added<Bar>>) {
     for bar in &bars {
         commands.entity(bar).with_child((
             BarFill,
@@ -168,17 +160,6 @@ pub(super) fn add_details(
             Anchor::CENTER_LEFT,
             Transform::from_xyz(0.0, 0.0, 0.01),
         ));
-    }
-
-    for (actor, kind) in &actors {
-        for (index, sign) in frames::CONTROL_SIGNS.iter().enumerate() {
-            commands.entity(actor).with_child((
-                Sign(index),
-                Visibility::Hidden,
-                atlas.sprite(Sheet::Effects, &sign[0]),
-                Transform::from_xyz(0.0, height(*kind, false) + 26.0, 0.05),
-            ));
-        }
     }
 }
 
@@ -263,72 +244,12 @@ fn set_rise(transform: &mut Mut<Transform>, rise: f32) {
     }
 }
 
-type StarParts = (
-    &'static ChildOf,
-    &'static mut Transform,
-    &'static mut Visibility,
-    &'static mut Sprite,
-    &'static mut Anchor,
-);
-
-pub(super) fn update_stars(
-    time: Res<Time>,
-    owners: Query<(&Statuses, &ActorKind, Has<Riding>, Has<Dead>)>,
-    mut stars: Query<StarParts, With<Stars>>,
-    mut signs: Query<(&ChildOf, &Sign, &mut Visibility, &mut Transform), Without<Stars>>,
-) {
-    let index = (time.elapsed_secs() * 8.0) as usize % 4;
-    for (owner, mut transform, mut visibility, mut sprite, mut anchor) in &mut stars {
-        let Ok((statuses, kind, is_riding, dead)) = owners.get(owner.parent()) else {
-            continue;
-        };
-        let is_shown = statuses.is_stunned() && !dead;
-        visibility.set_if_neq(shown(is_shown));
-        if is_shown {
-            set_rise(&mut transform, height(*kind, is_riding) + 26.0);
-            set_frame(&mut sprite, &mut anchor, &frames::STARS[0][index], false);
-        }
-    }
-    for (owner, sign, mut visibility, mut transform) in &mut signs {
-        let Ok((statuses, kind, is_riding, dead)) = owners.get(owner.parent()) else {
-            continue;
-        };
-        let active = [
-            statuses.is_rooted(),
-            statuses.is_silenced(),
-            // The author of a taunt is not replicated.
-            statuses.iter().any(|status| status.def.taunt),
-        ];
-        let visible = !dead && active[sign.0];
-        visibility.set_if_neq(shown(visible));
-        if visible {
-            let count = active.iter().filter(|&&on| on).count();
-            let slot = active[..sign.0].iter().filter(|&&on| on).count();
-            transform.translation.x = slot as f32 * 12.0 - (count - 1) as f32 * 6.0;
-            let lift = if statuses.is_stunned() { 38.0 } else { 26.0 };
-            transform.translation.y = height(*kind, is_riding) + lift;
-        }
-    }
-}
-
 /// Colour on the ground around who is going through something.
 pub(crate) fn aura_color(statuses: &Statuses) -> Option<LinearRgba> {
-    let colors = [
-        LinearRgba::new(0.9, 0.9, 0.9, 1.0),
-        LinearRgba::new(0.85, 0.62, 0.32, 1.0),
-        LinearRgba::new(1.0, 0.3, 0.08, 1.0),
-        LinearRgba::new(0.2, 0.65, 1.0, 1.0),
-        LinearRgba::new(0.5, 0.1, 0.85, 1.0),
-    ];
-    aura(statuses).and_then(|row| colors.get(row).copied())
-}
-
-/// Row of [`frames::AURAS`] for what a character is going through.
-fn aura(statuses: &Statuses) -> Option<usize> {
-    const STONE: usize = 1;
-    const RAGE: usize = 2;
-    const FROST: usize = 3;
-    const DARK: usize = 4;
+    const STONE: LinearRgba = LinearRgba::new(0.85, 0.62, 0.32, 1.0);
+    const RAGE: LinearRgba = LinearRgba::new(1.0, 0.3, 0.08, 1.0);
+    const FROST: LinearRgba = LinearRgba::new(0.2, 0.65, 1.0, 1.0);
+    const DARK: LinearRgba = LinearRgba::new(0.5, 0.1, 0.85, 1.0);
     statuses.iter().find_map(|status| {
         let def = status.def;
         // A buff that slows down is heavy armor, not frost.
@@ -350,24 +271,4 @@ fn aura(statuses: &Statuses) -> Option<usize> {
             None
         }
     })
-}
-
-pub(super) fn update_auras(
-    time: Res<Time>,
-    // Those with a body have a ring on the ground: see `signals`.
-    owners: Query<(&Statuses, Has<Dead>), Without<Solid>>,
-    mut auras: Query<(&ChildOf, &mut Visibility, &mut Sprite, &mut Anchor), With<Aura>>,
-) {
-    let index = (time.elapsed_secs() * 10.0) as usize % 6;
-    for (owner, mut visibility, mut sprite, mut anchor) in &mut auras {
-        let row = owners
-            .get(owner.parent())
-            .ok()
-            .filter(|(_, dead)| !dead)
-            .and_then(|(statuses, _)| aura(statuses));
-        visibility.set_if_neq(shown(row.is_some()));
-        if let Some(row) = row {
-            set_frame(&mut sprite, &mut anchor, &frames::AURAS[row][index], false);
-        }
-    }
 }

@@ -3,8 +3,8 @@
 use bevy::{prelude::*, sprite::Anchor};
 
 use super::{
-    Aura, BAR_WIDTH, Bar, BarFill, Shadow, Stars, WeaponSprite, animate::Visual, frame_of, height,
-    holds_weapons, is_big, is_masked, sheet_of,
+    BAR_WIDTH, Bar, BarFill, Shadow, WeaponSprite, animate::Visual, frame_of, holds_weapons,
+    is_big, is_masked, sheet_of,
 };
 use crate::{
     actors::{ActorKind, Facing, Position},
@@ -41,12 +41,6 @@ pub(super) fn dress_characters(
             ))
             .with_children(|parts| {
                 parts.spawn((Shadow, atlas.sprite(Sheet::Environment, shadow)));
-                parts.spawn((
-                    Stars,
-                    atlas.sprite(Sheet::Effects, &frames::STARS[0][0]),
-                    Transform::from_xyz(0.0, height(kind, false) + 2.0, 0.03),
-                    Visibility::Hidden,
-                ));
                 if holds_weapons(kind) {
                     parts.spawn((
                         WeaponSprite,
@@ -59,12 +53,6 @@ pub(super) fn dress_characters(
                 }
                 // The health of the big ones is at the top of the screen.
                 if !is_big {
-                    parts.spawn((
-                        Aura,
-                        atlas.sprite(Sheet::Effects, &frames::AURAS[0][0]),
-                        Transform::from_xyz(0.0, 0.0, -0.01),
-                        Visibility::Hidden,
-                    ));
                     let color = if kind == ActorKind::Player || is_masked(kind) {
                         Color::srgb_u8(99, 199, 77)
                     } else {

@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 
-use super::{Particle, stage::Stage};
+use super::{stage::Stage, swarm::Mote};
 use crate::{
     actors::Position,
     combat::definition::Look,
@@ -11,21 +11,34 @@ use crate::{
     mounts::{Parked, Riding},
     online::LocalPlayer,
     render::{
-        Drawn, Shake, frames, snapped,
+        Drawn, Shake,
+        scene::effects::{Dab, strokes::Stroke},
         sprites::{Footstep, flies, is_big},
     },
-    world::{
-        grid::{Map, Zone},
-        iso::LAYER_GROUND_SIGNAL,
-    },
+    world::grid::{Map, Zone},
 };
 
+/// Where we have told our character to go: a ring that closes on the point.
 pub(super) fn mark_clicks(mut stage: Stage, mut clicks: MessageReader<Clicked>) {
     for click in clicks.read() {
-        let layer = LAYER_GROUND_SIGNAL + 1.0;
-        let place = snapped(&stage.map, click.0);
-        stage.play(&frames::CLICK[0], place, layer, 0.3, 0.0);
+        stage.act(click.0, 0.35, |brush, at, part| {
+            let ring = Dab::new(Stroke::Ring, Look::Leaf)
+                .age((1.0 - part) * 0.75)
+                .alpha(((1.0 - part) * 3.0).min(1.0));
+            brush.lay(ring, at, 0.55, 0.0);
+        });
     }
+}
+
+/// One puff of dust that stays low.
+fn puff(stage: &mut Stage, ground: Vec2, half: f32, life: f32) {
+    let at = stage.stand(ground) + Vec3::Y * half * 0.4;
+    let mut puff = Mote::new(Stroke::Smoke, Look::Stone, at, life);
+    puff.velocity = Vec3::Y * stage.between(0.2, 0.5);
+    puff.size = [half * 0.5, half * 1.2];
+    puff.spin = stage.between(-0.8, 0.8);
+    puff.dab = puff.dab.seed(stage.between(0.0, 1.0)).alpha(0.6).power(1.3);
+    stage.add_mote(puff);
 }
 
 pub(super) fn raise_dust(
@@ -34,17 +47,11 @@ pub(super) fn raise_dust(
     mut shake: ResMut<Shake>,
 ) {
     for step in footsteps.read().filter(|step| !flies(step.kind)) {
-        let layer = stage.map.depth(step.at) - 0.02;
-        let place = stage.map.to_screen(step.at);
         if is_big(step.kind) {
             shake.add(0.22);
-            for side in [-20.0, 0.0, 20.0] {
-                let place = place + Vec2::new(side, stage.between(-4.0, 4.0));
-                stage.play(&frames::DUST[0], place, layer, 0.45, 0.0);
-            }
+            stage.dust(Look::Stone, step.at, 0.9, 7);
         } else {
-            let place = place + Vec2::new(stage.between(-2.0, 2.0), 0.0);
-            stage.play(&frames::DUST[0], place, layer, 0.32, 0.0);
+            puff(&mut stage, step.at, 0.2, 0.4);
         }
     }
 }
@@ -76,11 +83,10 @@ pub(super) fn animals_come_and_go(
         }
     }
     for at in clouds {
-        let layer = stage.map.depth(at) + 0.02;
-        let place = stage.map.to_screen(at);
-        for side in [-14.0, -5.0, 5.0, 14.0] {
-            let place = place + Vec2::new(side, stage.between(-3.0, 9.0));
-            stage.play(&frames::DUST[0], place, layer, 0.45, 0.0);
+        stage.dust(Look::Stone, at, 1.1, 8);
+        for _ in 0..2 {
+            let place = at + stage.direction() * 0.5;
+            puff(&mut stage, place, 0.55, 0.55);
         }
     }
 }
@@ -98,29 +104,28 @@ pub(super) fn ambient(
     if *wait > 0.0 {
         return;
     }
-    *wait = 0.14;
-    let middle = map.to_screen(player.0);
-    let place = middle + Vec2::new(stage.between(-255.0, 255.0), stage.between(-145.0, 145.0));
-    let drift = Vec2::new(stage.between(-7.0, 7.0), stage.between(-2.0, 8.0));
+    *wait = 0.4;
+    let ground = player.0 + Vec2::new(stage.between(-11.0, 11.0), stage.between(-11.0, 11.0));
+    let drift = Vec3::new(
+        stage.between(-0.25, 0.25),
+        stage.between(-0.05, 0.3),
+        stage.between(-0.25, 0.25),
+    );
     let zone = map
         .tile_at(player.0)
         .map_or(Zone::Meadow, |tile| tile.zone());
     let (look, speed) = match zone {
         Zone::Meadow | Zone::Forest => (Look::Light, drift),
         Zone::Rocks => (Look::Frost, drift * 0.6),
-        Zone::Ash => (Look::Fire, drift + Vec2::new(5.0, 20.0)),
+        Zone::Ash => (Look::Fire, drift + Vec3::Y * 0.8),
     };
-    let life = stage.between(1.2, 2.4);
-    stage.spawn(Particle {
-        at: place,
-        velocity: speed,
-        pull: 0.0,
-        age: 0.0,
-        life,
-        // The last frames are the smallest.
-        frames: &frames::SPARKS[super::stage::effect_row(look)][2..],
-    });
+    let at = stage.stand(ground) + Vec3::Y * stage.between(0.4, 2.2);
+    let life = stage.between(1.4, 2.8);
+    let mut mote = Mote::new(Stroke::Star, look, at, life);
+    mote.velocity = speed;
+    mote.size = [0.11, 0.05];
+    stage.add_mote(mote);
     if chest.is_unlocked {
-        stage.rise(Look::Light, map.to_screen(map.arena.chest), 1);
+        stage.rise(Look::Light, map.arena.chest, 1);
     }
 }
