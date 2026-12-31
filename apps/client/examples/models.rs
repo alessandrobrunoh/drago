@@ -33,7 +33,7 @@ use bevy::{
     winit::WinitPlugin,
     world_serialization::WorldInstanceReady,
 };
-use drago_client::models::{Closeup, ModelsPlugin, Waiting, sky};
+use drago_client::models::{Closeup, Finest, ModelsPlugin, Waiting, sky};
 
 /// A character, what it holds, and the first clip of that weapon: every file
 /// has the clips of the great sword, the sabre, the staff and the bow.
@@ -162,7 +162,7 @@ fn main() -> AppExit {
             .map(str::to_owned)
             .collect(),
     };
-    let is_headless = options.is_headless();
+    let (is_headless, is_crowd) = (options.is_headless(), options.is_crowd);
     let mut app = App::new();
     let plugins = DefaultPlugins
         .set(WindowPlugin {
@@ -197,6 +197,7 @@ fn main() -> AppExit {
     app.insert_resource(options)
         .insert_resource(ClearColor(Color::srgb(0.33, 0.35, 0.4)))
         .add_systems(Startup, (load_moves, set_stage, place_fighters).chain())
+        .insert_resource(Finest(if is_crowd { 1024 } else { 4096 }))
         .add_plugins(ModelsPlugin)
         .add_systems(Update, (dress_red, turn, take_pictures, count_frames))
         .run()

@@ -24,7 +24,8 @@ pub struct ModelsPlugin;
 
 impl Plugin for ModelsPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Waiting>()
+        app.init_resource::<Finest>()
+            .init_resource::<Waiting>()
             .add_systems(Update, (find_pictures, shrink_pictures).chain())
             .add_systems(Update, (choose_skins, keep_sky));
     }
@@ -93,25 +94,62 @@ fn find_pictures(
     }
 }
 
-fn shrink_pictures(mut waiting: ResMut<Waiting>, mut images: ResMut<Assets<Image>>) {
+/// Pixels on a side of the largest picture that is kept. The files have larger
+/// ones, for who looks from near: in a battle they would only fill the memory of
+/// the video card.
+#[derive(Resource)]
+pub struct Finest(pub u32);
+
+impl Default for Finest {
+    fn default() -> Self {
+        Self(1024)
+    }
+}
+
+fn shrink_pictures(
+    finest: Res<Finest>,
+    mut waiting: ResMut<Waiting>,
+    mut images: ResMut<Assets<Image>>,
+) {
     for _ in 0..PER_FRAME {
         let Some(id) = waiting.0.pop_front() else {
             return;
         };
         if let Some(mut image) = images.get_mut(id) {
+            while image.width() > finest.0 && halve(&mut image) {}
             add_mipmaps(&mut image);
         }
     }
 }
 
+fn is_plain(image: &Image) -> bool {
+    let format = image.texture_descriptor.format;
+    image.texture_descriptor.mip_level_count == 1
+        && matches!(
+            format,
+            TextureFormat::Rgba8Unorm | TextureFormat::Rgba8UnormSrgb
+        )
+}
+
+/// Makes a single picture half as large. Says whether it could.
+fn halve(image: &mut Image) -> bool {
+    let (width, height) = (image.width(), image.height());
+    if !is_plain(image) || image.texture_descriptor.size.depth_or_array_layers > 1 {
+        return false;
+    }
+    let Some(data) = &mut image.data else {
+        return false;
+    };
+    *data = halved(data, width as usize, height as usize);
+    image.texture_descriptor.size.width = (width / 2).max(1);
+    image.texture_descriptor.size.height = (height / 2).max(1);
+    true
+}
+
 /// Adds every smaller copy of the picture, down to one pixel, or of each picture
 /// of a pile. Only for pictures with four bytes in a pixel.
 pub(crate) fn add_mipmaps(image: &mut Image) {
-    let is_plain = matches!(
-        image.texture_descriptor.format,
-        TextureFormat::Rgba8Unorm | TextureFormat::Rgba8UnormSrgb
-    );
-    if !is_plain || image.texture_descriptor.mip_level_count > 1 {
+    if !is_plain(image) {
         return;
     }
     let (width, height) = (image.width() as usize, image.height() as usize);
