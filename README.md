@@ -487,22 +487,21 @@ ricomincia.
 
 ## Modelli 3D
 
-Personaggi, armi, natura, edifici e terreno sono scolpiti e dipinti dal codice di
-`tools/models`, con Three.js. Il gioco legge i file che ne escono, in
+Personaggi, creature, armi, natura, edifici e terreno sono fatti dal codice di
+`tools/models`, con Three.js: forme semplici a colori piatti, senza immagini. Il gioco legge i file che ne escono, in
 `apps/client/assets/models` e `apps/client/assets/ground`. Serve Node 22.22 o
 successivo.
 
 ```sh
 cd tools/models
 npm install
-npm run models                         # tutti: ci vuole molto
+npm run models                         # tutti: pochi secondi
 npm run models -- tank sabre           # solo questi
-npm run models -- tank --draft         # una bozza, in fretta
-npm run ground                         # le immagini del terreno
+npm run ground                         # l'immagine del terreno: un minuto
 ```
 
-`cargo run --features dev --example models` mostra i personaggi da vicino. Il
-progetto è in [docs/designs/arena3d.md](docs/designs/arena3d.md).
+Per guardarli da vicino, con `python3 -m http.server` dalla cartella del progetto,
+si apre `tools/models/view.html?model=tank` nel browser. Il progetto è in [docs/designs/arena3d.md](docs/designs/arena3d.md).
 
 ## Interfaccia e figure piatte
 

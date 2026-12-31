@@ -1,4 +1,4 @@
-import { AnimationClip, Bone, Quaternion, QuaternionKeyframeTrack, Skeleton, Vector3, VectorKeyframeTrack } from 'three'
+import { AnimationClip, Bone, Matrix4, Quaternion, QuaternionKeyframeTrack, Skeleton, Vector3, VectorKeyframeTrack } from 'three'
 
 /** What moves a model: its bones and its movements. The file knows nothing else of a body. */
 export interface Rig {
@@ -20,6 +20,13 @@ export function euler([x, y, z]: readonly [number, number, number], out: Quatern
   const k = Math.PI / 180
   const turn = (a: number, b: number, c: number, angle: number) => new Quaternion().setFromAxisAngle(new Vector3(a, b, c), angle * k)
   return out.copy(turn(0, 1, 0, y)).multiply(turn(1, 0, 0, x)).multiply(turn(0, 0, 1, z))
+}
+
+/** The frame of a limb: y goes from `from` to `to`, z stays as forward as it can. */
+export function along(from: Vector3, to: Vector3): Matrix4 {
+  const up = to.clone().sub(from).normalize()
+  const side = up.clone().cross(new Vector3(0, 0, 1)).normalize()
+  return new Matrix4().makeBasis(side, up, side.clone().cross(up)).setPosition(from)
 }
 
 /** What is written in the file, for each kind of track. */

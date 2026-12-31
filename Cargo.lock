@@ -2753,7 +2753,7 @@ dependencies = [
  "bevy_replicon_renet",
  "drago-rules",
  "drago-server-lib",
- "half",
+ "serde_json",
  "ureq",
 ]
 

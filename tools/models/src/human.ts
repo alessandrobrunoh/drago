@@ -1,6 +1,5 @@
 import { Bone, Matrix4, Quaternion, Skeleton, Vector3 } from 'three'
-import { euler } from './rig.ts'
-import { along } from './solid.ts'
+import { along, euler } from './rig.ts'
 
 /** The arms are half open, so that they touch nothing. */
 const HALF = Math.SQRT1_2

@@ -36,6 +36,8 @@ bevy = { workspace = true, features = ["x11"] }
 
 [dev-dependencies]
 drago-server-lib.workspace = true
+# To look inside the models.
+serde_json.workspace = true
 
 [lints]
 workspace = true
