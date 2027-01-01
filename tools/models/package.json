@@ -5,6 +5,7 @@
   "scripts": {
     "models": "node src/main.ts",
     "ground": "node src/ground.ts",
+    "icons": "node src/icons.ts",
     "check": "tsc"
   },
   "dependencies": {

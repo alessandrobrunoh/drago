@@ -1,216 +1,122 @@
 //! Weapons that take a rune. What shows the rune is violet here: without one it
 //! stays so, and the game gives the whole weapon the color of the rune it has.
-use super::{Grip, Group, Weapon};
+use super::{Draw, Grip, Weapon};
 use crate::{
     characters::Pose,
     paint::Canvas,
     palette::*,
-    spells::{arc, arrow, ball, boot, star, upright},
+    spells::{arc, arrow, ball, star, upright},
 };
 use std::f32::consts::TAU;
 
-pub const GROUP: Group = Group {
-    weapons: &[
-        Weapon {
-            icon: (
-                "RunicSabre",
-                (
-                    [STEEL, GOLD, VIOLET],
-                    [
-                        "..............33",
-                        ".............332",
-                        "............3322",
-                        "...........33221",
-                        "..........332221",
-                        ".........332221.",
-                        ".........33221..",
-                        "........332211..",
-                        ".66....332211...",
-                        ".655..332211....",
-                        "...5598221......",
-                        "...4987211......",
-                        "..64.77566......",
-                        "..64775..56.....",
-                        "..5577....5.....",
-                        "...54444444.....",
-                    ],
-                ),
+pub const WEAPONS: &[Weapon] = &[
+    Weapon {
+        icon: (
+            "RunicSabre",
+            (
+                [STEEL, GOLD, VIOLET],
+                [
+                    "..............33",
+                    ".............332",
+                    "............3322",
+                    "...........33221",
+                    "..........332221",
+                    ".........332221.",
+                    ".........33221..",
+                    "........332211..",
+                    ".66....332211...",
+                    ".655..332211....",
+                    "...5598221......",
+                    "...4987211......",
+                    "..64.77566......",
+                    "..64775..56.....",
+                    "..5577....5.....",
+                    "...54444444.....",
+                ],
             ),
-            angle: blade,
-            draw: sabre,
-        },
-        Weapon {
-            icon: (
-                "RunicFlamberge",
-                (
-                    [STEEL, GOLD, VIOLET],
-                    [
-                        "............3333",
-                        "..........333288",
-                        "..........328871",
-                        "..........28871.",
-                        "........3332871.",
-                        ".......3328871..",
-                        ".......328871...",
-                        ".....3332871....",
-                        ".6..3328871.....",
-                        ".65.328871......",
-                        "..5528871.......",
-                        "...598871.......",
-                        "...7877566......",
-                        "..887...566.....",
-                        ".687......5.....",
-                        "554.............",
-                    ],
-                ),
+        ),
+        angle: blade,
+        draw: sabre,
+    },
+    Weapon {
+        icon: (
+            "RunicLongbow",
+            (
+                [WHITE_BARK, GOLD, VIOLET],
+                [
+                    "66...........999",
+                    "6533333.....8899",
+                    ".9222223332..789",
+                    "..9.....2233378.",
+                    "...9.....65532..",
+                    "....9....58522..",
+                    ".....9..3554332.",
+                    "......93.....32.",
+                    "......39.....32.",
+                    ".....3..9....322",
+                    "....3....9....32",
+                    ".8.3......9...32",
+                    ".983.......9..32",
+                    "8877........9.32",
+                    ".877.........965",
+                    "...8..........66",
+                ],
             ),
-            angle: blade,
-            draw: flamberge,
-        },
-        Weapon {
-            icon: (
-                "RunicRecurve",
-                (
-                    [BARK, GOLD, VIOLET],
-                    [
-                        "........66......",
-                        ".......655......",
-                        "......95........",
-                        "......9333......",
-                        ".....9..3332....",
-                        ".....9....332...",
-                        "....9.....3321..",
-                        "....9....65554..",
-                        "....9....69874..",
-                        "....9....55544..",
-                        "....9.....3321..",
-                        ".....9....332...",
-                        ".....9..3322....",
-                        "......9332......",
-                        "......95........",
-                        ".......555......",
-                    ],
-                ),
+        ),
+        angle: bow_angle,
+        draw: longbow,
+    },
+    Weapon {
+        icon: (
+            "RunicRod",
+            (
+                [DARK_BARK, GOLD, VIOLET],
+                [
+                    "..........99....",
+                    ".....66..9988...",
+                    "....65..999888..",
+                    "....65.99988887.",
+                    "....55.98888877.",
+                    ".....55.8888776.",
+                    ".....655.877.665",
+                    "......6555.6655.",
+                    "......356555554.",
+                    ".....3325554....",
+                    "....3321........",
+                    "...3321.........",
+                    "..5521..........",
+                    ".6554...........",
+                    "6654............",
+                    ".54.............",
+                ],
             ),
-            angle: bow_angle,
-            draw: recurve,
-        },
-        Weapon {
-            icon: (
-                "RunicLongbow",
-                (
-                    [WHITE_BARK, GOLD, VIOLET],
-                    [
-                        "66...........999",
-                        "6533333.....8899",
-                        ".9222223332..789",
-                        "..9.....2233378.",
-                        "...9.....65532..",
-                        "....9....58522..",
-                        ".....9..3554332.",
-                        "......93.....32.",
-                        "......39.....32.",
-                        ".....3..9....322",
-                        "....3....9....32",
-                        ".8.3......9...32",
-                        ".983.......9..32",
-                        "8877........9.32",
-                        ".877.........965",
-                        "...8..........66",
-                    ],
-                ),
-            ),
-            angle: bow_angle,
-            draw: longbow,
-        },
-        Weapon {
-            icon: (
-                "RunicCrook",
-                (
-                    [WHITE_BARK, GOLD, VIOLET],
-                    [
-                        ".......3333.....",
-                        ".....33322333...",
-                        "....3322...232..",
-                        "....322..9..232.",
-                        "....321.998..32.",
-                        ".....11.9887.32.",
-                        ".........87.332.",
-                        "...........3321.",
-                        ".........66321..",
-                        "........6555....",
-                        ".......3554.....",
-                        "......3321......",
-                        ".....3321.......",
-                        "....3321........",
-                        "..66321.........",
-                        "..554...........",
-                    ],
-                ),
-            ),
-            angle: carried,
-            draw: crook,
-        },
-        Weapon {
-            icon: (
-                "RunicRod",
-                (
-                    [DARK_BARK, GOLD, VIOLET],
-                    [
-                        "..........99....",
-                        ".....66..9988...",
-                        "....65..999888..",
-                        "....65.99988887.",
-                        "....55.98888877.",
-                        ".....55.8888776.",
-                        ".....655.877.665",
-                        "......6555.6655.",
-                        "......356555554.",
-                        ".....3325554....",
-                        "....3321........",
-                        "...3321.........",
-                        "..5521..........",
-                        ".6554...........",
-                        "6654............",
-                        ".54.............",
-                    ],
-                ),
-            ),
-            angle: carried,
-            draw: rod,
-        },
-    ],
-    spells: &[
-        // Swords.
-        ("RunicSlice", slice),
-        ("RunicThrust", thrust),
-        ("RunicFlank", flank),
-        ("RunicFury", fury),
-        ("RunicWave", wave),
-        ("RunicOverhead", overhead),
-        ("RunicDance", dance),
-        ("RunicTidalPull", tidal_pull),
-        // Bows.
-        ("RunicArrow", piercing_arrow),
-        ("RunicRunningShot", running_shot),
-        ("RunicBackflip", backflip),
-        ("RunicFan", fan),
-        ("RunicExplosiveArrows", explosive_arrows),
-        ("RunicTrap", trap),
-        ("RunicDragonArrow", dragon_arrow),
-        ("RunicSkyRain", sky_rain),
-        // Staves.
-        ("RunicOrb", orb),
-        ("RunicSpark", spark),
-        ("RunicLeap", leap),
-        ("RunicCircle", circle),
-        ("RunicBarrier", barrier),
-        ("RunicHalo", halo),
-        ("RunicSanctuary", sanctuary),
-        ("RunicGrip", grip),
-        ("RunicCataclysm", cataclysm),
-    ],
-};
+        ),
+        angle: carried,
+        draw: rod,
+    },
+];
+
+pub const SPELLS: &[(&str, Draw)] = &[
+    // Sword.
+    ("RunicStrike", strike),
+    ("RunicSpin", spin),
+    ("RunicOverhead", overhead),
+    ("RunicDance", dance),
+    ("RunicHush", hush),
+    // Bow.
+    ("RunicFan", fan),
+    ("RunicArrow", piercing_arrow),
+    ("RunicSkyArrow", sky_arrow),
+    ("RunicExplosiveArrows", explosive_arrows),
+    ("RunicDemonArrow", demon_arrow),
+    // Staff.
+    ("RunicOrb", orb),
+    ("RunicCircle", circle),
+    ("RunicBarrier", barrier),
+    ("RunicFireArt", fire_art),
+    ("RunicArtCircle", circle),
+    ("RunicMeteor", meteor),
+];
 
 fn blade(p: &Pose) -> i32 {
     p.blade
@@ -275,37 +181,6 @@ fn sabre(g: &mut Grip, _: &Pose, metal: Ramp) {
     gem(g, 5, metal);
 }
 
-fn flamberge(g: &mut Grip, _: &Pose, metal: Ramp) {
-    hilt(g, -8, metal);
-    // The edges wave together, so the blade keeps its width.
-    let edge = |side: i32| {
-        [
-            (5, 3),
-            (9, 2),
-            (12, 4),
-            (16, 2),
-            (19, 4),
-            (23, 2),
-            (26, 3),
-            (32, 0),
-        ]
-        .map(|(u, v)| (u, v * side))
-    };
-    let mut both: Vec<_> = edge(-1).to_vec();
-    both.extend(edge(1).into_iter().rev());
-    g.panel(&both, STEEL[0]);
-    let mut lit: Vec<_> = edge(-1).to_vec();
-    lit.push((5, 0));
-    g.panel(&lit, STEEL[1]);
-    for pair in edge(-1).windows(2) {
-        g.line(pair[0], pair[1], STEEL[2]);
-    }
-    g.line((8, 0), (27, 0), VIOLET[1]);
-    g.panel(&[(3, -7), (6, -5), (6, 5), (3, 7)], metal[1]);
-    g.line((3, -7), (6, -4), metal[2]);
-    gem(g, 5, metal);
-}
-
 fn string(g: &mut Grip, p: &Pose, tip: (i32, i32)) {
     let drawing = (27..31).contains(&p.f);
     let nock = if drawing {
@@ -323,32 +198,6 @@ fn string(g: &mut Grip, p: &Pose, tip: (i32, i32)) {
         g.c.line(nock, head, BONE[2]);
         g.panel(&[(reach, 0), (reach - 4, -2), (reach - 4, 2)], VIOLET[2]);
     }
-}
-
-fn recurve(g: &mut Grip, p: &Pose, metal: Ramp) {
-    for s in [-1, 1] {
-        g.panel(
-            &[
-                (-1, 2 * s),
-                (0, 7 * s),
-                (-5, 11 * s),
-                (-6, 13 * s),
-                (-1, 15 * s),
-                (-3, 12 * s),
-                (3, 8 * s),
-                (2, 2 * s),
-            ],
-            BARK[1],
-        );
-        g.line((2, 3 * s), (3, 8 * s), BARK[2]);
-        g.line((3, 8 * s), (-3, 12 * s), BARK[2]);
-        // The ends turn forward.
-        g.line((-5, 13 * s), (-1, 15 * s), metal[1]);
-        g.dot((0, 5 * s), 1, metal[1]);
-    }
-    string(g, p, (-6, 12));
-    g.panel(&[(-1, -3), (2, -3), (2, 3), (-1, 3)], metal[0]);
-    gem(g, 1, metal);
 }
 
 fn longbow(g: &mut Grip, p: &Pose, metal: Ramp) {
@@ -371,35 +220,6 @@ fn shaft(g: &mut Grip, start: i32, end: i32, wood: Ramp, metal: Ramp) {
     }
     g.dot((start, 0), 2, metal[0]);
     g.dot((start, -1), 1, metal[2]);
-}
-
-fn crook(g: &mut Grip, _: &Pose, metal: Ramp) {
-    shaft(g, -12, 17, WHITE_BARK, metal);
-    // The hook opens towards the ground, with the rune hanging inside.
-    let hook = [
-        (17, 0),
-        (22, 1),
-        (27, -2),
-        (28, -7),
-        (25, -11),
-        (20, -11),
-        (18, -8),
-    ];
-    for pair in hook.windows(2) {
-        for (du, color) in [(0, WHITE_BARK[0]), (-1, WHITE_BARK[1]), (1, WHITE_BARK[2])] {
-            g.line(
-                (pair[0].0 + du, pair[0].1),
-                (pair[1].0 + du, pair[1].1),
-                color,
-            );
-        }
-    }
-    g.panel(&[(20, -6), (23, -8), (26, -5), (23, -3)], VIOLET[1]);
-    g.line((21, -6), (24, -7), VIOLET[2]);
-    for u in [13, 16] {
-        g.line((u, -2), (u, 2), metal[1]);
-        g.line((u + 1, -2), (u + 1, 0), metal[2]);
-    }
 }
 
 fn rod(g: &mut Grip, _: &Pose, metal: Ramp) {
@@ -436,34 +256,6 @@ fn pointer(c: &mut Canvas, (x, y): (i32, i32), way: i32, size: f32, color: Color
     c.poly(&[at(0.0, size), at(2.3, size), at(-2.3, size)], color);
 }
 
-fn slice(c: &mut Canvas) {
-    // The whole arc in front of who strikes.
-    c.oval((4, 13), 12, 12, FROST[0]);
-    c.oval((4, 13), 11, 11, STEEL[1]);
-    c.oval((3, 13), 10, 10, STEEL[2]);
-    c.oval((1, 15), 10, 10, INK);
-    c.line((1, 16), (6, 11), LEATHER[1]);
-    c.line((2, 16), (6, 12), LEATHER[0]);
-    c.line((4, 9), (9, 13), GOLD[1]);
-    c.line((4, 10), (8, 14), GOLD[0]);
-    c.rect((6, 11), 2, 2, VIOLET[2]);
-}
-
-fn thrust(c: &mut Canvas) {
-    for (x, y, end) in [(1, 3, 8), (3, 5, 6), (3, 12, 6), (1, 14, 8)] {
-        c.line((x, y), (end, y), TEAL[2]);
-        c.line((x + 1, y + 1), (end - 1, y + 1), TEAL[0]);
-    }
-    c.poly(&[(7, 6), (12, 6), (16, 9), (12, 11), (7, 11)], STEEL[0]);
-    c.poly(&[(7, 6), (12, 6), (16, 9), (7, 9)], STEEL[2]);
-    c.rect((7, 9), 7, 1, STEEL[1]);
-    c.rect((1, 8), 5, 2, LEATHER[1]);
-    c.line((1, 8), (5, 8), LEATHER[2]);
-    c.rect((5, 4), 2, 10, GOLD[1]);
-    c.line((5, 4), (5, 12), GOLD[2]);
-    c.rect((5, 8), 2, 2, VIOLET[1]);
-}
-
 /// Head and shoulders of somebody.
 fn person(c: &mut Canvas, (x, y): (i32, i32), body: Ramp) {
     c.oval((x, y), 2, 2, body[1]);
@@ -483,53 +275,25 @@ fn person(c: &mut Canvas, (x, y): (i32, i32), body: Ramp) {
     c.line((x + 3, y + 5), (x + 3, y + 9), body[0]);
 }
 
-fn flank(c: &mut Canvas) {
-    // Past somebody, from one side to the other.
-    person(c, (9, 4), RED);
-    for (dy, color) in [(0, FROST[0]), (-1, STEEL[1]), (-2, STEEL[2])] {
-        c.line((1, 15 + dy), (6, 14 + dy), color);
-        c.line((6, 14 + dy), (13, 9 + dy), color);
+fn strike(c: &mut Canvas) {
+    // One cut, right across somebody.
+    person(c, (8, 5), RED);
+    for (shift, color) in [(1, FROST[0]), (0, STEEL[1]), (-1, STEEL[2])] {
+        c.line((1, 14 + shift), (15, 3 + shift), color);
     }
-    pointer(c, (13, 8), 7, 3.6, STEEL[2]);
-    c.line((1, 10), (4, 9), TEAL[2]);
-    c.line((1, 7), (3, 6), TEAL[1]);
+    pointer(c, (14, 3), 7, 3.4, STEEL[2]);
+    star(c, (8, 9), 3, VIOLET);
 }
 
-fn fury(c: &mut Canvas) {
-    // A raised fist in a red burst.
-    for i in 0..12 {
-        let (sin, cos) = (i as f32 / 12.0 * TAU).sin_cos();
-        let reach = if i % 2 == 0 { 8.0 } else { 6.0 };
-        let end = (
-            (8.5 + cos * reach).round() as i32,
-            (7.5 + sin * reach).round() as i32,
-        );
-        c.line((8, 7), end, if i % 2 == 0 { RED[1] } else { FIRE[1] });
+fn spin(c: &mut Canvas) {
+    // The blade goes all the way around, and comes back to where it was.
+    for (r, color) in [(7.4, FROST[0]), (6.6, STEEL[1]), (5.8, STEEL[2])] {
+        arc(c, (8, 8), r, -0.1, 0.78, color);
     }
-    c.oval((8, 7), 5, 5, RED[0]);
-    c.rect((4, 4), 9, 7, SKIN[1]);
-    c.rect((4, 4), 9, 1, SKIN[2]);
-    for x in [6, 8, 10] {
-        c.line((x, 5), (x, 7), SKIN[0]);
-    }
-    c.rect((4, 8), 6, 2, SKIN[2]);
-    c.rect((4, 10), 7, 1, SKIN[0]);
-    c.rect((5, 11), 7, 5, STEEL[1]);
-    c.rect((5, 11), 7, 1, STEEL[2]);
-    c.rect((11, 12), 1, 4, STEEL[0]);
-    c.rect((7, 13), 2, 2, VIOLET[2]);
-}
-
-fn wave(c: &mut Canvas) {
-    // Blades of air, each larger than the one behind.
-    for (x, r, ramp) in [(-2, 6, BLUE), (1, 8, FROST), (4, 11, FROST)] {
-        c.oval((x, 8), r + 1, r, ramp[0]);
-        c.oval((x, 8), r, r - 1, ramp[1]);
-        c.oval((x - 1, 8), r - 1, r - 1, ramp[2]);
-        c.oval((x - 3, 8), r - 1, r, INK);
-    }
-    c.line((1, 4), (3, 4), TEAL[1]);
-    c.line((1, 12), (3, 12), TEAL[1]);
+    arc(c, (8, 8), 4.8, 0.1, 0.7, STEEL[0]);
+    pointer(c, (10, 2), 0, 3.6, STEEL[2]);
+    c.oval((8, 8), 2, 2, VIOLET[0]);
+    c.oval((8, 8), 1, 1, VIOLET[2]);
 }
 
 fn overhead(c: &mut Canvas) {
@@ -555,12 +319,12 @@ fn overhead(c: &mut Canvas) {
 }
 
 fn dance(c: &mut Canvas) {
-    // Three leaps, one after the other.
-    for (turn, ramp) in [(0, STEEL), (1, STEEL), (2, STEEL)] {
+    // Three turns, one after the other.
+    for turn in 0..3 {
         let start = turn as f32 / 3.0 - 0.2;
-        arc(c, (8, 8), 7.0, start, start + 0.22, ramp[0]);
-        arc(c, (8, 8), 6.0, start, start + 0.24, ramp[2]);
-        arc(c, (8, 8), 5.2, start + 0.05, start + 0.24, ramp[1]);
+        arc(c, (8, 8), 7.0, start, start + 0.22, STEEL[0]);
+        arc(c, (8, 8), 6.0, start, start + 0.24, STEEL[2]);
+        arc(c, (8, 8), 5.2, start + 0.05, start + 0.24, STEEL[1]);
         let (sin, cos) = ((start + 0.27) * TAU).sin_cos();
         let tip = (
             (8.0 + cos * 5.8).round() as i32,
@@ -572,22 +336,17 @@ fn dance(c: &mut Canvas) {
     star(c, (8, 8), 3, VIOLET);
 }
 
-fn tidal_pull(c: &mut Canvas) {
-    // A whirl that swallows what is around.
-    c.oval((8, 9), 8, 7, BLUE[0]);
-    for i in 0..150 {
-        let part = i as f32 / 150.0;
-        let (sin, cos) = (part * TAU * 2.2 + 0.4).sin_cos();
-        let reach = 8.0 * (1.0 - part);
-        let at = (
-            (8.0 + cos * reach).round() as i32,
-            (9.0 + sin * reach * 0.85).round() as i32,
-        );
-        c.dot(at, if i % 50 < 22 { FROST[2] } else { FROST[1] });
-    }
-    c.oval((8, 9), 2, 1, INK);
-    for (at, way) in [((2, 2), 1), ((15, 2), 3)] {
-        pointer(c, at, way, 2.4, GOLD[2]);
+fn hush(c: &mut Canvas) {
+    // A wide cut, and a mouth that it has closed.
+    c.oval((4, 13), 12, 12, FROST[0]);
+    c.oval((4, 13), 11, 11, STEEL[1]);
+    c.oval((3, 13), 10, 10, STEEL[2]);
+    c.oval((1, 15), 10, 10, INK);
+    c.oval((5, 12), 4, 3, PETAL[0]);
+    c.oval((5, 12), 3, 2, PETAL[1]);
+    c.line((2, 12), (8, 12), INK);
+    for x in [3, 5, 7] {
+        c.line((x, 10), (x, 14), BONE[2]);
     }
 }
 
@@ -601,28 +360,10 @@ fn piercing_arrow(c: &mut Canvas) {
     arrow(c, (1, 16), (15, 2), VIOLET, TEAL);
 }
 
-fn running_shot(c: &mut Canvas) {
-    boot(c, (6, 16), LEATHER, TEAL);
-    for (y, start) in [(9, 1), (12, 2), (15, 1)] {
-        c.line((start, y), (4, y), TEAL[2]);
-    }
-    c.rect((1, 1), 16, 4, INK);
-    arrow(c, (1, 3), (16, 3), VIOLET, TEAL);
-}
-
-fn backflip(c: &mut Canvas) {
-    // Back over the place just left, where the blow remains.
-    for (r, color) in [(6.0, TEAL[2]), (5.2, TEAL[1]), (4.4, TEAL[0])] {
-        arc(c, (8, 9), r, 0.5, 0.98, color);
-    }
-    pointer(c, (2, 11), 2, 3.4, TEAL[2]);
-    star(c, (13, 13), 3, FIRE);
-    c.line((10, 16), (16, 16), FIRE[0]);
-    c.line((1, 16), (5, 16), ROCK[1]);
-}
-
 fn fan(c: &mut Canvas) {
-    for (x, y) in [(1, 7), (4, 3), (8, 1), (12, 3), (15, 7)] {
+    // The ground that it covers, and the three arrows over it.
+    c.poly(&[(8, 16), (1, 5), (8, 2), (15, 5)], TEAL[0]);
+    for (x, y) in [(2, 4), (8, 1), (14, 4)] {
         c.line((8, 16), (x, y), BARK[2]);
         let way = ((x - 8) as f32, (y - 16) as f32);
         let length = way.0.hypot(way.1);
@@ -633,11 +374,28 @@ fn fan(c: &mut Canvas) {
                 (y as f32 - v * along + u * side).round() as i32,
             )
         };
-        c.poly(&[(x, y), at(4.0, 1.6), at(4.0, -1.6)], VIOLET[2]);
-        c.line((x, y), at(4.0, 1.6), VIOLET[1]);
+        c.poly(&[(x, y), at(5.0, 2.2), at(5.0, -2.2)], VIOLET[2]);
+        c.line((x, y), at(5.0, 2.2), VIOLET[1]);
     }
     c.oval((8, 15), 2, 1, TEAL[1]);
     c.line((7, 14), (9, 14), TEAL[2]);
+}
+
+fn sky_arrow(c: &mut Canvas) {
+    // One large arrow straight down, and the ground that it stuns.
+    c.oval((8, 14), 8, 2, GOLD[0]);
+    c.oval((8, 14), 6, 1, GOLD[2]);
+    c.line((7, 1), (7, 9), BARK[1]);
+    c.line((8, 1), (8, 9), BARK[2]);
+    for y in [1, 3] {
+        c.line((8, y + 1), (5, y), TEAL[2]);
+        c.line((8, y + 1), (11, y), TEAL[1]);
+    }
+    c.poly(&[(4, 7), (12, 7), (8, 14)], VIOLET[1]);
+    c.poly(&[(4, 7), (8, 7), (8, 14)], VIOLET[2]);
+    for x in [2, 14] {
+        star(c, (x, 9), 2, HOLY);
+    }
 }
 
 fn explosive_arrows(c: &mut Canvas) {
@@ -656,22 +414,8 @@ fn explosive_arrows(c: &mut Canvas) {
     c.rect((7, 12), 2, 2, VIOLET[2]);
 }
 
-fn trap(c: &mut Canvas) {
-    c.oval((8, 11), 8, 5, STEEL[0]);
-    c.oval((8, 10), 8, 5, STEEL[1]);
-    c.oval((8, 10), 6, 3, INK);
-    // Teeth on both jaws, and the plate that lets them go.
-    for x in [3, 6, 9, 12] {
-        c.poly(&[(x, 13), (x + 2, 13), (x + 1, 9)], STEEL[2]);
-        c.poly(&[(x, 6), (x + 2, 6), (x + 1, 3)], STEEL[2]);
-    }
-    c.oval((8, 10), 2, 1, VIOLET[1]);
-    c.line((7, 9), (9, 9), VIOLET[2]);
-    c.line((14, 14), (16, 16), GOLD[1]);
-}
-
-fn dragon_arrow(c: &mut Canvas) {
-    // The point is the head of a dragon.
+fn demon_arrow(c: &mut Canvas) {
+    // The point is a head with horns.
     c.stamp(
         (1, 1),
         &[
@@ -698,17 +442,6 @@ fn dragon_arrow(c: &mut Canvas) {
     );
 }
 
-fn sky_rain(c: &mut Canvas) {
-    c.oval((8, 14), 7, 2, VIOLET[0]);
-    c.oval((8, 14), 5, 1, VIOLET[1]);
-    for (x, tip) in [(3, 11), (7, 14), (11, 10), (15, 13)] {
-        c.line((x, tip - 9), (x, tip), BARK[2]);
-        c.poly(&[(x, tip), (x - 1, tip - 3), (x + 1, tip - 3)], VIOLET[2]);
-        c.line((x - 1, tip - 9), (x - 1, tip - 7), TEAL[2]);
-        c.line((x + 1, tip - 9), (x + 1, tip - 7), TEAL[1]);
-    }
-}
-
 fn orb(c: &mut Canvas) {
     for (x, y, r) in [(3, 14, 1), (5, 12, 2)] {
         c.oval((x, y), r, r, VIOLET[0]);
@@ -718,42 +451,6 @@ fn orb(c: &mut Canvas) {
     arc(c, (10, 7), 4.0, 0.05, 0.4, PETAL[1]);
     c.rect((7, 4), 3, 2, CLOUD[2]);
     c.dot((7, 6), CLOUD[2]);
-}
-
-fn spark(c: &mut Canvas) {
-    for (dx, color) in [(1, CRYSTAL[0]), (0, CRYSTAL[1])] {
-        c.poly(
-            &[
-                (9 + dx, 1),
-                (3 + dx, 9),
-                (7 + dx, 9),
-                (5 + dx, 16),
-                (13 + dx, 6),
-                (9 + dx, 6),
-                (12 + dx, 1),
-            ],
-            color,
-        );
-    }
-    c.line((10, 1), (5, 8), CRYSTAL[2]);
-    c.line((8, 9), (7, 13), CRYSTAL[2]);
-    star(c, (14, 12), 2, VIOLET);
-    star(c, (3, 4), 1, VIOLET);
-}
-
-fn leap(c: &mut Canvas) {
-    // Gone from one side, whole again on the other.
-    for (x, y) in [(2, 6), (4, 4), (1, 10), (4, 9), (2, 13), (5, 12), (6, 7)] {
-        c.rect((x, y), 1, 2, VIOLET[1]);
-    }
-    for y in [5, 9, 13] {
-        c.line((5, y), (7, y), VIOLET[0]);
-    }
-    c.oval((12, 14), 4, 2, VIOLET[1]);
-    c.oval((12, 14), 3, 1, VIOLET[2]);
-    person(c, (12, 5), VIOLET);
-    c.rect((11, 4), 1, 1, CLOUD[2]);
-    star(c, (15, 2), 1, CLOUD);
 }
 
 fn circle(c: &mut Canvas) {
@@ -789,77 +486,26 @@ fn barrier(c: &mut Canvas) {
     }
 }
 
-fn halo(c: &mut Canvas) {
-    // The light goes around who carries it, behind and in front.
-    c.oval((8, 11), 8, 5, HOLY[0]);
-    c.oval((8, 11), 7, 4, HOLY[1]);
-    c.oval((8, 11), 6, 3, INK);
-    person(c, (8, 4), VIOLET);
-    for (r, color) in [(5, HOLY[0]), (4, HOLY[1])] {
-        for i in 4..=20 {
-            let (sin, cos) = (i as f32 / 48.0 * TAU).sin_cos();
-            let at = (
-                (8.0 + cos * (r + 3) as f32).round() as i32,
-                (11.0 + sin * r as f32).round() as i32,
-            );
-            c.dot(at, color);
-        }
+fn fire_art(c: &mut Canvas) {
+    // Somebody held from above, with a circle after the other at their feet.
+    for (r, color) in [(8, FIRE[0]), (7, FIRE[1]), (5, FIRE[0]), (4, FIRE[2])] {
+        c.oval((8, 13), r, r / 2, color);
     }
-    for (x, y) in [(2, 4), (14, 4)] {
-        star(c, (x, y), 1, HOLY);
+    person(c, (8, 5), VIOLET);
+    for (from, to) in [((1, 1), (5, 5)), ((15, 1), (11, 5))] {
+        c.line(from, to, FIRE[2]);
+        c.line((from.0, from.1 + 1), (to.0, to.1 + 1), FIRE[1]);
     }
 }
 
-fn sanctuary(c: &mut Canvas) {
-    // A ring on the ground, and someone who stands firm in it.
-    c.oval((8, 12), 8, 4, TEAL[0]);
-    c.oval((8, 12), 7, 3, TEAL[1]);
-    c.oval((8, 12), 6, 2, INK);
-    person(c, (8, 5), LEAF);
-    for (x, y) in [(2, 8), (14, 8), (8, 2)] {
-        star(c, (x, y), 2, TEAL);
-    }
-}
-
-fn grip(c: &mut Canvas) {
-    // Claws out of the ground close on somebody.
-    for side in [-1, 1] {
-        let at = |x: i32, y: i32| (8 + side * x, y);
-        for (reach, top, color) in [(8, 5, VIOLET[0]), (7, 5, VIOLET[1])] {
-            c.poly(
-                &[
-                    at(reach - 4, 16),
-                    at(reach, 11),
-                    at(reach, top),
-                    at(2, 1),
-                    at(reach - 3, top + 2),
-                    at(reach - 3, 10),
-                    at(1, 16),
-                ],
-                color,
-            );
-        }
-        c.line(at(7, 10), at(7, 5), VIOLET[2]);
-        c.line(at(6, 4), at(3, 2), VIOLET[2]);
-    }
-    star(c, (8, 9), 4, HOLY);
-}
-
-fn cataclysm(c: &mut Canvas) {
-    // A strip of ground torn open, with what comes out of it.
-    c.poly(&[(1, 12), (12, 4), (16, 8), (6, 16)], ROCK[0]);
-    c.poly(&[(1, 12), (12, 4), (14, 6), (4, 14)], ROCK[1]);
-    c.poly(&[(3, 13), (7, 10), (13, 6), (8, 12)], VIOLET[1]);
-    c.line((4, 13), (8, 10), PETAL[2]);
-    c.line((8, 10), (12, 7), PETAL[2]);
-    for (x, base, height) in [(4, 12, 7), (8, 9, 8), (12, 7, 6)] {
-        c.poly(
-            &[(x - 2, base), (x, base - height), (x + 1, base)],
-            VIOLET[1],
-        );
-        c.line((x - 1, base - 1), (x, base - height), VIOLET[2]);
-    }
-    for at in [(1, 5), (14, 12), (11, 15)] {
-        c.rect(at, 2, 2, ROCK[2]);
-    }
+fn meteor(c: &mut Canvas) {
+    c.poly(&[(16, 1), (12, 13), (3, 6)], VIOLET[0]);
+    c.poly(&[(14, 3), (11, 11), (5, 7)], VIOLET[1]);
+    c.poly(&[(13, 4), (10, 10), (7, 7)], PETAL[2]);
+    c.oval((6, 10), 5, 5, VIOLET[2]);
+    ball(c, (6, 10), 4, ROCK);
+    c.oval((7, 11), 1, 1, CINDER[0]);
+    c.dot((4, 12), CINDER[0]);
+    c.line((1, 16), (13, 16), GOLD[1]);
+    c.line((3, 15), (10, 15), GOLD[2]);
 }

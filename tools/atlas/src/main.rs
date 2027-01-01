@@ -17,6 +17,7 @@ mod giants;
 mod icons;
 mod mounts;
 mod paint;
+mod painted;
 mod palette;
 mod preview;
 mod raw;
@@ -101,7 +102,7 @@ fn tile(c: &mut Canvas, row: usize, v: usize) {
     }
 }
 
-/// The only sheet whose pictures are made large and round: see [`smooth`].
+/// The only sheet whose pictures are painted: see [`painted`].
 const ICONS: &str = "icons.png";
 /// Kinds of ground, those of the dungeons included.
 const TILES: usize = scenery::GROUNDS + dungeons::COUNT * 2;
@@ -425,43 +426,33 @@ fn main() -> Result<(), Box<dyn Error>> {
     for (name, mut groups) in sheets() {
         for group in &mut groups {
             for (index, frames) in group.frames.iter_mut().enumerate() {
-                if let Some(images) =
+                if name == ICONS {
+                    painted::icons(group.name, frames)?;
+                } else if let Some(images) =
                     convert::replacement(Path::new("art/source"), group.name, index, frames)?
                 {
                     println!("{} {index}: from art/source", group.name);
                     *frames = images;
                 }
-                if name == ICONS {
-                    for frame in frames {
-                        *frame = smooth::smooth(frame);
-                    }
-                }
             }
         }
         // All the weapons together would be too tall for some graphics cards.
         let width = if name == "weapons.png" { 4096 } else { 2048 };
-        let image = pack(&groups, width, &mut table)?;
+        let edge = if name == ICONS { painted::EDGE } else { 0 };
+        let image = pack(&groups, width, edge, &mut table)?;
         // Flat clusters compress well directly, without filtering neighboring pixels.
-        let file = std::io::BufWriter::new(fs::File::create(output.join(name))?);
-        PngEncoder::new_with_quality(file, CompressionType::Default, FilterType::NoFilter)
-            .write_image(
-                &image,
-                image.width(),
-                image.height(),
-                image::ExtendedColorType::Rgba8,
-            )?;
+        let filter = if name == ICONS {
+            FilterType::Adaptive
+        } else {
+            FilterType::NoFilter
+        };
+        save(&image, &output.join(name), filter)?;
         println!("{name}: {}x{}", image.width(), image.height());
         sizes.push(image.dimensions());
     }
-    let runes = smooth::smooth(&runes::sheet());
-    let file = std::io::BufWriter::new(fs::File::create(output.join("runes.png"))?);
-    PngEncoder::new_with_quality(file, CompressionType::Default, FilterType::NoFilter)
-        .write_image(
-            &runes,
-            runes.width(),
-            runes.height(),
-            image::ExtendedColorType::Rgba8,
-        )?;
+    let mut runes = smooth::smooth(&runes::sheet());
+    painted::runes(&mut runes)?;
+    save(&runes, &output.join("runes.png"), FilterType::Adaptive)?;
     table += &lookups();
     writeln!(
         table,
@@ -478,12 +469,27 @@ fn main() -> Result<(), Box<dyn Error>> {
         "\n/// Width and height of each image, in the order of `Sheet`.\n#[rustfmt::skip]\npub const SHEET_SIZES: [(u16, u16); {}] = {sizes:?};",
         sizes.len()
     )?;
-    fs::write("crates/client/src/render/frames.rs", table)?;
+    // Written only when something moved: otherwise the game would be built again.
+    let frames = Path::new("crates/client/src/render/frames.rs");
+    if fs::read_to_string(frames).ok().as_ref() != Some(&table) {
+        fs::write(frames, table)?;
+    }
     RgbaImage::from_fn(48, palette::ALL.len() as u32 * 16, |x, y| {
         let [r, g, b] = palette::ALL[(y / 16) as usize][(x / 16) as usize];
         Rgba([r, g, b, 255])
     })
     .save("art/palette.png")?;
+    Ok(())
+}
+
+fn save(image: &RgbaImage, path: &Path, filter: FilterType) -> Result<(), Box<dyn Error>> {
+    let file = std::io::BufWriter::new(fs::File::create(path)?);
+    PngEncoder::new_with_quality(file, CompressionType::Default, filter).write_image(
+        image,
+        image.width(),
+        image.height(),
+        image::ExtendedColorType::Rgba8,
+    )?;
     Ok(())
 }
 
@@ -504,8 +510,25 @@ fn trim(image: &RgbaImage) -> (u32, u32, u32, u32) {
     }
 }
 
+/// The picture with its border repeated around it.
+fn edged(image: &RgbaImage, edge: u32) -> RgbaImage {
+    let (w, h) = image.dimensions();
+    RgbaImage::from_fn(w + 2 * edge, h + 2 * edge, |x, y| {
+        let at = |place: u32, side: u32| place.saturating_sub(edge).min(side - 1);
+        *image.get_pixel(at(x, w), at(y, h))
+    })
+}
+
 /// Sort into shelves by height, then restore strip order for the frame table.
-fn pack(groups: &[Group], width: u32, table: &mut String) -> Result<RgbaImage, Box<dyn Error>> {
+/// Between the frames there is an empty pixel, or the border of each repeated
+/// `edge` times.
+fn pack(
+    groups: &[Group],
+    width: u32,
+    edge: u32,
+    table: &mut String,
+) -> Result<RgbaImage, Box<dyn Error>> {
+    let gap = u32::from(edge == 0);
     let mut order = Vec::new();
     for group in groups {
         for frame in group.frames.iter().flatten() {
@@ -520,7 +543,7 @@ fn pack(groups: &[Group], width: u32, table: &mut String) -> Result<RgbaImage, B
     order.sort_by_key(|(_, _, (_, _, _, height), _)| std::cmp::Reverse(*height));
     let mut places = vec![String::new(); order.len()];
     let mut sheet = RgbaImage::new(width, 8192);
-    let (mut x, mut y, mut row) = (1, 1, 0);
+    let (mut x, mut y, mut row) = (gap, gap, 0);
     // In particular a weapon can move between frames without changing its shape.
     let mut placed = std::collections::BTreeMap::new();
     for (i, image, (l, t, w, h), (ax, ay)) in order {
@@ -529,18 +552,18 @@ fn pack(groups: &[Group], width: u32, table: &mut String) -> Result<RgbaImage, B
         let (u, v) = match slot {
             std::collections::btree_map::Entry::Occupied(slot) => *slot.get(),
             std::collections::btree_map::Entry::Vacant(slot) => {
-                if x + w + 1 > sheet.width() {
-                    (x, y, row) = (1, y + row + 1, 0);
+                let cut = edged(&imageops::crop_imm(image, l, t, w, h).to_image(), edge);
+                if x + cut.width() + gap > sheet.width() {
+                    (x, y, row) = (gap, y + row + gap, 0);
                 }
-                if y + h + 1 > sheet.height() {
+                if y + cut.height() + gap > sheet.height() {
                     return Err("frames do not fit".into());
                 }
-                let cut = imageops::crop_imm(image, l, t, w, h);
-                imageops::replace(&mut sheet, &*cut, x.into(), y.into());
-                let origin = (x, y);
+                imageops::replace(&mut sheet, &cut, x.into(), y.into());
+                let origin = (x + edge, y + edge);
                 slot.insert(origin);
-                x += w + 1;
-                row = row.max(h);
+                x += cut.width() + gap;
+                row = row.max(cut.height());
                 origin
             }
         };
@@ -569,7 +592,7 @@ fn pack(groups: &[Group], width: u32, table: &mut String) -> Result<RgbaImage, B
         }
         table.push_str("];\n");
     }
-    Ok(imageops::crop_imm(&sheet, 0, 0, width, (y + row + 1).next_multiple_of(4)).to_image())
+    Ok(imageops::crop_imm(&sheet, 0, 0, width, (y + row + gap).next_multiple_of(4)).to_image())
 }
 
 #[cfg(test)]
@@ -585,11 +608,29 @@ mod tests {
             c.rect((4, 4), 2, 2, palette::GOLD[2]);
         });
         let mut table = String::new();
-        let sheet = pack(&[marks, icons], 2048, &mut table).unwrap();
+        let sheet = pack(&[marks, icons], 2048, 0, &mut table).unwrap();
         assert_eq!(sheet.dimensions(), (2048, 20));
         assert!(table.contains("f(1, 1, 18, 18, 0, 0)"));
         assert!(table.contains("f(20, 1, 3, 2, 2, -1)"));
         assert!(table.contains("f(20, 1, 3, 2, -6, -1)"));
+    }
+
+    #[test]
+    fn the_border_of_an_icon_goes_on_around_it() {
+        let icons = group("ITEM_ICONS", 1, 2, (18, 18), (0, 0), |c, _, i| {
+            c.rect((0, 0), 18, 18, palette::GOLD[i]);
+        });
+        let mut table = String::new();
+        let sheet = pack(&[icons], 2048, 4, &mut table).unwrap();
+        assert_eq!(sheet.dimensions(), (2048, 28));
+        assert!(table.contains("f(4, 4, 18, 18, 0, 0)"));
+        assert!(table.contains("f(30, 4, 18, 18, 0, 0)"));
+        // Each has all of its 26 pixels, up to where the next one begins.
+        for y in 0..26 {
+            assert_eq!(sheet.get_pixel(0, y), sheet.get_pixel(25, y));
+            assert_ne!(sheet.get_pixel(25, y), sheet.get_pixel(26, y));
+            assert_eq!(sheet.get_pixel(51, y)[3], 255);
+        }
     }
 
     #[test]

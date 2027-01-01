@@ -161,21 +161,39 @@ pietra, furia, foglia. Ancoraggio al centro salvo indicazioni diverse.
 | `DUST` | 16×16 | 1×5, polvere, base (8, 12) |
 | `PILLAR` | 32×112 | 1×6, luce sacra discendente, base (16, 104) |
 | `AURAS` | 40×24 | 5×6, luce, pietra, furia, gelo e oscurità |
-| `SPELL_ICONS` | 18×18 | 1×204, sfondo pieno, `SPELLS` di `tools/atlas/src/icons.rs`, `DRAWN` di `tools/atlas/src/spells.rs`, poi `tools/atlas/src/arsenal` |
-| `STATUS_ICONS` | 18×18 | 1×43, simboli senza cornice, da `STATUSES` |
-| `FOCUS_ICON` | 18×18 | 1×1, quattro punte convergono sul metallo |
-| `RESIST_ICON` | 18×18 | 1×4, stella, radici, bocca cucita e spinta, barrate in oro |
-| `ITEM_ICONS` | 18×18 | 1×157, sfondo trasparente, `ITEMS` e l'arsenale ripetuti per i tre tier, poi `ANIMALS` e `MATERIALS` |
-
-Per le spell distinguere prima le sagome: per esempio sfera, pozza, muro,
-cono e masso per il fuoco. Per gli stati usare segni compatti a blocchi di
-2×2 px. Stoffa viola: cappuccio a punta, tunica lunga e sandali incrociati.
-Come sulle armi, cambiare il metallo per tier; aggiungere un gioiello al
-secondo e due al terzo.
 
 In `SWINGS` l'indice è `direzione * 6 + fotogramma`: sedici direzioni a passi
 di 22,5° sul terreno, partendo da +X, prima della proiezione. Scia a 9 px dal
 suolo. Lama: arco di 90° e raggio 2,5 caselle. Artigli: 60° e raggio 3.
+
+## `icons.png` e `runes.png`
+
+Le icone sono dipinte, non disegnate a pixel: qui non valgono la tavolozza né le
+regole di stile di sopra. Ogni icona è un file di 128×128 px in `art/icons`, con il
+nome che ha nel gioco. Le scrive `npm run icons`, in `tools/models`.
+
+| Cartella | Gruppo | Sfondo |
+|---|---|---|
+| `spells` | `SPELL_ICONS` | pieno |
+| `statuses` | `STATUS_ICONS` | pieno |
+| `signs` | `FOCUS_ICON`, `RESIST_ICON` | pieno |
+| `signs` | `GOLD_ICON`, `FAME_ICON` | trasparente |
+| `items` | `ITEM_ICONS` | trasparente |
+| `runes` | `runes.png`: rune di 108 px, sigilli (`seal…`) di 288 px | trasparente |
+
+* Un solo soggetto grande, con volume, luce dall'alto a sinistra e contorno scuro.
+  Dietro, un fondo profondo con un bagliore del colore della magia. Diagonali forti.
+* Niente cornice: la mette l'interfaccia.
+* Una spell deve dire che cosa fa, e distinguersi dalle altre prima per la sagoma e
+  poi per il colore. Uno stato è una cosa sola, perché si vede a 22 px.
+* I tier di un oggetto si riconoscono dalla materia: rame e cuoio; acciaio con una
+  gemma blu; metallo nero, oro e brace.
+* Le rune hanno ciascuna la propria sagoma: rombo con fiamma, quadrato con monte,
+  cerchio con sole, triangolo con occhio. Quelle rotte sono di pietra grigia.
+
+Per cambiare un'icona si modifica la sua ricetta in `tools/models/icons`, oppure si
+mette al suo posto un altro PNG quadrato con lo stesso nome: `tools/atlas` lo adatta
+alla misura giusta. `npm run icons -- <nome>` lo riscriverebbe.
 
 ## `mounts.png`
 
@@ -228,3 +246,4 @@ di `DungeonId`: drago morto, faro, maschere.
 Lo strumento adatta scala e posizione all'insieme dei fotogrammi originali,
 riconduce i colori alla tavolozza e rende la trasparenza binaria. Per ombre
 ed effetti semitrasparenti conviene quindi intervenire direttamente nel codice.
+Le icone e le rune non passano di qui: si sostituiscono in `art/icons`.

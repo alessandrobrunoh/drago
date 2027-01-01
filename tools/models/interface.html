@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- The metal of the windows and of the bars. From the root of the project:
+     `python3 -m http.server 8123 --bind 127.0.0.1`, then
+     tools/models/shot.sh apps/client/assets/ui/bronze.png interface.html 1024,512
+     tools/models/shot.sh apps/client/assets/ui/iron.png 'interface.html?metal=iron' 1024,512
+     With `ground` in the address there is something behind, to look at it. -->
+<meta charset="utf-8" />
+<title>Interfaccia</title>
+<style>
+  body { margin: 0; overflow: hidden }
+  canvas { display: block }
+</style>
+<canvas></canvas>
+<script type="module">
+  import { TALL, WIDE, draw } from './interface.js'
+
+  const asked = new URLSearchParams(location.search)
+  const canvas = document.querySelector('canvas')
+  canvas.width = WIDE
+  canvas.height = TALL
+  if (asked.has('ground')) canvas.style.background = '#a0764c'
+  draw(canvas, asked.get('metal') ?? 'bronze')
+</script>

@@ -25,21 +25,15 @@ pub const DRAWN: &[(&str, Draw)] = &[
     ("HeavyBlow", heavy_blow),
     ("Chain", chain),
     ("Stomp", stomp),
-    ("ArcaneShield", arcane_shield),
-    ("Purity", purity),
-    ("Inspiration", inspiration),
-    ("BattleRoar", battle_roar),
-    ("Taunt", taunt),
-    ("ProtectionCircle", protection_circle),
-    ("Spikes", spikes),
-    ("Bloodthirst", bloodthirst),
     ("Adrenaline", adrenaline),
-    ("Barrier", barrier),
     ("Charge", charge),
-    ("HeavyStep", heavy_step),
-    ("LightStep", light_step),
-    ("Dodge", dodge),
-    ("Tailwind", tailwind),
+    // Helmet, armour and shoes.
+    ("VitalShield", vital_shield),
+    ("Purification", purification),
+    ("Concentration", concentration),
+    ("Bubble", bubble),
+    ("Roll", roll),
+    ("Rush", rush),
     ("Heartbeat", signs::heartbeat),
     ("Embers", signs::embers),
     ("Pounce", signs::pounce),
@@ -55,52 +49,42 @@ pub const DRAWN: &[(&str, Draw)] = &[
     ("Gale", lighthouse::gale),
     ("SnuffingWings", lighthouse::snuffing_wings),
     ("DustPuff", lighthouse::dust_puff),
-    ("DauntingAura", daunting_aura),
-    ("HallowedGround", hallowed_ground),
-    ("Phalanx", phalanx),
-    ("IceBlock", ice_block),
 ];
 
-fn daunting_aura(c: &mut Canvas) {
-    // A heavy ring around the tank, and two blows that fall short of it.
-    c.oval((8, 10), 8, 6, VIOLET[0]);
-    c.oval((8, 10), 7, 5, VIOLET[1]);
-    c.oval((8, 10), 6, 4, INK);
-    shield(c, (8, 9), 4, STEEL, VIOLET);
-    for x in [2, 14] {
-        c.line((x, 1), (x, 4), RED[2]);
-        c.line((x - 1, 3), (x, 4), RED[1]);
-        c.line((x + 1, 3), (x, 4), RED[1]);
+fn vital_shield(c: &mut Canvas) {
+    // The health of who wears it, on a shield.
+    shield(c, (8, 8), 7, BLUE, FROST);
+    c.oval((6, 7), 2, 2, RED[1]);
+    c.oval((10, 7), 2, 2, RED[1]);
+    c.poly(&[(4, 8), (12, 8), (8, 13)], RED[1]);
+    c.line((12, 8), (8, 13), RED[0]);
+    c.rect((5, 6), 2, 1, PETAL[2]);
+}
+
+fn concentration(c: &mut Canvas) {
+    // A clock whose hand runs, and what it leaves behind.
+    c.oval((8, 9), 7, 7, VIOLET[0]);
+    c.oval((8, 9), 6, 6, ARCANE[2]);
+    c.poly(&[(8, 9), (8, 3), (12, 4), (14, 9)], ARCANE[1]);
+    c.poly(&[(8, 9), (14, 9), (12, 14), (8, 15)], ARCANE[1]);
+    for at in [(8, 4), (13, 9), (8, 14), (3, 9)] {
+        c.dot(at, VIOLET[0]);
     }
+    c.line((8, 9), (8, 5), INK);
+    c.line((8, 9), (5, 11), INK);
+    c.rect((8, 8), 2, 2, GOLD[1]);
+    c.rect((7, 1), 3, 1, GOLD[1]);
+    star(c, (14, 3), 2, HOLY);
 }
 
-fn hallowed_ground(c: &mut Canvas) {
-    // Lit ground, with light that rises from it.
-    c.oval((8, 12), 8, 4, GOLD[0]);
-    c.oval((8, 12), 7, 3, GOLD[1]);
-    c.oval((8, 12), 3, 1, GOLD[2]);
-    for (x, top) in [(3, 6), (8, 2), (13, 5)] {
-        c.line((x, top), (x, 10), HOLY[1]);
-        star(c, (x, top), 2, HOLY);
+fn rush(c: &mut Canvas) {
+    boot(c, (6, 14), LEATHER, GOLD);
+    for (y, start, end) in [(4, 1, 5), (7, 2, 5), (10, 1, 4), (13, 2, 4)] {
+        c.line((start, y), (end, y), FIRE[2]);
+        c.line((start + 1, y + 1), (end, y + 1), FIRE[1]);
     }
-}
-
-fn phalanx(c: &mut Canvas) {
-    // Three shields side by side, the middle one in front.
-    shield(c, (4, 9), 3, STEEL, FROST);
-    shield(c, (12, 9), 3, STEEL, FROST);
-    shield(c, (8, 8), 5, STEEL, GOLD);
-}
-
-fn ice_block(c: &mut Canvas) {
-    // A block of ice with someone inside.
-    c.poly(&[(8, 1), (15, 4), (8, 7), (1, 4)], FROST[2]);
-    c.poly(&[(1, 4), (8, 7), (8, 16), (1, 13)], FROST[1]);
-    c.poly(&[(8, 7), (15, 4), (15, 13), (8, 16)], FROST[0]);
-    c.oval((8, 8), 2, 2, BLUE[0]);
-    c.rect((6, 10), 5, 4, BLUE[0]);
-    c.line((3, 7), (3, 11), FROST[2]);
-    c.dot((4, 6), FROST[2]);
+    c.line((3, 16), (15, 16), GOLD[0]);
+    c.poly(&[(13, 2), (16, 5), (13, 8), (14, 5)], LEAF[2]);
 }
 
 /// The field stays clear along the rim, like in the stamped icons.
@@ -526,18 +510,7 @@ fn stomp(c: &mut Canvas) {
     }
 }
 
-fn arcane_shield(c: &mut Canvas) {
-    c.oval((8, 8), 7, 7, CRYSTAL[1]);
-    c.oval((8, 8), 6, 6, BLUE[1]);
-    c.oval((9, 9), 5, 5, BLUE[0]);
-    arc(c, (8, 8), 7.0, 0.5, 0.8, CRYSTAL[2]);
-    arc(c, (8, 8), 5.0, 0.55, 0.7, BLUE[2]);
-    star(c, (8, 9), 4, VIOLET);
-    star(c, (8, 9), 2, FROST);
-    c.dot((4, 14), CRYSTAL[2]);
-}
-
-fn purity(c: &mut Canvas) {
+fn purification(c: &mut Canvas) {
     c.poly(
         &[
             (7, 1),
@@ -561,73 +534,7 @@ fn purity(c: &mut Canvas) {
     star(c, (13, 13), 2, HOLY);
 }
 
-fn inspiration(c: &mut Canvas) {
-    for (from, to) in [
-        ((3, 3), (5, 4)),
-        ((13, 3), (11, 4)),
-        ((2, 7), (4, 7)),
-        ((14, 7), (12, 7)),
-    ] {
-        c.line(from, to, BLUE[2]);
-    }
-    star(c, (8, 5), 4, CRYSTAL);
-    c.poly(
-        &[(1, 10), (8, 12), (15, 10), (15, 15), (8, 16), (1, 15)],
-        BLUE[1],
-    );
-    c.poly(&[(2, 9), (7, 11), (7, 14), (2, 13)], BONE[2]);
-    c.poly(&[(9, 11), (14, 9), (14, 13), (9, 14)], BONE[1]);
-    c.line((8, 11), (8, 16), BLUE[0]);
-    for y in [11, 12] {
-        c.line((3, y - 1), (6, y + 1), BONE[0]);
-        c.line((10, y + 1), (13, y - 1), BONE[0]);
-    }
-}
-
-fn battle_roar(c: &mut Canvas) {
-    for side in [-1, 1] {
-        arc(
-            c,
-            (8, 8),
-            7.5,
-            0.25 - 0.14 * side as f32 - 0.18,
-            0.25 - 0.14 * side as f32 + 0.18,
-            INK,
-        );
-    }
-    c.oval((8, 8), 7, 7, RED[0]);
-    c.oval((8, 7), 6, 6, RED[1]);
-    arc(c, (8, 7), 6.0, 0.55, 0.9, RED[2]);
-    c.oval((8, 9), 5, 5, MEMBRANE[0]);
-    c.oval((8, 13), 3, 2, PETAL[1]);
-    c.line((7, 12), (9, 12), PETAL[2]);
-    for (x, h) in [(4, 4), (12, 4), (7, 2), (10, 2)] {
-        c.poly(&[(x - 1, 4), (x + 1, 4), (x, 4 + h)], BONE[2]);
-        c.line((x + 1, 4), (x, 4 + h), BONE[1]);
-    }
-    for (x, h) in [(5, 3), (11, 3)] {
-        c.poly(&[(x - 1, 14), (x + 1, 14), (x, 14 - h)], BONE[2]);
-    }
-}
-
-fn taunt(c: &mut Canvas) {
-    let points: Vec<_> = (0..20)
-        .map(|i| {
-            let r = if i % 2 == 0 { 7.8 } else { 5.2 };
-            let (sin, cos) = (i as f32 / 20.0 * TAU).sin_cos();
-            ((8.5 + cos * r) as i32, (8.5 + sin * r) as i32)
-        })
-        .collect();
-    c.poly(&points, RED[1]);
-    c.oval((8, 8), 5, 5, RED[0]);
-    arc(c, (8, 8), 5.0, 0.55, 0.9, RED[2]);
-    c.poly(&[(7, 3), (10, 3), (9, 9), (8, 9)], GOLD[2]);
-    c.line((10, 3), (9, 9), GOLD[1]);
-    c.rect((7, 11), 3, 3, GOLD[2]);
-    c.line((9, 11), (9, 13), GOLD[1]);
-}
-
-fn protection_circle(c: &mut Canvas) {
+fn bubble(c: &mut Canvas) {
     c.oval((8, 12), 7, 4, TEAL[1]);
     c.oval((8, 12), 6, 3, TEAL[0]);
     arc(c, (8, 12), 0.0, 0.0, 1.0, TEAL[2]);
@@ -639,47 +546,6 @@ fn protection_circle(c: &mut Canvas) {
         c.line((x, 6), (x, 8), TEAL[2]);
     }
     shield(c, (8, 7), 5, [TEAL[1], TEAL[2], TEAL[2]], STEEL);
-}
-
-fn spikes(c: &mut Canvas) {
-    for (x, y) in [
-        (0, -7),
-        (5, -5),
-        (7, 0),
-        (5, 5),
-        (0, 7),
-        (-5, 5),
-        (-7, 0),
-        (-5, -5),
-    ] {
-        let (sx, sy) = (i32::signum(y), -i32::signum(x));
-        let wide = if x == 0 || y == 0 { 2 } else { 1 };
-        let at = |k: i32| (8 + sx * k + x.signum() * 2, 8 + sy * k + y.signum() * 2);
-        c.poly(&[at(wide), at(-wide), (8 + x, 8 + y)], STEEL[1]);
-        c.line(at(-wide), (8 + x, 8 + y), STEEL[2]);
-        c.dot((8 + x, 8 + y), RED[1]);
-    }
-    ball(c, (8, 8), 3, RED);
-}
-
-fn bloodthirst(c: &mut Canvas) {
-    c.poly(
-        &[(1, 2), (5, 1), (8, 3), (12, 1), (16, 2), (14, 6), (3, 6)],
-        RED[1],
-    );
-    c.line((2, 2), (5, 1), RED[2]);
-    c.line((9, 2), (12, 1), RED[2]);
-    c.line((3, 6), (14, 6), RED[0]);
-    for x in [4, 11] {
-        c.poly(&[(x - 1, 5), (x + 2, 5), (x + 1, 12)], BONE[2]);
-        c.line((x + 2, 5), (x + 1, 12), BONE[1]);
-        c.dot((x + 1, 12), RED[1]);
-        c.dot((x + 1, 14), RED[1]);
-    }
-    c.rect((7, 5), 3, 2, BONE[1]);
-    c.poly(&[(8, 8), (10, 13), (8, 15), (6, 13)], RED[1]);
-    c.line((10, 13), (8, 15), RED[0]);
-    c.line((7, 12), (7, 13), PETAL[2]);
 }
 
 fn adrenaline(c: &mut Canvas) {
@@ -697,30 +563,6 @@ fn adrenaline(c: &mut Canvas) {
     c.line((8, 9), (7, 13), HOLY[2]);
 }
 
-fn barrier(c: &mut Canvas) {
-    // A single cut crystal, with a light for each facet.
-    let rim = [(8, 1), (15, 4), (15, 12), (8, 16), (1, 12), (1, 4)];
-    let facets = [BLUE[2], BLUE[1], BLUE[0], BLUE[0], BLUE[1], CRYSTAL[1]];
-    for (i, color) in facets.into_iter().enumerate() {
-        c.poly(&[rim[i], rim[(i + 1) % 6], (8, 8)], color);
-    }
-    for (i, &from) in rim.iter().enumerate() {
-        c.line(from, (8, 8), CRYSTAL[0]);
-        let color = if matches!(i, 0 | 4 | 5) {
-            CRYSTAL[2]
-        } else {
-            CRYSTAL[1]
-        };
-        c.line(from, rim[(i + 1) % 6], color);
-    }
-    c.poly(
-        &[(8, 5), (11, 7), (11, 10), (8, 12), (5, 10), (5, 7)],
-        CRYSTAL[1],
-    );
-    c.poly(&[(8, 5), (8, 8), (5, 10), (5, 7)], CRYSTAL[2]);
-    c.line((11, 13), (13, 11), BLUE[2]);
-}
-
 fn charge(c: &mut Canvas) {
     for (y, from) in [(3, 3), (6, 1), (9, 2), (12, 1), (15, 4)] {
         c.line((from, y), (8, y), GOLD[1]);
@@ -735,37 +577,7 @@ fn charge(c: &mut Canvas) {
     ball(c, (10, 8), 2, GOLD);
 }
 
-fn heavy_step(c: &mut Canvas) {
-    boot(c, (4, 13), ROCK, STEEL);
-    for y in [6, 9] {
-        c.rect((5, y), 3, 1, GOLD[1]);
-    }
-    c.rect((10, 10), 2, 2, GOLD[1]);
-    c.poly(
-        &[(1, 15), (3, 14), (15, 14), (16, 15), (14, 16), (3, 16)],
-        CINDER[2],
-    );
-    c.line((2, 16), (15, 16), CINDER[0]);
-    // A weight that nothing moves.
-    for x in [12, 14] {
-        c.line((x, 2), (x, 5), GOLD[2]);
-    }
-    c.poly(&[(10, 5), (13, 8), (16, 5)], GOLD[1]);
-}
-
-fn light_step(c: &mut Canvas) {
-    boot(c, (6, 14), [HOLY[0], HOLY[1], HOLY[2]], BONE);
-    for (y, x) in [(4, 1), (6, 2), (8, 3)] {
-        c.poly(&[(7, y + 2), (x, y - 1), (x + 1, y + 1)], CLOUD[1]);
-        c.line((x, y - 1), (6, y + 1), CLOUD[2]);
-    }
-    star(c, (14, 5), 2, HOLY);
-    c.dot((3, 13), HOLY[2]);
-    c.dot((2, 15), HOLY[1]);
-    c.line((4, 16), (13, 16), HOLY[0]);
-}
-
-fn dodge(c: &mut Canvas) {
+fn roll(c: &mut Canvas) {
     for (r, color) in [(6.0, TEAL[0]), (6.7, TEAL[1]), (7.4, TEAL[2])] {
         arc(c, (8, 9), r, 0.32, 1.02, color);
     }
@@ -779,22 +591,6 @@ fn dodge(c: &mut Canvas) {
         INK, HAIR[0], HAIR[1], HAIR[2], SKIN[0], SKIN[1], SKIN[2], BLUE[1], BLUE[2], LEATHER[1],
     ];
     c.stamp((4, 6), &rows, &colors);
-}
-
-fn tailwind(c: &mut Canvas) {
-    for (y, end, r, ramp) in [(6, 9, 2.0, FROST), (10, 12, 3.0, TEAL)] {
-        for (dy, color) in [(0, ramp[2]), (1, ramp[1])] {
-            c.line((1, y + dy), (end, y + dy), color);
-        }
-        let turn = (end, y - r as i32);
-        arc(c, turn, r + 0.6, 0.6, 1.25, ramp[1]);
-        arc(c, turn, r, 0.6, 1.25, ramp[2]);
-    }
-    c.line((3, 13), (9, 13), FROST[2]);
-    c.line((4, 14), (9, 14), FROST[1]);
-    arc(c, (9, 15), 1.5, 0.75, 1.3, FROST[1]);
-    c.poly(&[(3, 3), (5, 1), (6, 3), (4, 4)], LEAF[2]);
-    c.line((3, 4), (5, 2), LEAF[1]);
 }
 
 /// Two crossed cuts, the second longer, and what is left of a mirror.

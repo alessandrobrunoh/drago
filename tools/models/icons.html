@@ -1,0 +1,41 @@
+<!doctype html>
+<!-- Paints the icons of the game, one after the other, for `npm run icons`: see `src/icons.ts`.
+     The recipes are in the folder `icons`. -->
+<meta charset="utf-8" />
+<title>…</title>
+<script type="importmap">
+  { "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }
+</script>
+<script type="module">
+  const tell = (what, path = '/wrong') => fetch(path, { method: 'POST', body: what })
+  addEventListener('error', (event) => tell(`${event.message} ${event.filename}:${event.lineno}`))
+  const log = console.log
+  for (const kind of ['log', 'error']) console[kind] = (...words) => { log(...words); tell(words.join(' ')) }
+  try {
+    const { Easel } = await import('./icons/easel.js')
+    const { fit } = await import('./icons/kit.js')
+    const { ICONS, SIDES } = await import('./icons/list.js')
+    const { Picture } = await import('./icons/picture.js')
+    const easel = new Easel()
+    const wanted = Number(new URLSearchParams(location.search).get('side'))
+    for (;;) {
+      const name = await (await tell(JSON.stringify(Object.keys(ICONS)), '/next')).text()
+      if (!name) break
+      try {
+        // Its name decides its strokes, so that it comes out the same again.
+        const picture = new Picture([...name].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 997, 7) / 10)
+        await ICONS[name](picture)
+        if (!picture.back && picture.isWhole) fit(picture.solids)
+        const side = wanted || SIDES(name)
+        const [pixels] = easel.paint(picture, [side])
+        await tell(pixels, `/icon?name=${encodeURIComponent(name)}&side=${side}`)
+        picture.solids.traverse((object) => object.geometry?.dispose())
+        picture.lights.traverse((object) => object.geometry?.dispose())
+      } catch (error) {
+        await tell(`${name}: ${error.stack}`, `/wrong?name=${encodeURIComponent(name)}`)
+      }
+    }
+  } catch (error) {
+    await tell(error.stack)
+  }
+</script>

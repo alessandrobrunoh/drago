@@ -1,5 +1,4 @@
-//! The runic weapons in the hand, their icons and those of their spells, and the
-//! icons of the spells of the wooden sword and of the armor.
+//! The runic weapons in the hand, their icons and those of their spells.
 use crate::{
     Point,
     characters::Pose,
@@ -8,10 +7,7 @@ use crate::{
     palette::{Color, Ramp},
 };
 
-mod armorer;
 mod runic;
-mod steel;
-mod tailor;
 
 type Draw = fn(&mut Canvas);
 
@@ -26,20 +22,13 @@ pub struct Weapon {
     pub draw: fn(&mut Grip, &Pose, Ramp),
 }
 
-pub struct Group {
-    pub weapons: &'static [Weapon],
-    /// Name in the game, and a painter that fills the cell from 1 to 16.
-    pub spells: &'static [(&'static str, Draw)],
-}
-
-const GROUPS: [Group; 4] = [steel::GROUP, tailor::GROUP, armorer::GROUP, runic::GROUP];
-
 pub fn weapons() -> impl Iterator<Item = &'static Weapon> {
-    GROUPS.iter().flat_map(|group| group.weapons)
+    runic::WEAPONS.iter()
 }
 
+/// Name in the game, and a painter that fills the cell from 1 to 16.
 pub fn spells() -> impl Iterator<Item = &'static (&'static str, Draw)> {
-    GROUPS.iter().flat_map(|group| group.spells)
+    runic::SPELLS.iter()
 }
 
 /// Canvas seen from the hand: `u` goes from the fist to the tip, `v` across.
