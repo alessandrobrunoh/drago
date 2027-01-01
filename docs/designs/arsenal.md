@@ -1,180 +1,251 @@
 # Arsenale
 
 * **Autore:** Alessandro Bruno
-* **Data:** 2026-12-26
-* **Stato:** superato. Nel gioco restano solo le sei armi runiche: quelle descritte qui e le
-  loro spell sono state tolte, e la migrazione `0017` converte quelle già salvate
+* **Data:** 2026-12-31
+* **Stato:** nel gioco. I numeri sono valori di partenza, ancora da misurare nelle battaglie
 
 ## La scelta
 
-Dodici rami da tre armi. Le armi di un ramo hanno in comune le spell Q e W; la E è solo
-di quell'arma. Nomi, forme, spell e movimenti sono inventati per Drago di Cenere: un'arma
-nuova non riprende quelle di altri giochi.
+Tre armi, quattro rune, un solo elmo, una sola armatura e un solo paio di scarpe.
 
-Restano come sono le sei armi già pubblicate, con le loro `key` e le loro spell. Ogni arma
-nuova ha tre tier, una ricetta e un'icona per tier.
+L'arma decide **come** si combatte: da vicino, da lontano, con i cerchi a terra. La runa
+decide **a cosa serve** chi la porta. La stessa spell, con un'altra runa, fa il lavoro di un
+altro ruolo: si impara un'arma e si possono fare quattro mestieri.
 
-## Rami
+Tutto si legge dalle definizioni in `crates/content/src/spells` e
+`crates/content/src/items`. Se questa pagina e il codice non dicono la stessa cosa, vale il
+codice. Come funziona una spell in generale è in [combattimento.md](combattimento.md).
 
-| Ramo | Armi (`key`) | Ruolo |
+## Le quattro rune
+
+| Runa | Ruolo | Cosa fa la stessa spell |
 |---|---|---|
-| Spade | Spada (`sword`), Lama mezzaluna (`crescent_blade`), Spadone di lava (`lava_blade`) | Danno da vicino |
-| Asce | Ascia dei tronchi (`log_axe`), Ascia a ruota (`wheel_axe`), Ascia del cervo (`stag_axe`) | Danno che dura |
-| Mazze | Mazza (`mace`), Campana di guerra (`war_bell`), Incudine (`anvil`) | Controllo |
-| Lance | Lancia del drago (`dragon_spear`), Lancia dell'alfiere (`banner_spear`), Arpione (`harpoon`) | Distanza media |
-| Pugnali | Zanne (`fangs`), Spina (`thorn`), Forbici (`shears`) | Agguato |
-| Archi | Arco (`bow`), Arco d'osso (`bone_bow`), Arpa da caccia (`hunting_harp`) | Danno da lontano |
-| Balestre | Balestra (`crossbow`), Sputachiodi (`nailer`), Mantice (`bellows`) | Colpi pesanti da lontano |
-| Fuoco | Bastone di fuoco (`fire_staff`), Braciere (`brazier`), Lanterna di lava (`lava_lantern`) | Aree |
-| Gelo | Bastone di gelo (`frost_staff`), Stalattite (`icicle`), Specchio d'inverno (`winter_mirror`) | Rallentare |
-| Sacro | Bastone sacro (`holy_staff`), Campanella dell'alba (`dawn_chime`), Reliquiario (`reliquary`) | Cura |
-| Ombra | Bastone d'ombra (`shadow_staff`), Libro delle ceneri (`ash_book`), Trespolo dei corvi (`raven_perch`) | Indebolire |
-| Natura | Bastone di radici (`root_staff`), Alveare (`hive`), Fungaia (`mushroom_staff`) | Cura nel tempo |
+| Fuoco | Danno | Colpisce quasi tre volte più forte e spesso lascia Bruciatura runica |
+| Pietra | Difesa | Fa poco danno, ma stordisce, silenzia, rallenta, indebolisce e protegge chi la usa. Attira i nemici |
+| Sacra | Cura | Cura i compagni e fa poco danno. Le spell grandi tolgono anche un debuff |
+| Arcana | Supporto | Dà scudi ai compagni e segna i nemici, che subiscono più danno |
 
-## Spell in comune dei rami nuovi
+Senza runa l'arma funziona lo stesso: fa poco più di un terzo del danno del Fuoco e tiene i
+suoi controlli.
 
-I rami già presenti tengono le loro. Le Lance nuove non usano le spell del drago.
+### Gli effetti delle rune
 
-| Ramo | Q | W |
+| Effetto | Cosa fa | Durata |
 |---|---|---|
-| Asce | Scheggia (`splinter`): cono, Ferita aperta. Tacca (`notch`): un nemico, Difesa spezzata | Tronco (`rolling_log`): linea che spinge. Linfa (`sap`): cerchio, cura chi colpisce |
-| Lance | Punta (`spear_tip`): linea stretta. Asta (`shaft_sweep`): cono che sbilancia | Salto con l'asta (`vault`): scatto. Picchetto (`picket`): muro che blocca i piedi |
-| Pugnali | Puntura (`prick`): un nemico. Doppio taglio (`twin_cut`): due colpi in cono | Passo di fumo (`smoke_step`): balzo. Polvere negli occhi (`dust_throw`): cono, Silenzio |
-| Balestre | Dardo (`quarrel`): proiettile. Dardo uncinato (`barbed_quarrel`): rallenta | Rinculo (`recoil`): cono che respinge. Tagliola (`snare`): cerchio a terra, Radici |
-| Gelo | Scheggia di ghiaccio (`ice_shard`): proiettile, Gelato. Brina (`rime`): cerchio a terra | Lastra (`ice_sheet`): linea che blocca i piedi. Fiato d'inverno (`winter_breath`): cono canalizzato |
-| Ombra | Tizzone nero (`black_ember`): proiettile. Macchia (`stain`): cerchio a terra, Indebolito | Malocchio (`evil_eye`): un nemico, Maledetto. Vuoto (`hollow`): cerchio che attira |
-| Natura | Germoglio (`sprout`): cura un alleato. Spora (`spore`): proiettile | Radura (`glade`): cerchio che cura a ogni battito. Rovi (`brambles`): muro, Radici |
+| Bruciatura runica | 10 danni magici al secondo per livello, fino a 3 livelli | 4 s |
+| Corazza di pietra | −10% danno subito per livello, fino a 3 livelli | 6 s |
+| Indebolito runico | −15% danno fatto | Secondo la spell |
+| Marchio arcano | +8% danno subito. Uno solo per bersaglio | 4 s, o secondo la spell |
+| Flusso | +10% danno e cure fatte | 4 s, o secondo la spell |
+| Scudo arcano | Assorbe danno. Finché regge **non si può essere storditi** | 4 s |
+| Scudo | Assorbe danno e basta | 3 s |
+| Crivellato | −3% alle due difese per livello, fino a 3 livelli. Lo lascia la Freccia perforante, con ogni runa | 5 s |
 
-## Tre Q e cinque W per ramo
+### Stordimenti e silenzi
 
-Ogni arma fa scegliere fra almeno tre Q e cinque W. Alle spell già scritte si aggiungono
-queste, uguali per le tre armi del ramo, in fondo al loro gruppo. Ognuna è un'idea diversa:
-se due si somigliano nel gioco, si cambia la più nuova.
+| Spell | Senza runa | Fuoco | Pietra | Sacra | Arcana |
+|---|---:|---:|---:|---:|---:|
+| Fendente dall'alto, stordisce | 1,5 s | 1 s | 1,8 s | — | — |
+| Freccia dal cielo, stordisce | 2 s | 1 s | 2 s | — | — |
+| Meteorite, stordisce | — | — | 1,2 s | — | — |
+| Taglio del silenzio, silenzia | 2 s | 1,2 s | 2,5 s | — | — |
 
-| Ramo | Q nuova | W nuove |
-|---|---|---|
-| Spade | Rimando (`riposte`): cono 2,5, danno 58; se colpisce dà a te uno Scudo da 20 per 1,5 s | Assalto (`onslaught`): scatto di 4 sul primo nemico, danno 125 e Ferita aperta. Guardia incrociata (`crossed_guard`): 2,5 s in guardia, metà dei danni torna a chi li fa e nessuno ti sposta. Lama lanciata (`thrown_blade`): proiettile lento che attraversa, a 7 |
-| Asce | Ceppo (`stump`): cerchio 2,2 attorno a te, danno 60 | Corteccia (`bark`): Scudo di 45, più 25 per ogni nemico entro 3, fino a 145. Taglio basso (`low_cut`): cono 2,75, danno 95 e Radici per 1,2 s. Febbre del bosco (`wood_fever`): per 6 s fai +30% di danni e ne prendi +15% |
-| Mazze | Ammaccatura (`dent`): un nemico, danno 48 e Difesa spezzata per 1,5 s | Terra rotta (`broken_ground`): cerchio a terra 2,5, cinque battiti che feriscono e rallentano. Voce di ferro (`iron_voice`): gli alleati entro 5 hanno +30% alle difese per 5 s. Rimbalzo (`rebound`): un nemico, danno 115, poi il colpo salta su altri due nemici entro 4 con metà danno |
-| Lance | Doppia punta (`double_tip`): due stoccate in linea, corta e poi lunga, 36 e 40 | Giavellotto (`javelin`): proiettile fino a 10, danno 95 e fino a +95 quanto più è lontano chi colpisce. Cerchio di lance (`spear_ring`): cerchio 2,5 attorno a te che caccia fuori i nemici. Infilzata (`skewer`): linea 4,5, danno 115, tira di 2 e lascia Ferita aperta |
-| Pugnali | Goccia (`drip`): un nemico, danno 38 e Sanguinante, fino a 3 volte | Ventaglio (`knife_fan`): cinque coltelli a 6. Comparsa (`emerge`): sparisci e ricompari 4 caselle più in là, danno 130 nel cerchio 1,8 dove arrivi. Fiala acida (`acid_vial`): cerchio a terra 2, sei battiti e Difesa spezzata |
-| Archi | Freccia pesante (`heavy_arrow`): danno 70 e spinge di 0,8 | Freccia laccio (`tether_arrow`): proiettile, danno 100 e Radici per 1,2 s. Passo del cacciatore (`hunter_step`): scatto di 3,5, poi Rapido per 2 s |
-| Balestre | Doppio scatto (`double_latch`): due dardi con un angolo stretto, 70 ciascuno; lo stesso nemico ne prende uno solo | Dardo razzo (`flare_bolt`): danno 90 e Scoperto per 5 s. Pavese (`pavise`): scudo piantato nella direzione in cui miri, largo 4; chi ci sta dietro è Protetto per 4 s. Non ferma i proiettili. Olio bollente (`hot_oil`): cono 4, danno 75, Rallentato e Bruciatura |
-| Fuoco | Favilla (`spark`): un nemico entro 7, danno 52; 30 in più se sta già bruciando | Manto di brace (`ember_mantle`): per 3 s il cerchio 2,2 attorno a te brucia chi si avvicina, anche mentre cammini. Vampata (`flare_up`): danno 10 a tutti entro 7, e 60 per ogni Bruciatura a chi sta bruciando. Salto di fiamma (`fire_leap`): sparisci di 4,5 e arrivi in un cerchio di fuoco |
-| Gelo | Palla di neve (`snowball`): proiettile, danno 54; 26 in più se è Gelato | Bozzolo (`ice_cocoon`): un alleato entro 7, Scudo da 105. Frantuma (`shatter`): un nemico entro 6, danno 130; se è Gelato lo stordisce per 1 s. Nevicata (`snowfall`): cerchio a terra 3, sei battiti che gelano |
-| Sacro | Raggio (`ray`): linea 7, ferisce i nemici di 55 e cura gli alleati di 14 | Catena di luce (`light_chain`): cura un alleato di 50, poi salta su altri due con metà cura. Abbaglio (`dazzle`): cono 4,5, danno 65 e Accecato per 3 s. Penitenza (`penance`): un nemico, danno 120, e cura di 45 l'alleato ferito più vicino a te |
-| Ombra | Sanguisuga (`leech`): un nemico entro 6, danno 50, ti cura di 11 | Nebbia nera (`black_mist`): cerchio a terra 2,8, sei battiti da 15, mette in Silenzio per 2 s chi può parlare, così non consuma in un attimo la resistenza. Furto (`theft`): un nemico, danno 85, toglie i suoi buff e ti dà uno Scudo da 70. Catena d'ombra (`shade_chain`): un nemico entro 7, Radici per 1,5 s, e il danno continua per 3 s |
-| Natura | Frusta di liana (`vine_whip`): linea 5, danno 72 | Linfa viva (`living_sap`): un alleato entro 8, cura per 6 s e cammina più veloce. Soffione (`dandelion`): attorno a te spinge via i nemici e dà In scia agli alleati. Muschio (`moss`): cerchio a terra 3, purifica gli alleati e li rende Protetti per 3 s |
+Pietra li ha pieni, Fuoco più corti, Sacra e Arcana non ne hanno. Nessuno stordimento dura
+più di 2 secondi.
 
-La Lancia del drago tiene Artiglio e Scaglie come prime. Aggiunge fra le Q `spear_tip` e
-`double_tip`, fra le W `vault`, `javelin`, `spear_ring` e `skewer`.
+## Le armi
 
-Stati nuovi: Sanguinante (danno fisico nel tempo, tre volte), Accecato (-40% ai danni
-fatti), Febbre, Guardia, Voce di ferro. Per le armature: Mente accesa, Lucido, Richiamato,
-Crisalide, Fodera di rune, Visiera calata.
+Ogni arma ha cinque spell: due da scegliere per la Q, due per la W, una per la E. La prima
+di ogni gruppo è quella di chi non ha ancora scelto.
 
-## Cinque spell per ogni pezzo d'armatura
+| Arma | `key` | Attacco automatico, tier 1 / 2 / 3 | Ogni | Portata | Ricetta |
+|---|---|---|---:|---:|---|
+| Spada | `runic_sabre` | 40 / 48 / 57 fisici | 1 s | 3 | 8 metallo, 2 legno |
+| Arco | `runic_longbow` | 34 / 41 / 49 fisici | 1 s | 8 | 6 legno, 4 pietra |
+| Bastone da mago | `runic_rod` | 34 / 41 / 49 magici | 1,1 s | 7 | 6 legno, 4 metallo |
 
-Ogni pezzo ha cinque spell e nessuna compare in un altro pezzo. In corsivo quelle che ci
-sono già. Costano da 10 a 30 mana, con 12–40 secondi di attesa, quasi tutte istantanee.
+I materiali sono quelli del tier dell'oggetto. Il tier 2 aggiunge l'8% al danno e alle cure,
+il tier 3 il 17%. La **Spada di legno** (`wooden_sword`) ha le stesse spell della Spada,
+colpisce per 34 ogni secondo con portata 2 e non prende rune.
 
-| Pezzo | Spell |
+Nelle tabelle che seguono:
+
+*   le distanze sono in caselle e i tempi in secondi;
+*   il danno è quello prima delle statistiche di chi colpisce e delle difese di chi subisce;
+*   i compagni sono il gruppo o la squadra, chi lancia compreso se è nell'area;
+*   una Q con la runa Sacra ha ricarica 2, lancio 0,35 e costo 6, salvo dove è scritto altro.
+
+### Spada
+
+| Tasto | Spell (`key`) | Mira e portata | Ricarica | Lancio | Mana |
+|---|---|---|---:|---:|---:|
+| Q | Colpo netto (`runic_strike`) | Un nemico scelto entro 3 | 2,5 | subito | 0 |
+| Q | Giro di lama (`runic_spin`) | Cerchio di 3 attorno a sé | 2,5 | subito | 0 |
+| W | Fendente dall'alto (`runic_overhead`) | Linea 4×2 | 16 | subito | 30 |
+| W | Danza della lama (`runic_dance`) | Corsa di 6 caselle con tre giri, cerchio di 2,5 | 18 | 0,9 canalizzati | 30 |
+| E | Taglio del silenzio (`runic_hush`) | Cono di 5, 110° | 35 | subito | 45 |
+
+| Spell | Senza runa | Fuoco | Pietra | Sacra | Arcana |
+|---|---|---|---|---|---|
+| Colpo netto | 90 danni | 245, Bruciatura | 95, Indebolito 3 s, una Corazza a sé | 75, cura 190 ai compagni entro 4 dal nemico | 80, Marchio 3 s, Scudo 80 ai compagni entro 4 dal nemico. 4 mana |
+| Giro di lama | 55 danni | 145, Bruciatura | 55, Scudo 30 per ogni nemico colpito, una Corazza | Cerchio di 4: 45, cura 170 | Cerchio di 4: 50, Scudo 80. 4 mana |
+| Fendente dall'alto | 170, stordisce 1,5 s | 450, stordisce 1 s | 170, stordisce 1,8 s | 110, cura 320 e toglie un debuff entro 4 da sé | 130, Marchio 4 s, Scudo arcano 200 entro 4 da sé |
+| Danza della lama, ogni giro | 60 danni | 160 | 60, rallenta 1 s, una Corazza | Cerchio di 3,5: 40, cura 120 | Cerchio di 3,5: 45, Flusso, Scudo arcano 170 |
+| Taglio del silenzio | 240, silenzia 2 s | 700, silenzia 1,2 s, Bruciatura | 250, silenzia 2,5 s, Indebolito 4 s | 160, cura 420 entro 5 da sé | 190, toglie i buff, Marchio 5 s, Scudo arcano 280 entro 5 da sé |
+
+I giri della Danza partono uno ogni 0,4 secondi. Uno stordimento, un silenzio o il tasto S
+fermano i giri che mancano e la corsa. Un ordine di camminare no.
+
+### Arco
+
+| Tasto | Spell (`key`) | Mira e portata | Ricarica | Lancio | Mana |
+|---|---|---|---:|---:|---:|
+| Q | Freccia multipla (`runic_fan`) | Cono di 7, 45°: prende tutti | 2,5 | subito | 0 |
+| Q | Freccia perforante (`runic_arrow`) | Freccia che attraversa, portata 9 | 2,5 | subito | 0 |
+| W | Freccia dal cielo (`runic_sky_arrow`) | Punto entro 9, cerchio di 3, cade dopo 0,2 | 18 | subito | 30 |
+| W | Frecce esplosive (`runic_explosive_arrows`) | Su di sé | 24 | subito | 30 |
+| E | Freccia demoniaca (`runic_demon_arrow`) | Freccia larga 2 che attraversa, portata 11 | 35 | subito | 45 |
+
+| Spell | Senza runa | Fuoco | Pietra | Sacra | Arcana |
+|---|---|---|---|---|---|
+| Freccia multipla | 60, rallenta 1 s | 165, rallenta 1 s, Bruciatura | 60, rallenta 1,5 s, una Corazza | 50, rallenta 1 s, cura 180 | 60, rallenta 1 s, Scudo 80. 4 mana |
+| Freccia perforante, sempre con Crivellato | 70 danni | 185, Bruciatura | 70, Indebolito 3 s, una Corazza | 55, cura 200 | 65, Marchio 3 s |
+| Freccia dal cielo | 160, stordisce 2 s | 430, stordisce 1 s | 150, stordisce 2 s | 100, cura 330 e toglie un debuff | 120, Scudo arcano 200 |
+| Frecce esplosive, ogni scoppio | 20 danni | 50 | 18, rallenta 1 s | Cura 45 ai compagni | 15, Marchio 3 s |
+| Freccia demoniaca | 230 danni | 680, Bruciatura | 240, spinge di 2,5, Indebolito 4 s | 150, cura 400 | 190, toglie i buff, Marchio 5 s, Scudo arcano 260 |
+
+*   **Frecce esplosive.** Le prossime **10** frecce che vanno a segno, entro 15 secondi,
+    scoppiano entro 5 caselle da ogni nemico colpito. Valgono l'attacco automatico, la Q e la
+    E. Una freccia che ne colpisce tanti conta una volta sola, quindi conviene usarle con la
+    Freccia multipla in mezzo a un gruppo.
+*   **Freccia demoniaca.** Cresce con chi attraversa: ×1 il primo, ×1,15 il secondo, ×1,3 il
+    terzo, ×2 dal quarto in poi. La cura cresce meno: ×1, ×1,1, ×1,2, poi ×1,3.
+*   Le frecce che attraversano curano e proteggono i compagni che incontrano, **non** chi le
+    ha tirate.
+
+### Bastone da mago
+
+| Tasto | Spell (`key`) | Mira e portata | Ricarica | Lancio | Mana |
+|---|---|---|---:|---:|---:|
+| Q | Sfera (`runic_orb`) | Un bersaglio scelto entro 8 | 2,5 | 0,2 camminando | 0 |
+| Q | Cerchio (`runic_circle`) | Punto entro 8, cerchio di 3, dura 4 s | 5 | 0,2 camminando | 5 |
+| W | Muro (`runic_barrier`) | Muro 7×0,6 davanti a sé, dura 5 s | 18 | 0,35 | 30 |
+| W | Fire Art (`runic_fire_art`) | Un bersaglio scelto entro 9 | 20 | 0,5, poi 3 canalizzati | 35 |
+| E | Meteorite (`runic_meteor`) | Punto entro 9, cerchio di 4, cade dopo 0,7 | 38 | 0,5 | 50 |
+
+| Spell | Senza runa | Fuoco | Pietra | Sacra | Arcana |
+|---|---|---|---|---|---|
+| Sfera | 85 danni | 235, Bruciatura | 90, Indebolito 3 s, una Corazza a sé | Su un **compagno**: cura 270 | 80, Marchio 4 s, Scudo 80 ai compagni entro 3 dal nemico. 4 mana |
+| Cerchio, ogni secondo | 30 danni | 85 | 30, rallenta 1,2 s | Cerchio di 4: cura 85. Ricarica 4,5, lancio 0,35, 8 mana | Non resta a terra: 70 danni e Scudo arcano 160 per 3 s, subito. Ricarica 8, 10 mana |
+| Muro, una volta a persona | 130 danni | 380, Bruciatura 6 s | I nemici non passano | Cura 300 e toglie un debuff | Toglie i buff ai nemici. Flusso e Scudo arcano 200 ai compagni |
+| Fire Art, ogni volta sul bersaglio | 25 danni | 70 | 30, Indebolito 2 s | Su un **compagno**: cura 80 | Su un **compagno**: Scudo arcano 180 |
+| Fire Art, il cerchio ogni secondo | 16 danni | 45 | 18, rallenta 1,2 s | Cerchio di 3,5: cura 50 | 20 danni ai nemici, Flusso 1,2 s ai compagni |
+| Meteorite | 280 danni | 820, Bruciatura | 290, stordisce 1,2 s, Indebolito 4 s | Cerchio di 4,5: 180, cura 450 e toglie un debuff | 220, Marchio 5 s, Scudo arcano 300 |
+
+*   **Fire Art.** Una volta al secondo, per tre volte, colpisce il bersaglio e apre un cerchio
+    sotto di lui. Ogni cerchio ha raggio 3, dura 3 secondi e si somma agli altri: chi resta
+    fermo li prende tutti e tre. Il danno pieno è 3 volte quello del bersaglio e 9 volte
+    quello del cerchio: 615 con il Fuoco. Se il lancio si interrompe, i cerchi già aperti
+    restano.
+*   **Meteorite.** Si vede arrivare: mezzo secondo di lancio e sette decimi di caduta.
+*   **Muro.** Si apre a una casella e mezza da chi lo lancia. Conta la prima volta che una
+    persona lo tocca.
+
+## Elmo, armatura e scarpe
+
+Un solo pezzo per posto, in tre tier. L'elmo fa scegliere fra tre spell, le scarpe fra due,
+l'armatura ne ha una.
+
+| Tasto | Pezzo | Spell (`key`) | Ricarica | Mana | Cosa fa |
+|---|---|---|---:|---:|---|
+| R | Elmo | Scudo vitale (`vital_shield`) | 30 | 15 | Uno scudo del 50% della propria vita massima per 5 s |
+| R | Elmo | Purificazione (`purification`) | 25 | 15 | Toglie tutti i debuff a sé e ai compagni entro 3. Si usa anche da storditi |
+| R | Elmo | Concentrazione (`concentration`) | 45 | 0 | Due secondi fermi, e intanto le ricariche corrono cinque volte più veloci |
+| D | Armatura | Bolla protettiva (`bubble`) | 35 | 25 | Un cerchio di 5 che resta dove si apre per 6 s. Chi ci sta dentro ha +60% alle due difese e riceve il 30% di cure in più |
+| F | Scarpe | Capriola (`roll`) | 20 | 10 | Uno scatto di 4,5 caselle in 0,5 s in cui niente di nemico colpisce, poi +30% di velocità per 5 s |
+| F | Scarpe | Corsa (`rush`) | 30 | 10 | +80% di velocità e ricariche più corte del 33% per 5 s |
+
+La Bolla è del gruppo, non di chi la apre: i compagni vi entrano, chi esce la perde dopo 0,7
+secondi. Concentrazione vale circa dieci secondi di ricarica in meno per ogni spell, la sua
+compresa, ma chi la usa resta fermo e si può interrompere.
+
+| Pezzo (`key`) | Vita | Mana | Mana al secondo | Danno e cure | Le due difese | Velocità | Ricetta |
+|---|---|---|---|---|---|---|---|
+| Elmo (`plate_helmet`) | 110 / 150 / 200 | 30 / 45 / 60 | 0,4 / 0,6 / 0,9 | 1 / 2,5 / 4% | 5 / 7 / 10 | — | 5 metallo, 2 legno |
+| Armatura (`plate_armor`) | 280 / 380 / 500 | 40 / 60 / 85 | 0,6 / 0,9 / 1,3 | 2 / 4 / 6% | 9 / 13 / 18 | — | 9 metallo, 4 legno |
+| Scarpe (`plate_boots`) | 110 / 150 / 200 | 20 / 30 / 45 | — | 1 / 2 / 3% | 4 / 6 / 8 | 5 / 7 / 9% | 3 metallo, 4 legno |
+
+Tutti vestono uguale, quindi il ruolo si legge dalla runa e dall'arma, non dai vestiti.
+
+### Il personaggio intero
+
+| | Vita | Mana | Mana al secondo | Danno | Difese | Velocità |
+|---|---:|---:|---:|---:|---:|---:|
+| Senza niente | 1000 | 200 | 3,5 | 100% | 10 | 4 |
+| Nuovo, tutto di tier 1 | 1500 | 290 | 4,5 | 104% | 28 | 4,2 |
+| Tutto di tier 3 | 1900 | 390 | 5,7 | 130% | 46 | 4,36 |
+
+Con 28 di difesa arriva il 78% del danno, con 46 il 68%.
+
+Chi comincia ha l'elmo, l'armatura e le scarpe di tier 1 e un cavallo. In mano ha una Spada
+con la runa del Fuoco, nello zaino un Arco con il Fuoco e un Bastone da mago con la runa
+Sacra: può provare subito danno da vicino, danno da lontano e cura.
+
+## Come sono scelti i numeri
+
+*   **Il danno del Fuoco e la cura della Sacra stanno vicini.** Accanto a un'arma che fa 200
+    c'è una cura da 200-300, così chi cura può rispondere a un colpo.
+
+    | Spell | Danno con il Fuoco | Cura con la Sacra |
+    |---|---:|---:|
+    | Colpo netto | 245 | 190 |
+    | Giro di lama | 145 | 170 |
+    | Freccia multipla | 165 | 180 |
+    | Freccia perforante | 185 | 200 |
+    | Sfera | 235 | 270 |
+    | Fendente dall'alto | 450 | 320 |
+    | Freccia dal cielo | 430 | 330 |
+    | Muro | 380 | 300 |
+    | Taglio del silenzio | 700 | 420 |
+    | Freccia demoniaca | 680 | 400 |
+    | Meteorite | 820 | 450 |
+
+    Le Q di cura costano mana e si ricaricano un po' prima. Sulle W e sulle E il danno supera
+    la cura: per salvare qualcuno serve anche uno scudo, la Bolla o spostarsi.
+*   **La Pietra fa poco danno.** Poco più di un terzo del Fuoco. In cambio ferma, protegge
+    chi la usa e indebolisce chi ha davanti.
+*   **Il danno massimo è circa 3.000.** È quello di un personaggio tutto di tier 3 che usa le
+    spell grandi una volta e riempie il resto con la Q, prima delle difese. Per la Spada con
+    il Fuoco, in circa dieci secondi: Danza 480, Taglio 700 e quattro Colpi netti 980 fanno
+    2.160, che con il 30% in più diventano 2.800. Gli attacchi automatici fanno il resto.
+*   **Un paio di spell possono mettere a terra, ma non in un istante.** Contro un altro
+    personaggio di tier 3 un Meteorite toglie circa 730 dei suoi 1.900 punti vita e una Fire
+    Art intera circa 550: insieme due terzi della vita. Il resto lo fanno le Q. Chi subisce
+    ha il tempo di usare lo Scudo vitale, la Capriola o di uscire dai cerchi.
+*   **Gli stordimenti sono di chi difende.** Il Fuoco ne ha di corti, perché chi fa più danno
+    non deve anche tenere fermo il bersaglio. Con l'Arcana si risponde: finché lo Scudo
+    arcano regge non si può essere storditi. Rompere lo scudo riapre la strada.
+*   **I controlli si consumano.** Lo stesso controllo sulla stessa persona dura la metà, poi
+    un quarto, poi non prende più, per 15 secondi. I rallentamenti di queste spell tengono al
+    massimo 6 secondi su 10. Le regole sono in
+    [combattimento.md](combattimento.md#equilibrio-tra-gruppi).
+
+I conti qui sopra sono fatti a mano sui valori delle definizioni. Vanno confermati con le
+battaglie simulate di `cargo run --features dev --example clash -- 20 --numbers 20`,
+raccontate in [arena3d.md](arena3d.md#il-simulatore).
+
+## Gli oggetti di prima
+
+Nel gioco c'è un solo oggetto per tipo. La migrazione `0020_one_item_per_kind.sql` converte,
+a parità di tier, ogni altra arma runica nella Spada, nell'Arco o nel Bastone da mago e ogni
+altro elmo, armatura e paio di scarpe nel pezzo che resta. Chiude anche gli ordini di mercato
+su quegli oggetti e azzera le spell scelte.
+
+## Alternative scartate
+
+| Alternativa | Perché no |
 |---|---|
-| Cappuccio di stoffa (`cloth_hood`), la mente | *Purezza*. *Ispirazione*. *Scudo arcano*. Mente accesa (`kindled_mind`): per 6 s cure e danni +20%. Filo di vita (`life_thread`): cura di 98 l'alleato più ferito entro 8, senza mirare, e di 8 gli altri |
-| Elmo di cuoio (`leather_helmet`), la caccia | *Grido di guerra*. *Purificazione*, ora anche immune al controllo per 1,5 s. Preda (`quarry`): un nemico entro 10 prende +20% di danni per 6 s. Sangue freddo (`cold_blood`): sopra metà vita dà velocità di attacco e cura di 15, sotto metà cura di 105. Fischio (`whistle`): un alleato entro 10 è Rapido per 3 s e niente lo rallenta |
-| Elmo di piastre (`plate_helmet`), il comando | *Provocazione*. *Ruggito*. Testata (`headbutt`): un nemico entro 2, danno 65 e Stordito per 0,8 s. Visiera calata (`lowered_visor`): per 3 s niente ti stordisce o zittisce, ma cammini più piano. Adunata (`rally`): Scudo agli alleati entro 6, da 30 per ogni alleato presente, fino a 120 |
-| Tunica di stoffa (`cloth_robe`), proteggere | *Rigenerazione*. *Barriera*. *Cerchio di protezione*. Crisalide (`chrysalis`): 2,5 s fermo e chiuso, prendi -75% di danni, il massimo che le regole danno, e recuperi vita. Fodera di rune (`rune_lining`): per 4 s difesa magica +80%, e ogni battito ridà mana |
-| Giacca di cuoio (`leather_jacket`), rischiare | *Sete di sangue*. *Adrenalina*. Toppa (`patch_up`): cura 45, fino a 165 quanto più sei ferito. Chiodi sparsi (`caltrops`): cerchio a terra 2,5 per 5 s, ferisce e rallenta chi lo attraversa. Fumogeno (`smoke_screen`): cerchio 3 che ti segue, per 4 s i nemici che ci stanno dentro sono Accecati |
-| Corazza di piastre (`plate_armor`), prendere colpi | *Pelle di pietra*. *Spine*. Calamita (`lodestone`): tira a te i nemici entro 5. Scoppio di piastre (`plate_burst`): cerchio 3, danno 180, ma per 4 s hai meno difese. Scudo umano (`bulwark`): un alleato entro 7, o tu, prende -40% di danni per 4 s |
-| Sandali di stoffa (`cloth_sandals`), leggerezza | *Passo di luce*. *Scia*. Folata (`gust`): spinge via di 3 i nemici entro 3. Rugiada (`dew_trail`): per 4 s cura chi ti sta accanto mentre cammini. Scintille (`static_steps`): per 3 s dai una scossa ogni mezzo secondo ai nemici entro 1,8 |
-| Stivali di cuoio (`leather_boots`), sfuggire | *Scatto*. *Capriola*. *Campo di gelo*. Sgambetto (`trip`): un nemico entro 2,5 resta con le Radici per 1,2 s. Sulle tracce (`on_the_trail`): se entro 12 c'è un nemico sotto metà vita sei Rapido per 6 s, altrimenti per 2 |
-| Stivali di piastre (`plate_boots`), farsi largo | *Carica*. *Passo pesante*. Salto sismico (`quake_leap`): balzo di 4, chi è dove atterri è Sbilanciato e prende 80. Solco (`furrow`): linea 6 che per 3 s rallenta chi la calpesta. Piantato (`planted`): 2 s fermo, uno Scudo che cresce a ogni battito e nessuno ti sposta |
-
-Scudo arcano, Cerchio di protezione e Scatto escono dagli altri pezzi che li avevano. Chi
-li aveva scelti trova la prima spell del pezzo.
-
-### Le difese degli ingaggi
-
-Perché in 20 contro 20 un ingaggio non uccida subito, quattro spell si aggiungono a quelle
-dei pezzi e c'è un elmo nuovo. Le interruttore restano accese per un tempo, poi parte la
-ricarica; vale anche per *Alone runico* (10 s).
-
-| Pezzo | Spell | Che cosa fa |
-|---|---|---|
-| Elmo di piastre | Aura opprimente (`daunting_aura`) | Interruttore, 6 s. Entro 3,5 da te, i nemici infliggono il 50% di danni in meno. Due aure non si sommano |
-| Corazza di piastre | Terreno consacrato (`hallowed_ground`) | Cerchio 3,5 che resta dove l'hai messo, 6 s: difese +50% |
-| Stivali di piastre | Falange (`phalanx`) | Canalizzata 5 s, ti puoi muovere. Entro 3,5: difese +30%, una volta per chi la lancia, al massimo 3 |
-| Pastorale | Santuario runico (`runic_sanctuary`) | Cerchio 3 a terra entro 7, 5 s, al massimo 10 alleati: niente stordimenti, spinte o trascinamenti, difese +10% |
-| Elmo di ghiaccio (`ice_helmet`) | Blocco di ghiaccio (`ice_block`) | Canalizzata 4 s: immune a tutto, da alleati e nemici, ma fermo e senza poter fare nulla |
-
-## Spell E
-
-| Arma | Spell | Che cosa fa |
-|---|---|---|
-| `crescent_blade` | Marea di luna (`moon_tide`) | Tre fendenti in cono, sempre più lunghi |
-| `lava_blade` | Colata (`lava_flow`) | Linea di lava: danno e Bruciatura per 3 secondi |
-| `log_axe` | Abbattere (`fell`) | Colpo lento in linea, stordisce |
-| `wheel_axe` | Macina (`millstone`) | Gira camminando, colpi ripetuti in cerchio |
-| `stag_axe` | Carica del cervo (`stag_rush`) | Scatto che travolge il primo nemico e lo spinge |
-| `war_bell` | Rintocco (`toll`) | Tre onde dal centro: rallenta, zittisce, stordisce |
-| `anvil` | Forgiatura (`forging`) | Cerchio che danneggia i nemici e dà Pietra agli alleati |
-| `banner_spear` | Stendardo (`standard`) | Pianta la bandiera: Furia agli alleati nel cerchio |
-| `harpoon` | Pesca grossa (`big_catch`) | Proiettile che attraversa e tira a sé |
-| `fangs` | Morso doppio (`double_bite`) | Un nemico, due colpi, cura chi attacca |
-| `thorn` | Spina nel fianco (`side_thorn`) | Più danno contro chi ha poca salute |
-| `shears` | Taglio netto (`clean_cut`) | Cono, toglie i buff |
-| `bone_bow` | Costola (`rib_shot`) | Cinque frecce a ventaglio |
-| `hunting_harp` | Accordo (`chord`) | Tre onde in cono, l'ultima addormenta le gambe con Radici |
-| `crossbow` | Dardo da assedio (`siege_quarrel`) | Proiettile lento e pesante che attraversa |
-| `nailer` | Raffica di chiodi (`nail_storm`) | Cono canalizzato camminando piano |
-| `bellows` | Soffio di fucina (`forge_gust`) | Cono che spinge lontano e brucia |
-| `brazier` | Pioggia di tizzoni (`ember_shower`) | Cerchio a terra, otto battiti |
-| `lava_lantern` | Lanterna rotta (`broken_lantern`) | Cerchio che scoppia due volte |
-| `frost_staff` | Valanga (`avalanche`) | Linea larga che spinge e gela |
-| `icicle` | Guglia (`spire`) | Cerchio stretto e lento a cadere, stordisce |
-| `winter_mirror` | Riflesso (`reflection`) | Scudo e Spine agli alleati vicini |
-| `dawn_chime` | Primo canto (`first_song`) | Cura a battiti intorno a chi suona |
-| `reliquary` | Voto (`vow`) | Un alleato: cura forte, purifica, Protetto |
-| `shadow_staff` | Eclisse (`eclipse`) | Cerchio che si stringe in tre battiti |
-| `ash_book` | Pagina strappata (`torn_page`) | Un nemico: Atterrito e Silenzio |
-| `raven_perch` | Stormo (`flock`) | Sette corvi a ventaglio |
-| `root_staff` | Quercia (`great_oak`) | Cerchio: Radici ai nemici, cura agli alleati |
-| `hive` | Sciame (`swarm`) | Cerchio che segue chi lancia, danno e rallentamento |
-| `mushroom_staff` | Cerchio di funghi (`fairy_ring`) | Cerchio a terra: cura ora, scoppia sui nemici dopo |
-
-## Valori di partenza
-
-| Gruppo | Attesa | Mana | Danno totale |
-|---|---|---|---|
-| Q | `RHYTHM` | 0 | 48–85 |
-| W | 12–16 s | 25 | 65–190 |
-| E | 28–45 s | 50 | 230–650 |
-
-Più controllo vuol dire meno danno. Uno stordimento dura al massimo 1,8 secondi.
-
-La misura è quella di [combattimento.md](combattimento.md): una Q toglie il 6-10% della
-vita, una W circa il 20%, una E fino al 60-70%. `crates/rules/tests/balance.rs` fa
-combattere contro la spada un'arma alla volta, di quelle che feriscono: ogni duello deve
-durare fra 5 e 25 secondi.
-
-## Movimenti
-
-Ai 49 fotogrammi di ogni direzione se ne aggiungono 26, solo per chi va a piedi:
-
-| Intervallo | Movimento | Chi lo usa |
-|---|---|---|
-| 49–55 | Colpo dall'alto a due mani, impatto a 53 | Asce, Incudine, Spadone |
-| 56–61 | Due stoccate alternate, impatti a 58 e 60 | Pugnali |
-| 62–67 | Balestra alla spalla, tiro a 65 con rinculo | Balestre |
-| 68–74 | Oggetto alzato e scosso, impatto a 72 | Campane, Libro, Specchio, Lanterna, Alveare |
-
-I nemici ripetono il primo fotogramma, che il foglio conserva una volta sola. A cavallo
-valgono i movimenti di oggi.
-
-## Disegno
-
-* Le armi in mano hanno un foglio loro, `weapons.png`.
-* `Look` guadagna `Leaf`, verde, per il ramo Natura.
-* Ogni E ha un effetto proprio e non soltanto scintille di un altro colore.
-* La scheda di un oggetto mostra le spell come icone: con cinque o sei in una riga i nomi
-  non ci stanno. Nome e descrizione sono di quella sotto il puntatore.
+| Tante armi con spell simili | In venti contro venti non si riconoscono, e ognuna va bilanciata con quattro rune |
+| Vestiti diversi per ogni ruolo | Il ruolo è già nella runa. Due scelte che dicono la stessa cosa creano combinazioni sbagliate |
+| Una runa che cambia solo i numeri | Sarebbero quattro forze della stessa spell, non quattro ruoli |
+| Stordimenti uguali con ogni runa | Chi fa più danno terrebbe anche fermo il bersaglio, e la difesa non servirebbe |

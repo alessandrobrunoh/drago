@@ -263,7 +263,7 @@ Ogni scheda ha due limiti: **48 posti** e **1.000 kg**. È piena quando ne raggi
 
 *   Il peso serve soprattutto per i materiali, che si sommano fino a 99 per posto. Senza un
     limite, una scheda conterrebbe più di 4.700 pietre. L'equipaggiamento invece finisce
-    prima i posti: 48 corazze pesanti stanno sotto i 1.000 kg.
+    prima i posti: 48 armature stanno sotto i 1.000 kg.
 *   La finestra mostra il peso della scheda aperta. Nell'elenco una scheda piena, per posti
     o per peso, è scritta in rosso.
 *   Se di un mucchio entra solo una parte, si deposita quella e il resto torna dov'era. Vale
@@ -276,10 +276,10 @@ Ogni oggetto riceve un campo nuovo, `weight`, in chili:
 ```rust
 #[item(
     key = "plate_helmet",
-    name = "Elmo di piastre",
+    name = "Elmo",
     tier = 1,
     slot = Helmet,
-    weight = 6.0,
+    weight = 2.0,
     ...
 )]
 ```
@@ -297,10 +297,9 @@ Pesi proposti, da correggere provando:
 | Pietra e metallo, tutti i tipi | 1 |
 | Scaglia di drago | 2 |
 | Attrezzi | 3 |
-| Arco e bastoni | 4 |
-| Spada, mazza, Lancia del drago | 7 |
-| Elmo e scarpe: stoffa, cuoio, piastre | 1, 3, 6 |
-| Veste, giacca, corazza | 3, 6, 15 |
+| Armi | 4 |
+| Elmo, scarpe | 2 |
+| Armatura | 8 |
 | Cavalcature | 20 |
 
 Con questi pesi una scheda contiene circa 2.000 legni oppure 1.000 pietre.
@@ -328,8 +327,8 @@ oltre il limite toglie lo 0,35% della velocità.
 
 *   Conta tutto ciò che si ha: borsa, equipaggiamento e attrezzo. La cavalcatura equipaggiata
     non conta, perché cammina da sola. Una tenuta nella borsa sì.
-*   Un equipaggiamento completo di piastre con spada e attrezzo pesa 37 kg, quindi da solo
-    non rallenta mai. Restano 63 kg per ciò che si raccoglie.
+*   Un equipaggiamento completo con arma e attrezzo pesa 19 kg, quindi da solo non rallenta
+    mai. Restano 81 kg per ciò che si raccoglie.
 *   **Non si resta mai bloccati** e non si rifiuta mai un oggetto per il peso: il limite è
     la lentezza. A 300 kg attraversare la mappa richiede circa 10 minuti invece di 3.
 *   **In sella** il limite sale, e oltre si rallenta allo stesso modo. Smontando torna quello

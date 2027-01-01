@@ -29,7 +29,7 @@ I nemici diventano il modo in cui ne entrano di nuovi nel gioco.
     sempre. Dopo un po' tutti hanno tutto, e raccolta, creazione e mercato non
     servono più.
 3.  **Il bottino dei nemici è uguale per tutti.** Ogni nemico piccolo ha il 15% di
-    probabilità di lasciare un pezzo di piastre. Il valore è scritto nel codice e
+    probabilità di lasciare un elmo, un'armatura o un paio di scarpe. Il valore è scritto nel codice e
     non dipende da chi si è sconfitto.
 4.  **Mancano i Gold.** Senza qualcosa che ne crei, le fee del mercato li
     consumerebbero.
@@ -222,7 +222,7 @@ Nessuna.
 ### CUJ 5: Bottino di un nemico
 
 *   **Given**: La scheda del goblin dice da 5 a 10 Gold e il 10% di probabilità per
-    un elmo di cuoio.
+    un elmo.
 *   **When**: Una persona sconfigge un goblin.
 *   **Then**: Cade un mucchietto da 5 a 10 Gold, che raccoglie passandoci accanto. Circa
     una volta su dieci c'è anche una sacchetta con l'elmo.
@@ -295,7 +295,7 @@ flowchart TD
     gold = between(4, 8),
     loot = [
         any_of(PLATE, 15.0),
-        drop(LeatherHelmet, 5.0),
+        drop(HealingPotion, 5.0),
         drop(Wood, 40.0).times(1, 3),
         drop(FrostWolf, 1.0),
     ],
@@ -305,12 +305,13 @@ flowchart TD
 *   `drop(oggetto, probabilità)` è un'estrazione. `times` aggiunge la quantità, che
     altrimenti vale 1.
 *   `any_of(gruppo, probabilità)` lascia un solo oggetto scelto a caso dal gruppo. Serve a
-    conservare il pezzo di piastre che i nemici lasciano oggi.
+    lasciare un elmo, un'armatura o un paio di scarpe: `PLATE` contiene i tre pezzi.
 *   I controlli si fanno mentre il gioco si compila: probabilità sopra 0 e fino a 100,
     minimo non più alto del massimo, quantità 1 per ciò che non si somma.
 
 L'esempio mostra tutte le forme possibili. I valori iniziali, da regolare giocando, sono
-questi. "Quelli di oggi" vuol dire 15% per un pezzo di piastre e 1% per il Lupo di brina.
+questi. "Quelli di oggi" vuol dire 15% per un elmo, un'armatura o un paio di scarpe e 1% per
+il Lupo di brina.
 
 | Nemico | Gold | Oggetti |
 |---|---|---|

@@ -122,9 +122,9 @@ I dungeon sono tre, e ognuno ha una regola che gli altri non hanno.
 ### La Corte delle Maschere
 
 *   Tre piani, l'ingresso, il labirinto di specchi e il ballo, con 65 maschere in piccoli
-    gruppi: spada, mazza, arco, bastone di fuoco e bastone sacro. Hanno corpo, armi, spell e
-    nomi da giocatore. Li distingue solo la maschera bianca. Un gruppo combatte insieme e
-    difende chi guarisce.
+    gruppi: chi colpisce, chi protegge, chi tira, chi usa il fuoco e chi guarisce. Hanno
+    corpo, nomi e armi da giocatore: Spada, Arco o Bastone da mago. Le spell sono loro. Li
+    distingue solo la maschera bianca. Un gruppo combatte insieme e difende chi guarisce.
 *   Il Senza Volto fissa un giocatore per 2 secondi, poi per 12 ne ha l'aspetto, il nome,
     l'arma e le spell. È una copia: al giocatore non viene tolto niente. Appena la perde è
     più debole per 4 secondi: è il momento di colpirlo.
@@ -147,7 +147,7 @@ I dungeon sono tre, e ognuno ha una regola che gli altri non hanno.
 
 ### Vita e danni
 
-Seguono la scala di [combattimento.md](combattimento.md#valori-di-partenza): nemici piccoli e
+Seguono la scala di [combattimento.md](combattimento.md#i-nemici): nemici piccoli e
 maschere sono stati abbassati quanto i nemici dei campi, perché vengono sempre in gruppo. I
 boss sono pensati per tre persone di tier 2, in circa due minuti. **Sono stime da provare**:
 `balance.rs` non simula ancora questi scontri.
@@ -158,11 +158,11 @@ boss sono pensati per tre persone di tier 2, in circa due minuti. **Sono stime d
 | Sanguisuga | 350 | 0,5 | 22 ogni 1,4 s |
 | Vescica ardente | 430 | 0,55 | 20 ogni 1,6 s |
 | **Il Cuore** | 24000 | 1,0 | Nessuno |
-| Maschera con la spada | 570 | 0,45 | 22 ogni 1,0 s |
-| Maschera con la mazza | 740 | 0,4 | 17 ogni 1,2 s |
-| Maschera con l'arco | 430 | 0,4 | 19 ogni 1,0 s |
-| Maschera con il bastone di fuoco | 430 | 0,4 | 17 ogni 1,1 s |
-| Maschera con il bastone sacro | 470 | 0,4 | 14 ogni 1,1 s |
+| Maschera che colpisce (`masked_blade`), Spada | 570 | 0,45 | 22 ogni 1,0 s |
+| Maschera che protegge (`masked_guard`), Spada | 740 | 0,4 | 17 ogni 1,2 s |
+| Maschera che tira (`masked_archer`), Arco | 430 | 0,4 | 19 ogni 1,0 s |
+| Maschera del fuoco (`masked_mage`), Bastone da mago | 430 | 0,4 | 17 ogni 1,1 s |
+| Maschera che guarisce (`masked_healer`), Bastone da mago | 470 | 0,4 | 14 ogni 1,1 s |
 | **Il Senza Volto** | 16000 | 0,8 | 60 ogni 1,1 s, o l'arma rubata |
 | Riflesso | 450 | 0,4 | 45 ogni 1,2 s, o l'arma rubata |
 | Falenina | 150 | 0,5 | 14 ogni 0,9 s |
@@ -190,8 +190,8 @@ I danni delle spell vanno moltiplicati per la colonna "Danni".
 | Folata `gale` | 80 |
 | Ali che spengono `snuffing_wings` | 140 |
 
-Il Senza Volto copia tutte le spell dei giocatori, tranne Provocazione. Non usa quelle che
-servono solo a spostarsi: Capriola, Passo di luce e Passo del cacciatore.
+Il Senza Volto copia tutte le spell dei giocatori, tranne Concentrazione, con cui resterebbe
+solo fermo.
 
 ### Limiti misurabili
 

@@ -1,9 +1,9 @@
-# Economia delle armi runiche: persistenza, NPC, Gold e integrazioni
+# Rarità, usura ed economia delle rune: persistenza, NPC, Gold e integrazioni
 
 *   **Stato:** Draft (solo progettazione)
-*   **Ambito:** Progetto `drago` — economia, persistenza degli oggetti e integrazioni progressive delle armi runiche accanto alle armi classiche
+*   **Ambito:** Progetto `drago` — rarità, durabilità, rune, Gold e persistenza degli oggetti. Le armi e le loro spell sono in `docs/designs/arsenal.md`
 *   **Fonti di riferimento:**
-    *   `design_draft_pietre.md` *(fonte primaria per rune, rarità, durabilità, Agata, Selce, Martino)*
+    *   `docs/designs/arsenal.md` *(armi, rune e spell)*
     *   `design_draft_ko.md` *(stato a terra / KO, esecuzione, resoconto)*
     *   `docs/designs/loot.md` *(sacchette, full loot, bottino nemici, Spada di legno, stalliere)*
     *   `docs/designs/mercato.md` *(Gold, ordini, Mercato e Mercato nero — nel repository si trova sotto `docs/designs/`, non in radice)*
@@ -14,11 +14,9 @@
 
 ## 1. Overview e strategia di consegna
 
-L'obiettivo di questo documento è definire il disegno economico e di persistenza necessario per **provare subito le armi runiche accanto alle armi classiche**, senza dover attendere la realizzazione completa del Mercato o del Full Loot, e fissare al tempo stesso i contratti puliti con cui Mercato, Mercato nero, Deposito, Sacchette e KO/Full Loot si integreranno nei passi successivi.
+L'obiettivo di questo documento è definire il disegno economico e di persistenza necessario per **provare subito le armi runiche**, senza dover attendere la realizzazione completa del Mercato o del Full Loot, e fissare al tempo stesso i contratti puliti con cui Mercato, Mercato nero, Deposito, Sacchette e KO/Full Loot si integreranno nei passi successivi.
 
-Nelle bozze esistenti emerge una dipendenza circolare da sciogliere:
-*   `design_draft_pietre.md` assumeva che i **Gold** arrivassero con il Mercato e che quindi le armi runiche potessero essere provate solo dopo o insieme al Mercato.
-*   `docs/designs/mercato.md` e `docs/designs/loot.md` collocano invece l'introduzione dei **Gold** nella Consegna 1 del loot (prima del Mercato).
+Le rune si pagano in **Gold**, e i Gold servono anche al Mercato e al Loot: `docs/designs/mercato.md` e `docs/designs/loot.md` li introducono nella Consegna 1 del loot (prima del Mercato). Le rune non devono aspettare nessuno dei due.
 
 **Scelta architetturale chiave (Proposta):** estrarre la primitiva minimale dei **Gold** (saldo per personaggio, dotazione iniziale di 1000 Gold e registro di audit `gold_totals`) nella **Fase 1**, insieme ai 4 nuovi dati persistenti di `Item` (`rarity`, `durability`, `rune`, `rune_broken`) e ai 3 NPC runici (**Agata**, **Selce**, **Martino**). In questo modo:
 1.  Il test completo delle armi runiche (creazione gratuita da Oreste o con rarità da Bruna, acquisto rune da Agata, prima incastonatura, sostituzione da Selce, usura fino a rottura della runa `< 15%` e blocco a `1%`, riparazione da Martino, custodia nel Deposito già esistente) funziona **senza Mercato e senza Full Loot**.
@@ -58,19 +56,21 @@ Per mantenere separato ciò che esiste realmente da ciò che va deciso o costrui
 | **NPC e città** | Esistono 3 NPC (`Crafter` Bruna a `(0,-6)`, `FreeCrafter` Oreste a `(-6,0)`, `DungeonGuide` Caronte a `(5,-5)`). `NpcDef` usa flag booleani (`is_free`, `opens_dungeons`). Il Deposito è a `(4,4)`. Il quadrante sud-ovest della città (`PAVING = 14`, `PALISADE = 15`) è libero. | `crates/content/src/definition/npc.rs`, `crates/content/src/npcs/`, `crates/rules/src/world/city.rs` |
 | **Stacking e materiali** | `ItemDef::stacks()` coincide oggi con `self.slot.is_none()`. `Inventory::deposit_materials()` sposta tutto ciò per cui `stacks()` è `true`. | `crates/content/src/definition/item.rs:268`, `crates/rules/src/items/inventory.rs:294` |
 | **UI slot e selezione** | Il bordo selezionato di una casella inventario usa oggi `GOLD` (`view.rs:203`). Non esistono ancora bordi rarità, barre durabilità né badge runa. | `crates/client/src/ui/inventory/view.rs:200-238`, `crates/client/src/ui/item_card.rs` |
-| **Morte e drop attuali** | `mark_dead` inserisce subito `Dead`; `respawn` riporta in città dopo `PLAYER_RESPAWN = 3.0s` senza perdere oggetti. I nemici lasciano `GroundItem` non salvati nel DB (15% piastre, 1% lupo di brina). `LINGER = 20s` per disconnessioni in combattimento/dungeon. | `crates/rules/src/combat/damage.rs`, `crates/rules/src/actors/player/respawn.rs`, `crates/rules/src/items/drops.rs`, `crates/server/src/people.rs` |
+| **Morte e drop attuali** | `mark_dead` inserisce subito `Dead`; `respawn` riporta in città dopo `PLAYER_RESPAWN = 3.0s` senza perdere oggetti. I nemici lasciano `GroundItem` non salvati nel DB (15% un pezzo di equipaggiamento, 1% lupo di brina). `LINGER = 20s` per disconnessioni in combattimento/dungeon. | `crates/rules/src/combat/damage.rs`, `crates/rules/src/actors/player/respawn.rs`, `crates/rules/src/items/drops.rs`, `crates/server/src/people.rs` |
 | **Protocollo rete** | `PROTOCOL = 0x0D2A_7005`; `ProtocolHasher` include `drago_content::fingerprint()`. `VisibilityFilter for Controller` limita la replica di componenti privati al solo proprietario. | `crates/rules/src/net.rs`, `crates/content/src/lib.rs` |
 | **Assenze verificate** | Nel codice attuale **non esistono**: Gold, rune, rarità, durabilità, Agata, Selce, Martino, Tullio, Mercato, Mercato nero, sacchette, KO, `StepBatch`. | Verifica via ricerca su `crates/` |
 
 ### 2.2 Decisioni acquisite dalle fonti di design
 
-*   **Da `design_draft_pietre.md` (fonte primaria):**
-    *   3 rune (`Fire`, `Pietra`, `Holy`), nessuna rarità/tier/potenziamento sulle rune; non si creano e i nemici non le lasciano.
+*   **Rune, rarità e durabilità:**
+    *   4 rune (`Fire`, `Pietra`, `Holy`, `Arcana`), nessuna rarità/tier/potenziamento sulle rune; non si creano e i nemici non le lasciano.
     *   Prezzo fisso di **Agata**: **300 Gold** per ogni runa, scorta illimitata, non ricompra.
     *   Prima runa incastonata da soli dalla borsa (fuori combattimento, con conferma).
     *   Cambio runa solo da **Selce** in città: **150 / 300 / 600 Gold** per tier 1 / 2 / 3; la runa vecchia viene **distrutta**; la nuova la porta il giocatore; conferma tenendo premuto 1 secondo; vietato se durabilità `< 15%`.
-    *   Rarità fissa alla creazione: `Normal` (60%, +0%), `Good` (25%, +20%), `Outstanding` (10%, +45%), `Excellent` (4%, +70%), `Masterpiece` (1%, +95%) della differenza verso il tier successivo (tier 3 usa il delta T2->T3); Oreste e nemici danno sempre `Normal`; bordo oro doppio con borchie per Masterpiece e selezione casella spostata al bianco.
-    *   Durabilità da `1%` a `100%` in centesimi di punto; cala di `0,15%` per minuto di combattimento attivo (arma colpendo, armature subendo); sotto il `15%` la runa si **rompe permanentemente** (resta visibile spaccata, arma passa agli effetti `plain`); all'`1%` l'oggetto non dà statistiche, né attacco né spell.
+    *   Rarità fissa alla creazione: `Normal` (60%, +0%), `Good` (25%, +20%), `Outstanding` (10%, +45%), `Excellent` (4%, +70%), `Masterpiece` (1%, +95%) della differenza verso il tier successivo (tier 3 usa il delta T2->T3); Oreste e nemici danno sempre `Normal`; bordo oro doppio con borchie per Masterpiece e selezione casella spostata al bianco. La parte si calcola sulla differenza fra i tier, e non come percentuale fissa, perché così un Masterpiece resta sotto il tier dopo con qualunque oggetto, anche quelli aggiunti in futuro.
+
+        ![Il bordo delle cinque rarità](design_draft_immagini/rarity.png)
+    *   Durabilità da `1%` a `100%` in centesimi di punto; cala di `0,15%` per minuto di combattimento attivo (arma colpendo, armature subendo); sotto il `15%` la runa si **rompe permanentemente** (resta visibile spaccata, arma passa agli effetti `plain`); all'`1%` l'oggetto non dà statistiche, né attacco né spell. In arena non cala niente.
     *   Riparazione da **Martino** in città: prezzo pieno da 1% a 100% pari a **100 / 200 / 400 Gold** per T1 / T2 / T3, proporzionale alla parte mancante, più **fee del 10%** (da scheda NPC), entrambi arrotondati per eccesso; riparare **non** recupera una runa distrutta.
     *   I 4 dati (`rune`, `rune_broken`, `rarity`, `durability`) stanno **sull'oggetto**, non sul personaggio.
     *   Cancellare una runa dal gioco non blocca il login: l'arma torna senza runa.
@@ -90,15 +90,15 @@ Per mantenere separato ciò che esiste realmente da ciò che va deciso o costrui
 4.  **Rune sciolte stackabili ma escluse da `Deposita materiali`:** separazione tra `ItemDef::stacks()` e `ItemDef::is_material()`.
 5.  **Refactoring `NpcDef` con `NpcRole`:** sostituisce i flag booleani per garantire a compile-time che ogni NPC svolga un solo mestiere.
 6.  **Rarità di casse drago/dungeon in Fase 1:** sempre `Normal` (come Oreste e nemici), preservando il ruolo del crafting da Bruna.
-7.  **Regole per Ordini di acquisto (Buy Orders) in Fase 2:** aggiunta di `min_rarity`, `rune_filter` e requisito di integrità (`durability == 100%` e `!rune_broken`) per risolvere il Punto debole #31 di `design_draft_pietre.md`.
+7.  **Regole per Ordini di acquisto (Buy Orders) in Fase 2:** aggiunta di `min_rarity`, `rune_filter` e requisito di integrità (`durability == 100%` e `!rune_broken`): con questi dati due Spade 2 non sono più uguali, e chi compra non deve ricevere un rottame.
 8.  **Spada di legno esente da durabilità/rarità/runa:** garantisce che un giocatore a 0 Gold dopo full loot non resti mai bloccato con un'arma all'1%.
 9.  **Guardie anti-doppio-invio nei comandi NPC** e **fail-fast del server** su errore DB permanente.
 
 ### 2.4 Dipendenze mancanti
 
 *   **Per Fase 1 (bloccanti per provare le armi runiche):**
-    *   Definizione di `#[rune]` e `RuneId` (dal lavoro sulle spell/armi runiche di `design_draft_pietre.md`).
-    *   Le 6 armi runiche (T1–T3) e le 3 rune come `ItemId` acquistabili in borsa (oppure `ItemId` dedicato per ciascuna runa sciolta: `RuneFire`, `RuneStone`, `RuneHoly` collegato a `RuneId`).
+    *   Definizione di `#[rune]` e `RuneId`.
+    *   Le armi runiche (T1–T3) e le 4 rune come `ItemId` acquistabili in borsa (oppure `ItemId` dedicato per ciascuna runa sciolta: `RuneFire`, `RuneStone`, `RuneHoly`, `RuneArcane` collegato a `RuneId`).
     *   Passaggio da `#[repr(u8)]` a `#[repr(u16)]` in `crates/content/build.rs`.
     *   Asset/icone per rune (integre, spaccate, sigilli), bordi rarità e i 3 NPC (Agata, Selce, Martino).
 *   **Per Fase 2 (bloccanti per Mercato e Mercato nero):**
@@ -114,7 +114,7 @@ Per mantenere separato ciò che esiste realmente da ciò che va deciso o costrui
 
 ### 3.1 Estensione di `Item`
 
-Oggi `Item` (`crates/rules/src/items/inventory.rs`) ha 5 campi (`id`, `count`, `created_by`, `chosen`, `serial`). In Fase 1 si aggiungono i 4 dati di `design_draft_pietre.md`:
+Oggi `Item` (`crates/rules/src/items/inventory.rs`) ha 5 campi (`id`, `count`, `created_by`, `chosen`, `serial`). In Fase 1 si aggiungono 4 dati:
 
 ```rust
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -160,7 +160,7 @@ pub struct Item {
 | Categoria oggetto | Ha `serial` (UUID DB)? | Conserva lo stesso UUID quando cambia stato? | Campi immutabili | Campi mutabili |
 |---|---|---|---|---|
 | **Arma runica** | Sì | **Sempre**: crafting -> borsa -> incastonatura -> usura -> rottura runa -> riparazione -> cambio runa da Selce -> Deposito -> Mercato/Ritiri -> Sacchetta -> nuovo proprietario | `id`, `kind`, `created_by`, `rarity` | `spells`, `durability`, `rune`, `rune_broken`, collocazione/proprietario |
-| **Arma classica / Armatura** | Sì | **Sempre**, attraverso tutte le collocazioni e riparazioni | `id`, `kind`, `created_by`, `rarity` | `spells`, `durability`, collocazione/proprietario |
+| **Elmo / Armatura / Scarpe** | Sì | **Sempre**, attraverso tutte le collocazioni e riparazioni | `id`, `kind`, `created_by`, `rarity` | `spells`, `durability`, collocazione/proprietario |
 | **Attrezzo / Cavalcatura** | Sì | **Sempre** (`rarity = Normal`, `durability = 10_000`, `rune = None`) | `id`, `kind`, `created_by`, `rarity` | `spells` (solo mount da combattimento), collocazione/proprietario |
 | **Materiale / Runa sciolta (stackabile)** | Sì, uno per mucchio | Il mucchio mantiene il proprio UUID finché non si unisce a un altro mucchio o non si divide (`split` assegna un nuovo UUID al sotto-mucchio) | `id`, `kind`, `rarity = Normal` | `count`, collocazione/proprietario |
 
@@ -176,14 +176,13 @@ pub struct Item {
 
 ### 3.3 Calcolo della rarità
 
-Come definito in `design_draft_pietre.md`:
 *   **Estrazione alla creazione da Bruna:** `Normal` 60%, `Good` 25%, `Outstanding` 10%, `Excellent` 4%, `Masterpiece` 1%.
 *   **Fonti sempre `Normal`:** Oreste (artigiano gratuito), drop dei nemici, cassa del drago e casse dei dungeon *(proposta per coerenza in Fase 1)*, equipaggiamento iniziale, Spada di legno.
 *   **Formula:** sia $V_t$ una statistica dell'oggetto al tier $t \in \{1, 2, 3\}$ e $f(r) \in \{0.00, 0.20, 0.45, 0.70, 0.95\}$ la frazione di rarità:
     *   Per $t \in \{1, 2\}$: $\Delta = V_{t+1} - V_t$
     *   Per $t = 3$: $\Delta = V_3 - V_2$
     *   Valore effettivo: $V(t, r) = V_t + \Delta \cdot f(r)$
-*   Si applica a `AttackDef.damage` e ai campi positivi di `ItemDef.stats` (`health`, `mana`, `damage`, `healing`, `physical_defence`, `magic_defence`, ecc.) che scalano fra tier. Non modifica spell, attese, mana delle spell né penetrazione.
+*   Si applica a `AttackDef.damage` e ai campi positivi di `ItemDef.stats` (`health`, `mana`, `damage`, `healing`, `physical_defence`, `magic_defence`, ecc.) che scalano fra tier. Non modifica spell, attese né mana delle spell.
 *   Un `Masterpiece` di tier $t$ ha $f = 0.95$, quindi resta sempre strettamente inferiore al `Normal` di tier $t+1$ per qualunque oggetto.
 
 ### 3.4 Regole di durabilità e rottura della runa
@@ -200,16 +199,16 @@ Come definito in `design_draft_pietre.md`:
         *   `base_cost = (missing as u64 * base_full).div_ceil(9_900)`
         *   `fee = (base_cost * npc_fee_bps).div_ceil(10_000)` *(con `npc_fee_bps = 1_000` per il 10%)*
         *   `total = base_cost + fee`
-    *   Verifica sull'esempio di `design_draft_pietre.md` (Spada T2 al 50%, `missing = 5_000`, `base_full = 200`):
+    *   Esempio (Spada T2 al 50%, `missing = 5_000`, `base_full = 200`):
         *   `base_cost = ceil(5000 * 200 / 9900) = ceil(101.0101) = 102` Gold
         *   `fee = ceil(102 * 1000 / 10000) = ceil(10.2) = 11` Gold
-        *   `total = 113` Gold — **coincide al singolo Gold con la fonte primaria**.
+        *   `total = 113` Gold.
     *   La stessa funzione pura `repair_quote(tier, durability, fee_bps)` vive in `drago-rules` ed è usata sia dal server sia dalla UI del client.
 
 ### 3.5 Rune sciolte: stacking e separazione da "Materiali"
 
-*   **Proposta:** le rune sciolte (`RuneFire`, `RuneStone`, `RuneHoly` come `ItemId` dedicati con riferimento a `RuneId`) sono **stackabili fino a 99** (non hanno tier, rarità, durabilità né firma: sono completamente fungibili), ma **non** sono materiali di crafting.
-*   Si introduce `ItemDef::is_material(&self) -> bool` (vero per risorse raccolte `source.is_some()` e ingredienti di ricette come `DragonScale`), separato da `ItemDef::stacks(&self) -> bool` (vero per materiali e rune sciolte).
+*   **Proposta:** le rune sciolte (`RuneFire`, `RuneStone`, `RuneHoly`, `RuneArcane` come `ItemId` dedicati con riferimento a `RuneId`) sono **stackabili fino a 99** (non hanno tier, rarità, durabilità né firma: sono completamente fungibili), ma **non** sono materiali di crafting.
+*   Si introduce `ItemDef::is_material(&self) -> bool` (vero per risorse raccolte `source.is_some()` e materiali come `DragonScale`), separato da `ItemDef::stacks(&self) -> bool` (vero per materiali e rune sciolte).
 *   `Inventory::deposit_materials()` usa `is_material()`, così il tasto **"Deposita materiali"** nel Deposito non sposta per errore le rune sciolte che il giocatore porta da Selce o in borsa.
 *   *Alternativa scartata (non stackabili, 1 per slot):* eviterebbe di distinguere `stacks()` da `is_material()`, ma intaserebbe la borsa da 24 posti durante le prove e complicherebbe inutilmente la vendita di più rune al Mercato in Fase 2.
 
@@ -217,7 +216,7 @@ Come definito in `design_draft_pietre.md`:
 
 ## 4. Fase 1 (MVP prioritario) — Minimo per provare le armi runiche senza attendere il mercato
 
-La Fase 1 contiene **esclusivamente** ciò che serve a rendere giocabile, persistente e verificabile l'intero ciclo economico delle armi runiche accanto alle armi classiche.
+La Fase 1 contiene **esclusivamente** ciò che serve a rendere giocabile, persistente e verificabile l'intero ciclo economico delle armi runiche.
 
 ### 4.1 Valuta `Gold` minima
 
@@ -228,7 +227,7 @@ La Fase 1 contiene **esclusivamente** ciò che serve a rendere giocabile, persis
 *   **Audit contabile (`gold_totals`):** tabella `(reason text PRIMARY KEY, amount bigint NOT NULL)` aggiornata nella stessa transazione DB di ogni creazione o rimozione di Gold:
     *   Fonti (Segno `+`): `starting_grant` (+1000 per personaggio), *(in Fase 1b/3a: `enemy_loot`)*.
     *   Pozzi / Sink (Segno `-`): `agata_rune`, `selce_replace`, `martino_repair`, `martino_fee`, *(in Fase 2/3: `market_fee`, `market_order_fee`, `stableman`, `expired_sacks`)*.
-*   **Nota sulla sostenibilità delle prove in Fase 1:** con 1000 Gold iniziali ogni personaggio può eseguire subito CUJ 1 (300 Gold), CUJ 2, CUJ 3 (300 + 150/300 Gold) e CUJ 3b (riparazione + nuova runa). Se durante sessioni di playtest lunghe prima della Fase 3a i 1000 Gold non bastassero, si attiva la **Fase 1b opzionale**: aggiungere solo il rilascio diretto di Gold dai nemici secondo la tabella di `loot.md` (Goblin 4–8, Arciere 5–10, Sciamano 8–15, Vharok 300–500) registrati su `gold_totals` (`enemy_loot`), senza ancora introdurre sacchette né full loot.
+*   **Nota sulla sostenibilità delle prove in Fase 1:** con 1000 Gold iniziali ogni personaggio può subito comprare la prima runa (300 Gold), cambiarla (300 + 150/300 Gold) e riparare un'arma rimettendo una runa nuova. Se durante sessioni di playtest lunghe prima della Fase 3a i 1000 Gold non bastassero, si attiva la **Fase 1b opzionale**: aggiungere solo il rilascio diretto di Gold dai nemici secondo la tabella di `loot.md` (Goblin 4–8, Arciere 5–10, Sciamano 8–15, Vharok 300–500) registrati su `gold_totals` (`enemy_loot`), senza ancora introdurre sacchette né full loot.
 
 ### 4.2 Persistenza di rarità, durabilità e runa (anche rotta)
 
@@ -265,7 +264,7 @@ Stanno vicini nel quadrante sud-ovest (libero e pavimentato dentro `PAVING = 14.
 
 | NPC | `key` | Mestiere (`trade`) | Posizione proposta (offset dal centro) | Operazioni e prezzi |
 |---|---|---|---|---|
-| **Agata** | `"rune_merchant"` | `"Mercante di rune"` | `(-6, 5)` | Vende `RuneFire`, `RuneStone`, `RuneHoly` a **300 Gold** fissi; scorta illimitata; non ricompra. |
+| **Agata** | `"rune_merchant"` | `"Mercante di rune"` | `(-6, 5)` | Vende `RuneFire`, `RuneStone`, `RuneHoly`, `RuneArcane` a **300 Gold** fissi; scorta illimitata; non ricompra. |
 | **Selce** | `"rune_keeper"` | `"Custode delle rune"` | `(-4, 6)` | Sostituisce la runa di un'arma runica (integra o distrutta) con una runa portata in borsa dal giocatore; distrugge la vecchia; **150 / 300 / 600 Gold** per T1 / T2 / T3; rifiuta se `durability < 15%`. |
 | **Martino** | `"repairer"` | `"Riparatore"` | `(-2, 7)` | Ripara qualunque arma o armatura con `durability < 100%` riportandola a `100%`; base piena **100 / 200 / 400 Gold** (T1/T2/T3) proporzionale al mancante + **10% fee** (entrambi arrotondati per eccesso); **non** ripristina una runa distrutta. |
 
@@ -279,11 +278,11 @@ Stanno vicini nel quadrante sud-ovest (libero e pavimentato dentro `PAVING = 14.
     *   Precondizioni server: vivo, non in KO, `AtNpc(npc)` con `NpcRole::Vendor { sells }` contenente `(item, price)`, `gold >= price`, `inventory.has_room(Item::new(item))`.
     *   Effetto atomico: `gold -= price`, `inventory.add(Item::new(item))` (`Normal`, `10_000`), `gold_totals["agata_rune"] -= price`.
 2.  **Incastonare la prima runa (`SocketRune { weapon: Place, rune_slot: Place, expected_weapon: ItemId, expected_rune: ItemId }`):**
-    *   Precondizioni server: vivo, **fuori combattimento (`!InCombat`)**, `weapon` in `Bag` o `Equipped(Weapon)` *(Nota: `design_draft_pietre.md` dice "nella borsa", accettare anche `Equipped(Weapon)` fuori combattimento è comodo se si vuole, ma per fedeltà stretta alla bozza si può limitare a `Bag` o ammettere entrambi purché fuori combattimento; **proposta:** solo `Bag` come scritto nella bozza per coerenza con la regola "si modifica ciò che è nella borsa", evitando side-effect sull'arma in mano)*, `rune_slot` in `Bag`, arma runica con `rune.is_none()`, `durability >= 1_500`, `rune_slot` contiene una runa sciolta coerente con `expected_rune`.
+    *   Precondizioni server: vivo, **fuori combattimento (`!InCombat`)**, `weapon` in `Bag` *(**proposta:** solo `Bag`, per coerenza con la regola "si modifica ciò che è nella borsa", evitando side-effect sull'arma in mano)*, `rune_slot` in `Bag`, arma runica con `rune.is_none()`, `durability >= 1_500`, `rune_slot` contiene una runa sciolta coerente con `expected_rune`.
     *   Effetto atomico: consuma 1 unità da `rune_slot`, imposta `weapon.rune = Some(rune_id)`, `weapon.rune_broken = false`. Costo: 0 Gold.
 3.  **Cambiare runa da Selce (`ReplaceRune { weapon: Place, rune_slot: Place, expected_weapon: ItemId, expected_old_rune: RuneId, expected_old_broken: bool, expected_new_rune: ItemId }`):**
     *   Precondizioni server: vivo, `!InCombat`, `AtNpc(Selce)`, `weapon` in `Bag` o `Equipped(Weapon)`, arma runica con `rune == Some(expected_old_rune)` e `rune_broken == expected_old_broken` *(guardia anti-doppio-invio!)*, `durability >= 1_500` (altrimenti errore esplicito "Ripara prima da Martino"), `rune_slot` in `Bag` con `expected_new_rune`, `gold >= selce_price(tier)` (150/300/600).
-    *   *Caso particolare:* se la runa attuale è **integra** (`!rune_broken`) e uguale alla nuova, rifiutare (evita di sprecare 300+ Gold per errore). Se invece la runa attuale è **distrutta** (`rune_broken == true`), **permettere** di rimettere la stessa runa (es. Holy rotta -> nuova Holy, come in CUJ 3b di `design_draft_pietre.md`!).
+    *   *Caso particolare:* se la runa attuale è **integra** (`!rune_broken`) e uguale alla nuova, rifiutare (evita di sprecare 300+ Gold per errore). Se invece la runa attuale è **distrutta** (`rune_broken == true`), **permettere** di rimettere la stessa runa (es. Holy rotta -> nuova Holy).
     *   Effetto atomico: `gold -= price`, consuma 1 unità da `rune_slot`, imposta `weapon.rune = Some(new_rune)`, `weapon.rune_broken = false`, `gold_totals["selce_replace"] -= price`.
 4.  **Riparare da Martino (`RepairItem { place: Place, expected_item: ItemId, max_total: u64 }`):**
     *   Precondizioni server: vivo, `AtNpc(Martino)`, `place` in `Bag` o `Equipped(_)`, oggetto riparabile (arma/armatura non `bound`) con `id == expected_item`, `durability < 10_000`, `total = repair_quote(...) <= max_total`, `gold >= total`.
@@ -313,9 +312,9 @@ Questa fase integra `docs/designs/mercato.md` tenendo conto fin dal primo giorno
 1.  **Ordini di vendita (`Sell`) e `Compra subito`:**
     *   **Armi, armature, attrezzi e cavalcature** restano venduti **esemplare per esemplare** (`quantity = 1`), come già stabilito in `mercato.md`.
     *   Ogni riga di vendita mostra: prezzo, rarità (bordo + nome), durabilità %, runa (icona/nome + stato integra/distrutta), creatore, spell scelte.
-    *   Un'arma usurata (anche all'1%) o con runa distrutta **si può vendere** (`design_draft_pietre.md` Punto debole #31), perché lo stato è esposto chiaramente prima dell'acquisto.
+    *   Un'arma usurata (anche all'1%) o con runa distrutta **si può vendere**, perché lo stato è esposto chiaramente prima dell'acquisto.
     *   **Rune sciolte:** vendibili come bene fungibile con quantità (come i materiali, fino a 999 per ordine). Poiché Agata le vende sempre a 300 Gold, il mercato secondario troverà prezzi `<= 300 Gold` (es. rune prese in full loot rivendute a sconto).
-2.  **Ordini di acquisto (`Buy`) e `Vendi subito` — Risoluzione del Punto debole #31:**
+2.  **Ordini di acquisto (`Buy`) e `Vendi subito`:**
     *   In `mercato.md`, un ordine di acquisto per "Spada 2" accettava qualsiasi "Spada 2". Con rarità, durabilità e runa questa regola diventa sfruttabile: chi piazza un ordine di acquisto pagherebbe prezzo pieno ricevendo un'arma all'1% con runa rotta.
     *   **Proposta di estensione degli ordini di acquisto (solo per equipaggiamento non stackabile):**
         *   `min_rarity: Rarity` *(default `Normal`, cioè accetta `Normal` o superiore; un ordine `Excellent` accetta `Excellent` e `Masterpiece`)*.
@@ -372,14 +371,14 @@ Questa fase integra `docs/designs/loot.md` e `design_draft_ko.md` senza alterare
 ### 6.2 Regole economiche specifiche di Fase 3
 
 *   **Preservazione completa nella Sacchetta:** una sacchetta (`sacks`) referenzia le stesse righe di `items` (con `owner = NULL, sack = sack_id` — il vincolo `items_one_place` garantisce che ogni esemplare stia o sul giocatore o nella sacchetta, mai in entrambi). Ogni arma mantiene UUID, `created_by`, `spells`, `rarity`, `durability`, `rune`, `rune_broken`.
-*   **Niente perdita o usura parziale alla morte:** coerente con `loot.md` Non-Goals e `design_draft_pietre.md`. La durabilità resta il sink di chi sopravvive a lungo; il full loot ridistribuisce (o fa scadere) gli esemplari e crea domanda di sostituzione runa da Selce quando il vincitore trova una runa diversa da quella che desidera.
+*   **Niente perdita o usura parziale alla morte:** coerente con `loot.md` Non-Goals. La durabilità resta il sink di chi sopravvive a lungo; il full loot ridistribuisce (o fa scadere) gli esemplari e crea domanda di sostituzione runa da Selce quando il vincitore trova una runa diversa da quella che desidera.
 *   **Bottino dei nemici (`#[enemy]`):**
     *   Gold secondo `between(min, max)` (Goblin 4–8, Arciere 5–10, Sciamano 8–15, Vharok 300–500) -> entrano nella sacchetta e vengono contabilizzati in `gold_totals` (`enemy_loot`) al momento della creazione della sacchetta.
     *   Oggetti estratti da `loot = [...]` nascono sempre `Normal`, `durability = 10_000`, `rune = None`, `rune_broken = false`. I nemici non lasciano rune sciolte.
 *   **Spada di legno (`bound = true`):**
     *   Consegnata al `Rinasci` (o al login) se il personaggio non ha nessuna arma né in mano né in borsa.
     *   `bound = true` -> rifiutata da Deposito, Cassa, Mercato e Sacchetta; sostituibile solo indossando un'altra arma (nel qual caso sparisce).
-    *   **Proposta:** arma classica (non accetta rune), `Normal`, **esente da usura** (`durability` fissa a `10_000`), per garantire la ripartenza anche a 0 Gold.
+    *   **Proposta:** non accetta rune, `Normal`, **esente da usura** (`durability` fissa a `10_000`), per garantire la ripartenza anche a 0 Gold.
 *   **Stalliere Tullio:** usa lo stesso `NpcRole::Vendor { sells: &[(ItemId::Horse, 200)] }` già introdotto in Fase 1 per Agata. I 200 Gold escono dal gioco su `gold_totals["stableman"]`.
 
 ---
@@ -509,19 +508,11 @@ Vanno distinti **due scenari di rollback**, entrambi coperti da procedure determ
 2.  **Rollback pulito (preferito):** arrestare il server, ripristinare il backup pre-migrazione e riavviare il binario precedente.
 3.  **Rollback in-place (solo emergenza se si vogliono preservare nuovi account/movimenti fatti nel frattempo):** arrestare il server, convertire/rimuovere eventuali `items` con `kind` appartenente ad armi/rune nuove (altrimenti il binario precedente bloccherebbe il login in `storage::load` su `ItemId::from_key`), eseguire lo script di down manuale (`DROP TABLE gold_totals`, `ALTER TABLE characters DROP COLUMN gold`, `ALTER TABLE items DROP CONSTRAINT items_broken_needs_rune, DROP COLUMN rune_broken, DROP COLUMN rune, DROP COLUMN durability, DROP COLUMN rarity`, `DELETE FROM _sqlx_migrations WHERE version = 6`) e riavviare il binario precedente.
 
-#### Scenario B: Rimozione definitiva del tipo di arma sconfitto (CUJ 9 di `design_draft_pietre.md`)
+#### Scenario B: Rimozione definitiva di una runa
 Oggi `crates/server/src/storage.rs:299` blocca il login se un oggetto salvato ha un `kind` sconosciuto (`ItemId::from_key(&kind) == None`). Per garantire che **nessun personaggio resti chiuso fuori**:
 
 *   **Rimozione di una singola runa:** già sicura a runtime. In `storage::read_item`, se `rune` è valorizzata ma `RuneId::from_key(&key)` è `None`, l'arma viene caricata come `rune = None, rune_broken = false` (stesso schema già usato da `SpellId::from_key` in `storage.rs:311`). Le rune sciolte rimosse vanno invece convertite via migrazione SQL (es. rimborso 300 Gold ciascuna) prima di eliminare il relativo `ItemId`.
-*   **Se si tengono le armi classiche e si cancellano le armi runiche:**
-    1.  Prima di rimuovere le definizioni dal codice, applicare una migrazione SQL dedicata di uscita che:
-        *   converte le armi runiche salvate (`sabre*`, `flamberge*`, ecc.) nell'equivalente arma classica dello stesso tier (mantenendo `created_by` e `rarity`, azzerando `rune`/`rune_broken`/`spells`),
-        *   rimborsa eventuali rune incastonate integre e rune sciolte (in borsa, Deposito, Ritiri o ordini aperti) al valore nominale (es. 300 Gold ciascuna) aggiornando `gold_totals`,
-        *   annulla eventuali ordini di mercato su armi runiche restituendo i Gold bloccati ai compratori.
-    2.  Solo dopo si rimuovono i file di contenuto runico e i 3 NPC (o solo Agata e Selce, se rarità/durabilità/Martino restano).
-*   **Se si tengono le armi runiche e si cancellano le armi classiche:**
-    1.  Spostare prima le ~20 spell condivise con nemici/boss (`goblin`, `dragon`, `shaman`, `masquerade`) in un modulo spell nemici dedicato.
-    2.  Applicare la migrazione SQL di conversione dalle armi classiche salvate verso le armi runiche corrispondenti dello stesso tier (preservando `created_by`, `rarity`, `durability`).
+*   **Ordini di mercato aperti sulla runa rimossa:** vanno annullati nella stessa migrazione, restituendo i Gold bloccati ai compratori.
 
 ---
 
@@ -532,21 +523,21 @@ Oggi `crates/server/src/storage.rs:299` blocca il login se un oggetto salvato ha
 1.  **Caselle di Inventario e Deposito (`crates/client/src/ui/inventory/view.rs`):**
     *   **Bordo rarità:** `Normal` grigio (`EDGE`), `Good` verde, `Outstanding` blu, `Excellent` viola, `Masterpiece` bordo oro doppio con quattro borchie agli angoli.
     *   **Selezione casella:** passa da `GOLD` (attuale `view.rs:203`) a **bianco**, così da non confondersi mai con il bordo Masterpiece.
-    *   **Badge runa sull'angolo dell'arma:** forma + colore della runa (rombo/fiamma Fire, quadrato/montagna Pietra, cerchio/sole Holy); se `rune_broken == true`, icona grigia e spaccata con forma riconoscibile.
+    *   **Badge runa sull'angolo dell'arma:** forma + colore della runa (per esempio rombo/fiamma Fire, quadrato/montagna Pietra, cerchio/sole Holy); se `rune_broken == true`, icona grigia e spaccata con forma riconoscibile.
     *   **Barra durabilità:** sottile barra sul bordo inferiore dell'icona per armi e armature (verde `> 25%`, gialla `15%..=25%`, rossa `< 15%`; lampeggio icona e `Notice` testuale alle soglie `25%`, `15%` «Runa distrutta», `5%`, `1%` «Oggetto inutilizzabile»).
     *   **Contatore Gold:** visibile nell'header della finestra Inventario e nella finestra Statistiche (`crates/client/src/ui/stats.rs`).
 2.  **Scheda oggetto (`crates/client/src/ui/item_card.rs`):**
     *   Mostra etichetta rarità colorata accanto al Tier, statistiche già calcolate con il bonus di rarità, durabilità in percentuale (`87%` o `14,8%` sotto il 25%), stato runa:
         *   Runa attiva: nome runa, ruolo e valori delle 3 spell con quella runa.
         *   Runa distrutta: avviso rosso «Runa distrutta — funziona come senza runa (ripara e sostituisci da Selce)».
-        *   Senza runa (su arma runica): avviso «Senza runa» con anteprima sintetica degli effetti con Fire / Pietra / Holy (come da CUJ 5h di `design_draft_pietre.md`).
+        *   Senza runa (su arma runica): avviso «Senza runa» con anteprima sintetica degli effetti con ognuna delle quattro rune.
 3.  **Modale di prima incastonatura (drag & drop runa -> arma senza runa in borsa):**
     *   Stesso pannello centrale/inferiore di Selce senza la colonna sinistra e senza prezzo; conferma esplicita con avviso «Una volta incastonata, per cambiarla servirà Selce e questa runa andrà distrutta».
 4.  **Finestra di Agata (Mercante di rune):**
-    *   Tre schede grandi per Fire, Pietra e Holy (sigillo, ruolo, prezzo fisso 300 Gold, pulsante «Compra» spento se Gold < 300 o borsa piena).
-    *   Selezionando una runa mostra in anteprima le 3 spell dell'arma runica attualmente impugnata (o un invito a impugnare un'arma runica se il giocatore ha in mano un'arma classica/nessuna arma).
+    *   Quattro schede grandi per Fire, Pietra, Holy e Arcana (sigillo, ruolo, prezzo fisso 300 Gold, pulsante «Compra» spento se Gold < 300 o borsa piena).
+    *   Selezionando una runa mostra in anteprima le 3 spell dell'arma runica attualmente impugnata (o un invito a impugnarne una se il giocatore ha in mano la Spada di legno o nessuna arma).
 5.  **Finestra di Selce (Custode delle rune):**
-    *   Layout a 3 colonne definito in `design_draft_pietre.md`: sinistra runa attuale (spaccata + «Si distrugge» in rosso), centro arma sul sigillo nuovo, destra scelta della runa nuova tra quelle in borsa.
+    *   Layout a 3 colonne: sinistra runa attuale (spaccata + «Si distrugge» in rosso), centro arma sul sigillo nuovo, destra scelta della runa nuova tra quelle in borsa.
     *   In basso: confronto prima/dopo delle 3 spell, prezzo fisso per tier (150 / 300 / 600 Gold) e bottone **Tieni premuto 1s** con barra di avanzamento.
     *   Se l'arma selezionata ha `durability < 15%`, il bottone è disabilitato con messaggio esplicito «Durabilità sotto il 15%: ripara prima da Martino».
 6.  **Finestra di Martino (Riparatore):**
@@ -578,7 +569,7 @@ I percorsi sono verificati rispetto alla struttura attuale del repository `drago
 | **Content** | `crates/content/build.rs` | Modificare | Passaggio da `#[repr(u8)]` a `#[repr(u16)]`; aggiunta famiglia `RuneId`. |
 | **Content** | `crates/content/src/definition/item.rs`, `items/mod.rs` | Modificare | Rimozione cast `as u8` -> `as u16`; `is_material()` distinto da `stacks()`; flag/campo per armi che accettano rune e per oggetti riparabili. |
 | **Content** | `crates/content/src/definition/npc.rs` | Modificare | Introduzione `NpcRole` con validazione compile-time ("un mestiere solo"). |
-| **Content** | `crates/content/src/items/runes/` *(nuova)* | Creare | Oggetti sciolti `RuneFire`, `RuneStone`, `RuneHoly` (`stacks = true`, `is_material = false`). |
+| **Content** | `crates/content/src/items/runes/` *(nuova)* | Creare | Oggetti sciolti `RuneFire`, `RuneStone`, `RuneHoly`, `RuneArcane` (`stacks = true`, `is_material = false`). |
 | **Content** | `crates/content/src/npcs/agata.rs`, `selce.rs`, `martino.rs` | Creare | Definizioni dei 3 NPC runici. |
 | **Rules** | `crates/rules/src/gold.rs` | Creare | Componente `Gold`, `STARTING_GOLD = 1_000`, `GoldDelta` / motivazioni `GoldReason`, `repair_quote()` su interi esatti. |
 | **Rules** | `crates/rules/src/items/rarity.rs` | Creare | Enum `Rarity`, probabilità 60/25/10/4/1%, formula di scaling fra tier (incluso T3 su delta T2->T3). |
@@ -593,7 +584,7 @@ I percorsi sono verificati rispetto alla struttura attuale del repository `drago
 | **Server** | `crates/server/src/storage.rs` | Modificare | Lettura/scrittura di `gold`, `gold_totals`, `rarity`, `durability`, `rune`, `rune_broken`; `created_by` e `rarity` immutabili in `ON CONFLICT`; fallback `RuneId::from_key` ignoto -> senza runa; fail-fast su errore DB permanente. |
 | **Server** | `crates/server/src/people.rs`, `records.rs` | Modificare | `Character.gold`, `NewPlayer` con `Gold`, tracking `Changed<Gold>` e `GoldDelta` verso `storage::keep`; flush parziale usura su `Left`. |
 | **Client** | `crates/client/src/ui/inventory/view.rs`, `hands.rs`, `mod.rs` | Modificare | Bordi rarità, selezione bianca, badge runa, barra durabilità, drag & drop runa -> arma, Gold in header. |
-| **Client** | `crates/client/src/ui/item_card.rs`, `stats.rs` | Modificare | Scheda con rarità, durabilità %, stato runa / anteprima 3 rune; Gold in statistiche. |
+| **Client** | `crates/client/src/ui/item_card.rs`, `stats.rs` | Modificare | Scheda con rarità, durabilità %, stato runa / anteprima 4 rune; Gold in statistiche. |
 | **Client** | `crates/client/src/ui/runes/` *(nuova)* | Creare | Finestre di Agata, Selce (con hold 1s), Martino e modale prima incastonatura. |
 | **Client / Tools** | `crates/client/src/input.rs`, `render/`, `tools/atlas/` | Modificare | Clic sui 3 NPC, avvisi soglie durabilità, sprite NPC, icone rune integre/spaccate e bordi rarità. |
 
@@ -626,7 +617,7 @@ I percorsi sono verificati rispetto alla struttura attuale del repository `drago
 *   **`crates/content/tests/published.rs`:** verifica unicità dei `key` di rune e NPC, compatibilità `#[repr(u16)]`, validazione compile-time di `NpcRole` (rifiuto NPC con doppio mestiere) e separazione `is_material()` / `stacks()`.
 *   **`crates/rules/tests/rarity.rs` *(nuovo)*:** su ogni oggetto multi-tier, un `Masterpiece` di tier $t$ ha sempre statistiche strettamente inferiori a un `Normal` di tier $t+1$; Oreste e casse producono sempre `Normal`; distribuzione probabilità Bruna su campione ampio.
 *   **`crates/rules/tests/durability_and_runes.rs` *(nuovo)*:**
-    *   CUJ 1, 2, 3, 3b, 3c di `design_draft_pietre.md`.
+    *   Prima runa comprata e incastonata; cambio da Selce; arma scesa sotto il `15%` e poi all'`1%`; Masterpiece T1 sotto il Normal T2.
     *   Formula esatta di Martino (es. T2 al 50% -> `102 + 11 = 113 Gold`; T1/T2/T3 all'1% -> `110 / 220 / 440 Gold`).
     *   Passaggio `< 15%` rompe la runa permanentemente; spell già in corso completa con la runa, successiva usa `plain`; riparazione riporta a `100%` ma `rune_broken` resta `true`.
     *   All'`1%` arma e armature danno zero statistiche, zero attacco automatico, zero spell.
@@ -659,5 +650,5 @@ I percorsi sono verificati rispetto alla struttura attuale del repository `drago
 
 1.  **Esaurimento dei 1000 Gold in Fase 1 durante test prolungati:** prima della Fase 3a (bottino Gold dai nemici), un tester che cambia molte rune finirà i 1000 Gold iniziali. Va deciso se accettarlo (creando un secondo personaggio di prova) oppure includere il micro-step Fase 1b (Gold diretti dai nemici).
 2.  **Account finti e 1000 Gold iniziali:** già segnalato come rischio accettato in `mercato.md`; prima dell'apertura pubblica servirà una politica anti-farming di Gold da account nuovi (es. Gold iniziali non trasferibili via mercato finché non si verificano criteri minimi, oppure verifica account).
-3.  **Equilibrio del sink durabilità / Martino / Selce:** il tasso `0,15%/min` (circa 9,5 ore prima della rottura runa) e i costi di Selce (150/300/600) e Martino (100/200/400 + 10%) sono valori iniziali di `design_draft_pietre.md` da tarare osservando `gold_totals` in esercizio.
-4.  **Ispezione di un altro giocatore:** il meccanismo di rete/UI di ispezione definito in `design_draft_pietre.md` (che mostra equipaggiamento, rarità e runa integra/rotta ma non borsa, Gold né durabilità precisa) è complementare a questo documento e va agganciato agli stessi dati `Item` di Fase 1.
+3.  **Equilibrio del sink durabilità / Martino / Selce:** il tasso `0,15%/min` (circa 9,5 ore prima della rottura runa) e i costi di Selce (150/300/600) e Martino (100/200/400 + 10%) sono valori iniziali da tarare osservando `gold_totals` in esercizio.
+4.  **Ispezione di un altro giocatore:** premendo il ritratto di una persona scelta si apre una finestra con il suo equipaggiamento, le spell scelte, la rarità e la runa integra/rotta, ma non borsa, Gold, attese né durabilità precisa. Il server manda questi dati solo su richiesta e solo se la persona è visibile. La finestra va agganciata agli stessi dati `Item` di Fase 1.

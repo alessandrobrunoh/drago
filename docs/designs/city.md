@@ -52,7 +52,7 @@ Due parole usate in tutto il documento:
 Oggi il gioco offre solo combattimento, e gli oggetti si ottengono in due modi:
 con la fortuna, dai nemici piccoli, o dalla cassa del drago.
 
-1.  **Non si può puntare a un oggetto.** Chi vuole un elmo di piastre può solo
+1.  **Non si può puntare a un oggetto.** Chi vuole un elmo può solo
     uccidere nemici e sperare.
 2.  **Il mondo è uno sfondo.** Alberi e massi bloccano il passo ma non servono a
     niente. Tra la partenza e il drago c'è un solo motivo per fermarsi: combattere.
@@ -92,8 +92,6 @@ artigiani sono due.
 *   Dall'artigiano gratuito la ricetta resta visibile, ma non viene consumato nulla.
 *   La creazione è immediata. Se l'oggetto non entra nella borsa, un avviso lo dice
     e i materiali restano al giocatore.
-*   Anche la Lancia del drago si può creare, ma dall'artigiano normale servono le
-    scaglie, che si trovano solo nella cassa del drago.
 *   La scheda di un oggetto creato dice "Creato da" e il nome di chi l'ha creato. Il
     nome resta lo stesso anche quando l'oggetto passa a un'altra persona.
 *   La ricetta si scrive nella definizione dell'oggetto, con materiali e quantità. Una ricetta
@@ -174,7 +172,7 @@ Nessuna.
 
 *   **Given**: un personaggio nuovo, appena comparso in città con posto nella borsa.
 *   **When**: clicca l'artigiano gratuito, il personaggio si avvicina e il menu si apre.
-    Sceglie "Elmo di piastre" nella lista e preme "Crea".
+    Sceglie "Elmo" nella lista e preme "Crea".
 *   **Then**: l'elmo compare nella borsa e nessun materiale viene chiesto o consumato.
 
 ### CUJ 2: Raccogliere un materiale
@@ -223,20 +221,19 @@ Nessuna.
 *   **When**: chi lo possiede rientra nel gioco aggiornato.
 *   **Then**: ha tutti i suoi oggetti e si trova in un punto da cui può camminare.
 
-### CUJ 8: Creare la Lancia del drago
+### CUJ 8: Scegliere il tier
 
-*   **Given**: un personaggio che ha preso 5 scaglie dalla cassa del drago, con 8 metalli
-    e 4 legni di tier 2.
-*   **When**: dall'artigiano normale sceglie "Lancia del drago" e confronta i tier.
+*   **Given**: un personaggio con 8 metalli e 2 legni di tier 2.
+*   **When**: dall'artigiano normale sceglie "Spada" e confronta i tier.
 *   **Then**: al tier 2 il pulsante è acceso, al tier 1 e al 3 è spento perché mancano
-    metallo e legno. Premendo "Crea" spariscono le scaglie e i materiali, e compare la
-    Lancia di tier 2.
+    metallo e legno. Premendo "Crea" spariscono i materiali e compare la Spada di
+    tier 2.
 
 ### CUJ 9: Svuotare la borsa
 
 *   **Given**: un personaggio con la borsa piena e l'inventario aperto.
 *   **When**: trascina un oggetto fuori dalla finestra, e il gioco chiede "Vuoi
-    distruggere Elmo di piastre?".
+    distruggere Elmo?".
 *   **Then**: con "Sì" l'oggetto sparisce per sempre e il posto si libera. Con "No" resta
     dov'era.
 
@@ -299,14 +296,14 @@ tipo di identificativo.
 ```rust
 #[item(
     key = "plate_helmet",
-    name = "Elmo di piastre",
+    name = "Elmo",
     tier = 1,
     slot = Helmet,
-    health = 150.0,
-    physical_defence = 12.0,
-    magic_defence = 8.0,
-    spells = [Taunt, BattleRoar, ArcaneShield],
-    recipe = [(Ore, 8), (Wood, 2)],
+    health = 110.0,
+    physical_defence = 5.0,
+    magic_defence = 5.0,
+    spells = [VitalShield, Purification, Concentration],
+    recipe = [(Ore, 5), (Wood, 2)],
 )]
 pub struct PlateHelmet {}
 ```
@@ -321,7 +318,7 @@ pub struct PlateHelmet {}
     cambia, ricetta compresa. `like` resta leggibile, perché il menu lo usa per riunire i
     tre tier sotto una voce sola.
 *   La ricetta si scrive quindi una volta. `Wood` significa "legno dello stesso tier di
-    questo oggetto": l'elmo di tier 3 chiede 8 metalli e 2 legni di tier 3.
+    questo oggetto": l'elmo di tier 3 chiede 5 metalli e 2 legni di tier 3.
 *   Un ingrediente può essere anche un oggetto preciso, come la scaglia di drago. In
     questo caso resta lo stesso in tutti i tier.
 *   Chi non ha `recipe` non compare nella lista degli artigiani. È il caso delle
@@ -332,25 +329,17 @@ pub struct PlateHelmet {}
 *   Le ricette entrano nell'impronta dei contenuti, quindi un client con ricette
     diverse viene rifiutato all'ingresso, come succede già per le spell.
 
-### Scaglie e Lancia del drago
+### Scaglie di drago
 
-La cassa del drago dà un materiale nuovo, la **scaglia di drago**, che non si trova in
-nessun altro posto. Prende il posto della Lancia già pronta: a ogni vittoria la cassa
-contiene 5 scaglie, i due pezzi casuali di prima e, di rado, il cucciolo di Vharok. La
-Lancia si ottiene solo creandola, ed entra nella lista degli artigiani:
-
-```rust
-recipe = [(DragonScale, 5), (Ore, 8), (Wood, 4)]
-```
+La cassa del drago dà un materiale in più, la **scaglia di drago**, che non si trova in
+nessun altro posto. A ogni vittoria la cassa contiene 5 scaglie, due pezzi casuali tra
+elmo, armatura e scarpe e, di rado, il cucciolo di Vharok.
 
 *   La scaglia non ha tier e non ha `source`: non si raccoglie da un punto della mappa.
-    È la sola eccezione ai nove materiali. Nella ricetta si scrive con il suo nome.
-*   Il tier della Lancia dipende quindi da metallo e legno. Le stesse 5 scaglie fanno
-    una Lancia di tier 1 o di tier 3.
-*   L'artigiano gratuito la crea senza scaglie, come ogni altro oggetto.
-*   Le 5 scaglie sono un solo mucchio e la cassa è comune, come oggi: chi arriva prima
-    le prende tutte. Una vittoria vale quindi una Lancia, per una persona sola.
-*   Chi possiede già una Lancia la conserva.
+    È la sola eccezione ai nove materiali. In una ricetta si scrive con il suo nome.
+*   Oggi nessun oggetto la chiede. Si conserva o si vende.
+*   Le 5 scaglie sono un solo mucchio e la cassa è comune: chi arriva prima le prende
+    tutte.
 
 ### Borsa: quantità
 
@@ -704,22 +693,6 @@ motivo riportato è lo svantaggio dell'opzione scartata.
 *   **Reason for Rejection**: Rejected by author: la città non deve dare un vantaggio in
     uno scontro.
 
-### Lancia del drago: non si crea, o la crea solo l'artigiano gratuito
-
-*   **Pros**: Nessun materiale nuovo.
-*   **Cons**: Se non si crea, per provarla bisogna uccidere il drago. Se la crea solo
-    l'artigiano gratuito, la raccolta non serve ad averla.
-*   **Reason for Rejection**: Rejected by author: con un materiale del drago la creano
-    entrambi, e uccidere il drago resta necessario dall'artigiano normale.
-
-### Cassa del drago: anche la Lancia già pronta
-
-*   **Pros**: Un premio da usare subito, sempre oppure una volta su dieci.
-*   **Cons**: Chi ha già la Lancia usa le scaglie solo per un tier più alto. Con la
-    fortuna, lo stesso impegno dà premi molto diversi.
-*   **Reason for Rejection**: Rejected by author: chi trova la Lancia pronta non ha più
-    bisogno di crearla, e le scaglie perdono valore.
-
 ### Artigiano gratuito: non sul server pubblico
 
 *   **Pros**: Raccolta e drago restano necessari per chi gioca online. Valeva sia
@@ -763,33 +736,21 @@ chiave `axe_2`.
 
 Ricette, uguali nei tre tier:
 
-| Oggetto | Metallo | Legno | Pietra | Altro |
-|---|---|---|---|---|
-| Spada | 8 | 2 | | |
-| Arco | | 10 | | |
-| Bastone sacro | 3 | 7 | | |
-| Lancia del drago | 8 | 4 | | 5 scaglie |
-| Elmo di piastre | 8 | 2 | | |
-| Armatura di piastre | 12 | | 4 | |
-| Scarpe di piastre | 6 | | 2 | |
-| Elmo di cuoio | 2 | 5 | | |
-| Giacca di cuoio | 3 | 8 | | |
-| Stivali di cuoio | 2 | 4 | | |
-| Bastone di fuoco | 4 | 7 | | |
-| Mazza | 9 | 3 | | |
-| Stoffa, testa | | 6 | 1 | |
-| Stoffa, corpo | | 10 | 2 | |
-| Stoffa, piedi | | 5 | 1 | |
-| Ascia | | 3 | 3 | |
-| Mazzuolo | | 4 | 2 | |
-| Piccone | | 3 | 4 | |
+| Oggetto | Metallo | Legno | Pietra |
+|---|---|---|---|
+| Spada | 8 | 2 | |
+| Arco | | 6 | 4 |
+| Bastone da mago | 4 | 6 | |
+| Elmo | 5 | 2 | |
+| Armatura | 9 | 4 | |
+| Scarpe | 3 | 4 | |
+| Ascia | | 3 | 3 |
+| Mazzuolo | | 4 | 2 |
+| Piccone | | 3 | 4 |
 
-*   **Limite noto:** cuoio e stoffa si creano con legno, metallo e pietra, perché la
-    raccolta di pelli e piante è tra i Non-Goals.
 *   Gli attrezzi non chiedono metallo: è il materiale più raro, e chi inizia non deve
     cercarlo a mani nude per fare il primo piccone.
-*   Bastone di fuoco, Mazza e i tre pezzi di stoffa nascono nel lavoro sul combattimento,
-    senza ricetta. Le ricette della tabella si aggiungono qui.
+*   Nessuna ricetta chiede oggi le scaglie di drago.
 
 ### Forma della città
 
@@ -871,7 +832,7 @@ quando il criterio indicato è soddisfatto.
 | `crates/rules/src/items/inventory.rs` (`Item`) | Modificare | Quantità e firma. `Item` resta `Copy`: un nome ha al massimo 16 caratteri semplici, quindi la firma li tiene in uno spazio fisso. Firma vuota e firma assente sono due valori diversi. La firma viaggia in rete, il numero unico no, come oggi. |
 | `crates/rules/src/items/inventory.rs` (`Inventory`) | Modificare | Sesto posto indossabile. `add` riempie prima i mucchi. Trascinare unisce due mucchi e lascia il resto oltre 99 dov'era. Il mucchio che riceve tiene il suo numero unico. Funzioni nuove: quanti pezzi si hanno, togliere pezzi, dove andrebbe un oggetto, distruggere ciò che sta in un posto se è ancora l'oggetto atteso. |
 | `crates/rules/src/items/crafting.rs` | Creare | `AtCrafter(NpcId)`. Creazione su una copia della borsa, che sostituisce quella vera solo se tutto riesce: così non può restare a metà. Firma l'oggetto con il nome in `Player`. Usa i pezzi nella borsa, non ciò che si indossa. Chiude il menu oltre 4 caselle o alla morte, sul modello di `close_when_far`. |
-| `crates/rules/src/items/chest.rs` | Modificare | Un mucchio di 5 scaglie al posto della Lancia. Il cucciolo resta al quarto posto, di rado. |
+| `crates/rules/src/items/chest.rs` | Modificare | Un mucchio di 5 scaglie nel primo posto. Il cucciolo resta al quarto posto, di rado. |
 | `crates/rules/src/items/mod.rs` | Modificare | Modulo e sistemi nuovi. |
 | `crates/rules/src/world/city.rs` | Creare | `City`: centro, edifici, artigiani e porte. Costruisce la città sopra la mappa: spiana il terreno, toglie gli alberi e i massi in mezzo, stende il lastricato e mette davanti alla porta est 5 punti per ogni materiale, anche su una mappa vuota. Dice se un punto è al sicuro. |
 | `crates/rules/src/world/sources.rs` | Creare | La funzione unica che dice che cosa offre una casella. Conta solo il terreno naturale (`Wild`): così restano esclusi arena, isola delle battaglie e città lastricata. |
@@ -938,7 +899,7 @@ quando il criterio indicato è soddisfatto.
 | `tools/sounds/src/effects.rs`, `tools/sounds/src/main.rs` | Modificare | Tre suoni nuovi. |
 | `apps/client/assets/sounds/` | Rigenerare | `chop.wav`, `mine.wav`, `craft.wav`. |
 | `apps/client/examples/snapshot.rs` | Modificare | Scene nuove: città, menu dei due artigiani, raccolta, punto esaurito, i tre tier. |
-| `apps/client/examples/trailer.rs` | Modificare | La scena della cassa trascina la Lancia, che non c'è più: prende le scaglie. |
+| `apps/client/examples/trailer.rs` | Modificare | La scena della cassa prende le scaglie. |
 | `apps/client/examples/benchmark.rs` | Modificare | Aggiunge una misura in città, dove ci sono più figure e più persone. |
 
 #### Test
@@ -951,11 +912,11 @@ quando il criterio indicato è soddisfatto.
 | `crates/rules/tests/city.rs` | Creare | CUJ 6: colpi da dentro, da fuori e già partiti, chi lancia e poi attraversa il confine nei due versi, cure da dentro a dentro, da dentro a fuori e da fuori a dentro, nemico al confine, drago e basi invariati. |
 | `crates/rules/tests/world.rs` | Modificare | Impronta divisa tra fuori e dentro la città, con un'impronta anche per NPC e punti di raccolta. Se una cambia, il messaggio dice di aumentare `PROTOCOL`. Caselle tutte raggiungibili, quantità minime di punti per materiale e tier. |
 | `crates/rules/tests/inventory.rs` | Modificare | Mucchi: somma, limite di 99, unione con il resto che rimane al suo posto, conteggio. Nessun pezzo si crea o si perde. CUJ 9: distruggere dalla borsa, da ciò che si indossa, durante uno scontro, dalla cassa, e quando nel posto c'è ormai un altro oggetto. |
-| `crates/rules/tests/dragon.rs`, `crates/rules/tests/party.rs` | Modificare | Si aspettano la Lancia nella cassa: ora le scaglie. |
+| `crates/rules/tests/dragon.rs`, `crates/rules/tests/party.rs` | Modificare | Si aspettano le scaglie nella cassa. |
 | `crates/server/tests/storage.rs` | Modificare | Quantità e firma salvate e rilette, anche dopo un cambio di proprietario, firma vuota e firma assente, righe scritte prima della migrazione. |
 | `crates/server/tests/gatherers.rs` | Creare | La prova dei 50 personaggi descritta nel Verification Plan. Si avvia a mano (`#[ignore]`), perché misura il tempo. |
 | `crates/client/tests/online/network.rs` | Modificare | Si può scegliere la mappa, così la raccolta si prova con la città. |
-| `crates/client/tests/interface.rs` | Modificare | Anche qui si può scegliere la mappa. Menu usato con il mouse, clic destro su un albero che fa camminare, finestre che entrano nello schermo con un riquadro in più. La prova della Lancia dalla cassa usa le scaglie. Un oggetto trascinato fuori: "Sì", "No", Esc, e rilascio dentro la finestra ma non su un posto. |
+| `crates/client/tests/interface.rs` | Modificare | Anche qui si può scegliere la mappa. Menu usato con il mouse, clic destro su un albero che fa camminare, finestre che entrano nello schermo con un riquadro in più. La prova della cassa usa le scaglie. Un oggetto trascinato fuori: "Sì", "No", Esc, e rilascio dentro la finestra ma non su un posto. |
 | `crates/client/tests/online/crowd.rs` | Modificare | Una seconda misura del tempo del server, con le persone in città. |
 | `crates/client/tests/online/main.rs`, `crates/client/tests/online/saves.rs` | Modificare | Due persone vedono lo stesso "3/5". I materiali si ritrovano dopo un riavvio. |
 
@@ -983,8 +944,8 @@ quando il criterio indicato è soddisfatto.
 *   **Client vecchio:** un client con un altro `PROTOCOL` viene rifiutato all'ingresso.
 *   **Comandi non validi:** comandi inviati al server con caselle fuori dalla mappa,
     alberi giganti, oggetti senza ricetta, artigiani lontani. La borsa non cambia.
-*   **Tempo del primo oggetto:** partita nuova, dalla schermata iniziale all'Elmo di
-    piastre dell'artigiano normale, in meno di 5 minuti.
+*   **Tempo del primo oggetto:** partita nuova, dalla schermata iniziale all'Elmo
+    dell'artigiano normale, in meno di 5 minuti.
 *   **Fotogrammi e RAM:** `benchmark` sulla versione finale, in città e nel bosco.
     Almeno 60 al secondo e meno di 500 MB, sul Mac M1 a 1920x1080.
 *   **Tempo del server:** `crowd.rs` misura già un passo del server durante una battaglia.

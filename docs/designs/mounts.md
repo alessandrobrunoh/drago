@@ -20,11 +20,11 @@ piccolo drago per combattere. Solo il drago ha spell proprie.
 
 1.  **Gli spostamenti sono lunghi e sempre uguali.** Tutti camminano a 4 caselle
     al secondo e attraversare la mappa richiede circa 3 minuti. L'unico aiuto è
-    la spell Scatto, che dura 3 secondi.
+    la spell Corsa, che dura 5 secondi.
 2.  **Manca una scelta prima di partire.** L'equipaggiamento decide come si
     combatte, ma non come si viaggia.
-3.  **I premi rari sono pochi.** La Lancia del drago è l'unico oggetto che si
-    trova solo nella cassa di Vharok.
+3.  **I premi rari sono pochi.** Le scaglie sono l'unico oggetto che si trova
+    solo nella cassa di Vharok.
 
 Una cavalcatura crea a sua volta due rischi, che guidano le regole qui sotto:
 
@@ -169,10 +169,10 @@ Nessuna.
 
 ### CUJ 4: combattere con il cucciolo
 
-*   **Given**: un giocatore in sella al cucciolo di Vharok, con la Lancia del
-    drago in mano.
-*   **When**: lancia la Fiammata con E, preme A per smontare e lancia il Soffio
-    di fuoco della lancia, sempre con E.
+*   **Given**: un giocatore in sella al cucciolo di Vharok, con il Bastone da mago
+    in mano.
+*   **When**: lancia la Fiammata con E, preme A per smontare e lancia il Meteorite,
+    sempre con E.
 *   **Then**: partono entrambe, perché hanno ricariche separate. Il cucciolo
     resta a terra, ma il giocatore può risalire solo dopo 10 secondi senza dare
     né ricevere colpi.
@@ -327,7 +327,7 @@ Quando entra nel cerchio, legge "Smonta per conquistare la torre".
 | Cavalcatura | Regola |
 |---|---|
 | Lupo di brina | 1% per ogni nemico piccolo ucciso, scritto nella scheda di ciascuno. È nella [sacchetta](loot.md) che lascia |
-| Cucciolo di Vharok | 10% a ogni apertura della cassa, in un posto in più rispetto a lancia e due pezzi |
+| Cucciolo di Vharok | 10% a ogni apertura della cassa, in un posto in più rispetto alle scaglie e ai due pezzi |
 
 La cassa resta condivisa: il cucciolo va a chi lo prende per primo.
 
@@ -483,8 +483,8 @@ separato dall'animale.
 | `Flame`, `flame` | Fiammata | 20 s | 1 s | 25 | Cono 6 caselle, 55° | 4 ondate da 90 danni, una ogni 0,4 s |
 
 *   `Staggered`, `staggered`, "Sbilanciato": velocità -35% per 2,5 secondi.
-*   Per confronto, il Soffio di fuoco fa 4 ondate da 110 danni, che la Lancia del
-    drago aumenta del 65%, arriva a 8 caselle e aggiunge Bruciatura.
+*   Per confronto, il Soffio di fuoco di Vharok fa 4 ondate da 110 danni, arriva a 8
+    caselle e aggiunge Bruciatura.
 
 **Valori comuni**, in `crates/rules/src/config.rs`:
 
@@ -544,7 +544,7 @@ diventa un commit.
 | `src/items/mounts/horse.rs` | Nuovo | Cavallo |
 | `src/items/mounts/frost_wolf.rs` | Nuovo | Lupo di brina |
 | `src/items/mounts/vharok_cub.rs` | Nuovo | Cucciolo di Vharok |
-| `src/items/mod.rs` | Modifica | Riga `mod`. `PLATE` e `PIECES` restano uguali: lupo e cucciolo hanno un tiro proprio |
+| `src/items/mod.rs` | Modifica | Riga `mod`. `PLATE` resta uguale: lupo e cucciolo hanno un tiro proprio |
 | `src/spells/cub/mod.rs` | Nuovo | Elenco dei tre file |
 | `src/spells/cub/cub_claw.rs` | Nuovo | Artigliata del cucciolo |
 | `src/spells/cub/wing_beat.rs` | Nuovo | Colpo d'ala |
@@ -568,7 +568,7 @@ nuovi e un elenco vuoto di spell.
 | `src/combat/mod.rs` | Modifica | Morte dell'animale e avanzamento della chiamata subito dopo `remember_blows`: così il colpo vince sulla chiamata |
 | `src/items/inventory.rs` | Modifica | Cinque posti, cavallo nell'equipaggiamento iniziale. `spell`, `knows` e `stats` ricevono "in sella". `apply_equipment` controlla a ogni passo e scrive solo se il valore è diverso, perché anche salire e scendere cambiano la velocità |
 | `src/items/chest.rs` | Modifica | Cucciolo nel quarto posto, con `CUB_CHANCE` |
-| `src/actors/enemies.rs` | Modifica | `remove_dead` tira anche per il lupo, dopo il tiro delle piastre |
+| `src/actors/enemies.rs` | Modifica | `remove_dead` tira anche per il lupo, dopo il tiro di elmo, armatura e scarpe |
 | `src/actors/player/mod.rs` | Modifica | Comando `PlayerCommand::Mount` e `Wounds` tra i componenti del giocatore |
 | `src/actors/player/commands.rs` | Modifica | Esegue `Mount`. Annulla la chiamata con un clic, una spell, un attacco, un oggetto o S. Accetta solo le spell disponibili in sella |
 | `src/actors/player/orders.rs` | Modifica | La Q giusta in sella. Senza Q il giocatore segue il bersaglio fino a `REACH` |

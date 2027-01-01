@@ -197,7 +197,7 @@ non c'è CORS, e ogni risposta ha `Cache-Control: no-store`.
   "fame": 0,
   "health": null,
   "worn": [{"slot": "weapon", "item": "wooden_sword",
-            "spells": ["thrust", "cleave", "furious_blade"],
+            "spells": ["runic_strike", "runic_overhead", "runic_hush"],
             "rune": null, "rune_broken": false, "rarity": "normal",
             "durability": 100}]
 }

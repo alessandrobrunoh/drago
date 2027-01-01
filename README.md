@@ -266,9 +266,23 @@ fretta fuori dal combattimento. L'attacco automatico non ne costa. In
 combattimento non si cambiano spell ed equipaggiamento. Dopo 10 secondi senza
 colpi torna da sola anche la vita.
 
-I nemici attaccano chi li minaccia di più, con danni e cure. Le piastre
-aumentano la minaccia, così un tank li tiene su di sé. Un "!" rosso sta sopra i nemici
-che attaccano te.
+Le armi sono tre: Spada, Arco e Bastone da mago, ognuna con cinque spell. Per la Q e la
+W se ne sceglie una fra due, la E è una sola. La runa montata sull'arma cambia le sue
+spell e decide il ruolo: Fuoco fa danno, Pietra difende e controlla, Sacra cura, Arcana
+dà scudi e indebolisce i nemici. Elmo, armatura e scarpe sono uguali per tutti:
+
+| Tasto | Pezzo | Spell |
+|---|---|---|
+| R | Elmo | Scudo vitale, Purificazione o Concentrazione |
+| D | Armatura | Bolla protettiva |
+| F | Scarpe | Capriola o Corsa |
+
+Chi comincia ha elmo, armatura e scarpe di tier 1, un cavallo, una Spada e un Arco con la
+runa del Fuoco e un Bastone da mago con la runa Sacra.
+
+I nemici attaccano chi li minaccia di più, con danni e cure. Le spell con la runa della
+Pietra li minacciano molto di più, così un tank li tiene su di sé. Un "!" rosso sta sopra
+i nemici che attaccano te.
 
 In sella si corre e i colpi li prende l'animale, che ha una vita sua. Le spell
 dell'equipaggiamento non ci sono: solo il cucciolo di Vharok ha le proprie. Chi
@@ -291,7 +305,8 @@ Sotto il proprio volto, sotto quello di chi è selezionato e sotto la barra del
 drago ci sono le icone degli effetti: bordo rosso per i debuff, verde per i buff,
 grigio se non si possono togliere. Con il mouse sopra si leggono i dettagli.
 
-Ruoli, armi e tutte le regole del combattimento sono in
+Armi, rune e spell, con tutti i numeri, sono in
+[docs/designs/arsenal.md](docs/designs/arsenal.md). Le regole del combattimento sono in
 [docs/designs/combattimento.md](docs/designs/combattimento.md). Città, creazione degli
 oggetti e raccolta sono in [docs/designs/city.md](docs/designs/city.md).
 
@@ -344,18 +359,18 @@ use drago_macros::item;
 
 #[item(
     key = "runic_sabre",
-    name = "Sciabola",
+    name = "Spada",
+    weight = 4.0,
     tier = 1,
     slot = Weapon,
     category = RunicSabres,
-    attack = melee(Physical, 39.0, 1.0).reaching(3.0),
-    penetration = 0.1,
-    spells = [[RunicSlice, RunicThrust], [RunicFlank, RunicFury, RunicWave, RunicOverhead], [RunicDance]],
+    attack = melee(Physical, 40.0, 1.0).reaching(3.0),
+    spells = [[RunicStrike, RunicSpin], [RunicOverhead, RunicDance], [RunicHush]],
     recipe = [(Ore, 8), (Wood, 2)],
 )]
 pub struct RunicSabre {}
 
-#[item(key = "runic_sabre_2", tier = 2, like = RunicSabre, attack = melee(Physical, 47.0, 1.0).reaching(3.0), damage = 0.08, penetration = 0.15)]
+#[item(key = "runic_sabre_2", tier = 2, like = RunicSabre, attack = melee(Physical, 48.0, 1.0).reaching(3.0), damage = 0.08, healing = 0.08)]
 pub struct RunicSabre2 {}
 ```
 
@@ -371,7 +386,7 @@ gruppo. Con `like` un tier copia dal primo tutto ciò che non scrive.
     struct.
 3.  Decidi dove compare. Un nemico va nei gruppi di
     `crates/rules/src/world/generate.rs`; un oggetto nel `loot` di un nemico, o in
-    `ItemId::PIECES`, in `crates/content/src/items/mod.rs`, per la cassa. Se ha una
+    `ItemId::PLATE`, in `crates/content/src/items/mod.rs`, per la cassa. Se ha una
     ricetta è già nel menu degli artigiani.
 4.  Aggiungi la `key` di un oggetto all'elenco di `crates/content/tests/published.rs`.
 
@@ -431,17 +446,24 @@ cargo test --workspace --features dev
 cargo clippy --workspace --all-targets --features dev -- -D warnings
 cargo fmt --all --check
 cargo run --features dev --example snapshot    # foto delle scene in target/snapshots
+cargo run --features dev --example spells      # foto di ogni spell in target/spells
 cargo run --features dev --example trailer     # video del gioco in target/trailer.mp4
 ```
 
 I test usano un PostgreSQL temporaneo, creato e cancellato da loro.
+
+Per rifare solo alcune scene si scrivono la cartella e i nomi, per esempio
+`cargo run --features dev --example snapshot -- target/snapshots bubble runic_fan runic_dance`.
+`spells` fa un foglio per ogni spell d'arma, con una colonna per runa (Pietra, Fuoco,
+Sacra, Arcana) e una riga per ogni momento. Dopo la cartella accetta una parte del nome:
+`cargo run --features dev --example spells -- target/spells meteor`.
 
 Il video richiede `ffmpeg`. Per rifarne solo una parte:
 `cargo run --features dev --example trailer -- target/drago.mp4 dragon`.
 
 ## Grandi scontri da guardare
 
-Venti contro venti, con le sole armi runiche e le stesse squadre dalle due
+Venti contro venti, con Spada, Arco e Bastone da mago e le stesse squadre dalle due
 parti: in ciascuna 5 tank (2 che ingaggiano e 3 che difendono), 4 che curano, 3
 di supporto e 8 che fanno danni. Gli ingaggi si alternano, circa uno ogni 30
 secondi: una parte entra, l'altra risponde con le difese. Si può scegliere anche
@@ -453,14 +475,14 @@ cargo run --features dev --example clash -- 20 --seed 7         # un'altra batta
 cargo run --features dev --example clash -- 20 --play           # ci giochi anche tu
 cargo run --features dev --example clash -- 20 --pictures target/clash    # solo foto
 cargo run --features dev --example clash -- 20 --numbers 20               # solo conti
-cargo run --features dev --example clash -- 20 --numbers 20 --without-defences
+cargo run --features dev --example clash -- 20 --frames                   # tempo di ogni fotogramma
 ```
 
-Le difese degli ingaggi sono queste: i tank che difendono hanno l'Aura
-opprimente (elmo), il Terreno consacrato (corazza) e la Falange (stivali), chi
-cura con la Pastorale ha il Santuario e due che fanno danni hanno l'Elmo di
-ghiaccio con il Blocco di ghiaccio. `--without-defences` toglie tutto questo, per
-confrontare le stesse battaglie con e senza. `--numbers` scrive, ingaggio per
+Tutti hanno l'equipaggiamento di tier 3. Le difese degli ingaggi sono la Bolla
+protettiva, che hanno tutti, lo Scudo vitale, la Purificazione e la Capriola. Chi porta
+che cosa è in [docs/designs/arena3d.md](docs/designs/arena3d.md#composizione-di-una-squadra-di-20).
+
+`--numbers` scrive danni, cure, scudi e morti di ogni ruolo e, ingaggio per
 ingaggio e in media, chi è stato preso, chi è caduto e chi è stato abbattuto in
 un colpo solo (per ruolo), e quanto è stata usata ogni difesa. Con `--from N` si
 parte dal seme N e l'ultima riga (`TOTALE`) porta solo somme, da aggiungere tra
@@ -517,12 +539,38 @@ Ogni soggetto è disegnato dal codice finché non c'è un'immagine che lo
 sostituisce in `art/source`. Nomi, misure e richieste per generare le immagini
 sono in [art/prompts.md](art/prompts.md).
 
-Le icone sono disegnate piccole e poi ingrandite con i bordi lisci: escono in
-`icons.png` e `runes.png`. I ritratti (`portraits.png`) e l'immagine iniziale
+Le icone e le rune sono dipinte. Una pagina con Three.js le scolpisce, le illumina e ne
+scrive una per file in `art/icons`; poi `tools/atlas` le mette in `icons.png` e
+`runes.png`. Per rifarle servono Chrome e tre armi intere in `tools/models/full`:
+
+```sh
+cd tools/models
+npm run models -- --full sabre longbow rod   # solo se in `full` non ci sono
+npm run icons                      # tutte: due minuti
+npm run icons -- Slash statuses/   # solo quelle con questi testi nel nome
+cd ../..
+cargo run --manifest-path tools/atlas/Cargo.toml
+```
+
+Che cosa mostra ogni icona è scritto in `tools/models/icons`: `spells.js`,
+`statuses.js`, `items.js` e `runes.js`. I nomi e il loro ordine vengono ancora dai
+disegni di `tools/atlas`: una spell nuova ha bisogno di tutti e due. Se manca
+l'immagine dipinta, il gioco mostra il disegno. I ritratti (`portraits.png`) e l'immagine iniziale
 (`title.png`) sono fotografie dei modelli 3D: come rifarle è scritto in
 `tools/models/portraits.html`.
 
-I caratteri sono Lilita One e Asap Condensed, con licenza OFL: i testi sono in
+Il metallo di finestre, pulsanti, barre e cornici è in `apps/client/assets/ui`:
+un'immagine per tema, `bronze.png` per Cuoio e `iron.png` per Ferro, con i pezzi negli
+stessi posti. La calcola `tools/models/interface.js`; dove va ogni pezzo è scritto in
+`crates/client/src/ui/skin.rs`. Per rifarle, con `python3 -m http.server 8123` dalla
+cartella del progetto:
+
+```sh
+sh tools/models/shot.sh apps/client/assets/ui/bronze.png 'interface.html?metal=bronze' 1024,512
+sh tools/models/shot.sh apps/client/assets/ui/iron.png 'interface.html?metal=iron' 1024,512
+```
+
+I caratteri sono Asap e Asap Condensed, con licenza OFL: i testi sono in
 `apps/client/assets/fonts`. Il sito usa ancora Jersey, in `tools/site/assets`.
 
 ## Suoni

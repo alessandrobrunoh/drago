@@ -17,7 +17,7 @@ rune. Poi tutto il resto del mondo: isola, città, territorio e dungeon.
 ## Goals
 
 *   Una battaglia 20 contro 20 a 60 fotogrammi al secondo a 1920x1080 sul Mac M1.
-*   Uno stile da cartone animato, come BAPBAP e Albion Online, anche nei movimenti.
+*   Uno stile dipinto a mano, come miniature scolpite, con movimenti esagerati.
 *   Da lontano si capisce chi è tank, DPS, healer o support, e di che squadra è.
 *   Ogni runa fa una cosa diversa, non la stessa con numeri diversi.
 
@@ -30,73 +30,30 @@ rune. Poi tutto il resto del mondo: isola, città, territorio e dungeon.
 
 | Runa | Ruolo | Verbo | Fa | Non fa mai |
 |---|---|---|---|---|
-| Fire | DPS | Consuma | Danni e bruciatura, di più su chi già brucia | Controllo, cure, scudi |
-| Pietra | Tank | Blocca | Stordisce, spinge, tira, si protegge | Cure |
-| Holy | Healer | Ripara | Cura e purifica | Controllo |
-| Arcana | Support | Altera | Potenzia e protegge gli alleati, marchia, silenzia e toglie i buff ai nemici | Cure, stordimenti |
+| Fire | DPS | Consuma | Danni e bruciatura. Stordimenti e silenzi corti | Cure, scudi |
+| Pietra | Tank | Blocca | Stordisce, silenzia, spinge, rallenta, indebolisce, si protegge | Cure |
+| Holy | Healer | Ripara | Cura e purifica | Stordimenti, silenzi |
+| Arcana | Support | Altera | Dà scudi e potenzia gli alleati, marchia i nemici e toglie i loro buff | Cure, stordimenti, silenzi |
 
-Eccezione: una spell che stordisce o tira per sua natura (Morsa, Mareggiata) lo
-fa con Fire, Pietra e Holy, come oggi. Santuario è uguale con tutte le rune.
+Finché uno Scudo arcano regge, chi lo porta non si può stordire: è la risposta
+del support agli ingaggi della Pietra.
+
+Che cosa fa ogni spell con ogni runa, e con quali numeri, è in
+[arsenal.md](arsenal.md).
 
 ### Quanto danno fa ogni runa
 
 Rispetto alla stessa spell con Fire:
 
-| | Fire | Pietra | Holy | Arcana |
-|---|---|---|---|---|
-| Q | 100% | circa 60% | circa 45% | circa 50% |
-| W, E | 100% | 35-50% | 20-35% | 25-40% |
+| | Senza runa | Fire | Pietra | Holy | Arcana |
+|---|---|---|---|---|---|
+| Q | 35-40% | 100% | 35-45% | 30-35% | 30-40% |
+| W, E | 35-40% | 100% | 35-40% | 20-25% | 25-30% |
 
-La Q di Holy e Arcana resta abbastanza forte da poter giocare da soli.
-
-Contano i colpi su un bersaglio, senza la bruciatura e la scia a terra. Per la
-Trappola conta anche la Torcia, che è metà dei suoi danni. Una W o una E può non
-fare danni, se fa altro: per esempio il Cerchio e la Barriera.
-
-### Arcana, spell per spell
-
-Stati nuovi, in `crates/content/src/statuses/runic/`:
-
-| Stato | Effetto |
-|---|---|
-| `ArcaneMark`, Marchio arcano | Debuff, 4 s: danni subiti +8%. Uno solo per bersaglio |
-| `ArcaneSurge`, Flusso | Buff, 4 s: danni e cure fatti +10% |
-| `ArcaneCurrent`, Corrente | Buff, 1,2 s: velocità +35%, velocità d'attacco +25% |
-| `ArcaneDrag`, Risacca | Debuff, 1,2 s: velocità -30% |
-| `RunicArcaneFury`, Furore arcano | Buff, 6 s: velocità +20%, rigenerazione del mana +100% |
-| `RunicArcaneExplosive`, Frecce arcane | Buff, 6 s: le frecce esplodono, 10 danni, e lasciano il Marchio |
-| `RunicHaloArcane`, Alone arcano | Buff, 1,5 s: mana +60%, danni e cure fatti +5% |
-
-| Spell | Con Arcana |
-|---|---|
-| Taglio | 35 danni, Marchio 3 s |
-| Affondo | 60 danni, Marchio, 6 mana agli alleati colpiti |
-| Freccia | 25 danni, Marchio 3 s |
-| Tiro in corsa | 55 danni, Marchio |
-| Sfera | 30 danni, scudo 20 per 3 s agli alleati colpiti |
-| Scintilla | Su un nemico 28 danni e Marchio 3 s, su un alleato Flusso 3 s |
-| Fianco | 40 danni, agli alleati attraversati In scia 2 s |
-| Furore | Furore arcano |
-| Onda | 55 danni, toglie i buff |
-| Fendente dall'alto | 70 danni, silenzio 1,5 s |
-| Salto indietro | 40 danni, silenzio 0,8 s |
-| Ventaglio | 40 danni, Indebolito runico 3 s |
-| Frecce esplosive | Frecce arcane |
-| Trappola | 45 danni, silenzio 1,5 s, Marchio |
-| Balzo | 35 danni, scudo 60 per 3 s agli alleati vicini all'arrivo |
-| Cerchio | Per 5 s Flusso a chi è dentro, 4 mana al secondo |
-| Barriera | Gli alleati che la passano hanno scudo 60 e Flusso. I nemici perdono i buff |
-| Alone | Alone arcano |
-| Santuario | Come con le altre rune |
-| Danza | 45 danni a scatto, Flusso agli alleati attraversati, al terzo silenzio 1 s |
-| Mareggiata | Tira, 70 danni, silenzio 1,2 s |
-| Freccia del drago | 90 danni, toglie i buff, Marchio 5 s |
-| Frecce dal cielo | 16 danni a colpo, Marchio finché si resta dentro |
-| **Morsa: Orbe arcano** | Niente stordimento: toglie i buff, dopo 0,3 s 85 danni e silenzio 1,7 s |
-| **Cataclisma: Corridoio arcano** | 80 danni, poi per 6 s una striscia: Corrente agli alleati, Risacca ai nemici |
-
-Le ultime due sono prese da Albion Online. I valori sono di partenza: li decide
-la prova di equilibrio.
+Contano i colpi su un bersaglio, senza la bruciatura. Alcune spell con Holy e
+Arcana non fanno danni, perché fanno altro: con Holy la Sfera, il Cerchio, il Muro e
+Fire Art curano soltanto, con Arcana il Muro protegge soltanto. Con Pietra il Muro
+ferma i nemici e non li ferisce.
 
 ### Riferimento: Albion Online
 
@@ -121,14 +78,57 @@ le proporzioni, non i numeri: la vita e le distanze sono diverse dalle nostre.
 Che cosa se ne ricava:
 
 *   Chi controlla o potenzia fa tra un sesto e metà dei danni di chi colpisce.
-*   I colpi più forti si vedono arrivare (2 s di lancio). Il controllo parte quasi
-    subito ma chi lo lancia resta fermo.
-*   Ogni persona colpita oltre la prima aggiunge l'8%. Da noi c'è già
-    l'Escalation, +5% dalla terza, fino al 25%.
+*   I colpi più forti si vedono arrivare. Da noi il Meteorite ha mezzo secondo di
+    lancio e sette decimi di caduta.
+*   Ogni persona colpita oltre la prima aggiunge l'8%. Da noi le spell delle armi
+    non crescono con i bersagli, tranne la Freccia demoniaca: ×2 dal quarto.
 
 ## Composizione di una squadra di 20
 
-5 tank, 4 healer, 3 support, 8 DPS (4 da vicino, 4 da lontano).
+5 tank, 4 healer, 3 support, 8 DPS (4 da vicino, 4 da lontano), divisi in quattro
+gruppi da cinque. Tutti hanno il tier 3, lo stesso elmo, la stessa armatura con la
+Bolla protettiva e le stesse scarpe: cambiano arma, runa e spell scelte. Sono scritti in
+`crates/clash/src/roster.rs`.
+
+| Ruolo e runa | Quanti | Arma: Q, W, E | Elmo | Scarpe |
+|---|---:|---|---|---|
+| Tank che ingaggia, Pietra | 1 | Spada: Colpo netto, Fendente dall'alto, Taglio del silenzio | Scudo vitale | Corsa |
+| Tank che ingaggia, Pietra | 1 | Bastone: Cerchio, Fire Art, Meteorite | Scudo vitale | Corsa |
+| Tank che difende, Pietra | 2 | Bastone: Sfera, Muro, Meteorite | Scudo vitale | Capriola |
+| Tank che difende, Pietra | 1 | Spada: Giro di lama, Fendente dall'alto, Taglio del silenzio | Purificazione | Capriola |
+| DPS da vicino, Fire | 4 | Spada: ognuno una coppia diversa di Q e W, Taglio del silenzio | Scudo vitale | 2 Capriola, 2 Corsa |
+| DPS da lontano, Fire | 2 | Arco: Freccia perforante, Frecce esplosive, Freccia demoniaca | Concentrazione | Capriola |
+| DPS da lontano, Fire | 1 | Bastone: Cerchio, Fire Art, Meteorite | Concentrazione | Capriola |
+| DPS da lontano, Fire | 1 | Arco: Freccia multipla, Freccia dal cielo, Freccia demoniaca | Concentrazione | Capriola |
+| Healer, Holy | 1 | Bastone: Sfera, Muro, Meteorite | Purificazione | Capriola |
+| Healer, Holy | 1 | Bastone: Cerchio, Fire Art, Meteorite | Concentrazione | Capriola |
+| Healer, Holy | 1 | Arco: Freccia multipla, Freccia dal cielo, Freccia demoniaca | Purificazione | Capriola |
+| Healer, Holy | 1 | Bastone: Sfera, Fire Art, Meteorite | Concentrazione | Capriola |
+| Support, Arcana | 1 | Bastone: Cerchio, Fire Art, Meteorite | Purificazione | Capriola |
+| Support, Arcana | 1 | Arco: Freccia perforante, Freccia dal cielo, Freccia demoniaca | Purificazione | Capriola |
+| Support, Arcana | 1 | Spada: Colpo netto, Danza della lama, Taglio del silenzio | Purificazione | Corsa |
+
+## Il simulatore
+
+`crates/clash` fa combattere due squadre uguali con le stesse regole del gioco. Le due
+parti si alternano negli ingaggi, circa uno ogni 30 secondi. `examples/clash` le mostra,
+oppure fa solo i conti:
+
+```sh
+cargo run --features dev --example clash -- 20                  # guarda
+cargo run --features dev --example clash -- 20 --numbers 20     # venti battaglie, solo conti
+```
+
+`--numbers` dice:
+
+*   chi vince e quanto dura in media una battaglia;
+*   danni, cure, scudi e morti di ogni ruolo;
+*   per ogni ingaggio, chi è stato preso, chi è caduto entro 4 secondi e chi è stato
+    abbattuto in un colpo solo;
+*   quante volte si usano Bolla, Scudo vitale, Purificazione e Capriola.
+
+Serve a controllare i numeri di [arsenal.md](arsenal.md). Le altre opzioni sono nel
+[README](../../README.md#grandi-scontri-da-guardare).
 
 ## Technical Plan
 
@@ -199,16 +199,26 @@ modello di una squadra e dell'altra è lo stesso file.
 
 ### Interfaccia
 
-Anche qui il riferimento è BAPBAP: forme piatte e arrotondate, su un viola quasi
-nero, senza pixel.
+Il riferimento è `docs/designs/reference.png`: metallo scuro e consumato, bordi di
+bronzo smussati, angoli tagliati, luce dall'alto a sinistra.
 
-*   **Spell:** dischi con un anello del colore della runa. La ricarica si chiude come
-    un orologio.
-*   **Sulla testa:** nome chiaro con l'ombra, barra della vita spessa, verde per me,
-    azzurra per gli alleati, rosa per i nemici.
+*   **Finestre:** ferro scuro con una cornice di bronzo, titoli d'oro, parole chiare. Ciò
+    che si clicca sporge, ciò che contiene qualcosa è incavato; il bordo dice ancora la
+    qualità di un oggetto, l'oro ciò che è scelto.
+*   **Barre:** a punta alle due estremità, con la luce in alto e il numero in mezzo: verde
+    la vita, rossa quella dei nemici, blu il mana, arancio la spell che parte.
+*   **Spell:** caselle quadrate nel bronzo, con il tasto su una piccola targa. Ciò che non è
+    una spell è tondo. La ricarica si chiude come un orologio.
+*   **Ritratti:** fotografie dei modelli in un anello di bronzo. Il gioco non ha livelli,
+    quindi non c'è la targa del livello.
+*   **Sulla testa:** nome chiaro con l'ombra, barra scura e sottile a punta: verde per me,
+    blu per gli alleati, rossa per i nemici.
+*   **Mappe:** in una cornice di bronzo, con i colori del mondo: erba d'oliva d'autunno,
+    sentieri ocra, rocce tra il viola e il bruno.
+*   **Temi:** Cuoio ha fondi bruni e bronzo, Ferro fondi grigi e acciaio. Cambia solo
+    l'immagine del metallo e il fondo: posti e misure sono gli stessi.
 *   **Icone:** quelle di prima, ridisegnate lisce da `tools/atlas/src/smooth.rs`.
-*   **Ritratti:** fotografie dei modelli.
-*   **Caratteri:** Lilita One per titoli, nomi e danni, Asap Condensed per il resto.
+*   **Caratteri:** Asap per titoli, nomi e danni, Asap Condensed per il resto.
 
 ### Prestazioni
 

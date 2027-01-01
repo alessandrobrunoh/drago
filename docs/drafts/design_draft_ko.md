@@ -14,7 +14,7 @@ meno che un altro giocatore non lo finisca. Chi viene sconfitto da un giocatore 
 Chi muore non rinasce più da solo dopo 3 secondi: deve premere **Rinasci**. Sia a terra sia da morti si
 vede che cosa ci ha colpito.
 
-È un lavoro separato dalle [armi con le rune](design_draft_pietre.md): si può fare prima, dopo o senza.
+È un lavoro separato dalle [armi con le rune](../designs/arsenal.md): si può fare prima, dopo o senza.
 
 ## The Problem
 

@@ -10,10 +10,9 @@ Le bozze e le checklist qui sotto conservano anche proposte non implementate.
 - [Gilde](drafts/design_draft_gilde.md)
 - [Territori, costruzioni e assedi](drafts/design_draft_territori.md)
 - [KO, morte e resoconto](drafts/design_draft_ko.md)
-- Armi runiche: [proposta illustrata](drafts/design_draft_pietre.md),
-  [design completo](drafts/design_draft_rune_completo.md),
-  [economia e persistenza](drafts/design_draft_economia_rune.md),
-  [piano di implementazione](drafts/design_draft_implementazione.md)
+- [Rarità, usura ed economia delle rune](drafts/design_draft_economia_rune.md)
+
+Armi, rune, spell ed equipaggiamento di oggi sono in [arsenal.md](designs/arsenal.md).
 
 ## EGM Lite
 

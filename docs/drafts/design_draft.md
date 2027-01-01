@@ -14,9 +14,11 @@ che l'equipaggiamento decida le spell disponibili. Lo stile visivo è pixel art,
 con Drakantos come riferimento per palette, contorni, luci ed effetti.
 
 Il giocatore preme Play, esplora una mappa aperta, combatte nemici piccoli e
-affronta un drago. Quando il drago muore si apre la cassa che custodiva. Dentro
-c'è un'arma che lancia il suo stesso soffio di fuoco. Dopo 60 secondi il drago
-ricompare.
+affronta un drago. Quando il drago muore si apre la cassa che custodiva. Dopo 60
+secondi il drago ricompare.
+
+> Le armi, le spell e le armature di questa visione sono state tolte. Quelle del gioco
+> sono in [arsenal.md](../designs/arsenal.md).
 
 ## The Problem
 
@@ -52,11 +54,8 @@ le scelte di questo documento:
 *   Un inventario con quattro posti equipaggiabili: arma, elmetto, armatura e
     scarpe. Gli oggetti si spostano trascinandoli e mostrano una scheda con
     statistiche e spell.
-*   Quattro armi: tre disponibili dall'inizio e una nella cassa del
-    drago. Ogni arma ha una spell primaria (Q), una secondaria (W) e una
-    ultimate (E).
-*   Almeno due oggetti diversi per elmetto, armatura e scarpe. Ogni pezzo fa
-    scegliere una spell tra due, lanciata con R, D e F.
+*   Ogni arma ha una spell primaria (Q), una secondaria (W) e una ultimate (E).
+*   Elmetto, armatura e scarpe danno una spell ciascuno, lanciata con R, D e F.
 *   I nemici piccoli lasciano pezzi di equipaggiamento.
 
 ### Combattimento
@@ -78,7 +77,6 @@ le scelte di questo documento:
     un'animazione di morte. Resta nella sua arena.
 *   Una cassa dietro al drago, chiusa finché è vivo. Aprendola si
     possono trascinare gli oggetti nell'inventario.
-*   La cassa contiene un'arma la cui ultimate è il soffio di fuoco del drago.
 *   Il drago ricompare 60 secondi dopo la morte, e a ogni uccisione la cassa si
     riempie di nuovo.
 
@@ -130,15 +128,14 @@ Sono obiettivi, non valori già misurati.
     area, la spell colpisce solo chi si trova nell'area indicata e il nemico
     risponde con le proprie spell.
 
-### CUJ 2: Sconfiggere il drago e usare la sua spell
+### CUJ 2: Sconfiggere il drago e aprire la cassa
 
 *   **Given**: Il giocatore è nell'arena, il drago è vivo e la cassa è chiusa.
-*   **When**: Il giocatore uccide il drago, apre la cassa, trascina l'arma
-    nell'inventario, la equipaggia e lancia la ultimate.
+*   **When**: Il giocatore uccide il drago, apre la cassa, trascina un pezzo
+    nell'inventario e lo equipaggia.
 *   **Then**: Il drago mostra l'animazione di morte e la sua barra della vita
-    scompare. La ultimate esegue la stessa definizione di soffio di fuoco usata
-    dal drago, con i danni calcolati sulle statistiche del giocatore. Il drago
-    ricompare 60 secondi dopo la morte.
+    scompare. Il pezzo dà le sue statistiche e la sua spell. Il drago ricompare 60
+    secondi dopo la morte.
 
 ### CUJ 3: Subire e rimuovere un debuff
 
@@ -306,9 +303,7 @@ danno = valore della spell
     morte.
 
 Ogni personaggio appartiene a una fazione: giocatore o nemici. Una spell colpisce
-i bersagli ostili o alleati rispetto a chi la lancia. Per questo il soffio di
-fuoco ferisce il giocatore quando lo usa il drago, e il drago quando lo usa il
-giocatore.
+i bersagli ostili o alleati rispetto a chi la lancia.
 
 ### Nemici e drago
 
@@ -335,8 +330,8 @@ intrappolato.
 ### Oggetti, inventario e cassa
 
 *   Come le spell, gli oggetti sono dati scritti in Rust: nome, icona, posto,
-    statistiche e spell. Le armi hanno tre spell fisse. Gli altri pezzi hanno due
-    spell, e la scelta si cambia dalla scheda dell'oggetto.
+    statistiche e spell. Dove si può scegliere tra più spell, la scelta si cambia
+    dalla scheda dell'oggetto.
 *   L'inventario ha 24 spazi più i quattro posti equipaggiati. Si trascina tra
     inventario, posti equipaggiati e cassa. Un oggetto rilasciato in un punto non
     valido torna dov'era.
@@ -370,7 +365,7 @@ composto da pezzi senza cambiare le regole di gioco.
 | Soggetto | Dimensione | Fotogrammi |
 |---|---|---|
 | Giocatore e tre nemici | 64x64 | 30 per ciascuna delle 2 direzioni disegnate |
-| Quattro armi | 64x64 | stessi fotogrammi del giocatore |
+| Armi | 64x64 | stessi fotogrammi del giocatore |
 | Drago | 256x256 | 31 per ciascuna delle 2 direzioni disegnate |
 
 La prova descritta nelle domande aperte viene prima di tutto il resto. Fino ad
@@ -543,37 +538,12 @@ scontro con il drago di 2-4 minuti.
 
 Distanze in caselle, tempi in secondi. "Potenza" moltiplica danni e cure.
 
-**Spell delle armi**
-
-| Arma | Tasto | Spell | Bersaglio e forma | Effetto | Ricarica |
-|---|---|---|---|---|---|
-| Spada | Q | Fendente | Direzione, cono 90°, lungo 2,5 | 60 danni | 2 |
-| Spada | W | Colpo stordente | Unità ostile entro 2,5 | 80 danni, stun 1,5 | 10 |
-| Spada | E | Turbine | Se stessi, cerchio raggio 3 | 5 passi ogni 0,4: 70 danni | 25 |
-| Arco | Q | Freccia | Unità ostile entro 8 | 55 danni | 2 |
-| Arco | W | Pioggia di frecce | Punto entro 8, cerchio raggio 2,5 | 3 passi ogni 0,5: 45 danni | 9 |
-| Arco | E | Freccia perforante | Direzione, linea 10x1 | 280 danni, danni subiti +20% per 5 | 25 |
-| Bastone sacro | Q | Luce | Unità ostile entro 7 | 50 danni | 2 |
-| Bastone sacro | W | Cura | Unità alleata entro 7, anche se stessi | cura 200 | 10 |
-| Bastone sacro | E | Cerchio sacro | Punto entro 6, cerchio raggio 3 | 5 passi ogni 1: 50 danni agli ostili, cura 60 agli alleati | 30 |
-| Lancia del drago | Q | Artiglio | Direzione, cono 60°, lungo 3 | 65 danni | 2 |
-| Lancia del drago | W | Scaglie | Se stessi | danni subiti -30% per 5 | 14 |
-| Lancia del drago | E | Soffio di fuoco | Direzione, cono 60°, lungo 8 | 4 passi ogni 0,4: 90 danni, danni subiti +10% per 6 | 25 |
-
-**Spell degli altri pezzi.** Agiscono tutte su chi le lancia, tranne Campo di
-gelo. I due oggetti dello stesso posto offrono le stesse due spell e differiscono
-nelle statistiche.
-
-| Posto | Tasto | Prima spell | Seconda spell |
-|---|---|---|---|
-| Elmetto | R | Purificazione: cleanse, ricarica 20 | Grido di guerra: danni inflitti +25% per 6, ricarica 25 |
-| Armatura | D | Pelle di pietra: danni subiti -40% per 4, ricarica 25 | Rigenerazione: 5 passi ogni 1, cura 50, ricarica 25 |
-| Scarpe | F | Scatto: velocità +60% per 3, ricarica 15 | Campo di gelo: cerchio raggio 3, velocità degli ostili -40% per 3, ricarica 18 |
-
 **Spell esclusive di nemici e drago**
 
 | Spell | Bersaglio e forma | Effetto | Ricarica |
 |---|---|---|---|
+| Artiglio | Direzione, cono 60°, lungo 3 | 65 danni | 2 |
+| Soffio di fuoco | Direzione, cono 60°, lungo 8 | 4 passi ogni 0,4: 90 danni, danni subiti +10% per 6 | 25 |
 | Maledizione | Unità ostile entro 6 | 40 danni, danni subiti +20% per 5 | 6 |
 | Colpo di coda | Se stessi, cerchio raggio 4, ritardo 0,8 | 150 danni, stun 1 | 12 |
 | Pioggia di meteore | Punto entro 12, cinque cerchi raggio 2 a distanze diverse | 1 passo ogni 0,4: 120 danni | 18 |
@@ -599,22 +569,10 @@ Nella terra bruciata compaiono tutti e tre i nemici piccoli insieme.
 *   **Drago sotto metà vita:** Pioggia di meteore, Ruggito, Soffio di fuoco,
     Colpo di coda, Artiglio.
 
-Tra una spell e l'altra il drago aspetta 1,5 secondi. Soffio di fuoco e Artiglio
-sono le stesse definizioni usate dalla Lancia del drago.
+Tra una spell e l'altra il drago aspetta 1,5 secondi.
 
-**Equipaggiamento**
-
-| Oggetto | Statistiche | Dove si trova |
-|---|---|---|
-| Elmo di cuoio / di piastre | vita +50, potenza +5% / vita +150 | inizio / nemici |
-| Giacca di cuoio / corazza di piastre | vita +100, potenza +10% / vita +300 | inizio / nemici |
-| Stivali di cuoio / di piastre | vita +30, velocità +10% / vita +100 | inizio / nemici |
-| Spada, Arco, Bastone sacro | nessuna | inventario iniziale, spada equipaggiata |
-| Lancia del drago | potenza +10% | cassa |
-
-Ogni nemico piccolo lascia un pezzo di piastre casuale nel 15% dei casi. La cassa
-contiene sempre la Lancia del drago e due pezzi casuali tra i sei di cuoio e di
-piastre.
+Ogni nemico piccolo lascia un pezzo di equipaggiamento casuale nel 15% dei casi. La
+cassa contiene sempre due pezzi casuali.
 
 ### Ordine di lavoro
 
@@ -678,7 +636,7 @@ Tutti i file sono da creare.
 |---|---|---|
 | `src/combat/mod.rs` | Ordine delle operazioni: richieste, passi, effetti, morti | Risultato uguale a ogni esecuzione |
 | `src/combat/definition.rs` | Struttura di spell, passi, forme ed effetti | Linguaggio comune a tutte le spell |
-| `src/combat/spells.rs` | Le 22 spell delle tabelle | Unico file da modificare per ritoccarle |
+| `src/combat/spells.rs` | Tutte le spell | Unico file da modificare per ritoccarle |
 | `src/combat/cast.rs` | Richiesta di lancio, controlli, tempo di lancio, ricarica, passi | Percorso unico per giocatore, nemici e drago |
 | `src/combat/shapes.rs` | Chi si trova in unità, cerchio, cono o linea | Usato sia dai danni sia dalle anteprime |
 | `src/combat/status.rs` | Buff, debuff, stun, immunità, durata, cleanse | Regole degli stati |
@@ -699,7 +657,7 @@ Tutti i file sono da creare.
 | File | Contenuto | Perché |
 |---|---|---|
 | `src/items/mod.rs` | Tipi di oggetto e posti equipaggiabili | Ingresso del modulo |
-| `src/items/catalog.rs` | I 10 oggetti della tabella | Unico file da modificare per ritoccarli |
+| `src/items/catalog.rs` | Tutti gli oggetti | Unico file da modificare per ritoccarli |
 | `src/items/inventory.rs` | 24 spazi, equipaggiamento, scelta della spell, ricariche conservate | Regole provabili senza interfaccia |
 | `src/items/chest.rs` | Apertura, riempimento e chiusura della cassa | Segue gli stati del drago |
 | `src/items/drops.rs` | Oggetti a terra e raccolta | Ricompense dei nemici piccoli |
@@ -738,7 +696,7 @@ Tutti i file sono da creare.
 
 | File | Contenuto | Perché |
 |---|---|---|
-| `tests/spells.rs` | Il drago e il giocatore lanciano lo stesso Soffio di fuoco: stessa area, danni in proporzione alla potenza | Requisito centrale dell'autore |
+| `tests/spells.rs` | Il drago e il giocatore lanciano la stessa spell: stessa area, danni in proporzione alla potenza | Requisito centrale dell'autore |
 | `tests/status.rs` | Riduzione e aumento dei danni, limiti, durata rinnovata, cleanse, stun e immunità | CUJ 3 |
 | `tests/world.rs` | Stessa mappa a ogni avvio, arena raggiungibile da entrambe le uscite, sentiero libero | La mappa non viene controllata a mano |
 | `tests/inventory.rs` | Trascinamento non valido, inventario pieno, ricarica conservata al cambio | Evita oggetti persi o duplicati |

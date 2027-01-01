@@ -204,8 +204,8 @@ Il resto del gioco usa `SpellId::FireBreath` come un enum normale.
 
 | Errore | Messaggio |
 |---|---|
-| Riga `mod` dimenticata | `` `pub mod slash;` is missing in crates/content/src/spells/sword/mod.rs `` |
-| Due contenuti con la stessa `key` | ``the key `heal` in src/spells/sword/slash.rs is already used`` |
+| Riga `mod` dimenticata | `` `pub mod strike;` is missing in crates/content/src/spells/sword/mod.rs `` |
+| Due contenuti con la stessa `key` | ``the key `heal` in src/spells/sword/strike.rs is already used`` |
 | Campo obbligatorio mancante | ``missing `cooldown` `` |
 | Campo scritto male | ``struct `ActorDef` has no field named `sped` `` |
 | Gruppi di spell sbagliati | `a weapon needs three groups of spells, helmet, armor and shoes one, a mount three or none, the rest none` |
@@ -230,12 +230,12 @@ Il resto del gioco usa `SpellId::FireBreath` come un enum normale.
 | Prezzo scritto male | ``expected a list like `[(Horse, 200)]` `` |
 | Prezzo zero | `something on sale for nothing` |
 | Oggetto che resta al personaggio ma si può vendere o creare | ``what is `bound` is worn, nobody crafts it and it needs `tradable = false` `` |
-| Oggetto al posto di una spell | ``no variant … named `Sword` found for enum `SpellId` `` |
+| Oggetto al posto di una spell | ``no variant … named `RunicSabre` found for enum `SpellId` `` |
 | Spell senza passi né movimento | `a spell needs at least one step` |
 | Danno senza tipo | ``a spell that deals damage needs a `school` `` |
 | Spell mirata senza `range` | ``a spell has a `range` only if it aims at a unit or at the ground, or flies`` |
-| Stordimento troppo lungo | `a stun lasts at most 1.8 seconds` |
-| Spell o effetto senza suono o icona | ``non-exhaustive patterns: `SpellId::Spin` not covered`` |
+| Stordimento troppo lungo | `a stun lasts at most 2 seconds` |
+| Spell o effetto senza suono o icona | ``non-exhaustive patterns: `SpellId::RunicSpin` not covered`` |
 | Arma senza immagine in mano | ``a weapon is missing from `WEAPONS` in tools/atlas`` |
 | Cavalcatura senza immagini | ``a mount is missing from `MOUNTS` in tools/atlas`` |
 
