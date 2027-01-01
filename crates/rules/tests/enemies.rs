@@ -3,7 +3,7 @@
 mod common;
 
 use bevy::prelude::*;
-use common::{ARENA, Game, START};
+use common::{ARENA, Game, START, TAUNT};
 use drago_rules::{
     actors::{ActorKind, enemies::Minion},
     combat::{
@@ -44,7 +44,7 @@ fn an_empty_shaman_still_hits_and_taunt_changes_whom_it_hits() {
     assert!(game.health(player) < full);
     assert_eq!(game.get::<AutoAttack>(enemy).target, Some(player));
     game.hit(player, SpellId::Slash, &[enemy], 40.0);
-    let taunt = Dose::new(StatusId::Taunted.def());
+    let taunt = Dose::new(&TAUNT);
     game.give(enemy, other, taunt, 1);
     game.seconds(1.5);
     assert_eq!(game.get::<AutoAttack>(enemy).target, Some(other));
@@ -68,7 +68,7 @@ fn neither_players_nor_the_dragon_can_be_taunted() {
     let dragon = game.dragon();
     let other = game.guest(7, START + Vec2::X);
     for who in [player, dragon] {
-        let taunt = Dose::new(StatusId::Taunted.def());
+        let taunt = Dose::new(&TAUNT);
         assert_eq!(game.give(who, other, taunt, 1), Given::Refused);
         assert_eq!(game.get::<Statuses>(who).taunted_by(), None);
     }

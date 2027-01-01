@@ -26,13 +26,14 @@ fn place_of(game: &Game, crafter: NpcId) -> Vec2 {
     city.place_of(crafter).expect("the crafter lives here")
 }
 
-/// Anna, with the window of a crafter open and these materials in the bag.
+/// Anna, with the window of a crafter open and nothing but these materials.
 fn customer(crafter: NpcId, materials: &[(ItemId, u8)]) -> (Game, Entity) {
     let mut game = Game::with_city();
     let place = place_of(&game, crafter);
     let anna = game.guest(1, place.move_towards(START, 1.0));
     let name = "Anna".to_owned();
     game.set(anna, Player { id: 1, name });
+    *game.inventory(anna) = Inventory::empty();
     for (material, count) in materials {
         let pile = Item::stack(*material, *count);
         assert!(game.inventory(anna).add(pile));
@@ -74,7 +75,7 @@ fn the_free_crafter_asks_for_nothing() {
     assert_eq!(game.get::<Order>(player), Order::None);
 
     // The best one too, and even from a bag without materials.
-    for item in [ItemId::PlateHelmet, ItemId::PlateArmor3] {
+    for item in [ItemId::PlateHelmet2, ItemId::PlateArmor3] {
         assert!(ask(&mut game, player, item));
         // Nobody has a name in single player, but it was crafted all the same.
         let signature = owned(&game, player, item).created_by;
@@ -86,7 +87,7 @@ fn the_free_crafter_asks_for_nothing() {
 fn the_other_crafter_takes_the_materials_and_signs() {
     let (mut game, anna) = customer(
         NpcId::Crafter,
-        &[(ItemId::Copper, 7), (ItemId::LightWood, 3)],
+        &[(ItemId::Copper, 4), (ItemId::LightWood, 3)],
     );
     assert!(!ask(&mut game, anna, ItemId::PlateHelmet), "one is missing");
 
@@ -127,10 +128,10 @@ fn a_full_bag_loses_nothing() {
     let helmet = ItemId::PlateHelmet;
     let refusal = |bag: &Inventory, crafter| craft(bag, Gold(0), helmet, crafter, None).err();
     // Something is left of both piles.
-    let full = with(9, 3);
+    let full = with(6, 3);
     assert_eq!(refusal(&full, NpcId::Crafter), Some(Refusal::FullBag));
     // The materials that go away leave their place.
-    let exact = with(8, 3);
+    let exact = with(5, 3);
     assert_eq!(refusal(&exact, NpcId::Crafter), None);
     assert_eq!(refusal(&exact, NpcId::FreeCrafter), Some(Refusal::FullBag));
 
@@ -181,7 +182,6 @@ fn only_the_free_crafter_gives_the_elixir() {
 fn the_stableman_sells_horses_for_gold() {
     let (mut game, anna) = customer(NpcId::Stableman, &[]);
     let spent = |game: &Game| game.resource::<Ledger>().total(GoldReason::Shops);
-    *game.inventory(anna) = Inventory::empty();
     game.set(anna, Gold(399));
     assert!(ask(&mut game, anna, ItemId::Horse));
     assert_eq!(owned(&game, anna, ItemId::Horse).created_by, None);

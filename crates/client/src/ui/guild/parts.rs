@@ -8,19 +8,18 @@ use crate::{
     config::GUILD_MEMBERS,
     guilds::{GuildView, Permission},
     items::catalog::ItemId,
-    settings::Theme,
     ui::{
         EDGE, GOLD, GREEN, INK, Pressed, RED, SLOT, TEXT, button, button_frame, label, look_picker,
         scroll,
-        style::{Surface, paper_muted, paper_text},
+        style::{BETTER, Surface, WORSE, paper_muted, paper_text, words},
         text_button,
     },
 };
 
-/// A tint that darkens the paper of one theme and lightens that of the other.
-pub const TINT: Color = Color::srgba(0.48, 0.4, 0.78, 0.16);
-const HOVER: Color = Color::srgba(0.48, 0.4, 0.78, 0.28);
-pub const RULE: Color = Color::srgba(0.48, 0.4, 0.78, 0.45);
+/// The shine of bronze, over the iron.
+pub const TINT: Color = Color::srgba(0.86, 0.62, 0.36, 0.13);
+const HOVER: Color = Color::srgba(0.86, 0.62, 0.36, 0.24);
+pub const RULE: Color = Color::srgba(0.66, 0.5, 0.33, 0.6);
 /// Size of the words of the small buttons.
 const SMALL: f32 = 18.0;
 
@@ -231,19 +230,18 @@ pub fn checkbox<'a>(
     let fill = if is_on {
         GREEN.darker(0.06)
     } else {
-        Color::srgba(0.4, 0.33, 0.66, 0.35)
+        Color::srgba(0.08, 0.06, 0.06, 0.7)
     };
     let mut square = parent.spawn((
         Node {
             width: px(22),
             height: px(22),
             border: px(2).all(),
-            border_radius: BorderRadius::px(6.0, 6.0, 6.0, 6.0),
             flex_shrink: 0.0,
             ..default()
         },
         BackgroundColor(fill.with_alpha(fill.alpha() * alpha)),
-        BorderColor::all(INK.with_alpha(alpha)),
+        BorderColor::all(EDGE.with_alpha(alpha)),
     ));
     if !is_locked {
         button(&mut square, fill);
@@ -464,7 +462,7 @@ pub fn pages(painter: &Painter, parent: &mut ChildSpawnerCommands, view: &GuildV
         .spawn((row(4.0), Pickable::IGNORE))
         .with_children(|line| {
             for (page, icon, name) in [
-                (Page::Members, ItemId::LeatherJacket, "Membri"),
+                (Page::Members, ItemId::PlateArmor, "Membri"),
                 (Page::Roles, ItemId::FieldBanner, "Ruoli"),
                 (Page::Chest, ItemId::LightWood, "Cassa"),
                 (Page::Log, ItemId::FameElixir, "Registro"),
@@ -506,17 +504,6 @@ pub fn answer(painter: &Painter, parent: &mut ChildSpawnerCommands) {
         Ok(text) => (text, true),
         Err(text) => (text, false),
     };
-    // On light paper in one theme and on dark in the other.
-    let color = match (painter.shown.theme, is_good) {
-        (Theme::Leather, true) => Color::srgb_u8(38, 112, 46),
-        (Theme::Leather, false) => Color::srgb_u8(176, 30, 42),
-        (Theme::Iron, true) => Color::srgb_u8(134, 218, 120),
-        (Theme::Iron, false) => Color::srgb_u8(255, 132, 132),
-    };
-    parent.spawn((
-        Text::new(text.clone()),
-        painter.atlas.interface_font(SMALL),
-        TextColor(color),
-        Pickable::IGNORE,
-    ));
+    let color = if is_good { BETTER } else { WORSE };
+    parent.spawn(words(painter.atlas, text.clone(), SMALL, color));
 }

@@ -36,14 +36,8 @@ use drago_client::{
     actors::{ActorKind, Facing, Player, Position, player::Order, threat::Prey},
     battle::{Battle, Lobby, Phase, Queued, Score, Seat, Standing, Standings, Team},
     combat::{
-        attack::AutoAttack,
-        cast::Cooldowns,
-        damage::Dead,
-        definition::number,
-        fight::InCombat,
-        mana::Mana,
-        spells::{SpellId, StatusId},
-        status::Statuses,
+        attack::AutoAttack, cast::Cooldowns, damage::Dead, definition::number, fight::InCombat,
+        mana::Mana, spells::SpellId, status::Statuses,
     },
     config::{MOUNT_RANGE, SCALES, START_GOLD, TICKS_PER_SECOND},
     fame::Fame,
@@ -133,7 +127,7 @@ fn start_on(map: Map, size: UVec2) -> Game {
 
 /// Texts change size when their font arrives, and buttons move with them.
 fn wait_for_font(game: &mut Game) {
-    let fonts = ["LilitaOne-Regular", "AsapCondensed-Bold"].map(|name| {
+    let fonts = ["Asap-Bold", "AsapCondensed-Bold"].map(|name| {
         game.resource::<AssetServer>()
             .load::<Font>(format!("fonts/{name}.ttf"))
     });
@@ -376,7 +370,7 @@ fn item(game: &mut Game, place: Place) -> Option<ItemId> {
         .map(|item| item.id)
 }
 
-/// Puts the wooden sword in hand: on Q its thrust, which wants a target.
+/// Puts the wooden sword in hand: it has no rune, and its Q wants a target.
 fn take_wooden_sword(game: &mut Game, player: Entity) {
     let hand = Place::Equipped(Slot::Weapon);
     let mut inventory = game.inventory(player);
@@ -388,12 +382,10 @@ fn take_wooden_sword(game: &mut Game, player: Entity) {
     game.steps(2);
 }
 
-/// The same with its slash on Q, which needs no target.
-fn choose_slash(game: &mut Game, player: Entity) {
-    take_wooden_sword(game, player);
-    game.inventory(player)
-        .choose_spell(Place::Equipped(Slot::Weapon), SpellId::Slash);
-    game.steps(2);
+/// Takes the bow of the bag: its Q, a fan of arrows, needs no target.
+fn take_bow(game: &mut Game, player: Entity) {
+    game.wield(player, 0);
+    assert_eq!(game.inventory(player).weapon(), Some(ItemId::RunicLongbow));
 }
 
 #[test]
@@ -413,16 +405,16 @@ fn play_walk_and_aim_a_spell() {
     assert!(position.distance(goal) < 0.3, "{position} is not {goal}");
 
     // The key only shows where the spell will go: the click casts it.
-    choose_slash(&mut game, player);
+    take_bow(&mut game, player);
     game.resource_mut::<Settings>().cast_mode = CastMode::Confirm;
     game.press(KeyCode::KeyQ);
-    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::Slash));
-    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
+    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::RunicFan));
+    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::RunicFan));
     let spot = game.on_screen(position + Vec2::new(2.0, 0.0));
     game.click(spot, MouseButton::Left);
     game.seconds(0.5);
     assert_eq!(game.resource::<Aiming>().0, None);
-    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
+    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::RunicFan));
 
     // The right button gives up.
     game.press(KeyCode::KeyW);
@@ -444,7 +436,13 @@ fn a_tree_is_transparent_only_while_somebody_is_behind_it() {
         let mut models = world.query::<&Look>();
         models.iter(world).any(|look| look.0.clear > 0.5)
     };
-    assert!(is_faded(&mut game));
+    // Its model is read from a file, which takes real time.
+    let has_faded = (0..1000).any(|_| {
+        std::thread::sleep(Duration::from_millis(10));
+        game.steps(1);
+        is_faded(&mut game)
+    });
+    assert!(has_faded);
 
     let player = game.player();
     game.place(player, START + Vec2::splat(4.0));
@@ -486,19 +484,19 @@ fn a_click_on_high_ground_leads_up_the_stairs() {
 fn letting_the_key_go_casts() {
     let mut game = start_playing();
     let player = game.player();
-    choose_slash(&mut game, player);
+    take_bow(&mut game, player);
     assert_eq!(game.resource::<Settings>().cast_mode, CastMode::Release);
     let spot = game.on_screen(START + Vec2::new(2.0, 0.0));
     game.point(spot);
 
     game.key(KeyCode::KeyQ, ButtonState::Pressed);
     game.seconds(0.4);
-    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::Slash));
-    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
+    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::RunicFan));
+    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::RunicFan));
     game.key(KeyCode::KeyQ, ButtonState::Released);
     game.seconds(0.4);
     assert_eq!(game.resource::<Aiming>().0, None);
-    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
+    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::RunicFan));
 
     // The right button gives up before the key goes up.
     game.key(KeyCode::KeyE, ButtonState::Pressed);
@@ -507,14 +505,14 @@ fn letting_the_key_go_casts() {
     assert!(
         !game
             .get::<Cooldowns>(player)
-            .is_ready(SpellId::FuriousBlade)
+            .is_ready(SpellId::RunicDemonArrow)
     );
-    game.seconds(1.5);
+    game.seconds(2.0);
     game.key(KeyCode::KeyQ, ButtonState::Pressed);
     game.click(spot, MouseButton::Right);
     game.key(KeyCode::KeyQ, ButtonState::Released);
     game.seconds(0.4);
-    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
+    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::RunicFan));
     let position = game.get::<Position>(player).0;
     assert!(position.distance(START) < 0.01, "cancelling is not walking");
 }
@@ -523,24 +521,30 @@ fn letting_the_key_go_casts() {
 fn pressing_the_key_casts_at_once() {
     let mut game = start_playing();
     let player = game.player();
-    take_wooden_sword(&mut game, player);
+    // The wall of the staff takes a moment, and who casts it turns to it.
+    game.wield(player, 1);
     game.resource_mut::<Settings>().cast_mode = CastMode::Click;
     let spot = game.on_screen(START + Vec2::new(0.0, 2.0));
     game.point(spot);
     game.key(KeyCode::KeyW, ButtonState::Pressed);
     assert_eq!(game.resource::<Aiming>().0, None);
     game.seconds(0.6);
-    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::Cleave));
+    assert!(
+        !game
+            .get::<Cooldowns>(player)
+            .is_ready(SpellId::RunicBarrier)
+    );
     let facing = game.get::<Facing>(player).0;
     assert!(facing.y > 0.95, "towards the mouse: {facing}");
 
     // Without its target a spell says so: it neither starts nor waits for a click.
     game.seconds(1.5);
+    game.wield(player, 1);
     game.press(KeyCode::KeyQ);
     assert!(game.shows("Nessun bersaglio"));
     assert_eq!(game.resource::<Aiming>().0, None);
     game.seconds(0.4);
-    let blow = SpellId::Thrust;
+    let blow = SpellId::RunicStrike;
     assert!(game.get::<Cooldowns>(player).is_ready(blow));
     game.dummy(ActorKind::Goblin, START + Vec2::new(0.0, 2.0));
     game.steps(3);
@@ -553,7 +557,7 @@ fn pressing_the_key_casts_at_once() {
 fn a_held_button_walks_while_a_spell_is_aimed_and_after_it() {
     let mut game = start_playing();
     let player = game.player();
-    choose_slash(&mut game, player);
+    take_bow(&mut game, player);
     // Straight to the right, above the small map.
     let spot = game.on_screen(START + Vec2::new(4.0, -4.0));
     game.point(spot);
@@ -566,9 +570,9 @@ fn a_held_button_walks_while_a_spell_is_aimed_and_after_it() {
     assert!(aiming.distance(start) > 0.9, "the walk went on");
     game.key(KeyCode::KeyQ, ButtonState::Released);
     game.seconds(0.6);
-    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
+    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::RunicFan));
     let after = game.get::<Position>(player).0;
-    assert!(after.distance(aiming) > 1.0, "and after the blow");
+    assert!(after.distance(aiming) > 1.0, "and after the shot");
 }
 
 #[test]
@@ -677,7 +681,7 @@ fn a_left_click_selects_without_attacking() {
     let enemy = game.dummy(ActorKind::Goblin, place);
     let other = game.guest(7, START + Vec2::new(0.0, 4.0));
     game.steps(3);
-    assert!(game.shows("Avventuriero") && game.shows("200 / 200"));
+    assert!(game.shows("Avventuriero") && game.shows("290 / 290"));
 
     let body = Vec2::new(0.0, 30.0);
     let spot = game.on_screen(place) - body;
@@ -723,7 +727,7 @@ fn without_mana_the_key_says_so() {
     assert!(game.shows("Mana insufficiente"));
     assert_eq!(game.resource::<Aiming>().0, None);
     game.seconds(0.5);
-    assert!(game.get::<Cooldowns>(me).is_ready(SpellId::FuriousBlade));
+    assert!(game.get::<Cooldowns>(me).is_ready(SpellId::RunicHush));
 }
 
 /// Whether a text is there and nothing hides it.
@@ -947,7 +951,7 @@ fn settings_change_with_the_mouse_and_stop_the_game() {
     game.press(KeyCode::KeyQ);
     game.press(KeyCode::Escape);
     game.seconds(0.5);
-    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Thrust));
+    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::RunicStrike));
     assert!(game.get::<Position>(player).0.distance(stopped) > 1.0);
 }
 
@@ -1001,7 +1005,7 @@ fn behind_the_large_map_one_only_walks() {
     game.click(goal, MouseButton::Right);
     // The key goes up when the map already covers the world.
     game.key(KeyCode::KeyQ, ButtonState::Pressed);
-    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::Thrust));
+    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::RunicStrike));
     game.press(KeyCode::KeyN);
     game.key(KeyCode::KeyQ, ButtonState::Released);
     assert_eq!(game.resource::<Aiming>().0, None);
@@ -1023,7 +1027,7 @@ fn behind_the_large_map_one_only_walks() {
     game.seconds(0.2);
     assert_eq!(game.get::<Order>(player), Order::None);
     assert_eq!(game.get::<Position>(player).0, stopped);
-    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Thrust));
+    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::RunicStrike));
 
     game.press(KeyCode::KeyN);
     game.press(KeyCode::Space);
@@ -1190,22 +1194,22 @@ fn aim_at_another_player() {
     let spot = game.on_screen(START + Vec2::X * 2.0);
     let full = game.health(other);
     game.press(KeyCode::KeyQ);
-    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::Thrust));
+    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::RunicStrike));
     game.click(spot, MouseButton::Left);
     game.seconds(1.0);
     let wounded = game.health(other);
     assert!(wounded < full);
 
-    // A spell for allies pointed at somebody else is still for oneself.
-    game.inventory(me)
-        .choose_spell(Place::Equipped(Slot::Helmet), SpellId::Whistle);
-    game.steps(2);
-    game.press(KeyCode::KeyR);
-    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::Whistle));
+    // A spell for allies pointed at somebody else is still for oneself: here the
+    // orb of the staff, which heals with its Holy rune.
+    game.seconds(2.0);
+    game.wield(me, 1);
+    game.set_health(me, 500.0);
+    game.press(KeyCode::KeyQ);
+    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::RunicOrb));
     game.click(spot, MouseButton::Left);
     game.seconds(1.0);
-    assert!(game.has_status(me, StatusId::Hasted.def()));
-    assert!(!game.has_status(other, StatusId::Hasted.def()));
+    assert!(game.health(me) > 700.0);
     assert_eq!(game.health(other), wounded);
 }
 
@@ -1311,7 +1315,7 @@ fn who_writes_does_not_play() {
 
     // The keys work again.
     game.press(KeyCode::KeyQ);
-    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::Thrust));
+    assert_eq!(game.resource::<Aiming>().0, Some(SpellId::RunicStrike));
 }
 
 #[test]
@@ -1677,10 +1681,10 @@ fn a_crafter_takes_the_materials_of_the_chosen_tier() {
     assert!(game.shows("ne hai 0 di 8"));
 
     // Another item is read at the same tier.
-    click_word(&mut game, "Arco ricurvo");
+    click_word(&mut game, ItemId::RunicLongbow.def().name);
     assert_eq!(
         game.resource::<CraftingWindow>().chosen,
-        ItemId::RunicRecurve2
+        ItemId::RunicLongbow2
     );
 }
 
@@ -1836,16 +1840,16 @@ fn what_the_market_shows_is_what_happens() {
     let had = game.get::<Inventory>(player).count(wood);
     // Only the players fill the market: there is nothing until somebody sells.
     assert!(game.shows("Nessun giocatore vende qualcosa adesso"));
-    assert!(!game.shows("Legno chiaro") && !game.shows("Arco ricurvo 2"));
+    assert!(!game.shows("Legno chiaro") && !game.shows("Arco 2"));
     fill_market(&mut game);
-    assert!(game.shows("Legno chiaro") && !game.shows("Arco ricurvo 2"));
+    assert!(game.shows("Legno chiaro") && !game.shows("Arco 2"));
 
     // Who asks for something can choose among everything.
     click_word(&mut game, "Ordina");
     game.steps(3);
-    assert!(game.shows("Arco ricurvo 2"));
+    assert!(game.shows("Arco 2"));
     fill(&mut game, "Cerca", "legno chiaro");
-    assert!(game.shows("legno chiaro_") && !game.shows("Arco ricurvo 2"));
+    assert!(game.shows("legno chiaro_") && !game.shows("Arco 2"));
 
     // Buying: the button is worth the total that is written.
     click_word(&mut game, "Compra");
@@ -2034,7 +2038,7 @@ fn the_left_button_gathers_and_the_right_one_walks() {
 
     // Why nothing happens is written.
     let mut full = Inventory::default();
-    while full.add(Item::new(ItemId::RunicRecurve)) {}
+    while full.add(Item::new(ItemId::RunicLongbow)) {}
     game.set(player, full);
     game.press(KeyCode::KeyS);
     game.click(trunk, MouseButton::Left);
@@ -2137,15 +2141,15 @@ fn equip_by_dragging_and_choose_a_spell() {
     let (bag, hand) = (Place::Bag(0), Place::Equipped(Slot::Weapon));
     let (from, to) = (game.slot(bag), game.slot(hand));
     game.drag(from, to);
-    assert_eq!(item(&mut game, hand), Some(ItemId::RunicRecurve));
+    assert_eq!(item(&mut game, hand), Some(ItemId::RunicLongbow));
     assert_eq!(item(&mut game, bag), Some(ItemId::RunicSabre));
 
     // A bow is not a helmet: it stays where it was.
     let head = Place::Equipped(Slot::Helmet);
     let (from, to) = (game.slot(hand), game.slot(head));
     game.drag(from, to);
-    assert_eq!(item(&mut game, hand), Some(ItemId::RunicRecurve));
-    assert_eq!(item(&mut game, head), Some(ItemId::LeatherHelmet));
+    assert_eq!(item(&mut game, hand), Some(ItemId::RunicLongbow));
+    assert_eq!(item(&mut game, head), Some(ItemId::PlateHelmet));
 
     // The right button is the short way.
     let from = game.slot(bag);
@@ -2155,11 +2159,11 @@ fn equip_by_dragging_and_choose_a_spell() {
     let helmet = game.slot(head);
     game.click(helmet, MouseButton::Left);
     game.steps(3);
-    click_spell(&mut game, SpellId::Purify);
+    click_spell(&mut game, SpellId::Purification);
     let player = game.player();
     let inventory = game.get::<Inventory>(player);
     let chosen = inventory.get(head, &Chest::default()).unwrap().spell(0);
-    assert_eq!(chosen, Some(SpellId::Purify));
+    assert_eq!(chosen, Some(SpellId::Purification));
 
     // Clicks on the windows never reach the world behind them.
     assert!(game.get::<Position>(player).0.distance(START) < 0.01);
@@ -2361,22 +2365,22 @@ fn bow_choices_follow_the_item_and_are_locked_in_combat() {
     let bow = game.slot(Place::Bag(0));
     game.click(bow, MouseButton::Right);
     game.steps(3);
-    click_spell(&mut game, SpellId::RunicRunningShot);
+    click_spell(&mut game, SpellId::RunicArrow);
     let inventory = game.get::<Inventory>(player);
     assert_eq!(
         inventory.spell(SpellKey::Q, false),
-        Some(SpellId::RunicRunningShot)
+        Some(SpellId::RunicArrow)
     );
     assert_eq!(
         inventory.spell(SpellKey::W, false),
-        Some(SpellId::RunicBackflip)
+        Some(SpellId::RunicSkyArrow)
     );
     game.steps(3);
     click_spell(&mut game, SpellId::RunicExplosiveArrows);
     let inventory = game.get::<Inventory>(player);
     assert_eq!(
         inventory.spell(SpellKey::Q, false),
-        Some(SpellId::RunicRunningShot)
+        Some(SpellId::RunicArrow)
     );
     assert_eq!(
         inventory.spell(SpellKey::W, false),
@@ -2384,7 +2388,7 @@ fn bow_choices_follow_the_item_and_are_locked_in_combat() {
     );
     assert_eq!(
         inventory.spell(SpellKey::E, false),
-        Some(SpellId::RunicDragonArrow)
+        Some(SpellId::RunicDemonArrow)
     );
     let chosen = inventory.equipped(Slot::Weapon).unwrap();
 
@@ -2409,11 +2413,11 @@ fn bow_choices_follow_the_item_and_are_locked_in_combat() {
     assert_eq!(game.resource::<Chest>().items[0], Some(chosen));
     game.steps(3);
     check_tier_mark(&mut game, Place::Chest(0), 1);
-    let trap = SpellId::RunicTrap.runic_def(chosen.rune);
-    let at = spell_button(&mut game, SpellId::RunicTrap);
+    let other = SpellId::RunicSkyArrow.runic_def(chosen.rune);
+    let at = spell_button(&mut game, SpellId::RunicSkyArrow);
     game.point(at);
-    assert!(game.shows(trap.name));
-    assert!(game.shows(&trap.describe()));
+    assert!(game.shows(other.name));
+    assert!(game.shows(&other.describe()));
     click_spell(&mut game, SpellId::RunicFan);
     assert_eq!(game.resource::<Chest>().items[0], Some(chosen));
 
@@ -2643,15 +2647,15 @@ fn the_card_compares_with_what_is_worn() {
     let mut game = start_playing();
     let player = game.player();
     let mut inventory = game.get::<Inventory>(player);
-    assert!(inventory.put(Place::Bag(2), Item::new(ItemId::LeatherHelmet2)));
+    assert!(inventory.put(Place::Bag(2), Item::new(ItemId::PlateHelmet2)));
     game.set(player, inventory);
     game.press(KeyCode::KeyI);
     game.steps(3);
     let better = game.slot(Place::Bag(2));
     game.click(better, MouseButton::Left);
     game.steps(3);
-    assert!(game.shows("Rispetto a: Elmo di cuoio (tier 1)"));
-    assert!(game.shows("+20"), "more health than the worn one");
+    assert!(game.shows("Rispetto a: Elmo (tier 1)"));
+    assert!(game.shows("+40"), "more health than the worn one");
     let worn = game.slot(Place::Equipped(Slot::Helmet));
     game.click(worn, MouseButton::Left);
     game.steps(3);
@@ -2743,7 +2747,7 @@ fn an_elixir_is_used_from_its_card() {
         bag.items().find(is_there).unwrap().0
     };
     game.press(KeyCode::KeyI);
-    let bow = game.slot(place_of(ItemId::RunicRecurve));
+    let bow = game.slot(place_of(ItemId::RunicLongbow));
     game.click(bow, MouseButton::Left);
     game.steps(3);
     assert!(!is_seen(&mut game, "Usa"), "nobody drinks a bow");
@@ -2849,17 +2853,17 @@ mod combat_hud {
         game.place(me, ARENA.center + Vec2::X * 8.0);
         let enemy = game.dummy(ActorKind::Goblin, ARENA.center + Vec2::X * 6.0);
         game.resource_mut::<Selection>().0 = Some(enemy);
-        game.apply(me, StatusId::Hasted.def());
+        game.apply(me, StatusId::Rushing.def());
         game.apply(me, StatusId::Weakened.def());
-        game.apply(dragon, StatusId::Exposed.def());
+        game.apply(dragon, StatusId::Cursed.def());
         for buff in [
             StatusId::Furious,
             StatusId::Warded,
-            StatusId::Thorny,
+            StatusId::Thrilled,
             StatusId::Nimble,
-            StatusId::Enraged,
+            StatusId::Tailwind,
             StatusId::Hardened,
-            StatusId::Bloodthirsty,
+            StatusId::Swift,
             StatusId::RunicFireExplosive,
         ] {
             game.apply(enemy, buff.def());
@@ -2869,7 +2873,7 @@ mod combat_hud {
         game.steps(4);
         assert!(game.shows("60 / 60"));
         // Ours are twice as large, beside the badges: the good ones first.
-        let own = image(&mut game, status_icon(StatusId::Hasted), 40.0);
+        let own = image(&mut game, status_icon(StatusId::Rushing), 40.0);
         let harm = image(&mut game, status_icon(StatusId::Weakened), 40.0);
         assert!(area(&game, harm).min.y > area(&game, own).max.y);
         assert_eq!(
@@ -2883,7 +2887,7 @@ mod combat_hud {
         let burn = icon(&mut game, StatusId::Burning);
         let buff = icon(&mut game, StatusId::Furious);
         let ninth = icon(&mut game, StatusId::RunicFireExplosive);
-        let boss = icon(&mut game, StatusId::Exposed);
+        let boss = icon(&mut game, StatusId::Cursed);
         let first = area(&game, burn);
         assert!(area(&game, own).min.x > 390.0 && area(&game, own).min.y < first.min.y);
         assert!(first.max.x < area(&game, buff).min.x);
@@ -2927,6 +2931,7 @@ mod combat_hud {
         assert!(game.shows("Focus Fire") && game.shows("Danni subiti -10%"));
         game.point(area(&game, resist).center());
         assert!(game.shows("Resistenza: radici"));
+        // 100 of shield on 1500 of health.
         let world = game.app.world_mut();
         let white = world
             .query::<(&BackgroundColor, &Node, &InheritedVisibility)>()
@@ -2934,7 +2939,7 @@ mod combat_hud {
             .filter(|(color, node, visible)| {
                 visible.get()
                     && color.0 == Color::WHITE
-                    && matches!(node.width, Val::Percent(width) if (8.0..9.0).contains(&width))
+                    && matches!(node.width, Val::Percent(width) if (6.0..7.0).contains(&width))
             })
             .count();
         assert_eq!(white, 2, "one shield on the badge and one on the HUD");
@@ -2945,22 +2950,19 @@ mod combat_hud {
         let mut game = start_playing();
         let me = game.player();
         take_wooden_sword(&mut game, me);
-        let mut inventory = game.get::<Inventory>(me);
-        inventory.choose_spell(Place::Equipped(Slot::Shoes), SpellId::Dodge);
-        game.set(me, inventory);
         game.apply(me, StatusId::Rooted.def());
         game.steps(3);
-        let dodge = image(&mut game, spell_icon(SpellId::Dodge), 54.0);
-        let thrust = image(&mut game, spell_icon(SpellId::Thrust), 54.0);
-        assert_ne!(game.get::<ImageNode>(dodge).color, Color::WHITE);
-        assert_eq!(game.get::<ImageNode>(thrust).color, Color::WHITE);
+        let roll = image(&mut game, spell_icon(SpellId::Roll), 54.0);
+        let strike = image(&mut game, spell_icon(SpellId::RunicStrike), 54.0);
+        assert_ne!(game.get::<ImageNode>(roll).color, Color::WHITE);
+        assert_eq!(game.get::<ImageNode>(strike).color, Color::WHITE);
         let reason = image(&mut game, status_icon(StatusId::Rooted), 24.0);
-        assert!(area(&game, dodge).contains(area(&game, reason).center()));
+        assert!(area(&game, roll).contains(area(&game, reason).center()));
         for status in [StatusId::Silenced, StatusId::Stunned] {
             game.apply(me, status.def());
             game.steps(2);
-            assert_ne!(game.get::<ImageNode>(thrust).color, Color::WHITE);
-            assert_ne!(game.get::<ImageNode>(dodge).color, Color::WHITE);
+            assert_ne!(game.get::<ImageNode>(strike).color, Color::WHITE);
+            assert_ne!(game.get::<ImageNode>(roll).color, Color::WHITE);
             image(&mut game, status_icon(status), 24.0);
         }
     }
@@ -2977,22 +2979,22 @@ mod combat_hud {
         for stat in Stat::ALL {
             assert!(game.shows(&format!("{}:", stat.name())));
         }
-        assert!(game.shows("Base 100%") && game.shows("Elmo di cuoio T1 +5%"));
-        assert!(game.shows("Giacca di cuoio T1 +10%"));
+        assert!(game.shows("Base 100%") && game.shows("Elmo T1 +1%"));
+        assert!(game.shows("Armatura T1 +2%"));
         assert!(game.shows("Effetti +35% (Lama furiosa +50%, Indebolito -15%)"));
-        assert!(game.shows("Danni: 155%"));
+        assert!(game.shows("Danni: 140%"));
         game.set(me, Statuses::default());
         game.steps(2);
-        assert!(game.shows("Danni: 115%"));
+        assert!(game.shows("Danni: 104%"));
         let mut inventory = game.get::<Inventory>(me);
         assert!(inventory.add(drago_client::items::inventory::Item::new(
-            ItemId::LeatherHelmet2,
+            ItemId::PlateHelmet3,
         )));
         assert!(inventory.swap(Place::Bag(2), Place::Equipped(Slot::Helmet), None));
         game.set(me, inventory);
         game.steps(3);
-        assert!(game.shows("Elmo di cuoio T2 +8%"));
-        assert!(game.shows("Danni: 118%"));
+        assert!(game.shows("Elmo T3 +4%"));
+        assert!(game.shows("Danni: 107%"));
         game.press(KeyCode::Escape);
         assert!(!game.resource::<StatsWindow>().is_open);
         assert!(game.resource::<InventoryWindow>().is_open);

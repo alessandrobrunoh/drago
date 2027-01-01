@@ -287,7 +287,7 @@ fn a_new_guild_costs_gold_and_has_three_roles_and_a_tab() {
     let create = |name: &str, color| GuildCommand::Create {
         name: name.to_owned(),
         color,
-        emblem: ItemId::RunicRecurve,
+        emblem: ItemId::RunicLongbow,
     };
     ask(&mut game, anna, create("Corvi", 0));
     assert_eq!(answer(&game, anna), refused(GuildRefusal::NoGold));
@@ -432,7 +432,7 @@ fn forged(guild_tab: TabId) -> Vec<GuildCommand> {
         GuildCommand::Create {
             name: "Altra gilda".to_owned(),
             color: 0,
-            emblem: ItemId::RunicRecurve,
+            emblem: ItemId::RunicLongbow,
         },
         GuildCommand::Invite {
             name: "Ospite 9".to_owned(),
@@ -479,7 +479,7 @@ fn forged(guild_tab: TabId) -> Vec<GuildCommand> {
         },
         GuildCommand::SetLook {
             color: 1,
-            emblem: ItemId::RunicRecurve,
+            emblem: ItemId::RunicLongbow,
         },
         GuildCommand::SetAccess {
             tab: guild_tab,

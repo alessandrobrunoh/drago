@@ -9,7 +9,7 @@ use super::{
     rarity_color::rarity_color,
     runic::{Socket, on_seal, rune_badge, rune_name, rune_on, rune_picture, rune_role},
     statuses::time_text,
-    style::{INNER, PaperChange, Surface, paper_muted, paper_text},
+    style::{BETTER, INNER, Surface, WORSE, paper_muted, paper_text, words},
     weight::kg_text,
 };
 use crate::{
@@ -222,7 +222,7 @@ fn draw_card(
                     Described { spell: first, rune },
                     Node {
                         // The longest ones make the card grow.
-                        min_height: px(154),
+                        min_height: px(120),
                         ..default()
                     },
                     paper_text(atlas, first_def.describe(), 18.0),
@@ -673,10 +673,10 @@ fn table(card: &mut ChildSpawnerCommands, atlas: &Atlas, item: Item, worn: Optio
                         let text = row.measure.change(difference);
                         match row.measure.is_better(difference) {
                             Some(true) => {
-                                place.spawn((PaperChange::Better, paper_change(atlas, text)));
+                                place.spawn(words(atlas, text, 18.0, BETTER));
                             }
                             Some(false) => {
-                                place.spawn((PaperChange::Worse, paper_change(atlas, text)));
+                                place.spawn(words(atlas, text, 18.0, WORSE));
                             }
                             None => {
                                 place.spawn(paper_muted(atlas, text, 18.0));
@@ -686,16 +686,6 @@ fn table(card: &mut ChildSpawnerCommands, atlas: &Atlas, item: Item, worn: Optio
                 });
         }
     });
-}
-
-/// Words whose colour is given by their [`PaperChange`].
-fn paper_change(atlas: &Atlas, text: String) -> impl Bundle {
-    (
-        Text::new(text),
-        atlas.interface_font(18.0),
-        TextColor::default(),
-        Pickable::IGNORE,
-    )
 }
 
 /// The slot whose keys cast the spells of an item.
@@ -943,28 +933,29 @@ mod tests {
     #[test]
     fn a_better_piece_says_how_much_better() {
         let (old, new) = (
-            Item::new(ItemId::LeatherHelmet),
-            Item::new(ItemId::LeatherHelmet2),
+            Item::new(ItemId::PlateHelmet),
+            Item::new(ItemId::PlateHelmet2),
         );
         let up = rows(new, Some(old));
         let health = row(&up, Stat::Health);
-        assert_eq!((health.value, health.difference), (Some(70.0), Some(20.0)));
-        assert_eq!(health.measure.is_better(20.0), Some(true));
+        assert_eq!((health.value, health.difference), (Some(150.0), Some(40.0)));
+        assert_eq!(health.measure.is_better(40.0), Some(true));
         let down = rows(old, Some(new));
-        assert_eq!(row(&down, Stat::Health).difference, Some(-20.0));
+        assert_eq!(row(&down, Stat::Health).difference, Some(-40.0));
     }
 
     #[test]
     fn what_would_be_lost_is_in_the_table() {
-        let sword = Item::new(ItemId::RunicSabre);
-        let helmet = Item::new(ItemId::LeatherHelmet);
+        let sword = Item::new(ItemId::RunicSabre2);
+        let helmet = Item::new(ItemId::PlateHelmet);
         // Another place: nothing to compare with.
         assert!(
             rows(sword, Some(helmet))
                 .iter()
                 .all(|row| row.difference.is_none())
         );
-        let lost = rows(Item::new(ItemId::ClothHood), Some(helmet))
+        // The first tier has no bonus to the damage.
+        let lost = rows(Item::new(ItemId::RunicSabre), Some(sword))
             .into_iter()
             .filter(|row| row.value.is_none())
             .collect::<Vec<_>>();
@@ -977,7 +968,7 @@ mod tests {
 
     #[test]
     fn no_comparison_with_itself_or_for_what_is_consumed() {
-        let helmet = Item::new(ItemId::LeatherHelmet);
+        let helmet = Item::new(ItemId::PlateHelmet);
         assert!(!compares(helmet, helmet));
         assert!(
             rows(helmet, Some(helmet))

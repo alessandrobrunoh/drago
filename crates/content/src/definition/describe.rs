@@ -74,8 +74,16 @@ impl SpellDef {
                 .iter()
                 .take_while(|other| other.effects == step.effects)
                 .count();
+            // The first area is told with the aim, the others before what they do.
+            let place = match step.shape {
+                Shape::Circle { radius } if step.shape != self.steps[0].shape => {
+                    format!("Entro {} caselle, ", number(radius))
+                }
+                _ => String::new(),
+            };
             for effect in step.effects {
-                lines.push(describe_effect(effect, self.school, count, is_mixed));
+                let text = describe_effect(effect, self.school, count, is_mixed);
+                lines.push(format!("{place}{text}"));
             }
             index += count;
         }
@@ -127,8 +135,11 @@ impl SpellDef {
                 per_target * 100.0,
                 max_bonus * 100.0
             )),
-            Some(Escalation::Ordered { multipliers, .. }) => {
-                let parts: Vec<_> = multipliers
+            Some(Escalation::Ordered {
+                multipliers,
+                default_multiplier,
+            }) => {
+                let mut parts: Vec<_> = multipliers
                     .iter()
                     .zip(["primo", "secondo", "terzo", "quarto"])
                     .filter(|(multiplier, _)| **multiplier != 1.0)
@@ -136,6 +147,13 @@ impl SpellDef {
                         format!("{:+.0}% al {order}", (multiplier - 1.0) * 100.0)
                     })
                     .collect();
+                if default_multiplier != 1.0 {
+                    parts.push(format!(
+                        "{:+.0}% dal {}° in poi",
+                        (default_multiplier - 1.0) * 100.0,
+                        multipliers.len() + 1
+                    ));
+                }
                 lines.push(format!("In ordine di colpo: {}", parts.join(", ")));
             }
             None => {}
@@ -344,6 +362,10 @@ fn describe_effect(
         }
         EffectKind::Repel(_) => "Respinge chi prova a passare".to_owned(),
         EffectKind::DenyPassage => "Impedisce ai nemici di passare".to_owned(),
+        EffectKind::Raise(spell) => format!(
+            "{times}apre un cerchio sotto i suoi piedi, che resta {} s",
+            number(spell.def().area_duration)
+        ),
         EffectKind::Apply(dose) => describe_dose(&dose),
     };
     if effect.on_caster && !matches!(effect.kind, EffectKind::HealCaster(_)) {
@@ -409,6 +431,11 @@ impl StatusDef {
         }
         if shield > 0.0 {
             parts.push(format!("assorbe {} danni", number(shield)));
+        } else if self.health_shield > 0.0 {
+            parts.push(format!(
+                "assorbe danni pari al {:.0}% della vita massima",
+                self.health_shield * 100.0
+            ));
         }
         for (label, value) in [
             ("danni dell'attacco", self.attack_dealt),
@@ -426,6 +453,7 @@ impl StatusDef {
             ("Fama guadagnata", self.fame),
             ("vita massima", self.max_health),
             ("rigenerazione del mana", self.mana_regen),
+            ("ricariche", self.cooldowns),
             ("danni recuperati come vita", self.lifesteal),
             ("danni restituiti", self.reflect),
         ] {
@@ -437,6 +465,9 @@ impl StatusDef {
             parts.push(
                 "immune a tutto, da alleati e nemici, ma non puoi muoverti né agire".to_owned(),
             );
+        }
+        if self.evasive {
+            parts.push("niente di ciò che fanno i nemici ti raggiunge".to_owned());
         }
         if !self.immune_to.is_empty() {
             let names: Vec<_> = self
@@ -470,7 +501,11 @@ impl StatusDef {
                 what.push(describe_dose(&status));
             }
             parts.push(format!(
-                "le frecce esplodono entro {} caselle: {}",
+                "{} esplodono entro {} caselle: {}",
+                match burst.shots {
+                    0 => "le frecce".to_owned(),
+                    shots => format!("le prossime {shots} frecce che colpiscono"),
+                },
                 number(burst.radius),
                 what.join(", ")
             ));
@@ -532,8 +567,24 @@ mod tests {
                 ],
             ),
             (
-                SpellId::Whirlwind,
-                vec!["Canalizzata per 1,5 s, non si può interrompere"],
+                SpellId::Concentration,
+                vec!["Canalizzata per 2 s, resti fermo", "ricariche -80%"],
+            ),
+            (
+                SpellId::VitalShield,
+                vec!["assorbe danni pari al 50% della vita massima"],
+            ),
+            (
+                SpellId::RunicDemonArrow,
+                vec!["+15% al secondo, +30% al terzo, +100% dal 4° in poi"],
+            ),
+            (
+                SpellId::RunicExplosiveArrows,
+                vec!["le prossime 10 frecce che colpiscono esplodono entro 5 caselle"],
+            ),
+            (
+                SpellId::RunicFireArt,
+                vec!["3 volte apre un cerchio sotto i suoi piedi, che resta 3 s"],
             ),
             (
                 SpellId::FireTongue,

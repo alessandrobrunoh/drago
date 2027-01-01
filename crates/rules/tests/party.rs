@@ -52,8 +52,8 @@ fn everyone_obeys_only_their_own_person() {
     assert_eq!(game.weapon(host), Some(ItemId::RunicSabre));
     let goal = START + Vec2::new(6.0, 5.0);
     assert!(game.get::<Position>(guest).0.distance(goal) < 0.3);
-    assert_eq!(game.weapon(guest), Some(ItemId::RunicRecurve));
-    assert_eq!(game.get::<Held>(guest), Held(Some(ItemId::RunicRecurve)));
+    assert_eq!(game.weapon(guest), Some(ItemId::RunicLongbow));
+    assert_eq!(game.get::<Held>(guest), Held(Some(ItemId::RunicLongbow)));
 }
 
 #[test]
@@ -391,7 +391,7 @@ fn impossible_orders_are_ignored() {
     game.command(PlayerCommand::KeepMoving(Vec2::splat(f32::NEG_INFINITY)));
     game.command(PlayerCommand::Attack(gone));
     game.command(PlayerCommand::Attack(player));
-    game.command(cast(SpellId::Cleave, Vec2::splat(f32::INFINITY)));
+    game.command(cast(SpellId::RunicOverhead, Vec2::splat(f32::INFINITY)));
     // The sword does not give this spell.
     game.command(cast(SpellId::FireBreath, START + Vec2::X));
     game.command(PlayerCommand::MoveItem {
@@ -416,7 +416,7 @@ fn impossible_orders_are_ignored() {
     game.command(PlayerCommand::Craft(ItemId::Axe));
     game.command(PlayerCommand::Discard {
         place: Place::Bag(usize::MAX),
-        item: ItemId::RunicRecurve,
+        item: ItemId::RunicLongbow,
     });
     for at in [IVec2::MAX, IVec2::MIN, IVec2::NEG_ONE, IVec2::splat(100)] {
         game.command(PlayerCommand::Gather(at));
@@ -427,7 +427,9 @@ fn impossible_orders_are_ignored() {
     assert_eq!(game.get::<Order>(player), Order::None);
     assert!(!game.has::<Casting>(player));
     let cooldowns = game.get::<Cooldowns>(player);
-    assert!(cooldowns.is_ready(SpellId::Cleave) && cooldowns.is_ready(SpellId::FireBreath));
+    for spell in [SpellId::RunicOverhead, SpellId::FireBreath] {
+        assert!(cooldowns.is_ready(spell), "{spell:?}");
+    }
     assert_eq!(game.weapon(player), Some(ItemId::WoodenSword));
 }
 
@@ -438,7 +440,7 @@ fn the_dead_can_only_look_at_their_items() {
     game.slay(player);
     game.steps(3);
     // What was in the bag is on the ground: this is only to have something.
-    assert!(game.inventory(player).add(Item::new(ItemId::RunicRecurve)));
+    assert!(game.inventory(player).add(Item::new(ItemId::RunicLongbow)));
     game.command(PlayerCommand::MoveTo(START + Vec2::X * 5.0));
     game.command(PlayerCommand::MoveItem {
         from: Place::Bag(0),
@@ -447,5 +449,5 @@ fn the_dead_can_only_look_at_their_items() {
     game.seconds(1.0);
     assert!(game.has::<Dead>(player));
     assert_eq!(game.get::<Position>(player).0, START);
-    assert_eq!(game.weapon(player), Some(ItemId::RunicRecurve));
+    assert_eq!(game.weapon(player), Some(ItemId::RunicLongbow));
 }

@@ -71,7 +71,7 @@ fn auto_attacks_start_at_release_and_channels_keep_moving() {
     assert_eq!(attack(player, Look::Slash).released(0.0), 17);
     assert_eq!(attack(player, Look::Arrow).released(0.0), 31);
     assert_eq!(attack(Body::Dragon, Look::Slash).released(0.0), 18);
-    for spell in [SpellId::FireTongue, SpellId::Whirlwind] {
+    for spell in [SpellId::FireTongue, SpellId::RunicDance] {
         let clip = strike(player, spell);
         assert_ne!(clip.released(0.5), clip.released(0.59));
     }
@@ -158,7 +158,7 @@ fn short_blinks_snap_but_large_dash_and_push_updates_glide() {
     let push = spawn(3.0);
     app.world_mut().write_message(CombatEvent::Released {
         caster: blink,
-        spell: SpellId::LightStep,
+        spell: SpellId::MirrorStep,
         rune: None,
     });
     app.world_mut()

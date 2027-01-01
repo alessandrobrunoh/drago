@@ -18,7 +18,7 @@ use drago_rules::{
         cast::{Aim, CastRequest},
         damage::{Dead, Health},
         definition::{Dose, StatusDef},
-        spells::SpellId,
+        spells::{SpellId, StatusId},
         status::{Given, Giver, Statuses},
     },
     config::{PLAYER_RESPAWN, TICKS_PER_SECOND},
@@ -41,6 +41,16 @@ pub const ARENA: Arena = Arena {
     radius: 14.0,
     chest: Vec2::new(310.5, 300.5),
     exits: [Vec2::new(285.5, 300.5), Vec2::new(315.5, 300.5)],
+};
+
+/// Makes an enemy attack whoever gave it. No spell has it now, but the enemies
+/// still know what it means.
+pub static TAUNT: StatusDef = StatusDef {
+    name: "Provocato",
+    duration: 3.0,
+    stun: false,
+    taunt: true,
+    ..*StatusId::Stunned.def()
 };
 
 pub struct Game {

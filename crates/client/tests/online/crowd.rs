@@ -45,7 +45,7 @@ fn full_battle() {
     let mut net = Network::new();
     for id in 1..=PEOPLE {
         let person = net.join(id, START + Vec2::X * (id as f32 * 1.5));
-        for spell in [SpellId::RunicSlice, SpellId::RunicWave] {
+        for spell in [SpellId::RunicSpin, SpellId::RunicDance] {
             net.people[person].order(PlayerCommand::ChooseSpell {
                 place: Place::Equipped(Slot::Weapon),
                 spell,
@@ -75,7 +75,7 @@ fn full_battle() {
                     second_point: None,
                     unit: None,
                 };
-                for spell in [SpellId::RunicSlice, SpellId::RunicWave] {
+                for spell in [SpellId::RunicSpin, SpellId::RunicDance] {
                     person.order(PlayerCommand::Cast { spell, aim });
                 }
             }

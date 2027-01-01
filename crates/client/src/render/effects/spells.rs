@@ -5,12 +5,10 @@ use std::f32::consts::TAU;
 use bevy::{platform::collections::HashMap, prelude::*};
 
 use super::{
-    armorer::bristle,
     brush::{Blade, CHEST, chance, level},
     live::mouth_of,
     runic::vanish,
     stage::Stage,
-    steel::gash,
     swarm::Mote,
 };
 use crate::{
@@ -28,7 +26,7 @@ use crate::{
     mounts::Riding,
     render::{
         Drawn, Shake,
-        scene::effects::{Dab, strokes::Stroke},
+        scene::effects::{Dab, across, strokes::Stroke, upwards},
         sprites::{Visual, attack_of},
     },
 };
@@ -124,10 +122,10 @@ fn shake_of(spell: SpellId) -> f32 {
     match spell {
         SpellId::Roar => 1.0,
         SpellId::MeteorRain | SpellId::Meteor | SpellId::TailSweep | SpellId::SnuffingWings => 0.8,
-        SpellId::RunicCataclysm | SpellId::RunicGrip => 0.6,
+        SpellId::RunicMeteor => 0.7,
         SpellId::StunningBlow | SpellId::Rupture => 0.5,
         SpellId::FireBreath => 0.4,
-        SpellId::RunicTidalPull | SpellId::RunicOverhead => 0.3,
+        SpellId::RunicSkyArrow | SpellId::RunicOverhead => 0.3,
         SpellId::Flame | SpellId::WingBeat | SpellId::Gale => 0.2,
         _ => 0.0,
     }
@@ -193,8 +191,8 @@ pub(super) fn show_step(stage: &mut Stage, happened: Happened) {
         at,
         ..
     } = happened;
-    // The defences have their live pictures, and their pulses add nothing.
-    if super::zones::is_zone(spell) {
+    // The bubble has its live picture, and its pulses add nothing.
+    if super::armor::is_zone(spell) {
         return;
     }
     let def = spell.runic_def(rune);
@@ -210,25 +208,14 @@ pub(super) fn show_step(stage: &mut Stage, happened: Happened) {
         }
         return;
     }
-    let beat = stage.swarm.beat(
-        caster,
-        spell,
-        if spell == SpellId::RunicDance {
-            4.5
-        } else {
-            0.6
-        },
-    );
-    // Each branch of weapons draws its own spells, and so does the armor.
-    if super::runic::step(stage, spell, rune, &area, (caster, at), beat)
-        || super::tailor::show(stage, spell, &area, caster, [from, at])
-        || super::armorer::show(stage, spell, &area, caster, [from, at])
-        || super::steel::show(stage, spell, &area, caster)
+    // The weapons draw their own spells, and so does the armor.
+    if super::runic::step(stage, spell, rune, &area, (caster, at))
+        || super::armor::show(stage, spell, &area, caster, at)
     {
         return;
     }
     // The persistent picture already covers each tick, including empty ones.
-    if def.is_channelled() || matches!(spell, SpellId::FirePool | SpellId::ProtectionCircle) {
+    if def.is_channelled() || spell == SpellId::FirePool {
         return;
     }
     if strengthens(stage, spell, look, caster, at) {
@@ -271,7 +258,6 @@ pub(super) fn show_step(stage: &mut Stage, happened: Happened) {
         (Shape::Circle { radius }, _) => {
             stage.blast(look, area.origin, radius);
             if matches!(spell, SpellId::Meteor | SpellId::MeteorRain) {
-                stage.crack(Look::Stone, area.origin, radius * 0.9, 1.6);
                 stage.spray(
                     Look::Stone,
                     stage.stand(area.origin) + Vec3::Y * 0.4,
@@ -296,7 +282,7 @@ pub(super) fn show_step(stage: &mut Stage, happened: Happened) {
 /// around the body. False for the others.
 fn strengthens(stage: &mut Stage, spell: SpellId, look: Look, caster: Entity, at: Vec2) -> bool {
     match spell {
-        SpellId::Heal | SpellId::HolyTouch | SpellId::Purify => {
+        SpellId::Heal | SpellId::HolyTouch => {
             stage.pillar(Look::Light, at, 0.42);
             stage.wave(Look::Light, at, 1.2);
             stage.rise(
@@ -304,9 +290,6 @@ fn strengthens(stage: &mut Stage, spell: SpellId, look: Look, caster: Entity, at
                 at,
                 if spell == SpellId::HolyTouch { 5 } else { 10 },
             );
-            if spell == SpellId::Purify {
-                stage.shower(Look::Light, at, 0.8, 5);
-            }
         }
         SpellId::HolyShield => {
             stage.act(at, 0.8, |brush, at, part| {
@@ -318,22 +301,14 @@ fn strengthens(stage: &mut Stage, spell: SpellId, look: Look, caster: Entity, at
             });
             stage.rise(Look::Light, at, 5);
         }
-        SpellId::ArcaneShield => {
-            stage.wrap(Look::Frost, caster, at);
-            stage.gather(Look::Frost, caster, at);
-        }
-        SpellId::StoneSkin | SpellId::HeavyStep => {
+        SpellId::StoneSkin => {
             stage.gather(Look::Stone, caster, at);
             stage.after(0.45, |stage| {
                 stage.flash(Look::Stone, stage.chest(at), 0.7);
                 stage.dust(Look::Stone, at, 0.8, 7);
             });
         }
-        SpellId::Spikes | SpellId::CounterBeat => {
-            bristle(stage, look, caster, at);
-            stage.wave(look, at, 1.3);
-        }
-        SpellId::WarCry | SpellId::FuriousBlade | SpellId::Bloodthirst | SpellId::Adrenaline => {
+        SpellId::FuriousBlade | SpellId::Adrenaline => {
             // The fury goes up all around the body, faster and faster.
             stage.act_on(caster, at, 0.7, move |brush, at, part| {
                 for index in 0..6 {
@@ -346,11 +321,8 @@ fn strengthens(stage: &mut Stage, spell: SpellId, look: Look, caster: Entity, at
             });
             stage.wave(look, at, 1.5);
             stage.rise(look, at, 10);
-            if spell == SpellId::WarCry {
-                stage.shout(look, caster, at, 2.4);
-            }
         }
-        SpellId::Sprint | SpellId::QuickHand => {
+        SpellId::QuickHand => {
             stage.dust(Look::Stone, at, 0.7, 5);
             stage.wave(look, at, 1.2);
             stage.rise(look, at, 9);
@@ -397,6 +369,21 @@ fn blow(stage: &mut Stage, spell: SpellId, look: Look, from: Vec2, at: Vec2) {
         _ => {}
     }
     stage.hit(look, chest);
+}
+
+/// The mark that a point leaves on a body.
+fn gash(stage: &mut Stage, ground: Vec2) {
+    stage.act(ground, 0.32, |brush, at, part| {
+        let middle = brush.stand(at) + Vec3::Y * CHEST;
+        let ray = (across() + upwards() * 1.1) * 0.75;
+        let dab = Dab::new(Stroke::Needle, Look::Rage)
+            .alpha((1.0 - part) * 1.5)
+            .pull(1.0);
+        let out = (part * 6.0).min(1.0);
+        brush
+            .canvas
+            .streak(dab, middle - ray, middle - ray + ray * 2.0 * out, 0.2);
+    });
 }
 
 /// A wide blow with a blade, or with claws.
@@ -518,8 +505,9 @@ fn shed_dust(stage: &mut Stage, area: &Area, length: f32, angle: f32) {
 fn breathe_fire(stage: &mut Stage, happened: &Happened, length: f32, angle: f32) {
     let area = happened.area;
     let mouth = stage.stand(happened.from) + happened.mouth;
-    // Few: whoever stands in the fire has to be seen.
-    for index in 0..stage.room((length * 3.0) as usize) {
+    // Large and torn, with ground between them: whoever stands in the fire has to
+    // be seen.
+    for index in 0..stage.room((length * 4.0) as usize) {
         let turn = (stage.between(0.0, 1.0) - 0.5) * angle;
         let way = Vec2::from_angle(turn).rotate(area.direction);
         let life = stage.between(0.4, 0.62);
@@ -535,11 +523,11 @@ fn breathe_fire(stage: &mut Stage, happened: &Happened, length: f32, angle: f32)
         mote.velocity = (end - mouth) / life;
         mote.dab = mote.dab.seed(chance(index, 0.4));
         mote.spin = stage.between(-2.0, 2.0);
-        mote.size = [0.16, stage.between(0.45, 0.75)];
+        mote.size = [0.2, stage.between(0.75, 1.25)];
         if is_ember {
             mote.way = super::swarm::Way::Along;
             mote.slim = 0.22;
-            mote.size = [0.3, 0.15];
+            mote.size = [0.36, 0.18];
         }
         let wait = stage.between(0.0, 0.4);
         stage.after(wait, |stage| stage.add_mote(mote));

@@ -21,7 +21,8 @@ use drago_rules::{
     world::random::Rng,
 };
 
-const HELMET: ItemId = ItemId::PlateHelmet;
+/// Not the one that everybody starts with.
+const HELMET: ItemId = ItemId::PlateHelmet2;
 
 fn fallen(position: Vec2, gold: u64, items: &[Item]) -> Fallen {
     Fallen {

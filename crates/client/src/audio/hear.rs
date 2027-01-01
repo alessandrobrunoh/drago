@@ -51,48 +51,38 @@ pub(super) fn loudness(ear: Vec2, at: Vec2) -> f32 {
 /// Sound of a spell, with volume and speed.
 fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
     match spell {
-        // Runic weapons.
-        SpellId::RunicSlice => (Sound::Swing, 0.7, 1.05),
-        SpellId::RunicThrust => (Sound::Swing, 0.65, 1.3),
-        SpellId::RunicDance => (Sound::Whirl, 0.8, 1.2),
-        SpellId::RunicFlank => (Sound::Dash, 0.85, 1.15),
+        // Sword.
+        SpellId::RunicStrike => (Sound::Swing, 0.75, 1.2),
+        SpellId::RunicSpin => (Sound::Whirl, 0.7, 1.3),
         SpellId::RunicOverhead => (Sound::HeavyHit, 0.95, 0.85),
-        SpellId::RunicTidalPull => (Sound::Chain, 0.85, 0.75),
-        SpellId::RunicWave => (Sound::Whirl, 0.85, 0.8),
-        SpellId::RunicFury => (Sound::Rage, 0.7, 1.1),
-        SpellId::RunicArrow => (Sound::Shot, 0.7, 1.05),
-        SpellId::RunicRunningShot => (Sound::Shot, 0.75, 1.2),
-        SpellId::RunicBackflip => (Sound::Dash, 0.65, 1.35),
+        SpellId::RunicDance => (Sound::Whirl, 0.9, 1.0),
+        SpellId::RunicHush => (Sound::Silence, 0.95, 0.9),
+        // Bow.
         SpellId::RunicFan => (Sound::Shot, 0.9, 1.15),
+        SpellId::RunicArrow => (Sound::Shot, 0.75, 1.0),
+        SpellId::RunicSkyArrow => (Sound::ArrowHit, 1.0, 0.7),
         SpellId::RunicExplosiveArrows => (Sound::Fire, 0.6, 1.3),
-        SpellId::RunicTrap => (Sound::Chain, 0.7, 1.4),
-        SpellId::RunicSkyRain => (Sound::ArrowHit, 0.9, 0.85),
-        SpellId::RunicDragonArrow => (Sound::Shot, 1.0, 0.65),
+        SpellId::RunicDemonArrow => (Sound::Shot, 1.0, 0.65),
+        // Staff.
         SpellId::RunicOrb => (Sound::LightCast, 0.7, 0.95),
-        SpellId::RunicSpark => (Sound::LightCast, 0.55, 1.5),
+        SpellId::RunicCircle => (Sound::Holy, 0.6, 1.05),
         SpellId::RunicBarrier => (Sound::Shield, 0.8, 1.1),
-        SpellId::RunicCircle => (Sound::Holy, 0.7, 1.05),
-        SpellId::RunicHalo => (Sound::Holy, 0.85, 1.2),
-        SpellId::RunicLeap => (Sound::Dash, 0.85, 0.95),
-        SpellId::RunicGrip => (Sound::Chain, 0.8, 1.1),
-        SpellId::RunicCataclysm => (Sound::Explosion, 1.0, 0.75),
-        // Defences.
-        SpellId::DauntingAura => (Sound::DarkCast, 0.9, 0.7),
-        SpellId::HallowedGround => (Sound::Holy, 0.9, 0.75),
-        SpellId::Phalanx => (Sound::Shield, 0.95, 0.65),
-        SpellId::RunicSanctuary => (Sound::Purify, 0.85, 0.7),
-        SpellId::IceBlock => (Sound::Frost, 1.0, 0.6),
+        SpellId::RunicFireArt => (Sound::ArcaneCast, 0.7, 0.8),
+        SpellId::RunicArtCircle => (Sound::Burn, 0.4, 0.9),
+        SpellId::RunicMeteor => (Sound::Explosion, 1.0, 0.75),
+        // Helmet, armour and shoes.
+        SpellId::VitalShield => (Sound::Shield, 0.95, 0.8),
+        SpellId::Purification => (Sound::Purify, 0.85, 1.0),
+        SpellId::Concentration => (Sound::ArcaneCast, 0.35, 1.4),
+        SpellId::Bubble => (Sound::Shield, 0.4, 0.65),
+        SpellId::Roll => (Sound::Dash, 0.75, 1.25),
+        SpellId::Rush => (Sound::Dash, 0.85, 0.95),
         SpellId::Slash => (Sound::Swing, 0.7, 1.0),
         SpellId::Thrust => (Sound::Swing, 0.65, 1.25),
         SpellId::Cleave => (Sound::Swing, 0.85, 0.8),
         SpellId::Charge => (Sound::Dash, 0.9, 0.75),
         SpellId::FuriousBlade => (Sound::Rage, 0.65, 1.2),
         SpellId::StunningBlow => (Sound::HeavyHit, 0.9, 1.0),
-        SpellId::Whirlwind => (Sound::Whirl, 0.8, 1.0),
-        SpellId::Riposte => (Sound::Swing, 0.7, 1.35),
-        SpellId::Onslaught => (Sound::Dash, 0.9, 1.2),
-        SpellId::CrossedGuard => (Sound::Shield, 0.8, 1.5),
-        SpellId::ThrownBlade => (Sound::Whirl, 0.85, 1.4),
         SpellId::Arrow => (Sound::Shot, 0.7, 1.0),
         SpellId::TripleArrow => (Sound::Shot, 0.9, 1.15),
         SpellId::SkyArrow => (Sound::ArrowHit, 0.95, 0.7),
@@ -112,29 +102,11 @@ fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
         SpellId::Meteor => (Sound::Explosion, 1.0, 0.8),
         SpellId::HeavyBlow => (Sound::HeavyHit, 0.85, 0.8),
         SpellId::Chain => (Sound::Chain, 0.85, 1.0),
-        SpellId::Taunt => (Sound::Rage, 0.8, 0.85),
         SpellId::Stomp => (Sound::Quake, 0.85, 1.15),
         SpellId::Claw => (Sound::Claw, 0.8, 1.0),
         SpellId::FireBreath => (Sound::Fire, 0.9, 1.0),
-        SpellId::Purify => (Sound::Purify, 0.8, 1.0),
-        SpellId::Purity => (Sound::Purify, 0.65, 1.2),
-        SpellId::Inspiration => (Sound::LightCast, 0.7, 0.85),
-        SpellId::ArcaneShield => (Sound::Shield, 0.75, 1.3),
-        SpellId::BattleRoar => (Sound::Silence, 0.85, 1.0),
-        SpellId::Barrier => (Sound::Shield, 0.9, 0.85),
-        SpellId::ProtectionCircle => (Sound::Holy, 0.65, 0.9),
-        SpellId::Spikes => (Sound::Stone, 0.75, 1.25),
-        SpellId::Bloodthirst => (Sound::DarkCast, 0.8, 0.8),
         SpellId::Adrenaline => (Sound::Rage, 0.7, 1.35),
-        SpellId::WarCry => (Sound::Rage, 0.9, 1.0),
         SpellId::StoneSkin => (Sound::Stone, 0.8, 0.9),
-        SpellId::Regeneration => (Sound::Heal, 0.35, 1.3),
-        SpellId::Sprint => (Sound::Dash, 0.8, 1.0),
-        SpellId::Dodge => (Sound::Dash, 0.7, 1.25),
-        SpellId::HeavyStep => (Sound::Slam, 0.7, 0.85),
-        SpellId::LightStep => (Sound::LightCast, 0.6, 1.35),
-        SpellId::Tailwind => (Sound::Whirl, 0.6, 1.25),
-        SpellId::FrostField => (Sound::Frost, 0.9, 1.0),
         SpellId::Curse => (Sound::DarkCast, 0.7, 1.0),
         SpellId::CubClaw => (Sound::Claw, 0.7, 1.25),
         SpellId::WingBeat => (Sound::Whirl, 0.8, 0.8),
@@ -157,35 +129,6 @@ fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
         SpellId::SnuffingWings => (Sound::Slam, 0.9, 0.7),
         SpellId::Swoop => (Sound::Dash, 1.0, 0.7),
         SpellId::WingDust => (Sound::DarkCast, 0.7, 1.3),
-        // Tailor.
-        SpellId::KindledMind => (Sound::Burn, 0.7, 1.35),
-        SpellId::LifeThread => (Sound::Heal, 0.85, 1.2),
-        SpellId::Quarry => (Sound::DarkCast, 0.7, 1.35),
-        SpellId::ColdBlood => (Sound::Frost, 0.7, 0.8),
-        SpellId::Whistle => (Sound::LightCast, 0.9, 1.6),
-        SpellId::Chrysalis => (Sound::Heal, 0.45, 0.75),
-        SpellId::RuneLining => (Sound::Shield, 0.45, 1.45),
-        SpellId::PatchUp => (Sound::Heal, 0.85, 0.85),
-        SpellId::Caltrops => (Sound::Chain, 0.4, 1.5),
-        SpellId::SmokeScreen => (Sound::Silence, 0.4, 0.7),
-        SpellId::Gust => (Sound::Whirl, 0.9, 1.05),
-        SpellId::DewTrail => (Sound::LightHit, 0.4, 1.4),
-        SpellId::StaticSteps => (Sound::LightHit, 0.55, 0.75),
-        SpellId::Trip => (Sound::Hit, 0.85, 0.8),
-        SpellId::OnTheTrail => (Sound::Dash, 0.85, 0.85),
-        // Armorer.
-        SpellId::Headbutt => (Sound::HeavyHit, 0.85, 1.35),
-        SpellId::LoweredVisor => (Sound::Shield, 0.6, 1.5),
-        SpellId::Rally => (Sound::Rage, 0.95, 0.7),
-        SpellId::Lodestone => (Sound::Chain, 0.85, 0.6),
-        SpellId::PlateBurst => (Sound::Explosion, 0.8, 1.45),
-        SpellId::Bulwark => (Sound::Shield, 0.85, 1.0),
-        SpellId::QuakeLeap => (Sound::Dash, 0.9, 0.65),
-        SpellId::Furrow => (Sound::Quake, 0.7, 1.45),
-        SpellId::Planted => (Sound::Stone, 0.6, 0.75),
-        SpellId::WindWall => (Sound::Whirl, 0.85, 0.75),
-        SpellId::CounterBeat => (Sound::Shield, 0.7, 1.6),
-        SpellId::ShieldWall => (Sound::Shield, 0.95, 0.7),
     }
 }
 
@@ -193,13 +136,13 @@ fn spell_sound(spell: SpellId) -> (Sound, f32, f32) {
 const KNOCKS: [(f32, f32, f32); 2] = [(1.0, 0.75, 0.0), (0.8, 0.6, 0.28)];
 
 fn on_release(spell: SpellId) -> bool {
-    // A projectile or a wave may miss or hit several times. Walls pulse every
-    // 0.1 s.
+    // A projectile or a wave may miss or hit several times. The bubble and the
+    // concentration pulse too often to be heard each time.
     let def = spell.def();
     flight(def).is_some()
         || front(def, 0.0).is_some()
         || def.motion.is_some()
-        || spell == SpellId::Furrow
+        || matches!(spell, SpellId::Bubble | SpellId::Concentration)
 }
 
 fn attack_sound(look: Look) -> (Sound, f32, f32) {

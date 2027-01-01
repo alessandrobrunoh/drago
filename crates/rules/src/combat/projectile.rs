@@ -149,7 +149,7 @@ pub(super) fn fly(
                         if !def.affects(side)
                             // What a runic weapon throws is for the others.
                             || (who == first.caster && first.spell.is_runic())
-                            || (side == Side::Hostile && field.is_shielded(who))
+                            || (side == Side::Hostile && field.is_out_of_reach(who))
                             || (pierces && missile.struck.contains(&who))
                             || field.health(who)? <= 0.0
                         {
@@ -185,12 +185,10 @@ pub(super) fn fly(
             }
         }
         impacts.sort_by(|a, b| a.distance.total_cmp(&b.distance));
-        // Runic spells take a limited number along the whole flight.
-        let cap = if first.spell.is_runic() {
-            first.spell.runic_cap()
-        } else {
-            usize::MAX
-        };
+        // A runic spell with a limit keeps it along the whole flight.
+        let cap = Some(first.spell.runic_cap())
+            .filter(|cap| first.spell.is_runic() && *cap > 0)
+            .unwrap_or(usize::MAX);
         let passed = group[0].2.struck.len();
         impacts.retain(|hit| {
             let struck = &group[0].2.struck;
@@ -278,7 +276,7 @@ pub(super) fn surge(
             let Some(at) = field.position(who) else {
                 continue;
             };
-            let is_shielded = side == Side::Hostile && field.is_shielded(who);
+            let is_shielded = side == Side::Hostile && field.is_out_of_reach(who);
             if is_shielded || map.is_sheltered(origin, at) {
                 continue;
             }

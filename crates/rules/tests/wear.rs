@@ -24,11 +24,11 @@ fn with(id: ItemId, rarity: Rarity) -> Item {
 #[test]
 fn a_masterpiece_stays_below_the_next_tier() {
     let damage = |item: Item| item.attack().unwrap().damage;
-    assert!((damage(with(ItemId::RunicSabre, Rarity::Good)) - 40.6).abs() < 0.001);
-    assert!((damage(with(ItemId::RunicSabre, Rarity::Masterpiece)) - 46.6).abs() < 0.001);
-    assert!((damage(with(ItemId::RunicSabre3, Rarity::Masterpiece)) - 66.5).abs() < 0.001);
-    let jacket = with(ItemId::LeatherJacket, Rarity::Outstanding);
-    assert!((jacket.stats().health - 118.0).abs() < 0.001);
+    assert!((damage(with(ItemId::RunicSabre, Rarity::Good)) - 41.6).abs() < 0.001);
+    assert!((damage(with(ItemId::RunicSabre, Rarity::Masterpiece)) - 47.6).abs() < 0.001);
+    assert!((damage(with(ItemId::RunicSabre3, Rarity::Masterpiece)) - 65.55).abs() < 0.001);
+    let armor = with(ItemId::PlateArmor, Rarity::Outstanding);
+    assert!((armor.stats().health - 325.0).abs() < 0.001);
 }
 
 #[test]

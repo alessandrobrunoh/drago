@@ -179,6 +179,9 @@ pub enum EffectKind {
     /// Prevents characters on this side from passing through the persistent
     /// area that carries the effect.
     DenyPassage,
+    /// Casts another spell where the target stands, with the same rune. It goes
+    /// on by itself, whatever happens to this one.
+    Raise(crate::SpellId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

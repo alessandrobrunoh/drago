@@ -7,15 +7,9 @@ import { Icon } from "../ui/Icon";
 /** The names the game gives to what the chest can hold. */
 const NAMES: Record<string, string> = {
   dragon_scale: "5 Scaglie di drago",
-  leather_helmet: "Elmo di cuoio",
-  plate_helmet: "Elmo di piastre",
-  cloth_hood: "Cappuccio di stoffa",
-  leather_jacket: "Giacca di cuoio",
-  plate_armor: "Corazza di piastre",
-  cloth_robe: "Tunica di stoffa",
-  leather_boots: "Stivali di cuoio",
-  plate_boots: "Stivali di piastre",
-  cloth_sandals: "Sandali di stoffa",
+  plate_helmet: "Elmo",
+  plate_armor: "Armatura",
+  plate_boots: "Scarpe",
   vharok_cub: "Cucciolo di Vharok",
 };
 

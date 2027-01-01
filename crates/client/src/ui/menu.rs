@@ -7,10 +7,11 @@ use bevy::{
 };
 
 use super::{
-    GOLD, INK, RED, SLOT, TEXT, button, label,
+    EDGE, GOLD, INK, RED, SLOT, TEXT, button, label,
     login::LoginForm,
     settings::SettingsWindow,
-    style::{self, Surface, heading},
+    skin::Skin,
+    style::{Surface, heading},
 };
 use crate::{render::atlas::Atlas, state::AppState};
 
@@ -51,7 +52,7 @@ fn spawn_menu(mut commands: Commands, atlas: Res<Atlas>, assets: Res<AssetServer
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::srgb_u8(91, 75, 138)),
+            BackgroundColor(INK),
             DespawnOnExit(AppState::Menu),
         ))
         .with_children(|screen| {
@@ -74,7 +75,7 @@ fn spawn_menu(mut commands: Commands, atlas: Res<Atlas>, assets: Res<AssetServer
                         ..default()
                     };
                     bottom.spawn((row, Pickable::IGNORE)).with_children(|row| {
-                        let mut play = row.spawn(large_button(RED));
+                        let mut play = row.spawn((large_button(GOLD), Skin::Chosen));
                         button(&mut play, RED);
                         play.with_child(label(&atlas, "Play", 34.0, Color::WHITE))
                             .observe(
@@ -82,14 +83,14 @@ fn spawn_menu(mut commands: Commands, atlas: Res<Atlas>, assets: Res<AssetServer
                                     next.set(AppState::Playing);
                                 },
                             );
-                        let mut online = row.spawn(large_button(SLOT));
+                        let mut online = row.spawn(large_button(EDGE));
                         button(&mut online, SLOT);
                         online
                             .with_child(label(&atlas, "Online", 28.0, TEXT))
                             .observe(|_: On<PointerClick>, mut form: ResMut<LoginForm>| {
                                 form.is_open = true;
                             });
-                        let mut settings = row.spawn(large_button(SLOT));
+                        let mut settings = row.spawn(large_button(EDGE));
                         button(&mut settings, SLOT);
                         settings
                             .with_child(label(&atlas, "Impostazioni", 28.0, TEXT))
@@ -105,20 +106,18 @@ fn spawn_menu(mut commands: Commands, atlas: Res<Atlas>, assets: Res<AssetServer
         });
 }
 
-fn large_button(color: Color) -> impl Bundle {
+fn large_button(edge: Color) -> impl Bundle {
     (
         Node {
             width: px(230),
             height: px(60),
             border: px(3).all(),
-            border_radius: BorderRadius::px(14.0, 14.0, 14.0, 14.0),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
             ..default()
         },
-        style::raised(color),
-        // Flat and without blur: the side of a thick button.
-        BoxShadow::new(INK.with_alpha(0.85), px(0), px(5), px(0), px(0)),
+        BorderColor::all(edge),
+        BoxShadow::new(Color::BLACK.with_alpha(0.7), px(0), px(4), px(1), px(9)),
         Surface::Button,
     )
 }

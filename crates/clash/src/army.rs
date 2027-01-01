@@ -9,7 +9,7 @@ use drago_rules::{
     combat::{
         cast::{ActiveSpell, Casting, step_area},
         damage::{Dead, Health},
-        definition::{Shape, Side, SpellDef},
+        definition::{Side, SpellDef},
         mana::Mana,
         shapes::Area,
         spells::{SpellId, StatusId},
@@ -61,8 +61,6 @@ pub struct Seen {
     pub mana: f32,
     pub is_alive: bool,
     pub is_held: bool,
-    /// In a block of ice: nothing reaches it.
-    pub is_frozen: bool,
     /// Carries the arcane mark, or the surge: not to give them twice.
     pub is_marked: bool,
     pub is_surging: bool,
@@ -76,11 +74,12 @@ pub struct Clap {
     pub calls: Vec<Call>,
 }
 
-/// One who was called, and with which area: none for any defence of the team.
+/// One who was called, and whether to open the bubble or to use any other
+/// defence of the team.
 #[derive(Clone, Copy)]
 pub struct Call {
     pub who: usize,
-    pub spell: Option<SpellId>,
+    pub is_for_bubble: bool,
 }
 
 /// An area of one side that is about to hit.
@@ -103,8 +102,6 @@ pub struct Army {
     pub engaged_at: f32,
     /// What each side is taking now.
     pub claps: [Option<Clap>; 2],
-    /// Claps each side has taken, to share the areas in turns.
-    pub taken: [usize; 2],
 }
 
 impl Army {
@@ -151,7 +148,6 @@ pub fn observe(
                 mana: 0.0,
                 is_alive: false,
                 is_held: false,
-                is_frozen: false,
                 is_marked: false,
                 is_surging: false,
                 casting: None,
@@ -165,7 +161,6 @@ pub fn observe(
                 mana: mana.fraction(),
                 is_alive: !dead,
                 is_held: statuses.is_stunned() || statuses.is_rooted() || statuses.is_silenced(),
-                is_frozen: statuses.is_untouchable(),
                 is_marked: statuses.level_of(StatusId::ArcaneMark.def()) > 0,
                 is_surging: statuses.level_of(StatusId::ArcaneSurge.def()) > 0,
                 casting: casting.map(|casting| casting.spell),
@@ -187,23 +182,10 @@ pub fn observe(
             continue;
         };
         let aim = &casting.aim;
-        let area = if casting.spell == SpellId::RunicDragonArrow {
-            Some(Area {
-                shape: Shape::Line {
-                    length: def.range,
-                    width: 2.5,
-                },
-                origin: position.0,
-                direction: aim.direction,
-            })
-        } else {
-            def.steps.first().map(|step| {
-                let unit = aim.unit.and_then(|unit| places.get(unit).ok());
-                let unit = unit.map_or(aim.point, |at| at.0);
-                step_area(def, step, aim, position.0, unit)
-            })
-        };
-        if let Some(area) = area {
+        if let Some(step) = def.steps.first() {
+            let unit = aim.unit.and_then(|unit| places.get(unit).ok());
+            let unit = unit.map_or(aim.point, |at| at.0);
+            let area = step_area(def, step, aim, position.0, unit);
             army.dangers.push(Danger { side, area });
         }
     }
@@ -231,13 +213,6 @@ fn is_worth_fleeing(spell: SpellId, def: &SpellDef) -> bool {
     def.affects(Side::Hostile)
         && matches!(
             spell,
-            SpellId::RunicCataclysm
-                | SpellId::RunicSkyRain
-                | SpellId::RunicGrip
-                | SpellId::RunicTidalPull
-                | SpellId::RunicCircle
-                | SpellId::RunicOverhead
-                | SpellId::RunicWave
-                | SpellId::RunicDragonArrow
+            SpellId::RunicMeteor | SpellId::RunicCircle | SpellId::RunicArtCircle
         )
 }

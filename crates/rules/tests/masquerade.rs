@@ -22,7 +22,7 @@ use drago_rules::{
     },
     items::{
         catalog::{self, ItemId},
-        inventory::Held,
+        inventory::{Held, Place},
     },
 };
 
@@ -183,8 +183,6 @@ fn empty_hands_do_not_stop_it() {
 /// One at a time, in the hands of a wounded copy next to its foe.
 #[test]
 fn every_spell_of_the_players_can_be_stolen() {
-    // They only take their caster somewhere else.
-    const MOVES: [SpellId; 2] = [SpellId::Dodge, SpellId::LightStep];
     let mut spells: Vec<SpellId> = Vec::new();
     for item in ItemId::ALL {
         let is_worn = matches!(
@@ -197,7 +195,7 @@ fn every_spell_of_the_players_can_be_stolen() {
             )
         );
         for spell in item.def().all_spells().filter(|_| is_worn) {
-            if spell != SpellId::Taunt && !spells.contains(&spell) {
+            if !spells.contains(&spell) {
                 spells.push(spell);
             }
         }
@@ -223,9 +221,7 @@ fn every_spell_of_the_players_can_be_stolen() {
         let mut was_cast = false;
         for _ in 0..20 {
             game.seconds(0.1);
-            let cooldowns = game.get::<Cooldowns>(copy);
-            // A toggle waits only once it is switched off.
-            was_cast = cooldowns.is_on(spell) || !cooldowns.is_ready(spell);
+            was_cast = !game.get::<Cooldowns>(copy).is_ready(spell);
             if was_cast {
                 break;
             }
@@ -239,8 +235,23 @@ fn every_spell_of_the_players_can_be_stolen() {
         game.steps(2);
         assert!(game.get::<Position>(foe).0.is_finite());
     }
-    unused.retain(|spell| !MOVES.contains(spell));
     assert!(unused.is_empty(), "never cast: {unused:?}");
+}
+
+#[test]
+fn it_leaves_concentration_to_its_owner() {
+    let (mut game, boss) = ballroom();
+    let foe = dancer(&mut game, 7, Vec2::X * 3.0);
+    let helmet = Place::Equipped(catalog::Slot::Helmet);
+    let chosen = SpellId::Concentration;
+    game.inventory(foe).choose_spell(helmet, chosen);
+    assert!(game.inventory(foe).knows(chosen, false));
+    wait(&mut game, FIRST_THEFT, &[foe]);
+    assert!(game.has::<Guise>(boss));
+    let spells = game.get::<Tactics>(boss).spells.unwrap();
+    assert!(!spells.contains(&chosen));
+    // All the others, and its own.
+    assert_eq!(spells.len(), 6);
 }
 
 #[test]

@@ -103,9 +103,9 @@ fn what_is_saved_is_what_is_read() {
         assert!(anna.inventory.swap(Place::Bag(0), HAND, None));
         let sword = Place::Bag(0);
         for (place, spell) in [
-            (HELMET, SpellId::Purify),
-            (sword, SpellId::RunicThrust),
-            (sword, SpellId::RunicWave),
+            (HELMET, SpellId::Purification),
+            (sword, SpellId::RunicSpin),
+            (sword, SpellId::RunicDance),
         ] {
             anna.inventory.choose_spell(place, spell);
             assert!(spells(&anna.inventory, place).contains(&spell));
@@ -403,7 +403,7 @@ fn an_exchange_cut_in_half_never_happened() {
         let bow = anna
             .inventory
             .items()
-            .find(|(_, it)| it.id == ItemId::RunicRecurve);
+            .find(|(_, it)| it.id == ItemId::RunicLongbow);
         let (bow_at, bow) = bow.expect("a bow in the bag");
         assert!(anna.inventory.discard(HAND, sword.id));
         assert!(anna.inventory.discard(bow_at, bow.id));
@@ -532,7 +532,7 @@ fn a_sale_cut_in_half_never_happened() {
         let armed = bruno
             .inventory
             .items()
-            .find(|(_, item)| item.id == ItemId::RunicRecurve);
+            .find(|(_, item)| item.id == ItemId::RunicLongbow);
         let (place, armed) = armed.expect("a bow in the bag");
         assert!(bruno.inventory.discard(place, armed.id));
         assert!(bruno.inventory.put(place, Item::new(armed.id)));
@@ -551,7 +551,7 @@ fn a_sale_cut_in_half_never_happened() {
             exchange.place_sale(who, goods, 5, NOW, ledger)
         });
         market.visit(&mut dario, |exchange, who, ledger| {
-            exchange.place_request(who, ItemId::RunicRecurve, 1, 300, NOW, ledger)
+            exchange.place_request(who, ItemId::RunicLongbow, 1, 300, NOW, ledger)
         });
         let first = market.changes(&[&carla, &dario]);
         write(&pool, &first).await.unwrap();
@@ -568,7 +568,7 @@ fn a_sale_cut_in_half_never_happened() {
         let (Place::Bag(bow_at), bow) = bruno
             .inventory
             .items()
-            .find(|(_, item)| item.id == ItemId::RunicRecurve)
+            .find(|(_, item)| item.id == ItemId::RunicLongbow)
             .expect("a bow")
         else {
             panic!("the bow is in the bag");
@@ -576,14 +576,14 @@ fn a_sale_cut_in_half_never_happened() {
         market.visit(&mut bruno, |exchange, who, ledger| {
             let goods = Goods::Single {
                 slot: bow_at as u8,
-                kind: ItemId::RunicRecurve,
+                kind: ItemId::RunicLongbow,
             };
             exchange.sell(who, goods, 300, ledger)
         });
         market.visit(&mut anna, |exchange, who, ledger| {
             let goods = Goods::Single {
                 slot: 1,
-                kind: ItemId::RunicCrook,
+                kind: ItemId::RunicRod,
             };
             exchange.place_sale(who, goods, 100, NOW, ledger)
         });
@@ -634,7 +634,7 @@ fn what_is_collected_or_cancelled_is_only_in_the_bag() {
         market.visit(&mut anna, |exchange, who, ledger| {
             let goods = Goods::Single {
                 slot: 0,
-                kind: ItemId::RunicRecurve,
+                kind: ItemId::RunicLongbow,
             };
             exchange.place_sale(who, goods, 100, NOW, ledger)
         });
@@ -697,23 +697,23 @@ fn an_item_is_never_in_two_places() {
         create_account(&pool, "Anna", "impronta").await.unwrap();
         for change in [
             // In the bag and in the vault at once.
-            "UPDATE items SET vault = 0, vault_city = 'start' WHERE kind = 'runic_recurve'",
+            "UPDATE items SET vault = 0, vault_city = 'start' WHERE kind = 'runic_longbow'",
             // Nowhere.
-            "UPDATE items SET bag = NULL WHERE kind = 'runic_recurve'",
+            "UPDATE items SET bag = NULL WHERE kind = 'runic_longbow'",
             // In a vault of no city, and out of the vault.
-            "UPDATE items SET bag = NULL, vault = 0 WHERE kind = 'runic_recurve'",
-            "UPDATE items SET bag = NULL, vault = 48, vault_city = 'start' WHERE kind = 'runic_recurve'",
+            "UPDATE items SET bag = NULL, vault = 0 WHERE kind = 'runic_longbow'",
+            "UPDATE items SET bag = NULL, vault = 48, vault_city = 'start' WHERE kind = 'runic_longbow'",
             // Two items in the same slot.
             "UPDATE items SET bag = NULL, vault = 0, vault_city = 'start' WHERE bag IS NOT NULL",
             // Of nobody, and in a sack that is not there.
-            "UPDATE items SET owner = NULL WHERE kind = 'runic_recurve'",
+            "UPDATE items SET owner = NULL WHERE kind = 'runic_longbow'",
             "UPDATE items SET owner = NULL, bag = NULL, sack = gen_random_uuid()
-             WHERE kind = 'runic_recurve'",
+             WHERE kind = 'runic_longbow'",
             // In an order that is not there, or to collect in no market, or both in
             // a bag and to collect.
-            "UPDATE items SET owner = NULL, bag = NULL, market_order = 1 WHERE kind = 'runic_recurve'",
-            "UPDATE items SET owner = NULL, bag = NULL, collector = owner WHERE kind = 'runic_recurve'",
-            "UPDATE items SET collector = owner, collect_market = 'market' WHERE kind = 'runic_recurve'",
+            "UPDATE items SET owner = NULL, bag = NULL, market_order = 1 WHERE kind = 'runic_longbow'",
+            "UPDATE items SET owner = NULL, bag = NULL, collector = owner WHERE kind = 'runic_longbow'",
+            "UPDATE items SET collector = owner, collect_market = 'market' WHERE kind = 'runic_longbow'",
         ] {
             let result = sqlx::query(change).execute(&pool).await;
             assert!(result.is_err(), "{change}");
@@ -738,19 +738,12 @@ fn old_choices_become_names_of_spells() {
             .await
             .unwrap();
         let anna = load(&pool, id).await.unwrap().inventory;
-        assert_eq!(spells(&anna, HELMET), [SpellId::Purify]);
-        assert_eq!(
-            spells(&anna, Place::Equipped(Slot::Shoes)),
-            [SpellId::FrostField]
-        );
-        // The jacket no longer has the spell that was chosen.
-        let armor = Place::Equipped(Slot::Armor);
-        assert_eq!(
-            spells(&anna, armor),
-            spells(&Inventory::default(), armor),
-            "the first of the group"
-        );
-        assert_eq!(spells(&anna, HAND), spells(&Inventory::default(), HAND));
+        // None of those spells is in the game any more: the first of each group.
+        for slot in [Slot::Helmet, Slot::Armor, Slot::Shoes, Slot::Weapon] {
+            let place = Place::Equipped(slot);
+            let first = spells(&Inventory::default(), place);
+            assert_eq!(spells(&anna, place), first, "{slot:?}");
+        }
     });
 }
 
@@ -758,13 +751,13 @@ fn old_choices_become_names_of_spells() {
 fn a_spell_that_is_gone_leaves_the_first_of_its_group() {
     with_database(|pool| async move {
         let id = create_account(&pool, "Anna", "impronta").await.unwrap();
-        sqlx::query("UPDATE items SET spells = '{laser,runic_wave}' WHERE kind = 'runic_sabre'")
+        sqlx::query("UPDATE items SET spells = '{laser,runic_dance}' WHERE kind = 'runic_sabre'")
             .execute(&pool)
             .await
             .unwrap();
         let anna = load(&pool, id).await.unwrap().inventory;
         let mut expected = spells(&Inventory::default(), HAND);
-        expected[1] = SpellId::RunicWave;
+        expected[1] = SpellId::RunicDance;
         assert_eq!(spells(&anna, HAND), expected);
     });
 }
@@ -887,11 +880,11 @@ fn an_impossible_pile_or_signature_stops_the_login() {
         for (change, back) in [
             // Bows do not stack.
             (
-                "UPDATE items SET quantity = 2 WHERE kind = 'runic_recurve'",
+                "UPDATE items SET quantity = 2 WHERE kind = 'runic_longbow'",
                 "UPDATE items SET quantity = 1",
             ),
             (
-                "UPDATE items SET created_by = 'due parole' WHERE kind = 'runic_recurve'",
+                "UPDATE items SET created_by = 'due parole' WHERE kind = 'runic_longbow'",
                 "UPDATE items SET created_by = NULL",
             ),
         ] {
@@ -914,7 +907,7 @@ fn an_impossible_pile_or_signature_stops_the_login() {
 fn an_unknown_item_stops_the_login_instead_of_disappearing() {
     with_database(|pool| async move {
         let id = create_account(&pool, "Anna", "impronta").await.unwrap();
-        sqlx::query("UPDATE items SET kind = 'laser' WHERE kind = 'runic_recurve'")
+        sqlx::query("UPDATE items SET kind = 'laser' WHERE kind = 'runic_longbow'")
             .execute(&pool)
             .await
             .unwrap();
@@ -946,14 +939,14 @@ fn a_rune_stays_on_its_weapon_across_saves() {
     with_database(|pool| async move {
         let id = create_account(&pool, "Runata", "impronta").await.unwrap();
         let mut character = load(&pool, id).await.unwrap();
-        let mut weapon = Item::new(ItemId::RunicFlamberge);
+        let mut weapon = Item::new(ItemId::RunicSabre2);
         weapon.rune = Some(Rune::Holy);
         assert!(character.inventory.add(weapon));
         number_items(&mut character.inventory);
         let weapon_place = character
             .inventory
             .items()
-            .find_map(|(place, item)| (item.id == ItemId::RunicFlamberge).then_some(place))
+            .find_map(|(place, item)| (item.id == ItemId::RunicSabre2).then_some(place))
             .unwrap();
 
         save(&pool, &character).await.unwrap();
@@ -964,11 +957,11 @@ fn a_rune_stays_on_its_weapon_across_saves() {
         save(&pool, &character).await.unwrap();
         assert_eq!(load(&pool, id).await.unwrap(), character);
         let held = character.inventory.weapon_item().unwrap();
-        assert_eq!(held.id, ItemId::RunicFlamberge);
+        assert_eq!(held.id, ItemId::RunicSabre2);
         assert_eq!(held.rune, Some(Rune::Holy));
 
         sqlx::query("UPDATE items SET rune = 'retired_rune' WHERE kind = $1")
-            .bind(ItemId::RunicFlamberge.key())
+            .bind(ItemId::RunicSabre2.key())
             .execute(&pool)
             .await
             .unwrap();
@@ -1182,7 +1175,7 @@ fn an_empty_database_has_the_territory_of_the_beginning() {
 fn found(guilds: &mut Guilds, leader: &Character, name: &str) -> GuildId {
     let id = guilds.next_id();
     let member = GuildMember::new(leader.id, &leader.name, RoleId::LEADER, now());
-    let guild = Guild::new(id, name, 3, ItemId::RunicRecurve, member, now()).unwrap();
+    let guild = Guild::new(id, name, 3, ItemId::RunicLongbow, member, now()).unwrap();
     guilds.insert(guild);
     id
 }
@@ -1243,7 +1236,7 @@ fn a_guild_with_its_tabs_is_read_back() {
             .change(id, |guild| guild.set_message(anna.id, "Stasera alle 21"))
             .unwrap();
         guilds.log(id, "Anna", message);
-        let shared = add_tab(&mut guilds, id, 1, &[numbered(ItemId::RunicRecurve)]);
+        let shared = add_tab(&mut guilds, id, 1, &[numbered(ItemId::RunicLongbow)]);
         for what in [
             LogEvent::TabBought {
                 tab: "Armi".to_owned(),
@@ -1251,7 +1244,7 @@ fn a_guild_with_its_tabs_is_read_back() {
             },
             LogEvent::Put {
                 tab: "Per tutti".to_owned(),
-                item: ItemId::RunicRecurve,
+                item: ItemId::RunicLongbow,
                 count: 1,
             },
         ] {
@@ -1259,7 +1252,7 @@ fn a_guild_with_its_tabs_is_read_back() {
         }
         guilds.note_expelled(carla.id, "Lupi di Brina");
 
-        anna.tabs.main = Some(TabLook::new("Mia", ItemId::RunicRecurve, 2));
+        anna.tabs.main = Some(TabLook::new("Mia", ItemId::RunicLongbow, 2));
         let mut wood = Item::stack(ItemId::LightWood, 30);
         wood.serial = Some(Uuid::new_v4().as_u128());
         for (tab, name) in [(2, "Materiali"), (3, "Vuota")] {
@@ -1339,14 +1332,14 @@ fn an_item_on_its_way_to_the_guild_is_in_exactly_one_place() {
         let (place, bow) = anna
             .inventory
             .items()
-            .find(|(_, item)| item.id == ItemId::RunicRecurve)
+            .find(|(_, item)| item.id == ItemId::RunicLongbow)
             .expect("a bow");
         assert!(anna.inventory.discard(place, bow.id));
         let tab = guilds.get_mut(id).unwrap().tab_mut(shared).unwrap();
         tab.items[3] = Some(bow);
         let put = LogEvent::Put {
             tab: "Per tutti".to_owned(),
-            item: ItemId::RunicRecurve,
+            item: ItemId::RunicLongbow,
             count: 1,
         };
         guilds.log(id, "Anna", put);
@@ -1418,7 +1411,7 @@ fn a_disbanded_guild_leaves_nothing_behind_but_what_was_taken() {
         let mut anna = person(&pool, "Anna").await;
         let mut guilds = Guilds::default();
         let id = found(&mut guilds, &anna, "Lupi di Brina");
-        let shared = add_tab(&mut guilds, id, 1, &[numbered(ItemId::RunicRecurve)]);
+        let shared = add_tab(&mut guilds, id, 1, &[numbered(ItemId::RunicLongbow)]);
         guilds.log(id, "Anna", LogEvent::Created);
         let before = Changes {
             tabs: vec![saved_tab(&guilds, id, shared)],

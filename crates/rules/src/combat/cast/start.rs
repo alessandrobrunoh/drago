@@ -355,9 +355,15 @@ fn release(
 /// Clocks run without marking a change: see [`crate::net`].
 pub(crate) fn tick_cooldowns(
     time: Res<Time>,
-    mut cooldowns: Query<(&mut Cooldowns, Option<&Inventory>, Has<Riding>, Has<Dead>)>,
+    mut cooldowns: Query<(
+        &mut Cooldowns,
+        Option<&Statuses>,
+        Option<&Inventory>,
+        Has<Riding>,
+        Has<Dead>,
+    )>,
 ) {
-    for (mut cooldowns, inventory, riding, dead) in &mut cooldowns {
+    for (mut cooldowns, statuses, inventory, riding, dead) in &mut cooldowns {
         let source = if riding {
             None
         } else {
@@ -374,7 +380,10 @@ pub(crate) fn tick_cooldowns(
             cooldowns.end_recast();
         }
         if !cooldowns.clocks.is_empty() || cooldowns.recast.is_some() || !cooldowns.on.is_empty() {
-            cooldowns.bypass_change_detection().tick(time.delta_secs());
+            let rate = statuses.map_or(1.0, Statuses::cooldown_rate);
+            cooldowns
+                .bypass_change_detection()
+                .tick(time.delta_secs(), rate);
         }
     }
 }

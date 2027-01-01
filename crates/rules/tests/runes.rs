@@ -68,7 +68,7 @@ fn replacement_requires_an_existing_rune_and_keeps_weapon_identity() {
 fn every_rune_goes_in_a_weapon() {
     for rune in Rune::ALL {
         let mut inventory = Inventory::empty();
-        assert!(inventory.add(Item::new(ItemId::RunicCrook)));
+        assert!(inventory.add(Item::new(ItemId::RunicRod)));
         assert!(inventory.add(Item::new(rune.item())));
         assert!(inventory.set_rune(Place::Bag(0), Place::Bag(1), false));
         let weapon = item_at(&inventory, Place::Bag(0)).unwrap();

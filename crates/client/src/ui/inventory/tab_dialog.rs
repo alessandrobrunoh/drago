@@ -7,7 +7,6 @@ use bevy::{
 };
 
 use super::vault::{VaultWindow, find, off_button};
-use crate::settings::{Settings, Theme};
 use crate::{
     actors::player::PlayerCommand,
     config::TAB_NAME,
@@ -114,7 +113,6 @@ pub(super) struct Page {
     price: Option<u64>,
     /// Whether it can go one place up, and one down.
     moves: (bool, bool),
-    theme: Theme,
 }
 
 /// Writes the name while the field has the keyboard, until Enter or Tab. A click
@@ -237,7 +235,6 @@ fn funds(gold: &Gold, guild: &OwnGuild, is_guild: bool) -> u64 {
 pub(super) fn draw(
     mut commands: Commands,
     atlas: Res<Atlas>,
-    settings: Res<Settings>,
     window: Res<VaultWindow>,
     guild: Res<OwnGuild>,
     player: Single<(&Gold, Option<&TabList>), With<LocalPlayer>>,
@@ -267,7 +264,6 @@ pub(super) fn draw(
             dialog,
             gold: balance,
             moves,
-            theme: settings.theme,
         }
     });
     if *shown == wanted && (wanted.is_none() || !drawn.is_empty()) {
@@ -357,7 +353,7 @@ fn footer(parent: &mut ChildSpawnerCommands, atlas: &Atlas, page: &Page) {
     if let Some(price) = page.price
         && price != dialog.first_price
     {
-        parent.spawn(red_text(atlas, "Il prezzo è cambiato", 18.0, page.theme));
+        parent.spawn(red_text(atlas, "Il prezzo è cambiato", 18.0));
     }
     parent
         .spawn((

@@ -273,13 +273,13 @@ fn ending(army: &Army, tally: &Tally, alive: [usize; 2]) -> Option<String> {
     Some(text)
 }
 
-/// How often a side used each of the new defences, under their names in the
+/// How often a side used each of the defences, under their names in the
 /// game.
 fn defences(tally: &Tally, side: Team) -> String {
     let used: Vec<String> = DEFENCES
         .iter()
         .enumerate()
-        .filter_map(|(ability, (spell, _))| {
+        .filter_map(|(ability, spell)| {
             let casts = tally
                 .defences
                 .iter()
@@ -360,11 +360,7 @@ fn write(
                 alive[side as usize]
             )),
             Words::Caller(side) => Some(format!("Comando: {}", caller::report(&army, side))),
-            Words::Defences(side) => Some(if clash.has_defences {
-                defences(&tally, side)
-            } else {
-                "Senza le nuove difese".to_owned()
-            }),
+            Words::Defences(side) => Some(defences(&tally, side)),
             Words::Engages => Some(format!("Ingaggi: {}", tally.engages.len())),
             Words::Call => latest.filter(|_| !is_over).map(call),
             Words::Outcome => settled.filter(|_| !is_over).map(outcome),

@@ -43,9 +43,6 @@ pub struct Clash {
     pub clock: f32,
     pub step: u64,
     pub lineup: f32,
-    /// Whether the fighters carry the defences of the engages. Without them the
-    /// same seeds give the battles to compare with.
-    pub has_defences: bool,
     /// Moved by somebody else from the start.
     pub hero: Option<Hero>,
 }
@@ -58,7 +55,6 @@ impl Clash {
             clock: 0.0,
             step: 0,
             lineup: LINEUP,
-            has_defences: true,
             hero: None,
         }
     }
@@ -66,7 +62,6 @@ impl Clash {
     /// Another battle with the same choices.
     pub fn again(&self, size: usize, seed: u64) -> Self {
         Self {
-            has_defences: self.has_defences,
             hero: self.hero,
             ..Self::new(size, seed)
         }
@@ -126,7 +121,7 @@ pub fn set_up(world: &mut World, clash: Clash) {
     world.insert_resource(clash);
     world.insert_resource(Rng::new(clash.seed));
     let field = *world.resource::<Field>();
-    let parties = roster::parties(clash.size, clash.has_defences);
+    let parties = roster::parties(clash.size);
     let count = match clash.size {
         0..=20 => 1,
         21..=50 => 3,

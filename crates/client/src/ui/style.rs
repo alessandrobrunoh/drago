@@ -1,30 +1,31 @@
-//! The shapes of the interface: flat colours, round corners, no pictures.
+//! The shapes of the interface: dark iron with borders of bronze. What a node is
+//! made of is in [`super::skin`]; here are the colours under it and the corners.
 //! Changing theme never changes layout, focus, scroll position or the entities
 //! handling pointer input.
 use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 
-use super::{Paint, SLOT};
+use super::{INK, Paint, SLOT, skin::Skin};
 use crate::{
     render::atlas::Atlas,
     settings::{Settings, Theme},
 };
 
-/// Corners of a whole window, of a page inside it and of all the rest.
-const WINDOW: BorderRadius = BorderRadius::px(16.0, 16.0, 16.0, 16.0);
-const PAGE: BorderRadius = BorderRadius::px(12.0, 12.0, 12.0, 12.0);
-pub(super) const ROUND: BorderRadius = BorderRadius::px(8.0, 8.0, 8.0, 8.0);
-/// For what lies inside something round, a few pixels from its border.
-pub(super) const INNER: BorderRadius = BorderRadius::px(5.0, 5.0, 5.0, 5.0);
+/// Corners of a whole window and of all the rest. The metal over them is cut
+/// straight: they are as round as they can be without coming out of it.
+const WINDOW: BorderRadius = BorderRadius::px(22.0, 22.0, 22.0, 22.0);
+pub(super) const ROUND: BorderRadius = BorderRadius::px(7.0, 7.0, 7.0, 7.0);
+/// For what lies inside something else, a few pixels from its border.
+pub(super) const INNER: BorderRadius = BorderRadius::px(3.0, 3.0, 3.0, 3.0);
 
-#[derive(Component, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Surface {
     /// A window.
     Frame,
     /// A box or a slot. It keeps the colour it is given.
     Trim,
-    /// The page of a window, where the words are [`PaperText`].
+    /// The page of a window, that stands alone.
     Paper,
     /// The band of a title, and what is chosen.
     Ribbon,
@@ -35,32 +36,34 @@ pub(super) enum Surface {
 impl Surface {
     fn corners(self) -> BorderRadius {
         match self {
-            Self::Frame => WINDOW,
-            Self::Paper => PAGE,
+            Self::Frame | Self::Paper => WINDOW,
             Self::Trim | Self::Ribbon | Self::Button => ROUND,
+        }
+    }
+
+    pub(super) fn skin(self, is_button: bool) -> Skin {
+        match self {
+            Self::Frame | Self::Paper => Skin::Window,
+            Self::Trim => Skin::Well,
+            Self::Ribbon if is_button => Skin::Chosen,
+            Self::Ribbon => Skin::Title,
+            Self::Button => Skin::Raised,
         }
     }
 
     /// Only for windows, to lift them off the world.
     pub(super) fn shadow(self) -> BoxShadow {
-        if self != Self::Frame {
+        if !matches!(self, Self::Frame | Self::Paper) {
             return BoxShadow(Vec::new());
         }
         BoxShadow::new(
-            Color::srgba(0.04, 0.02, 0.09, 0.55),
+            Color::srgba(0.03, 0.01, 0.01, 0.6),
             px(0),
             px(8),
             px(0),
             px(22),
         )
     }
-}
-
-/// A border with light from above: it makes a flat box look thick.
-pub(super) fn raised(color: Color) -> BorderColor {
-    let mut border = BorderColor::all(color.darker(0.1));
-    border.top = color.lighter(0.12);
-    border
 }
 
 pub(super) fn heading(atlas: &Atlas, text: impl Into<String>) -> impl Bundle {
@@ -74,150 +77,81 @@ pub(super) fn heading(atlas: &Atlas, text: impl Into<String>) -> impl Bundle {
         },
         Surface::Ribbon,
         Pickable::IGNORE,
-        children![super::label(atlas, text, 28., Color::WHITE)],
+        children![super::label(atlas, text, 28., super::GOLD)],
     )
 }
 
-#[derive(Component)]
-pub(super) struct PaperText;
-
+/// Words of a page, without a shadow.
 pub(super) fn paper_text(atlas: &Atlas, text: impl Into<String>, size: f32) -> impl Bundle {
-    (
-        PaperText,
-        Text::new(text),
-        atlas.interface_font(size),
-        TextColor(super::TEXT),
-        Pickable::IGNORE,
-    )
+    words(atlas, text, size, super::TEXT)
 }
 
-/// Words on [`Surface::Paper`] that matter less.
-#[derive(Component)]
-pub(super) struct PaperMuted;
-
+/// Words of a page that matter less.
 pub(super) fn paper_muted(atlas: &Atlas, text: impl Into<String>, size: f32) -> impl Bundle {
+    words(atlas, text, size, super::MUTED)
+}
+
+pub(super) fn words(
+    atlas: &Atlas,
+    text: impl Into<String>,
+    size: f32,
+    color: Color,
+) -> impl Bundle {
     (
-        PaperMuted,
         Text::new(text),
         atlas.interface_font(size),
-        TextColor(super::MUTED),
+        TextColor(color),
         Pickable::IGNORE,
     )
 }
 
-/// Words on [`Surface::Paper`] that tell whether a change is for the better.
-#[derive(Component, Clone, Copy)]
-pub(super) enum PaperChange {
-    Better,
-    Worse,
-}
+/// Good and bad news, in words.
+pub(super) const BETTER: Color = super::TAB_COLORS[4];
+pub(super) const WORSE: Color = super::TAB_COLORS[1];
 
-/// The colours that change with the theme.
-struct Colors {
-    window: Color,
-    paper: Color,
-    ribbon: Color,
-    ink: Color,
-    faded: Color,
-    better: Color,
-    worse: Color,
-}
-
-impl Colors {
-    fn of(theme: Theme) -> Self {
-        match theme {
-            Theme::Leather => Self {
-                window: Color::srgb_u8(44, 29, 53),
-                paper: Color::srgb_u8(255, 239, 212),
-                ribbon: Color::srgb_u8(205, 54, 58),
-                ink: Color::srgb_u8(52, 32, 62),
-                faded: Color::srgb_u8(126, 96, 116),
-                // Deeper on the light paper.
-                better: Color::srgb_u8(20, 116, 62),
-                worse: Color::srgb_u8(196, 28, 58),
-            },
-            Theme::Iron => Self {
-                window: Color::srgb_u8(29, 26, 51),
-                paper: Color::srgb_u8(44, 39, 75),
-                ribbon: Color::srgb_u8(66, 84, 214),
-                ink: super::TEXT,
-                faded: super::MUTED,
-                better: super::TAB_COLORS[4],
-                worse: super::TAB_COLORS[1],
-            },
-        }
+/// The iron of a window, under its [`super::skin::Skin`]: lighter on top.
+fn iron(theme: Theme) -> [Color; 2] {
+    match theme {
+        Theme::Leather => [Color::srgb_u8(52, 45, 43), Color::srgb_u8(25, 21, 22)],
+        Theme::Iron => [Color::srgb_u8(48, 51, 58), Color::srgb_u8(20, 22, 27)],
     }
 }
 
 type Shapes = (
     Ref<'static, Surface>,
     &'static mut BackgroundColor,
-    &'static mut BorderColor,
-    Option<&'static mut Paint>,
+    Option<&'static mut BackgroundGradient>,
+    Has<Paint>,
 );
 
 pub(super) fn apply(
     settings: Res<Settings>,
     mut last: Local<Option<Theme>>,
     mut surfaces: Query<Shapes>,
-    mut labels: Query<
-        (Ref<PaperText>, &mut TextColor),
-        (Without<PaperMuted>, Without<PaperChange>),
-    >,
-    mut muted: Query<(Ref<PaperMuted>, &mut TextColor), (Without<PaperText>, Without<PaperChange>)>,
-    mut changes: Query<
-        (Ref<PaperChange>, &mut TextColor),
-        (Without<PaperText>, Without<PaperMuted>),
-    >,
 ) {
     let theme = settings.theme;
-    let changed = *last != Some(theme);
-    *last = Some(theme);
-    let colors = Colors::of(theme);
-    for (surface, mut background, mut border, paint) in &mut surfaces {
+    let changed = last.replace(theme) != Some(theme);
+    for (surface, mut background, gradient, is_button) in &mut surfaces {
         if !changed && !surface.is_changed() {
             continue;
         }
+        let [top, bottom] = iron(theme);
         match *surface {
-            Surface::Frame => {
-                background.0 = colors.window;
-                *border = raised(colors.window.lighter(0.08));
-            }
-            Surface::Paper => {
-                background.0 = colors.paper;
-                *border = BorderColor::all(colors.paper.darker(0.08));
-            }
-            Surface::Ribbon => {
-                background.0 = colors.ribbon;
-                // What was chosen lights up from this colour too.
-                if let Some(mut paint) = paint {
-                    paint.0 = colors.ribbon;
+            Surface::Frame | Surface::Paper => {
+                background.0 = bottom;
+                if let Some(mut gradient) = gradient {
+                    let stops = vec![ColorStop::auto(top), ColorStop::auto(bottom)];
+                    gradient.0 = vec![LinearGradient::to_bottom(stops).into()];
                 }
             }
-            Surface::Trim => {}
+            // One can see a little through its metal.
+            Surface::Ribbon if !is_button => background.0 = INK,
+            Surface::Ribbon | Surface::Trim => {}
             Surface::Button => {
                 if background.0.is_fully_transparent() {
                     background.0 = SLOT;
                 }
             }
-        }
-    }
-    for (label, mut color) in &mut labels {
-        if changed || label.is_added() {
-            color.0 = colors.ink;
-        }
-    }
-    for (label, mut color) in &mut muted {
-        if changed || label.is_added() {
-            color.0 = colors.faded;
-        }
-    }
-    for (label, mut color) in &mut changes {
-        if changed || label.is_added() {
-            color.0 = match *label {
-                PaperChange::Better => colors.better,
-                PaperChange::Worse => colors.worse,
-            };
         }
     }
 }
@@ -243,35 +177,43 @@ pub(super) fn round_corners(mut nodes: Query<(&mut Node, Option<&Surface>, Has<P
 }
 
 /// Thickness of [`rim`].
-pub(super) const RIM: f32 = 4.0;
-/// With [`RIM`], the most at which the rim still covers a square corner.
-pub(super) const RIM_CORNERS: BorderRadius = BorderRadius::px(13.0, 13.0, 13.0, 13.0);
+pub(super) const RIM: f32 = 8.0;
 
-/// What is cut by its parent has square corners: this dark border, over it,
-/// makes them round. `outside` is how far it goes out of the node it is in.
+/// The metal border of a map, over its square corners. `outside` is how far it
+/// goes out of the node it is in.
 pub(super) fn rim(outside: f32) -> impl Bundle {
-    (
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(-outside),
-            right: px(-outside),
-            top: px(-outside),
-            bottom: px(-outside),
-            border: px(RIM).all(),
-            border_radius: RIM_CORNERS,
-            ..default()
-        },
-        BorderColor::all(super::INK),
-        Pickable::IGNORE,
-    )
+    (around(outside), Skin::Map, Pickable::IGNORE)
+}
+
+/// The pointed metal around what fills a bar: first child of a node as large as
+/// that.
+pub(super) fn bar_frame() -> impl Bundle {
+    let node = Node {
+        top: px(-3),
+        bottom: px(-3),
+        ..around(5.0)
+    };
+    (node, Skin::Track, Pickable::IGNORE)
+}
+
+/// As large as its parent, and `outside` more at each side.
+pub(super) fn around(outside: f32) -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        left: px(-outside),
+        right: px(-outside),
+        top: px(-outside),
+        bottom: px(-outside),
+        ..default()
+    }
 }
 
 /// Steps in a whole turn of a clock: in between nothing has to be drawn again.
 const CLOCK_STEPS: f32 = 120.0;
 
-/// A dark slice over a round picture, closing like the hand of a clock. It
-/// starts empty: see [`set_clock`].
-pub(super) fn clock() -> impl Bundle {
+/// A dark slice over a picture with these corners, closing like the hand of a
+/// clock. It starts empty: see [`set_clock`].
+pub(super) fn clock(corners: BorderRadius) -> impl Bundle {
     (
         Node {
             position_type: PositionType::Absolute,
@@ -279,7 +221,7 @@ pub(super) fn clock() -> impl Bundle {
             top: px(0),
             width: percent(100),
             height: percent(100),
-            border_radius: BorderRadius::MAX,
+            border_radius: corners,
             ..default()
         },
         BackgroundGradient::default(),
@@ -303,12 +245,37 @@ fn turn(first: Color, angle: f32, second: Color) -> Vec<Gradient> {
     vec![ConicGradient::new(UiPosition::CENTER, stops).into()]
 }
 
-/// The angle given to [`turn`]. Missing: nothing is drawn.
+/// The angle where the last colour of a turn starts. Missing: nothing is drawn.
 fn angle_of(gradients: &[Gradient]) -> Option<f32> {
     match gradients.first()? {
-        Gradient::Conic(slice) => slice.stops.get(1)?.angle,
+        Gradient::Conic(slice) => slice.stops.iter().rev().nth(1)?.angle,
         _ => None,
     }
+}
+
+/// Angle that the bright hand of [`set_sweep`] covers.
+const HAND: f32 = 0.22;
+
+/// As [`set_clock`], for a picture that must still be read: only a light shade,
+/// and a bright hand where it starts.
+pub(super) fn set_sweep(clock: &mut Mut<BackgroundGradient>, share: f32) {
+    let share = whole_steps(share);
+    let open = (share > 0.0).then_some(TAU * (1.0 - share));
+    if angle_of(&clock.0) == open {
+        return;
+    }
+    let shade = super::INK.with_alpha(0.34);
+    let hand = Color::srgb_u8(255, 240, 206);
+    clock.0 = open.map_or_else(Vec::new, |open| {
+        let stops = vec![
+            AngularColorStop::new(hand.with_alpha(0.0), 0.0),
+            AngularColorStop::new(hand.with_alpha(0.0), (open - HAND).max(0.0)),
+            AngularColorStop::new(hand.with_alpha(0.85), open),
+            AngularColorStop::new(shade, open),
+            AngularColorStop::new(shade, TAU),
+        ];
+        vec![ConicGradient::new(UiPosition::CENTER, stops).into()]
+    });
 }
 
 /// Shows which part of a wait is left, from 1 to 0.
@@ -403,10 +370,11 @@ mod tests {
 
     #[test]
     fn bars_are_cut_in_few_equal_parts() {
-        for max in [1.0, 60.0, 300.0, 1180.0, 3400.0, 90_000.0] {
+        for max in [1.0, 60.0, 300.0, 1500.0, 3400.0, 90_000.0] {
             let parts = max / part_of(max);
             assert!(parts <= MOST_PARTS, "{max}: {parts}");
         }
-        assert_eq!(part_of(1180.0), 100.0);
+        assert_eq!(part_of(1200.0), 100.0);
+        assert_eq!(part_of(1500.0), 250.0);
     }
 }

@@ -71,14 +71,14 @@ fn inventory() -> Inventory {
     for (slot, id) in [
         (Slot::Weapon, ItemId::RunicSabre),
         (Slot::Helmet, ItemId::PlateHelmet),
-        (Slot::Armor, ItemId::LeatherJacket),
+        (Slot::Armor, ItemId::PlateArmor2),
         (Slot::Mount, ItemId::Horse),
         (Slot::Tool, ItemId::Pickaxe),
     ] {
         inventory.put(Place::Equipped(slot), Item::new(id));
     }
     for (index, item) in [
-        Item::new(ItemId::RunicRecurve),
+        Item::new(ItemId::RunicLongbow),
         Item::stack(ItemId::Granite, 66),
         Item::stack(ItemId::Granite, 20),
         Item::stack(ItemId::EmberWood, 60),
@@ -99,7 +99,7 @@ fn chest() -> OpenTab {
         Item::stack(ItemId::Granite, 40),
         Item::stack(ItemId::DragonScale, 3),
         Item::stack(ItemId::FameElixir, 5),
-        Item::new(ItemId::RunicRecurve2),
+        Item::new(ItemId::RunicLongbow2),
         Item::new(ItemId::PlateArmor),
     ]
     .into_iter()

@@ -3,7 +3,7 @@ use drago_macros::spell;
 #[spell(
     key = "arrow",
     name = "Freccia",
-    cooldown = RHYTHM,
+    cooldown = ENEMY_RHYTHM,
     cast_time = QUICK,
     mana = 0.0,
     school = Physical,

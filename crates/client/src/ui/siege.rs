@@ -8,8 +8,9 @@ use super::{
     GOLD, GREEN, INK, RED, SLOT, TEXT,
     hud::{DragonBar, DragonReturn},
     label, set_text,
+    skin::Skin,
     statuses::TopCentre,
-    style::Surface,
+    style::{Surface, bar_frame},
     text_button,
 };
 use crate::{
@@ -111,22 +112,23 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>) {
                         Node {
                             width: px(CORE_BAR),
                             height: px(10),
-                            border_radius: BorderRadius::MAX,
+                            margin: UiRect::vertical(px(3)),
                             ..default()
                         },
-                        BackgroundColor(SLOT),
                         Pickable::IGNORE,
-                        children![(
-                            Part::CoreFill,
-                            Node {
-                                width: percent(100),
-                                height: percent(100),
-                                border_radius: BorderRadius::MAX,
-                                ..default()
-                            },
-                            BackgroundColor(RED),
-                            Pickable::IGNORE,
-                        )],
+                        children![
+                            bar_frame(),
+                            (
+                                Part::CoreFill,
+                                Node {
+                                    width: percent(100),
+                                    height: percent(100),
+                                    ..default()
+                                },
+                                Skin::Foe,
+                                Pickable::IGNORE,
+                            )
+                        ],
                     ));
                     panel.spawn((Part::Claim, label(&atlas, "", 18.0, GOLD)));
                     panel.spawn((Part::Banner, label(&atlas, "", 18.0, TEXT)));

@@ -1,15 +1,9 @@
-pub mod runic_crook;
-pub mod runic_crook2;
-pub mod runic_crook3;
-pub mod runic_flamberge;
-pub mod runic_flamberge2;
-pub mod runic_flamberge3;
+//! One sword, one bow and one staff, in three tiers. The rune says what they
+//! are for.
+
 pub mod runic_longbow;
 pub mod runic_longbow2;
 pub mod runic_longbow3;
-pub mod runic_recurve;
-pub mod runic_recurve2;
-pub mod runic_recurve3;
 pub mod runic_rod;
 pub mod runic_rod2;
 pub mod runic_rod3;

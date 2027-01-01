@@ -5,8 +5,12 @@ use drago_macros::item;
     key = "plate_helmet_3",
     tier = 3,
     like = PlateHelmet,
-    health = 215.0,
-    physical_defence = 26.0,
-    magic_defence = 17.0
+    health = 200.0,
+    mana = 60.0,
+    mana_regen = 0.9,
+    damage = 0.04,
+    healing = 0.04,
+    physical_defence = 10.0,
+    magic_defence = 10.0,
 )]
 pub struct PlateHelmet3 {}

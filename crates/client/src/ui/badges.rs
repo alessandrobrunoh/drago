@@ -4,12 +4,13 @@
 use bevy::{ecs::system::SystemParam, prelude::*};
 
 use super::{
-    GOLD, GREEN, INK, RED, SADDLE, SLOT, TEXT, button,
+    GOLD, GREEN, INK, RED, SLOT, TEXT, button,
     guild::invite_in_guild,
     inspect::InspectWindow,
     label, set_text, shown,
+    skin::Skin,
     statuses::{self, BadgeFrame, Subject, Subjects},
-    style::{INNER, Surface},
+    style::{around, bar_frame},
     text_button,
 };
 use crate::{
@@ -39,15 +40,15 @@ use crate::{
     state::AppState,
 };
 
-/// The disc with the face, and the ring around it.
-const FACE: f32 = 52.0;
-const RIM: f32 = 3.0;
+/// The disc with the face, the line of colour around it, mostly under the metal,
+/// and how far this goes out of it.
+const FACE: f32 = 54.0;
+const RIM: f32 = 5.0;
+const METAL: f32 = 8.0;
 /// Name and bars. Two badges must end before the bar of the dragon.
-const WIDTH: f32 = 118.0;
-const BLUE: Color = Color::srgb_u8(64, 128, 255);
-const SPELL: Color = Color::srgb_u8(222, 132, 32);
+const WIDTH: f32 = 112.0;
 /// Around our own face.
-const ME: Color = Color::srgb_u8(53, 182, 255);
+const ME: Color = Color::srgb_u8(72, 158, 232);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Measure {
@@ -123,24 +124,21 @@ fn spawn(mut commands: Commands, atlas: Res<Atlas>) {
 }
 
 fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject) {
-    let paper = INK.with_alpha(0.94);
     let mut badge = row.spawn((
         Badge(owner),
         BadgeFrame(owner),
         Node {
-            padding: px(5).all(),
-            column_gap: px(7),
+            padding: UiRect::new(px(4), px(5), px(6), px(6)),
+            column_gap: px(12),
             align_items: AlignItems::Center,
             ..default()
         },
-        Surface::Trim,
-        BackgroundColor(paper),
         Visibility::Hidden,
         Pickable::IGNORE,
     ));
     // Ours is a button too: it tells everything about us.
     if owner == Subject::Player {
-        button(&mut badge, paper);
+        button(&mut badge, Color::NONE);
         badge.insert(Pickable::default()).observe(
             |click: On<PointerClick>,
              player: Single<Entity, With<crate::online::LocalPlayer>>,
@@ -167,12 +165,13 @@ fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject) {
             atlas.picture(Sheet::Portraits, portraits::face(ActorKind::Player, None)),
             Pickable::IGNORE,
         ));
+        face.with_child(face_metal());
         badge
             .spawn((
                 Node {
                     width: px(WIDTH),
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(2),
+                    row_gap: px(6),
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -183,6 +182,7 @@ fn spawn_badge(row: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject) {
                         Node {
                             // A long name is cut, and moves nothing.
                             height: px(20),
+                            margin: px(-2).vertical(),
                             align_items: AlignItems::Center,
                             overflow: Overflow::clip(),
                             ..default()
@@ -316,30 +316,25 @@ fn spawn_spell(column: &mut ChildSpawnerCommands, atlas: &Atlas) {
             SpellMeter,
             Node {
                 display: Display::None,
-                height: px(18),
+                height: px(15),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                overflow: Overflow::clip(),
-                border_radius: INNER,
                 ..default()
             },
-            BackgroundColor(INK),
             Pickable::IGNORE,
         ))
         .with_children(|meter| {
+            meter.spawn(bar_frame());
             meter.spawn((
                 SpellFill,
                 Node {
-                    border: px(3).top(),
-                    border_radius: INNER,
                     position_type: PositionType::Absolute,
                     left: px(0),
                     top: px(0),
                     height: percent(100),
                     ..default()
                 },
-                BackgroundColor(SPELL),
-                BorderColor::all(SPELL.lighter(0.16)),
+                Skin::Cast,
                 Pickable::IGNORE,
             ));
             meter.spawn((
@@ -392,29 +387,30 @@ fn spawn_meter(column: &mut ChildSpawnerCommands, atlas: &Atlas, owner: Subject,
         .spawn((
             Meter(owner, measure),
             Node {
-                height: px(16),
+                height: px(13),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                border_radius: INNER,
                 ..default()
             },
-            BackgroundColor(INK),
             Pickable::IGNORE,
         ))
         .with_children(|meter| {
+            meter.spawn(bar_frame());
             meter.spawn((
                 Fill(owner, measure),
                 Node {
-                    border_radius: INNER,
                     position_type: PositionType::Absolute,
                     left: px(0),
                     top: px(0),
                     width: percent(100),
                     height: percent(100),
-                    border: px(3).top(),
                     ..default()
                 },
-                BackgroundColor::default(),
+                match measure {
+                    Measure::Health => Skin::Life,
+                    Measure::Mana => Skin::Mana,
+                    Measure::Mount => Skin::Mount,
+                },
                 Pickable::IGNORE,
             ));
             if measure == Measure::Health {
@@ -507,22 +503,30 @@ pub(super) fn face_node() -> Node {
     }
 }
 
+pub(super) fn face_place() -> Node {
+    Node {
+        width: px(FACE),
+        height: px(FACE),
+        flex_shrink: 0.0,
+        border: px(RIM).all(),
+        border_radius: BorderRadius::MAX,
+        ..default()
+    }
+}
+
 /// The disc with a face, empty.
 pub(super) fn face_frame() -> impl Bundle {
     (
-        Node {
-            width: px(FACE),
-            height: px(FACE),
-            flex_shrink: 0.0,
-            border: px(RIM).all(),
-            border_radius: BorderRadius::MAX,
-            ..default()
-        },
-        Surface::Trim,
-        BackgroundColor(SLOT),
+        face_place(),
+        BackgroundColor(INK),
         BorderColor::all(ME),
         Pickable::IGNORE,
     )
+}
+
+/// The ring of bronze over the border of [`face_frame`], after the face.
+pub(super) fn face_metal() -> impl Bundle {
+    (around(METAL + RIM), Skin::Portrait, Pickable::IGNORE)
 }
 
 fn write_names(people: Shown, mut names: Query<(&NameText, &mut Text, &mut TextColor)>) {
@@ -547,7 +551,7 @@ fn write_names(people: Shown, mut names: Query<(&NameText, &mut Text, &mut TextC
 fn fill_meters(
     people: Shown,
     mut meters: Query<(&Meter, &mut Node), Without<Fill>>,
-    mut fills: Query<(&Fill, &mut Node, &mut BackgroundColor, &mut BorderColor)>,
+    mut fills: Query<(&Fill, &mut Node, &mut Skin)>,
     mut amounts: Query<(&Amount, &mut Text)>,
 ) {
     for (meter, mut node) in &mut meters {
@@ -561,22 +565,19 @@ fn fill_meters(
             node.display = display;
         }
     }
-    for (fill, mut node, mut color, mut edge) in &mut fills {
+    for (fill, mut node, mut skin) in &mut fills {
         if let Some((current, max)) = people.measure(fill.0, fill.1) {
             let width = percent((current / max.max(1.0)).clamp(0.0, 1.0) * 100.0);
             if node.width != width {
                 node.width = width;
             }
         }
-        let wanted = match fill.1 {
-            Measure::Mana => BLUE,
-            Measure::Mount => SADDLE,
-            Measure::Health if people.is_friend(fill.0) => GREEN,
-            Measure::Health => RED,
-        };
-        if color.0 != wanted {
-            color.0 = wanted;
-            *edge = BorderColor::all(wanted.lighter(0.12));
+        if fill.1 == Measure::Health {
+            skin.set_if_neq(if people.is_friend(fill.0) {
+                Skin::Life
+            } else {
+                Skin::Foe
+            });
         }
     }
     for (amount, mut text) in &mut amounts {

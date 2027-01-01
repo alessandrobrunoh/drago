@@ -14,12 +14,22 @@ use bevy::{
     prelude::*,
 };
 
-use super::{lens::Lens, stand, view_direction};
+use super::{
+    ground::{Mark, Marks},
+    lens::Lens,
+    stand, view_direction,
+};
 use crate::{
-    combat::definition::Look, items::catalog::Rune, render::DrawSet, state::AppState,
+    combat::{
+        definition::{Look, Shape},
+        shapes::Area,
+    },
+    items::catalog::Rune,
+    render::DrawSet,
+    state::AppState,
     world::grid::Map,
 };
-use forms::{ChipPaint, Form, Forms};
+use forms::{ChipPaint, Form, Forms, REST};
 use strokes::{BRUSH, Stroke, StrokePaint, TONE, tones};
 
 /// Quads and corners of the pieces in one frame, at most.
@@ -27,12 +37,13 @@ const MOST_STROKES: usize = 9000;
 const MOST_CORNERS: usize = 90_000;
 /// Metres over the ground of what lies on it.
 const LIFT: f32 = 0.04;
-/// Metres of the dark line around the solid pieces.
-const OUTLINE: f32 = 0.03;
 /// Metres of a piece of what lies on uneven ground.
-const PATCH: f32 = 1.0;
-/// How much stronger the flat colour of an area is when it is of an enemy.
+const PATCH: f32 = 0.6;
+/// How much stronger what covers the ground is when it is of an enemy.
 const HOSTILE: f32 = 1.35;
+
+/// How much a stone shines when it is full of fire: see `chips.wesl`.
+pub const MOLTEN: f32 = 2.0;
 
 /// Across the view, towards the right of the screen.
 pub fn across() -> Vec3 {
@@ -135,6 +146,9 @@ pub struct Canvas {
     /// How near the camera each quad is.
     nearness: Vec<f32>,
     chips: Chipped,
+    /// What covers the ground: the ground itself paints it, up and down with its
+    /// steps.
+    pools: Vec<Mark>,
     forms: Forms,
     /// The part of the world on the screen.
     sight: Option<Lens>,
@@ -149,6 +163,7 @@ struct Chipped {
     normals: Vec<[f32; 3]>,
     uvs: Vec<[f32; 2]>,
     colors: Vec<[f32; 4]>,
+    rests: Vec<[f32; 3]>,
 }
 
 impl Canvas {
@@ -192,10 +207,14 @@ impl Canvas {
     }
 
     fn sheet(&mut self, dab: &Dab, middle: Vec3, right: Vec3, up: Vec3) {
-        if !self.sees(middle, right.length() + up.length()) {
+        let far = 1.0 + dab.stroke.halo();
+        if !self.sees(middle, (right.length() + up.length()) * far) {
             return;
         }
-        let corner = |x: f32, y: f32| (middle + right * x + up * y, Vec2::new(x, y));
+        let corner = |x: f32, y: f32| {
+            let at = Vec2::new(x, y) * far;
+            (middle + right * at.x + up * at.y, at)
+        };
         self.quad(
             dab,
             [
@@ -242,10 +261,12 @@ impl Canvas {
         }
         let (dab, left) = dab.thinned();
         let last = points.len() - 1;
+        let far = 1.0 + dab.stroke.halo();
         let edges = |index: usize| {
             let way = points[(index + 1).min(last)] - points[index.saturating_sub(1)];
             let part = index as f32 / last as f32;
-            let side = view_direction().cross(way).normalize_or(upwards()) * half(part) * left;
+            let side = view_direction().cross(way).normalize_or(upwards());
+            let side = side * half(part) * left * far;
             (points[index] - side, points[index] + side, part)
         };
         for index in 0..last {
@@ -254,10 +275,10 @@ impl Canvas {
             self.quad(
                 &dab,
                 [
-                    (low, Vec2::new(from, -1.0)),
-                    (next_low, Vec2::new(to, -1.0)),
-                    (next_high, Vec2::new(to, 1.0)),
-                    (high, Vec2::new(from, 1.0)),
+                    (low, Vec2::new(from, -far)),
+                    (next_low, Vec2::new(to, -far)),
+                    (next_high, Vec2::new(to, far)),
+                    (high, Vec2::new(from, far)),
                 ],
             );
         }
@@ -278,13 +299,17 @@ impl Canvas {
         }
         let (dab, left) = dab.thinned();
         let hold = reach - (reach - hold) * left;
+        // The light goes beyond the point.
+        let halo = dab.stroke.halo();
+        let far = 1.0 + halo;
+        let beyond = reach + (reach - hold) * halo / 2.0;
         // Short ones, or the inner border of a blade has steps.
         let parts = ((to - from).abs() / 0.07).ceil().clamp(4.0, 40.0) as usize;
         let edge = |part: usize| {
             let part = part as f32 / parts as f32;
             let turn = from + (to - from) * part;
             let way = ahead * turn.cos() + aside * turn.sin();
-            (middle + way * hold, middle + way * reach, part)
+            (middle + way * hold, middle + way * beyond, part)
         };
         for part in 0..parts {
             let (inner, outer, x) = edge(part);
@@ -294,11 +319,37 @@ impl Canvas {
                 [
                     (inner, Vec2::new(x, -1.0)),
                     (next_inner, Vec2::new(next_x, -1.0)),
-                    (next_outer, Vec2::new(next_x, 1.0)),
-                    (outer, Vec2::new(x, 1.0)),
+                    (next_outer, Vec2::new(next_x, far)),
+                    (outer, Vec2::new(x, far)),
                 ],
             );
         }
+    }
+
+    /// The matter of a look that covers a round area of the ground: burnt earth,
+    /// light, mist. The line around it is that of who it belongs to, painted by
+    /// `render/signals`.
+    pub fn pool(&mut self, look: Look, map: &Map, middle: Vec2, radius: f32, alpha: f32) {
+        if alpha <= 0.0 || radius <= 0.0 || !self.sees(stand(map, middle), radius) {
+            return;
+        }
+        let alpha = if self.is_hostile {
+            alpha * HOSTILE
+        } else {
+            alpha
+        };
+        let color = LinearRgba::from_vec3(tones(look).at(0.6));
+        self.pools.push(Mark {
+            area: Area {
+                shape: Shape::Circle { radius },
+                origin: middle,
+                direction: Vec2::X,
+            },
+            border: color.with_alpha(0.0),
+            inside: color.with_alpha(alpha.min(1.0)),
+            progress: 0.0,
+            matter: Some(look),
+        });
     }
 
     /// Lies on the ground, up and down with it. Its positive `y` goes along
@@ -308,14 +359,8 @@ impl Canvas {
         if !self.sees(at, half.length()) {
             return;
         }
-        let is_area = matches!(dab.stroke, Stroke::Pool | Stroke::Strip);
-        let dab = if is_area && self.is_hostile {
-            dab.alpha(dab.alpha * HOSTILE)
-        } else {
-            dab
-        };
         let right = Vec2::new(-way.y, way.x);
-        let count = |half: f32| (half * 2.0 / PATCH).ceil().clamp(1.0, 9.0) as usize;
+        let count = |half: f32| (half * 2.0 / PATCH).ceil().clamp(1.0, 12.0) as usize;
         let (columns, rows) = (count(half.x), count(half.y));
         let place = |x: f32, y: f32| middle + right * half.x * x + way * half.y * y;
         let part = |index: usize, count: usize| index as f32 / count as f32 * 2.0 - 1.0;
@@ -394,10 +439,11 @@ impl Canvas {
         }
     }
 
-    /// A solid piece with its outline. `shine` and `gone` go from 0 to 1.
+    /// A solid piece. `shine` and `gone` go from 0 to 1, but a stone that burns
+    /// inside has a `shine` of [`MOLTEN`].
     pub fn solid(&mut self, form: Form, look: Look, place: Transform, shine: f32, gone: f32) {
         let corners = self.forms.of(form);
-        let is_full = self.chips.places.len() + corners.len() * 2 > MOST_CORNERS;
+        let is_full = self.chips.places.len() + corners.len() > MOST_CORNERS;
         if is_full || gone >= 1.0 || !self.sees(place.translation, place.scale.max_element() * 1.5)
         {
             return;
@@ -419,23 +465,10 @@ impl Canvas {
                 .normals
                 .push(normal.normalize_or(Vec3::Y).to_array());
             self.chips.uvs.push([shine, gone]);
-            self.chips.colors.push(color.extend(1.0).to_array());
-        }
-        // The same piece a little larger, dark and turned inside out: only what
-        // comes out from behind the first one is seen.
-        let dark = (own.at(0.0) * 0.7).extend(1.0).to_array();
-        for corner in corners
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .flat_map(|face| face.iter().rev())
-        {
-            let out = (place.rotation * (corner.out / place.scale)).normalize_or(Vec3::Y);
-            let at = matrix.transform_point3(corner.at) + out * OUTLINE;
-            self.chips.places.push(at.to_array());
-            self.chips.normals.push((-out).to_array());
-            self.chips.uvs.push([1.0, gone]);
-            self.chips.colors.push(dark);
+            self.chips
+                .colors
+                .push(color.extend(corner.place).to_array());
+            self.chips.rests.push((corner.at * place.scale).to_array());
         }
     }
 
@@ -446,6 +479,7 @@ impl Canvas {
         self.tones.clear();
         self.nearness.clear();
         self.chips = Chipped::default();
+        self.pools.clear();
         self.is_hostile = false;
     }
 
@@ -488,7 +522,8 @@ impl Canvas {
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, chips.places)
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, chips.normals)
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, chips.uvs)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, chips.colors),
+            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, chips.colors)
+            .with_inserted_attribute(REST, chips.rests),
         )
     }
 }
@@ -514,7 +549,8 @@ impl Plugin for SceneEffectsPlugin {
             Update,
             (
                 look.in_set(DrawSet::Place).after(super::follow_flat_camera),
-                show.after(DrawSet::Effects)
+                (show, spread.before(super::ground::send_marks))
+                    .after(DrawSet::Effects)
                     .run_if(in_state(AppState::Playing)),
             ),
         );
@@ -567,6 +603,11 @@ fn look(mut canvas: ResMut<Canvas>, lens: Res<Lens>) {
     canvas.sight = Some(*lens);
 }
 
+/// Gives to the ground what covers it, under all the lines that tell something.
+fn spread(mut canvas: ResMut<Canvas>, mut marks: ResMut<Marks>) {
+    marks.0.splice(0..0, canvas.pools.drain(..));
+}
+
 fn show(
     mut canvas: ResMut<Canvas>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -603,8 +644,8 @@ mod tests {
         assert_eq!((cut.alpha, left), (1.0, 0.4));
         let (gone, _) = Dab::new(Stroke::Cut, Look::Fire).alpha(0.0).thinned();
         assert_eq!(gone.alpha, 0.0, "nothing is painted");
-        let (pool, left) = Dab::new(Stroke::Pool, Look::Fire).alpha(0.4).thinned();
-        assert_eq!((pool.alpha, left), (0.4, 1.0));
+        let (light, left) = Dab::new(Stroke::Light, Look::Fire).alpha(0.4).thinned();
+        assert_eq!((light.alpha, left), (0.4, 1.0));
     }
 
     #[test]

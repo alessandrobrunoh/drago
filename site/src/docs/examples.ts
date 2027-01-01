@@ -19,7 +19,7 @@ async function ask(path) {
 
 // 1. La wiki dice come si chiama l'oggetto per l'API.
 const wiki = await ask("/wiki");
-const item = wiki.items.find((one) => one.full_name === "Sciabola 1");
+const item = wiki.items.find((one) => one.full_name === "Spada 1");
 
 // 2. Il mercato dice a quanto si vende.
 const { sell } = await ask(\`/market/market/\${item.key}\`);
@@ -42,25 +42,25 @@ export const wiki: Partial<Wiki> = {
 
 export const item: Item = {
   key: "runic_sabre",
-  name: "Sciabola",
-  full_name: "Sciabola 1",
+  name: "Spada",
+  full_name: "Spada 1",
   category: "runic_sabres",
   slot: "weapon",
   tier: 1,
   tiers: ["runic_sabre", "runic_sabre_2", "runic_sabre_3"],
-  stats: [{ key: "penetration", name: "Penetrazione", value: 0.1, text: "+10%" }],
+  stats: [],
   attack: {
     school: { key: "physical", name: "fisici" },
-    damage: 39,
+    damage: 40,
     every: 1,
     range: 3,
-    text: "39 danni fisici ogni 1 s, a 3 caselle",
+    text: "40 danni fisici ogni 1 s, a 3 caselle",
   },
   mount: null,
   spells: [
-    ["runic_slice", "runic_thrust"],
-    ["runic_flank", "runic_fury", "runic_wave", "runic_overhead"],
-    ["runic_dance"],
+    ["runic_strike", "runic_spin"],
+    ["runic_overhead", "runic_dance"],
+    ["runic_hush"],
   ],
   source: null,
   gathers: null,

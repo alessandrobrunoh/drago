@@ -8,19 +8,20 @@ use bevy::{
     image::ImageSampler,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+    tasks::{ComputeTaskPool, ParallelSliceMut},
 };
 
 use super::{
     BUFF, GOLD, GREEN, INK, RED, TEXT,
     battle::team_color,
-    style::{RIM, RIM_CORNERS, rim},
+    style::{RIM, rim},
     waypoint::Waypoint,
 };
 use crate::{
     actors::{ActorKind, Position},
     battle::{Battle, Team},
     combat::damage::Dead,
-    config::{MAP_SIZE, WORLD_SIZE},
+    config::{MAP_SEED, MAP_SIZE, WORLD_SIZE},
     dungeons::{FLOORS, MAP_SIDE, Slot, Storey, Stragglers},
     online::LocalPlayer,
     render::{DrawSet, dungeons::Unseen},
@@ -29,17 +30,20 @@ use crate::{
     state::AppState,
     world::{
         city::City,
-        grid::{Ground, Map, Zone, tile_of},
+        grid::{Ground, Map, Prop, Zone, tile_center},
         island::{ISLAND, is_in_the_sky},
+        random::{layered_noise, noise},
     },
 };
 
-const VIEW: Vec2 = Vec2::new(224.0, 136.0);
+const VIEW: Vec2 = Vec2::new(216.0, 128.0);
 /// Footprint used by adjacent windows, including the frame.
 pub const WIDTH: f32 = VIEW.x + 2.0 * RIM;
 pub const HEIGHT: f32 = VIEW.y + 2.0 * RIM;
 /// Pixels of the interface for each pixel of the picture.
 const ZOOM: f32 = 2.0;
+/// Pixels painted for each one that [`Area`] counts.
+const DETAIL: f32 = 2.0;
 /// Marks drawn at most, besides the fixed ones.
 pub(super) const MARKS: usize = 48;
 /// A tower takes the color of its owner: it is smaller than a base, and round,
@@ -167,81 +171,177 @@ impl Plugin for MinimapPlugin {
     }
 }
 
+/// What the picture shows of a tile.
+#[derive(Clone, Copy)]
+struct Spot {
+    tone: Vec3,
+    /// People made it: its sides are straight.
+    is_built: bool,
+}
+
+/// What stands on a tile, seen from above: its colour, and its half width in
+/// pixels of the picture.
+type Crown = (Vec3, f32);
+
+/// The map as if somebody had painted it: soft borders that wander, patches of
+/// light, and a dab of colour for each tree.
 fn paint(map: &Map, area: Area) -> Image {
-    let (width, height) = (area.width() as u32, area.width() as u32 / 2);
-    let mut pixels = Vec::with_capacity((width * height * 4) as usize);
-    for y in 0..height {
-        for x in 0..width {
-            let ground = area.ground(Vec2::new(x as f32, y as f32) + 0.5);
-            // The corners of the picture are outside: there may be other floors.
-            let is_inside = area.contains(ground);
-            let color = is_inside.then(|| color(map, tile_of(ground))).flatten();
-            let [r, g, b] = color.unwrap_or_default();
-            pixels.extend([r, g, b, if color.is_some() { 255 } else { 0 }]);
+    let side = area.side as i32;
+    let corner = area.from.as_ivec2();
+    let tiles = || (0..side * side).map(|index| corner + IVec2::new(index % side, index / side));
+    let spots: Vec<Option<Spot>> = tiles().map(|at| spot(map, at)).collect();
+    let spot_at = |local: IVec2| {
+        let is_inside = local.min_element() >= 0 && local.max_element() < side;
+        // The corners of the picture are outside: there may be other floors.
+        is_inside
+            .then(|| spots[(local.y * side + local.x) as usize])
+            .flatten()
+    };
+    let size = (Vec2::new(area.width(), area.width() / 2.0) * DETAIL).as_uvec2();
+    let mut colors = vec![Vec4::ZERO; (size.x * size.y) as usize];
+    let row = size.x as usize;
+    colors.par_chunk_map_mut(ComputeTaskPool::get(), row, |y, line| {
+        for (x, color) in line.iter_mut().enumerate() {
+            let pixel = (Vec2::new(x as f32, y as f32) + 0.5) / DETAIL;
+            let mut local = area.ground(pixel) - area.from;
+            if local.min_element() < -1.0 || local.max_element() > area.side + 1.0 {
+                continue;
+            }
+            if spot_at(local.floor().as_ivec2()).is_some_and(|spot| !spot.is_built) {
+                let bend = |seed: u64| noise(MAP_SEED ^ seed, local.x / 2.6, local.y / 2.6) - 0.5;
+                local += Vec2::new(bend(31), bend(32)) * 2.2;
+            }
+            // Between the middles of the four nearest tiles.
+            let (first, part) = ((local - 0.5).floor(), (local - 0.5).fract_gl());
+            let mut sum = Vec4::ZERO;
+            for step in [IVec2::ZERO, IVec2::X, IVec2::Y, IVec2::ONE] {
+                let weight = Vec2::select(step.cmpeq(IVec2::ONE), part, 1.0 - part);
+                if let Some(spot) = spot_at(first.as_ivec2() + step) {
+                    sum += spot.tone.extend(1.0) * weight.x * weight.y;
+                }
+            }
+            if sum.w < 0.01 {
+                continue;
+            }
+            let patch = layered_noise(MAP_SEED ^ 33, local.x / 9.0, local.y / 9.0);
+            let brush = noise(MAP_SEED ^ 34, local.x * 0.5 + local.y * 1.1, local.y * 0.4);
+            let light = 0.8 + 0.28 * patch + 0.14 * brush;
+            *color = (sum.truncate() / sum.w * light).extend(sum.w);
+        }
+    });
+    // From the farthest, so that the nearest ones are over the others.
+    for at in tiles() {
+        if let Some(crown) = crown(map, at) {
+            let middle = area.pixel(tile_center(at)) * DETAIL;
+            dab(&mut colors, size.as_ivec2(), middle, crown);
         }
     }
+    let byte = |part: f32| (part.clamp(0.0, 1.0) * 255.0) as u8;
+    let pixels = colors.iter().flat_map(|color| color.to_array().map(byte));
     let mut picture = Image::new(
         Extent3d {
-            width,
-            height,
+            width: size.x,
+            height: size.y,
             depth_or_array_layers: 1,
         },
         TextureDimension::D2,
-        pixels,
+        pixels.collect(),
         TextureFormat::Rgba8UnormSrgb,
         // Only the copy for the graphics card is kept.
         RenderAssetUsages::RENDER_WORLD,
     );
-    // Soft edges between the tiles, not steps.
     picture.sampler = ImageSampler::linear();
     picture
 }
 
+/// A round crown with the sun on its left, over its own shadow.
+fn dab(colors: &mut [Vec4], size: IVec2, middle: Vec2, (tone, half): Crown) {
+    let reach = half.ceil() as i32 + 2;
+    let start = middle.floor().as_ivec2();
+    for y in -reach..=reach {
+        for x in -reach..=reach {
+            let at = start + IVec2::new(x, y);
+            if at.cmplt(IVec2::ZERO).any() || at.cmpge(size).any() {
+                continue;
+            }
+            let color = &mut colors[(at.y * size.x + at.x) as usize];
+            let away = (at.as_vec2() + 0.5 - middle) / half;
+            let shadow = (1.6 - (away - Vec2::new(0.45, 0.45)).length() * 1.5).clamp(0.0, 1.0);
+            let cover = ((1.0 - away.length()) * half + 0.5).clamp(0.0, 1.0);
+            let light = 0.86 - 0.14 * (away.x + away.y);
+            let shaded = color.truncate() * (1.0 - 0.3 * shadow);
+            *color = shaded.lerp(tone * light, 0.85 * cover).extend(color.w);
+        }
+    }
+}
+
 /// `None` where there is nothing to stand on.
-fn color(map: &Map, at: IVec2) -> Option<[u8; 3]> {
+fn spot(map: &Map, at: IVec2) -> Option<Spot> {
     let tile = map.tile(at).filter(|tile| !tile.is_void())?;
+    let built = |tone| {
+        Some(Spot {
+            tone: painted(tone),
+            is_built: true,
+        })
+    };
     if let Some(city) = map.city.filter(|city| city.is_paved(at)) {
-        return Some(if city.has_palisade(at) {
-            [92, 62, 44]
+        return built(if city.has_palisade(at) {
+            [74, 47, 32]
         } else if city.buildings().any(|building| building.covers(at)) {
-            [168, 84, 58]
+            [150, 68, 40]
         } else {
-            [176, 170, 160]
+            [142, 116, 98]
         });
     }
     if tile.stairs().is_some() {
-        return Some([206, 200, 184]);
+        return built([192, 170, 138]);
     }
     if tile.is_wall() {
-        return Some([74, 66, 96]);
+        return built([58, 48, 60]);
     }
-    if tile.ground() == Ground::Path {
-        return Some([196, 164, 116]);
-    }
-    if tile.ground() == Ground::Arena {
-        return Some([120, 92, 128]);
-    }
-    let [r, g, b] = match (tile.ground(), tile.zone()) {
-        (Ground::Sky, _) => [132, 178, 160],
-        (_, Zone::Meadow) => [82, 140, 77],
-        (_, Zone::Forest) => [51, 98, 71],
-        (_, Zone::Rocks) => [112, 121, 122],
-        (_, Zone::Ash) => [96, 74, 84],
+    let ground = match (tile.ground(), tile.zone()) {
+        (Ground::Path, _) => [188, 134, 78],
+        (Ground::Arena, _) => [92, 70, 76],
+        (Ground::Sky, _) => [124, 116, 64],
+        (_, Zone::Meadow) => [116, 106, 52],
+        (_, Zone::Forest) => [84, 76, 42],
+        (_, Zone::Rocks) => [98, 80, 88],
+        (_, Zone::Ash) => [72, 56, 62],
     };
-    // Trees and rocks are darker, and so is the foot of high ground, which is
-    // lighter the more it rises.
+    // The foot of high ground is dark, and it is lighter the more it rises.
     let is_foot = [IVec2::NEG_X, IVec2::NEG_Y, IVec2::X, IVec2::Y]
         .into_iter()
         .filter_map(|side| map.tile(at + side))
         .any(|next| next.stairs().is_none() && next.height() > tile.height());
     let keep = if is_foot {
         0.45
-    } else if tile.is_blocked() {
-        0.7
     } else {
         1.0 + 0.09 * f32::from(tile.height())
     };
-    Some([r, g, b].map(|tone: u8| (f32::from(tone) * keep) as u8))
+    Some(Spot {
+        tone: painted(ground) * keep,
+        is_built: false,
+    })
+}
+
+/// The autumn of the trees, and the rocks that stop who walks.
+fn crown(map: &Map, at: IVec2) -> Option<Crown> {
+    let tile = map.tile(at).filter(|tile| !tile.is_void())?;
+    let (tone, half) = match tile.prop()? {
+        Prop::Oak => ([150, 50, 36], 3.2),
+        Prop::Birch => ([158, 102, 38], 2.8),
+        Prop::Pine => ([54, 72, 48], 2.8),
+        Prop::DeadTree => ([70, 54, 50], 1.6),
+        Prop::Bush => ([122, 54, 36], 1.5),
+        Prop::Boulder | Prop::Pillar => ([112, 98, 100], 2.0),
+        Prop::Crystal => ([120, 90, 176], 2.0),
+        _ => return None,
+    };
+    Some((painted(tone), half))
+}
+
+fn painted(tone: [u8; 3]) -> Vec3 {
+    Vec3::from(tone.map(f32::from)) / 255.0
 }
 
 fn spawn(
@@ -278,7 +378,7 @@ fn spawn(
                 width: px(WIDTH),
                 height: px(HEIGHT),
                 padding: px(RIM).all(),
-                border_radius: RIM_CORNERS,
+                border_radius: BorderRadius::all(px(20)),
                 ..default()
             },
             BackgroundColor(INK),

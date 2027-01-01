@@ -27,6 +27,7 @@ use crate::{
         scene::people::Solid,
     },
     siege::{Striking, StructureRef},
+    ui::skin::{HeadPiece, Metal},
     world::{grid::Map, iso::LAYER_SHADOW},
 };
 
@@ -150,16 +151,16 @@ fn tint(body: Color, rune: Color) -> Color {
 pub(super) struct ShieldFill;
 
 /// The white part of a new bar, for the shield.
-pub(super) fn fill_bars(mut commands: Commands, bars: Query<Entity, Added<Bar>>) {
+pub(super) fn fill_bars(
+    mut commands: Commands,
+    metal: Res<Metal>,
+    bars: Query<Entity, Added<Bar>>,
+) {
     for bar in &bars {
         commands.entity(bar).with_child((
             BarFill,
             ShieldFill,
-            Sprite {
-                color: Color::WHITE,
-                custom_size: Some(Vec2::ZERO),
-                ..default()
-            },
+            metal.over_head(HeadPiece::Fill, Color::WHITE, Vec2::ZERO),
             Anchor::CENTER_LEFT,
             Transform::from_xyz(0.0, 0.0, 0.01),
         ));

@@ -4,10 +4,11 @@
 use bevy::prelude::*;
 
 use super::{
-    EDGE, GOLD, INK, MUTED, RED, SLOT, TEXT,
+    GOLD, INK, MUTED, RED, SLOT, TEXT,
     inventory::{self, InventoryWindow},
     label, panel,
-    style::{Surface, heading},
+    skin::Skin,
+    style::{Surface, bar_frame, heading},
     text_button, window_place,
 };
 use crate::{
@@ -113,23 +114,22 @@ fn spawn_curtain(commands: &mut Commands, atlas: &Atlas, place: Option<Storey>) 
                     Node {
                         width: px(BAR_WIDTH),
                         height: px(14),
-                        border: px(2).all(),
-                        border_radius: BorderRadius::MAX,
                         ..default()
                     },
-                    BackgroundColor(SLOT),
-                    BorderColor::all(EDGE),
+                    Pickable::IGNORE,
                 ))
-                .with_child((
-                    CurtainFill,
-                    Node {
-                        width: percent(0),
-                        height: percent(100),
-                        border_radius: BorderRadius::MAX,
-                        ..default()
-                    },
-                    BackgroundColor(GOLD),
-                ));
+                .with_children(|bar| {
+                    bar.spawn(bar_frame());
+                    bar.spawn((
+                        CurtainFill,
+                        Node {
+                            width: percent(0),
+                            height: percent(100),
+                            ..default()
+                        },
+                        Skin::Cast,
+                    ));
+                });
         });
 }
 

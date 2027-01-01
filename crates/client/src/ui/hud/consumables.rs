@@ -20,7 +20,7 @@ use crate::{
         frames,
     },
     settings::Settings,
-    ui::{SLOT, label, set_text, shown, style::set_clock},
+    ui::{INK, label, set_text, shown, style::set_clock},
 };
 
 /// The colour of an icon that cannot be used now.
@@ -40,13 +40,7 @@ pub(super) struct ConsumableCount(Slot);
 const SLOTS: [(Slot, Action); 2] = [(Slot::Potion, Action::Potion), (Slot::Food, Action::Food)];
 
 pub(super) fn spawn(parent: &mut ChildSpawnerCommands, atlas: &Atlas) {
-    parent.spawn((
-        Node {
-            width: px(14),
-            ..default()
-        },
-        Pickable::IGNORE,
-    ));
+    parent.spawn((Node::default(), Pickable::IGNORE));
     for (slot, action) in SLOTS {
         let icon = atlas.picture(Sheet::Icons, &frames::SPELL_ICONS[0][0]);
         let marks = (
@@ -86,8 +80,8 @@ pub(super) fn update(
     let (inventory, cooldowns, is_riding, is_fighting) = *player;
     for (slot, mut background, mut border) in &mut slots {
         let is_worn = inventory.equipped(slot.0).is_some();
-        let alpha = if is_worn { 1.0 } else { 0.45 };
-        background.set_if_neq(BackgroundColor(SLOT.with_alpha(alpha)));
+        let alpha = if is_worn { 1.0 } else { 0.8 };
+        background.set_if_neq(BackgroundColor(INK.with_alpha(alpha)));
         border.set_if_neq(BorderColor::all(RING.with_alpha(alpha)));
     }
     for (icon, mut image, mut visibility) in &mut icons {

@@ -1,3 +1,5 @@
+//! The spells of the three weapons, with and without a rune.
+
 mod common;
 
 use bevy::prelude::*;
@@ -5,10 +7,9 @@ use common::{Game, START};
 use drago_rules::{
     actors::{ActorKind, Position, player::PlayerCommand},
     combat::{
-        cast::{Casting, Cooldowns},
+        cast::{Channeling, Cooldowns},
         damage::Health,
-        definition::{Dose, EffectKind},
-        mana::Mana,
+        definition::{Dose, Targeting},
         spells::{SpellId, StatusId},
         stats::{Sheet, Stat},
         status::{Given, Statuses},
@@ -20,6 +21,10 @@ use drago_rules::{
     net::Controller,
     social::Party,
 };
+
+const SWORD: ItemId = ItemId::RunicSabre;
+const BOW: ItemId = ItemId::RunicLongbow;
+const STAFF: ItemId = ItemId::RunicRod;
 
 /// Puts a runic weapon in hand, with the spell chosen on its key.
 fn arm(game: &mut Game, who: Entity, weapon: ItemId, rune: Option<Rune>, spell: SpellId) {
@@ -66,179 +71,435 @@ fn ally(game: &mut Game, player: Entity, east: f32, north: f32) -> Entity {
     ally
 }
 
+/// Casts on a character, chosen or only in the way, whatever the spell asks.
+fn cast_on(game: &mut Game, caster: Entity, rune: Option<Rune>, spell: SpellId, who: Entity) {
+    let point = game.get::<Position>(who).0;
+    let is_unit = matches!(spell.runic_def(rune).targeting, Targeting::Unit(_));
+    game.cast(caster, spell, point, is_unit.then_some(who));
+}
+
 fn has(game: &Game, who: Entity, status: StatusId) -> bool {
     game.has_status(who, status.def())
 }
 
 fn lost(game: &Game, who: Entity) -> f32 {
-    (game.full_health(who) - game.health(who)).round()
+    game.full_health(who) - game.health(who)
 }
 
-fn cooldown(game: &Game, who: Entity, spell: SpellId) -> f32 {
-    game.get::<Cooldowns>(who).remaining(spell)
+fn shield(game: &Game, who: Entity) -> f32 {
+    game.get::<Statuses>(who).shield()
 }
 
-fn mana(game: &Game, who: Entity) -> f32 {
-    game.get::<Mana>(who).current
+#[track_caller]
+fn assert_close(value: f32, expected: f32) {
+    assert!((value - expected).abs() < 0.5, "{value}, not {expected}");
 }
 
-fn set_mana(game: &mut Game, who: Entity, current: f32) {
-    let mut mana = game.get::<Mana>(who);
-    mana.current = current;
-    game.set(who, mana);
-}
-
-/// Health that a goblin loses to one spell.
-fn dealt(weapon: ItemId, rune: Option<Rune>, spell: SpellId, east: f32) -> f32 {
-    let (mut game, player) = armed(weapon, rune, spell);
+/// Health that a goblin loses to one spell, without a rune.
+fn dealt(weapon: ItemId, spell: SpellId, east: f32) -> f32 {
+    let (mut game, player) = armed(weapon, None, spell);
     let goblin = target(&mut game, east, 0.0);
-    game.cast(player, spell, START + Vec2::X * east, None);
-    game.seconds(6.0);
+    cast_on(&mut game, player, None, spell, goblin);
+    game.seconds(7.0);
     lost(&game, goblin)
 }
 
 #[test]
 fn without_a_rune_swords_only_hurt() {
-    let sabre = ItemId::RunicSabre;
-    assert_eq!(dealt(sabre, None, SpellId::RunicSlice, 2.0), 30.0);
-    assert_eq!(dealt(sabre, None, SpellId::RunicThrust, 3.0), 50.0);
-    assert_eq!(dealt(sabre, None, SpellId::RunicOverhead, 2.0), 90.0);
+    assert_close(dealt(SWORD, SpellId::RunicStrike, 2.0), 90.0);
+    assert_close(dealt(SWORD, SpellId::RunicSpin, 2.0), 55.0);
+    assert_close(dealt(SWORD, SpellId::RunicOverhead, 2.0), 170.0);
+    assert_close(dealt(SWORD, SpellId::RunicHush, 3.0), 240.0);
 }
 
 #[test]
 fn without_a_rune_bows_only_hurt() {
-    let bow = ItemId::RunicRecurve;
-    assert_eq!(dealt(bow, None, SpellId::RunicArrow, 4.0), 22.0);
-    assert_eq!(dealt(bow, None, SpellId::RunicFan, 4.0), 48.0);
-    assert_eq!(dealt(bow, None, SpellId::RunicDragonArrow, 4.0), 125.0);
+    assert_close(dealt(BOW, SpellId::RunicFan, 4.0), 60.0);
+    assert_close(dealt(BOW, SpellId::RunicArrow, 4.0), 70.0);
+    assert_close(dealt(BOW, SpellId::RunicSkyArrow, 4.0), 160.0);
+    assert_close(dealt(BOW, SpellId::RunicDemonArrow, 4.0), 230.0);
 }
 
 #[test]
 fn without_a_rune_staffs_only_hurt() {
-    let rod = ItemId::RunicRod;
-    assert_eq!(dealt(rod, None, SpellId::RunicOrb, 4.0), 25.0);
-    // 17 for each of its five seconds.
-    assert_eq!(dealt(rod, None, SpellId::RunicCircle, 4.0), 85.0);
-    assert_eq!(
-        dealt(ItemId::RunicCrook, None, SpellId::RunicGrip, 4.0),
-        130.0
-    );
+    assert_close(dealt(STAFF, SpellId::RunicOrb, 4.0), 85.0);
+    // 30 for each of its four seconds.
+    assert_close(dealt(STAFF, SpellId::RunicCircle, 4.0), 120.0);
+    assert_close(dealt(STAFF, SpellId::RunicBarrier, 1.5), 130.0);
+    assert_close(dealt(STAFF, SpellId::RunicMeteor, 4.0), 280.0);
+    // Three blows of 25, and three circles that strike three times for 16.
+    assert_close(dealt(STAFF, SpellId::RunicFireArt, 4.0), 219.0);
 }
 
 #[test]
-fn only_a_normal_q_that_helps_allies_costs_mana() {
+fn bows_and_swords_never_make_one_wait() {
+    use SpellId::*;
+    for spell in [
+        RunicStrike,
+        RunicSpin,
+        RunicOverhead,
+        RunicDance,
+        RunicHush,
+        RunicFan,
+        RunicArrow,
+        RunicSkyArrow,
+        RunicExplosiveArrows,
+        RunicDemonArrow,
+    ] {
+        assert_eq!(spell.runic_def(None).cast_time, 0.0, "{spell:?}");
+        // Only a Q that heals takes its time: it comes back sooner.
+        let holy = spell.runic_def(Some(Rune::Holy));
+        let is_q = spell.runic_def(None).mana == 0.0;
+        assert!(holy.cast_time == 0.0 || is_q, "{spell:?}");
+    }
+}
+
+#[test]
+fn only_a_q_that_helps_allies_costs_mana() {
+    use SpellId::*;
     for (spell, arcane) in [
-        (SpellId::RunicSlice, 0.0),
-        (SpellId::RunicArrow, 0.0),
-        (SpellId::RunicOrb, 4.0),
-        (SpellId::RunicSpark, 4.0),
+        (RunicStrike, 4.0),
+        (RunicSpin, 4.0),
+        (RunicFan, 4.0),
+        (RunicArrow, 0.0),
+        (RunicOrb, 4.0),
     ] {
         assert_eq!(spell.runic_def(Some(Rune::Arcane)).mana, arcane);
-        assert_eq!(spell.runic_def(Some(Rune::Holy)).mana, 4.0);
+        assert_eq!(spell.runic_def(Some(Rune::Holy)).mana, 6.0);
         assert_eq!(spell.runic_def(Some(Rune::Fire)).mana, 0.0);
         assert_eq!(spell.runic_def(Some(Rune::Stone)).mana, 0.0);
         assert_eq!(spell.runic_def(None).mana, 0.0);
     }
 }
 
+/// The healer, the tank and the support leave the damage to the fire.
 #[test]
-fn an_arcane_wave_takes_the_buffs_away() {
-    for (rune, damage, is_kept) in [(Rune::Arcane, 55.0, false), (Rune::Fire, 170.0, true)] {
-        let spell = SpellId::RunicWave;
-        let (mut game, player) = armed(ItemId::RunicSabre, Some(rune), spell);
-        let goblin = target(&mut game, 3.0, 0.0);
-        game.apply(goblin, StatusId::Hasted.def());
-        game.cast(player, spell, START + Vec2::X * 3.0, None);
-        game.seconds(0.5);
-        assert_eq!(lost(&game, goblin), damage);
-        assert_eq!(has(&game, goblin, StatusId::Hasted), is_kept, "{rune:?}");
-    }
-}
-
-#[test]
-fn an_arcane_grip_silences_and_never_stuns() {
-    let spell = SpellId::RunicGrip;
-    let (mut game, player) = armed(ItemId::RunicCrook, Some(Rune::Arcane), spell);
-    let goblin = target(&mut game, 4.0, 0.0);
-    game.apply(goblin, StatusId::Hasted.def());
-    game.cast(player, spell, START + Vec2::X * 4.0, None);
-    let mut silenced = 0;
-    for step in 0..240 {
-        game.steps(1);
-        let statuses = game.get::<Statuses>(goblin);
-        assert!(!statuses.is_stunned());
-        silenced += usize::from(statuses.is_silenced());
-        // Well before it would end by itself.
-        if step == 90 {
-            assert!(!has(&game, goblin, StatusId::Hasted));
+fn fire_hurts_more_than_every_other_rune() {
+    let damage = |spell: SpellId, rune| -> f32 {
+        let def = spell.runic_def(Some(rune));
+        def.effects()
+            .filter_map(|effect| match effect.kind {
+                drago_rules::combat::definition::EffectKind::Damage(damage) => Some(damage),
+                _ => None,
+            })
+            .sum()
+    };
+    for &spell in SpellId::ALL.iter().filter(|spell| spell.is_runic()) {
+        let fire = damage(spell, Rune::Fire);
+        for rune in [Rune::Stone, Rune::Holy, Rune::Arcane] {
+            let other = damage(spell, rune);
+            assert!(other <= fire / 2.0, "{spell:?} {rune:?}: {other} of {fire}");
         }
     }
-    // 1.7 seconds.
-    assert!((100..=104).contains(&silenced), "{silenced} steps");
-    assert_eq!(lost(&game, goblin), 85.0);
 }
 
 #[test]
-fn an_arcane_corridor_speeds_allies_and_slows_enemies() {
-    let spell = SpellId::RunicCataclysm;
-    let (mut game, player) = armed(ItemId::RunicRod, Some(Rune::Arcane), spell);
-    let goblin = target(&mut game, 5.0, 0.0);
-    let friend = ally(&mut game, player, 7.0, 0.0);
-    let speed = |game: &Game, who| game.get::<Statuses>(who).multiplier(Stat::Speed);
-    game.cast(player, spell, START + Vec2::X * 3.0, None);
-    // The blow comes 1.1 s after the order, the first pulse half a second later.
-    game.seconds(1.4);
-    assert_eq!(lost(&game, goblin), 80.0);
-    assert_eq!(lost(&game, friend), 0.0);
-    // The second look is after the three seconds of the other runes.
-    for wait in [0.6, 4.0] {
-        game.seconds(wait);
-        assert!((speed(&game, friend) - 1.35).abs() < 0.01);
-        assert!((speed(&game, goblin) - 0.7).abs() < 0.01);
-        assert!(!has(&game, friend, StatusId::ArcaneDrag));
-        assert!(!has(&game, goblin, StatusId::ArcaneCurrent));
+fn the_fan_takes_everybody_in_front_and_slows_them() {
+    let spell = SpellId::RunicFan;
+    let (mut game, player) = armed(BOW, None, spell);
+    let front = [(4.0, 0.0), (5.0, 1.5), (5.0, -1.5)].map(|(x, y)| target(&mut game, x, y));
+    let behind = target(&mut game, -3.0, 0.0);
+    game.cast(player, spell, START + Vec2::X * 5.0, None);
+    game.steps(3);
+    for goblin in front {
+        assert_close(lost(&game, goblin), 60.0);
+        let speed = game.get::<Statuses>(goblin).multiplier(Stat::Speed);
+        assert!((speed - 0.7).abs() < 0.01);
     }
-    // It pulses until 7.1 s, and the last pulse lasts for 1.2 more.
-    game.seconds(3.0);
-    assert_eq!(speed(&game, friend), 1.0);
-    assert_eq!(speed(&game, goblin), 1.0);
+    assert_eq!(lost(&game, behind), 0.0);
+    game.seconds(1.1);
+    assert!(!has(&game, front[0], StatusId::Hampered));
 }
 
 #[test]
-fn an_arcane_barrier_works_on_both_sides() {
-    let spell = SpellId::RunicBarrier;
-    let (mut game, player) = armed(ItemId::RunicRod, Some(Rune::Arcane), spell);
-    let goblin = target(&mut game, 1.0, -2.0);
-    let friend = ally(&mut game, player, 1.0, 2.0);
-    for who in [goblin, friend] {
-        game.apply(who, StatusId::Hasted.def());
+fn a_piercing_arrow_goes_through_and_opens_the_armour_three_times() {
+    let spell = SpellId::RunicArrow;
+    let (mut game, player) = armed(BOW, None, spell);
+    let near = target(&mut game, 3.0, 0.0);
+    let far = target(&mut game, 6.0, 0.0);
+    let riddled = StatusId::Riddled.def();
+    for expected in [1, 2, 3] {
+        game.cast(player, spell, START + Vec2::X * 5.0, None);
+        game.seconds(0.5);
+        for goblin in [near, far] {
+            let level = game.get::<Statuses>(goblin).level_of(riddled);
+            assert_eq!(level, expected);
+        }
+        game.set(player, Cooldowns::of_keys());
     }
-    game.cast(player, spell, START + Vec2::X * 3.0, None);
-    game.seconds(0.8);
-    assert!(has(&game, friend, StatusId::ArcaneSurge));
-    assert!(has(&game, friend, StatusId::Hasted));
-    assert_eq!(game.get::<Statuses>(friend).shield(), 60.0);
-    assert!(!has(&game, goblin, StatusId::Hasted));
-    assert!(!has(&game, goblin, StatusId::ArcaneSurge));
-    assert_eq!(lost(&game, goblin), 0.0);
-}
-
-#[test]
-fn an_arcane_spark_marks_an_enemy_and_strengthens_an_ally() {
-    let spell = SpellId::RunicSpark;
-    let (mut game, player) = armed(ItemId::RunicRod, Some(Rune::Arcane), spell);
-    let goblin = target(&mut game, 4.0, 0.0);
-    let friend = ally(&mut game, player, 0.0, 4.0);
-    game.cast(player, spell, START + Vec2::X * 4.0, None);
-    game.seconds(1.7);
-    game.cast(player, spell, START + Vec2::Y * 4.0, None);
+    game.cast(player, spell, START + Vec2::X * 5.0, None);
     game.seconds(0.5);
-    assert_eq!(lost(&game, goblin), 28.0);
-    assert_eq!(lost(&game, friend), 0.0);
-    assert!(has(&game, goblin, StatusId::ArcaneMark));
-    assert!(!has(&game, goblin, StatusId::ArcaneSurge));
-    assert!(has(&game, friend, StatusId::ArcaneSurge));
-    assert!(!has(&game, friend, StatusId::ArcaneMark));
+    let statuses = game.get::<Statuses>(near);
+    assert_eq!(statuses.level_of(riddled), 3);
+    for school in [
+        drago_rules::combat::definition::School::Physical,
+        drago_rules::combat::definition::School::Magic,
+    ] {
+        assert!((statuses.defence_multiplier(school) - 0.91).abs() < 0.001);
+    }
+    game.seconds(5.0);
+    assert!(!has(&game, near, StatusId::Riddled));
+}
+
+#[test]
+fn the_sky_arrow_stuns_around_the_point_for_two_seconds() {
+    let spell = SpellId::RunicSkyArrow;
+    let (mut game, player) = armed(BOW, None, spell);
+    let under = target(&mut game, 5.0, 0.0);
+    let beside = target(&mut game, 5.0, 2.5);
+    let outside = target(&mut game, 5.0, 5.0);
+    game.cast(player, spell, START + Vec2::X * 5.0, None);
+    game.seconds(0.3);
+    for goblin in [under, beside] {
+        assert_close(lost(&game, goblin), 160.0);
+        assert!(game.get::<Statuses>(goblin).is_stunned());
+    }
+    assert_eq!(lost(&game, outside), 0.0);
+    game.seconds(1.7);
+    assert!(game.get::<Statuses>(under).is_stunned());
+    game.seconds(0.4);
+    assert!(!game.get::<Statuses>(under).is_stunned());
+}
+
+#[test]
+fn explosive_arrows_burst_ten_times() {
+    let (mut game, player) = armed(BOW, None, SpellId::RunicExplosiveArrows);
+    let struck = target(&mut game, 4.0, 0.0);
+    // Out of the cone of the arrows, near who they strike.
+    let near = target(&mut game, 4.0, 4.5);
+    game.cast(player, SpellId::RunicExplosiveArrows, START, None);
+    game.steps(3);
+    for shot in 1..=11 {
+        // Fresh keys, but the arrows stay the same.
+        game.set(player, Cooldowns::of_keys());
+        game.cast(player, SpellId::RunicFan, START + Vec2::X * 4.0, None);
+        game.seconds(0.7);
+        assert_close(lost(&game, near), 20.0 * shot.min(10) as f32);
+    }
+    assert!(lost(&game, struck) > lost(&game, near));
+    assert!(!has(&game, player, StatusId::RunicPlainExplosive));
+}
+
+#[test]
+fn a_demon_arrow_gains_strength_as_it_goes_through() {
+    let spell = SpellId::RunicDemonArrow;
+    let (mut game, player) = armed(BOW, None, spell);
+    let line: Vec<_> = (0..6)
+        .map(|place| target(&mut game, 1.5 + 1.2 * place as f32, 0.0))
+        .collect();
+    // One tile aside: the arrow is two tiles wide.
+    let aside = target(&mut game, 9.0, 1.0);
+    game.cast(player, spell, START + Vec2::X * 9.0, None);
+    game.seconds(0.9);
+    let expected = [230.0, 264.5, 299.0, 460.0, 460.0, 460.0];
+    for (who, expected) in line.into_iter().zip(expected) {
+        assert_close(lost(&game, who), expected);
+    }
+    assert_close(lost(&game, aside), 460.0);
+}
+
+#[test]
+fn an_overhead_slash_stuns_everybody_it_hits() {
+    let spell = SpellId::RunicOverhead;
+    let (mut game, player) = armed(SWORD, None, spell);
+    let hit = [target(&mut game, 1.5, 0.0), target(&mut game, 3.5, 0.0)];
+    let behind = target(&mut game, -2.5, 0.0);
+    game.cast(player, spell, START + Vec2::X * 3.0, None);
+    game.steps(3);
+    for goblin in hit {
+        assert!(game.get::<Statuses>(goblin).is_stunned());
+    }
+    assert!(!game.get::<Statuses>(behind).is_stunned());
+}
+
+#[test]
+fn the_dance_runs_forward_and_strikes_three_times() {
+    let spell = SpellId::RunicDance;
+    let (mut game, player) = armed(SWORD, None, spell);
+    // Beside the middle of the way: each turn reaches it.
+    let goblin = target(&mut game, 2.7, 1.2);
+    game.cast(player, spell, START + Vec2::X * 5.0, None);
+    game.seconds(0.2);
+    assert!(game.has::<Channeling>(player));
+    game.seconds(1.0);
+    let run = game.get::<Position>(player).0.x - START.x;
+    assert!((5.5..6.5).contains(&run), "{run}");
+    assert!(lost(&game, goblin) >= 119.5, "{}", lost(&game, goblin));
+}
+
+#[test]
+fn a_stun_stops_the_dance_and_its_run() {
+    let spell = SpellId::RunicDance;
+    let (mut game, player) = armed(SWORD, None, spell);
+    let goblin = target(&mut game, 2.0, 1.2);
+    game.cast(player, spell, START + Vec2::X * 5.0, None);
+    game.seconds(0.2);
+    game.apply(player, StatusId::Stunned.def());
+    game.seconds(1.0);
+    assert!(!game.has::<Channeling>(player));
+    assert_close(lost(&game, goblin), 60.0);
+    let run = game.get::<Position>(player).0.x - START.x;
+    assert!(run < 2.5, "{run}");
+}
+
+#[test]
+fn a_hush_silences_everybody_in_front() {
+    let spell = SpellId::RunicHush;
+    let (mut game, player) = armed(SWORD, None, spell);
+    let hit = [target(&mut game, 3.0, 0.0), target(&mut game, 3.0, 2.5)];
+    game.cast(player, spell, START + Vec2::X * 3.0, None);
+    game.steps(3);
+    for goblin in hit {
+        assert!(game.get::<Statuses>(goblin).is_silenced());
+    }
+    game.seconds(2.1);
+    assert!(!game.get::<Statuses>(hit[0]).is_silenced());
+}
+
+#[test]
+fn the_ball_only_goes_to_who_was_chosen() {
+    let spell = SpellId::RunicOrb;
+    let (mut game, player) = armed(STAFF, Some(Rune::Fire), spell);
+    let near = target(&mut game, 3.0, 0.0);
+    let chosen = target(&mut game, 6.0, 0.0);
+    cast_on(&mut game, player, Some(Rune::Fire), spell, chosen);
+    game.seconds(0.9);
+    assert!(lost(&game, chosen) > 200.0);
+    assert_eq!(lost(&game, near), 0.0);
+}
+
+#[test]
+fn a_holy_ball_heals_a_friend_and_never_an_enemy() {
+    let (rune, spell) = (Some(Rune::Holy), SpellId::RunicOrb);
+    let (mut game, player) = armed(STAFF, rune, spell);
+    let friend = ally(&mut game, player, 4.0, 0.0);
+    let goblin = target(&mut game, 0.0, 4.0);
+    game.set_health(friend, 100.0);
+    cast_on(&mut game, player, rune, spell, goblin);
+    game.seconds(1.0);
+    assert_eq!(lost(&game, goblin), 0.0);
+    cast_on(&mut game, player, rune, spell, friend);
+    game.seconds(1.0);
+    assert!(game.health(friend) >= 370.0, "{}", game.health(friend));
+}
+
+#[test]
+fn a_circle_stays_four_seconds_and_no_longer() {
+    let spell = SpellId::RunicCircle;
+    let (mut game, player) = armed(STAFF, None, spell);
+    let goblin = target(&mut game, 4.0, 2.0);
+    game.cast(player, spell, START + Vec2::X * 4.0, None);
+    game.seconds(5.0);
+    let after = lost(&game, goblin);
+    assert_close(after, 120.0);
+    let late = target(&mut game, 4.0, 0.0);
+    game.seconds(2.0);
+    assert_eq!(lost(&game, late), 0.0);
+}
+
+#[test]
+fn a_holy_circle_is_larger_and_heals() {
+    let reach = |rune| {
+        let steps = SpellId::RunicCircle.runic_def(rune).steps;
+        steps[0].shape
+    };
+    assert_ne!(reach(Some(Rune::Holy)), reach(None));
+
+    let (rune, spell) = (Some(Rune::Holy), SpellId::RunicCircle);
+    let (mut game, player) = armed(STAFF, rune, spell);
+    // Outside of the circle of the other runes.
+    let friend = ally(&mut game, player, 4.0, 3.9);
+    game.set_health(friend, 100.0);
+    game.cast(player, spell, START + Vec2::X * 4.0, None);
+    game.seconds(5.0);
+    assert!(game.health(friend) >= 440.0, "{}", game.health(friend));
+}
+
+#[test]
+fn an_arcane_circle_shields_at_once_and_leaves_nothing_on_the_ground() {
+    let (rune, spell) = (Some(Rune::Arcane), SpellId::RunicCircle);
+    let (mut game, player) = armed(STAFF, rune, spell);
+    let friend = ally(&mut game, player, 4.0, 1.0);
+    let goblin = target(&mut game, 4.0, -1.0);
+    game.cast(player, spell, START + Vec2::X * 4.0, None);
+    game.steps(3);
+    assert!(shield(&game, friend) >= 160.0);
+    assert_eq!(shield(&game, goblin), 0.0);
+    assert_close(lost(&game, goblin), 70.0);
+    let stun = Dose::new(StatusId::Stunned.def());
+    assert_eq!(game.give(friend, goblin, stun, 90), Given::Refused);
+
+    // Who comes later finds nothing.
+    let late = ally(&mut game, player, 5.0, 0.0);
+    game.seconds(1.5);
+    assert_eq!(shield(&game, late), 0.0);
+    assert_close(lost(&game, goblin), 70.0);
+    // Without the shield, stuns work again.
+    game.seconds(2.0);
+    assert_eq!(game.give(friend, goblin, stun, 91), Given::Added);
+}
+
+#[test]
+fn a_wall_burns_who_crosses_it_only_once() {
+    let spell = SpellId::RunicBarrier;
+    let (mut game, player) = armed(STAFF, None, spell);
+    let goblin = target(&mut game, 5.0, 0.0);
+    game.cast(player, spell, START + Vec2::X * 3.0, None);
+    game.seconds(1.5);
+    assert_eq!(lost(&game, goblin), 0.0);
+    for _ in 0..2 {
+        game.place(goblin, START + Vec2::X * 1.5);
+        game.seconds(0.6);
+        assert_close(lost(&game, goblin), 130.0);
+        game.place(goblin, START + Vec2::X * 5.0);
+        game.seconds(0.3);
+    }
+}
+
+#[test]
+fn fire_art_opens_its_circles_under_who_walks_away() {
+    let spell = SpellId::RunicFireArt;
+    let (mut game, player) = armed(STAFF, None, spell);
+    let goblin = target(&mut game, 3.0, 0.0);
+    // Never touched by the eye of the mage, only by the circles.
+    let first = target(&mut game, 3.0, 2.5);
+    let second = target(&mut game, 3.0, -7.0);
+    cast_on(&mut game, player, None, spell, goblin);
+    let cast = f64::from(spell.def().cast_time);
+    game.seconds(cast + 0.3);
+    assert!(game.has::<Channeling>(player));
+    game.place(goblin, START + Vec2::new(3.0, -5.0));
+    game.seconds(5.5);
+    assert!(lost(&game, first) > 0.0, "the first circle");
+    assert!(lost(&game, second) > 0.0, "the circles after it");
+}
+
+#[test]
+fn a_silence_stops_fire_art_but_not_the_circles_already_open() {
+    let spell = SpellId::RunicFireArt;
+    let (mut game, player) = armed(STAFF, None, spell);
+    let goblin = target(&mut game, 4.0, 0.0);
+    cast_on(&mut game, player, None, spell, goblin);
+    let cast = f64::from(spell.def().cast_time);
+    game.seconds(cast + 0.3);
+    game.apply(player, StatusId::Silenced.def());
+    game.seconds(6.0);
+    assert!(!game.has::<Channeling>(player));
+    // One blow, and the three strikes of one circle.
+    assert_close(lost(&game, goblin), 25.0 + 48.0);
+}
+
+#[test]
+fn stone_makes_a_tank_harder_to_kill_with_each_blow() {
+    let (rune, spell) = (Some(Rune::Stone), SpellId::RunicStrike);
+    let (mut game, player) = armed(SWORD, rune, spell);
+    let goblin = target(&mut game, 2.0, 0.0);
+    cast_on(&mut game, player, rune, spell, goblin);
+    game.steps(3);
+    let taken = game.get::<Statuses>(player).taken_multiplier();
+    assert!((taken - 0.9).abs() < 0.001, "{taken}");
+    let dealt = game.get::<Statuses>(goblin).multiplier(Stat::Damage);
+    assert!((dealt - 0.85).abs() < 0.001, "{dealt}");
 }
 
 #[test]
@@ -255,264 +516,28 @@ fn the_marks_of_two_casters_do_not_add_up() {
     assert!((statuses.taken_multiplier() - 1.08).abs() < 0.001);
 }
 
-fn halo(rune: Rune) -> (Game, Entity) {
-    armed(ItemId::RunicRod, Some(rune), SpellId::RunicHalo)
-}
-
-fn press_halo(game: &mut Game, who: Entity) {
-    game.cast(who, SpellId::RunicHalo, START, None);
-    game.steps(2);
-}
-
-fn is_on(game: &Game, who: Entity) -> bool {
-    game.get::<Cooldowns>(who).is_on(SpellId::RunicHalo)
-}
-
+/// With the button of the walk held down.
 #[test]
-fn a_halo_pulses_and_is_paid_as_it_is_switched_on() {
-    let (mut game, player) = halo(Rune::Fire);
-    let goblin = target(&mut game, 2.0, 0.0);
-    press_halo(&mut game, player);
-    assert!(is_on(&game, player));
-    assert_eq!(lost(&game, goblin), 10.0);
-    assert!((mana(&game, player) - 192.0).abs() < 4.0);
-    game.seconds(2.0);
-    assert_eq!(lost(&game, goblin), 30.0);
-}
-
-#[test]
-fn a_halo_needs_the_mana_of_its_first_pulse() {
-    let (mut game, player) = halo(Rune::Fire);
-    set_mana(&mut game, player, 2.0);
-    press_halo(&mut game, player);
-    assert!(!is_on(&game, player));
-}
-
-#[test]
-fn a_halo_without_mana_goes_off_with_its_cooldown() {
-    let (mut game, player) = halo(Rune::Fire);
-    press_halo(&mut game, player);
-    // Just before the next pulse, so that nothing comes back in time.
-    game.seconds(0.95);
-    set_mana(&mut game, player, 0.0);
-    game.steps(3);
-    assert!(!is_on(&game, player));
-    assert!(cooldown(&game, player, SpellId::RunicHalo) > 9.0);
-}
-
-#[test]
-fn a_halo_survives_controls_and_can_be_switched_off_under_them() {
-    let (mut game, player) = halo(Rune::Fire);
-    let goblin = target(&mut game, 2.0, 0.0);
-    press_halo(&mut game, player);
-    game.apply(player, StatusId::Stunned.def());
-    game.apply(player, StatusId::Silenced.def());
-    game.seconds(1.1);
-    assert!(is_on(&game, player));
-    assert_eq!(lost(&game, goblin), 20.0);
-
-    press_halo(&mut game, player);
-    assert!(!is_on(&game, player));
-    assert!(cooldown(&game, player, SpellId::RunicHalo) > 9.5);
-}
-
-#[test]
-fn a_purge_does_not_take_the_halo_from_its_bearer() {
-    let (mut game, player) = halo(Rune::Stone);
-    let goblin = target(&mut game, 2.0, 0.0);
-    press_halo(&mut game, player);
-    let stone = StatusId::RunicHaloStone.def();
-    assert!(game.has_status(player, stone));
-    game.affect(goblin, player, EffectKind::Purge);
-    game.steps(1);
-    assert!(game.has_status(player, stone));
-    assert!(is_on(&game, player));
-}
-
-#[test]
-fn a_halo_goes_off_with_the_weapon() {
-    let (mut game, player) = halo(Rune::Fire);
-    press_halo(&mut game, player);
-    arm(
-        &mut game,
-        player,
-        ItemId::RunicSabre,
-        None,
-        SpellId::RunicDance,
-    );
-    assert!(!is_on(&game, player));
-    assert!(cooldown(&game, player, SpellId::RunicHalo) > 9.5);
-}
-
-#[test]
-fn two_equal_halos_do_not_add_up() {
-    let (mut game, player) = halo(Rune::Fire);
-    let other = game.guest(7, START + Vec2::X * 5.0);
-    game.steps(2);
-    arm(
-        &mut game,
-        other,
-        ItemId::RunicRod,
-        Some(Rune::Fire),
-        SpellId::RunicHalo,
-    );
-    let goblin = target(&mut game, 2.5, 0.0);
-    press_halo(&mut game, player);
-    game.seconds(0.5);
-    press_halo(&mut game, other);
-    game.seconds(3.0);
-    // Four pulses of one of them.
-    assert_eq!(lost(&game, goblin), 40.0);
-}
-
-#[test]
-fn a_stone_grip_stuns_for_a_second_and_a_half_counted_once() {
-    let (mut game, player) = armed(ItemId::RunicCrook, Some(Rune::Stone), SpellId::RunicGrip);
-    let goblin = target(&mut game, 4.0, 0.0);
-    game.cast(player, SpellId::RunicGrip, START + Vec2::X * 4.0, None);
-    let mut stunned = 0;
-    for _ in 0..240 {
-        game.steps(1);
-        stunned += usize::from(game.get::<Statuses>(goblin).is_stunned());
-    }
-    assert!((88..=93).contains(&stunned), "{stunned} steps");
-    let counted: Vec<_> = game.get::<Statuses>(goblin).resistance().iter().collect();
-    assert_eq!(counted[0].1, 0.5);
-}
-
-#[test]
-fn thrust_and_spark_hurt_more_who_burns_and_set_nobody_on_fire() {
-    for (weapon, spell, east, plain, bonus) in [
-        (ItemId::RunicSabre, SpellId::RunicThrust, 3.0, 120.0, 40.0),
-        (ItemId::RunicRod, SpellId::RunicSpark, 4.0, 52.0, 30.0),
-    ] {
-        for burning in [None, Some(StatusId::Burning), Some(StatusId::RunicBurning)] {
-            let (mut game, player) = armed(weapon, Some(Rune::Fire), spell);
-            let goblin = target(&mut game, east, 0.0);
-            if let Some(status) = burning {
-                // In nobody's name, so it never ticks.
-                game.apply(goblin, status.def());
-            }
-            let before = game.health(goblin);
-            game.cast(player, spell, START + Vec2::X * east, None);
-            game.seconds(0.6);
-            let taken = (before - game.health(goblin)).round();
-            let expected = if burning.is_some() {
-                plain + bonus
-            } else {
-                plain
-            };
-            assert_eq!(taken, expected, "{spell:?} {burning:?}");
-            let burns = game.has_status(goblin, StatusId::Burning.def());
-            assert_eq!(burns, burning.is_some());
-        }
-    }
-}
-
-#[test]
-fn a_stone_circle_gathers_once_and_slows_once() {
-    let (mut game, player) = armed(ItemId::RunicRod, Some(Rune::Stone), SpellId::RunicCircle);
-    let goblin = target(&mut game, 4.0, 2.4);
-    game.cast(player, SpellId::RunicCircle, START + Vec2::X * 4.0, None);
-    game.seconds(1.0);
-    let slowed = StatusId::Hampered.def();
-    assert!(game.has_status(goblin, slowed));
-    let gathered = game.get::<Position>(goblin).0;
-    assert!((gathered.y - START.y - 0.4).abs() < 0.1, "{gathered}");
-    game.seconds(2.0);
-    assert!(!game.has_status(goblin, slowed));
-    game.seconds(3.0);
-    assert_eq!(game.get::<Position>(goblin).0, gathered);
-}
-
-#[test]
-fn the_cooldown_of_dance_grows_with_its_dashes() {
-    for (dashes, expected) in [(1, 14.0), (2, 22.0), (3, 30.0)] {
-        let spell = SpellId::RunicDance;
-        let (mut game, player) = armed(ItemId::RunicSabre, Some(Rune::Fire), spell);
-        for used in 1..=dashes {
-            game.cast(player, spell, START + Vec2::X * 3.0, None);
-            game.seconds(0.3);
-            let left = game.get::<Cooldowns>(player).recast_left(spell);
-            if used < 3 {
-                let left = left.expect("the window is open");
-                assert_eq!(left.casts, 3 - used);
-                assert!(left.seconds > 2.0 && left.share < 1.0 && left.share > 0.5);
-            } else {
-                assert_eq!(left, None);
-            }
-        }
-        if dashes < 3 {
-            game.seconds(4.0);
-        }
-        let left = cooldown(&game, player, spell);
-        assert!(left > expected - 1.0 && left <= expected, "{left}");
-    }
-}
-
-#[test]
-fn a_dragon_arrow_gains_strength_as_it_goes_through() {
-    let spell = SpellId::RunicDragonArrow;
-    let (mut game, player) = armed(ItemId::RunicRecurve, Some(Rune::Fire), spell);
-    let line: Vec<_> = (0..6)
-        .map(|place| target(&mut game, 1.5 + 1.2 * place as f32, 0.0))
-        .collect();
-    game.cast(player, spell, START + Vec2::X * 9.0, None);
-    // Before the first tick of the burning.
-    game.seconds(0.95);
-    let taken: Vec<_> = line.iter().map(|&who| lost(&game, who)).collect();
-    assert_eq!(taken, [320.0, 352.0, 384.0, 416.0, 320.0, 320.0]);
-}
-
-#[test]
-fn a_torch_burns_the_neighbours_and_two_do_not_add_up() {
-    let mut game = Game::new();
-    let player = game.player();
-    let first = target(&mut game, 6.0, 0.0);
-    let second = target(&mut game, 7.0, 0.0);
-    let near = target(&mut game, 6.5, 1.0);
-    let far = target(&mut game, 10.0, 0.0);
-    let torch = Dose::new(StatusId::RunicTorch.def());
-    game.give(first, player, torch, 1);
-    game.seconds(0.5);
-    game.give(second, player, torch, 2);
-    game.seconds(3.6);
-    // The first one ends after its four ticks, the second goes on alone.
-    for who in [first, second, near] {
-        assert_eq!(lost(&game, who), 80.0);
-    }
-    game.seconds(1.0);
-    assert_eq!(lost(&game, far), 0.0);
-}
-
-/// However short the cast is, and with the button of the walk held down.
-#[test]
-fn a_short_cast_stops_the_walk_and_then_lets_it_go_on() {
+fn an_instant_spell_does_not_stop_the_walk() {
     for (weapon, spell) in [
-        (ItemId::RunicFlamberge, SpellId::RunicSlice),
-        (ItemId::RunicLongbow, SpellId::RunicArrow),
-        (ItemId::RunicLongbow, SpellId::RunicFan),
-        (ItemId::RunicLongbow, SpellId::RunicTrap),
-        (ItemId::RunicRod, SpellId::RunicSpark),
+        (SWORD, SpellId::RunicSpin),
+        (SWORD, SpellId::RunicOverhead),
+        (BOW, SpellId::RunicFan),
+        (BOW, SpellId::RunicArrow),
+        (BOW, SpellId::RunicSkyArrow),
     ] {
         let (mut game, player) = armed(weapon, None, spell);
         let goal = START + Vec2::X * 10.0;
         game.command(PlayerCommand::MoveTo(goal));
         game.seconds(0.3);
-        assert!(game.get::<Position>(player).0.distance(START) > 0.3);
-
+        let before = game.get::<Position>(player).0;
         game.cast(player, spell, START + Vec2::X * 3.0, None);
-        game.steps(2);
-        assert!(game.has::<Casting>(player), "{spell:?}");
-        let stood = game.get::<Position>(player).0;
-        for _ in 0..5 {
+        for _ in 0..30 {
             game.command(PlayerCommand::KeepMoving(goal));
             game.steps(1);
-            assert_eq!(game.get::<Position>(player).0, stood, "{spell:?}");
         }
-        game.seconds(1.0);
         assert!(!game.get::<Cooldowns>(player).is_ready(spell), "{spell:?}");
-        let walked = game.get::<Position>(player).0.distance(stood);
+        let walked = game.get::<Position>(player).0.distance(before);
         assert!(walked > 1.0, "{spell:?}: {walked}");
     }
 }

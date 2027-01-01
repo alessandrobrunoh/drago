@@ -3,12 +3,14 @@
 
 use bevy::prelude::*;
 
-use super::{INK, RED, SLOT, TAB_COLORS, TAB_FILLS, number_text};
+use super::{
+    EDGE, RED, SLOT, TAB_FILLS, number_text,
+    style::{self, INNER},
+};
 use crate::{
     items::inventory::{Inventory, burden, carry_limit},
     mounts::Riding,
     render::atlas::Atlas,
-    settings::Theme,
 };
 
 /// What a player carries against what slows them down.
@@ -58,23 +60,9 @@ pub fn of_text(weight: f32, limit: f32) -> String {
     format!("{} / {} kg", kg_text(weight), kg_text(limit))
 }
 
-/// Red words that can be read on the paper of each theme.
-pub(super) fn red_text(
-    atlas: &Atlas,
-    text: impl Into<String>,
-    size: f32,
-    theme: Theme,
-) -> impl Bundle {
-    let color = match theme {
-        Theme::Leather => Color::srgb_u8(196, 28, 58),
-        Theme::Iron => TAB_COLORS[1],
-    };
-    (
-        Text::new(text),
-        atlas.interface_font(size),
-        TextColor(color),
-        Pickable::IGNORE,
-    )
+/// Red words that can be read on dark iron.
+pub(super) fn red_text(atlas: &Atlas, text: impl Into<String>, size: f32) -> impl Bundle {
+    style::words(atlas, text, size, style::WORSE)
 }
 
 /// A bar as full as `share` says, gold while there is room and then red.
@@ -87,18 +75,17 @@ pub(super) fn meter(parent: &mut ChildSpawnerCommands, share: f32, is_over: bool
                 flex_basis: px(0),
                 height: px(12),
                 border: px(2).all(),
-                border_radius: BorderRadius::MAX,
                 ..default()
             },
             BackgroundColor(SLOT),
-            BorderColor::all(INK),
+            BorderColor::all(EDGE),
             Pickable::IGNORE,
         ))
         .with_child((
             Node {
                 width: percent(share.clamp(0.0, 1.0) * 100.0),
                 height: percent(100),
-                border_radius: BorderRadius::MAX,
+                border_radius: INNER,
                 ..default()
             },
             BackgroundColor(color),

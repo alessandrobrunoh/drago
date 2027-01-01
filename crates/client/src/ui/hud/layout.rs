@@ -23,15 +23,13 @@ use crate::{
     },
     state::AppState,
     ui::{
-        GOLD, GREEN, ICON, INK, MUTED, RED, SADDLE, SLOT, TEXT, label, minimap,
+        GOLD, ICON, INK, MUTED, RED, TEXT, label, minimap,
         runic::rune_badge,
+        skin::Skin,
         statuses,
-        style::{INNER, Surface, clock, notches},
+        style::{INNER, Surface, around, clock, notches},
     },
 };
-
-/// Lighter upper part of a bar.
-const BAND: f32 = 5.0;
 
 const HEALTH_WIDTH: f32 = 372.0;
 
@@ -114,10 +112,10 @@ fn spawn_zone(hud: &mut ChildSpawnerCommands, atlas: &Atlas, help: KeyText) {
             position_type: PositionType::Absolute,
             // Right above the small map, and as wide.
             right: px(14),
-            bottom: px(16.0 + minimap::HEIGHT + 6.0),
+            bottom: px(16.0 + minimap::HEIGHT - 2.0),
             width: px(minimap::WIDTH),
             flex_direction: FlexDirection::Column,
-            row_gap: px(8),
+            row_gap: px(6),
             ..default()
         },
         Pickable::IGNORE,
@@ -125,21 +123,34 @@ fn spawn_zone(hud: &mut ChildSpawnerCommands, atlas: &Atlas, help: KeyText) {
     .with_children(|side| {
         side.spawn((
             Node {
-                padding: UiRect::axes(px(10), px(7)),
+                padding: UiRect::axes(px(12), px(9)),
+                border: px(2).all(),
                 flex_direction: FlexDirection::Column,
                 ..default()
             },
             // Dark enough to read over grass and trees.
             Surface::Trim,
-            BackgroundColor(INK.with_alpha(0.9)),
+            BackgroundColor(INK.with_alpha(0.86)),
             Pickable::IGNORE,
         ))
         .with_children(|corner| {
-            corner.spawn((ZoneName, label(atlas, "", 26.0, GOLD)));
             corner.spawn((ZoneHint, label(atlas, "", 18.0, TEXT)));
             corner.spawn((BagText, label(atlas, "", 18.0, MUTED)));
             corner.spawn((help, label(atlas, "", 18.0, MUTED)));
         });
+        // The title of the map.
+        side.spawn((
+            Node {
+                height: px(38),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Surface::Ribbon,
+            BackgroundColor(Color::NONE),
+            Pickable::IGNORE,
+        ))
+        .with_child((ZoneName, label(atlas, "", 26.0, GOLD)));
     });
 }
 
@@ -167,7 +178,7 @@ fn spawn_dragon(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
                 Pickable::IGNORE,
             ))
             .with_child((DragonName, label(atlas, name, 26.0, GOLD)));
-            spawn_bar(top, Subject::Boss, DRAGON_WIDTH, 20.0, RED, None);
+            spawn_bar(top, Subject::Boss, DRAGON_WIDTH, 22.0, Skin::Foe, None);
             top.spawn(statuses::row(Subject::Boss));
         });
     hud.spawn((top, Pickable::IGNORE)).with_child((
@@ -181,9 +192,9 @@ fn spawn_player(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
     hud.spawn((
         Node {
             position_type: PositionType::Absolute,
-            bottom: px(22),
+            bottom: px(28),
             width: percent(100),
-            ..column(7.0)
+            ..column(13.0)
         },
         Pickable::IGNORE,
     ))
@@ -200,26 +211,19 @@ fn spawn_player(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
             bottom,
             Subject::Player,
             HEALTH_WIDTH,
-            24.0,
-            GREEN,
+            28.0,
+            Skin::Life,
             Some(atlas),
         );
         bottom
-            .spawn((row(6.0), Pickable::IGNORE))
+            .spawn((row(12.0), Pickable::IGNORE))
             .with_children(|spells| {
                 spawn_mount(spells, atlas);
                 for key in SpellKey::ALL {
                     // The weapon's spells stand apart from the others: each
                     // space goes away with the spell next to it.
                     if matches!(key, SpellKey::Q | SpellKey::R) {
-                        spells.spawn((
-                            SpellSlot(key),
-                            Node {
-                                width: px(14),
-                                ..default()
-                            },
-                            Pickable::IGNORE,
-                        ));
+                        spells.spawn((SpellSlot(key), Node::default(), Pickable::IGNORE));
                     }
                     spawn_spell(spells, atlas, key);
                 }
@@ -228,7 +232,7 @@ fn spawn_player(hud: &mut ChildSpawnerCommands, atlas: &Atlas) {
     });
 }
 
-/// Keep the entire fill and shield inside the four-pixel frame, even at 1 HP.
+/// Keep the entire fill and shield inside the metal, even at 1 HP.
 fn track(
     parent: &mut ChildSpawnerCommands,
     width: f32,
@@ -245,11 +249,10 @@ fn track(
                 width: px(width),
                 max_width: percent(100),
                 height: px(height),
-                padding: px(4).all(),
+                padding: UiRect::axes(px(height * 0.22), px(height * 0.18)),
                 ..default()
             },
-            Surface::Trim,
-            BackgroundColor(INK),
+            Skin::Track,
             Pickable::IGNORE,
         ))
         .with_children(|frame| {
@@ -272,7 +275,7 @@ fn spawn_bar(
     owner: Subject,
     width: f32,
     height: f32,
-    color: Color,
+    fill: Skin,
     text: Option<&Atlas>,
 ) {
     track(parent, width, height, (), Display::Flex, |bar| {
@@ -284,12 +287,9 @@ fn spawn_bar(
                 top: px(0),
                 width: percent(100),
                 height: percent(100),
-                border: px(BAND).top(),
-                border_radius: INNER,
                 ..default()
             },
-            BackgroundColor(color),
-            BorderColor::all(color.lighter(0.12)),
+            fill,
             Pickable::IGNORE,
         ));
         bar.spawn(statuses::shield(owner));
@@ -310,12 +310,9 @@ fn spawn_call(parent: &mut ChildSpawnerCommands, atlas: &Atlas) {
                 left: px(0),
                 top: px(0),
                 height: percent(100),
-                border: px(BAND).top(),
-                border_radius: INNER,
                 ..default()
             },
-            BackgroundColor(SADDLE),
-            BorderColor::all(SADDLE.lighter(0.12)),
+            Skin::Mount,
             Pickable::IGNORE,
         ));
         bar.spawn((CallText, label(atlas, "", 20.0, TEXT)));
@@ -349,6 +346,7 @@ fn spawn_spell(parent: &mut ChildSpawnerCommands, atlas: &Atlas, key: SpellKey) 
         SpellTime(key),
     );
     let mut slot = spawn_slot(parent, atlas, Action::Spell(key), ICON, marks);
+    let cover = || cover(INNER);
     slot.with_child((
         SpellFlash {
             key,
@@ -370,7 +368,7 @@ fn spawn_spell(parent: &mut ChildSpawnerCommands, atlas: &Atlas, key: SpellKey) 
         Visibility::Hidden,
         Pickable::IGNORE,
     ));
-    // An arc along the border of the disc, that gets shorter.
+    // A line along the border of the icon, that gets shorter.
     slot.with_child((
         SpellWindow(key),
         Node {
@@ -414,25 +412,28 @@ fn spawn_spell(parent: &mut ChildSpawnerCommands, atlas: &Atlas, key: SpellKey) 
     ));
 }
 
-/// A disc over the whole icon of a slot.
-fn cover() -> Node {
+/// All over the icon of a slot.
+fn cover(corners: BorderRadius) -> Node {
     Node {
         position_type: PositionType::Absolute,
         left: px(0),
         top: px(0),
         width: px(ICON),
         height: px(ICON),
-        border_radius: BorderRadius::MAX,
+        border_radius: corners,
         ..default()
     }
 }
 
 /// Side of the picture of an item, that has no ground and must stay whole
-/// inside the disc.
-pub(super) const ITEM: f32 = 44.0;
+/// inside the ring.
+pub(super) const ITEM: f32 = 40.0;
+/// How far the metal goes out of a slot.
+const METAL: f32 = 11.0;
 
-/// A round key with its icon, a shade that closes like a clock and the seconds
-/// left. An icon as large as the disc is cut by it.
+/// A key with its icon, a shade that closes like a clock and the seconds left.
+/// The icon of a spell takes the whole of a square slot, that of an item is
+/// smaller and its slot is round.
 pub(super) fn spawn_slot<'a>(
     parent: &'a mut ChildSpawnerCommands,
     atlas: &Atlas,
@@ -440,18 +441,18 @@ pub(super) fn spawn_slot<'a>(
     side: f32,
     (frame, icon, shade, time): (impl Bundle, impl Bundle, impl Bundle, impl Bundle),
 ) -> EntityCommands<'a> {
-    let picture = if side < ICON {
+    let (picture, corners, metal) = if side < ICON {
         let inset = px((ICON - side) / 2.0);
-        Node {
+        let picture = Node {
             left: inset,
             top: inset,
             width: px(side),
             height: px(side),
-            border_radius: BorderRadius::ZERO,
-            ..cover()
-        }
+            ..cover(BorderRadius::ZERO)
+        };
+        (picture, BorderRadius::MAX, Skin::Ring)
     } else {
-        cover()
+        (cover(INNER), INNER, Skin::Slot)
     };
     let mut slot = parent.spawn((
         frame,
@@ -459,22 +460,22 @@ pub(super) fn spawn_slot<'a>(
             width: px(ICON + 6.0),
             height: px(ICON + 6.0),
             border: px(3).all(),
-            border_radius: BorderRadius::MAX,
+            border_radius: corners,
             ..default()
         },
-        BackgroundColor(SLOT),
+        BackgroundColor(INK),
         BorderColor::all(RING),
-        Outline::new(px(2), px(0), INK.with_alpha(0.85)),
         Pickable::IGNORE,
     ));
     slot.with_children(|slot| {
         slot.spawn((icon, picture, Pickable::IGNORE));
-        slot.spawn((shade, clock()));
+        slot.spawn((shade, clock(corners)));
+        slot.spawn((around(METAL + 3.0), metal, Pickable::IGNORE));
         slot.spawn((
             Node {
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                ..cover()
+                ..cover(corners)
             },
             Pickable::IGNORE,
         ))
@@ -483,8 +484,8 @@ pub(super) fn spawn_slot<'a>(
             Node {
                 position_type: PositionType::Absolute,
                 width: px(ICON),
-                height: px(18),
-                bottom: px(-24),
+                height: px(22),
+                bottom: px(-26),
                 justify_content: JustifyContent::Center,
                 ..default()
             },
@@ -494,14 +495,13 @@ pub(super) fn spawn_slot<'a>(
             place
                 .spawn((
                     Node {
-                        min_width: px(22),
-                        padding: px(6).horizontal(),
+                        min_width: px(30),
+                        padding: px(8).horizontal(),
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
-                        border_radius: INNER,
                         ..default()
                     },
-                    BackgroundColor(INK.with_alpha(0.92)),
+                    Skin::Key,
                     Pickable::IGNORE,
                 ))
                 .with_child((

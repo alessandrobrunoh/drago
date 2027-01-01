@@ -157,6 +157,12 @@ pub struct ActiveStatus {
     levels: Vec<Level>,
     /// Damage that it can still absorb.
     pub shield: f32,
+    /// Shots that still burst, for the statuses that count them.
+    #[serde(default)]
+    pub arrows: u8,
+    /// Cast of the last shot that was counted: all it hits belongs to one shot.
+    #[serde(skip)]
+    last_shot: u32,
     /// Seconds before the next tick.
     #[serde(skip)]
     wait: f32,
@@ -184,6 +190,13 @@ impl ActiveStatus {
     /// Healing of a tick, all levels together.
     pub fn healing(&self) -> f32 {
         self.levels.iter().map(|level| level.healing).sum()
+    }
+
+    /// The burst of the arrows of a cast, if there are still some.
+    fn burst_of(&self, cast: u32) -> Option<ArrowBurst> {
+        let burst = self.def.arrow_burst?;
+        let is_same_shot = cast != 0 && cast == self.last_shot;
+        (burst.shots == 0 || self.arrows > 0 || is_same_shot).then_some(burst)
     }
 
     /// What it does right now, for the player.
@@ -219,6 +232,14 @@ pub struct Tick {
     pub healing_multiplier: f32,
     /// Cast that gave the status, to reduce what comes from a parried one.
     pub cast: u32,
+}
+
+/// Seconds left to the last arrow that bursts, to go through everybody on its way.
+const LAST_SHOT: f32 = 0.6;
+
+/// Shots that burst with a status that has just been given.
+fn arrows_of(def: &StatusDef) -> u8 {
+    def.arrow_burst.map_or(0, |burst| burst.shots)
 }
 
 /// Seconds for which an enemy cast that has touched a character is remembered:
@@ -401,6 +422,8 @@ impl Statuses {
                 duration,
                 levels: vec![new],
                 shield: dose.shield * giver.healing,
+                arrows: arrows_of(def),
+                last_shot: 0,
                 wait: def.every,
                 aura_wait: def.aura_every,
                 kept: 0.0,
@@ -431,6 +454,7 @@ impl Statuses {
             status.duration = duration;
         }
         status.shield = status.shield.max(dose.shield * giver.healing);
+        status.arrows = status.arrows.max(arrows_of(def));
         let is_known = status
             .levels
             .iter()
@@ -478,6 +502,8 @@ impl Statuses {
                 duration: def.duration,
                 levels: vec![level; usize::from(levels)],
                 shield: 0.0,
+                arrows: arrows_of(def),
+                last_shot: 0,
                 wait: def.every,
                 aura_wait: def.aura_every,
                 kept: 0.0,
@@ -662,6 +688,8 @@ impl Statuses {
                 left: remaining,
             }],
             shield: 0.0,
+            arrows: arrows_of(def),
+            last_shot: 0,
             wait: def.every,
             aura_wait: def.aura_every,
             kept: 0.0,
@@ -888,8 +916,44 @@ impl Statuses {
         self.sum(|def| def.attack_heal)
     }
 
-    pub fn arrow_burst(&self) -> Option<ArrowBurst> {
-        self.active.iter().find_map(|status| status.def.arrow_burst)
+    /// How the arrows of a cast burst right now. Zero for an auto attack.
+    pub fn arrow_burst(&self, cast: u32) -> Option<ArrowBurst> {
+        self.active.iter().find_map(|status| status.burst_of(cast))
+    }
+
+    /// An arrow has burst on someone. A cast counts once, however many people it
+    /// hits. The status ends with its last shot. Returns whether it counted.
+    pub(super) fn spend_arrow(&mut self, cast: u32) -> bool {
+        let Some(status) = self
+            .active
+            .iter_mut()
+            .find(|status| status.burst_of(cast).is_some())
+        else {
+            return false;
+        };
+        let is_same_shot = cast != 0 && cast == status.last_shot;
+        if status.arrows == 0 || is_same_shot {
+            return false;
+        }
+        status.last_shot = cast;
+        status.arrows -= 1;
+        if status.arrows == 0 {
+            status.remaining = status.remaining.min(LAST_SHOT);
+        }
+        true
+    }
+
+    /// Whether the character slips away from all that enemies do.
+    pub fn is_evasive(&self) -> bool {
+        self.active.iter().any(|status| status.def.evasive)
+    }
+
+    /// How fast the cooldowns run: 1 as usual, 5 when they last 80% less.
+    pub fn cooldown_rate(&self) -> f32 {
+        self.active
+            .iter()
+            .map(|status| 1.0 / (1.0 + status.def.cooldowns))
+            .product()
     }
 
     /// Damage that all the shields can still absorb.
@@ -915,7 +979,7 @@ impl Statuses {
             status.shield -= part;
             left -= part;
         }
-        self.remove(|status| status.def.shield > 0.0 && status.shield <= 0.0);
+        self.remove(|status| status.def.is_shield() && status.shield <= 0.0);
         damage - left
     }
 }

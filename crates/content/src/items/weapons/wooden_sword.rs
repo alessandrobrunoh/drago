@@ -1,7 +1,7 @@
 use drago_macros::item;
 
 /// For who lost every weapon: weak, but enough to beat a goblin. It has only one
-/// tier and nobody else can ever have it.
+/// tier and nobody else can ever have it. It takes no rune.
 #[item(
     key = "wooden_sword",
     name = "Spada di legno",
@@ -10,9 +10,9 @@ use drago_macros::item;
     slot = Weapon,
     attack = melee(Physical, 34.0, 1.0),
     spells = [
-        [Thrust, Slash, Riposte],
-        [Cleave, Whirlwind, Onslaught, CrossedGuard, ThrownBlade],
-        [FuriousBlade],
+        [RunicStrike, RunicSpin],
+        [RunicOverhead, RunicDance],
+        [RunicHush],
     ],
     tradable = false,
     bound = true,

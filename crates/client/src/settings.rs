@@ -113,7 +113,7 @@ impl Default for Settings {
             shows_numbers: true,
             is_fullscreen: false,
             // Under the badges, which are higher in the saddle.
-            party_window: IVec2::new(14, 106),
+            party_window: IVec2::new(14, 126),
             zoom: 0,
             mutes_in_background: false,
             shows_speed: false,

@@ -48,7 +48,7 @@ use crate::{
     net::Online,
     online::LocalPlayer,
     render::{DrawSet, atlas::Atlas},
-    settings::{Settings, Theme},
+    settings::Settings,
     social::{Companions, SocialCommand},
     state::AppState,
 };
@@ -740,7 +740,6 @@ struct Shown {
     invitation: Option<(String, String, u8, ItemId)>,
     gold: u64,
     is_online: bool,
-    theme: Theme,
     /// A new name of a role can be saved, or a guild can be founded.
     is_ready: bool,
     at_vault: bool,
@@ -805,7 +804,6 @@ type Player = (Ref<'static, Gold>, Has<AtVault>, Option<&'static TabList>);
 fn rebuild(
     mut commands: Commands,
     atlas: Res<Atlas>,
-    settings: Res<Settings>,
     mouse: Res<ButtonInput<MouseButton>>,
     online: Option<Res<Online>>,
     companions: Res<Companions>,
@@ -835,7 +833,6 @@ fn rebuild(
                 .map(|it| (it.by.clone(), it.guild.clone(), it.color, it.emblem)),
             gold: if is_founding || is_chest { gold.0 } else { 0 },
             is_online: online.is_some(),
-            theme: settings.theme,
             is_ready,
             at_vault: is_chest && at_vault,
             tab_price: tabs.filter(|_| is_chest).and_then(|tabs| tabs.guild_price),

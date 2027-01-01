@@ -20,21 +20,9 @@ pub mod weapons;
 pub const TIERS: u8 = 3;
 
 impl ItemId {
-    /// Pieces dropped by small enemies.
+    /// Helmet, armour and shoes: what enemies drop, and what can appear in the
+    /// chest next to the scales.
     pub const PLATE: [Self; 3] = [Self::PlateHelmet, Self::PlateArmor, Self::PlateBoots];
-
-    /// Pieces that can appear in the chest next to the scales.
-    pub const PIECES: [Self; 9] = [
-        Self::LeatherHelmet,
-        Self::PlateHelmet,
-        Self::ClothHood,
-        Self::LeatherJacket,
-        Self::PlateArmor,
-        Self::ClothRobe,
-        Self::LeatherBoots,
-        Self::PlateBoots,
-        Self::ClothSandals,
-    ];
 
     /// The first tier of the same item, itself included.
     pub fn first_tier(self) -> Self {

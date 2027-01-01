@@ -82,7 +82,7 @@ pub(super) fn strike(
             || !Freedom::of(statuses, shove).attack
             || field.health(source).unwrap_or_default() <= 0.0
             || field.is_shielded(source)
-            || field.is_shielded(target)
+            || field.is_out_of_reach(target)
         {
             continue;
         }

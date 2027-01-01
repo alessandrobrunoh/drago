@@ -108,8 +108,9 @@ fn overlapping_bursts_hit_each_victim_once() {
     let nearby = game.dummy(ActorKind::Goblin, START + Vec2::X * 5.5);
     let full = game.health(nearby);
     game.seconds(1.0);
+    // Each arrow deals 80, and its burst 50 to whoever is around.
     for target in targets {
-        assert!((full - game.health(target) - 80.0 * 1.8 / 1.3).abs() < 0.01);
+        assert!((full - game.health(target) - (80.0 + 50.0) / 1.3).abs() < 0.01);
     }
-    assert!((full - game.health(nearby) - 80.0 * 0.6 / 1.3).abs() < 0.01);
+    assert!((full - game.health(nearby) - 50.0 / 1.3).abs() < 0.01);
 }

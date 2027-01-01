@@ -27,7 +27,9 @@ pub const HEAVY: f32 = 0.5;
 pub const SLOW: f32 = 1.0;
 
 /// Cooldown of the primary spells of the weapons.
-pub const RHYTHM: f32 = 1.2;
+pub const RHYTHM: f32 = 2.5;
+/// Cooldown of the primary spells of the enemies.
+pub const ENEMY_RHYTHM: f32 = 1.2;
 
 /// An animal: share of the walking speed added, health, seconds to call it, and
 /// kilograms that it carries without slowing down.
@@ -194,6 +196,16 @@ pub const fn repel(tiles: f32) -> Effect {
 /// Stops enemies from passing through a persistent area.
 pub const fn deny_passage() -> Effect {
     to(Side::Hostile, EffectKind::DenyPassage)
+}
+
+/// Casts another spell where the enemy stands.
+pub const fn raise(spell: crate::SpellId) -> Effect {
+    to(Side::Hostile, EffectKind::Raise(spell))
+}
+
+/// Casts another spell where the ally stands.
+pub const fn raise_for_ally(spell: crate::SpellId) -> Effect {
+    to(Side::Allied, EffectKind::Raise(spell))
 }
 
 pub const fn circle(radius: f32) -> Shape {

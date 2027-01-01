@@ -8,10 +8,7 @@ import { calm, draw, ready, whileVisible } from "./stage";
 
 // As in the game (crates/rules/src/items/chest.rs): the scales, two random
 // pieces and, rarely, a cub of Vharok.
-const PIECES = [
-  "leather_helmet", "plate_helmet", "cloth_hood", "leather_jacket", "plate_armor",
-  "cloth_robe", "leather_boots", "plate_boots", "cloth_sandals",
-];
+const PIECES = ["plate_helmet", "plate_armor", "plate_boots"];
 const CUB_CHANCE = 0.1;
 
 function fillChest() {
@@ -48,13 +45,12 @@ export function startArena(tell) {
   const HERO_LIFE = 1000;
   const RANGE = 230;
   const SPEED = 150;
-  const DODGE = 68;
   const RESPAWN = 60;
   // The view of a body for every eighth of a turn, from down and right.
   const VIEWS = [[1, false], [0, false], [1, true], [2, true], [3, true], [4, false], [3, false], [2, false]];
   const SPELLS = {
-    q: { wait: 4, left: 0 },
-    w: { wait: 12, left: 0 },
+    q: { wait: 2.5, left: 0 },
+    w: { wait: 18, left: 0 },
     e: { wait: 35, left: 0 },
   };
 
@@ -76,7 +72,7 @@ export function startArena(tell) {
   // it, "opening" and "open".
   let chest = null;
 
-  const hero = { x: 0, y: 0, life: HERO_LIFE, face: -Math.PI / 4, goal: null, attack: false, state: "idle", t: 0, rest: 0, queued: null, hurt: 0, dodge: null };
+  const hero = { x: 0, y: 0, life: HERO_LIFE, face: -Math.PI / 4, goal: null, attack: false, state: "idle", t: 0, rest: 0, queued: null, hurt: 0 };
   const dragon = { x: 0, y: 0, life: DRAGON_LIFE, face: Math.PI * 0.75, state: "idle", t: 0, next: 1.4, kind: "", back: 0 };
 
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -117,7 +113,7 @@ export function startArena(tell) {
   }
   const DANGER = [237, 66, 39];
   const OURS = [255, 181, 45];
-  const rainArea = area(102, OURS);
+  const skyArea = area(102, OURS);
   const stoneArea = area(44, DANGER);
 
   function measure() {
@@ -234,34 +230,24 @@ export function startArena(tell) {
   // Damage, waits and reach are those of the game, with no rune.
   const RELEASE = {
     hit: () => shoot(0, 34),
-    // Tiro in corsa: the shot, then two tiles back, or aside where back is too far.
+    // Freccia multipla: three arrows that open out. Who more than one reaches is struck once.
     q: () => {
-      shoot(0, 45);
-      const away = angle(dragon, hero);
-      const turn = [0, Math.PI / 2, -Math.PI / 2].find((side) => {
-        const p = { x: hero.x + Math.cos(away + side) * DODGE, y: hero.y + Math.sin(away + side) * DODGE };
-        const before = { ...p };
-        keepInside(p);
-        return distance(p, before) < 1 && distance(p, dragon) <= RANGE;
-      }) ?? 0;
-      hero.dodge = { way: away + turn, left: DODGE };
-    },
-    // Ventaglio: five arrows that open out. Who more than one reaches is struck once.
-    w: () => {
       const fan = { struck: false };
-      [-2, -1, 0, 1, 2].forEach((i) => shoot((i * Math.PI) / 12, 48, fan));
+      [-1, 0, 1].forEach((i) => shoot((i * Math.PI) / 12, 60, fan));
     },
-    // Frecce dal cielo: eight volleys, half a second apart.
-    e: () => {
+    // Freccia dal cielo: a dragon is too big to be stunned, as in the game.
+    w: () => {
       const center = { x: dragon.x, y: dragon.y };
-      zones.push({ ...rainArea, ...center, until: clock + 3.8 });
-      for (let wave = 0; wave < 8; wave++) {
-        for (let i = 0; i < 5; i++) {
-          const turn = Math.random() * 7;
-          const far = Math.sqrt(Math.random()) * (rainArea.radius - 8);
-          drop(center.x + Math.cos(turn) * far, center.y + Math.sin(turn) * far, wave * 0.5 + Math.random() * 0.12, i ? null : () => strike(18));
-        }
-      }
+      zones.push({ ...skyArea, ...center, until: clock + 0.4 });
+      drop(center.x, center.y, 0, () => {
+        sparks.push({ name: "boom", ...center, z: 0, t: 0, life: 0.55 });
+        strike(160);
+      });
+    },
+    // Freccia demoniaca: three arrows side by side, for one as wide as two tiles.
+    e: () => {
+      const demon = { struck: false };
+      [-0.06, 0, 0.06].forEach((spread) => shoot(spread, 230, demon));
     },
   };
 
@@ -273,17 +259,8 @@ export function startArena(tell) {
       if (hero.t < 3) return;
       hero.state = "idle";
       hero.life = HERO_LIFE;
-      hero.dodge = null;
       dragon.next = 1.5;
       say("Di nuovo in piedi. Quando il terreno diventa rosso, spostati.");
-    }
-    if (hero.dodge) {
-      const stride = Math.min(hero.dodge.left, 460 * step);
-      hero.x += Math.cos(hero.dodge.way) * stride;
-      hero.y += Math.sin(hero.dodge.way) * stride;
-      keepInside(hero);
-      hero.dodge.left -= stride;
-      if (hero.dodge.left <= 0) hero.dodge = null;
     }
     if (hero.state === "shoot") {
       if (hero.t >= 0.24 && hero.release) {

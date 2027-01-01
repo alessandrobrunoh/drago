@@ -1,16 +1,17 @@
 use drago_macros::buff;
 
-/// Explosive arrows of a weapon without a rune: the arrow itself gains nothing.
+/// Explosive arrows of a weapon without a rune.
 #[buff(
     key = "runic_plain_explosive",
-    name = "Frecce scoppianti",
-    duration = 6.0,
+    name = "Frecce esplosive",
+    duration = 15.0,
     arrow_burst = ArrowBurst {
-        radius: 2.0,
+        radius: 5.0,
+        shots: 10,
         bonus: 0.0,
-        share: 0.2,
+        share: 0.0,
         boosted: false,
-        damage: 0.0,
+        damage: 20.0,
         healing: 0.0,
         status: None,
     }

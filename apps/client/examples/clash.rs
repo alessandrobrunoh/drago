@@ -6,10 +6,9 @@
 //! Without a window: `--pictures <folder>` saves the interesting moments, and
 //! `--numbers [battles]` runs the rules alone and prints how they ended.
 //! `--frames` draws the first seconds of the battle and prints how long each
-//! frame took. `--without-defences` takes the defences of the engages off the fighters, to
-//! compare the same seeds with and without them. `--from N` (the same as
-//! `--seed`) sets the first seed of `--numbers`, whose last line holds the
-//! totals, to add up runs made side by side.
+//! frame took. `--from N` (the same as `--seed`) sets the first seed of
+//! `--numbers`, whose last line holds the totals, to add up runs made side by
+//! side.
 
 #[path = "clash/marks.rs"]
 mod marks;
@@ -49,16 +48,12 @@ struct Options {
     pictures: Option<PathBuf>,
     measures_frames: bool,
     numbers: Option<u64>,
-    has_defences: bool,
 }
 
 impl Options {
     /// The first battle asked for.
     fn clash(&self) -> Clash {
-        Clash {
-            has_defences: self.has_defences,
-            ..Clash::new(self.size, self.seed)
-        }
+        Clash::new(self.size, self.seed)
     }
 }
 
@@ -70,7 +65,6 @@ fn options() -> Result<Options, String> {
         pictures: None,
         measures_frames: false,
         numbers: None,
-        has_defences: true,
     };
     let mut arguments = std::env::args().skip(1).peekable();
     while let Some(argument) = arguments.next() {
@@ -83,7 +77,6 @@ fn options() -> Result<Options, String> {
                 options.seed = seed.ok_or("--seed vuole un numero")?;
             }
             "--play" => options.plays = true,
-            "--without-defences" => options.has_defences = false,
             "--frames" => options.measures_frames = true,
             "--pictures" => {
                 let folder = arguments.next().ok_or("--pictures vuole una cartella")?;
@@ -116,7 +109,7 @@ fn main() -> AppExit {
         Ok(options) => options,
         Err(problem) => {
             eprintln!(
-                "{problem}\nuso: clash [20|50|100] [--seed|--from N] [--play] [--without-defences] [--pictures cartella] [--frames] [--numbers [battaglie]]"
+                "{problem}\nuso: clash [20|50|100] [--seed|--from N] [--play] [--pictures cartella] [--frames] [--numbers [battaglie]]"
             );
             return AppExit::error();
         }

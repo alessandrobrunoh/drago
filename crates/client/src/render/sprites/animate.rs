@@ -426,8 +426,8 @@ impl Visual {
 
     /// Turns through the eight views instead of jumping to the new one.
     fn turn_at(&mut self, rate: f32, facing: Vec2, seconds: f32) {
-        if let Some((SpellId::Whirlwind, _)) = self.strike {
-            let spin = 3.0 / SpellId::Whirlwind.def().channel;
+        if let Some((SpellId::RunicDance, _)) = self.strike {
+            let spin = 3.0 / SpellId::RunicDance.def().channel;
             self.heading = (self.heading + spin * TAU * seconds).rem_euclid(TAU);
             self.sector = shown_sector(self.heading, self.sector);
         } else {

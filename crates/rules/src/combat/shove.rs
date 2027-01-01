@@ -217,7 +217,7 @@ pub(super) fn move_shoved(
                 .filter(|(other, _, _, health, statuses)| {
                     health.current > 0.0
                         && side_of(own.into(), (*other).into()) == Side::Hostile
-                        && !statuses.is_some_and(Statuses::is_untouchable)
+                        && !statuses.is_some_and(|it| it.is_untouchable() || it.is_evasive())
                 })
                 .filter(|(_, at, ..)| !map.has_barrier(from, at.0))
                 .filter_map(|(other, at, radius, ..)| {

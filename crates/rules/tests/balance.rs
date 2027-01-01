@@ -16,14 +16,16 @@ use drago_rules::{
         player::PlayerCommand,
     },
     combat::{
-        cast::{ActiveSpell, Aim, Casting, Channeling, Cooldowns, check, step_area},
+        cast::{ActiveSpell, Aim, Casting, Channeling, Cooldowns, check, lock_aim, step_area},
         damage::{Dead, Health},
-        definition::{EffectKind, Side, Targeting},
+        definition::{EffectKind, Side, SpellDef, Targeting},
         mana::Mana,
         shapes::Area,
         spells::SpellId,
+        stats::Sheet,
         status::Statuses,
     },
+    config::TICKS_PER_SECOND,
     items::{
         catalog::{ItemId, Rune, Slot},
         inventory::{Inventory, Item, Place},
@@ -41,10 +43,10 @@ const REFLEX: f64 = 0.1;
 /// Seconds to notice what an enemy is about to do.
 const REACTION: f32 = 0.3;
 
-/// What someone wears and the spells they choose, in the order in which they
-/// would rather use them.
+/// The weapon someone holds and the spells they choose, in the order in which
+/// they would rather use them. The clothes are the same for everybody.
 struct Build {
-    items: [ItemId; 4],
+    weapon: ItemId,
     /// Rune of the weapon.
     rune: Rune,
     spells: &'static [SpellId],
@@ -52,17 +54,9 @@ struct Build {
     is_healer: bool,
 }
 
-const LEATHER: [ItemId; 3] = [
-    ItemId::LeatherHelmet,
-    ItemId::LeatherJacket,
-    ItemId::LeatherBoots,
-];
-const PLATE: [ItemId; 3] = [ItemId::PlateHelmet, ItemId::PlateArmor, ItemId::PlateBoots];
-const CLOTH: [ItemId; 3] = [ItemId::ClothHood, ItemId::ClothRobe, ItemId::ClothSandals];
-
-const fn build(weapon: ItemId, rune: Rune, worn: [ItemId; 3], spells: &'static [SpellId]) -> Build {
+const fn build(weapon: ItemId, rune: Rune, spells: &'static [SpellId]) -> Build {
     Build {
-        items: [weapon, worn[0], worn[1], worn[2]],
+        weapon,
         rune,
         spells,
         is_healer: false,
@@ -72,99 +66,103 @@ const fn build(weapon: ItemId, rune: Rune, worn: [ItemId; 3], spells: &'static [
 const SWORD: Build = build(
     ItemId::RunicSabre,
     Rune::Fire,
-    LEATHER,
     &[
-        SpellId::PatchUp,
-        SpellId::Quarry,
-        SpellId::RunicDance,
-        SpellId::RunicWave,
-        SpellId::RunicSlice,
+        SpellId::VitalShield,
+        SpellId::RunicHush,
+        SpellId::RunicOverhead,
+        SpellId::RunicStrike,
     ],
 );
 const BOW: Build = build(
-    ItemId::RunicRecurve,
+    ItemId::RunicLongbow,
     Rune::Fire,
-    LEATHER,
     &[
-        SpellId::PatchUp,
-        SpellId::Quarry,
-        SpellId::RunicDragonArrow,
+        SpellId::VitalShield,
+        SpellId::RunicDemonArrow,
+        SpellId::RunicSkyArrow,
         SpellId::RunicFan,
-        SpellId::RunicArrow,
     ],
 );
 const FIRE: Build = build(
     ItemId::RunicRod,
     Rune::Fire,
-    LEATHER,
     &[
-        SpellId::PatchUp,
-        SpellId::Quarry,
-        SpellId::RunicCataclysm,
-        SpellId::RunicCircle,
-        SpellId::RunicSpark,
+        SpellId::VitalShield,
+        SpellId::RunicMeteor,
+        SpellId::RunicFireArt,
+        SpellId::RunicOrb,
     ],
 );
 const TANK: Build = build(
-    ItemId::RunicFlamberge,
+    ItemId::RunicSabre,
     Rune::Stone,
-    PLATE,
     &[
-        SpellId::StoneSkin,
-        SpellId::LoweredVisor,
-        SpellId::RunicTidalPull,
+        SpellId::VitalShield,
+        SpellId::Bubble,
+        SpellId::RunicHush,
         SpellId::RunicOverhead,
-        SpellId::RunicSlice,
+        SpellId::RunicStrike,
     ],
 );
 const HEALER: Build = Build {
     is_healer: true,
     ..build(
-        ItemId::RunicCrook,
+        ItemId::RunicRod,
         Rune::Holy,
-        CLOTH,
         &[
-            SpellId::Barrier,
-            SpellId::RunicGrip,
-            SpellId::LifeThread,
-            SpellId::RunicCircle,
-            SpellId::RunicSpark,
+            SpellId::VitalShield,
+            SpellId::Bubble,
+            SpellId::RunicMeteor,
+            SpellId::RunicFireArt,
+            SpellId::RunicOrb,
         ],
     )
 };
-/// Without a healer, but with the clothes that give health back.
-const MENDING_BOW: Build = build(
-    ItemId::RunicRecurve,
-    Rune::Fire,
-    CLOTH,
-    &[
-        SpellId::Barrier,
-        SpellId::LifeThread,
-        SpellId::RunicDragonArrow,
-        SpellId::RunicFan,
-        SpellId::RunicArrow,
-    ],
-);
+
+/// This weapon and the clothes of the same tier, with these spells on the keys.
+fn dressed(weapon: ItemId, rune: Rune, spells: &[SpellId], tier: u8) -> Inventory {
+    let mut inventory = Inventory::empty();
+    for (slot, id) in [
+        (Slot::Weapon, weapon),
+        (Slot::Helmet, ItemId::PlateHelmet),
+        (Slot::Armor, ItemId::PlateArmor),
+        (Slot::Shoes, ItemId::PlateBoots),
+    ] {
+        let better = ItemId::from_key(&format!("{}_{tier}", id.key()));
+        let mut item = Item::new(better.unwrap_or(id));
+        if item.id.is_runic() {
+            item.rune = Some(rune);
+        }
+        for spell in spells {
+            item.choose(*spell);
+        }
+        assert!(inventory.put(Place::Equipped(slot), item));
+    }
+    for spell in spells {
+        assert!(inventory.knows(*spell, false), "{}", spell.def().name);
+    }
+    inventory
+}
+
+fn heals(def: &SpellDef) -> bool {
+    def.effects()
+        .any(|effect| matches!(effect.kind, EffectKind::Heal(_)))
+}
 
 impl Build {
     fn inventory(&self, tier: u8) -> Inventory {
-        let mut inventory = Inventory::empty();
-        let slots = [Slot::Weapon, Slot::Helmet, Slot::Armor, Slot::Shoes];
-        for (id, slot) in self.items.into_iter().zip(slots) {
-            let better = ItemId::from_key(&format!("{}_{tier}", id.key()));
-            let mut item = Item::new(better.unwrap_or(id));
-            if item.id.is_runic() {
-                item.rune = Some(self.rune);
-            }
-            for spell in self.spells {
-                item.choose(*spell);
-            }
-            assert!(inventory.put(Place::Equipped(slot), item));
+        dressed(self.weapon, self.rune, self.spells, tier)
+    }
+
+    /// Side of who a spell is ordered on. The rune may have changed it.
+    fn side_for(&self, def: &SpellDef) -> Side {
+        match def.targeting {
+            Targeting::Unit(side) => side,
+            _ if self.is_healer && heals(def) => Side::Allied,
+            // With a holy rune the others heal too, but aim to hurt.
+            _ if def.affects(Side::Hostile) => Side::Hostile,
+            _ => Side::Allied,
         }
-        for spell in self.spells {
-            assert!(inventory.knows(*spell, false), "{}", spell.def().name);
-        }
-        inventory
     }
 }
 
@@ -255,21 +253,22 @@ impl Fight {
         if self.game.has::<Casting>(foe) {
             let casting = self.game.get::<Casting>(foe);
             if casting.elapsed >= REACTION {
-                coming.push((casting.spell, casting.aim, 0));
+                coming.push((casting.spell, casting.rune, casting.aim, 0));
             }
         }
         let world = self.game.app.world_mut();
         for active in world.query::<&ActiveSpell>().iter(world) {
             if active.caster == foe {
-                coming.push((active.spell, active.aim, active.next_step));
+                coming.push((active.spell, active.rune, active.aim, active.next_step));
             }
         }
         coming
             .iter()
-            .filter(|(spell, ..)| *spell != SpellId::Roar && spell.def().affects(Side::Hostile))
-            .flat_map(|(spell, aim, next)| {
-                let def = spell.def();
-                def.steps[*next..]
+            .filter(|(spell, ..)| *spell != SpellId::Roar)
+            .map(|(spell, rune, aim, next)| (spell.runic_def(*rune), aim, *next))
+            .filter(|(def, ..)| def.affects(Side::Hostile))
+            .flat_map(|(def, aim, next)| {
+                def.steps[next..]
                     .iter()
                     .map(move |step| step_area(def, step, aim, from, aim.point))
             })
@@ -333,11 +332,11 @@ impl Fight {
             return;
         }
         let own = self.game.get::<Health>(entity).fraction();
-        let spell = build.spells.iter().copied().find(|spell| {
+        let spell = build.spells.iter().copied().find(|&spell| {
             let def = spell.runic_def(Some(build.rune));
             let is_ready = check(
-                *spell,
-                None,
+                spell,
+                Some(build.rune),
                 &self.game.get::<Cooldowns>(entity),
                 Some(&self.game.get::<Mana>(entity)),
                 &self.game.get::<Statuses>(entity),
@@ -349,33 +348,26 @@ impl Fight {
                 gap <= def.reach() + self.game.get::<Body>(who).0 - 0.2
             };
             is_ready
-                && match *spell {
-                    SpellId::StoneSkin
-                    | SpellId::Barrier
-                    | SpellId::LoweredVisor
-                    | SpellId::PatchUp => own < 0.75,
-                    SpellId::LifeThread => wounded < 0.75,
-                    SpellId::RunicGrip if build.is_healer => wounded < 0.6 && is_near(ally),
-                    SpellId::RunicCircle if build.is_healer => wounded < 0.85 && is_near(ally),
-                    SpellId::RunicSpark if build.is_healer => wounded < 0.97 && is_near(ally),
-                    _ if def.affects(Side::Hostile) => is_near(foe),
+                && match spell {
+                    SpellId::VitalShield | SpellId::Bubble => own < 0.75,
+                    SpellId::RunicMeteor if build.is_healer => wounded < 0.6 && is_near(ally),
+                    SpellId::RunicOrb if build.is_healer => wounded < 0.97 && is_near(ally),
+                    SpellId::RunicBarrier => self.is_on_the_wall(def, at, foe),
+                    _ if build.side_for(def) == Side::Hostile => is_near(foe),
+                    _ if heals(def) => wounded < 0.85 && is_near(ally),
                     _ => true,
                 }
         });
         if let Some(spell) = spell {
             let def = spell.runic_def(Some(build.rune));
-            let heals = def
-                .effects()
-                .any(|effect| matches!(effect.kind, EffectKind::Heal(_)));
-            // With a holy rune the others heal too, but aim to hurt.
-            let is_mending = heals && (build.is_healer || !spell.is_runic());
-            let target = if is_mending { ally } else { foe };
-            let point = self.game.get::<Position>(target).0;
+            let target = match build.side_for(def) {
+                Side::Hostile => foe,
+                Side::Allied => ally,
+            };
             let is_single = matches!(def.targeting, Targeting::Unit(_));
-            let way = (point - at).normalize_or(Vec2::X);
             let aim = Aim {
-                point,
-                second_point: matches!(def.targeting, Targeting::TwoPoints).then_some(point + way),
+                point: self.game.get::<Position>(target).0,
+                second_point: None,
                 unit: is_single.then_some(target),
             };
             self.order(entity, PlayerCommand::Cast { spell, aim });
@@ -387,6 +379,22 @@ impl Fight {
                 self.order(entity, PlayerCommand::MoveTo(friend));
             }
         }
+    }
+
+    /// Whether a wall raised from `at` would strike `foe`: it is thin, so being
+    /// within its reach is not enough.
+    fn is_on_the_wall(&self, def: &SpellDef, at: Vec2, foe: Entity) -> bool {
+        let point = self.game.get::<Position>(foe).0;
+        let radius = self.game.get::<Body>(foe).0;
+        let aim = Aim {
+            point,
+            second_point: None,
+            unit: None,
+        };
+        let aim = lock_aim(def, at, Vec2::X, aim);
+        def.steps
+            .iter()
+            .any(|step| step_area(def, step, &aim, at, point).touches(point, radius))
     }
 
     fn order(&mut self, who: Entity, command: PlayerCommand) {
@@ -401,7 +409,7 @@ fn skirmish(name: &str, ours: &[&'static Build], theirs: &[&'static Build]) -> f
     fight.is_careful = true;
     for (party, team, side) in [(1, ours, -1.0), (2, theirs, 1.0)] {
         for (index, build) in team.iter().enumerate() {
-            let attack = build.items[0].def().attack.expect("it is a weapon");
+            let attack = build.weapon.def().attack.expect("it is a weapon");
             let depth = if attack.range <= 3.0 { 0.8 } else { 3.2 };
             let place = Vec2::new(side * depth, index as f32 * 1.2);
             fight.join(build, party, FIELD + place);
@@ -444,7 +452,7 @@ fn hunt(name: &str, team: &[&'static Build], tier: u8, is_careful: bool) -> Hunt
     fight.tier = tier;
     let mut archers = 0;
     for build in team {
-        let place = if matches!(build.items[0], ItemId::RunicSabre | ItemId::RunicFlamberge) {
+        let place = if build.weapon == ItemId::RunicSabre {
             Vec2::new(-3.0, 0.0)
         } else {
             // Apart from each other, on the sides that the dragon does not face.
@@ -522,8 +530,8 @@ fn raid(name: &str, build: &'static Build, tier: u8, members: &[ActorKind]) -> f
 
 /// Who has no spell ready, or does not use them: a person is never as quick as
 /// the others here, that begin with everything they have.
-static PLAIN_SWORD: Build = build(ItemId::RunicSabre, Rune::Fire, LEATHER, &[]);
-static PLAIN_BOW: Build = build(ItemId::RunicRecurve, Rune::Fire, LEATHER, &[]);
+static PLAIN_SWORD: Build = build(ItemId::RunicSabre, Rune::Fire, &[]);
+static PLAIN_BOW: Build = build(ItemId::RunicLongbow, Rune::Fire, &[]);
 
 #[test]
 fn a_goblin_falls_without_spells() {
@@ -555,50 +563,46 @@ fn duels_are_short_but_not_instant() {
     }
 }
 
-/// Someone in leather with the E, a W and a Q of a weapon.
+/// Someone with the E, a W and a Q of a weapon.
 macro_rules! striker {
     ($weapon:ident, $rune:ident: $($spell:ident),+) => {
         build(
             ItemId::$weapon,
             Rune::$rune,
-            LEATHER,
-            &[SpellId::PatchUp, SpellId::Quarry, $(SpellId::$spell),+],
+            &[SpellId::VitalShield, $(SpellId::$spell),+],
         )
     };
 }
 
-static BLADES: [Build; 6] = [
-    striker!(RunicSabre, Fire: RunicDance, RunicOverhead, RunicThrust),
-    striker!(RunicSabre, Stone: RunicDance, RunicFlank, RunicSlice),
-    striker!(RunicSabre, Holy: RunicDance, RunicFury, RunicThrust),
-    striker!(RunicFlamberge, Fire: RunicTidalPull, RunicWave, RunicSlice),
-    striker!(RunicFlamberge, Stone: RunicTidalPull, RunicOverhead, RunicThrust),
-    striker!(RunicFlamberge, Holy: RunicTidalPull, RunicFlank, RunicSlice),
+// Each W with each Q, once.
+static BLADES: [Build; 4] = [
+    striker!(RunicSabre, Fire: RunicHush, RunicDance, RunicSpin),
+    striker!(RunicSabre, Stone: RunicHush, RunicOverhead, RunicStrike),
+    striker!(RunicSabre, Holy: RunicHush, RunicDance, RunicStrike),
+    striker!(RunicSabre, Arcane: RunicHush, RunicOverhead, RunicSpin),
 ];
-static BOWS: [Build; 6] = [
-    striker!(RunicRecurve, Fire: RunicDragonArrow, RunicExplosiveArrows, RunicRunningShot),
-    striker!(RunicRecurve, Stone: RunicDragonArrow, RunicTrap, RunicArrow),
-    striker!(RunicRecurve, Holy: RunicDragonArrow, RunicBackflip, RunicArrow),
-    striker!(RunicLongbow, Fire: RunicSkyRain, RunicFan, RunicArrow),
-    striker!(RunicLongbow, Stone: RunicSkyRain, RunicTrap, RunicRunningShot),
-    striker!(RunicLongbow, Holy: RunicSkyRain, RunicExplosiveArrows, RunicArrow),
+static BOWS: [Build; 4] = [
+    striker!(RunicLongbow, Fire: RunicDemonArrow, RunicExplosiveArrows, RunicArrow),
+    striker!(RunicLongbow, Stone: RunicDemonArrow, RunicSkyArrow, RunicFan),
+    striker!(RunicLongbow, Holy: RunicDemonArrow, RunicSkyArrow, RunicArrow),
+    striker!(RunicLongbow, Arcane: RunicDemonArrow, RunicExplosiveArrows, RunicFan),
 ];
-static STAVES: [Build; 6] = [
-    striker!(RunicRod, Fire: RunicCataclysm, RunicLeap, RunicOrb),
-    striker!(RunicRod, Stone: RunicCataclysm, RunicCircle, RunicSpark),
-    striker!(RunicRod, Holy: RunicCataclysm, RunicBarrier, RunicOrb),
-    striker!(RunicCrook, Fire: RunicGrip, RunicBarrier, RunicSpark),
-    striker!(RunicCrook, Stone: RunicGrip, RunicCircle, RunicOrb),
-    striker!(RunicCrook, Holy: RunicGrip, RunicLeap, RunicSpark),
+static STAVES: [Build; 4] = [
+    striker!(RunicRod, Fire: RunicMeteor, RunicBarrier, RunicCircle),
+    striker!(RunicRod, Stone: RunicMeteor, RunicFireArt, RunicOrb),
+    // With this rune no W and no Q of the staff hurts: only the meteor and the
+    // blows of the weapon do.
+    striker!(RunicRod, Holy: RunicMeteor, RunicFireArt, RunicCircle),
+    striker!(RunicRod, Arcane: RunicMeteor, RunicBarrier, RunicOrb),
 ];
 
-/// Every weapon of the arsenal ends a duel with a sword in the same time as the
-/// weapons that came before it, whoever wins. Who has the rune of the tanks or of
-/// the healers strikes less, and takes a little longer.
+/// Every weapon, with every rune, ends a duel with a sword in about the same
+/// time, whoever wins. Who has another rune than fire strikes less, and takes a
+/// little longer.
 fn duel_with_a_sword(builds: &'static [Build]) {
     let mut wrong = Vec::new();
     for build in builds {
-        let name = format!("{} {:?}", build.items[0].def().name, build.rune);
+        let name = format!("{} {:?}", build.weapon.def().name, build.rune);
         let seconds = skirmish(&name, &[build], &[&SWORD]);
         let most = if build.rune == Rune::Fire { 25.0 } else { 30.0 };
         if !(5.0..most).contains(&seconds) {
@@ -621,6 +625,149 @@ fn bows_are_worth_a_sword() {
 #[test]
 fn staves_are_worth_a_sword() {
     duel_with_a_sword(&STAVES);
+}
+
+/// What some spells do to somebody who stands still.
+struct Volley {
+    /// Health lost, burning included.
+    dealt: f32,
+    /// Seconds between the first spell and the fall. `None` for who stands.
+    fall: Option<f64>,
+}
+
+/// Casts these spells in this order, each as soon as it can start, with a weapon
+/// and clothes of tier 3 and the rune of fire. The weapon itself never strikes.
+fn volley(
+    weapon: ItemId,
+    spells: &[SpellId],
+    enter: impl FnOnce(&mut Game, Vec2) -> Entity,
+) -> Volley {
+    /// Long enough for the last flame to go out.
+    const LIMIT: f64 = 16.0;
+    let rune = Some(Rune::Fire);
+    let mut game = Game::new();
+    let caster = game.player();
+    *game.inventory(caster) = dressed(weapon, Rune::Fire, spells, 3);
+    // Where a wall rises, or in the middle of the way of a dance.
+    let has_wall = spells.contains(&SpellId::RunicBarrier);
+    let at = common::START + Vec2::X * if has_wall { 1.5 } else { 2.7 };
+    let victim = enter(&mut game, at);
+    game.steps(3);
+    let before = game.health(victim);
+    let mut left = spells.iter().copied().peekable();
+    let mut fall = None;
+    for step in 1..=(LIMIT * TICKS_PER_SECOND) as u32 {
+        let is_busy = game.has::<Casting>(caster) || game.has::<Channeling>(caster);
+        if !is_busy {
+            // Back from where a dance ended.
+            game.place(caster, common::START);
+        }
+        let next = left.next_if(|spell| {
+            let is_ready = check(
+                *spell,
+                rune,
+                &game.get::<Cooldowns>(caster),
+                Some(&game.get::<Mana>(caster)),
+                &game.get::<Statuses>(caster),
+                None,
+            )
+            .is_ok();
+            is_ready && (!is_busy || spell.runic_def(rune).is_effortless())
+        });
+        if let Some(spell) = next {
+            let is_single = matches!(spell.runic_def(rune).targeting, Targeting::Unit(_));
+            game.cast(caster, spell, at, is_single.then_some(victim));
+        }
+        game.steps(1);
+        if game.has::<Dead>(victim) {
+            fall = Some(f64::from(step) / TICKS_PER_SECOND);
+            break;
+        }
+    }
+    assert!(fall.is_some() || left.next().is_none(), "{spells:?}");
+    Volley {
+        dealt: before - game.health(victim),
+        fall,
+    }
+}
+
+/// A goblin without defence that no volley can kill.
+fn defenceless(game: &mut Game, at: Vec2) -> Entity {
+    let goblin = game.dummy(ActorKind::Goblin, at);
+    game.steps(1);
+    let mut sheet = game.get::<Sheet>(goblin);
+    sheet.0.physical_defence = 0.0;
+    sheet.0.magic_defence = 0.0;
+    game.set(goblin, sheet);
+    game.set(goblin, Health::full(10_000.0));
+    goblin
+}
+
+/// A person with what everybody has at the beginning.
+fn beginner(game: &mut Game, at: Vec2) -> Entity {
+    let person = game.guest(7, at);
+    game.steps(1);
+    let sheet = game.get::<Sheet>(person).0;
+    let defences = (sheet.physical_defence, sheet.magic_defence);
+    assert_eq!((sheet.health, defences), (1500.0, (28.0, 28.0)));
+    person
+}
+
+const WEAPONS: [ItemId; 3] = [ItemId::RunicSabre, ItemId::RunicLongbow, ItemId::RunicRod];
+
+/// Each Q of a weapon with each W, and the E.
+fn choices(weapon: ItemId) -> Vec<[SpellId; 3]> {
+    let groups = weapon.def().spells;
+    let mut found = Vec::new();
+    for &q in groups[0] {
+        for &w in groups[1] {
+            found.push([q, w, groups[2][0]]);
+        }
+    }
+    found
+}
+
+/// Without defence, 1.3 times what the definitions say, plus up to 13 for each
+/// second and each of the three levels of the fire. By hand, the best choices
+/// are about 2380 with the sword, 2130 with the bow and 2800 with the staff.
+#[test]
+fn all_the_spells_of_a_weapon_deal_about_three_thousand_at_most() {
+    for weapon in WEAPONS {
+        let mut best = 0.0_f32;
+        for [q, w, e] in choices(weapon) {
+            // The W first: the arrows it makes burst are those that follow.
+            let dealt = volley(weapon, &[w, e, q, q], defenceless).dealt;
+            println!("{w:?}, {e:?} and twice {q:?}: {dealt:.0}");
+            assert!(dealt <= 3000.0, "{w:?} and {q:?}: {dealt}");
+            best = best.max(dealt);
+        }
+        assert!(best >= 2000.0, "{weapon:?}: {best}");
+    }
+}
+
+/// The best weapon against the first clothes: the three keys, once each, are
+/// enough for some choice of spells, and always leave the time to answer.
+#[test]
+fn three_spells_bring_down_a_beginner_but_not_before_two_seconds() {
+    const SOONEST: f64 = 2.0;
+    let mut wrong = Vec::new();
+    for weapon in WEAPONS {
+        let mut falls = 0;
+        for [q, w, e] in choices(weapon) {
+            let Volley { dealt, fall } = volley(weapon, &[e, q, w], beginner);
+            println!("{e:?}, {q:?} and {w:?}: {dealt:.0}, fall at {fall:.1?}");
+            if let Some(seconds) = fall {
+                falls += 1;
+                if seconds < SOONEST {
+                    wrong.push(format!("{q:?} and {w:?} take {seconds:.2} s"));
+                }
+            }
+        }
+        if falls == 0 {
+            wrong.push(format!("three spells of {weapon:?} are not enough"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 #[test]
@@ -675,11 +822,6 @@ fn a_tank_and_four_need_a_healer() {
 #[test]
 fn five_archers_need_a_healer() {
     needs_a_healer("five bows", &[&BOW; 5]);
-}
-
-#[test]
-fn five_archers_that_mend_themselves_need_a_healer() {
-    needs_a_healer("five bows in cloth", &[&MENDING_BOW; 5]);
 }
 
 #[test]

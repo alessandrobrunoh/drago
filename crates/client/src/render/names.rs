@@ -29,14 +29,14 @@ const PILE_RISE: f32 = 15.0;
 /// Names are almost white: the side has its full colour on the bar.
 const NEUTRAL: Color = Color::srgb_u8(255, 250, 240);
 const FRIEND: Color = Color::srgb_u8(186, 232, 255);
-const OPPONENT: Color = Color::srgb_u8(255, 194, 206);
-const DANGER: Color = Color::srgb_u8(255, 61, 104);
+const OPPONENT: Color = Color::srgb_u8(255, 200, 188);
+const DANGER: Color = Color::srgb_u8(255, 74, 48);
 
 /// The bars of health: our own, and those of the others.
-pub const OWN_BAR: Color = Color::srgb_u8(47, 220, 122);
-const FRIEND_BAR: Color = Color::srgb_u8(53, 182, 255);
-const OPPONENT_BAR: Color = Color::srgb_u8(255, 61, 104);
-const NEUTRAL_BAR: Color = Color::srgb_u8(255, 184, 72);
+pub const OWN_BAR: Color = Color::srgb_u8(118, 212, 56);
+const FRIEND_BAR: Color = Color::srgb_u8(66, 150, 248);
+const OPPONENT_BAR: Color = Color::srgb_u8(238, 46, 38);
+const NEUTRAL_BAR: Color = Color::srgb_u8(248, 168, 56);
 
 /// How it was written.
 #[derive(Component, Clone, Copy, PartialEq)]

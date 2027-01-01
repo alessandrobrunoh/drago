@@ -2,15 +2,18 @@ use drago_macros::item;
 
 #[item(
     key = "plate_helmet",
-    name = "Elmo di piastre",
-    weight = 6.0,
+    name = "Elmo",
+    weight = 2.0,
     tier = 1,
     slot = Helmet,
-    health = 115.0,
-    physical_defence = 12.0,
-    magic_defence = 8.0,
-    threat = 0.1,
-    spells = [LoweredVisor, BattleRoar, Taunt, DauntingAura],
-    recipe = [(Ore, 8), (Wood, 2)],
+    health = 110.0,
+    mana = 30.0,
+    mana_regen = 0.4,
+    damage = 0.01,
+    healing = 0.01,
+    physical_defence = 5.0,
+    magic_defence = 5.0,
+    spells = [VitalShield, Purification, Concentration],
+    recipe = [(Ore, 5), (Wood, 2)],
 )]
 pub struct PlateHelmet {}

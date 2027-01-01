@@ -48,7 +48,7 @@ function Start() {
 
       <h2>Dal nome al prezzo</h2>
       <p>
-        Ogni cosa ha una <code>key</code>, un nome in inglese che non cambia: la Sciabola 1 è <code>runic_sabre</code>.
+        Ogni cosa ha una <code>key</code>, un nome in inglese che non cambia: la Spada 1 è <code>runic_sabre</code>.
         La trovi nella wiki, e la usi al posto di <code>{"{oggetto}"}</code>. I mercati sono due: <code>market</code> è
         il Mercato, <code>black_market</code> il Mercato nero.
       </p>

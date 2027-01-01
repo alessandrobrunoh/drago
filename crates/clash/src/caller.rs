@@ -2,8 +2,8 @@
 //! line: they stay out of reach, look for a clump of enemies, go in together and
 //! come back. The two sides engage in turns, when their great spells are ready
 //! again, and who is being clapped shares out its defences. Of the supports,
-//! one is told to lay the corridor and one to throw the orb, so that two of them
-//! never spend the same spell on the same moment.
+//! one is told to take the buffs of a clump away, so that two of them never
+//! spend the same spell on the same moment.
 
 use std::f32::consts::TAU;
 
@@ -56,9 +56,9 @@ const FRONT_LINE: f32 = 3.0;
 const DEEPEST: f32 = 7.0;
 /// Seconds of the battle after which the first engage is for whoever takes it.
 const FIRST_AT_MOST: f32 = 22.0;
-/// Tiles from who throws the orb to its clump, a few steps included.
+/// Tiles from who takes the buffs away to its clump, a few steps included.
 const HEX: f32 = 11.0;
-/// Tiles around an engage where those who cast and heal are worth the orb.
+/// Tiles around an engage where those who cast and heal are worth it.
 const BEHIND: f32 = 9.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,9 +92,7 @@ pub struct Squad {
     pub point: Vec2,
     pub focus: Option<usize>,
     pub initiators: Vec<usize>,
-    /// Who lays the corridor for this engage, or to get away from it.
-    pub guide: Option<usize>,
-    /// Who throws the orb now, and on which clump.
+    /// Who takes the buffs away now, and of which clump.
     pub hex: Option<(usize, Vec2)>,
     /// Which engage of the tally it is in.
     engage: usize,
@@ -116,7 +114,6 @@ impl Squad {
             point: Vec2::ZERO,
             focus: None,
             initiators: Vec::new(),
-            guide: None,
             hex: None,
             engage: 0,
             dance: dance * TAU,
@@ -140,7 +137,7 @@ impl Squad {
     }
 }
 
-/// Whether a fighter can start a chain right now: the pull or the grip is ready.
+/// What says whether a fighter can cast something right now.
 type Ready<'w, 's> = Query<
     'w,
     's,
@@ -160,8 +157,6 @@ fn has(ready: &Ready, entity: Entity, purpose: Purpose) -> bool {
     let rune = inventory.weapon_rune(false);
     spells::for_purpose(purpose, rune).any(|entry| {
         inventory.knows(entry.spell, false)
-            // Casting a toggle that is on would switch it off.
-            && !cooldowns.is_on(entry.spell)
             && check(entry.spell, rune, cooldowns, Some(mana), statuses, None).is_ok()
     })
 }
@@ -173,18 +168,8 @@ fn has_spell(ready: &Ready, entity: Entity, spell: SpellId) -> bool {
     };
     let rune = inventory.weapon_rune(false);
     inventory.knows(spell, false)
-        && !cooldowns.is_on(spell)
         && check(spell, rune, cooldowns, Some(mana), statuses, None).is_ok()
 }
-
-/// The areas that the tanks who hold lay on one clap: the phalanx counts up to
-/// three times.
-const AREAS: [SpellId; 4] = [
-    SpellId::DauntingAura,
-    SpellId::HallowedGround,
-    SpellId::Phalanx,
-    SpellId::Phalanx,
-];
 
 /// The part of those who do damage that have their area spell ready.
 fn loaded(army: &Army, squad: &Squad, ready: &Ready) -> f32 {
@@ -220,16 +205,15 @@ fn is_its_turn(army: &Army, squads: &[Squad], side: Team, clock: f32) -> bool {
 }
 
 /// The clap lands: a few of those who take it are called to protect the rest,
-/// and the others keep their spells. The areas of the tanks and the sanctuary
-/// are shared out one by one; of the other defences, those who gave them less
-/// often go first.
+/// and the others keep their spells. The bubble is for one, two in the largest
+/// battles, a tank if there is one; of the other defences, those who gave them
+/// less often go first.
 fn answer(army: &mut Army, side: Team, point: Vec2, clock: f32, ready: &Ready) {
-    let turn = army.taken[side as usize];
-    army.taken[side as usize] += 1;
     let each = if army.minds.len() > 40 { 3 } else { 2 };
     // Who holds and heals, near enough to matter.
-    let near = |army: &Army, role: Role| -> Vec<usize> {
-        army.living(side)
+    let near = [Role::Tank, Role::Healer, Role::Support].map(|role| -> Vec<usize> {
+        let mut found: Vec<usize> = army
+            .living(side)
             .filter(|(it, seen)| {
                 let mind = &army.minds[*it];
                 seen.role == role
@@ -238,66 +222,38 @@ fn answer(army: &mut Army, side: Team, point: Vec2, clock: f32, ready: &Ready) {
                     && seen.at.distance(point) < 11.0
             })
             .map(|(it, _)| it)
-            .collect()
-    };
-    let mut calls = Vec::new();
-
-    let tanks = near(army, Role::Tank);
-    for (number, spell) in AREAS.into_iter().enumerate() {
-        // The next in line that has it ready.
-        let who = (0..tanks.len())
-            .map(|step| tanks[(number + turn + step) % tanks.len()])
-            .find(|&who| {
-                !calls
-                    .iter()
-                    .any(|call: &Call| call.who == who && call.spell == Some(spell))
-                    && has_spell(ready, army.minds[who].entity, spell)
-            });
-        if let Some(who) = who {
-            calls.push(Call {
-                who,
-                spell: Some(spell),
-            });
-        }
-    }
-
-    let least = |army: &Army, found: &mut Vec<usize>| {
+            .collect();
         found.sort_by(|&a, &b| {
             let rank = |it: usize| (army.minds[it].answers, army.seen[it].at.distance(point));
             let (a, b) = (rank(a), rank(b));
             a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))
         });
-    };
-    let mut healers = near(army, Role::Healer);
-    least(army, &mut healers);
-    let sanctuary = SpellId::RunicSanctuary;
-    let keeper = healers
+        found
+    });
+
+    let mut calls: Vec<Call> = near
         .iter()
+        .flatten()
         .copied()
-        .find(|&it| has_spell(ready, army.minds[it].entity, sanctuary));
-    if let Some(who) = keeper {
-        calls.push(Call {
+        .filter(|&it| has_spell(ready, army.minds[it].entity, spells::BUBBLE))
+        .take(each - 1)
+        .map(|who| Call {
             who,
-            spell: Some(sanctuary),
-        });
-        healers.retain(|&it| it != who);
-    }
-    // Without the areas, tanks answer as the healers do.
-    let mut holding: Vec<usize> = tanks
-        .iter()
-        .copied()
-        .filter(|&it| !calls.iter().any(|call| call.who == it))
+            is_for_bubble: true,
+        })
         .collect();
-    least(army, &mut holding);
-    let mut supports = near(army, Role::Support);
-    least(army, &mut supports);
-    for mut found in [holding, healers, supports] {
-        found.retain(|&it| has(ready, army.minds[it].entity, Purpose::TeamDefence));
+    let keepers: Vec<usize> = calls.iter().map(|call| call.who).collect();
+    for found in near {
         calls.extend(
             found
                 .into_iter()
+                .filter(|it| !keepers.contains(it))
+                .filter(|&it| has(ready, army.minds[it].entity, Purpose::TeamDefence))
                 .take(each)
-                .map(|who| Call { who, spell: None }),
+                .map(|who| Call {
+                    who,
+                    is_for_bubble: false,
+                }),
         );
     }
 
@@ -416,13 +372,14 @@ pub fn command(
                 }
             }
             Stage::Dive => {
-                // The pull is on its way: everybody else throws on it.
+                // The great spell is on its way: everybody else throws on it.
                 let is_opened = squad.initiators.iter().any(|&it| {
-                    matches!(
-                        army.seen[it].casting,
-                        Some(SpellId::RunicTidalPull | SpellId::RunicGrip)
-                    ) || army.seen[it].is_alive
-                        && !has(&ready, army.minds[it].entity, Purpose::Engage)
+                    let rune = Some(army.minds[it].build.rune);
+                    army.seen[it]
+                        .casting
+                        .is_some_and(|spell| spells::is_for(spell, Purpose::Engage, rune))
+                        || army.seen[it].is_alive
+                            && !has(&ready, army.minds[it].entity, Purpose::Engage)
                 });
                 if is_opened || waited >= DIVE_AT_MOST {
                     squad.enter(Stage::Bomb, clock);
@@ -458,7 +415,6 @@ pub fn command(
                 }
             }
         }
-        squad.guide = guide(squad, army, &ready);
         squad.hex = hex(squad, army, &foes, &dives, &ready);
     }
     for (side, point) in landed {
@@ -619,7 +575,7 @@ fn plan(
         return None;
     }
 
-    // The tanks made for it; when none can, whoever has a pull or a grip.
+    // The tanks made for it; when none can, whoever has a spell that opens.
     let openers = |is_engager_only: bool| {
         let mut found: Vec<usize> = squad
             .members
@@ -664,19 +620,8 @@ fn holders(squad: &Squad, army: &Army, purpose: Purpose, ready: &Ready) -> Vec<u
         .collect()
 }
 
-/// Who lays the corridor: as the squad goes in, or to get away when it was not
-/// spent on the way there.
-fn guide(squad: &Squad, army: &Army, ready: &Ready) -> Option<usize> {
-    if !matches!(squad.stage, Stage::Dive | Stage::Retreat) {
-        return None;
-    }
-    holders(squad, army, Purpose::Corridor, ready)
-        .first()
-        .copied()
-}
-
-/// Who throws the orb, and where: on the enemies who are coming in or, once our
-/// own are inside, on the clump of those who cast and heal behind.
+/// Who takes the buffs away, and of whom: of the enemies who are coming in or,
+/// once our own are inside, of the clump of those who cast and heal behind.
 fn hex(
     squad: &Squad,
     army: &Army,
@@ -712,7 +657,7 @@ fn back_line(army: &Army, foes: &[(usize, f32, f32)], point: Vec2) -> Option<Vec
     let fragile: Vec<Vec2> = foes
         .iter()
         .map(|(it, ..)| &army.seen[*it])
-        .filter(|seen| seen.role.is_fragile() && !seen.is_frozen)
+        .filter(|seen| seen.role.is_fragile())
         .map(|seen| seen.at)
         .filter(|at| at.distance(point) <= BEHIND)
         .collect();
@@ -750,8 +695,7 @@ fn weakest(army: &Army, foes: &[(usize, f32, f32)], point: Vec2, reach: f32) -> 
     };
     foes.iter()
         .map(|(it, ..)| *it)
-        // Who is in the ice is not worth a blow.
-        .filter(|&it| !army.seen[it].is_frozen && army.seen[it].at.distance(point) <= reach)
+        .filter(|&it| army.seen[it].at.distance(point) <= reach)
         .min_by(|&a, &b| worth(a).total_cmp(&worth(b)))
 }
 

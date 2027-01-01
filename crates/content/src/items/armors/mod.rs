@@ -1,9 +1,3 @@
-pub mod cloth_robe;
-pub mod cloth_robe_2;
-pub mod cloth_robe_3;
-pub mod leather_jacket;
-pub mod leather_jacket_2;
-pub mod leather_jacket_3;
 pub mod plate_armor;
 pub mod plate_armor_2;
 pub mod plate_armor_3;

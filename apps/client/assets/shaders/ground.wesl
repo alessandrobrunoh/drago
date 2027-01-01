@@ -8,7 +8,8 @@ import package::shaders::painted::{Matter, painted, threshold};
 struct Signal {
     // Origin, then direction.
     place: vec4<f32>,
-    // Kind of shape, its two measures, and the part already filled.
+    // Kind of shape, with four times what it is made of, its two measures, and the
+    // part already filled.
     shape: vec4<f32>,
     // Colour of the border and its opacity.
     border: vec4<f32>,
@@ -36,6 +37,9 @@ struct Signals {
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var kinds: texture_2d<u32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var colors: texture_2d_array<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(3) var paint: sampler;
+// The noises of the strokes, for what the spells do to the ground: with many areas
+// one over the other they cost less than numbers made here.
+@group(constants::MATERIAL_BIND_GROUP) @binding(4) var grain: texture_2d<f32>;
 
 // Metres covered by a picture.
 const SIZE: f32 = 4.0;
@@ -218,7 +222,8 @@ fn filled(kind: f32, size: vec2<f32>, part: f32) -> vec2<f32> {
     return select(vec2(size.x * part, size.y), vec2(size.x, size.y * part), kind > LINE);
 }
 
-// Flat areas with a clear border, as if they were drawn on the ground.
+// The areas that touch a point of the ground, one over the other. On the side of a
+// step a line goes on straight down, as it has the same place on the map.
 fn draw_signals(ground: vec3<f32>, at: vec2<f32>) -> vec3<f32> {
     let square = floor((at - signals.corner) / SQUARE);
     if any(square < vec2(0.0)) || any(square >= vec2(SQUARES)) {
@@ -226,36 +231,134 @@ fn draw_signals(ground: vec3<f32>, at: vec2<f32>) -> vec3<f32> {
     }
     var color = ground;
     let touching = signals.squares[u32(square.y * SQUARES + square.x)];
+    if all(touching == vec4(0u)) {
+        return ground;
+    }
+    // The same for all the areas: looked at only once.
+    let still = grain_of(at * 0.15);
+    let moving = grain_of(at * 0.0875 + signals.time * vec2(0.0625, -0.044));
     for (var word = 0u; word < 4u; word++) {
         // From the lowest to the one that lies over all the others.
         for (var bits = touching[word]; bits != 0u; bits &= bits - 1u) {
-            color = draw_signal(color, at, signals.list[word * 32u + firstTrailingBit(bits)]);
+            color = draw_signal(color, at, signals.list[word * 32u + firstTrailingBit(bits)], still, moving);
         }
     }
     return color;
 }
 
-fn draw_signal(ground: vec3<f32>, at: vec2<f32>, signal: Signal) -> vec3<f32> {
+// Noises with 8, 16 and 32 spots for each picture in the first, the second and the
+// last part. The third one is a broken ground with 8 pieces: 1 on its cracks.
+fn grain_of(at: vec2<f32>) -> vec4<f32> {
+    return textureSampleLevel(grain, paint, at, 0.0);
+}
+
+// Metres of the light outside of a line, and of what goes from it to the inside.
+const SHINES: f32 = 0.22;
+const FADES: f32 = 0.75;
+
+// The line is exactly where the area ends: a bright heart, worn as if it were drawn
+// by hand, with its light on the ground at both sides. What is inside is stronger
+// near the line, so that who stands there is seen, and sees where to go out.
+fn draw_signal(ground: vec3<f32>, at: vec2<f32>, signal: Signal, still: vec4<f32>, moving: vec4<f32>) -> vec3<f32> {
     let soft = signals.pixel;
-    let shape = signal.shape;
+    let matter = floor(signal.shape.x * 0.25);
+    let kind = signal.shape.x - matter * 4.0;
+    let size = signal.shape.yz;
     let offset = at - signal.place.xy;
     let way = signal.place.zw;
     let local = vec2(dot(offset, way), way.x * offset.y - way.y * offset.x);
-    let far = outside(shape.x, shape.yz, local);
-    if far > soft {
+    let far = outside(kind, size, local);
+    if far > SHINES {
         return ground;
     }
-    let is_in = 1.0 - smoothstep(-soft, soft, far);
-    var fill = signal.inside.a;
-    if shape.w > 0.02 {
-        let grown = outside(shape.x, filled(shape.x, shape.yz, shape.w), local);
-        fill += 0.35 * (1.0 - smoothstep(-soft, soft, grown));
+    if matter > 0.5 {
+        return cover_ground(ground, at, local, far, signal, matter, still, moving);
     }
-    let color = mix(ground, signal.inside.rgb, clamp(fill, 0.0, 0.85) * is_in);
+    let is_in = 1.0 - smoothstep(-soft, soft, far);
+    let near = clamp(1.0 + far / FADES, 0.0, 1.0);
+    var fill = signal.inside.a * (0.55 + 1.1 * near * near);
+    var front = 0.0;
+    if signal.shape.w > 0.02 {
+        // What has already been filled, with its own front.
+        let grown = outside(kind, filled(kind, size, signal.shape.w), local);
+        let behind = clamp(1.0 + grown / 1.1, 0.0, 1.0);
+        fill += step(grown, 0.0) * (0.13 + 0.24 * behind * behind);
+        front = exp(-abs(grown) / 0.05) * 0.4;
+    }
+    // A light on the ground, that lets see all that is painted there.
+    let bright_ground = dot(ground, vec3(0.3, 0.6, 0.1));
+    let lit = signal.inside.rgb * (0.16 + 2.4 * bright_ground);
+    if kind == CIRCLE && size.x < 0.8 && signal.border.a <= 0.0 {
+        // Under the feet of somebody: it has no end.
+        let part = clamp(-far / size.x, 0.0, 1.0);
+        return ground + lit * signal.inside.a * 2.6 * part * (1.4 - part);
+    }
+    var color = mix(ground, lit, clamp(fill * 1.25, 0.0, 0.85) * is_in);
+    color += signal.inside.rgb * front * is_in;
+    // Deep inside there is no line to look for.
+    if signal.border.a <= 0.0 || far < -1.0 {
+        return color;
+    }
+    let worn = 0.65 * still.a + 0.35 * still.g;
     // Never thinner than a pixel and a half.
-    let thick = max(0.07, soft * 1.5);
-    let line = smoothstep(-thick - soft, -thick + soft, far) * is_in;
-    return mix(color, signal.border.rgb, clamp(signal.border.a, 0.0, 1.0) * line);
+    let thick = max(0.055 + 0.03 * worn, soft * 1.5);
+    let line = smoothstep(-thick - soft * 1.5, -thick + soft, far) * is_in;
+    let heart = exp(-pow((far + thick * 0.5) / (thick * 0.42), 2.0));
+    // Its light is lost faster outside.
+    let away = select(-far / 0.16, far / 0.07, far > 0.0);
+    let strong = signal.border.a;
+    color += signal.border.rgb * exp(-away) * 0.34 * strong * smoothstep(SHINES, SHINES * 0.5, far);
+    let bright = signal.border.rgb + (vec3(1.0, 0.93, 0.8) - signal.border.rgb) * heart * 0.55 * worn;
+    return mix(color, bright, clamp(strong * line * (0.62 + 0.5 * worn), 0.0, 1.0));
+}
+
+// What an area is made of: earth that burns, light, mist, stone that opens. It has
+// no line of its own.
+fn cover_ground(ground: vec3<f32>, at: vec2<f32>, local: vec2<f32>, far: f32, signal: Signal, matter: f32, still: vec4<f32>, moving: vec4<f32>) -> vec3<f32> {
+    let much = signal.inside.a;
+    let own = signal.inside.rgb;
+    let ragged = still.g;
+    let is_in = smoothstep(0.02, -0.28, far + (ragged - 0.5) * 0.3);
+    if is_in <= 0.0 {
+        return ground;
+    }
+    let near = clamp(1.0 + far / (signal.shape.y * 0.8), 0.0, 1.0);
+    let beat = moving.r;
+    // How far the nearest crack is: 0 on it, and about a half inside a piece.
+    let away = (1.0 - still.b) * 0.56;
+    if matter == 4.0 || matter == 8.0 {
+        // Fire: soot, with embers in its cracks that light up and go out.
+        let burnt = ground * mix(vec3(1.0), vec3(0.3, 0.2, 0.18), is_in * (0.6 + 0.4 * ragged) * min(much * 1.8, 1.0));
+        // Some of the cracks burn and some are closed, never the same ones.
+        let alive = smoothstep(0.32, 0.72, 0.5 * beat + 0.5 * still.r);
+        let hot = (1.0 - smoothstep(0.01, 0.02 + 0.13 * alive, away)) * (0.12 + 0.88 * alive);
+        let around = max(1.0 - away * 2.2, 0.0);
+        let warm = own * (0.02 + 0.3 * around * around * (0.3 + alive) + 0.2 * near * near) * much;
+        return burnt + (warm + mix(own, vec3(1.0, 0.6, 0.14), hot) * hot * 1.1 * much) * is_in;
+    }
+    if matter == 7.0 || matter == 2.0 {
+        // Stone: dry, broken earth, with the sun on its edges.
+        let open = 1.0 - smoothstep(0.015, 0.06, away);
+        let lip = (1.0 - smoothstep(0.05, 0.13, away)) * (1.0 - open);
+        let dry = mix(ground, own, (0.25 + 0.4 * ragged) * much) * (1.0 + 0.5 * lip * much);
+        return mix(ground, mix(dry, vec3(0.03, 0.018, 0.016), open * min(much * 1.7, 0.9)), is_in);
+    }
+    if matter == 3.0 {
+        // Light: rays that turn slowly around the middle.
+        let turn = atan2(local.y, local.x);
+        let part = -far / signal.shape.y;
+        let rays = 0.5 + 0.5 * sin(turn * 9.0 + signals.time * 0.5 + sin(turn * 4.0 - signals.time * 0.3) * 1.4);
+        let shown = 0.03 + 0.3 * rays * rays * smoothstep(1.0, 0.65, part) + 0.2 * near * near;
+        // Warmer than its line, or on the grass it would turn green.
+        let gold = own * vec3(1.0, 0.72, 0.6);
+        return ground * (1.0 + much * is_in * vec3(0.7, 0.4, 0.1)) + gold * shown * much * is_in * (0.8 + 0.4 * beat);
+    }
+    // Mist that turns, with threads of light in it.
+    let turned = grain_of(at * 0.13 + 0.09 * moving.rg);
+    let mist = turned.g;
+    let threads = 1.0 - smoothstep(0.0, 0.07, abs(turned.r - 0.5));
+    let color = mix(ground, own * 0.5, clamp((0.12 + 0.8 * mist * near) * much, 0.0, 0.75) * is_in);
+    return color + own * (threads * 0.5 + 0.12 * mist) * much * is_in;
 }
 
 // How much is seen through the ground at a point.
@@ -279,6 +382,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let at = in.world_position.xyz;
     let dx = dpdx(at);
     let dy = dpdy(at);
+@if(HAS_HOLES)
     if opening(at) > threshold(in.position.xy) {
         discard;
     }

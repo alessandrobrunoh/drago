@@ -22,18 +22,18 @@ fn close(actual: f32, expected: f32) {
 fn defence_depends_on_the_school_and_applies_to_ticks() {
     let mut game = Game::new();
     let player = game.player();
-    // The runic sabre ignores a part of the defence.
-    game.hold_wooden_sword(player);
     let target = game.dummy(ActorKind::Goblin, START + Vec2::X);
     game.set(target, Health::full(600.0));
+    // The plate gives +4% damage. The goblin has 30 physical defence and 10
+    // magic defence.
     game.hit(player, SpellId::Slash, &[target], 130.0);
-    close(game.health(target), 600.0 - 115.0);
+    close(game.health(target), 600.0 - 104.0);
     game.hit(player, SpellId::Fireball, &[target], 110.0);
-    close(game.health(target), 370.0);
+    close(game.health(target), 392.0);
     let burn = Dose::new(StatusId::Burning.def()).dealing(11.0);
     game.give(target, player, burn, 1);
     game.seconds(1.0);
-    close(game.health(target), 360.0);
+    close(game.health(target), 382.0);
 }
 
 #[test]
@@ -66,7 +66,7 @@ fn the_first_shield_to_expire_is_spent_first() {
 fn healing_uses_both_sides_and_the_authors_sheet() {
     static HEALER: StatusDef = StatusDef {
         heal_dealt: 0.25,
-        ..*StatusId::Enraged.def()
+        ..*StatusId::Furious.def()
     };
     let mut game = Game::new();
     let target = game.player();
@@ -82,15 +82,26 @@ fn healing_uses_both_sides_and_the_authors_sheet() {
 
 #[test]
 fn reflection_neither_reflects_nor_steals_health() {
+    static THORNY: StatusDef = StatusDef {
+        name: "Spine",
+        reflect: 0.3,
+        ..*StatusId::Called.def()
+    };
+    static BLOODTHIRSTY: StatusDef = StatusDef {
+        name: "Sete di sangue",
+        lifesteal: 0.2,
+        ..*StatusId::Called.def()
+    };
     let mut game = Game::new();
     let target = game.player();
     let author = game.dummy(ActorKind::Player, START + Vec2::X);
     for who in [author, target] {
         game.set_health(who, 500.0);
-        game.apply(who, StatusId::Thorny.def());
-        game.apply(who, StatusId::Bloodthirsty.def());
+        game.apply(who, &THORNY);
+        game.apply(who, &BLOODTHIRSTY);
     }
-    game.hit(author, SpellId::Slash, &[target], 122.0);
+    // The target has 28 defence: 10 of its own and 18 of the plate.
+    game.hit(author, SpellId::Slash, &[target], 128.0);
     close(game.health(target), 400.0);
     close(game.health(author), 500.0 + 20.0 - 30.0);
 }
@@ -125,7 +136,7 @@ fn changes_add_up_before_the_limits_apply() {
         taken: -0.9,
         heal_taken: -1.0,
         heal_dealt: 4.0,
-        ..*StatusId::Enraged.def()
+        ..*StatusId::Furious.def()
     };
     let mut game = Game::new();
     let player = game.player();
@@ -133,7 +144,7 @@ fn changes_add_up_before_the_limits_apply() {
     game.apply(player, StatusId::Weakened.def());
     let sheet = game.get::<Sheet>(player);
     let statuses = game.get::<Statuses>(player);
-    close(Stat::Damage.now(&sheet, &statuses), 1.15 * 1.35);
+    close(Stat::Damage.now(&sheet, &statuses), 1.04 * 1.35);
     game.apply(player, &EXTREME);
     let statuses = game.get::<Statuses>(player);
     close(statuses.multiplier(Stat::Damage), 3.0);

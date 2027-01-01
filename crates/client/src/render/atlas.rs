@@ -116,7 +116,7 @@ impl FromWorld for Atlas {
                 load_round("runes"),
                 load_round("portraits"),
             ],
-            font: assets.load("fonts/LilitaOne-Regular.ttf"),
+            font: assets.load("fonts/Asap-Bold.ttf"),
             body: assets.load("fonts/AsapCondensed-Bold.ttf"),
         }
     }
@@ -258,7 +258,7 @@ impl Atlas {
         (
             Text2d::new(text),
             self.font(size / zoom),
-            TextColor(Color::srgba(0.08, 0.05, 0.12, 0.9)),
+            TextColor(Color::srgba(0.05, 0.03, 0.03, 0.95)),
             Transform::from_translation(Vec3::new(0.35, -0.9, -0.002) / zoom),
         )
     }

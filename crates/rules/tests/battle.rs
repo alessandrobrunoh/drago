@@ -296,7 +296,6 @@ fn who_arrives_goes_next_to_their_party() {
 fn the_base_protects_and_stays_closed() {
     let (mut game, people) = fight(2);
     let (blue, red) = rivals(&game, &people);
-    game.hold_wooden_sword(blue);
     let base = Team::Blue.base();
     let way = (ISLAND.center - base).normalize();
     game.place(red, base + way * (BASE_RADIUS + 1.0));
@@ -310,7 +309,7 @@ fn the_base_protects_and_stays_closed() {
     game.command_from(
         blue,
         PlayerCommand::Cast {
-            spell: SpellId::Cleave,
+            spell: SpellId::RunicOverhead,
             aim: drago_rules::combat::cast::Aim {
                 point: at(&game, red),
                 second_point: None,
@@ -319,7 +318,8 @@ fn the_base_protects_and_stays_closed() {
         },
     );
     game.steps(3);
-    assert!(!game.has::<Casting>(blue));
+    let cooldowns = game.get::<Cooldowns>(blue);
+    assert!(cooldowns.is_ready(SpellId::RunicOverhead));
     game.seconds(1.0);
     assert_eq!(game.health(blue), full);
     assert_eq!(game.get::<Health>(red).fraction(), 1.0);
@@ -348,13 +348,15 @@ fn a_spell_does_not_hurt_from_inside_the_base() {
     game.place(red, edge(0.4));
     game.place(blue, edge(0.8));
     game.steps(2);
-    // It starts outside and follows who cast it.
-    game.cast(blue, SpellId::Whirlwind, base, None);
-    let casting = SpellId::Whirlwind.def().cast_time;
-    game.seconds(f64::from(casting) + 0.05);
+    let full = game.health(red);
+    // It starts outside and follows who cast it: the first turn hurts, and the
+    // second would still get there.
+    game.cast(blue, SpellId::RunicDance, base, None);
+    game.seconds(0.2);
     game.place(blue, edge(-0.4));
     game.steps(3);
     let left = game.health(red);
+    assert!(left < full);
     game.seconds(3.0);
     assert_eq!(game.health(red), left);
 }
@@ -552,14 +554,16 @@ fn nothing_is_lost_in_a_battle() {
 
 #[test]
 fn the_elixir_lasts_through_a_battle() {
-    let (renowned, hasted) = (StatusId::Renowned.def(), StatusId::Hasted.def());
+    let (renowned, rushing) = (StatusId::Renowned.def(), StatusId::Rushing.def());
     let (mut game, people) = queue(2);
-    for status in [renowned, hasted] {
+    game.seconds(f64::from(COUNTDOWN_TIME) - 1.0);
+    // Both would last longer than the wait.
+    for status in [renowned, rushing] {
         game.apply(people[0], status);
     }
-    game.seconds(f64::from(COUNTDOWN_TIME) + 0.1);
+    game.seconds(1.1);
     assert_eq!(phase(&game), Phase::Fighting);
-    assert!(game.has_status(people[0], renowned) && !game.has_status(people[0], hasted));
+    assert!(game.has_status(people[0], renowned) && !game.has_status(people[0], rushing));
 
     game.resource_mut::<Battle>().clock = 0.5;
     game.seconds(0.6 + f64::from(RESULT_TIME) + 0.1);

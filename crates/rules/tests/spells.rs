@@ -26,8 +26,8 @@ fn area_spells_pay_once_and_deal_their_full_damage() {
 
     // Include the first burn and any ticks up to the end of the spell.
     for (spell, cost, cooldown, damage) in [
-        (Thrust, 0.0, 1.2, 95.0),
-        (Slash, 0.0, 1.2, 85.0),
+        (Thrust, 0.0, 2.5, 95.0),
+        (Slash, 0.0, 2.5, 85.0),
         (Cleave, 15.0, 10.0, 215.0),
         (FuriousBlade, 35.0, 25.0, 0.0),
         (SkyArrow, 20.0, 12.0, 200.0),
@@ -35,33 +35,25 @@ fn area_spells_pay_once_and_deal_their_full_damage() {
         (FirePool, 0.0, 4.0, 160.0 + 5.0 + 12.0),
         (FireTongue, 30.0, 12.0, 300.0 + 5.0 + 12.0),
         (Meteor, 45.0, 28.0, 755.0),
-        (HolyTouch, 4.0, 1.2, 0.0),
-        (Light, 0.0, 1.2, 75.0),
+        (HolyTouch, 4.0, 2.5, 0.0),
+        (Light, 0.0, 2.5, 75.0),
         (HolyCircle, 35.0, 14.0, 0.0),
         (HolyShield, 25.0, 10.0, 0.0),
-        (HeavyBlow, 0.0, 1.2, 60.0),
+        (HeavyBlow, 0.0, 2.5, 60.0),
         (Stomp, 25.0, 14.0, 130.0),
-        (ArcaneShield, -40.0, 25.0, 0.0),
-        (Taunt, 15.0, 18.0, 0.0),
-        (BattleRoar, 25.0, 25.0, 0.0),
-        (WarCry, 20.0, 25.0, 0.0),
-        (Purify, 20.0, 35.0, 0.0),
-        (Purity, 30.0, 25.0, 0.0),
-        (Inspiration, -50.0, 40.0, 0.0),
-        (ProtectionCircle, 30.0, 35.0, 0.0),
         (StoneSkin, 20.0, 25.0, 0.0),
-        (Spikes, 20.0, 25.0, 0.0),
-        (Bloodthirst, 25.0, 28.0, 0.0),
         (Adrenaline, 20.0, 22.0, 0.0),
-        (Regeneration, 25.0, 25.0, 0.0),
-        (Barrier, 30.0, 28.0, 0.0),
-        (Sprint, 10.0, 15.0, 0.0),
-        (HeavyStep, 15.0, 30.0, 0.0),
-        (FrostField, 20.0, 18.0, 0.0),
-        (Tailwind, 20.0, 22.0, 0.0),
+        (VitalShield, 15.0, 30.0, 0.0),
+        (Rush, 10.0, 30.0, 0.0),
+        (RunicSpin, 0.0, 2.5, 55.0),
+        (RunicOverhead, 30.0, 16.0, 170.0),
+        (RunicHush, 45.0, 35.0, 240.0),
+        (RunicSkyArrow, 30.0, 18.0, 160.0),
+        (RunicCircle, 5.0, 5.0, 120.0),
+        (RunicMeteor, 50.0, 38.0, 280.0),
         (Claw, 0.0, 1.6, 75.0),
         (FireBreath, 40.0, 25.0, 440.0 + 5.0 + 6.0),
-        (Arrow, 0.0, 1.2, 70.0),
+        (Arrow, 0.0, 2.5, 70.0),
         (Curse, 15.0, 6.0, 100.0),
         (Heal, 20.0, 10.0, 0.0),
         (StunningBlow, 15.0, 10.0, 140.0),
@@ -105,20 +97,20 @@ fn area_spells_pay_once_and_deal_their_full_damage() {
 }
 
 #[test]
-fn sky_rain_stays_put_but_uses_the_casters_current_damage() {
+fn a_circle_stays_put_but_uses_the_casters_current_damage() {
     let mut game = Game::new();
     let caster = game.dummy(ActorKind::Player, START + Vec2::X * 5.0);
     let enemy = game.dummy(ActorKind::Goblin, START + Vec2::X * 9.0);
-    let spell = SpellId::RunicSkyRain;
+    let spell = SpellId::RunicCircle;
     game.cast(caster, spell, START + Vec2::X * 9.0, None);
     game.seconds(f64::from(spell.def().cast_time) + 0.1);
     let first = game.full_health(enemy) - game.health(enemy);
     assert!(first > 0.0);
     game.place(caster, START + Vec2::Y * 10.0);
-    game.cast(caster, SpellId::WarCry, START, None);
-    game.seconds(0.5);
+    game.apply(caster, StatusId::Furious.def());
+    game.seconds(1.0);
     let second = game.full_health(enemy) - game.health(enemy) - first;
-    assert!((second - first * 1.25).abs() < 0.01);
+    assert!((second - first * 1.5).abs() < 0.01);
 }
 
 #[test]
@@ -127,10 +119,10 @@ fn a_spell_without_enough_mana_never_starts() {
     let player = game.player();
     game.set(player, Mana::full(1.0));
     game.cast(player, SpellId::Meteor, START, None);
-    game.cast(player, SpellId::Sprint, START, None);
+    game.cast(player, SpellId::Rush, START, None);
     game.steps(2);
     assert!(!game.has::<Casting>(player));
-    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Sprint));
+    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Rush));
 }
 
 #[test]
@@ -228,7 +220,7 @@ fn the_player_walks_close_enough_to_cast() {
     game.hold_wooden_sword(player);
     let far = game.dummy(ActorKind::Goblin, START + Vec2::X * 12.0);
     game.command(PlayerCommand::Cast {
-        spell: SpellId::Thrust,
+        spell: SpellId::RunicStrike,
         aim: Aim {
             point: START,
             second_point: None,
@@ -238,7 +230,7 @@ fn the_player_walks_close_enough_to_cast() {
     game.seconds(3.0);
     assert!(game.health(far) < game.full_health(far));
     let walked = game.get::<Position>(player).0.distance(START);
-    assert!((9.0..11.0).contains(&walked), "{walked}");
+    assert!((8.0..9.5).contains(&walked), "{walked}");
 }
 
 #[test]
@@ -320,11 +312,11 @@ fn a_buff_can_start_in_the_middle_of_a_cast() {
     let mut game = Game::new();
     let player = game.player();
     let boots = Place::Equipped(Slot::Shoes);
-    game.inventory(player).choose_spell(boots, SpellId::Sprint);
+    game.inventory(player).choose_spell(boots, SpellId::Rush);
     game.cast(player, SpellId::FireBreath, START + Vec2::X, None);
     game.seconds(0.3);
     game.command(PlayerCommand::Cast {
-        spell: SpellId::Sprint,
+        spell: SpellId::Rush,
         aim: Aim {
             point: START,
             second_point: None,
@@ -332,7 +324,7 @@ fn a_buff_can_start_in_the_middle_of_a_cast() {
         },
     });
     game.steps(3);
-    assert!(game.has_status(player, StatusId::Hasted.def()));
+    assert!(game.has_status(player, StatusId::Rushing.def()));
     assert_eq!(
         game.get::<Casting>(player).spell,
         SpellId::FireBreath,
@@ -347,31 +339,31 @@ fn a_spell_asked_a_little_early_starts_when_it_can() {
     game.hold_wooden_sword(player);
     game.command(PlayerCommand::ChooseSpell {
         place: Place::Equipped(Slot::Weapon),
-        spell: SpellId::Slash,
+        spell: SpellId::RunicSpin,
     });
-    let slash = PlayerCommand::Cast {
-        spell: SpellId::Slash,
+    let spin = PlayerCommand::Cast {
+        spell: SpellId::RunicSpin,
         aim: Aim {
             point: START + Vec2::X,
             second_point: None,
             unit: None,
         },
     };
-    game.command(slash);
-    let def = SpellId::Slash.def();
+    game.command(spin);
+    let def = SpellId::RunicSpin.def();
     let ready = f64::from(def.cast_time + def.cooldown);
     game.seconds(ready - 0.3);
-    let left = game.get::<Cooldowns>(player).remaining(SpellId::Slash);
+    let left = game.get::<Cooldowns>(player).remaining(SpellId::RunicSpin);
     assert!((0.1..0.45).contains(&left), "{left}");
-    game.command(slash);
+    game.command(spin);
     game.seconds(0.65);
-    let left = game.get::<Cooldowns>(player).remaining(SpellId::Slash);
+    let left = game.get::<Cooldowns>(player).remaining(SpellId::RunicSpin);
     assert!(left > 0.8, "it was cast again: {left}");
 
     // Asked much too early it is forgotten.
-    game.command(slash);
-    game.seconds(2.0);
-    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
+    game.command(spin);
+    game.seconds(ready);
+    assert!(game.get::<Cooldowns>(player).is_ready(SpellId::RunicSpin));
 }
 
 #[test]
@@ -386,7 +378,7 @@ fn an_attack_order_chases_and_repeats_until_the_enemy_falls() {
     assert!(first < game.full_health(enemy));
     // Another spell does not make the character forget its enemy.
     game.command(PlayerCommand::Cast {
-        spell: SpellId::Cleave,
+        spell: SpellId::RunicOverhead,
         aim: Aim {
             point: START,
             second_point: None,
@@ -477,7 +469,10 @@ fn every_spell_can_be_described_and_reaches_someone() {
         let def = spell.def();
         assert!(!def.name.is_empty());
         assert!(def.describe().contains("Ricarica"), "{}", def.name);
-        assert!(def.cooldown > 0.0 && def.cast_time >= 0.0);
+        // Another spell opens it, so nobody waits for it.
+        let is_opened = spell == SpellId::RunicArtCircle;
+        assert!(is_opened != (def.cooldown > 0.0), "{}", def.name);
+        assert!(def.cast_time >= 0.0);
         assert!(def.steps.windows(2).all(|pair| pair[0].at <= pair[1].at));
         assert!(def.motion.is_some() || def.affects(Side::Hostile) || def.affects(Side::Allied));
     }

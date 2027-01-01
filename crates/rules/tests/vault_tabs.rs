@@ -250,7 +250,7 @@ fn who_is_over_the_limit_can_only_take_away() {
     for slot in 0..11 {
         assert!(inventory.put(Place::Vault(slot), stone(STACK)));
     }
-    assert!(inventory.put(Place::Bag(0), Item::new(ItemId::RunicRecurve)));
+    assert!(inventory.put(Place::Bag(0), Item::new(ItemId::RunicLongbow)));
     assert!(inventory.put(Place::Bag(1), stone(1)));
     for from in [0, 1] {
         let done = inventory.try_swap(Place::Bag(from), Place::Vault(20), None);
@@ -268,7 +268,7 @@ fn who_is_over_the_limit_can_only_take_away() {
 fn a_recruit_puts_and_does_not_take_nor_swap() {
     let (mut game, _, recruit) = guild_at_the_vault();
     fill(&mut game, 0, sword(Rarity::Excellent));
-    give(&mut game, recruit, 0, Item::new(ItemId::RunicRecurve));
+    give(&mut game, recruit, 0, Item::new(ItemId::RunicLongbow));
     give(&mut game, recruit, 1, stone(30));
 
     let swap = PlayerCommand::MoveItem {
@@ -284,7 +284,7 @@ fn a_recruit_puts_and_does_not_take_nor_swap() {
     assert_eq!(tab_items(&game)[0], Some(sword(Rarity::Excellent)));
     assert_eq!(
         bag(&mut game, recruit, 0),
-        Some(Item::new(ItemId::RunicRecurve))
+        Some(Item::new(ItemId::RunicLongbow))
     );
     assert_eq!(bag(&mut game, recruit, 5), None);
 

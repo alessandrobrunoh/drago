@@ -1,12 +1,13 @@
 //! The solid pieces of the effects, made here once from few numbers: stones,
-//! spikes, crystals, arrows, shields. Their faces are flat and their edges light,
-//! like those of the models.
+//! spikes, crystals, arrows, shields. What is cut or forged has flat faces and
+//! light edges, stone is worn all over, like the models.
 
 use std::f32::consts::TAU;
 
 use bevy::{
-    mesh::MeshVertexBufferLayoutRef,
+    mesh::{MeshVertexAttribute, MeshVertexBufferLayoutRef, VertexFormat},
     pbr::{Material, MaterialPipeline, MaterialPipelineKey},
+    platform::collections::HashMap,
     prelude::*,
     render::render_resource::{
         AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError,
@@ -16,7 +17,11 @@ use bevy::{
 
 use crate::{combat::definition::Look, world::random::cell};
 
-/// The paint of all the pieces: two flat tones, without lights and shadows.
+/// The point of a piece before it is put in the world, in metres.
+pub const REST: MeshVertexAttribute =
+    MeshVertexAttribute::new("Rest", 7_340_073, VertexFormat::Float32x3);
+
+/// The paint of all the pieces: the light of the world, or their own.
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug, Default)]
 pub struct ChipPaint {}
 
@@ -48,6 +53,7 @@ impl Material for ChipPaint {
             Mesh::ATTRIBUTE_NORMAL.at_shader_location(1),
             Mesh::ATTRIBUTE_UV_0.at_shader_location(2),
             Mesh::ATTRIBUTE_COLOR.at_shader_location(3),
+            REST.at_shader_location(4),
         ])?];
         Ok(())
     }
@@ -108,9 +114,13 @@ pub struct Corner {
     pub normal: Vec3,
     pub tone: f32,
     pub look: Option<Look>,
-    /// Outside, between all the faces that meet here: the way of the outline.
-    pub out: Vec3,
+    /// Which corner of its triangle it is, from 0 to 1: the shader finds the edges
+    /// with it. The one in the middle is in front of a diagonal, that is no edge.
+    pub place: f32,
 }
+
+/// The [`Corner::place`] of a face whose edges are not seen.
+const WORN: f32 = 2.0;
 
 /// The corners of every form, three for each face.
 pub struct Forms([Vec<Corner>; FORMS.len()]);
@@ -120,7 +130,6 @@ impl Default for Forms {
         Self(FORMS.map(|form| {
             let mut clay = Clay::default();
             clay.shape(form);
-            clay.find_outside();
             clay.corners
         }))
     }
@@ -143,41 +152,23 @@ impl Clay {
     /// Two faces on the same plane, or almost. Seen from the front the corners
     /// go counter-clockwise.
     fn face(&mut self, corners: [(Vec3, f32); 4]) {
-        // Almost flat: each face has its own tone.
+        // Each face has its own tone, that changes a little across it.
         let own = corners.iter().map(|(_, tone)| tone).sum::<f32>() / 4.0;
-        for [a, b, c] in [[0, 1, 2], [0, 2, 3]].map(|it| it.map(|index: usize| corners[index])) {
+        for [a, b, c] in [[0, 1, 2], [2, 3, 0]].map(|it| it.map(|index: usize| corners[index])) {
             let normal = (b.0 - a.0).cross(c.0 - a.0);
             if normal.length_squared() < 1e-10 {
                 continue;
             }
             let normal = normal.normalize();
-            for (at, tone) in [a, b, c] {
+            for ((at, tone), place) in [a, b, c].into_iter().zip([0.0, 0.5, 1.0]) {
                 self.corners.push(Corner {
                     at,
                     normal,
-                    tone: own.lerp(tone, 0.25),
+                    tone: own.lerp(tone, 0.6),
                     look: self.look,
-                    out: normal,
+                    place,
                 });
             }
-        }
-    }
-
-    fn find_outside(&mut self) {
-        let corners = &self.corners;
-        let outside: Vec<Vec3> = corners
-            .iter()
-            .map(|corner| {
-                let together = corners
-                    .iter()
-                    .filter(|other| other.at.distance_squared(corner.at) < 1e-6)
-                    .map(|other| other.normal)
-                    .sum::<Vec3>();
-                together.normalize_or(corner.normal)
-            })
-            .collect();
-        for (corner, out) in self.corners.iter_mut().zip(outside) {
-            corner.out = out;
         }
     }
 
@@ -247,35 +238,38 @@ impl Clay {
         // Up becomes ahead.
         let ahead = Transform::from_rotation(Quat::from_rotation_x(TAU / 4.0));
         match form {
-            Form::Rock => self.rings(
-                6,
-                3,
-                0.55,
-                &[
-                    (0.0, -0.42, 0.2),
-                    (0.38, -0.3, 0.25),
-                    (0.52, 0.02, 0.5),
-                    (0.36, 0.32, 0.72),
-                    (0.0, 0.42, 0.8),
-                ],
-            ),
+            Form::Rock => {
+                const RINGS: usize = 7;
+                let rings: Vec<_> = (0..=RINGS)
+                    .map(|ring| {
+                        let part = ring as f32 / RINGS as f32;
+                        let (radius, height) = (part * TAU / 2.0).sin_cos();
+                        (radius * 0.5, -height * 0.5, 0.25 + 0.5 * part)
+                    })
+                    .collect();
+                self.rings(10, 3, 0.0, &rings);
+                self.chisel(5);
+                self.wear();
+            }
             Form::Slab => {
                 self.rings(
-                    7,
                     8,
-                    0.34,
+                    8,
+                    0.5,
                     &[
-                        (0.52, -0.25, 0.1),
-                        (0.5, 0.35, 0.36),
-                        (0.44, 0.78, 0.55),
-                        (0.33, 0.97, 0.92),
-                        (0.0, 1.0, 0.72),
+                        (0.54, -0.25, 0.1),
+                        (0.52, 0.3, 0.42),
+                        (0.42, 0.62, 0.55),
+                        (0.36, 0.86, 0.7),
+                        (0.14, 1.0, 0.85),
+                        (0.0, 1.0, 0.8),
                     ],
                 );
                 for corner in &mut self.corners {
                     corner.at.z *= 0.42;
                     corner.normal = (corner.normal * Vec3::new(1.0, 1.0, 2.4)).normalize();
                 }
+                self.wear();
             }
             Form::Spike => {
                 self.rings(
@@ -290,6 +284,7 @@ impl Clay {
                     ],
                 );
                 self.lean(0.16);
+                self.wear();
             }
             Form::Crystal => self.rings(
                 6,
@@ -345,7 +340,7 @@ impl Clay {
                 let shaft = [(0.018, -0.5, 0.35), (0.018, 0.4, 0.55), (0.0, 0.42, 0.55)];
                 self.rings(4, 0, 0.0, &shaft);
                 self.look = None;
-                let head = [(0.0, 0.32, 0.5), (0.062, 0.36, 0.75), (0.0, 0.56, 1.0)];
+                let head = [(0.0, 0.32, 0.25), (0.062, 0.36, 0.45), (0.0, 0.56, 0.95)];
                 self.rings(4, 0, 0.0, &head);
                 self.place(0, ahead);
                 for turn in 0..3 {
@@ -490,6 +485,54 @@ impl Clay {
                     self.place(from, Transform::from_translation((a + b) * 0.46 + up));
                 }
             }
+        }
+    }
+
+    /// Cuts a ball with some planes, like a stone that broke many times.
+    fn chisel(&mut self, seed: u64) {
+        const CUTS: i32 = 9;
+        let cuts: Vec<(Vec3, f32)> = (0..CUTS)
+            .map(|cut| {
+                let own = |it: i32| cell(seed, cut, it);
+                let up = 1.0 - (cut as f32 + 0.5) / CUTS as f32 * 2.0;
+                let turn = cut as f32 * 2.4 + own(0) * 0.9;
+                let far = (1.0 - up * up).sqrt();
+                let way = Vec3::new(turn.cos() * far, up, turn.sin() * far);
+                (way, 0.29 + 0.16 * own(1))
+            })
+            .collect();
+        for corner in &mut self.corners {
+            let way = corner.at.normalize_or(Vec3::Y);
+            let far = cuts.iter().fold(0.5_f32, |far, (cut, depth)| {
+                let towards = way.dot(*cut);
+                if towards > 0.1 {
+                    far.min(depth / towards)
+                } else {
+                    far
+                }
+            });
+            corner.at = way * far;
+        }
+        for face in self.corners.chunks_mut(3) {
+            let normal = (face[1].at - face[0].at).cross(face[2].at - face[0].at);
+            let normal = normal.normalize_or(face[0].normal);
+            for corner in face {
+                corner.normal = normal;
+            }
+        }
+    }
+
+    /// Rounds the edges, that then have no line of light: for what is old stone.
+    fn wear(&mut self) {
+        let key = |at: Vec3| (at * 500.0).round().as_ivec3().to_array();
+        let mut around: HashMap<[i32; 3], Vec3> = HashMap::default();
+        for corner in &self.corners {
+            *around.entry(key(corner.at)).or_default() += corner.normal;
+        }
+        for corner in &mut self.corners {
+            let round = around[&key(corner.at)].normalize_or(corner.normal);
+            corner.normal = corner.normal.lerp(round, 0.35).normalize_or(round);
+            corner.place = WORN;
         }
     }
 

@@ -11,7 +11,10 @@ use super::{
     status::Zone,
 };
 use crate::{
-    items::{catalog::ItemId, inventory::Inventory},
+    items::{
+        catalog::{ItemId, Slot},
+        inventory::{Inventory, source_of},
+    },
     mounts::Riding,
 };
 
@@ -233,9 +236,9 @@ pub(super) fn cap_targets(
     position: impl Fn(Entity) -> Option<Vec2>,
     health: impl Fn(Entity) -> Option<f32>,
 ) -> Vec<(Entity, Side)> {
-    // A runic spell and one with `max_targets` take only that many.
+    // Without `max_targets` a spell takes everybody.
     let cap = spell.def().max_targets;
-    if cap == 0 && !spell.is_runic() {
+    if cap == 0 {
         return targets;
     }
 
@@ -259,16 +262,9 @@ pub(super) fn cap_targets(
     targets
 }
 
+/// Whether it is on the Q of a weapon.
 pub(super) fn is_primary_spell(spell: SpellId) -> bool {
-    matches!(
-        spell,
-        SpellId::RunicSlice
-            | SpellId::RunicThrust
-            | SpellId::RunicArrow
-            | SpellId::RunicRunningShot
-            | SpellId::RunicOrb
-            | SpellId::RunicSpark
-    )
+    source_of(spell) == Some((Slot::Weapon, 0))
 }
 
 /// Damage and healing multiplier for the order and size of an effect's hit set.
@@ -321,7 +317,6 @@ fn target_order(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::combat::cast::{Aim, lock_aim};
     use crate::combat::{
         definition::Dose,
         spells::StatusId,
@@ -357,7 +352,7 @@ mod tests {
     }
 
     #[test]
-    fn dragon_arrow_escalates_in_hit_order_and_leaves_the_rest_unchanged() {
+    fn a_piercing_arrow_escalates_in_hit_order_and_leaves_the_rest_unchanged() {
         let escalation = Some(Escalation::Ordered {
             multipliers: &[1.0, 1.1, 1.2, 1.3],
             default_multiplier: 1.0,
@@ -368,67 +363,59 @@ mod tests {
         assert_eq!(factors, [1.0, 1.1, 1.2, 1.3, 1.0]);
     }
 
-    #[test]
-    fn dance_starts_the_matching_cooldown_when_recast_window_expires() {
-        let mut cooldowns = Cooldowns::default();
-        cooldowns.record_recast(SpellId::RunicDance, None);
-        cooldowns.tick(3.0);
-        assert!(cooldowns.is_ready(SpellId::RunicDance));
-        cooldowns.tick(1.0);
-        assert_eq!(cooldowns.remaining(SpellId::RunicDance), 14.0);
-    }
-
-    #[test]
-    fn third_dance_cast_starts_the_long_cooldown_immediately() {
-        let mut cooldowns = Cooldowns::default();
-        for _ in 0..3 {
-            cooldowns.record_recast(SpellId::RunicDance, None);
+    fn giver(cast: u32) -> Giver {
+        Giver {
+            author: Entity::PLACEHOLDER,
+            cast,
+            damage: 1.0,
+            healing: 1.0,
         }
-        assert_eq!(cooldowns.remaining(SpellId::RunicDance), 30.0);
     }
 
     #[test]
-    fn two_point_aim_clamps_anchor_but_keeps_second_point_direction() {
-        let def = SpellId::RunicCataclysm.runic_def(None);
-        let locked = lock_aim(
-            def,
-            Vec2::ZERO,
-            Vec2::X,
-            Aim {
-                point: Vec2::X * 10.0,
-                second_point: Some(Vec2::new(10.0, 10.0)),
-                unit: None,
-            },
-        );
-        assert_eq!(locked.point, Vec2::X * 5.0);
-        assert_eq!(locked.direction, Vec2::Y);
+    fn ten_shots_burst_and_one_that_hits_many_counts_once() {
+        let mut statuses = Statuses::default();
+        statuses.apply(Dose::new(StatusId::RunicFireExplosive.def()), giver(1));
+        for cast in 2..12 {
+            assert!(statuses.arrow_burst(cast).is_some(), "shot {cast}");
+            assert!(statuses.spend_arrow(cast));
+            // The same arrow goes through somebody else.
+            assert!(statuses.arrow_burst(cast).is_some());
+            assert!(!statuses.spend_arrow(cast));
+        }
+        assert!(statuses.arrow_burst(12).is_none(), "the eleventh shot");
     }
 
     #[test]
-    fn coincident_two_point_aim_uses_caster_to_anchor_direction() {
-        let def = SpellId::RunicCataclysm.runic_def(None);
-        let locked = lock_aim(
-            def,
-            Vec2::ZERO,
-            Vec2::X,
-            Aim {
-                point: Vec2::Y * 2.0,
-                second_point: Some(Vec2::Y * 2.0),
-                unit: None,
-            },
-        );
-        assert_eq!(locked.direction, Vec2::Y);
+    fn who_concentrates_and_who_runs_get_their_spells_back_sooner() {
+        let mut statuses = Statuses::default();
+        assert_eq!(statuses.cooldown_rate(), 1.0);
+        statuses.apply(Dose::new(StatusId::Focused.def()), giver(1));
+        assert!((statuses.cooldown_rate() - 5.0).abs() < 0.001);
+        let mut statuses = Statuses::default();
+        statuses.apply(Dose::new(StatusId::Rushing.def()), giver(1));
+        assert!((statuses.cooldown_rate() - 1.0 / 0.67).abs() < 0.001);
     }
 
     #[test]
-    fn backflip_strikes_along_the_facing_whatever_the_aim() {
-        let def = SpellId::RunicBackflip.runic_def(None);
-        let aim = Aim {
-            point: Vec2::Y * 3.0,
-            second_point: None,
-            unit: None,
-        };
-        assert_eq!(lock_aim(def, Vec2::ZERO, Vec2::X, aim).direction, Vec2::X);
+    fn a_roll_slips_away_from_everything() {
+        let mut statuses = Statuses::default();
+        assert!(!statuses.is_evasive());
+        statuses.apply(Dose::new(StatusId::Rolling.def()), giver(1));
+        assert!(statuses.is_evasive());
+        statuses.tick(0.6);
+        assert!(!statuses.is_evasive());
+    }
+
+    #[test]
+    fn nobody_is_stunned_behind_an_arcane_shield() {
+        let mut statuses = Statuses::default();
+        let ward = Dose::new(StatusId::ArcaneWard.def()).shielding(100.0);
+        let stun = Dose::new(StatusId::Stunned.def()).lasting(1.0);
+        statuses.apply(ward, giver(1));
+        assert_eq!(statuses.apply(stun, giver(2)), Given::Refused);
+        assert_eq!(statuses.absorb(150.0), 100.0);
+        assert_eq!(statuses.apply(stun, giver(3)), Given::Added);
     }
 
     #[test]
@@ -443,19 +430,13 @@ mod tests {
     #[test]
     fn two_stuns_from_one_cast_use_one_control_resistance_count() {
         let mut statuses = Statuses::default();
-        let giver = Giver {
-            author: Entity::PLACEHOLDER,
-            cast: 1,
-            damage: 1.0,
-            healing: 1.0,
-        };
         let stun = StatusId::Stunned.def();
         assert_eq!(
-            statuses.apply(Dose::new(stun).lasting(0.8), giver),
+            statuses.apply(Dose::new(stun).lasting(0.8), giver(1)),
             Given::Added
         );
         assert_eq!(
-            statuses.apply(Dose::new(stun).lasting(1.2), giver),
+            statuses.apply(Dose::new(stun).lasting(1.2), giver(1)),
             Given::Renewed
         );
         assert_eq!(statuses.resistance().iter().next().unwrap().1, 0.5);
@@ -484,12 +465,6 @@ mod tests {
     fn runic_slows_share_a_six_second_ten_second_budget() {
         let mut statuses = Statuses::default();
         let slow = Dose::new(StatusId::Hampered.def()).lasting(4.0);
-        let giver = |cast| Giver {
-            author: Entity::PLACEHOLDER,
-            cast,
-            damage: 1.0,
-            healing: 1.0,
-        };
         assert_eq!(statuses.apply_limited(slow, giver(1), true), Given::Added);
         assert_eq!(statuses.apply_limited(slow, giver(2), true), Given::Renewed);
         assert_eq!(statuses.apply_limited(slow, giver(3), true), Given::Refused);

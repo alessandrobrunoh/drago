@@ -128,18 +128,28 @@ impl Brush<'_> {
             stroke: Stroke::Sigil,
             look: look_of(rune),
             measure: sign(rune),
-            // The stone is the only one that does not shine: on the grass it
-            // needs its lightest tones.
-            power: if rune == Rune::Stone { 1.6 } else { 1.0 },
             ..dab
         };
         self.lay(dab, ground, half, turn);
     }
 
-    /// The flat colour of an area on the ground.
+    /// What covers the ground of an area: burnt earth, light or mist.
     pub(super) fn pool(&mut self, look: Look, ground: Vec2, radius: f32, alpha: f32) {
-        let dab = Dab::new(Stroke::Pool, look).alpha(alpha);
-        self.lay(dab, ground, radius, 0.0);
+        self.canvas.pool(look, self.map, ground, radius, alpha);
+    }
+
+    /// The light that something throws on the ground around it. Dust throws none.
+    pub(super) fn shine(&mut self, look: Look, ground: Vec2, radius: f32, alpha: f32) {
+        if shine_of(look) > 0.0 && alpha > 0.0 {
+            let dab = Dab::new(Stroke::Light, look).seed(radius).alpha(alpha);
+            self.lay(dab, ground, radius, 0.0);
+        }
+    }
+
+    /// A ball of fire, or of light, in the air.
+    pub(super) fn blaze(&mut self, look: Look, at: Vec3, half: f32, seed: f32) {
+        let dab = Dab::new(Stroke::Blaze, look).seed(seed);
+        self.canvas.face(dab.pull(half), at, Vec2::splat(half), 0.0);
     }
 
     /// A flame that starts from its foot.
@@ -246,7 +256,16 @@ impl Brush<'_> {
         } = blade;
         let ahead = level(way);
         let aside = level(way.perp()) * side * tilt.cos() + Vec3::Y * tilt.sin();
-        let dab = Dab::new(Stroke::Cut, look).age(age).pull(0.35);
+        self.shine(
+            look,
+            middle.xz() + way * reach * 0.55,
+            reach * 0.85,
+            0.6 * (1.0 - age),
+        );
+        let dab = Dab::new(Stroke::Cut, look)
+            .seed(reach * 0.37 + side * 0.21)
+            .age(age)
+            .pull(0.35);
         self.canvas.sweep(
             dab,
             middle,
@@ -261,7 +280,13 @@ impl Brush<'_> {
         let ahead = level(way);
         // Not quite upright, or from some sides it would only be a line.
         let up = (Vec3::Y + level(way.perp()) * 0.35).normalize();
-        let dab = Dab::new(Stroke::Cut, look).age(age).pull(0.35);
+        self.shine(
+            look,
+            middle.xz() + way * reach * 0.8,
+            reach * 0.6,
+            0.7 * (1.0 - age),
+        );
+        let dab = Dab::new(Stroke::Cut, look).seed(reach).age(age).pull(0.35);
         self.canvas.sweep(
             dab,
             middle,

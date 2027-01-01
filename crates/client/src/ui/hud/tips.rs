@@ -17,7 +17,7 @@ use crate::{
 
 const WIDTH: f32 = 340.0;
 /// Right above the bar of the health.
-const BOTTOM: f32 = 124.0;
+const BOTTOM: f32 = 138.0;
 /// Between the tip of a card and what it explains, or the border of the screen.
 const GAP: f32 = 8.0;
 

@@ -40,10 +40,10 @@ pub use items::pile_picture;
 use items::{dress_piles, dress_sacks, spawn_chest, update_chest};
 use mounts::{animate_animals, dress_animals, show_sign};
 
-/// Inside of a bar over a head, and its dark border.
+/// Inside of a bar over a head, and the metal around it with its two points.
 const BAR_WIDTH: f32 = 26.0;
 const BAR_HEIGHT: f32 = 3.4;
-const BAR_EDGE: f32 = 0.8;
+const BAR_FRAME: Vec2 = Vec2::new(30.8, 5.1);
 
 /// Seconds for each frame of who stands still.
 const IDLE_FRAME: f32 = 0.17;

@@ -15,8 +15,8 @@ use crate::{
     render::atlas::Atlas,
     state::AppState,
     ui::{
-        GOLD, INK, MUTED, RED, SLOT, TEXT, button_frame, label, panel, set_text, style::Surface,
-        text_button,
+        GOLD, INK, MUTED, RED, SLOT, TEXT, button_frame, label, panel, set_text, skin::Skin,
+        style::Surface, text_button,
     },
 };
 
@@ -108,7 +108,7 @@ fn spawn(commands: &mut Commands, atlas: &Atlas, shown: &Shown) {
                 padding: px(90).top(),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.12, 0.02, 0.06, shade)),
+            BackgroundColor(Color::srgba(0.12, 0.02, 0.02, shade)),
             GlobalZIndex(1),
             Pickable::IGNORE,
             DespawnOnExit(AppState::Playing),
@@ -246,11 +246,10 @@ fn rows(panel: &mut ChildSpawnerCommands, atlas: &Atlas, recap: &DamageRecap) {
         panel.spawn((
             Node {
                 width: percent(row.total / most * 100.0),
-                height: px(6),
-                border_radius: BorderRadius::MAX,
+                height: px(8),
                 ..default()
             },
-            BackgroundColor(RED),
+            Skin::Foe,
         ));
         panel
             .spawn(Node {

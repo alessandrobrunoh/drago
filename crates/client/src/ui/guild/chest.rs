@@ -10,10 +10,9 @@ use super::{
 use crate::{
     config::{TAB_WEIGHT, VAULT_SLOTS},
     guilds::{Access, GuildCommand, GuildTabView, GuildView, Permission, Role},
-    settings::Theme,
     ui::{
         INK, SLOT, gold_text, look_picker, number_text,
-        style::{ROUND, paper_muted, paper_text},
+        style::{ROUND, WORSE, paper_muted, paper_text, words as words_of},
         text_button,
     },
 };
@@ -257,16 +256,7 @@ fn line(painter: &Painter, list: &mut ChildSpawnerCommands, tab: &GuildTabView) 
                         let kilos = number_text(tab.weight.ceil() as u64);
                         let text = format!("{used}/{VAULT_SLOTS}    {kilos} kg");
                         if is_full {
-                            let color = match painter.shown.theme {
-                                Theme::Leather => Color::srgb_u8(196, 28, 58),
-                                Theme::Iron => Color::srgb_u8(255, 132, 132),
-                            };
-                            first.spawn((
-                                Text::new(text),
-                                painter.atlas.interface_font(18.0),
-                                TextColor(color),
-                                Pickable::IGNORE,
-                            ));
+                            first.spawn(words_of(painter.atlas, text, 18.0, WORSE));
                         } else {
                             first.spawn(paper_muted(painter.atlas, text, 18.0));
                         }

@@ -14,7 +14,7 @@ use crate::{
     render::atlas::Atlas,
     ui::{
         SLOT, TEXT, look_picker, scroll,
-        style::{PaperText, Surface, paper_muted, paper_text},
+        style::{Surface, paper_muted, paper_text},
     },
 };
 
@@ -270,7 +270,6 @@ fn draw_entry(atlas: &Atlas, list: &mut ChildSpawnerCommands, own: &OwnGuild, en
                             words
                                 .spawn(paper_text(atlas, line.who.clone(), 20.0))
                                 .with_child((
-                                    PaperText,
                                     TextSpan::new(format!(" {}", line.what.text())),
                                     atlas.interface_font(18.0),
                                     TextColor(TEXT),
@@ -293,9 +292,7 @@ fn icon_of(what: &LogEvent, emblem: ItemId) -> ItemId {
         | LogEvent::GoldTransferred { .. }
         | LogEvent::TabEdited { .. }
         | LogEvent::AccessChanged { .. } => ItemId::LightWood,
-        LogEvent::Joined { .. } | LogEvent::Left | LogEvent::Expelled { .. } => {
-            ItemId::LeatherJacket
-        }
+        LogEvent::Joined { .. } | LogEvent::Left | LogEvent::Expelled { .. } => ItemId::PlateArmor,
         LogEvent::RoleChanged { .. }
         | LogEvent::CommandGiven { .. }
         | LogEvent::RoleAdded { .. }

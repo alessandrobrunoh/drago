@@ -1,5 +1,12 @@
 use crate::items::weapons::runic::runic_sabre::RunicSabre;
 use drago_macros::item;
 
-#[item(key = "runic_sabre_2", tier = 2, like = RunicSabre, attack = melee(Physical, 47.0, 1.0).reaching(3.0), damage = 0.08, penetration = 0.15)]
+#[item(
+    key = "runic_sabre_2",
+    tier = 2,
+    like = RunicSabre,
+    attack = melee(Physical, 48.0, 1.0).reaching(3.0),
+    damage = 0.08,
+    healing = 0.08
+)]
 pub struct RunicSabre2 {}

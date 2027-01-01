@@ -14,6 +14,7 @@ use drago_clash::{
 use drago_rules::{
     actors::Position,
     battle::Team,
+    combat::spells::SpellId,
     config::TICKS_PER_SECOND,
     items::catalog::{ItemId, Rune},
 };
@@ -111,7 +112,7 @@ fn each_side_has_the_right_roles() {
 
 #[test]
 fn the_rune_follows_the_role() {
-    for build in parties(20, true).into_iter().flatten() {
+    for build in parties(20).into_iter().flatten() {
         let rune = match build.role {
             Role::Tank => Rune::Stone,
             Role::Melee | Role::Ranged => Rune::Fire,
@@ -122,15 +123,35 @@ fn the_rune_follows_the_role() {
     }
 }
 
+/// So that what nobody plays does not go unseen in the battles.
+#[test]
+fn a_twenty_carries_every_spell() {
+    let carried: Vec<SpellId> = parties(20)
+        .into_iter()
+        .flatten()
+        .flat_map(|build| build.keys())
+        .collect();
+    let gear = [
+        ItemId::RunicSabre3,
+        ItemId::RunicLongbow3,
+        ItemId::RunicRod3,
+        ItemId::PlateHelmet3,
+        ItemId::PlateArmor3,
+        ItemId::PlateBoots3,
+    ];
+    for item in gear {
+        for spell in item.def().all_spells() {
+            assert!(carried.contains(&spell), "{spell:?} of {item:?}");
+        }
+    }
+}
+
 #[test]
 fn every_role_can_be_played_with_every_weapon() {
     for role in Role::ALL {
         for weapon in [
             ItemId::RunicSabre3,
-            ItemId::RunicFlamberge3,
-            ItemId::RunicRecurve3,
             ItemId::RunicLongbow3,
-            ItemId::RunicCrook3,
             ItemId::RunicRod3,
         ] {
             let build = chosen(role, weapon);

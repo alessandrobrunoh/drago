@@ -5,8 +5,12 @@ use drago_macros::item;
     key = "plate_boots_2",
     tier = 2,
     like = PlateBoots,
-    health = 110.0,
-    physical_defence = 18.0,
-    magic_defence = 12.0
+    health = 150.0,
+    mana = 30.0,
+    damage = 0.02,
+    healing = 0.02,
+    physical_defence = 6.0,
+    magic_defence = 6.0,
+    speed = 0.07,
 )]
 pub struct PlateBoots2 {}

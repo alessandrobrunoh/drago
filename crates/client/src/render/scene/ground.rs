@@ -19,10 +19,13 @@ use bevy::{
     shader::ShaderRef,
 };
 
-use super::{Canvas, lens::Lens, pixels_of_height, relief::Relief};
+use super::{Canvas, effects::strokes::grain, lens::Lens, pixels_of_height, relief::Relief};
 use crate::{actors::ActorKind, combat::damage::Dead, mounts::Riding, online::LocalPlayer};
 use crate::{
-    combat::{definition::Shape, shapes::Area},
+    combat::{
+        definition::{Look, Shape},
+        shapes::Area,
+    },
     config::{MAP_SEED, MAP_SIZE},
     dungeons::Slot,
     render::{DrawSet, Drawn, dungeons, sprites::height, zoom::Zoom},
@@ -59,6 +62,7 @@ pub enum Layer {
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+#[bind_group_data(GroundKey)]
 pub struct GroundPaint {
     #[uniform(0)]
     signals: Signals,
@@ -68,6 +72,25 @@ pub struct GroundPaint {
     #[texture(2, dimension = "2d_array")]
     #[sampler(3)]
     colors: Handle<Image>,
+    /// Noises for what the spells do to the ground.
+    #[texture(4)]
+    grain: Handle<Image>,
+    /// Somebody is behind it. Otherwise it hides all that it covers, and the video
+    /// card does not paint it for nothing.
+    has_holes: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct GroundKey {
+    has_holes: bool,
+}
+
+impl From<&GroundPaint> for GroundKey {
+    fn from(paint: &GroundPaint) -> Self {
+        Self {
+            has_holes: paint.has_holes,
+        }
+    }
 }
 
 impl Material for GroundPaint {
@@ -79,8 +102,13 @@ impl Material for GroundPaint {
         _: &MaterialPipeline,
         descriptor: &mut RenderPipelineDescriptor,
         _: &MeshVertexBufferLayoutRef,
-        _: MaterialPipelineKey<Self>,
+        key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
+        if key.bind_group_data.has_holes
+            && let Some(fragment) = &mut descriptor.fragment
+        {
+            fragment.shader_defs.push("HAS_HOLES".into());
+        }
         descriptor.primitive.cull_mode = Some(Face::Back);
         Ok(())
     }
@@ -136,8 +164,8 @@ impl Signals {
 
     fn put(&mut self, index: usize, signal: Signal) {
         self.list[index] = signal;
-        // As the shader measures it.
-        let reach = signal.shape.y + signal.shape.z + 0.1;
+        // As the shader measures it, with the light around the line.
+        let reach = signal.shape.y + signal.shape.z + 0.25;
         let origin = signal.place.truncate().truncate() - self.corner;
         let last = SQUARES as f32 - 1.0;
         let from = ((origin - reach) / SQUARE).floor().max(Vec2::ZERO);
@@ -168,6 +196,8 @@ pub struct Mark {
     pub inside: LinearRgba,
     /// Part already filled, growing until the hit.
     pub progress: f32,
+    /// What covers the ground inside. Nothing for what is only a sign.
+    pub matter: Option<Look>,
 }
 
 impl Mark {
@@ -181,6 +211,9 @@ impl Mark {
             }
             Shape::Wall { length, width } => Vec3::new(3.0, width, length),
         };
+        // The matter goes together with the kind of shape.
+        let matter = self.matter.map_or(0, |look| look as usize + 1) as f32;
+        let shape = shape + Vec3::X * 4.0 * matter;
         let Area {
             origin, direction, ..
         } = self.area;
@@ -241,6 +274,8 @@ fn prepare(
         signals: Signals::default(),
         kinds: images.add(map_picture(vec![NOWHERE; 2], 1)),
         colors: images.add(plain_pictures()),
+        grain: images.add(grain()),
+        has_holes: true,
     });
     commands.insert_resource(GroundPaintHandle(paint));
 }
@@ -384,7 +419,7 @@ type Bodies<'w, 's> = Query<
     Without<dungeons::Unseen>,
 >;
 
-fn send_marks(
+pub(super) fn send_marks(
     time: Res<Time>,
     map: Res<Map>,
     zoom: Res<Zoom>,
@@ -394,10 +429,12 @@ fn send_marks(
     lens: Res<Lens>,
     handle: Res<GroundPaintHandle>,
     mut paints: ResMut<Assets<GroundPaint>>,
+    mut played: Local<f32>,
 ) {
     let Some(mut paint) = paints.get_mut(&handle.0) else {
         return;
     };
+    *played += time.delta_secs();
     let signals = &mut paint.signals;
     signals.clear(lens.target().xz());
     signals.eye = lens.eye().extend(0.0);
@@ -427,6 +464,9 @@ fn send_marks(
     signals.hole_count = holes as f32;
     signals.pixel = 1.0 / (super::PIXELS * zoom.pixels * canvas.part);
     signals.time = time.elapsed_secs_wrapped();
+    // At the beginning it is ready for them, or the video card would have to learn
+    // it in the middle of a fight.
+    paint.has_holes = holes > 0 || *played < 1.0;
 }
 
 /// A piece of ground, if there is any.

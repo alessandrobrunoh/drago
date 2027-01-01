@@ -27,8 +27,7 @@ pub const SIZE: UVec2 = UVec2::new(2560, 1440);
 const FIRST_ENGAGES: usize = 3;
 /// The pictures of the defences, in the order of
 /// [`DEFENCES`].
-const DEFENCE_NAMES: [&str; DEFENCES.len()] =
-    ["aura", "terreno", "falange", "santuario", "ghiaccio"];
+const DEFENCE_NAMES: [&str; DEFENCES.len()] = ["bolla", "scudo", "purificazione", "capriola"];
 
 #[derive(Resource)]
 pub struct Album {

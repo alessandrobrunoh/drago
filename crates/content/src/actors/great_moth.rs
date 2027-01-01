@@ -24,6 +24,6 @@ use drago_macros::enemy;
     spells = [Swoop, WingDust, Gale],
     gold = between(120, 200),
     fame = 5_000,
-    loot = [any_of(PIECES, 50.0)],
+    loot = [any_of(PLATE, 50.0)],
 )]
 pub struct GreatMoth {}

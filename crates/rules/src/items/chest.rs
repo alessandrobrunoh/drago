@@ -62,7 +62,7 @@ impl Chest {
         self.items = [None; CHEST_SLOTS];
         self.items[0] = Some(Item::stack(ItemId::DragonScale, SCALES));
         for slot in &mut self.items[1..3] {
-            *slot = Some(Item::new(rng.pick(&ItemId::PIECES)));
+            *slot = Some(Item::new(rng.pick(&ItemId::PLATE)));
         }
         if rng.unit() < CUB_CHANCE {
             self.items[3] = Some(Item::new(ItemId::VharokCub));
@@ -74,7 +74,7 @@ impl Chest {
     pub fn fill_for_a_dungeon(&mut self, rng: &mut Rng) {
         self.items = [None; CHEST_SLOTS];
         for slot in &mut self.items[..2] {
-            *slot = rng.pick(&ItemId::PIECES).tiers().nth(1).map(Item::new);
+            *slot = rng.pick(&ItemId::PLATE).tiers().nth(1).map(Item::new);
         }
         let source = rng.pick(&Source::ALL);
         self.items[2] = ItemId::material(source, TIERS).map(|id| Item::stack(id, DUNGEON_PIECES));
@@ -89,7 +89,7 @@ impl Chest {
         let source = rng.pick(&Source::ALL);
         self.items[0] = ItemId::material(source, 2).map(|id| Item::stack(id, SMALL_PIECES));
         if rng.unit() < SMALL_LUCK {
-            self.items[1] = rng.pick(&ItemId::PIECES).tiers().nth(1).map(Item::new);
+            self.items[1] = rng.pick(&ItemId::PLATE).tiers().nth(1).map(Item::new);
         }
     }
 }

@@ -8,7 +8,7 @@
 //! [`Canvas`]: super::scene::effects::Canvas
 
 mod ambient;
-mod armorer;
+mod armor;
 mod brush;
 mod gains;
 mod heads;
@@ -18,12 +18,9 @@ mod numbers;
 mod runic;
 mod spells;
 mod stage;
-mod steel;
 mod swarm;
-mod tailor;
 #[cfg(test)]
 mod tests;
-mod zones;
 
 pub use stage::flight_time;
 

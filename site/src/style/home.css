@@ -106,7 +106,7 @@
 .kit li p { line-height: 1.2; }
 @media (min-width: 900px) {
   .armoury { grid-template-columns: auto auto 1fr; gap: 32px; }
-  .weapons { grid-template-columns: repeat(2, max-content); }
+  .weapons { grid-template-columns: max-content; }
   .kit { min-height: 340px; }
 }
 

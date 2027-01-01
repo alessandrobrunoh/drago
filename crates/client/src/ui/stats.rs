@@ -6,12 +6,12 @@ use bevy::{input::InputSystems, prelude::*};
 
 use super::{
     FAME, GOLD, INK, SLOT, TEXT,
-    badges::{face_frame, face_node},
+    badges::{face_frame, face_metal, face_node, face_place},
     chat::is_not_writing,
     framed, gold_text,
     inventory::InventoryPanel,
     label, number_text, scroll, set_text,
-    style::{ROUND, Surface, paper_text},
+    style::{Surface, paper_text},
     text_button,
 };
 use crate::{
@@ -197,11 +197,18 @@ fn spawn_header(window: &mut ChildSpawnerCommands, atlas: &Atlas, name: &str, he
             Surface::Ribbon,
         ))
         .with_children(|header| {
-            header.spawn(face_frame()).with_child((
-                face_node(),
-                atlas.picture(Picture::Portraits, portraits::face(kind, hero)),
-                Pickable::IGNORE,
-            ));
+            header
+                .spawn(face_frame())
+                .insert(Node {
+                    margin: px(6).all(),
+                    ..face_place()
+                })
+                .with_child((
+                    face_node(),
+                    atlas.picture(Picture::Portraits, portraits::face(kind, hero)),
+                    Pickable::IGNORE,
+                ))
+                .with_child(face_metal());
             header
                 .spawn(Node {
                     flex_direction: FlexDirection::Column,
@@ -287,10 +294,10 @@ fn spawn_group(column: &mut ChildSpawnerCommands, atlas: &Atlas, title: &str, st
                 margin: px(6).top(),
                 padding: UiRect::axes(px(8), px(2)),
                 flex_shrink: 0.0,
-                border_radius: ROUND,
                 ..default()
             },
             BackgroundColor(INK),
+            Surface::Trim,
             Pickable::IGNORE,
         ))
         .with_child(label(atlas, title, 24.0, GOLD));

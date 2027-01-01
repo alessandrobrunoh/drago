@@ -1,9 +1,5 @@
-pub mod blinded;
 pub mod burning;
-pub mod chilled;
-pub mod cowed;
 pub mod cursed;
-pub mod exposed;
 pub mod hampered;
 pub mod knocked;
 pub mod pierced;
@@ -11,7 +7,6 @@ pub mod rooted;
 pub mod silenced;
 pub mod staggered;
 pub mod stunned;
-pub mod taunted;
 pub mod terrified;
 pub mod unmasked;
 pub mod weakened;

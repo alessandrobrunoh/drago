@@ -32,8 +32,8 @@ export const wiki: Fields<Wiki> = {
 
 export const item: Fields<Item> = {
   key: KEY,
-  name: ["testo", "Il nome senza il tier: «Sciabola»."],
-  full_name: ["testo", "Il nome con il tier: «Sciabola 1»."],
+  name: ["testo", "Il nome senza il tier: «Spada»."],
+  full_name: ["testo", "Il nome con il tier: «Spada 1»."],
   category: ["testo o null", "La `key` in `categories`."],
   slot: ["testo o null", "La `key` in `slots`. È `null` se non si indossa."],
   tier: ["numero o null", "Il tier, da 1 a 3."],

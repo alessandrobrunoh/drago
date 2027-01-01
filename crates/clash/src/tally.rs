@@ -7,10 +7,10 @@ use drago_rules::{
     combat::{
         cast::CombatEvent,
         damage::{Dead, Died, Health},
-        definition::{EffectKind, School, Side, SpellDef},
+        definition::{EffectKind, School, Shape, Side, SpellDef},
         effects::Cause,
         fight::Blow,
-        spells::{SpellId, StatusId},
+        spells::SpellId,
         stats::{Sheet, defence_multiplier},
         status::Statuses,
     },
@@ -31,17 +31,15 @@ const AROUND: f32 = 10.0;
 const WHOLE: f32 = 0.8;
 const SUDDEN: f32 = 1.5;
 
-/// The new defences, each with the status that who is covered carries.
-pub const DEFENCES: [(SpellId, StatusId); 5] = [
-    (SpellId::DauntingAura, StatusId::Cowed),
-    (SpellId::HallowedGround, StatusId::Consecrated),
-    (SpellId::Phalanx, StatusId::PhalanxGuard),
-    (SpellId::RunicSanctuary, StatusId::Steadfast),
-    (SpellId::IceBlock, StatusId::IceBound),
+/// What helmet, armour and shoes give to defend oneself or the others.
+pub const DEFENCES: [SpellId; 4] = [
+    SpellId::Bubble,
+    SpellId::VitalShield,
+    SpellId::Purification,
+    SpellId::Roll,
 ];
 
-/// One cast of a new defence, and who it covered: enemies for the aura, friends
-/// for the others.
+/// One cast of a defence, and the friends it covered.
 pub struct Defence {
     /// Its place in [`DEFENCES`].
     pub ability: usize,
@@ -61,8 +59,6 @@ pub struct Cost {
     /// Stopped by the shields, and by defences and armor.
     pub shielded: f32,
     pub stopped: f32,
-    /// Stopped by the daunting aura on who struck.
-    pub cowed: f32,
     pub healed: f32,
 }
 
@@ -76,7 +72,6 @@ impl Cost {
         self.taken += other.taken;
         self.shielded += other.shielded;
         self.stopped += other.stopped;
-        self.cowed += other.cowed;
         self.healed += other.healed;
     }
 }
@@ -146,7 +141,7 @@ pub struct Tally {
     pub deaths: [u32; 2],
     /// Deaths from almost whole in a moment, by role, in engages or not.
     pub one_shots: [u32; ROLES],
-    /// Every cast of the new defences.
+    /// Every cast of the defences.
     pub defences: Vec<Defence>,
     pub first_contact: Option<f32>,
     /// The winner, if any, and when.
@@ -163,7 +158,9 @@ fn shields(def: &SpellDef) -> (bool, bool) {
         let is_shield = match effect.kind {
             EffectKind::Apply(dose)
             | EffectKind::ApplyAfterHits { dose, .. }
-            | EffectKind::ApplyOnRecast { dose, .. } => dose.shield > 0.0,
+            | EffectKind::ApplyOnRecast { dose, .. } => {
+                dose.shield > 0.0 || dose.def.health_shield > 0.0
+            }
             EffectKind::ShieldPerTarget { .. } => true,
             _ => false,
         };
@@ -263,18 +260,14 @@ pub fn record(
             } => (target, Some((source, cause, school, amount))),
             CombatEvent::Absorbed { target, .. } => (target, None),
             CombatEvent::Released { caster, spell, .. } => {
-                let ability = DEFENCES.iter().position(|(it, _)| *it == spell);
+                let ability = DEFENCES.iter().position(|it| *it == spell);
                 if let (Some(ability), Some(index)) = (ability, army.index_of(caster)) {
-                    // The ice covers its caster only, the others whom they reach.
-                    let mut covered = HashSet::new();
-                    if spell == SpellId::IceBlock {
-                        covered.insert(index);
-                    }
                     tally.defences.push(Defence {
                         ability,
                         side: army.minds[index].side,
                         caster,
-                        covered,
+                        // It covers who casts it, and whom its area reaches.
+                        covered: [index].into_iter().collect(),
                     });
                 }
                 continue;
@@ -286,23 +279,17 @@ pub fn record(
                 area,
                 ..
             } => {
-                let cast = tally.defences.iter_mut().rev().find(|defence| {
-                    defence.caster == caster && DEFENCES[defence.ability].0 == spell
-                });
-                if let Some(defence) = cast {
-                    let status = DEFENCES[defence.ability].1.def();
-                    let on_enemies = spell == SpellId::DauntingAura;
-                    for (it, mind) in army.minds.iter().enumerate() {
-                        if (mind.side != defence.side) == on_enemies
-                            && army.seen[it].is_alive
-                            && area.touches(army.seen[it].at, 0.3)
-                            && bodies.get(mind.entity).is_ok_and(|(.., statuses)| {
-                                statuses.iter().any(|active| active.def == status)
-                            })
-                        {
-                            defence.covered.insert(it);
-                        }
-                    }
+                let cast =
+                    tally.defences.iter_mut().rev().find(|defence| {
+                        defence.caster == caster && DEFENCES[defence.ability] == spell
+                    });
+                if let Some(defence) = cast.filter(|_| matches!(area.shape, Shape::Circle { .. })) {
+                    let side = defence.side;
+                    let covered = army
+                        .living(side)
+                        .filter(|(_, seen)| area.touches(seen.at, 0.3))
+                        .map(|(it, _)| it);
+                    defence.covered.extend(covered);
                 }
                 continue;
             }
@@ -329,17 +316,6 @@ pub fn record(
             continue;
         };
         engage.cost.taken += amount;
-        // The aura takes half from who strikes: as much as got through.
-        let is_cowed = source
-            .and_then(|source| bodies.get(source).ok())
-            .is_some_and(|(.., statuses)| {
-                statuses
-                    .iter()
-                    .any(|active| active.def == StatusId::Cowed.def())
-            });
-        if is_cowed {
-            engage.cost.cowed += amount;
-        }
         // What the body took away, told by what is left.
         if let Ok((_, sheet, statuses)) = bodies.get(target) {
             let armor = match school {

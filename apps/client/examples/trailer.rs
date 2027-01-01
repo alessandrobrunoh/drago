@@ -153,7 +153,7 @@ fn meadow(film: &mut Film) {
 
 fn forest(film: &mut Film) {
     film.go_to_camp(ActorKind::Archer, 9.5);
-    film.equip(ItemId::RunicRecurve);
+    film.equip(ItemId::RunicLongbow);
     film.choose(Slot::Weapon, SpellId::RunicFan);
     film.fade_in();
     film.approach(6.5, 2.0);
@@ -168,9 +168,9 @@ fn forest(film: &mut Film) {
 
 fn rocks(film: &mut Film) {
     film.go_to_camp(ActorKind::Shaman, 8.5);
-    film.equip(ItemId::RunicCrook);
+    film.equip(ItemId::RunicRod);
     film.choose(Slot::Weapon, SpellId::RunicCircle);
-    film.choose(Slot::Helmet, SpellId::Purify);
+    film.choose(Slot::Helmet, SpellId::Purification);
     // Some health to give back, for the healing to be seen.
     film.set_health::<Player>(0.3);
     film.fade_in();

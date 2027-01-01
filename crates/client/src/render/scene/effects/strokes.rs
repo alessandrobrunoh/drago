@@ -14,7 +14,7 @@ use bevy::{
     shader::ShaderRef,
 };
 
-use crate::{combat::definition::Look, render::scene::sky::repeated};
+use crate::{combat::definition::Look, render::scene::sky::repeated, world::random::cell};
 
 /// A shape of the brush, in the order of the shader.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,8 +42,8 @@ pub enum Stroke {
     Crack,
     /// A skin of light around somebody.
     Bubble,
-    /// The flat colour of a round area.
-    Pool,
+    /// The light that something throws on the ground.
+    Light,
     /// The tail of what flies.
     Wisp,
     Bolt,
@@ -54,8 +54,8 @@ pub enum Stroke {
     Footprint,
     Muted,
     Shout,
-    /// The flat colour of an area with four corners.
-    Strip,
+    /// What a fire leaves on the ground.
+    Scorch,
     /// A small arrow that points down.
     Chevron,
     /// What burns under a ground that is cracked. It has the place on the ground
@@ -69,6 +69,8 @@ pub enum Stroke {
     Mirror,
     /// A face with only eyes and mouth: its age is how much of it is there.
     Mask,
+    /// The burning heart of what flies.
+    Blaze,
 }
 
 impl Stroke {
@@ -80,15 +82,29 @@ impl Stroke {
             Self::Disc
                 | Self::Smoke
                 | Self::Ring
+                | Self::Beam
                 | Self::Sigil
+                | Self::Glyph
                 | Self::Crack
                 | Self::Bubble
-                | Self::Pool
-                | Self::Strip
+                | Self::Light
+                | Self::Scorch
                 | Self::Footprint
                 | Self::Muted
                 | Self::Shout
         )
+    }
+
+    /// How much wider than its body a stroke is, for the light around it. The body
+    /// is always as large as who paints it says.
+    pub fn halo(self) -> f32 {
+        match self {
+            Self::Flame => 0.18,
+            Self::Needle | Self::Beam | Self::Glyph => 0.3,
+            Self::Cut => 0.25,
+            Self::Wisp | Self::Bolt => 0.45,
+            _ => 0.0,
+        }
     }
 }
 
@@ -97,25 +113,41 @@ impl Stroke {
 /// become white.
 pub struct Tones(pub [[f32; 3]; 4]);
 
-/// The tones of the strokes: those of the solid pieces, but stronger for steel,
-/// and stone has no sun to light it up here.
+/// The tones of the strokes: those of the solid pieces, but stone has no sun to
+/// light it up here.
 const fn painted(look: Look) -> Tones {
     match look {
-        // Slate, light blue, white.
+        // Slate, steel, white.
         Look::Slash => Tones([
-            [0.07, 0.10, 0.25],
-            [0.20, 0.36, 0.70],
-            [0.52, 0.78, 1.0],
-            [0.94, 0.98, 1.0],
+            [0.08, 0.10, 0.18],
+            [0.24, 0.32, 0.50],
+            [0.60, 0.74, 0.95],
+            [0.96, 0.98, 1.0],
         ]),
-        // Brown that goes to the violet, sand, cream.
+        // Earth, ochre, and dust in a warm sun.
         Look::Stone => Tones([
-            [0.10, 0.05, 0.075],
-            [0.30, 0.17, 0.16],
-            [0.62, 0.44, 0.25],
-            [0.96, 0.82, 0.55],
+            [0.045, 0.026, 0.028],
+            [0.17, 0.105, 0.075],
+            [0.44, 0.29, 0.165],
+            [0.80, 0.60, 0.36],
         ]),
         look => tones(look),
+    }
+}
+
+/// How much a stroke hides what is behind it, and how much it shines: dust only
+/// hides, light is only added.
+const fn matter(look: Look) -> [f32; 2] {
+    match look {
+        Look::Fire => [0.55, 1.0],
+        Look::Light => [0.35, 0.9],
+        Look::Arcane => [0.6, 0.85],
+        Look::Frost => [0.55, 0.6],
+        Look::Rage => [0.6, 0.9],
+        Look::Dark => [0.85, 0.45],
+        Look::Slash => [0.6, 0.45],
+        Look::Leaf => [0.85, 0.35],
+        Look::Stone | Look::Arrow => [0.95, 0.0],
     }
 }
 
@@ -142,12 +174,12 @@ pub const fn tones(look: Look) -> Tones {
             [1.0, 0.68, 0.12],
             [1.0, 0.91, 0.58],
         ],
-        // Deep red, orange, a warm yellow.
+        // Soot, ember, orange, a warm yellow.
         Look::Fire => [
-            [0.28, 0.01, 0.025],
-            [0.84, 0.075, 0.01],
-            [1.0, 0.29, 0.015],
-            [1.0, 0.72, 0.15],
+            [0.075, 0.016, 0.012],
+            [0.70, 0.075, 0.008],
+            [1.0, 0.27, 0.02],
+            [1.0, 0.68, 0.20],
         ],
         // Blue, cyan, ice.
         Look::Frost => [
@@ -237,8 +269,10 @@ impl StrokePaint {
     pub fn new(images: &mut Assets<Image>) -> Self {
         Self {
             paints: Paints {
-                looks: LOOKS.map(|look| Shades {
-                    tones: painted(look).0.map(|tone| Vec3::from(tone).extend(1.0)),
+                looks: LOOKS.map(|look| {
+                    let mut tones = painted(look).0.map(|tone| Vec3::from(tone).extend(1.0));
+                    [tones[0].w, tones[1].w] = matter(look);
+                    Shades { tones }
                 }),
             },
             grain: images.add(grain()),
@@ -294,20 +328,41 @@ impl Material for StrokePaint {
 /// Pixels on each side of the picture of the grain.
 const SIDE: i32 = 256;
 
-/// Four noises whose opposite sides meet: two with nothing but large round
-/// shapes, a ridged one and a denser one.
-fn grain() -> Image {
+/// Lines like those of dry earth, whose opposite sides meet: 1 where the ground is
+/// open, and less and less inside each piece.
+fn cracked(seed: u64, at: Vec2, pieces: i32) -> f32 {
+    // Bent a little, or the pieces would have straight sides.
+    let bend = Vec2::new(repeated(seed + 1, at, 24), repeated(seed + 2, at, 24)) - 0.5;
+    let at = at * pieces as f32 + bend * 0.34;
+    let corner = at.floor();
+    let mut near = [f32::MAX; 2];
+    for step in 0..9 {
+        let square = corner + Vec2::new((step % 3 - 1) as f32, (step / 3 - 1) as f32);
+        let [x, y] = square.to_array().map(|it| (it as i32).rem_euclid(pieces));
+        let middle = square + Vec2::new(cell(seed, x, y), cell(seed + 3, x, y));
+        let away = middle.distance(at);
+        if away < near[0] {
+            near = [away, near[0]];
+        } else {
+            near[1] = near[1].min(away);
+        }
+    }
+    1.0 - ((near[1] - near[0]) * 1.8).min(1.0)
+}
+
+/// Three noises whose opposite sides meet, one denser than the other, and the
+/// lines of a broken ground.
+pub fn grain() -> Image {
     let mut data = Vec::with_capacity((SIDE * SIDE * 4) as usize);
     // Spread over the whole scale: noise stays too close to the middle.
     let spread = |value: f32| ((value - 0.5) * 1.3 + 0.5).clamp(0.0, 1.0);
     for y in 0..SIDE {
         for x in 0..SIDE {
             let at = Vec2::new(x as f32, y as f32) / SIDE as f32;
-            let ridged = |value: f32| 1.0 - (value * 2.0 - 1.0).abs();
             for value in [
                 spread(repeated(11, at, 8)),
                 spread(repeated(23, at, 16)),
-                ridged(repeated(37, at, 8)),
+                cracked(37, at, 8),
                 spread(repeated(53, at, 32)),
             ] {
                 #[expect(clippy::cast_possible_truncation, reason = "from 0 to 255")]

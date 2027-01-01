@@ -1,13 +1,13 @@
 use bevy::{ecs::system::SystemState, prelude::*};
 
 use super::{
+    armor::is_zone,
     brush::{Brush, CHEST},
     live::{self, Owner},
     runic,
     spells::{Happened, show_step},
     stage::{Stage, flight_time},
     swarm::Swarm,
-    zones::is_zone,
 };
 use crate::{
     combat::{
@@ -117,33 +117,22 @@ fn each_projectile_follows_the_rules_and_stops_at_range() {
 fn what_lasts_is_seen_for_as_long_as_it_lasts() {
     let map = plain();
     for spell in SpellId::ALL {
-        let def = spell.def();
-        let is_lasting = def.is_channelled()
-            || is_zone(spell)
-            || matches!(
+        for rune in RUNES {
+            let def = spell.runic_def(rune);
+            let stays = matches!(
                 spell,
                 SpellId::FirePool
                     | SpellId::HolyCircle
-                    | SpellId::ProtectionCircle
-                    // Runes.
-                    | SpellId::RunicHalo
                     | SpellId::RunicCircle
+                    | SpellId::RunicArtCircle
                     | SpellId::RunicBarrier
-                    | SpellId::RunicSkyRain
-                    | SpellId::RunicTrap
-                    // Tailor.
-                    | SpellId::RuneLining
-                    | SpellId::Caltrops
-                    | SpellId::SmokeScreen
-                    | SpellId::DewTrail
-                    | SpellId::StaticSteps
-                    // Armorer.
-                    | SpellId::Furrow
             );
-        if !is_lasting {
-            continue;
-        }
-        for rune in RUNES {
+            // The arcane circle leaves nothing on the ground.
+            let is_lasting =
+                def.is_channelled() || is_zone(spell) || stays && def.area_duration > 0.0;
+            if !is_lasting {
+                continue;
+            }
             let mut active = active(spell, rune, Vec2::X);
             for part in [0.05, 0.5, 0.9] {
                 active.elapsed = part * def.duration().max(def.area_duration).max(1.0);
@@ -173,7 +162,7 @@ fn only_runic_spells_are_drawn_like_runic_ones() {
             let area = step_area(def, step, aim, aim.origin, aim.point);
             let people = (Entity::PLACEHOLDER, area.origin);
             assert!(
-                !runic::step(&mut stage, spell, None, &area, people, 0),
+                !runic::step(&mut stage, spell, None, &area, people),
                 "{spell:?}"
             );
         }

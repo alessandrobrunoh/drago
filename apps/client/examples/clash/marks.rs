@@ -120,6 +120,7 @@ fn ring(middle: Vec2, radius: f32, color: Color, border: f32, inside: f32) -> Ma
         border: color.with_alpha(border).into(),
         inside: color.with_alpha(inside).into(),
         progress: 0.0,
+        matter: None,
     }
 }
 

@@ -259,15 +259,7 @@ fn play(world: &mut World, curtain: &mut bevy::ecs::system::SystemState<Curtain>
     for (index, spell) in starts {
         cast(world, index, spell);
     }
-    // Drawing is what takes time: only around the pictures.
-    let is_drawn = MOMENTS
-        .iter()
-        .any(|moment| (-2.5..1.5).contains(&((clock - release - moment) / seconds)));
-    // The one of the scene follows it.
-    let mut cameras = world.query_filtered::<&mut Camera, With<Camera2d>>();
-    for mut camera in cameras.iter_mut(world) {
-        camera.is_active = is_drawn;
-    }
+    // The camera is always on: the scene does not come back to one that was off.
     match next {
         Some(moment) if clock >= release + moment => {
             let mut gallery = world.resource_mut::<Gallery>();
@@ -289,8 +281,11 @@ fn take_places(world: &mut World) {
         let across = (index as f32 - (COLUMNS as f32 - 1.0) / 2.0) * APART - 1.2;
         let place = field.center + Field::AXIS * across;
         let mut build = roster::chosen(Role::Melee, ItemId::RunicSabre3);
+        // The wooden ones have no rune.
         let weapon = ItemId::ALL.into_iter().rev().find(|item| {
-            item.def().slot == Some(Slot::Weapon) && item.def().all_spells().any(|it| it == spell)
+            item.is_runic()
+                && item.def().slot == Some(Slot::Weapon)
+                && item.def().all_spells().any(|it| it == spell)
         });
         if let Some(weapon) = weapon.filter(|_| spell.is_runic()) {
             build.weapon = weapon;
@@ -335,10 +330,12 @@ fn cast(world: &mut World, index: usize, spell: SpellId) {
     let mut gallery = world.resource_mut::<Gallery>();
     gallery.has_cast[index] = true;
     let (caster, foe) = gallery.casters[index];
+    let (_, rune) = gallery.pages[0].casts[index];
     let Some(from) = world.get::<Position>(caster).map(|at| at.0) else {
         return;
     };
-    let unit = match spell.def().targeting {
+    // The rune may turn it from the enemies to the friends.
+    let unit = match spell.runic_def(rune).targeting {
         Targeting::Unit(Side::Allied) => caster,
         _ => foe,
     };

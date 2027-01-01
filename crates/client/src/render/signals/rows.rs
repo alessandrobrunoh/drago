@@ -33,27 +33,61 @@ impl<'a> Rows<'a> {
         let center = self.lens.feet(self.map, at);
         let left = center.x - 18.0;
         let top = center.y - 14.0;
-        let end = left + (36.0 * bar.fraction).round();
-        self.block([left - 1.0, left + 37.0], [top, top - 5.0], bar.border);
-        let inside = [top - 1.0, top - 4.0];
-        self.block(
-            [left, left + 36.0],
-            inside,
-            LinearRgba::new(0.02, 0.02, 0.03, 1.0),
-        );
-        self.block([left, end], inside, bar.color);
+        let sides = [left, left + 36.0];
+        let ink = LinearRgba::new(0.012, 0.009, 0.008, 1.0);
+        // As the ones over the heads: ink, a thread of bronze, and the hollow. The
+        // spells that nobody can stop have a thread of steel.
+        let thread = if bar.border == LinearRgba::BLACK {
+            LinearRgba::new(0.16, 0.09, 0.04, 1.0)
+        } else {
+            bar.border
+        };
+        self.plate(sides, [top, top - 5.0], ink);
+        self.plate(sides, [top - 0.4, top - 4.6], thread);
+        self.plate(sides, [top - 0.8, top - 4.2], ink);
+        let end = left + 36.0 * bar.fraction;
+        self.fill([left, end], [top - 1.0, top - 4.0], bar.color);
     }
 
-    fn block(&mut self, [from, to]: [f32; 2], [top, bottom]: [f32; 2], color: LinearRgba) {
+    /// Pointed at both ends, beyond its sides.
+    fn plate(&mut self, [from, to]: [f32; 2], [top, bottom]: [f32; 2], color: LinearRgba) {
+        let half = (top - bottom) / 2.0;
+        let middle = top - half;
+        let corners = [
+            (from - half, middle),
+            (from, bottom),
+            (to, bottom),
+            (to + half, middle),
+            (to, top),
+            (from, top),
+        ];
+        self.shape(&corners.map(|(x, y)| (x, y, color)));
+    }
+
+    /// Lit from above.
+    fn fill(&mut self, [from, to]: [f32; 2], [top, bottom]: [f32; 2], color: LinearRgba) {
         if to <= from {
             return;
         }
+        let shade = color.with_alpha(0.0) * 0.45 + LinearRgba::BLACK;
+        self.shape(&[
+            (from, bottom, shade),
+            (to, bottom, shade),
+            (to, top, color),
+            (from, top, color),
+        ]);
+    }
+
+    /// Corners in order, without hollows.
+    fn shape(&mut self, corners: &[(f32, f32, LinearRgba)]) {
         let first = self.positions.len() as u32;
-        let corners = [(from, top), (to, top), (to, bottom), (from, bottom)];
-        self.positions.extend(corners.map(|(x, y)| [x, y, 0.0]));
-        self.colors.extend([color.to_f32_array(); 4]);
-        self.indices
-            .extend([0, 3, 2, 0, 2, 1].map(|corner| first + corner));
+        for &(x, y, color) in corners {
+            self.positions.push([x, y, 0.0]);
+            self.colors.push(color.to_f32_array());
+        }
+        for next in 1..corners.len() as u32 - 1 {
+            self.indices.extend([first, first + next, first + next + 1]);
+        }
     }
 
     pub(super) fn into_mesh(mut self) -> Mesh {

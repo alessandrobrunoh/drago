@@ -111,8 +111,8 @@ fn everything_but_the_mount_that_one_wears_counts() {
         assert!(inventory.put(Place::Equipped(slot), Item::new(id)));
     }
     // The full set of the draft: it never slows down.
-    assert_eq!(inventory.carried_weight(), 37.0);
+    assert_eq!(inventory.carried_weight(), 19.0);
     assert!(inventory.put(Place::Bag(0), Item::new(ItemId::Horse)));
     assert!(inventory.put(Place::Vault(0), Item::stack(ItemId::Limestone, 99)));
-    assert_eq!(inventory.carried_weight(), 57.0);
+    assert_eq!(inventory.carried_weight(), 39.0);
 }

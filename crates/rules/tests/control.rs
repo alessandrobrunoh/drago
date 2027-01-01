@@ -1,7 +1,7 @@
 mod common;
 
 use bevy::prelude::*;
-use common::{Game, START};
+use common::{Game, START, TAUNT};
 use drago_rules::{
     actors::ActorKind,
     combat::{
@@ -89,20 +89,20 @@ fn the_dragon_ignores_control_and_only_enemies_can_be_taunted() {
     let player = game.player();
     let dragon = game.dummy(ActorKind::Dragon, START + Vec2::X);
     let goblin = game.dummy(ActorKind::Goblin, START + Vec2::Y);
-    for id in [
-        StatusId::Stunned,
-        StatusId::Rooted,
-        StatusId::Silenced,
-        StatusId::Taunted,
+    for status in [
+        StatusId::Stunned.def(),
+        StatusId::Rooted.def(),
+        StatusId::Silenced.def(),
+        &TAUNT,
     ] {
         assert_eq!(
-            game.give(dragon, player, Dose::new(id.def()), 1),
+            game.give(dragon, player, Dose::new(status), 1),
             Given::Refused
         );
     }
     game.affect(player, dragon, EffectKind::Push(2.0));
     assert!(!game.has::<Shove>(dragon));
-    let taunt = Dose::new(StatusId::Taunted.def());
+    let taunt = Dose::new(&TAUNT);
     assert_eq!(game.give(player, goblin, taunt, 1), Given::Refused);
     assert_eq!(game.give(goblin, player, taunt, 1), Given::Added);
     assert_eq!(game.get::<Statuses>(goblin).taunted_by(), Some(player));

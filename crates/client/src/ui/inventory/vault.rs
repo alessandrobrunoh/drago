@@ -30,11 +30,11 @@ use crate::{
     },
     online::LocalPlayer,
     render::atlas::Atlas,
-    settings::{Settings, Theme},
     state::AppState,
     ui::{
-        EDGE, GOLD, MUTED, RED, SLOT, TAB_COLORS, TEXT, button, chat::Chat, framed, gold_text,
-        label, look_picker, scroll, style::Surface, style::paper_text, text_button, weight,
+        EDGE, GOLD, MUTED, PANEL, RED, SLOT, TAB_COLORS, TEXT, button, chat::Chat, framed,
+        gold_text, label, look_picker, scroll, style::Surface, style::paper_text, text_button,
+        weight,
     },
 };
 
@@ -572,7 +572,7 @@ impl View<'_> {
 /// A button that does nothing now.
 pub(super) fn off_button(parent: &mut ChildSpawnerCommands, atlas: &Atlas, text: &str) {
     parent.spawn((
-        crate::ui::button_frame(Color::srgb_u8(74, 69, 94)),
+        crate::ui::button_frame(Color::srgb_u8(38, 34, 33)),
         children![label(atlas, text, 20.0, MUTED)],
     ));
 }
@@ -750,14 +750,12 @@ pub(super) struct Menu {
     list: TabList,
     guild: Option<GuildTag>,
     shown: WhichTab,
-    theme: Theme,
 }
 
 /// Apart from the window, which must stay as it is while an item is dragged.
 pub(super) fn draw_list(
     mut commands: Commands,
     atlas: Res<Atlas>,
-    settings: Res<Settings>,
     window: Res<VaultWindow>,
     player: Single<Listed, With<LocalPlayer>>,
     selector: Query<Entity, With<Selector>>,
@@ -774,7 +772,6 @@ pub(super) fn draw_list(
                 list: list.cloned().unwrap_or_default(),
                 guild: guild.cloned(),
                 shown: window.shown(open),
-                theme: settings.theme,
             };
             (holder, menu)
         });
@@ -790,10 +787,7 @@ pub(super) fn draw_list(
     let Some((holder, menu)) = wanted else {
         return;
     };
-    let dark = match menu.theme {
-        Theme::Leather => Color::srgb_u8(44, 29, 53),
-        Theme::Iron => Color::srgb_u8(29, 26, 51),
-    };
+    let dark = PANEL;
     commands.entity(holder).with_children(|holder| {
         holder
             .spawn((

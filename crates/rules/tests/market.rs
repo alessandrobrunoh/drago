@@ -192,7 +192,7 @@ fn who_waits_receives_the_very_item_that_was_sold() {
     assert_eq!(markets.exchange.locked_gold(), 400);
 
     let mut sword = signed(ItemId::RunicSabre2, "Carla");
-    assert!(sword.choose(SpellId::RunicWave));
+    assert!(sword.choose(SpellId::RunicDance));
     let mut bruno = person(BRUNO, &[sword]);
     let receipt = markets
         .sell(&mut bruno, single(0, ItemId::RunicSabre2), 400)
@@ -214,15 +214,15 @@ fn who_waits_receives_the_very_item_that_was_sold() {
 #[test]
 fn who_buys_a_bow_chooses_which_one() {
     let mut markets = Markets::default();
-    let bows = ["Anna", "Carla", "Dario"].map(|name| signed(ItemId::RunicRecurve2, name));
+    let bows = ["Anna", "Carla", "Dario"].map(|name| signed(ItemId::RunicLongbow2, name));
     let mut anna = person(ANNA, &bows);
     for (slot, price) in [(0, 300), (1, 200), (2, 250)] {
-        markets.sell_at(&mut anna, single(slot, ItemId::RunicRecurve2), price);
+        markets.sell_at(&mut anna, single(slot, ItemId::RunicLongbow2), price);
     }
     let line: Vec<_> = markets
         .exchange
         .book(MarketId::Market)
-        .line(ItemId::RunicRecurve2, Side::Sell)
+        .line(ItemId::RunicLongbow2, Side::Sell)
         .map(|order| (order.id, order.price, order.items[0]))
         .collect();
     assert_eq!(
@@ -392,7 +392,7 @@ fn what_does_not_fit_in_the_bag_waits() {
     let mut markets = Markets::default();
     let mut anna = person(ANNA, &[wood(60)]);
     markets.sell_at(&mut anna, pieces(60), 1);
-    let full = vec![Item::new(ItemId::RunicRecurve); BAG_SLOTS - 1];
+    let full = vec![Item::new(ItemId::RunicLongbow); BAG_SLOTS - 1];
     let mut bruno = person(BRUNO, &full);
     assert!(bruno.inventory.add(wood(80)));
     let receipt = markets.buy(&mut bruno, 60, 60).unwrap();
@@ -412,7 +412,7 @@ fn what_does_not_fit_in_the_bag_waits() {
 #[test]
 fn strange_requests_change_nothing() {
     let mut markets = Markets::default();
-    let mut anna = person(ANNA, &[wood(5), Item::new(ItemId::RunicRecurve)]);
+    let mut anna = person(ANNA, &[wood(5), Item::new(ItemId::RunicLongbow)]);
     let before = (anna.inventory.clone(), anna.gold);
     let Markets { exchange, ledger } = &mut markets;
     for (goods, price, refusal) in [
@@ -425,7 +425,7 @@ fn strange_requests_change_nothing() {
         (single(0, WOOD), 5, Refusal::WrongNumbers),
         (
             Goods::Pieces {
-                kind: ItemId::RunicRecurve,
+                kind: ItemId::RunicLongbow,
                 count: 1,
             },
             5,
@@ -433,10 +433,10 @@ fn strange_requests_change_nothing() {
         ),
         // Not what is there, and a slot that does not exist.
         (single(1, ItemId::RunicSabre), 5, Refusal::NoItem),
-        (single(255, ItemId::RunicRecurve), 5, Refusal::NoItem),
+        (single(255, ItemId::RunicLongbow), 5, Refusal::NoItem),
         // The fee for this order is more than she has.
         (
-            single(1, ItemId::RunicRecurve),
+            single(1, ItemId::RunicLongbow),
             HIGHEST_PRICE,
             Refusal::NoGold,
         ),
@@ -452,7 +452,7 @@ fn strange_requests_change_nothing() {
     assert_eq!(result, Err(Refusal::NotTradable));
     let result = exchange.place_request(&mut anna, WOOD, 999, 1000, NOW, ledger);
     assert_eq!(result, Err(Refusal::NoGold));
-    let result = exchange.place_request(&mut anna, ItemId::RunicRecurve, 2, 1, NOW, ledger);
+    let result = exchange.place_request(&mut anna, ItemId::RunicLongbow, 2, 1, NOW, ledger);
     assert_eq!(result, Err(Refusal::WrongNumbers));
     let result = exchange.buy(&mut anna, WOOD, 1, 5000, ledger);
     assert_eq!(result, Err(Refusal::NoGold));
@@ -500,8 +500,8 @@ fn whatever_people_do_nothing_is_created_or_lost() {
         .map(|id| {
             let mut items = vec![wood(99), wood(40), Item::stack(ItemId::Iron, 60)];
             for kind in [
-                ItemId::RunicRecurve,
-                ItemId::RunicRecurve,
+                ItemId::RunicLongbow,
+                ItemId::RunicLongbow,
                 ItemId::RunicSabre,
             ] {
                 serial += 1;
@@ -520,7 +520,7 @@ fn whatever_people_do_nothing_is_created_or_lost() {
         let who = dice.roll(6) as usize;
         let person = &mut people[who];
         person.market = MarketId::ALL[dice.roll(2) as usize];
-        let kinds = [WOOD, ItemId::Iron, ItemId::RunicRecurve, ItemId::RunicSabre];
+        let kinds = [WOOD, ItemId::Iron, ItemId::RunicLongbow, ItemId::RunicSabre];
         let kind = kinds[dice.roll(4) as usize];
         let count = if kind.def().stacks() {
             1 + dice.roll(50) as u16

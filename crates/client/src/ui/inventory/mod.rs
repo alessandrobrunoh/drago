@@ -41,7 +41,7 @@ use crate::{
     mounts::Riding,
     online::LocalPlayer,
     render::{DrawSet, atlas::Atlas},
-    settings::{Settings, Theme},
+    settings::Settings,
     state::AppState,
 };
 use container::SlotList;
@@ -232,7 +232,6 @@ struct Shown {
     open: Option<OpenTab>,
     guild: Option<GuildTag>,
     load: Option<Load>,
-    theme: Theme,
 }
 
 fn rebuild(
@@ -248,7 +247,7 @@ fn rebuild(
     (guild_window, friends): (Res<GuildWindow>, Res<friends::Open>),
     (mut last_visit, mut is_stale): (Local<Visit>, Local<bool>),
     mut last_shown: Local<Shown>,
-    (vault, settings): (Res<VaultWindow>, Res<Settings>),
+    vault: Res<VaultWindow>,
     lists: Query<(&SlotList, &ScrollPosition)>,
     drawn: Query<Entity, With<Windows>>,
 ) {
@@ -282,7 +281,6 @@ fn rebuild(
         open: open.cloned(),
         guild: guild.cloned(),
         load,
-        theme: settings.theme,
     };
     if *last_shown != now {
         *last_shown = now;
@@ -324,7 +322,6 @@ fn rebuild(
         shown: tab,
         guild,
         load,
-        theme: settings.theme,
         filter: vault.filter,
         is_narrow,
     };

@@ -55,6 +55,8 @@ use warnings::{
 const FLASH: f32 = 0.22;
 /// Inside the area of a runic weapon that has no rune.
 const PLAIN: LinearRgba = LinearRgba::new(0.4, 0.4, 0.46, 1.0);
+/// The areas of the holy rune.
+const GOLD: LinearRgba = LinearRgba::new(1.0, 0.55, 0.12, 1.0);
 
 pub fn look_color(look: Look) -> LinearRgba {
     match look {
@@ -75,6 +77,8 @@ pub fn look_color(look: Look) -> LinearRgba {
 fn spell_color(spell: SpellId, rune: Option<Rune>) -> LinearRgba {
     match rune {
         _ if !takes_rune(spell) => look_color(spell.def().look),
+        // The yellow of its icon would turn green on the grass.
+        Some(Rune::Holy) => GOLD,
         Some(rune) => rune_color(rune).into(),
         None => PLAIN,
     }
@@ -100,6 +104,7 @@ impl Signal {
             border: self.color.with_alpha(self.border),
             inside: self.inside.unwrap_or(self.color).with_alpha(self.fill),
             progress: self.progress,
+            matter: None,
         }
     }
 }
@@ -378,6 +383,7 @@ fn draw_auras(
                 border: color.with_alpha(0.0),
                 inside: color.with_alpha(0.4),
                 progress: 0.0,
+                matter: None,
             });
         }
     }

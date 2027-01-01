@@ -4,51 +4,33 @@ import { animate, calm, draw, SPRITES } from "./stage";
 
 const WEAPONS: { id: string; blow: string; name: string; spells: [string, string, string][] }[] = [
   {
-    id: "RunicSabre", blow: "Slash", name: "Sciabola",
+    id: "RunicSabre", blow: "Slash", name: "Spada",
     spells: [
-      ["RunicSlice", "Taglio", "Un colpo a cono davanti a te: 30 danni, fino a 5 nemici."],
-      ["RunicWave", "Onda", "Una linea lunga 6 caselle: 70 danni, fino a 8 nemici."],
-      ["RunicDance", "Danza", "Scatti in avanti e colpisci: 50 danni. Puoi rilanciarla fino a 3 volte."],
+      ["RunicStrike", "Colpo netto", "90 danni al nemico che scegli."],
+      ["RunicSpin", "Giro di lama", "Un giro su te stesso: 55 danni a chi hai intorno."],
+      ["RunicOverhead", "Fendente dall'alto", "170 danni davanti a te, e stordisce chi colpisce."],
+      ["RunicDance", "Danza della lama", "Avanzi con tre giri di lama, 60 danni l'uno."],
+      ["RunicHush", "Taglio del silenzio", "240 danni, e per 2 secondi nessuno lancia abilità."],
     ],
   },
   {
-    id: "RunicFlamberge", blow: "Slash", name: "Flamberga",
+    id: "RunicLongbow", blow: "Shoot", name: "Arco",
     spells: [
-      ["RunicThrust", "Affondo", "Avanzi di 2 caselle e colpisci: 50 danni."],
-      ["RunicOverhead", "Fendente dall'alto", "Si carica per mezzo secondo, poi 90 danni in linea."],
-      ["RunicTidalPull", "Mareggiata", "Raduna i nemici davanti a te e infligge 90 danni."],
+      ["RunicFan", "Freccia multipla", "60 danni a chi hai davanti a cono, e lo rallenta."],
+      ["RunicArrow", "Freccia perforante", "70 danni, e toglie difese fino a 3 volte."],
+      ["RunicSkyArrow", "Freccia dal cielo", "160 danni nel punto che scegli, e stordisce per 2 secondi."],
+      ["RunicExplosiveArrows", "Frecce esplosive", "Le prossime 10 frecce che colpiscono esplodono."],
+      ["RunicDemonArrow", "Freccia demoniaca", "230 danni in linea, il doppio dal quarto nemico in poi."],
     ],
   },
   {
-    id: "RunicRecurve", blow: "Shoot", name: "Arco ricurvo",
+    id: "RunicRod", blow: "Cast", name: "Bastone da mago",
     spells: [
-      ["RunicArrow", "Freccia", "Attraversa i nemici: 22 danni, fino a 4."],
-      ["RunicFan", "Ventaglio", "Cinque frecce a ventaglio da 48 danni."],
-      ["RunicDragonArrow", "Freccia del drago", "125 danni, e di più a chi colpisce dopo il primo."],
-    ],
-  },
-  {
-    id: "RunicLongbow", blow: "Shoot", name: "Arco lungo",
-    spells: [
-      ["RunicRunningShot", "Tiro in corsa", "Schivi di 2 caselle e tiri: 45 danni."],
-      ["RunicTrap", "Trappola", "Resta nascosta fino a 10 secondi, poi scatta: 55 danni."],
-      ["RunicSkyRain", "Frecce dal cielo", "Otto volte 18 danni sull'area che scegli."],
-    ],
-  },
-  {
-    id: "RunicCrook", blow: "Cast", name: "Pastorale",
-    spells: [
-      ["RunicOrb", "Sfera", "Scoppia sul primo nemico: 25 danni lì intorno."],
-      ["RunicCircle", "Cerchio", "Un'area che per 5 secondi colpisce 5 volte, 17 danni."],
-      ["RunicGrip", "Morsa", "Stordisce per 0,8 secondi e infligge 130 danni."],
-    ],
-  },
-  {
-    id: "RunicRod", blow: "Cast", name: "Verga",
-    spells: [
-      ["RunicSpark", "Scintilla", "Colpisce un punto lontano: 22 danni a un nemico."],
-      ["RunicBarrier", "Barriera", "Un muro largo 6 caselle, per 4 secondi: 36 danni."],
-      ["RunicCataclysm", "Cataclisma", "125 danni lungo una linea, che resta accesa per 3 secondi."],
+      ["RunicOrb", "Sfera", "85 danni al nemico che scegli."],
+      ["RunicCircle", "Cerchio", "Resta a terra 4 secondi: 30 danni ogni secondo."],
+      ["RunicBarrier", "Muro", "Largo 7 caselle, per 5 secondi: 130 danni a chi lo passa."],
+      ["RunicFireArt", "Fire Art", "Segui un nemico per 3 secondi: i cerchi si aprono sotto di lui."],
+      ["RunicMeteor", "Meteorite", "280 danni dove cade."],
     ],
   },
 ];

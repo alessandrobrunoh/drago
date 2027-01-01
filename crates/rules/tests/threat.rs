@@ -4,10 +4,10 @@
 mod common;
 
 use bevy::prelude::*;
-use common::{ARENA, Game, START};
+use common::{ARENA, Game, START, TAUNT};
 use drago_rules::{
     actors::{
-        ActorKind,
+        ActorKind, Position,
         enemies::Minion,
         player::PlayerCommand,
         threat::{Prey, Threat},
@@ -16,25 +16,28 @@ use drago_rules::{
         attack::AutoAttack,
         cast::Aim,
         damage::{Health, Shielded},
-        definition::{Dose, EffectKind},
+        definition::{Dose, EffectKind, StatusDef},
         spells::{SpellId, StatusId},
         status::Given,
     },
     items::{
-        catalog::{ItemId, Slot},
-        inventory::{Inventory, Item, Place},
+        catalog::{Rune, Slot},
+        inventory::Place,
     },
     social::Party,
     world::grid::{Camp, Map},
 };
 
 const HOME: Vec2 = Vec2::new(START.x + 10.0, START.y);
-const PLATE: [(Slot, ItemId); 4] = [
-    (Slot::Weapon, ItemId::RunicFlamberge),
-    (Slot::Helmet, ItemId::PlateHelmet),
-    (Slot::Armor, ItemId::PlateArmor),
-    (Slot::Shoes, ItemId::PlateBoots),
-];
+
+/// Gives back a part of each blow. No spell has it now.
+static THORNS: StatusDef = StatusDef {
+    name: "Spine",
+    duration: 5.0,
+    taken: 0.0,
+    reflect: 0.3,
+    ..*StatusId::Hardened.def()
+};
 
 /// A goblin that never falls, with nobody around.
 fn camp() -> (Game, Entity) {
@@ -63,12 +66,14 @@ fn fighter(game: &mut Game, id: u64, offset: Vec2) -> Entity {
     who
 }
 
-fn dress(game: &mut Game, who: Entity, clothes: &[(Slot, ItemId)]) {
-    let mut inventory = Inventory::empty();
-    for &(slot, item) in clothes {
-        assert!(inventory.put(Place::Equipped(slot), Item::new(item)));
-    }
-    game.set(who, inventory);
+/// Changes the rune in the weapon that somebody holds.
+fn mount(game: &mut Game, who: Entity, rune: Rune) {
+    let hand = Place::Equipped(Slot::Weapon);
+    let mut inventory = game.inventory(who);
+    let mut held = *inventory.weapon_item().expect("a weapon in hand");
+    assert!(inventory.discard(hand, held.id));
+    held.rune = Some(rune);
+    assert!(inventory.put(hand, held));
     game.steps(2);
 }
 
@@ -166,20 +171,9 @@ fn only_real_healing_in_the_same_fight_is_noticed() {
 }
 
 #[test]
-fn mace_and_plate_make_damage_more_threatening() {
-    let (mut game, enemy) = camp();
-    let tank = fighter(&mut game, 7, -Vec2::X * 6.0);
-    dress(&mut game, tank, &PLATE);
-    game.hit(tank, SpellId::Slash, &[enemy], 50.0);
-    game.steps(1);
-    assert_close(threat(&game, enemy, tank), lost(&game, enemy) * 1.5);
-}
-
-#[test]
 fn the_threat_of_a_spell_is_added_as_it_is() {
     let (mut game, enemy) = camp();
     let tank = fighter(&mut game, 7, -Vec2::X * 6.0);
-    dress(&mut game, tank, &PLATE);
     let shield = Dose::new(StatusId::Warded.def()).shielding(1000.0);
     game.give(enemy, enemy, shield, 1);
     game.hit(tank, SpellId::HeavyBlow, &[enemy], 26.0);
@@ -193,7 +187,7 @@ fn the_threat_of_a_spell_is_added_as_it_is() {
     game.steps(1);
     let damage = lost(&game, enemy);
     assert!(damage > 0.0);
-    assert_close(threat(&game, enemy, tank), 400.0 + damage * 1.5);
+    assert_close(threat(&game, enemy, tank), 400.0 + damage);
 }
 
 #[test]
@@ -208,57 +202,36 @@ fn what_hurts_later_counts_for_its_author() {
 
     game.seconds(3.0);
     let before = lost(&game, enemy);
-    game.apply(who, StatusId::Thorny.def());
+    game.apply(who, &THORNS);
     game.seconds(3.0);
     let after = lost(&game, enemy);
     assert!(after > before, "it hurts itself on the thorns");
     assert_close(threat(&game, enemy, who), after);
 }
 
-/// Both use their auto attack and their Q, and the tank taunts once. The other
-/// one starts first.
+/// The same clothes and the same sword: only the rune is different. Both use
+/// their auto attack and their Q, and the one with Fire starts first.
 #[test]
 fn a_tank_keeps_the_enemy_away_from_a_sword() {
     let (mut game, enemy) = camp();
     let tank = fighter(&mut game, 7, -Vec2::X * 1.5);
     let sword = fighter(&mut game, 8, Vec2::X * 1.5);
-    dress(&mut game, tank, &PLATE);
-    dress(
-        &mut game,
-        sword,
-        &[
-            (Slot::Weapon, ItemId::RunicSabre),
-            (Slot::Helmet, ItemId::LeatherHelmet),
-            (Slot::Armor, ItemId::LeatherJacket),
-            (Slot::Shoes, ItemId::LeatherBoots),
-        ],
-    );
-    let helmet = Place::Equipped(Slot::Helmet);
-    game.inventory(tank).choose_spell(helmet, SpellId::Taunt);
+    mount(&mut game, tank, Rune::Stone);
+    mount(&mut game, sword, Rune::Fire);
     game.command_from(sword, PlayerCommand::Attack(enemy));
-    game.seconds(0.5);
-    let taunt = Aim {
-        point: game.get::<drago_rules::actors::Position>(enemy).0,
-        second_point: None,
-        unit: None,
-    };
-    game.command_from(
-        tank,
-        PlayerCommand::Cast {
-            spell: SpellId::Taunt,
-            aim: taunt,
-        },
-    );
-    game.seconds(0.5);
+    game.seconds(1.0);
     game.command_from(tank, PlayerCommand::Attack(enemy));
     for round in 0..12 {
-        let aim = Aim {
-            point: game.get::<drago_rules::actors::Position>(enemy).0,
-            second_point: None,
-            unit: Some(enemy),
+        let cast = PlayerCommand::Cast {
+            spell: SpellId::RunicStrike,
+            aim: Aim {
+                point: game.get::<Position>(enemy).0,
+                second_point: None,
+                unit: Some(enemy),
+            },
         };
-        for (who, spell) in [(tank, SpellId::RunicSlice), (sword, SpellId::RunicSlice)] {
-            game.command_from(who, PlayerCommand::Cast { spell, aim });
+        for who in [tank, sword] {
+            game.command_from(who, cast);
         }
         game.seconds(1.3);
         if round > 0 {
@@ -267,7 +240,7 @@ fn a_tank_keeps_the_enemy_away_from_a_sword() {
     }
     let [tank, sword] = [tank, sword].map(|who| threat(&game, enemy, who).unwrap());
     // Nobody won because the other one did nothing.
-    assert!(sword > 300.0 && tank > sword * 1.2, "{tank} and {sword}");
+    assert!(sword > 1000.0 && tank > sword * 1.2, "{tank} and {sword}");
 }
 
 #[test]
@@ -329,7 +302,7 @@ fn the_dragon_follows_its_list_inside_the_arena() {
     game.steps(3);
     assert_eq!(target(&game, dragon), Some(far));
 
-    let taunt = Dose::new(StatusId::Taunted.def());
+    let taunt = Dose::new(&TAUNT);
     assert_eq!(game.give(dragon, near, taunt, 1), Given::Refused);
     game.steps(3);
     assert_eq!(target(&game, dragon), Some(far));

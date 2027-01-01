@@ -34,6 +34,7 @@ pub mod scoreboard;
 pub mod services;
 pub mod settings;
 pub mod siege;
+pub(crate) mod skin;
 mod speed;
 pub mod stats;
 pub mod statuses;
@@ -50,16 +51,17 @@ use crate::{
     },
 };
 
-pub const INK: Color = Color::srgb_u8(26, 21, 40);
-pub const PANEL: Color = Color::srgb_u8(33, 28, 54);
-pub const SLOT: Color = Color::srgb_u8(54, 47, 86);
-pub const EDGE: Color = Color::srgb_u8(82, 73, 122);
-pub const GOLD: Color = Color::srgb_u8(255, 200, 64);
+pub const INK: Color = Color::srgb_u8(19, 15, 15);
+pub const PANEL: Color = Color::srgb_u8(30, 26, 26);
+pub const SLOT: Color = Color::srgb_u8(58, 50, 47);
+/// Bronze, for the borders of what is not chosen.
+pub const EDGE: Color = Color::srgb_u8(164, 130, 90);
+pub const GOLD: Color = Color::srgb_u8(252, 194, 88);
 pub const FAME: Color = Color::srgb_u8(204, 160, 255);
-pub const TEXT: Color = Color::srgb_u8(246, 241, 255);
-pub const MUTED: Color = Color::srgb_u8(173, 164, 200);
-pub const RED: Color = Color::srgb_u8(240, 56, 92);
-pub const GREEN: Color = Color::srgb_u8(47, 200, 110);
+pub const TEXT: Color = Color::srgb_u8(242, 233, 219);
+pub const MUTED: Color = Color::srgb_u8(182, 169, 152);
+pub const RED: Color = Color::srgb_u8(222, 62, 48);
+pub const GREEN: Color = Color::srgb_u8(110, 198, 62);
 /// Everything about the animals.
 pub const SADDLE: Color = Color::srgb_u8(196, 122, 58);
 pub const BUFF: Color = Color::srgb_u8(140, 215, 255);
@@ -67,7 +69,7 @@ pub const DEBUFF: Color = Color::srgb_u8(222, 150, 255);
 
 /// The colors that a guild, a role or a tab of the vault can have, in the order
 /// of their number: white-grey, red, orange, gold, green, cyan, blue, violet.
-/// These are for words, and are read on the dark backgrounds of both themes.
+/// These are for words, and are read on the dark iron of both themes.
 pub const TAB_COLORS: [Color; 8] = [
     Color::srgb_u8(214, 208, 220),
     Color::srgb_u8(255, 132, 132),
@@ -78,8 +80,7 @@ pub const TAB_COLORS: [Color; 8] = [
     Color::srgb_u8(141, 184, 255),
     Color::srgb_u8(200, 164, 255),
 ];
-/// The same colors, deeper: for a chip with white words or an icon on it, the
-/// only way to show them on [`style::Surface::Paper`].
+/// The same colors, deeper: for a chip with white words or an icon on it.
 pub const TAB_FILLS: [Color; 8] = [
     Color::srgb_u8(141, 135, 148),
     Color::srgb_u8(200, 65, 75),
@@ -148,9 +149,14 @@ pub struct InterfacePlugin;
 
 impl Plugin for InterfacePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(
+        app.init_resource::<skin::Metal>().add_systems(
             PostUpdate,
-            (style::apply, style::round_corners).before(bevy::ui::UiSystems::Prepare),
+            // The skin is chosen first: it leaves alone who has corners of its own.
+            (
+                (skin::choose, skin::dress, skin::light_up).chain(),
+                (style::apply, style::round_corners).after(skin::choose),
+            )
+                .before(bevy::ui::UiSystems::Prepare),
         );
         app.add_plugins((
             companions::CompanionsPlugin,
@@ -255,6 +261,7 @@ fn framed(node: Node, surface: style::Surface) -> impl Bundle {
             ..node
         },
         BackgroundColor(PANEL),
+        BackgroundGradient::default(),
         surface.shadow(),
         surface,
     )
@@ -271,7 +278,7 @@ pub fn button_frame(color: Color) -> impl Bundle {
             ..default()
         },
         BackgroundColor(color),
-        style::raised(color),
+        BorderColor::all(EDGE),
     )
 }
 

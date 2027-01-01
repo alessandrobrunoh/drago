@@ -4,10 +4,11 @@
 use bevy::{picking::hover::Hovered, prelude::*, window::PrimaryWindow};
 
 use super::{
-    GOLD, GREEN, INK, MUTED, PANEL, RED, SLOT, TEXT, label,
+    GOLD, GREEN, MUTED, PANEL, RED, SLOT, TEXT, label,
     minimap::Area,
     panel, set_text, shown,
-    style::{INNER, Surface},
+    skin::Skin,
+    style::{INNER, Surface, bar_frame},
     text_button,
 };
 use crate::{
@@ -357,26 +358,26 @@ fn spawn_person(
         });
         row.spawn((
             Node {
-                height: px(10),
-                border_radius: BorderRadius::MAX,
+                height: px(9),
+                // Room for the metal, that the row would cut.
+                margin: UiRect::axes(px(5), px(3)),
                 ..default()
             },
-            BackgroundColor(INK),
             Pickable::IGNORE,
         ))
-        .with_child((
-            PersonFill(index),
-            Node {
-                width: percent(health * 100.0),
-                height: percent(100),
-                border: px(2).top(),
-                border_radius: BorderRadius::MAX,
-                ..default()
-            },
-            BackgroundColor(GREEN),
-            BorderColor::all(GREEN.lighter(0.12)),
-            Pickable::IGNORE,
-        ));
+        .with_children(|bar| {
+            bar.spawn(bar_frame());
+            bar.spawn((
+                PersonFill(index),
+                Node {
+                    width: percent(health * 100.0),
+                    height: percent(100),
+                    ..default()
+                },
+                Skin::Life,
+                Pickable::IGNORE,
+            ));
+        });
     });
 }
 

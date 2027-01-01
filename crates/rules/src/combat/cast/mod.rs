@@ -251,9 +251,10 @@ impl Cooldowns {
             .map_or(Owner::Spell(spell), |(slot, group)| Owner::Key(slot, group))
     }
 
-    pub(super) fn tick(&mut self, seconds: f32) {
+    /// Time passes, `rate` times as fast for the cooldowns alone.
+    pub(super) fn tick(&mut self, seconds: f32, rate: f32) {
         self.clocks.retain(|_, clock| {
-            clock.left -= seconds;
+            clock.left -= seconds * rate;
             clock.left > 0.0
         });
         // Who switches them off decides it, not the clock.

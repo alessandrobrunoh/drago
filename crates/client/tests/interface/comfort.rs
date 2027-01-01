@@ -129,13 +129,13 @@ fn a_key_is_changed_and_every_text_knows_it() {
     assert!(!game.resource::<SettingsWindow>().is_open);
     assert!(game.shows("Q: inventario"));
 
-    // They do what they say. This blow needs no enemy.
+    // They do what they say. These arrows need no enemy.
     let player = game.player();
-    choose_slash(&mut game, player);
+    take_bow(&mut game, player);
     game.press(KeyCode::KeyI);
     assert!(!game.resource::<InventoryWindow>().is_open);
     game.seconds(0.5);
-    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::Slash));
+    assert!(!game.get::<Cooldowns>(player).is_ready(SpellId::RunicFan));
     game.press(KeyCode::KeyQ);
     assert!(game.resource::<InventoryWindow>().is_open);
     game.press(KeyCode::KeyQ);
@@ -180,43 +180,51 @@ fn spells_go_to_who_is_selected() {
     let mut game = start_playing();
     game.resource_mut::<Settings>().cast_mode = CastMode::Click;
     let me = game.player();
-    take_wooden_sword(&mut game, me);
+    // Its spells take a moment, enough to read where they go. Without a rune
+    // they are all for the enemies.
+    let hand = Place::Equipped(Slot::Weapon);
+    assert!(game.inventory(me).discard(hand, ItemId::RunicSabre));
+    let rod = Item::new(ItemId::RunicRod);
+    assert!(game.inventory(me).put(hand, rod));
     let selected = game.dummy(ActorKind::Goblin, START + Vec2::X * 2.0);
     let pointed = game.dummy(ActorKind::Goblin, START - Vec2::X * 2.0);
     game.steps(3);
     game.resource_mut::<Selection>().0 = Some(selected);
     let away = START + Vec2::Y * 5.0;
 
-    let aim_of = |game: &mut Game| {
-        game.press(KeyCode::KeyQ);
+    let aim_of = |game: &mut Game, key: KeyCode| {
+        game.set(me, Cooldowns::of_keys());
+        game.press(key);
         game.steps(1);
         let aim = game.get::<Casting>(me).aim;
-        game.seconds(3.0);
+        game.seconds(1.0);
         aim
     };
     let spot = game.on_screen(away);
     game.point(spot);
-    assert_eq!(aim_of(&mut game).unit, Some(selected));
+    let orb = KeyCode::KeyQ;
+    assert_eq!(aim_of(&mut game, orb).unit, Some(selected));
     // Whoever is right under the mouse comes first.
     point_at(&mut game, START - Vec2::X * 2.0);
-    assert_eq!(aim_of(&mut game).unit, Some(pointed));
+    assert_eq!(aim_of(&mut game, orb).unit, Some(pointed));
 
     // Towards it, for a spell that only has a direction.
-    choose_slash(&mut game, me);
+    let wall = KeyCode::KeyW;
     game.point(spot);
-    assert!(aim_of(&mut game).direction.dot(Vec2::X) > 0.99);
+    assert!(aim_of(&mut game, wall).direction.dot(Vec2::X) > 0.99);
     game.resource_mut::<Settings>().aims_at_selected = false;
-    assert!(aim_of(&mut game).direction.dot(Vec2::Y) > 0.9);
+    assert!(aim_of(&mut game, wall).direction.dot(Vec2::Y) > 0.9);
     game.resource_mut::<Settings>().aims_at_selected = true;
-    // Too far for the blade: the mouse again.
+    // Too far for the wall: the mouse again.
     game.place(selected, START + Vec2::X * 6.0);
     game.steps(3);
-    assert!(aim_of(&mut game).direction.dot(Vec2::Y) > 0.9);
+    assert!(aim_of(&mut game, wall).direction.dot(Vec2::Y) > 0.9);
 
     // Nobody dashes where they do not want to.
     game.place(selected, START + Vec2::X * 2.0);
-    game.inventory(me)
-        .choose_spell(Place::Equipped(Slot::Weapon), SpellId::Onslaught);
+    take_wooden_sword(&mut game, me);
+    game.inventory(me).choose_spell(hand, SpellId::RunicDance);
+    game.set(me, Cooldowns::of_keys());
     game.steps(2);
     game.press(KeyCode::KeyW);
     game.seconds(1.0);
@@ -243,26 +251,30 @@ fn alt_and_the_key_of_a_spell_are_for_oneself() {
     assert_eq!(game.resource::<Aiming>().0, None);
     game.key(KeyCode::AltLeft, ButtonState::Released);
 
-    game.inventory(me)
-        .choose_spell(Place::Equipped(Slot::Helmet), SpellId::Whistle);
-    game.steps(2);
-    let is_hasted = |game: &Game, who| game.has_status(who, StatusId::Hasted.def());
+    // The orb of the staff heals, with its Holy rune.
+    game.wield(me, 1);
+    for who in [me, friend] {
+        // In a fight nobody gets better alone.
+        game.set(who, InCombat::default());
+        game.set_health(who, 500.0);
+    }
     game.key(KeyCode::AltLeft, ButtonState::Pressed);
-    game.press(KeyCode::KeyR);
+    game.press(KeyCode::KeyQ);
     game.key(KeyCode::AltLeft, ButtonState::Released);
     // At once, whatever the way of casting.
     assert_eq!(game.resource::<Aiming>().0, None);
     game.seconds(1.0);
-    assert!(is_hasted(&game, me));
-    assert!(!is_hasted(&game, friend));
+    let healed = game.health(me);
+    assert!(healed > 700.0, "{healed}");
+    assert_eq!(game.health(friend), 500.0);
 
-    // Without it, the companion who is selected. First the whistle comes back.
-    game.seconds(19.0);
+    // Without it, the companion who is selected. First the orb comes back.
+    game.seconds(1.5);
     game.resource_mut::<Settings>().cast_mode = CastMode::Click;
-    assert!(!is_hasted(&game, friend));
-    game.press(KeyCode::KeyR);
+    game.press(KeyCode::KeyQ);
     game.seconds(0.8);
-    assert!(is_hasted(&game, friend));
+    assert!(game.health(friend) > 700.0);
+    assert_eq!(game.health(me), healed);
 }
 
 #[test]
@@ -274,9 +286,9 @@ fn the_bar_explains_its_spells_and_lets_clicks_through() {
     // The key is written under its slot.
     let slot = area(&game, key).center() - Vec2::Y * 35.0;
     game.point(slot);
-    let title = text_entity(&mut game, "Q   Affondo");
+    let title = text_entity(&mut game, "Q   Colpo netto");
     assert!(game.get::<InheritedVisibility>(title).get());
-    assert!(game.shows("95 danni fisici"));
+    assert!(game.shows("90 danni fisici"));
     game.click(slot, MouseButton::Right);
     game.seconds(0.5);
     assert!(game.get::<Position>(me).0.distance(START) > 0.3);
@@ -513,9 +525,8 @@ fn a_name_of_the_party_chooses_and_lets_go() {
 fn a_spell_on_a_name_is_for_that_companion() {
     let (mut game, friend) = start_in_party();
     let me = game.player();
-    game.inventory(me)
-        .choose_spell(Place::Equipped(Slot::Helmet), SpellId::Whistle);
-    game.steps(2);
+    // On Q the orb of the staff: with its Holy rune it is for friends.
+    game.wield(me, 1);
     let name = text_entity(&mut game, "Ospite 7");
     let near = area(&game, name).center();
     let name = text_entity(&mut game, "Bruno");
@@ -546,7 +557,7 @@ fn a_spell_on_a_name_is_for_that_companion() {
     for mode in [CastMode::Click, CastMode::Release, CastMode::Confirm] {
         game.resource_mut::<Settings>().cast_mode = mode;
         game.point(near);
-        game.press(KeyCode::KeyR);
+        game.press(KeyCode::KeyQ);
         if mode == CastMode::Confirm {
             game.click(near, MouseButton::Left);
         }
@@ -555,7 +566,7 @@ fn a_spell_on_a_name_is_for_that_companion() {
 
         // Never on oneself, by mistake.
         game.point(far);
-        game.press(KeyCode::KeyR);
+        game.press(KeyCode::KeyQ);
         if mode == CastMode::Confirm {
             game.click(far, MouseButton::Left);
         }

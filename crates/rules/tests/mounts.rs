@@ -105,10 +105,10 @@ fn doing_something_else_stops_the_call() {
         second_point: None,
         unit: None,
     };
-    let slash = SpellId::Slash;
+    let spell = SpellId::RunicOverhead;
     for command in [
         PlayerCommand::MoveTo(far),
-        PlayerCommand::Cast { spell: slash, aim },
+        PlayerCommand::Cast { spell, aim },
         PlayerCommand::Stop,
         PlayerCommand::Talk(NpcId::Crafter),
         PlayerCommand::Gather(IVec2::splat(100)),
@@ -267,7 +267,7 @@ fn getting_off_does_not_heal_the_animal() {
 fn in_the_saddle_the_equipment_has_no_spells() {
     let (mut game, player) = rider();
     game.hold_wooden_sword(player);
-    for spell in [SpellId::Slash, SpellId::Purify] {
+    for spell in [SpellId::RunicOverhead, SpellId::VitalShield] {
         game.command(PlayerCommand::Cast {
             spell,
             aim: Aim {
@@ -305,9 +305,9 @@ fn a_rider_follows_the_enemy_and_strikes_once_on_foot() {
 #[test]
 fn riding_is_faster() {
     let (mut game, player) = rider();
-    // The boots give a tenth more.
+    // The boots give a twentieth more.
     let speed = |game: &Game| game.get::<Sheet>(player).0.speed;
-    assert!((speed(&game) - 7.2).abs() < 1e-3, "{}", speed(&game));
+    assert!((speed(&game) - 7.0).abs() < 1e-3, "{}", speed(&game));
     let bag = game.inventory(player).first_free().unwrap();
     let boots = Place::Equipped(Slot::Shoes);
     assert!(game.inventory(player).swap(boots, bag, None));
@@ -377,12 +377,21 @@ fn the_cub_fights_with_its_own_spells() {
         unit: None,
     };
     // Only its own, even if the game of a player asks for others.
-    for spell in [SpellId::Slash, SpellId::Purify, SpellId::FireBreath] {
+    for spell in [
+        SpellId::RunicOverhead,
+        SpellId::VitalShield,
+        SpellId::FireBreath,
+    ] {
         game.command(PlayerCommand::Cast { spell, aim });
         game.steps(4);
         assert!(!game.has::<Casting>(player), "{spell:?}");
+        assert!(game.get::<Cooldowns>(player).is_ready(spell), "{spell:?}");
     }
     let goblin = game.dummy(ActorKind::Goblin, START + Vec2::X * 2.0);
+    let mut sheet = game.get::<Sheet>(goblin);
+    sheet.0.physical_defence = 0.0;
+    sheet.0.magic_defence = 0.0;
+    game.set(goblin, sheet);
     for (spell, damage) in [
         (SpellId::CubClaw, 75.0),
         (SpellId::WingBeat, 80.0),

@@ -77,9 +77,9 @@ fn two_people_cannot_buy_the_same_bow() {
     go_to_market(&mut net, seller, NpcId::Merchant);
     go_to_market(&mut net, buyers[0], NpcId::Merchant);
     go_to_market(&mut net, buyers[1], NpcId::GateMerchant);
-    give(&mut net, 1, Item::new(ItemId::RunicRecurve2));
-    let slot = slot_of(&mut net, 1, ItemId::RunicRecurve2);
-    let kind = ItemId::RunicRecurve2;
+    give(&mut net, 1, Item::new(ItemId::RunicLongbow2));
+    let slot = slot_of(&mut net, 1, ItemId::RunicLongbow2);
+    let kind = ItemId::RunicLongbow2;
     ask(&mut net, seller, sale(Goods::Single { slot, kind }, 200));
 
     // Both open the bow and see the same one.

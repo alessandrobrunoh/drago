@@ -23,7 +23,7 @@ const NOTICE_TIME: f32 = 1.6;
 const NEWS_TIME: f32 = 3.0;
 
 /// The ring of a slot that has no colour of its own.
-const RING: Color = Color::srgb_u8(112, 124, 232);
+const RING: Color = Color::srgb_u8(128, 100, 70);
 
 #[derive(Component)]
 struct HealthFill(Subject);

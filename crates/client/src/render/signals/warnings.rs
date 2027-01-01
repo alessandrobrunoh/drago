@@ -183,15 +183,10 @@ fn paths(
     }
 }
 
-/// The color of the areas that defend, told by what they give: violet, gold,
-/// steel blue and teal, to tell them apart in a crowd.
+/// The color of the areas that defend, told by what they give, to see them in a
+/// crowd.
 pub(super) fn zone_color(def: &SpellDef) -> Option<LinearRgba> {
-    let colors = [
-        (StatusId::Cowed, LinearRgba::new(0.55, 0.1, 0.75, 1.0)),
-        (StatusId::Consecrated, LinearRgba::new(1.0, 0.78, 0.15, 1.0)),
-        (StatusId::PhalanxGuard, LinearRgba::new(0.35, 0.6, 1.0, 1.0)),
-        (StatusId::Steadfast, LinearRgba::new(0.1, 0.95, 0.75, 1.0)),
-    ];
+    let colors = [(StatusId::Sheltered, LinearRgba::new(0.35, 0.6, 1.0, 1.0))];
     def.effects().find_map(|effect| {
         let EffectKind::Apply(dose) = effect.kind else {
             return None;

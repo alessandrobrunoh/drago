@@ -13,7 +13,7 @@ use crate::{
     online::LocalPlayer,
     render::atlas::{Atlas, Sheet, item_icon},
     state::AppState,
-    ui::{INK, SLOT, durability_bar::durability_bar, runic::rune_badge},
+    ui::{EDGE, INK, SLOT, durability_bar::durability_bar, runic::rune_badge},
 };
 
 /// Seconds an icon flashes after a warning, and how often it does in a second.
@@ -36,13 +36,12 @@ pub(super) fn spawn_wear(mut commands: Commands) {
             position_type: PositionType::Absolute,
             left: percent(50),
             // Beside the bar of the health.
-            margin: px(196).left(),
-            bottom: px(82),
-            column_gap: px(4),
+            margin: px(194).left(),
+            bottom: px(103),
+            column_gap: px(3),
             ..default()
         },
         Pickable::IGNORE,
-        GlobalZIndex(3),
         DespawnOnExit(AppState::Playing),
     ));
 }
@@ -93,10 +92,11 @@ pub(super) fn update_wear(
                     Node {
                         width: px(SIZE),
                         height: px(SIZE),
+                        border: px(2).all(),
                         padding: px(3).all(),
-                        border_radius: BorderRadius::px(12.0, 12.0, 12.0, 12.0),
                         ..default()
                     },
+                    BorderColor::all(EDGE),
                     BackgroundColor(INK.with_alpha(0.88)),
                     Pickable::IGNORE,
                     children![

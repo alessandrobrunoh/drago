@@ -149,12 +149,12 @@ fn leaving_the_arena_heals_the_dragon() {
     let mut mana = game.get::<Mana>(dragon);
     mana.current = 0.0;
     game.set(dragon, mana);
-    game.apply(dragon, StatusId::Exposed.def());
+    game.apply(dragon, StatusId::Cursed.def());
     let player = game.player();
     game.place(player, START);
     game.steps(3);
     assert_eq!(game.get::<Health>(dragon).fraction(), 1.0);
-    assert!(!game.has_status(dragon, StatusId::Exposed.def()));
+    assert!(!game.has_status(dragon, StatusId::Cursed.def()));
     assert_eq!(game.get::<Mana>(dragon).fraction(), 1.0);
     assert_eq!(game.get::<AutoAttack>(dragon).target, None);
     assert!(game.has::<Shielded>(dragon));

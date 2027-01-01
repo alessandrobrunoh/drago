@@ -46,8 +46,8 @@ EFFECTS = (
     "ARROWS FLAMES CIRCLES EXPLOSION IMPACTS SPARKS DUST CLICK"
 ).split()
 ICONS = "SPELL_ICONS STATUS_ICONS ITEM_ICONS GOLD_ICON".split()
-# How much larger the game draws them: `TIMES` in `tools/atlas/src/smooth.rs`.
-ICON_TIMES = 6
+# Side of an icon in the pages: those of the game are painted, and larger.
+ICON_SIDE = 18
 
 
 def read_tables():
@@ -83,7 +83,7 @@ def cut(table, row, index):
     picture = IMAGES[sheet].crop((x, y, x + w, y + h))
     if table in ICONS:
         # The site is still made of pixels.
-        picture = picture.resize((w // ICON_TIMES, h // ICON_TIMES), Image.Resampling.NEAREST)
+        picture = picture.resize((ICON_SIDE, ICON_SIDE), Image.Resampling.LANCZOS)
     return picture, ax, ay
 
 
@@ -119,10 +119,7 @@ body("hero", 0, "RunicLongbow", clips=HERO)
 # The weapons of the armoury, only from the side: standing and striking.
 ARMOURY = {
     "RunicSabre": "Slash",
-    "RunicFlamberge": "Slash",
-    "RunicRecurve": "Shoot",
     "RunicLongbow": "Shoot",
-    "RunicCrook": "Cast",
     "RunicRod": "Cast",
 }
 BLOWS = {"Slash": range(14, 21), "Shoot": range(27, 33), "Cast": range(33, 40)}
@@ -431,8 +428,8 @@ def main():
     for name in [*ARMOURY, "FireRune", "StoneRune", "HolyRune", "ArcaneRune"]:
         icon("ItemId", name, "ITEM_ICONS").save(OUT / f"item-{name}.png", optimize=True)
     spells = (
-        "Slice Wave Dance Thrust Overhead TidalPull Arrow Fan DragonArrow RunningShot Trap SkyRain "
-        "Orb Circle Grip Spark Barrier Cataclysm"
+        "Strike Spin Overhead Dance Hush Fan Arrow SkyArrow ExplosiveArrows DemonArrow "
+        "Orb Circle Barrier FireArt Meteor"
     )
     for name in spells.split():
         icon("SpellId", f"Runic{name}", "SPELL_ICONS").save(OUT / f"spell-Runic{name}.png", optimize=True)

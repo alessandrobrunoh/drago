@@ -32,7 +32,6 @@ impl Hero {
             Some(Rune::Holy) => Self::Holy,
             Some(Rune::Arcane) => Self::Arcane,
             None => match style {
-                Style::Greatsword => Self::Tank,
                 Style::Sabre | Style::Bow => Self::Fire,
                 Style::Staff => Self::Holy,
             },
@@ -54,7 +53,6 @@ impl Hero {
 /// How a weapon is held: every hero knows how to use them all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
-    Greatsword,
     Sabre,
     Staff,
     Bow,
@@ -294,9 +292,8 @@ impl Shape {
 
     fn moves(self) -> Moves {
         match self {
-            Self::Hero(_, Style::Greatsword) => {
-                Moves::six(0, [2.4, 0.6, 1.05, 1.0, 0.42, 1.3], [0.5, 0.44])
-            }
+            // The first six of their files are for two-handed swords, that
+            // nobody has.
             Self::Hero(_, Style::Sabre) => {
                 Moves::six(6, [2.4, 0.52, 0.78, 0.8, 0.42, 1.3], [0.32, 0.36])
             }
@@ -398,30 +395,23 @@ impl Shape {
 /// What a person holds, by its file.
 pub fn weapon(id: ItemId) -> Option<(&'static str, Style)> {
     Some(match id {
-        ItemId::RunicFlamberge | ItemId::RunicFlamberge2 | ItemId::RunicFlamberge3 => {
-            ("flamberge", Style::Greatsword)
-        }
         ItemId::RunicSabre | ItemId::RunicSabre2 | ItemId::RunicSabre3 => ("sabre", Style::Sabre),
         ItemId::RunicRod | ItemId::RunicRod2 | ItemId::RunicRod3 => ("rod", Style::Staff),
-        ItemId::RunicCrook | ItemId::RunicCrook2 | ItemId::RunicCrook3 => ("crook", Style::Staff),
         ItemId::RunicLongbow | ItemId::RunicLongbow2 | ItemId::RunicLongbow3 => {
             ("longbow", Style::Bow)
-        }
-        ItemId::RunicRecurve | ItemId::RunicRecurve2 | ItemId::RunicRecurve3 => {
-            ("recurve", Style::Bow)
         }
         _ => return None,
     })
 }
 
 /// Files of what is held.
-pub const WEAPONS: [&str; 6] = ["flamberge", "sabre", "rod", "crook", "longbow", "recurve"];
+pub const WEAPONS: [&str; 3] = ["sabre", "rod", "longbow"];
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const STYLES: [Style; 4] = [Style::Greatsword, Style::Sabre, Style::Staff, Style::Bow];
+    const STYLES: [Style; 3] = [Style::Sabre, Style::Staff, Style::Bow];
 
     #[test]
     fn the_blow_of_a_movement_is_seen_when_it_lands() {

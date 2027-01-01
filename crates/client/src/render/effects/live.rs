@@ -5,7 +5,7 @@ use std::f32::consts::TAU;
 
 use bevy::{platform::collections::HashSet, prelude::*};
 
-use super::brush::{Blade, Brush, CHEST, around, chance, level, look_of, scattered, swell};
+use super::brush::{Brush, CHEST, around, chance, level, look_of, scattered, swell};
 use crate::{
     actors::{Allegiance, Stance, side_of},
     combat::{
@@ -20,7 +20,7 @@ use crate::{
         Drawn,
         scene::{
             PIXELS,
-            effects::{Canvas, Dab, across, forms::Form, strokes::Stroke, upwards},
+            effects::{Canvas, Dab, MOLTEN, across, forms::Form, strokes::Stroke, upwards},
             pixels_of_height, turned,
         },
         sprites::Visual,
@@ -103,21 +103,21 @@ pub(super) fn orb(brush: &mut Brush, look: Look, at: Vec3, way: Vec2, size: f32,
             }
         }
         Look::Light => {
-            brush.tail(look, back(1.9), at, 0.24 * size, 0.9);
-            brush.solid(Form::Orb, look, place(at, 0.3 * size), 0.0);
+            brush.tail(look, back(2.4), at, 0.26 * size, 0.9);
+            brush.blaze(look, at, 0.42 * size, 0.4);
             let star = Dab::new(Stroke::Star, look);
-            brush.face(star, at, 0.62 * size, time * 5.0);
+            brush.face(star, at, 0.85 * size, time * 2.0);
         }
         Look::Fire => {
-            brush.tail(look, back(2.0), at + ahead * 0.2 * size, 0.42 * size, 1.0);
-            brush.tail(look, back(1.2), at + ahead * 0.25 * size, 0.26 * size, 1.0);
-            brush.solid(Form::Orb, look, place(at, 0.36 * size), 0.0);
+            brush.tail(look, back(2.6), at + ahead * 0.2 * size, 0.42 * size, 1.0);
+            brush.blaze(look, at, 0.62 * size, 0.2);
         }
         look => {
-            brush.tail(look, back(1.6), at, 0.32 * size, 0.9);
-            brush.solid(Form::Orb, look, place(at, 0.36 * size), 0.0);
+            brush.tail(look, back(1.8), at, 0.34 * size, 0.9);
+            brush.blaze(look, at, 0.52 * size, 0.7);
         }
     }
+    brush.shine(look, at.xz(), 1.3 * size, 0.55);
 }
 
 /// Where a missile is, and whether it still flies.
@@ -139,21 +139,7 @@ pub(super) fn missile(brush: &mut Brush, active: &ActiveSpell, owner: Owner) -> 
     let time = active.elapsed;
     let look = active.spell.runic_def(active.rune).look;
     match active.spell {
-        SpellId::RunicDragonArrow => dragon_arrow(brush, active.rune, at, way, time),
-        SpellId::ThrownBlade => {
-            let turn = time * 26.0;
-            let place = Transform::from_translation(at - Vec3::Y * 0.15)
-                .with_rotation(Quat::from_rotation_y(-turn))
-                .with_scale(Vec3::splat(1.35));
-            brush.solid(Form::Blade, look, place, 0.0);
-            for side in [0.0, TAU / 2.0] {
-                let blade = Blade {
-                    side: -1.0,
-                    ..Blade::new(Vec2::from_angle(turn + side), 0.95, 2.2)
-                };
-                brush.cut(look, at, blade, 0.42);
-            }
-        }
+        SpellId::RunicDemonArrow => demon_arrow(brush, active.rune, at, way, time),
         SpellId::Chain => {
             let from = brush.stand(owner.at) + Vec3::Y * CHEST;
             links(brush, from, at);
@@ -171,7 +157,7 @@ pub(super) fn missile(brush: &mut Brush, active: &ActiveSpell, owner: Owner) -> 
 }
 
 /// As wide as what it hits: two tails that wind around a very long arrow.
-fn dragon_arrow(brush: &mut Brush, rune: Option<Rune>, at: Vec3, way: Vec2, time: f32) {
+fn demon_arrow(brush: &mut Brush, rune: Option<Rune>, at: Vec3, way: Vec2, time: f32) {
     const PARTS: usize = 28;
     let look = rune.map_or(Look::Slash, look_of);
     let ahead = level(way);
@@ -209,22 +195,24 @@ fn links(brush: &mut Brush, from: Vec3, to: Vec3) {
     }
 }
 
-/// What comes down from the sky. The same places before and after the release
-/// keep the first volley continuous.
+/// What comes down from the sky, before and after the release.
 fn rain(brush: &mut Brush, spell: SpellId, rune: Option<Rune>, aim: &LockedAim, elapsed: f32) {
-    let count = match spell {
-        SpellId::RunicSkyRain => 8,
-        SpellId::SkyArrow
-        | SpellId::Meteor
-        | SpellId::MeteorRain
-        | SpellId::Embers
-        | SpellId::Bile => 1,
-        _ => return,
-    };
+    let is_arrow = matches!(spell, SpellId::SkyArrow | SpellId::RunicSkyArrow);
+    let is_ball = matches!(
+        spell,
+        SpellId::Meteor
+            | SpellId::MeteorRain
+            | SpellId::Embers
+            | SpellId::Bile
+            | SpellId::RunicMeteor
+    );
+    if !is_arrow && !is_ball {
+        return;
+    }
     // From the top right, so that its shadow is beside whoever is under it.
     let down = (Vec3::NEG_Y * FALL_HEIGHT - across() * 2.2).normalize();
-    let def = spell.def();
-    for (index, step) in def.steps.iter().enumerate() {
+    let def = spell.runic_def(rune);
+    for step in def.steps {
         let left = step.at - elapsed;
         if !(-STUCK..FALL_TIME).contains(&left) {
             continue;
@@ -233,33 +221,13 @@ fn rain(brush: &mut Brush, spell: SpellId, rune: Option<Rune>, aim: &LockedAim, 
         let Shape::Circle { radius } = area.shape else {
             continue;
         };
-        for piece in 0..count {
-            let offset = if count == 1 {
-                Vec2::ZERO
-            } else {
-                let turn = (index * count + piece) as f32 * 2.4;
-                let far = ((piece as f32 + 0.5) / count as f32).sqrt();
-                Vec2::from_angle(turn) * radius * far
-            };
-            let foot = brush.stand(area.origin + offset);
-            let at = foot - down * FALL_HEIGHT * (left / FALL_TIME).max(0.0);
-            if def.look == Look::Arrow {
-                let size = if spell == SpellId::SkyArrow {
-                    2.4
-                } else {
-                    1.35
-                };
-                falling_arrow(brush, rune, at, down, size, left);
-            } else if left > 0.0 {
-                falling_ball(
-                    brush,
-                    def.look,
-                    at,
-                    down,
-                    (radius * 0.42).max(0.45),
-                    elapsed,
-                );
-            }
+        let foot = brush.stand(area.origin);
+        let at = foot - down * FALL_HEIGHT * (left / FALL_TIME).max(0.0);
+        if is_arrow {
+            falling_arrow(brush, rune, at, down, 2.4, left);
+        } else if left > 0.0 {
+            let size = (radius * 0.42).max(0.45);
+            falling_ball(brush, def.look, at, down, size, elapsed);
         }
     }
 }
@@ -296,26 +264,37 @@ fn falling_ball(brush: &mut Brush, look: Look, at: Vec3, down: Vec3, size: f32, 
     let place = Transform::from_translation(at)
         .with_rotation(Quat::from_axis_angle(across(), time * 9.0))
         .with_scale(Vec3::splat(size * 1.5));
-    if look == Look::Fire {
-        // Burnt stone, with the fire that it leaves behind.
-        brush.solid(Form::Rock, Look::Stone, place, 0.0);
-    } else {
-        brush.solid(Form::Orb, look, place, 0.0);
+    match look {
+        // Stone that burns inside, with the fire that it leaves behind.
+        Look::Fire => brush
+            .canvas
+            .solid(Form::Rock, Look::Stone, place, MOLTEN, 0.0),
+        Look::Stone => brush.solid(Form::Rock, look, place, 0.0),
+        Look::Arcane | Look::Frost => {
+            let long = place
+                .with_rotation(Quat::from_rotation_arc(Vec3::NEG_Y, down))
+                .with_scale(Vec3::new(2.4, 2.6, 2.4) * size);
+            brush.solid(Form::Crystal, look, long, 0.0);
+        }
+        _ => {
+            brush.blaze(look, at, size * 0.95, 0.3);
+            // Weak: with the ball and the tail it would be all white.
+            let star = Dab::new(Stroke::Star, look).pull(size * 2.0).power(0.55);
+            brush
+                .canvas
+                .face(star, at, Vec2::splat(size * 1.6), time * 1.5);
+        }
     }
-    brush.tail(
-        look,
-        at - down * size * 6.5,
-        at + down * size * 0.4,
-        size * 1.25,
-        0.95,
-    );
-    brush.tail(
-        look,
-        at - down * size * 3.6,
-        at + down * size * 0.7,
-        size * 0.8,
-        1.0,
-    );
+    // Behind what falls: it opens around it, and is lost in the sky. Never under the
+    // ground, that would cut it.
+    let half = size * 1.05;
+    let from = at - down * size * 7.0;
+    let to = at + down * size * 0.45;
+    let dab = Dab::new(Stroke::Wisp, look).seed(half * 3.7);
+    let points = [from, from.lerp(to, 0.5), to];
+    brush
+        .canvas
+        .ribbon(dab.pull(-size * 0.2), &points, |_| half);
 }
 
 /// Light that gathers in the hands of who prepares a spell, and the sign of the
@@ -338,13 +317,11 @@ fn coming(brush: &mut Brush, cast: &Casting, owner: Owner) {
         }
     }
 
-    // Nobody is told where a trap is about to be hidden.
     let (Some(rune), Some(step)) = (cast.rune, def.steps.first()) else {
         return;
     };
-    let is_told = def.delivery == Delivery::Area
-        && cast.spell != SpellId::RunicTrap
-        && !matches!(step.shape, Shape::Unit | Shape::Contact);
+    let is_told =
+        def.delivery == Delivery::Area && !matches!(step.shape, Shape::Unit | Shape::Contact);
     if is_told {
         let area = step_area(def, step, &cast.aim, cast.aim.origin, cast.aim.point);
         let size = super::runic::sign_size(area.shape);
@@ -361,7 +338,7 @@ pub(super) fn ground(brush: &mut Brush, active: &ActiveSpell, owner: Owner, mout
     let Some(step) = def.steps.first() else {
         return;
     };
-    if super::zones::lasting(brush, active, owner.at)
+    if super::armor::lasting(brush, active, owner.at)
         || super::runic::lasting(brush, active, owner.at)
     {
         return;
@@ -374,29 +351,6 @@ pub(super) fn ground(brush: &mut Brush, active: &ActiveSpell, owner: Owner, mout
         }
         (SpellId::HolyCircle, Shape::Circle { radius }) => {
             holy_circle(brush, active.aim.point, radius, time, left);
-        }
-        // Small shields that go around whoever stands inside.
-        (SpellId::ProtectionCircle, Shape::Circle { radius }) => {
-            let center = active.aim.point;
-            brush.pool(Look::Frost, center, radius, 0.4 * left);
-            for (_, way) in around(8, time * 0.5) {
-                let foot = brush.stand(center + way * radius * 0.93) + Vec3::Y * 0.12;
-                let up = (time * 5.0).min(1.0) * left;
-                let place = Transform::from_translation(foot)
-                    .with_rotation(turned(way.to_angle()))
-                    .with_scale(Vec3::splat(0.75 * up));
-                brush
-                    .canvas
-                    .solid(Form::Shield, Look::Frost, place, 0.4, 0.0);
-            }
-        }
-        // The light behind the blade while it goes around with its owner.
-        (SpellId::Whirlwind, Shape::Circle { radius }) => {
-            let middle = brush.stand(owner.at) + Vec3::Y * CHEST * 0.85;
-            for (turn, reach) in [(0.0, radius), (TAU / 2.0, radius * 0.86)] {
-                let blade = Blade::new(Vec2::from_angle(owner.heading + turn - 1.25), reach, 2.7);
-                brush.cut(Look::Slash, middle, blade, 0.42);
-            }
         }
         (SpellId::FireTongue, Shape::Cone { length, angle }) => {
             for index in 0..14 {
@@ -427,10 +381,7 @@ pub(super) fn ground(brush: &mut Brush, active: &ActiveSpell, owner: Owner, mout
                 brush.tail(Look::Rage, back + bend * 0.7, at, 0.15, 1.0 - part * 0.4);
             }
         }
-        _ => {
-            super::tailor::lasting(brush, active, owner.at);
-            super::armorer::lasting(brush, active, owner.at);
-        }
+        _ => {}
     }
 }
 
@@ -447,6 +398,7 @@ pub(super) fn fire_pool(brush: &mut Brush, center: Vec2, radius: f32, time: f32,
         let tall = tall * (0.5 + swell(part, 0.25, 0.5));
         brush.flame(Look::Fire, foot, tall, chance(index, 0.5), part * 0.8);
     }
+    embers(brush, Look::Fire, center, radius * 1.5, time, left);
 }
 
 /// The signs of a look that go up from an area for as long as it lasts: few, one
@@ -465,6 +417,7 @@ pub(super) fn embers(
         Look::Leaf => Stroke::Leaf,
         _ => Stroke::Star,
     };
+    let half = if stroke == Stroke::Star { 0.12 } else { 0.22 };
     for (index, off) in scattered(radius.ceil() as usize) {
         let part = (time * 0.65 + chance(index, 0.35)).fract();
         let sway = Vec3::X * (part * 5.0 + index as f32).sin() * 0.12;
@@ -472,7 +425,7 @@ pub(super) fn embers(
         let dab = Dab::new(stroke, look)
             .seed(chance(index, 0.6))
             .alpha(swell(part, 0.2, 0.5) * left);
-        brush.face(dab, at, 0.22, 0.0);
+        brush.face(dab, at, half, 0.0);
     }
 }
 
@@ -577,7 +530,12 @@ pub(super) fn draw_live(
                 .and_then(|(_, visual, _)| visual)
                 .map_or(Vec3::Y * CHEST, mouth_of);
             let mouth = brush.stand(owner.at) + mouth;
-            ground(&mut brush, spell, owner, mouth);
+            // What holds somebody follows them.
+            let mut held = *spell;
+            if let Some((drawn, ..)) = spell.aim.unit.and_then(|unit| casters.get(unit).ok()) {
+                held.aim.point = drawn.0;
+            }
+            ground(&mut brush, &held, owner, mouth);
             rain(
                 &mut brush,
                 spell.spell,

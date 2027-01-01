@@ -67,7 +67,7 @@ fn changing_weapon_changes_its_three_spells() {
     assert!(inventory.swap(Place::Bag(0), WEAPON, None));
     let bow = spells(&inventory);
     assert!(sword.iter().zip(&bow).all(|(a, b)| a != b));
-    assert_eq!(bow[0], SpellId::RunicArrow);
+    assert_eq!(bow[0], SpellId::RunicFan);
     let old = inventory.get(Place::Bag(0), &Chest::default()).unwrap();
     assert_eq!(old.id, ItemId::RunicSabre, "the two weapons swap places");
 }
@@ -75,18 +75,27 @@ fn changing_weapon_changes_its_three_spells() {
 #[test]
 fn the_other_pieces_offer_a_choice() {
     let mut inventory = Inventory::default();
-    assert_eq!(inventory.spell(SpellKey::R, false), Some(SpellId::Purify));
-    inventory.choose_spell(Place::Equipped(Slot::Helmet), SpellId::Whistle);
-    assert_eq!(inventory.spell(SpellKey::R, false), Some(SpellId::Whistle));
+    assert_eq!(
+        inventory.spell(SpellKey::R, false),
+        Some(SpellId::VitalShield)
+    );
+    inventory.choose_spell(Place::Equipped(Slot::Helmet), SpellId::Concentration);
+    assert_eq!(
+        inventory.spell(SpellKey::R, false),
+        Some(SpellId::Concentration)
+    );
     inventory.choose_spell(Place::Equipped(Slot::Helmet), SpellId::Slash);
-    assert_eq!(inventory.spell(SpellKey::R, false), Some(SpellId::Whistle));
+    assert_eq!(
+        inventory.spell(SpellKey::R, false),
+        Some(SpellId::Concentration)
+    );
 
     let mut sword = Item::new(ItemId::RunicSabre);
-    assert!(sword.choose(SpellId::RunicWave));
-    assert!(sword.choose(SpellId::RunicThrust));
-    assert!(!sword.choose(SpellId::Purify));
-    assert_eq!(sword.spell(0), Some(SpellId::RunicThrust));
-    assert_eq!(sword.spell(1), Some(SpellId::RunicWave));
+    assert!(sword.choose(SpellId::RunicDance));
+    assert!(sword.choose(SpellId::RunicSpin));
+    assert!(!sword.choose(SpellId::VitalShield));
+    assert_eq!(sword.spell(0), Some(SpellId::RunicSpin));
+    assert_eq!(sword.spell(1), Some(SpellId::RunicDance));
 }
 
 #[test]
@@ -128,11 +137,11 @@ fn a_wooden_sword_never_leaves_its_owner() {
     assert!(inventory.lose_all().is_empty());
 
     // Another weapon takes its place, and it is gone.
-    assert!(inventory.add(Item::new(ItemId::RunicRecurve)));
+    assert!(inventory.add(Item::new(ItemId::RunicLongbow)));
     assert!(!inventory.swap(WEAPON, Place::Bag(0), None));
     assert!(inventory.swap(Place::Bag(0), WEAPON, None));
     let left: Vec<_> = inventory.items().collect();
-    assert_eq!(left, [(WEAPON, Item::new(ItemId::RunicRecurve))]);
+    assert_eq!(left, [(WEAPON, Item::new(ItemId::RunicLongbow))]);
 
     // A weapon in the bag is enough not to get another one.
     assert!(inventory.swap(WEAPON, Place::Bag(3), None));
@@ -208,7 +217,7 @@ fn an_item_is_destroyed_only_where_its_owner_saw_it() {
     let before = game.get::<Inventory>(player);
     let bow = PlayerCommand::Discard {
         place: Place::Bag(0),
-        item: ItemId::RunicRecurve,
+        item: ItemId::RunicLongbow,
     };
     let sword = PlayerCommand::Discard {
         place: WEAPON,
@@ -217,8 +226,8 @@ fn an_item_is_destroyed_only_where_its_owner_saw_it() {
 
     // Another item took its place, or it belongs to everybody.
     for (place, item) in [
-        (Place::Bag(1), ItemId::RunicRecurve),
-        (Place::Bag(9), ItemId::RunicRecurve),
+        (Place::Bag(1), ItemId::RunicLongbow),
+        (Place::Bag(9), ItemId::RunicLongbow),
         (Place::Chest(0), ItemId::RunicRod),
     ] {
         game.command(PlayerCommand::Discard { place, item });
@@ -247,16 +256,16 @@ fn an_item_is_destroyed_only_where_its_owner_saw_it() {
 fn swapping_pieces_does_not_reset_the_cooldown() {
     let mut game = Game::new();
     let player = game.player();
-    game.cast(player, SpellId::RunicSlice, START + Vec2::X, None);
+    game.cast(player, SpellId::RunicSpin, START + Vec2::X, None);
     game.seconds(0.4);
-    let before = game.get::<Cooldowns>(player).remaining(SpellId::RunicSlice);
+    let before = game.get::<Cooldowns>(player).remaining(SpellId::RunicSpin);
     assert!(before > 0.9);
 
     for _ in 0..2 {
         game.wield(player, 0);
     }
     assert_eq!(game.weapon(player), Some(ItemId::RunicSabre));
-    let after = game.get::<Cooldowns>(player).remaining(SpellId::RunicSlice);
+    let after = game.get::<Cooldowns>(player).remaining(SpellId::RunicSpin);
     assert!(after > 0.8 && after < before, "{before} {after}");
 }
 
@@ -266,14 +275,14 @@ fn a_spell_on_the_same_key_waits_for_the_one_before() {
     let player = game.player();
     let ready = |game: &Game, spell| game.get::<Cooldowns>(player).is_ready(spell);
     let left = |game: &Game, spell| game.get::<Cooldowns>(player).remaining(spell);
-    game.cast(player, SpellId::Purify, START, None);
+    game.cast(player, SpellId::VitalShield, START, None);
     game.steps(4);
-    let before = left(&game, SpellId::Purify);
+    let before = left(&game, SpellId::VitalShield);
     assert!(before > 1.0);
 
     // Another spell of the same helmet, and back.
     let helmet = Place::Equipped(Slot::Helmet);
-    for spell in [SpellId::Whistle, SpellId::Purify] {
+    for spell in [SpellId::Concentration, SpellId::VitalShield] {
         game.command(PlayerCommand::ChooseSpell {
             place: helmet,
             spell,
@@ -287,17 +296,17 @@ fn a_spell_on_the_same_key_waits_for_the_one_before() {
         assert!(game.get::<Cooldowns>(player).share_left(spell) <= 1.0);
     }
     // The other keys do not wait.
-    assert!(ready(&game, SpellId::RunicSlice) && ready(&game, SpellId::Sprint));
+    assert!(ready(&game, SpellId::RunicSpin) && ready(&game, SpellId::Rush));
 
     // Another weapon waits too.
-    game.cast(player, SpellId::RunicSlice, START + Vec2::X, None);
+    game.cast(player, SpellId::RunicSpin, START + Vec2::X, None);
     game.seconds(0.4);
-    assert!(!ready(&game, SpellId::RunicSlice));
+    assert!(!ready(&game, SpellId::RunicSpin));
     game.wield(player, 0);
     let bow = game.inventory(player).spell(SpellKey::Q, false).unwrap();
     assert!(!ready(&game, bow));
-    game.seconds(1.2);
-    assert!(ready(&game, bow) && ready(&game, SpellId::RunicSlice));
+    game.seconds(2.3);
+    assert!(ready(&game, bow) && ready(&game, SpellId::RunicSpin));
 }
 
 #[test]
@@ -318,18 +327,18 @@ fn equipment_changes_health_damage_and_speed() {
     let mut game = Game::new();
     let player = game.player();
     let close = |a: f32, b: f32| assert!((a - b).abs() < 0.001, "{a} {b}");
-    // Leather helmet, jacket and boots.
-    close(game.get::<Health>(player).max, 1180.0);
-    close(game.get::<Sheet>(player).0.damage, 1.15);
-    close(game.get::<Sheet>(player).0.speed, 4.4);
+    // Helmet, armour and shoes of the first tier.
+    close(game.get::<Health>(player).max, 1500.0);
+    close(game.get::<Sheet>(player).0.damage, 1.04);
+    close(game.get::<Sheet>(player).0.speed, 4.2);
 
     let mut inventory = game.inventory(player);
-    inventory.add(Item::new(ItemId::PlateArmor));
+    inventory.add(Item::new(ItemId::PlateArmor3));
     assert!(inventory.swap(Place::Bag(2), Place::Equipped(Slot::Armor), None));
     game.steps(2);
-    close(game.get::<Health>(player).max, 1310.0);
-    close(game.get::<Sheet>(player).0.damage, 1.05);
-    assert_eq!(game.health(player), 1180.0, "a new piece does not heal");
+    close(game.get::<Health>(player).max, 1720.0);
+    close(game.get::<Sheet>(player).0.damage, 1.08);
+    assert_eq!(game.health(player), 1500.0, "a new piece does not heal");
 }
 
 #[test]

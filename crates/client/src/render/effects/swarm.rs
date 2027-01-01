@@ -276,13 +276,13 @@ mod tests {
     fn steps_in_a_row_are_counted() {
         let mut swarm = Swarm::default();
         let (one, other) = (Entity::from_raw_u32(1).unwrap(), Entity::PLACEHOLDER);
-        assert_eq!(swarm.beat(one, SpellId::RunicGrip, 0.6), 0);
+        assert_eq!(swarm.beat(one, SpellId::Slash, 0.6), 0);
         swarm.now = 0.3;
-        assert_eq!(swarm.beat(one, SpellId::RunicGrip, 0.6), 1);
-        assert_eq!(swarm.beat(other, SpellId::RunicGrip, 0.6), 0, "another one");
+        assert_eq!(swarm.beat(one, SpellId::Slash, 0.6), 1);
+        assert_eq!(swarm.beat(other, SpellId::Slash, 0.6), 0, "another one");
         assert_eq!(swarm.beat(one, SpellId::RunicDance, 0.6), 0);
         swarm.now = 1.2;
-        assert_eq!(swarm.beat(one, SpellId::RunicGrip, 0.6), 0, "too late");
+        assert_eq!(swarm.beat(one, SpellId::Slash, 0.6), 0, "too late");
     }
 
     #[test]

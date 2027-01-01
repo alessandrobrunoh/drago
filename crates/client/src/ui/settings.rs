@@ -375,8 +375,8 @@ fn spawn_appearance(panel: &mut ChildSpawnerCommands, atlas: &Atlas, current: Th
         .with_children(|row| {
             for theme in Theme::ALL {
                 let (name, description) = match theme {
-                    Theme::Leather => ("Cuoio", "Pagine chiare e titoli rossi"),
-                    Theme::Iron => ("Ferro", "Pagine scure e titoli blu"),
+                    Theme::Leather => ("Cuoio", "Pannelli bruni e bordi di bronzo"),
+                    Theme::Iron => ("Ferro", "Pannelli grigi e bordi d'acciaio"),
                 };
                 row.spawn((
                     Node {
@@ -648,7 +648,7 @@ fn spawn_header(panel: &mut ChildSpawnerCommands, atlas: &Atlas) {
 }
 
 fn title(panel: &mut ChildSpawnerCommands, atlas: &Atlas, text: &str) {
-    panel.spawn(label(atlas, text, 26.0, TEXT));
+    panel.spawn(label(atlas, text, 26.0, GOLD));
 }
 
 fn hint(panel: &mut ChildSpawnerCommands, atlas: &Atlas, text: &str) {
@@ -747,11 +747,15 @@ fn slider(panel: &mut ChildSpawnerCommands, atlas: &Atlas, name: &str, level: Le
             ))
             .with_children(|steps| {
                 for step in 1..=LEVELS {
-                    let mut step_button = steps.spawn(Node {
-                        width: px(15),
-                        height: px(26),
-                        ..default()
-                    });
+                    let mut step_button = steps.spawn((
+                        Node {
+                            width: px(15),
+                            height: px(26),
+                            border: px(2).all(),
+                            ..default()
+                        },
+                        BorderColor::all(EDGE),
+                    ));
                     button(&mut step_button, if step <= value { GOLD } else { SLOT });
                     step_button.observe(on_click(Change::Level(level, step)));
                 }

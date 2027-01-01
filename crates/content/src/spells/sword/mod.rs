@@ -1,11 +1,7 @@
-pub mod cleave;
-pub mod furious_blade;
-pub mod slash;
-pub mod thrust;
-pub mod whirlwind;
+//! The sword. Only the dance takes time, and only the Q of a healer has a cast.
 
-// Steel.
-pub mod crossed_guard;
-pub mod onslaught;
-pub mod riposte;
-pub mod thrown_blade;
+pub mod dance;
+pub mod hush;
+pub mod overhead;
+pub mod spin;
+pub mod strike;

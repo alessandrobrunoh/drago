@@ -31,14 +31,18 @@ use drago_rules::{
 const INSIDE: f32 = -1.0;
 const OUTSIDE: f32 = 1.0;
 
-/// A blow, a stab, something that flies, a push and an effect without damage.
-const BLOWS: [SpellId; 5] = [
+/// A blow, a stab, something that flies and a push.
+const BLOWS: [SpellId; 4] = [
     SpellId::Slash,
     SpellId::Thrust,
     SpellId::Fireball,
     SpellId::Gale,
-    SpellId::FrostField,
 ];
+
+/// An effect without damage.
+fn slow() -> EffectKind {
+    EffectKind::Apply(Dose::new(StatusId::Hampered.def()))
+}
 
 /// A spot in front of the east gate, some tiles after the border of the city.
 fn beyond(tiles: f32) -> Vec2 {
@@ -132,6 +136,9 @@ fn no_blow_crosses_the_border() {
             assert_untouched(&game, target, &format!("{spell:?} on {before}"));
             assert_eq!(at(&game, target), before, "{spell:?}");
         }
+        game.affect(author, target, slow());
+        game.steps(2);
+        assert_untouched(&game, target, &format!("a slow on {before}"));
         assert!(!game.has::<InCombat>(author));
     }
 }
@@ -143,6 +150,11 @@ fn the_same_blows_work_outside() {
         strike(&mut game, author, target, spell);
         assert!(game.has::<InCombat>(target), "{spell:?}");
     }
+    let (mut game, author, target) = rivals(OUTSIDE, OUTSIDE + 2.0);
+    game.affect(author, target, slow());
+    game.steps(2);
+    assert!(game.has::<InCombat>(target));
+    assert!(game.has_status(target, StatusId::Hampered.def()));
 }
 
 #[test]
@@ -249,7 +261,7 @@ fn no_other_help_leaves_the_city() {
         max: 200.0,
     };
     game.set(friend, empty);
-    let (buff, debuff) = (StatusId::Hasted.def(), StatusId::Burning.def());
+    let (buff, debuff) = (StatusId::Rushing.def(), StatusId::Burning.def());
     game.apply(friend, debuff);
     let help = |game: &mut Game| {
         for effect in [
@@ -272,10 +284,14 @@ fn no_other_help_leaves_the_city() {
 }
 
 #[test]
-fn a_buff_goes_on_outside() {
+fn healing_over_time_goes_on_outside() {
     let (mut game, helper, friend) = friends(INSIDE - 2.0, INSIDE);
-    let buff = Dose::new(StatusId::Regenerating.def());
-    game.affect(helper, friend, EffectKind::Apply(buff));
+    // No status heals over time now, and only those of the game ever tick: this
+    // is one that ticks, with healing in place of its damage.
+    let healing = Dose::new(StatusId::Burning.def())
+        .dealing(0.0)
+        .healing(25.0);
+    game.affect(helper, friend, EffectKind::Apply(healing));
     game.place(friend, beyond(OUTSIDE));
     game.set_health(friend, 500.0);
     game.set(friend, InCombat::default());

@@ -7,7 +7,7 @@ use std::f32::consts::{PI, TAU};
 use bevy::prelude::*;
 
 use super::{
-    brush::{CHEST, around, chance, level, scattered, shine_of, swell},
+    brush::{Blade, CHEST, around, chance, level, scattered, shine_of, swell},
     stage::Stage,
     swarm::{Chunk, Mote, Way},
 };
@@ -17,9 +17,8 @@ use crate::{
     render::scene::effects::{Dab, forms::Form, strokes::Stroke},
 };
 
-/// Pieces thrown at once, at most: however strong a blow is, they are few and
-/// large, and never a cloud of small ones.
-const FEW: usize = 4;
+/// Pieces thrown at once, at most: however strong a blow is, they never hide it.
+const FEW: usize = 7;
 
 impl Stage<'_, '_> {
     /// A random direction in the air, more or less high.
@@ -145,8 +144,33 @@ impl Stage<'_, '_> {
         for _ in 0..self.room(count.min(FEW)) {
             let way = self.anywhere(0.05, 0.85);
             let speed = self.between(0.6, 1.0) * force;
-            let size = self.between(1.5, 2.0);
+            // One or two large ones, and the small ones around.
+            let size = 0.8 + 1.1 * self.between(0.0, 1.0).powi(2);
             self.throw(look, at, way * speed, size);
+        }
+    }
+
+    /// What a blade that burns loses along its way.
+    pub(super) fn shed(&mut self, look: Look, at: Vec2, blade: Blade) {
+        if shine_of(look) < 0.4 {
+            return;
+        }
+        // Sparks, and stars for the light.
+        let kind = if look == Look::Light { 0.3 } else { 0.9 };
+        for index in 0..self.room(5) {
+            let part = (index as f32 + self.between(0.4, 1.0)) / 5.0;
+            let turn = (part - 0.5) * blade.angle * blade.side;
+            let way = Vec2::from_angle(turn).rotate(blade.way);
+            let far = blade.reach * self.between(0.75, 0.98);
+            let from = self.chest(at + way * far);
+            // Ahead of the blade, and a little out.
+            let ahead = level(way.perp()) * blade.side + level(way) * 0.5;
+            let speed = self.between(2.0, 5.0);
+            let up = Vec3::Y * self.between(0.2, 1.6);
+            let size = self.between(0.6, 1.0);
+            self.after(part * 0.06, |stage| {
+                stage.toss(look, from, ahead * speed + up, size, kind);
+            });
         }
     }
 
@@ -266,6 +290,15 @@ impl Stage<'_, '_> {
         });
     }
 
+    /// Burnt ground, with the light of the burst that goes out over it.
+    pub(super) fn scorch(&mut self, look: Look, ground: Vec2, radius: f32) {
+        let seed = self.between(0.0, 1.0);
+        self.act(ground, 1.6, move |brush, at, part| {
+            let dab = Dab::new(Stroke::Scorch, look).seed(seed).age(part);
+            brush.lay(dab, at, radius, 0.0);
+        });
+    }
+
     /// Rings of what breaks out of the ground, one after the other from the
     /// middle.
     pub(super) fn erupt(&mut self, look: Look, ground: Vec2, radius: f32, life: f32) {
@@ -306,6 +339,7 @@ impl Stage<'_, '_> {
                 self.spray(look, middle, crowd, 3.2 * radius.sqrt() + 1.5);
             }
             Look::Fire => {
+                self.scorch(look, ground, radius * 0.95);
                 self.flash(look, middle + Vec3::Y * 0.4, radius * 0.6);
                 self.fireball(ground, radius);
                 self.erupt(look, ground, radius, 0.55);

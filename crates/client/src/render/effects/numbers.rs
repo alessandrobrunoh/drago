@@ -62,8 +62,8 @@ pub(super) fn show_numbers(
     mut visible: Query<(&mut FloatingText, Entity, &Children)>,
     mut labels: Query<&mut Text2d>,
 ) {
-    const PHYSICAL: Color = Color::srgb(1.0, 0.6, 0.14);
-    const MAGIC: Color = Color::srgb(0.95, 0.42, 1.0);
+    const PHYSICAL: Color = Color::srgb(1.0, 0.5, 0.1);
+    const MAGIC: Color = Color::srgb(0.93, 0.44, 1.0);
     const HEALED: Color = Color::srgb(0.33, 1.0, 0.46);
     const MANA: Color = Color::srgb(0.3, 0.72, 1.0);
     const IMMUNE: Color = Color::srgb(0.7, 0.9, 1.0);
@@ -217,7 +217,11 @@ pub(super) fn show_numbers(
             continue;
         };
         let text = written(color, prefix, amount);
-        let size = if amount >= 120.0 { 17.0 } else { 12.0 };
+        let size = match amount {
+            it if it >= 300.0 => 27.0,
+            it if it >= 120.0 => 23.0,
+            _ => 16.0,
+        };
         let x = if color == MAGIC || color == MANA {
             12.0
         } else if color == Color::WHITE || color == IMMUNE {
@@ -236,7 +240,15 @@ pub(super) fn show_numbers(
         let offset = Vec2::new(x, rise);
         let drift = stage.between(-9.0, 9.0);
         let font = atlas.font(size / zoom.scale);
-        let shadow = atlas.text_shadow(text.clone(), size, zoom.scale);
+        let under = layers(color).map(|(color, offset, depth)| {
+            let at = offset * size / 16.0 / zoom.scale;
+            (
+                Text2d::new(text.clone()),
+                font.clone(),
+                TextColor(color),
+                Transform::from_translation(at.extend(-0.002 * depth / zoom.scale)),
+            )
+        });
         commands.spawn((
             FloatingText {
                 target,
@@ -254,9 +266,30 @@ pub(super) fn show_numbers(
             Transform::from_xyz(0.0, 0.0, LAYER_LABEL).with_scale(Vec3::splat(zoom.scale)),
             Visibility::Hidden,
             DespawnOnExit(AppState::Playing),
-            children![shadow],
+            Children::spawn(SpawnIter(under.into_iter())),
         ));
     }
+}
+
+/// What lies under a number, to give it a thickness: its colour, where it is moved
+/// from it, in art pixels, and how far behind. The light from above on its upper
+/// edge, its side in the shade, and a dark line that takes it off the ground.
+fn layers(color: Color) -> [(Color, Vec2, f32); 3] {
+    let own = color.to_srgba();
+    let side = Srgba::rgb(own.red * 0.56, own.green * 0.24, own.blue * 0.34);
+    [
+        (
+            color.mix(&Color::srgb(1.0, 0.98, 0.8), 0.7),
+            Vec2::new(-0.2, 0.55),
+            1.0,
+        ),
+        (side.into(), Vec2::new(0.25, -0.95), 2.0),
+        (
+            Color::srgba(0.07, 0.025, 0.03, 1.0),
+            Vec2::new(0.5, -1.9),
+            3.0,
+        ),
+    ]
 }
 
 pub(super) fn move_numbers(

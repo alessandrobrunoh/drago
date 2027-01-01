@@ -60,11 +60,11 @@ fn a_renewal_extends_all_levels_without_another_initial_hit() {
 
 static FIXED_BUFF: StatusDef = StatusDef {
     cleansable: false,
-    ..*StatusId::Hasted.def()
+    ..*StatusId::Rushing.def()
 };
 static FIXED_DEBUFF: StatusDef = StatusDef {
     cleansable: false,
-    ..*StatusId::Chilled.def()
+    ..*StatusId::Hampered.def()
 };
 static WOUND: StatusDef = StatusDef {
     immunity: 6.0,
@@ -75,7 +75,7 @@ static WOUND: StatusDef = StatusDef {
 fn cleanse_and_purge_leave_protected_effects_and_start_immunity() {
     let mut game = Game::new();
     let who = game.player();
-    for def in [&FIXED_BUFF, &FIXED_DEBUFF, &WOUND, StatusId::Enraged.def()] {
+    for def in [&FIXED_BUFF, &FIXED_DEBUFF, &WOUND, StatusId::Furious.def()] {
         game.apply(who, def);
     }
     game.affect(who, who, EffectKind::Cleanse);
@@ -83,7 +83,7 @@ fn cleanse_and_purge_leave_protected_effects_and_start_immunity() {
     assert!(game.get::<Statuses>(who).multiplier(Stat::Damage) > 1.0);
     assert_eq!(game.apply(who, &WOUND), Given::Refused);
     game.affect(who, who, EffectKind::Purge);
-    assert!(!game.has_status(who, StatusId::Enraged.def()));
+    assert!(!game.has_status(who, StatusId::Furious.def()));
     assert!(game.has_status(who, &FIXED_BUFF));
     assert!(game.has_status(who, &FIXED_DEBUFF));
     game.seconds(6.0);
@@ -96,13 +96,13 @@ fn cleanse_and_purge_leave_protected_effects_and_start_immunity() {
 fn what_persists_stays_after_a_purge_and_a_death() {
     let mut game = Game::new();
     let who = game.player();
-    let (renowned, hasted) = (StatusId::Renowned.def(), StatusId::Hasted.def());
+    let (renowned, rushing) = (StatusId::Renowned.def(), StatusId::Rushing.def());
     game.apply(who, renowned);
-    game.apply(who, hasted);
+    game.apply(who, rushing);
     game.affect(who, who, EffectKind::Purge);
-    assert!(game.has_status(who, renowned) && !game.has_status(who, hasted));
+    assert!(game.has_status(who, renowned) && !game.has_status(who, rushing));
 
-    game.apply(who, hasted);
+    game.apply(who, rushing);
     // As when another player does it: a monster only knocks out.
     game.set_health(who, 0.0);
     game.set(who, Dead);
@@ -111,7 +111,7 @@ fn what_persists_stays_after_a_purge_and_a_death() {
     game.respawn(who);
     game.steps(2);
     assert!(!game.has::<Dead>(who));
-    assert!(game.has_status(who, renowned) && !game.has_status(who, hasted));
+    assert!(game.has_status(who, renowned) && !game.has_status(who, rushing));
     let statuses = game.get::<Statuses>(who);
     let (_, left) = statuses.lasting().next().expect("it is there");
     assert!((3590.0..3600.0).contains(&left), "{left}");
@@ -121,7 +121,7 @@ fn what_persists_stays_after_a_purge_and_a_death() {
 fn only_what_persists_comes_back_from_a_save() {
     let mut statuses = Statuses::default();
     for (status, seconds) in [
-        (StatusId::Hasted, 5.0),
+        (StatusId::Rushing, 5.0),
         (StatusId::Renowned, 0.0),
         (StatusId::Renowned, f32::NAN),
     ] {
@@ -230,7 +230,9 @@ fn speed_changes_how_far_one_walks() {
         game.get::<Position>(player).0.distance(START)
     };
     let normal = walked(None);
-    assert!((normal - 4.4).abs() < 0.2);
-    assert!(walked(Some(StatusId::Hasted.def())) > normal * 1.5);
-    assert!(walked(Some(StatusId::Chilled.def())) < normal * 0.7);
+    assert!((normal - 4.2).abs() < 0.2);
+    for (status, share) in [(StatusId::Rushing, 1.8), (StatusId::Hampered, 0.7)] {
+        let changed = walked(Some(status.def())) / normal;
+        assert!((changed - share).abs() < 0.02, "{status:?}: {changed}");
+    }
 }

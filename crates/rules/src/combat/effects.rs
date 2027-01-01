@@ -2,10 +2,11 @@
 //! statuses all end here, so there is one formula for everything.
 
 use bevy::{ecs::query::QueryData, ecs::system::SystemParam, prelude::*};
+use bevy_replicon::prelude::Replicated;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    cast::CombatEvent,
+    cast::{ActiveSpell, CombatEvent, LockedAim},
     crowd::{Assailants, escalation_multiplier, focus_multiplier},
     damage::{Dead, Health, Shielded},
     definition::{
@@ -25,6 +26,7 @@ use crate::{
     actors::{Allegiance, Body, Facing, Faction, Position, Stance, side_of},
     items::{catalog::Slot, inventory::source_of},
     mounts::Riding,
+    state::AppState,
     world::grid::Map,
 };
 
@@ -33,6 +35,10 @@ const REPEL_TIME: f32 = 0.1;
 
 /// Margin for which an area is still received after its pulse was due.
 pub(super) const ZONE_MARGIN: f32 = 0.05;
+
+/// Added to the number of a cast for what it opens on the ground. An interrupted
+/// channel ends everything that has its own number, and these must stay.
+const RAISED: u32 = 1 << 31;
 
 /// Where a damage comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -184,6 +190,11 @@ impl Field<'_, '_> {
         self.characters.get(who).is_ok_and(|it| it.is_shielded) || self.is_in_city(who)
     }
 
+    /// Whether what enemies do goes past the character: shielded, or rolling.
+    pub fn is_out_of_reach(&self, who: Entity) -> bool {
+        self.is_shielded(who) || self.statuses(who).is_some_and(Statuses::is_evasive)
+    }
+
     /// Where the character stands at this moment. [`Shielded`] would come one
     /// step late for who crosses the border with a dash or a push.
     fn is_in_city(&self, who: Entity) -> bool {
@@ -201,7 +212,7 @@ impl Field<'_, '_> {
             return false;
         }
         match side {
-            Side::Hostile => !strike.is_harmless && !self.is_shielded(who),
+            Side::Hostile => !strike.is_harmless && !self.is_out_of_reach(who),
             Side::Allied => !strike.is_from_city || self.is_in_city(who),
         }
     }
@@ -298,7 +309,7 @@ impl Field<'_, '_> {
             },
             lifesteal: statuses.lifesteal(),
             penetration: sheet.0.penetration,
-            burst: statuses.arrow_burst().filter(|_| is_arrow),
+            burst: statuses.arrow_burst(cast).filter(|_| is_arrow),
             escalation: 1.0,
             scale: 1.0,
             passed: 0,
@@ -485,6 +496,15 @@ impl Field<'_, '_> {
         if !foes.is_empty() {
             let strike = caster_strike;
             self.burst(&strike, &foes, effects);
+            if strike.burst.is_some()
+                && let Ok(mut author) = self.characters.get_mut(strike.author)
+                && author
+                    .statuses
+                    .bypass_change_detection()
+                    .spend_arrow(strike.cast)
+            {
+                author.statuses.set_changed();
+            }
         }
         reached.into_iter().map(|(who, _)| who).collect()
     }
@@ -841,6 +861,7 @@ impl Field<'_, '_> {
                     toll = self.give(strike, who, dose);
                 }
             }
+            EffectKind::Raise(spell) => self.raise(strike, who, spell),
             EffectKind::DenyPassage => {}
             EffectKind::ShieldPerTarget { .. } => {}
             EffectKind::HealCaster(_) => {}
@@ -851,6 +872,34 @@ impl Field<'_, '_> {
             }
         }
         toll
+    }
+
+    /// Another spell starts where a character stands, as if its author had aimed
+    /// it there. It goes on by itself, even if the one that opened it stops.
+    fn raise(&mut self, strike: &Strike, who: Entity, spell: SpellId) {
+        let Some(at) = self.position(who) else {
+            return;
+        };
+        self.commands.spawn((
+            ActiveSpell {
+                spell,
+                rune: strike.rune,
+                recast: 0,
+                cast: strike.cast | RAISED,
+                caster: strike.author,
+                aim: LockedAim {
+                    origin: at,
+                    direction: (at - strike.from).try_normalize().unwrap_or(Vec2::X),
+                    point: at,
+                    unit: None,
+                },
+                elapsed: 0.0,
+                next_step: 0,
+                trail: None,
+            },
+            Replicated,
+            DespawnOnExit(AppState::Playing),
+        ));
     }
 
     /// The only place where health goes down. Returns how much really did.
@@ -917,7 +966,7 @@ impl Field<'_, '_> {
         if is_direct && strike.lifesteal > 0.0 && lost.health > 0.0 {
             self.recover(strike.author, lost.health * strike.lifesteal);
         }
-        if reflected > 0.0 && strike.author != who && !self.is_shielded(strike.author) {
+        if reflected > 0.0 && strike.author != who && !self.is_out_of_reach(strike.author) {
             self.reflect(who, strike.author, strike.school, reflected);
         }
         lost.health
@@ -1044,6 +1093,13 @@ impl Field<'_, '_> {
         let Ok(mut target) = self.characters.get_mut(who) else {
             return toll;
         };
+        let mut dose = dose;
+        if dose.def.health_shield > 0.0 {
+            // It follows the health of the bearer, not the strength of the giver,
+            // which the status multiplies it by.
+            let share = dose.def.health_shield / giver.healing.max(f32::EPSILON);
+            dose.shield = target.health.max * share;
+        }
         let given =
             target
                 .statuses

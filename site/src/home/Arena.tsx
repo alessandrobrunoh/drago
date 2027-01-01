@@ -3,11 +3,11 @@ import { asset } from "../asset";
 import { Loot } from "./Loot";
 import { startArena, type ChestView } from "./fight";
 
-// Of the runic longbow, with no rune.
+// Of the bow, with no rune.
 const SPELLS = [
-  ["q", "Tiro in corsa", "RunicRunningShot"],
-  ["w", "Ventaglio", "RunicFan"],
-  ["e", "Frecce dal cielo", "RunicSkyRain"],
+  ["q", "Freccia multipla", "RunicFan"],
+  ["w", "Freccia dal cielo", "RunicSkyArrow"],
+  ["e", "Freccia demoniaca", "RunicDemonArrow"],
 ] as const;
 
 // The fight writes into these elements on its own: `memo` keeps the page from
@@ -53,7 +53,7 @@ export const Arena = memo(function Arena() {
       {chest?.state === "open" && <Loot loot={chest.loot} keyboard={chest.keyboard} onClose={close} />}
 
       <div className="actions">
-        <div className="spells" role="group" aria-label="Abilità dell'arco lungo">
+        <div className="spells" role="group" aria-label="Abilità dell'arco">
           {SPELLS.map(([key, name, icon]) => (
             <button key={key} className="spell" type="button" data-spell={key} aria-label={`${key.toUpperCase()}, ${name}`} title={name}>
               <img src={asset(`spell-${icon}.png`)} alt="" /><i /><b /><kbd>{key.toUpperCase()}</kbd>

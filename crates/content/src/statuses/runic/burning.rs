@@ -7,7 +7,7 @@ use drago_macros::debuff;
     name = "Bruciatura",
     duration = 4.0,
     school = Magic,
-    tick = [damage(6.0)],
+    tick = [damage(10.0)],
     max_stacks = 3
 )]
 pub struct RunicBurning {}

@@ -8,7 +8,7 @@ use bevy::{
 
 use super::{
     GOLD, GREEN, INK, RED, TEXT, label, panel, set_text, shown,
-    style::{INNER, clock, set_clock},
+    style::{INNER, clock, set_sweep},
     weight::Load,
 };
 use crate::{
@@ -55,7 +55,7 @@ const CORNER: f32 = 230.0;
 const BLOCK_TOP: f32 = 6.0;
 const BLOCK_BOTTOM: f32 = 130.0;
 const TOOLTIP: Vec2 = Vec2::new(340.0, 270.0);
-const FIXED: Color = Color::srgb_u8(182, 174, 206);
+const FIXED: Color = Color::srgb_u8(190, 178, 160);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Subject {
@@ -101,10 +101,20 @@ pub(super) fn shield(subject: Subject) -> impl Bundle {
             position_type: PositionType::Absolute,
             width: px(0),
             height: percent(100),
-            border_radius: INNER,
+            // Inside the points of the bar.
+            border_radius: BorderRadius::MAX,
             ..default()
         },
         BackgroundColor(Color::WHITE),
+        // Darker down there, or the white numbers over it could not be read.
+        BackgroundGradient(vec![
+            LinearGradient::to_bottom(vec![
+                ColorStop::percent(Color::srgb_u8(232, 240, 250), 0.0),
+                ColorStop::percent(Color::srgb_u8(168, 180, 198), 26.0),
+                ColorStop::percent(Color::srgb_u8(104, 116, 136), 100.0),
+            ])
+            .into(),
+        ]),
         Pickable::IGNORE,
     )
 }
@@ -514,7 +524,7 @@ fn spawn_icon(row: &mut ChildSpawnerCommands, atlas: &Atlas, effect: Effect, is_
     ))
     .with_children(|icon| {
         // It closes from the first update on.
-        icon.spawn(clock());
+        icon.spawn(clock(BorderRadius::MAX));
         let level = effect.level();
         let label_text = if level > 1 {
             level.to_string()
@@ -623,7 +633,7 @@ fn update(
         } else if let Some(children) = children {
             for (&child, effect) in children.into_iter().zip(current()) {
                 let (hovered, parts) = icons.get(child).unwrap();
-                set_clock(&mut clocks.get_mut(parts[0]).unwrap(), effect.share());
+                set_sweep(&mut clocks.get_mut(parts[0]).unwrap(), effect.share());
                 let mut text = texts.get_mut(parts[1]).unwrap();
                 let level = effect.level();
                 if level > 1 {

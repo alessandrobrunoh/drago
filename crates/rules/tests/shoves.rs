@@ -3,11 +3,15 @@ mod common;
 use bevy::prelude::*;
 use common::{Game, START};
 use drago_rules::{
-    actors::{ActorKind, Body, Facing, Mover, Position},
+    actors::{ActorKind, Body, Facing, Mover, Position, player::PlayerCommand},
     combat::{
         damage::Dead,
         shove::Shove,
         spells::{SpellId, StatusId},
+    },
+    items::{
+        catalog::{ItemId, Rune, Slot},
+        inventory::{Inventory, Item, Place},
     },
     social::Party,
     world::{grid::Map, pathfinding::is_line_clear},
@@ -80,16 +84,16 @@ fn a_dash_runs_its_distance_or_stops_at_the_first_obstacle() {
         if wall {
             block(&mut game, 2);
         }
-        game.cast(player, SpellId::Dodge, START + Vec2::X, None);
+        game.cast(player, SpellId::Roll, START + Vec2::X, None);
         game.steps(1);
         assert!(game.has::<Shove>(player));
-        game.seconds(0.3);
+        game.seconds(0.6);
         assert!(!game.has::<Shove>(player));
         let distance = x(&game, player);
         if wall {
             assert!((1.2..1.5).contains(&distance));
         } else {
-            assert!((distance - 3.5).abs() < 0.001);
+            assert!((distance - 4.5).abs() < 0.001);
         }
     }
 }
@@ -117,14 +121,14 @@ fn a_blink_crosses_an_obstacle_but_not_the_edge() {
     let mut game = Game::new();
     block(&mut game, 2);
     let player = game.player();
-    game.cast(player, SpellId::LightStep, START + Vec2::X, None);
-    game.steps(1);
-    assert_eq!(x(&game, player), 4.0);
+    game.cast(player, SpellId::MirrorStep, START + Vec2::X, None);
+    game.seconds(0.5);
+    assert_eq!(x(&game, player), 5.0);
 
     let edge = Vec2::new(1.5, START.y);
     let caster = game.dummy(ActorKind::Player, edge);
-    game.cast(caster, SpellId::LightStep, edge - Vec2::X, None);
-    game.steps(1);
+    game.cast(caster, SpellId::MirrorStep, edge - Vec2::X, None);
+    game.seconds(0.5);
     let at = game.get::<Position>(caster).0;
     assert!((0.23..0.25).contains(&at.x));
     assert!(is_line_clear(game.resource::<Map>(), at, at));
@@ -135,42 +139,63 @@ fn roots_block_both_kinds_of_leap() {
     let mut game = Game::new();
     let player = game.player();
     game.apply(player, StatusId::Rooted.def());
-    for spell in [SpellId::Dodge, SpellId::LightStep] {
+    for spell in [SpellId::Roll, SpellId::MirrorStep] {
         game.cast(player, spell, START + Vec2::X, None);
-        game.seconds(0.3);
+        game.seconds(0.6);
         assert_eq!(x(&game, player), 0.0);
     }
 }
 
-#[test]
-fn a_wall_repels_enemies_only() {
-    let mut game = Game::new();
-    let player = game.player();
-    // It rises a step and a half ahead of the caster.
-    let wall = START + Vec2::X * 1.5;
-    let ally = game.guest(1, wall + Vec2::Y);
-    game.set(player, Party(1));
-    game.set(ally, Party(1));
-    let enemy = game.dummy(ActorKind::Goblin, wall - Vec2::Y);
-    game.set(enemy, Facing(-Vec2::X));
-    game.cast(player, SpellId::WindWall, START + Vec2::X * 3.0, None);
-    game.seconds(0.7);
-    assert_eq!(x(&game, ally), 1.5);
-    assert!(x(&game, enemy) > 2.0);
+/// Raises a wall of stone across the way east, a step and a half ahead of the
+/// caster. Who comes from the other side touches it at 2.15.
+fn raise_wall(game: &mut Game, caster: Entity) {
+    let mut staff = Item::new(ItemId::RunicRod);
+    staff.rune = Some(Rune::Stone);
+    let mut inventory = game.inventory(caster);
+    *inventory = Inventory::empty();
+    assert!(inventory.put(Place::Equipped(Slot::Weapon), staff));
+    game.steps(2);
+    game.cast(caster, SpellId::RunicBarrier, START + Vec2::X * 3.0, None);
+    game.seconds(0.5);
 }
 
 #[test]
-fn a_dash_gets_past_a_wall() {
+fn a_wall_of_stone_stops_enemies_only() {
     let mut game = Game::new();
     let player = game.player();
-    let wall = START + Vec2::X * 1.5;
-    let enemy = game.dummy(ActorKind::Goblin, wall + Vec2::X * 1.5);
-    game.cast(player, SpellId::WindWall, START + Vec2::X * 3.0, None);
-    game.seconds(0.7);
-    assert!((x(&game, enemy) - 3.0).abs() < 0.001, "out of the wall");
-    game.cast(enemy, SpellId::Dodge, START, None);
-    game.seconds(0.3);
-    assert!((x(&game, enemy) + 0.5).abs() < 0.001);
+    let beyond = START + Vec2::X * 4.0;
+    let ally = game.guest(1, beyond + Vec2::Y);
+    game.set(player, Party(1));
+    game.set(ally, Party(1));
+    let enemy = game.dummy(ActorKind::Goblin, beyond - Vec2::Y);
+    raise_wall(&mut game, player);
+
+    let goal = START - Vec2::X * 2.0;
+    game.command_from(ally, PlayerCommand::MoveTo(goal + Vec2::Y));
+    let mut mover = Mover::default();
+    mover.go_to(game.resource::<Map>(), beyond - Vec2::Y, goal - Vec2::Y);
+    game.set(enemy, mover);
+    game.seconds(2.0);
+    assert!(x(&game, ally) < -1.5, "{}", x(&game, ally));
+    let stopped = x(&game, enemy);
+    assert!((2.1..2.3).contains(&stopped), "{stopped}");
+}
+
+#[test]
+fn a_wall_of_stone_stops_a_dash_but_not_a_blink() {
+    let mut game = Game::new();
+    let player = game.player();
+    let enemy = game.dummy(ActorKind::Goblin, START + Vec2::X * 3.0);
+    raise_wall(&mut game, player);
+    game.cast(enemy, SpellId::Roll, START, None);
+    game.seconds(0.6);
+    assert!(!game.has::<Shove>(enemy));
+    let stopped = x(&game, enemy);
+    assert!((2.1..2.4).contains(&stopped), "{stopped}");
+
+    game.cast(enemy, SpellId::MirrorStep, START, None);
+    game.seconds(0.5);
+    assert!((x(&game, enemy) - (stopped - 5.0)).abs() < 0.001);
 }
 
 #[test]
@@ -187,9 +212,10 @@ fn walking_during_a_channel_is_slower_and_keeps_the_aim() {
     assert!((2.3..2.41).contains(&walked));
     assert_eq!(game.get::<Facing>(caster).0, Vec2::X);
 
-    game.apply(caster, StatusId::Chilled.def());
+    // Two different slows add up.
+    game.apply(caster, StatusId::Staggered.def());
     game.apply(caster, StatusId::Hampered.def());
     game.seconds(1.0);
     let slowed = game.get::<Position>(caster).0.y - START.y - walked;
-    assert!((slowed - 4.0 * 0.3 * 0.6).abs() < 0.01);
+    assert!((slowed - 4.0 * 0.35 * 0.6).abs() < 0.01);
 }

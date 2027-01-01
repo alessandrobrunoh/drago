@@ -26,7 +26,6 @@ use crate::{
         atlas::{Atlas, Sheet, item_icon},
         portraits,
     },
-    settings::Theme,
     ui::{
         EDGE, GOLD, INK, SLOT, TEXT,
         durability_bar::durability_bar,
@@ -34,7 +33,7 @@ use crate::{
         rarity_frame::rarity_frame,
         runic::rune_badge,
         stats::StatsWindow,
-        style::{INNER, ROUND, Surface, paper_text},
+        style::{INNER, Surface, paper_text},
         text_button,
         weight::{self, Load},
     },
@@ -85,7 +84,6 @@ pub(super) struct View<'a> {
     pub(super) is_narrow: bool,
     /// What the player carries. Nothing where weight does not count.
     pub(super) load: Option<Load>,
-    pub(super) theme: Theme,
 }
 
 pub fn grid(columns: usize) -> Node {
@@ -286,13 +284,13 @@ impl View<'_> {
                     return;
                 }
                 row.spawn((
-                    weight::red_text(self.atlas, text, 18.0, self.theme),
+                    weight::red_text(self.atlas, text, 18.0),
                     TextLayout::no_wrap(),
                 ));
                 weight::meter(row, 1.0, true);
                 let lost = format!("-{}% velocità", load.lost());
                 row.spawn((
-                    weight::red_text(self.atlas, lost, 18.0, self.theme),
+                    weight::red_text(self.atlas, lost, 18.0),
                     TextLayout::no_wrap(),
                 ));
             });
@@ -313,10 +311,10 @@ impl View<'_> {
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 overflow: Overflow::clip(),
-                border_radius: ROUND,
                 ..default()
             },
             BackgroundColor(INK),
+            Surface::Trim,
             Pickable::IGNORE,
         ))
         .with_children(|panel| {
@@ -422,8 +420,8 @@ impl View<'_> {
         // Red where nothing comes out, faded where nothing goes in.
         let (fill, edge) = match (can_put, can_take) {
             (true, true) => (SLOT, EDGE),
-            (_, false) => (Color::srgb_u8(84, 34, 66), Color::srgb_u8(176, 58, 92)),
-            (false, true) => (Color::srgb_u8(44, 41, 60), Color::srgb_u8(84, 79, 104)),
+            (_, false) => (Color::srgb_u8(86, 30, 26), Color::srgb_u8(200, 66, 50)),
+            (false, true) => (Color::srgb_u8(36, 32, 31), Color::srgb_u8(92, 82, 72)),
         };
         // Gold is the border of a Masterpiece.
         let border = if self.selected == Some(place) && item.is_some() {
@@ -548,10 +546,10 @@ impl View<'_> {
                             align_items: AlignItems::Center,
                             justify_content: JustifyContent::SpaceBetween,
                             min_width: px(if narrow { 352 } else { 410 }),
-                            border_radius: ROUND,
                             ..default()
                         },
                         BackgroundColor(INK),
+                        Surface::Trim,
                     ))
                     .with_children(|bar| {
                         bar.spawn(label(self.atlas, "Dettaglio oggetto", 21.0, TEXT));

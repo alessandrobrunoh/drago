@@ -115,24 +115,12 @@ pub(super) fn strike(body: Body, spell: SpellId) -> Strike {
         (Body::Dragon, _) => attack(body, spell.def().look),
         // Fire comes out in front.
         (_, SpellId::FireBreath | SpellId::FireTongue) => Strike::new(21..27, 3, 2),
-        (_, SpellId::Whirlwind) => Strike::new(14..21, 3, 4),
+        (_, SpellId::RunicDance) => Strike::new(14..21, 3, 4),
         (_, SpellId::Charge | SpellId::Thrust) => Strike::new(21..27, 3, 1),
-        (_, SpellId::Dodge) => Strike::new(6..14, 1, 7),
-        (_, SpellId::HeavyBlow | SpellId::Stomp) => Strike::new(14..21, 3, 1),
-        // Tailor.
-        (_, SpellId::Whistle) => Strike::new(33..40, 4, 1),
-        // Thrown low, or swept around.
-        (_, SpellId::Caltrops | SpellId::SmokeScreen | SpellId::Gust) => Strike::new(14..21, 3, 1),
-        (_, SpellId::Trip) => Strike::new(21..27, 3, 1),
-        // Curled up, as after a blow.
-        (_, SpellId::Chrysalis) => Strike::new(40..42, 1, 1),
-        // Armorer.
-        (_, SpellId::Headbutt) => Strike::new(21..27, 3, 1),
-        (_, SpellId::Rally) => Strike::new(56..63, 4, 1),
-        (_, SpellId::PlateBurst) => Strike::new(14..21, 3, 1),
-        (_, SpellId::Furrow) => Strike::new(49..56, 4, 1),
-        // Raised in flight, down on landing.
-        (_, SpellId::QuakeLeap) => Strike::new(49..56, 1, 1),
+        (_, SpellId::Roll) => Strike::new(6..14, 1, 7),
+        (_, SpellId::HeavyBlow | SpellId::Stomp | SpellId::RunicSpin | SpellId::RunicOverhead) => {
+            Strike::new(14..21, 3, 1)
+        }
         _ => attack(body, spell.def().look),
     }
 }

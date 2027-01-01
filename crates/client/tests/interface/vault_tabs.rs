@@ -83,7 +83,7 @@ fn shift_and_a_click_in_the_bag_fill_the_tab_on_the_screen() {
     let mut game = at_the_vault();
     choose_materials(&mut game);
     click_holding(&mut game, Place::Bag(0), KeyCode::ShiftLeft);
-    assert_eq!(in_tab(&mut game, 0), Some(ItemId::RunicRecurve));
+    assert_eq!(in_tab(&mut game, 0), Some(ItemId::RunicLongbow));
     assert_eq!(item(&mut game, Place::Bag(0)), None);
     // And back to the bag.
     click_holding(&mut game, Place::Tab(0), KeyCode::ShiftLeft);
@@ -127,7 +127,7 @@ fn an_item_dragged_over_the_selector_goes_to_the_row_where_it_is_let_go() {
     game.point(to);
     game.button(MouseButton::Left, ButtonState::Released);
     game.steps(5);
-    assert_eq!(in_tab(&mut game, 0), Some(ItemId::RunicRecurve));
+    assert_eq!(in_tab(&mut game, 0), Some(ItemId::RunicLongbow));
     assert!(!is_list_open(&game));
 }
 
@@ -254,10 +254,10 @@ fn shift_and_a_click_send_an_item_to_the_other_window() {
     let mut game = at_the_vault();
     click_holding(&mut game, Place::Bag(0), KeyCode::ShiftLeft);
     assert_eq!(item(&mut game, Place::Bag(0)), None);
-    assert_eq!(item(&mut game, Place::Vault(0)), Some(ItemId::RunicRecurve));
+    assert_eq!(item(&mut game, Place::Vault(0)), Some(ItemId::RunicLongbow));
     click_holding(&mut game, Place::Vault(0), KeyCode::ShiftRight);
     assert_eq!(item(&mut game, Place::Vault(0)), None);
-    assert_eq!(item(&mut game, Place::Bag(0)), Some(ItemId::RunicRecurve));
+    assert_eq!(item(&mut game, Place::Bag(0)), Some(ItemId::RunicLongbow));
 }
 
 #[test]
@@ -267,7 +267,7 @@ fn a_right_click_at_the_vault_equips() {
     game.click(bow, MouseButton::Right);
     game.steps(5);
     let hand = Place::Equipped(Slot::Weapon);
-    assert_eq!(item(&mut game, hand), Some(ItemId::RunicRecurve));
+    assert_eq!(item(&mut game, hand), Some(ItemId::RunicLongbow));
     assert_eq!(item(&mut game, Place::Vault(0)), None);
 }
 

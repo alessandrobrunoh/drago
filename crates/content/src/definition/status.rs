@@ -2,9 +2,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{Effect, EffectKind, School};
 
-/// Longest stun. With the resistance to control, stuns and shoves together stay
-/// under four seconds out of ten.
-pub const LONGEST_STUN: f32 = 1.8;
+/// Longest stun. The resistance to control keeps the next ones shorter.
+pub const LONGEST_STUN: f32 = 2.0;
 
 /// Ways to take from a character part of its freedom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -24,6 +23,9 @@ pub enum Control {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ArrowBurst {
     pub radius: f32,
+    /// Shots that burst before the status ends. One that hits many people counts
+    /// once. Zero for no limit.
+    pub shots: u8,
     /// Share of damage added to the arrow.
     pub bonus: f32,
     /// Share of the damage of the arrow dealt by the burst.
@@ -109,6 +111,12 @@ pub struct StatusDef {
 
     /// Damage absorbed before health.
     pub shield: f32,
+    /// A shield as large as this share of the health of the bearer, whoever
+    /// gives it.
+    pub health_shield: f32,
+    /// Change to the length of the cooldowns while they run: `-0.8` means that
+    /// they last 80% less, so they go five times as fast.
+    pub cooldowns: f32,
     /// Share of the damage dealt that comes back as health.
     pub lifesteal: f32,
     /// Share of the damage taken that goes back to its author.
@@ -119,6 +127,9 @@ pub struct StatusDef {
     /// already on it keeps its time and does no harm. The bearer can neither
     /// move nor act until it ends.
     pub untouchable: bool,
+    /// Nothing that enemies do reaches the bearer, who is free to move and act.
+    /// Allies still do.
+    pub evasive: bool,
     /// Each author holds one stack of their own, which goes away [`Self::duration`]
     /// after they last gave it, whoever else keeps the status going.
     pub stacks_apart: bool,
@@ -172,10 +183,13 @@ impl StatusDef {
         max_health: 0.0,
         mana_regen: 0.0,
         shield: 0.0,
+        health_shield: 0.0,
+        cooldowns: 0.0,
         lifesteal: 0.0,
         reflect: 0.0,
         immune_to: &[],
         untouchable: false,
+        evasive: false,
         stacks_apart: false,
         arrow_burst: None,
         stops_projectiles: false,
@@ -192,6 +206,11 @@ impl StatusDef {
     /// follow the resistance to control and nothing else.
     pub const fn is_control(&self) -> bool {
         self.stun || self.root || self.silence || self.taunt
+    }
+
+    /// Whether it absorbs damage. It ends together with its shield.
+    pub const fn is_shield(&self) -> bool {
+        self.shield > 0.0 || self.health_shield > 0.0
     }
 
     /// Whether what is left of it is saved for the next visit.
@@ -218,7 +237,11 @@ impl StatusDef {
         assert!(self.max_stacks > 0, "`max_stacks` starts from 1");
         assert!(
             !self.stun || self.duration <= LONGEST_STUN,
-            "a stun lasts at most 1.8 seconds"
+            "a stun lasts at most 2 seconds"
+        );
+        assert!(
+            self.cooldowns > -1.0 && self.cooldowns <= 0.0,
+            "`cooldowns` is a share taken away from them"
         );
         assert!(
             !self.is_control() || (self.max_stacks == 1 && self.immunity <= 0.0),
@@ -236,7 +259,7 @@ impl StatusDef {
                 || !(self.is_debuff
                     || self.cleansable
                     || self.max_stacks > 1
-                    || self.shield > 0.0
+                    || self.is_shield()
                     || !self.on_apply.is_empty()
                     || !self.tick.is_empty()),
             "with `persist_death` or `persist_logout` only the time left is saved: it is for a \
@@ -273,11 +296,13 @@ impl StatusDef {
         let acts = !self.on_apply.is_empty()
             || !self.tick.is_empty()
             || !self.aura_tick.is_empty()
-            || self.shield > 0.0
+            || self.is_shield()
+            || self.cooldowns != 0.0
             || self.lifesteal > 0.0
             || self.reflect > 0.0
             || !self.immune_to.is_empty()
             || self.untouchable
+            || self.evasive
             || self.arrow_burst.is_some()
             || self.stops_projectiles
             || self.parries > 0.0;
@@ -333,7 +358,7 @@ impl Dose {
     pub const fn lasting(self, duration: f32) -> Self {
         assert!(
             !self.def.stun || duration <= LONGEST_STUN,
-            "a stun lasts at most 1.8 seconds"
+            "a stun lasts at most 2 seconds"
         );
         Self { duration, ..self }
     }

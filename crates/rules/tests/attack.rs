@@ -19,7 +19,7 @@ use drago_rules::{
     },
     items::{
         catalog::{ItemId, Slot},
-        inventory::Place,
+        inventory::{Item, Place},
     },
     world::grid::Map,
 };
@@ -73,11 +73,8 @@ fn each_weapon_reaches_the_edge_of_the_body() {
     for (weapon, range) in [
         (ItemId::WoodenSword, 2.0),
         (ItemId::RunicSabre, 3.0),
-        (ItemId::RunicFlamberge, 3.0),
-        (ItemId::RunicRecurve, 8.0),
         (ItemId::RunicLongbow, 8.0),
         (ItemId::RunicRod, 7.0),
-        (ItemId::RunicCrook, 7.0),
     ] {
         let mut game = Game::new();
         let source = game.dummy(ActorKind::Player, START);
@@ -164,13 +161,21 @@ fn nobody_strikes_from_the_base_or_through_a_shield() {
 fn a_spell_pauses_the_attack_without_forgetting_the_enemy() {
     let mut game = Game::new();
     let player = game.player();
-    game.hold_wooden_sword(player);
+    // Only the staff has spells with a cast time.
+    let hand = Place::Equipped(Slot::Weapon);
+    let held = game.weapon(player).unwrap();
+    assert!(game.inventory(player).discard(hand, held));
+    assert!(
+        game.inventory(player)
+            .put(hand, Item::new(ItemId::RunicRod))
+    );
+    game.steps(2);
     let at = START + Vec2::X;
     let foe = game.dummy(ActorKind::Goblin, at);
     let full = game.health(foe);
     game.command(PlayerCommand::Attack(foe));
     game.command(PlayerCommand::Cast {
-        spell: SpellId::Thrust,
+        spell: SpellId::RunicOrb,
         aim: Aim {
             point: at,
             second_point: None,

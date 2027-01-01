@@ -76,7 +76,7 @@ fn blows_do_not_cross_a_cliff_but_arrows_do() {
     for (from, to) in [(ABOVE, BELOW), (BELOW, ABOVE)] {
         let target = game.dummy(ActorKind::Goblin, to);
         game.place(player, from);
-        for spell in [SpellId::Slash, SpellId::Whirlwind, SpellId::StunningBlow] {
+        for spell in [SpellId::Slash, SpellId::RunicSpin, SpellId::StunningBlow] {
             game.cast(player, spell, to, Some(target));
             game.seconds(1.5);
             assert!(is_whole(&game, target), "{spell:?} from {from}");

@@ -149,8 +149,8 @@ impl Face {
         let spells = keys
             .into_iter()
             .filter_map(|key| inventory.spell(key, false))
-            // Among enemies it would call nobody.
-            .filter(|spell| *spell != SpellId::Taunt)
+            // It would only stand still.
+            .filter(|spell| *spell != SpellId::Concentration)
             .chain([SpellId::MirrorCut])
             .collect();
         let name = if player.name.is_empty() {
@@ -180,11 +180,9 @@ pub(super) fn build(app: &mut App) {
 /// Weapon in the hands of a mask, and distance that it keeps from its foes.
 fn outfit(kind: ActorKind) -> Option<(ItemId, f32)> {
     match kind {
-        ActorKind::MaskedBlade => Some((ItemId::RunicSabre, 0.0)),
-        ActorKind::MaskedGuard => Some((ItemId::RunicFlamberge, 0.0)),
-        ActorKind::MaskedArcher => Some((ItemId::RunicRecurve, RESPECT)),
-        ActorKind::MaskedMage => Some((ItemId::RunicRod, RESPECT)),
-        ActorKind::MaskedHealer => Some((ItemId::RunicCrook, RESPECT)),
+        ActorKind::MaskedBlade | ActorKind::MaskedGuard => Some((ItemId::RunicSabre, 0.0)),
+        ActorKind::MaskedArcher => Some((ItemId::RunicLongbow, RESPECT)),
+        ActorKind::MaskedMage | ActorKind::MaskedHealer => Some((ItemId::RunicRod, RESPECT)),
         _ => None,
     }
 }

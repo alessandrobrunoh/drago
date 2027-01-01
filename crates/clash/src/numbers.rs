@@ -38,19 +38,14 @@ struct Totals {
     cost: Cost,
     one_shots: [u32; ROLES],
     deaths: u32,
-    /// Casts of each new defence, and how many each covered in all.
+    /// Casts of each defence, and how many each covered in all.
     defences: [(u32, usize); DEFENCES.len()],
 }
 
 pub fn run(map: Map, field: Field, first: Clash, battles: u64) {
     let mut totals = Totals::default();
     let size = first.size;
-    let kit = if first.has_defences {
-        "con le nuove difese"
-    } else {
-        "senza le nuove difese"
-    };
-    println!("{size} contro {size}, {battles} battaglie, {kit}");
+    println!("{size} contro {size}, {battles} battaglie");
     for battle in 0..battles {
         let clash = first.again(size, first.seed + battle);
         fight(&map, field, clash, &mut totals);
@@ -89,8 +84,8 @@ pub fn run(map: Map, field: Field, first: Clash, battles: u64) {
         );
     }
     engage_averages(&totals, count);
-    println!("difese nuove, a battaglia, le due squadre insieme:");
-    for ((spell, _), (casts, covered)) in DEFENCES.iter().zip(totals.defences) {
+    println!("difese, a battaglia, le due squadre insieme:");
+    for (spell, (casts, covered)) in DEFENCES.iter().zip(totals.defences) {
         println!(
             "  {:20} {:5.1} usi, {:4.1} persone coperte a uso",
             spell.def().name,
@@ -118,12 +113,11 @@ fn sums(totals: &Totals, first: Clash, battles: u64) -> String {
     let cost = &totals.cost;
     let steps: f32 = totals.steps.iter().sum();
     format!(
-        "TOTALE difese={} seme={} battaglie={battles} azzurri={} rossi={} pari={} \
+        "TOTALE seme={} battaglie={battles} azzurri={} rossi={} pari={} \
          secondi={:.1} ingaggi={} presi={} morti_ingaggio={} one_shot_ingaggio={} \
-         subiti={:.1} scudi={:.1} difese_armature={:.1} aura={:.1} curati={:.1} \
+         subiti={:.1} scudi={:.1} difese_armature={:.1} curati={:.1} \
          morti={} one_shot={} danni={} cure={} scudi_ruolo={} morti_ruolo={} usi={} coperti={} \
          passi={} passi_ms={steps:.1}",
-        u8::from(first.has_defences),
         first.seed,
         totals.wins[0],
         totals.wins[1],
@@ -136,7 +130,6 @@ fn sums(totals: &Totals, first: Clash, battles: u64) -> String {
         cost.taken,
         cost.shielded,
         cost.stopped,
-        cost.cowed,
         cost.healed,
         totals.deaths,
         counts(totals.one_shots),
@@ -194,11 +187,10 @@ fn engage_averages(totals: &Totals, battles: f32) {
         by_role(cost.one_shots, engages)
     );
     println!(
-        "  danni subiti {:.0}, fermati dagli scudi {:.0}, da difese e armature {:.0}, dall'aura {:.0}, curati {:.0}",
+        "  danni subiti {:.0}, fermati dagli scudi {:.0}, da difese e armature {:.0}, curati {:.0}",
         cost.taken / engages,
         cost.shielded / engages,
         cost.stopped / engages,
-        cost.cowed / engages,
         cost.healed / engages
     );
     println!(
@@ -246,7 +238,7 @@ fn fight(map: &Map, field: Field, clash: Clash, totals: &mut Totals) {
         let cost = &engage.cost;
         totals.cost.add(cost);
         println!(
-            "    {:2}. {:7} {:5.1} s: presi {:2} ({}), morti {} ({}), one-shot {}; subiti {:5.0}, scudi {:4.0}, difese {:5.0}, aura {:4.0}, curati {:5.0}",
+            "    {:2}. {:7} {:5.1} s: presi {:2} ({}), morti {} ({}), one-shot {}; subiti {:5.0}, scudi {:4.0}, difese {:5.0}, curati {:5.0}",
             number + 1,
             engage.side.name(),
             engage.started,
@@ -258,7 +250,6 @@ fn fight(map: &Map, field: Field, clash: Clash, totals: &mut Totals) {
             cost.taken,
             cost.shielded,
             cost.stopped,
-            cost.cowed,
             cost.healed,
         );
     }

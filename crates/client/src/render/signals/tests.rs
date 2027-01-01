@@ -151,23 +151,22 @@ fn fan_splits_once_and_each_missile_warns_only_ahead() {
 }
 
 #[test]
-fn channel_bar_drains_and_marks_uninterruptible_spells() {
+fn a_channel_drains_its_bar_and_uninterruptible_spells_are_marked() {
     let mut channel = Channeling {
-        spell: SpellId::Whirlwind,
+        spell: SpellId::RunicDance,
         rune: None,
         cast: 1,
         elapsed: 0.0,
     };
     let full = Bar::channel(&channel);
     assert_eq!(full.fraction, 1.0);
-    assert_eq!(full.border, LinearRgba::new(0.55, 0.55, 0.55, 1.0));
+    assert_eq!(full.border, LinearRgba::BLACK);
     channel.elapsed = channel.spell.runic_def(channel.rune).channel / 2.0;
     assert_eq!(Bar::channel(&channel).fraction, 0.5);
     channel.elapsed *= 2.0;
     assert_eq!(Bar::channel(&channel).fraction, 0.0);
 
-    let spell = SpellId::TripleArrow;
-    let casting = Casting {
+    let casting = |spell: SpellId| Casting {
         spell,
         rune: None,
         recast: 0,
@@ -179,8 +178,10 @@ fn channel_bar_drains_and_marks_uninterruptible_spells() {
         },
         elapsed: spell.def().cast_time / 4.0,
     };
-    let cast = Bar::cast(&casting);
+    let cast = Bar::cast(&casting(SpellId::TripleArrow));
     assert_eq!(cast.fraction, 0.25);
     assert_ne!(cast.color, full.color);
-    assert_ne!(cast.border, full.border);
+    assert_eq!(cast.border, full.border);
+    let stubborn = Bar::cast(&casting(SpellId::Rupture));
+    assert_eq!(stubborn.border, LinearRgba::new(0.55, 0.55, 0.55, 1.0));
 }

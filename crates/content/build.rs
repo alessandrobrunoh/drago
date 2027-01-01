@@ -281,7 +281,7 @@ fn spell_helpers(entries: &Entries) -> Tokens {
             }
 
             /// The maximum number of targets for a runic spell, or zero when
-            /// this is not a runic spell.
+            /// there is no limit.
             pub const fn runic_cap(self) -> usize {
                 if self.is_runic() { self.def().max_targets } else { 0 }
             }

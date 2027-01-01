@@ -2,15 +2,18 @@ use drago_macros::item;
 
 #[item(
     key = "plate_boots",
-    name = "Stivali di piastre",
-    weight = 6.0,
+    name = "Scarpe",
+    weight = 2.0,
     tier = 1,
     slot = Shoes,
-    health = 75.0,
-    physical_defence = 12.0,
-    magic_defence = 8.0,
-    threat = 0.05,
-    spells = [HeavyStep, Charge, Furrow, Phalanx],
-    recipe = [(Ore, 6), (Stone, 2)],
+    health = 110.0,
+    mana = 20.0,
+    damage = 0.01,
+    healing = 0.01,
+    physical_defence = 4.0,
+    magic_defence = 4.0,
+    speed = 0.05,
+    spells = [Roll, Rush],
+    recipe = [(Ore, 3), (Wood, 4)],
 )]
 pub struct PlateBoots {}

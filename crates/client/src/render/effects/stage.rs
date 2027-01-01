@@ -165,6 +165,7 @@ impl Stage<'_, '_> {
 
     /// The way of the blade of somebody, that goes with them.
     pub(super) fn cut(&mut self, look: Look, owner: Entity, at: Vec2, blade: Blade) {
+        self.shed(look, at, blade);
         self.act_on(owner, at, CUT_TIME, move |brush, at, part| {
             let middle = brush.stand(at) + Vec3::Y * CHEST * 0.85;
             brush.cut(look, middle, blade, part);

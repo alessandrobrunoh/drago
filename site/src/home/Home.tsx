@@ -42,7 +42,7 @@ export function Home() {
           <div className="wrap">
             <div className="text">
               <h2 id="t-rocks">L'arma che impugni decide cosa sai fare</h2>
-              <p>Non ci sono classi: cambi arma e cambiano le abilità tra cui scegliere. Le armi sono sei.</p>
+              <p>Non ci sono classi: cambi arma e cambiano le abilità tra cui scegliere. Le armi sono tre.</p>
             </div>
             <Armoury />
             <div className="runes">
@@ -51,10 +51,10 @@ export function Home() {
                 <p>La stessa abilità cambia con la runa che ci monti. Prendi il Cerchio:</p>
               </div>
               <ul>
-                <li><span className="slot"><img src={asset("item-FireRune.png")} alt="" /></span><p><strong>Fuoco</strong> brucia chi ci sta dentro.</p></li>
-                <li><span className="slot"><img src={asset("item-StoneRune.png")} alt="" /></span><p><strong>Pietra</strong> tira tutti al centro e li rallenta.</p></li>
-                <li><span className="slot"><img src={asset("item-HolyRune.png")} alt="" /></span><p><strong>Sacra</strong> cura chi ci sta dentro.</p></li>
-                <li><span className="slot"><img src={asset("item-ArcaneRune.png")} alt="" /></span><p><strong>Arcana</strong> dà slancio a chi ci sta dentro e gli ridà mana.</p></li>
+                <li><span className="slot"><img src={asset("item-FireRune.png")} alt="" /></span><p><strong>Fuoco</strong> fa quasi il triplo dei danni a chi ci sta dentro.</p></li>
+                <li><span className="slot"><img src={asset("item-StoneRune.png")} alt="" /></span><p><strong>Pietra</strong> rallenta i nemici e li fa arrabbiare con te.</p></li>
+                <li><span className="slot"><img src={asset("item-HolyRune.png")} alt="" /></span><p><strong>Sacra</strong> lo allarga e cura chi ci sta dentro.</p></li>
+                <li><span className="slot"><img src={asset("item-ArcaneRune.png")} alt="" /></span><p><strong>Arcana</strong> dà subito uno scudo ai compagni: finché regge, nessuno li stordisce.</p></li>
               </ul>
             </div>
             <Engraving />

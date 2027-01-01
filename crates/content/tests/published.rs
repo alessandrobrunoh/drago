@@ -12,48 +12,33 @@ const MARKETS: [&str; 2] = ["market", "black_market"];
 
 /// First tier of the items in the saved games, with their place. The other two
 /// tiers have the same key with `_2` and `_3`.
-const PUBLISHED: [(&str, &str); 13] = [
-    ("leather_helmet", "helmet"),
+const PUBLISHED: [(&str, &str); 6] = [
     ("plate_helmet", "helmet"),
-    ("leather_jacket", "armor"),
     ("plate_armor", "armor"),
-    ("leather_boots", "shoes"),
     ("plate_boots", "shoes"),
-    ("cloth_hood", "helmet"),
-    ("cloth_robe", "armor"),
-    ("cloth_sandals", "shoes"),
     ("axe", "tool"),
     ("mallet", "tool"),
     ("pickaxe", "tool"),
-    ("ice_helmet", "helmet"),
 ];
 
 /// First tier of the runic weapons, the only ones with three tiers.
-const RUNIC: [&str; 6] = [
-    "runic_sabre",
-    "runic_flamberge",
-    "runic_longbow",
-    "runic_recurve",
-    "runic_rod",
-    "runic_crook",
-];
+const RUNIC: [&str; 3] = ["runic_sabre", "runic_longbow", "runic_rod"];
 
 /// Weapon of who has none: it never gets a second tier.
 const GIVEN: &str = "wooden_sword";
 
 /// Kilograms of some items: tabs and the load of a person are counted with these.
-const WEIGHTS: [(ItemId, f32); 12] = [
+const WEIGHTS: [(ItemId, f32); 11] = [
     (ItemId::LightWood, 0.5),
     (ItemId::Limestone, 1.0),
     (ItemId::DragonScale, 2.0),
     (ItemId::FieldBanner, 3.0),
     (ItemId::Axe, 3.0),
-    (ItemId::RunicRecurve, 4.0),
-    (ItemId::RunicFlamberge, 7.0),
+    (ItemId::RunicLongbow, 4.0),
     (ItemId::WoodenSword, 4.0),
-    (ItemId::PlateHelmet, 6.0),
-    (ItemId::PlateArmor, 15.0),
-    (ItemId::LeatherBoots, 3.0),
+    (ItemId::PlateHelmet, 2.0),
+    (ItemId::PlateArmor, 8.0),
+    (ItemId::PlateBoots, 2.0),
     (ItemId::Horse, 20.0),
 ];
 
@@ -126,119 +111,36 @@ const POTIONS: [(&str, &str); 3] = [
 /// Spells that a player can choose: their keys are saved with the items. One
 /// that is gone is replaced by the first of its group, so its key must not come
 /// back with another meaning.
-const CHOSEN: [&str; 109] = [
-    // Defences for the engages.
-    "runic_sanctuary",
-    "daunting_aura",
-    "hallowed_ground",
-    "phalanx",
-    "ice_block",
-    // Runic weapons.
-    "runic_arrow",
-    "runic_backflip",
-    "runic_barrier",
-    "runic_cataclysm",
-    "runic_circle",
-    "runic_dance",
-    "runic_dragon_arrow",
-    "runic_explosive_arrows",
+const CHOSEN: [&str; 27] = [
+    // Bow.
     "runic_fan",
-    "runic_flank",
-    "runic_fury",
-    "runic_grip",
-    "runic_halo",
-    "runic_leap",
-    "runic_orb",
+    "runic_arrow",
+    "runic_sky_arrow",
+    "runic_explosive_arrows",
+    "runic_demon_arrow",
+    // Sword.
+    "runic_strike",
+    "runic_spin",
     "runic_overhead",
-    "runic_running_shot",
-    "runic_sky_rain",
-    "runic_slice",
-    "runic_spark",
-    "runic_thrust",
-    "runic_tidal_pull",
-    "runic_trap",
-    "runic_wave",
-    "adrenaline",
-    "arcane_shield",
-    "barrier",
-    "battle_roar",
-    "bloodthirst",
-    "chain",
-    "charge",
-    "claw",
-    "cleave",
+    "runic_dance",
+    "runic_hush",
+    // Staff.
+    "runic_orb",
+    "runic_circle",
+    "runic_barrier",
+    "runic_fire_art",
+    "runic_meteor",
+    // Helmet, armour and shoes.
+    "vital_shield",
+    "purification",
+    "concentration",
+    "bubble",
+    "roll",
+    "rush",
+    // The cub.
     "cub_claw",
-    "dodge",
-    "fire_breath",
-    "fire_pool",
-    "fire_tongue",
-    "fireball",
     "flame",
-    "frost_field",
-    "furious_blade",
-    "heavy_blow",
-    "heavy_step",
-    "holy_circle",
-    "holy_shield",
-    "holy_touch",
-    "inspiration",
-    "light",
-    "light_step",
-    "meteor",
-    "piercing_arrow",
-    "protection_circle",
-    "purify",
-    "purity",
-    "quick_hand",
-    "regeneration",
-    "sky_arrow",
-    "slash",
-    "spikes",
-    "sprint",
-    "stomp",
-    "stone_skin",
-    "tailwind",
-    "taunt",
-    "thrust",
-    "triple_arrow",
-    "war_cry",
-    "whirlwind",
     "wing_beat",
-    // Steel.
-    "riposte",
-    "onslaught",
-    "crossed_guard",
-    "thrown_blade",
-    // Tailor.
-    "kindled_mind",
-    "life_thread",
-    "quarry",
-    "cold_blood",
-    "whistle",
-    "chrysalis",
-    "rune_lining",
-    "patch_up",
-    "caltrops",
-    "smoke_screen",
-    "gust",
-    "dew_trail",
-    "static_steps",
-    "trip",
-    "on_the_trail",
-    // Armorer.
-    "headbutt",
-    "lowered_visor",
-    "rally",
-    "lodestone",
-    "plate_burst",
-    "bulwark",
-    "quake_leap",
-    "furrow",
-    "planted",
-    // Three for each armor piece.
-    "counter_beat",
-    "shield_wall",
-    "wind_wall",
     // One for each potion that casts.
     "healing_draught",
     "stone_draught",
@@ -286,9 +188,94 @@ const CONVERTED: [&str; 36] = [
     "mushroom_staff",
 ];
 
-/// Spells that left with those weapons. A saved choice of one of them is dropped,
-/// and its key never comes back with another meaning.
-const REMOVED: [&str; 108] = [
+/// First tier of what became one item for each kind, and what it became.
+const MERGED: [(&str, &str); 10] = [
+    ("runic_flamberge", "runic_sabre"),
+    ("runic_recurve", "runic_longbow"),
+    ("runic_crook", "runic_rod"),
+    ("cloth_hood", "plate_helmet"),
+    ("ice_helmet", "plate_helmet"),
+    ("leather_helmet", "plate_helmet"),
+    ("cloth_robe", "plate_armor"),
+    ("leather_jacket", "plate_armor"),
+    ("cloth_sandals", "plate_boots"),
+    ("leather_boots", "plate_boots"),
+];
+
+/// Spells that left with those weapons and clothes. A saved choice of one of them
+/// is dropped, and its key never comes back with another meaning.
+const REMOVED: [&str; 179] = [
+    "runic_sanctuary",
+    "daunting_aura",
+    "hallowed_ground",
+    "phalanx",
+    "ice_block",
+    "runic_backflip",
+    "runic_cataclysm",
+    "runic_dragon_arrow",
+    "runic_flank",
+    "runic_fury",
+    "runic_grip",
+    "runic_halo",
+    "runic_leap",
+    "runic_running_shot",
+    "runic_sky_rain",
+    "runic_slice",
+    "runic_spark",
+    "runic_thrust",
+    "runic_tidal_pull",
+    "runic_trap",
+    "runic_wave",
+    "arcane_shield",
+    "barrier",
+    "battle_roar",
+    "bloodthirst",
+    "dodge",
+    "frost_field",
+    "heavy_step",
+    "inspiration",
+    "light_step",
+    "protection_circle",
+    "purify",
+    "purity",
+    "regeneration",
+    "spikes",
+    "sprint",
+    "tailwind",
+    "taunt",
+    "war_cry",
+    "whirlwind",
+    "riposte",
+    "onslaught",
+    "crossed_guard",
+    "thrown_blade",
+    "kindled_mind",
+    "life_thread",
+    "quarry",
+    "cold_blood",
+    "whistle",
+    "chrysalis",
+    "rune_lining",
+    "patch_up",
+    "caltrops",
+    "smoke_screen",
+    "gust",
+    "dew_trail",
+    "static_steps",
+    "trip",
+    "on_the_trail",
+    "headbutt",
+    "lowered_visor",
+    "rally",
+    "lodestone",
+    "plate_burst",
+    "bulwark",
+    "quake_leap",
+    "furrow",
+    "planted",
+    "counter_beat",
+    "shield_wall",
+    "wind_wall",
     "arrow_rain",
     "earthquake",
     "explosive_arrows",
@@ -454,12 +441,21 @@ fn published_items_never_change() {
 
 #[test]
 fn what_left_the_game_is_converted_and_never_comes_back() {
-    const MIGRATION: &str = include_str!("../../server/migrations/0017_runic_weapons_only.sql");
+    const RUNIC_ONLY: &str = include_str!("../../server/migrations/0017_runic_weapons_only.sql");
+    const ONE_PER_KIND: &str = include_str!("../../server/migrations/0020_one_item_per_kind.sql");
     // The tiers of every family.
-    assert!(MIGRATION.contains("CROSS JOIN (VALUES (''), ('_2'), ('_3')) AS tier (suffix)"));
+    const TIERED: &str = "CROSS JOIN (VALUES (''), ('_2'), ('_3')) AS tier (suffix)";
+    assert!(RUNIC_ONLY.contains(TIERED) && ONE_PER_KIND.contains(TIERED));
     for first in CONVERTED {
         let row = format!("('{first}', 'runic_");
-        assert!(MIGRATION.contains(&row), "{first} is not converted");
+        assert!(RUNIC_ONLY.contains(&row), "{first} is not converted");
+    }
+    for (first, new) in MERGED {
+        let row = format!("('{first}', '{new}')");
+        assert!(ONE_PER_KIND.contains(&row), "{first} is not converted");
+        assert!(ItemId::from_key(new).is_some(), "{new} is gone");
+    }
+    for first in CONVERTED.into_iter().chain(MERGED.map(|(first, _)| first)) {
         for key in [first.to_owned(), format!("{first}_2"), format!("{first}_3")] {
             assert_eq!(ItemId::from_key(&key), None, "{key} is back");
         }
@@ -512,21 +508,17 @@ fn weapons_and_armor_leave_enough_to_choose() {
         if def.tier != Some(1) {
             continue;
         }
+        let sizes: Vec<_> = def.spells.iter().map(|group| group.len()).collect();
         match def.slot {
-            // Runic weapons have two, four and one, the crook one more.
-            Some(Slot::Weapon) if item.is_runic() => {
-                let sizes: Vec<_> = def.spells.iter().map(|group| group.len()).collect();
-                let w = if item == ItemId::RunicCrook { 5 } else { 4 };
-                assert_eq!(sizes, [2, w, 1], "{}", item.key());
-            }
-            Some(Slot::Weapon) => {
-                assert!(def.spells[0].len() >= 3, "Q of {}", item.key());
-                assert!(def.spells[1].len() >= 5, "W of {}", item.key());
-            }
-            Some(Slot::Helmet | Slot::Armor | Slot::Shoes) => {
-                // The ice helmet is only its block of ice.
-                let least = if item == ItemId::IceHelmet { 1 } else { 3 };
-                assert!(def.spells[0].len() >= least, "{}", item.key());
+            // Two for the Q, two for the W and one E.
+            Some(Slot::Weapon) => assert_eq!(sizes, [2, 2, 1], "{}", item.key()),
+            Some(slot @ (Slot::Helmet | Slot::Armor | Slot::Shoes)) => {
+                let expected = match slot {
+                    Slot::Helmet => 3,
+                    Slot::Armor => 1,
+                    _ => 2,
+                };
+                assert_eq!(sizes, [expected], "{}", item.key());
                 for &spell in def.spells[0] {
                     let other = worn.iter().find(|(seen, _)| *seen == spell);
                     assert_eq!(other, None, "{} is also on {}", spell.key(), item.key());
